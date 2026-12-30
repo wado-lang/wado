@@ -189,23 +189,26 @@ fn a_parent_does_not_pass_where_the_child_is_expected() {
 }
 
 #[test]
-fn a_shared_reference_is_covariant() {
+fn a_place_lent_to_read_is_covariant() {
     let source = chain(
         "fn takes(t: &EventTarget) -> i32 { return 1; }\n\
-         fn give(n: &Node) -> i32 { return takes(n); }",
+         fn give(n: &Node) -> i32 { return takes(&n); }",
     );
     let d = diagnostics(&source);
     assert!(d.is_empty(), "&Child is usable as &Parent, got {d:?}");
 }
 
 #[test]
-fn a_mutable_reference_is_invariant() {
+fn a_place_lent_to_write_is_invariant() {
     let source = chain(
         "fn takes(t: &mut EventTarget) -> i32 { return 1; }\n\
-         fn give(n: &mut Node) -> i32 { return takes(n); }",
+         fn give(n: &mut Node) -> i32 { return takes(&mut n); }",
     );
     let d = diagnostics(&source);
-    assert!(!d.is_empty(), "&mut is invariant");
+    assert!(
+        d.iter().any(|e| e.contains("type mismatch")),
+        "&mut is invariant, got {d:?}"
+    );
 }
 
 #[test]
@@ -518,8 +521,9 @@ fn a_child_may_declare_a_static_the_parent_also_declares() {
     );
 }
 
-/// `&Child` / `&Parent` branches, for a case to write in either order.
-fn ref_branches(body: &str) -> String {
+/// Branches that read a lent child and a lent parent, for a case to write in
+/// either order.
+fn lent_branches(body: &str) -> String {
     chain(&format!(
         "fn pick(flag: bool, n: &Node, t: &EventTarget) -> i32 {{\n{body}\n}}\n\
          fn size(e: &EventTarget) -> i32 {{ return 1; }}"
@@ -527,24 +531,24 @@ fn ref_branches(body: &str) -> String {
 }
 
 #[test]
-fn shared_reference_branches_join_in_both_orders() {
+fn lent_name_branches_join_in_both_orders() {
     for body in [
-        "    let x = if flag { n } else { t };\n    return size(x);",
-        "    let x = if flag { t } else { n };\n    return size(x);",
+        "    let x = if flag { n } else { t };\n    return size(&x);",
+        "    let x = if flag { t } else { n };\n    return size(&x);",
     ] {
-        let d = diagnostics(&ref_branches(body));
-        assert!(d.is_empty(), "`if` joins &Child with &Parent, got {d:?}");
+        let d = diagnostics(&lent_branches(body));
+        assert!(d.is_empty(), "`if` joins Child with Parent, got {d:?}");
     }
 }
 
 #[test]
-fn shared_reference_match_arms_join_in_both_orders() {
+fn lent_name_match_arms_join_in_both_orders() {
     for body in [
-        "    let x = match flag { true => n, false => t };\n    return size(x);",
-        "    let x = match flag { true => t, false => n };\n    return size(x);",
+        "    let x = match flag { true => n, false => t };\n    return size(&x);",
+        "    let x = match flag { true => t, false => n };\n    return size(&x);",
     ] {
-        let d = diagnostics(&ref_branches(body));
-        assert!(d.is_empty(), "`match` joins &Child with &Parent, got {d:?}");
+        let d = diagnostics(&lent_branches(body));
+        assert!(d.is_empty(), "`match` joins Child with Parent, got {d:?}");
     }
 }
 
@@ -636,18 +640,18 @@ fn the_qualified_form_checks_its_arguments() {
 }
 
 #[test]
-fn a_ref_trait_impl_does_not_hide_the_ambiguity() {
+fn a_lent_receiver_does_not_hide_the_ambiguity() {
     let source = chain_with_method(
         "    fn id(&self) -> String;",
         "trait Identified { fn id(&self) -> String; }\n\
-         impl Identified for &Node { fn id(&self) -> String { return \"x\"; } }\n\
+         impl Identified for Node { fn id(&self) -> String { return \"x\"; } }\n\
          fn use_it(n: &Node) -> String { return n.id(); }",
     );
     let d = diagnostics(&source);
     assert!(
         d.iter()
             .any(|e| e.contains("Ambiguous") || e.contains("ambiguous")),
-        "a `&T` impl resolves first, which must not hide the collision, got {d:?}"
+        "a trait impl must not hide the collision, got {d:?}"
     );
 }
 

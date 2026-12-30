@@ -95,7 +95,7 @@ fn generated_files(
 ) -> Result<String, GenerateError> {
     let mut set = SchemaSet::new();
     for let [path, text] of &files {
-        set.insert(Uri::from_str(`file:///${*path}`).unwrap(), Schema::parse(*text).unwrap());
+        set.insert(Uri::from_str(`file:///${path}`).unwrap(), Schema::parse(text).unwrap());
     }
     return generate_in(&set, &Uri::from_str(`file:///${files[0].0}`).unwrap(), &module(), options);
 }

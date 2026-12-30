@@ -137,11 +137,11 @@ test "inside another" {
     assert deep_pin(&Box1 { n: 1 }) == 2;
 }
 
-fn wrap<H: Holder<Item: Display>>(h: &H) -> String { return shown_only(h); }
+fn wrap<H: Holder<Item: Display>>(h: &H) -> String { return shown_only(&h); }
 
-fn wrap_pinned<H: Holder<Item = i32>>(h: &H) -> String { return shown_only(h); }
+fn wrap_pinned<H: Holder<Item = i32>>(h: &H) -> String { return shown_only(&h); }
 
-fn wrap_ranked<R: Ranked>(a: &R, b: &R) -> R::Item { return largest(a, b); }
+fn wrap_ranked<R: Ranked>(a: &R, b: &R) -> R::Item { return largest(&a, &b); }
 
 fn shown_only<H: Holder<Item: Display>>(h: &H) -> String { return `${h.held()}`; }
 
@@ -153,7 +153,7 @@ test "forwarded by a generic caller" {
 
 trait Scale<X> with () { fn scale(&self, by: X) -> X; }
 
-impl Scale<i64> for i32 { fn scale(&self, by: i64) -> i64 { return by * (*self as i64); } }
+impl Scale<i64> for i32 { fn scale(&self, by: i64) -> i64 { return by * (self as i64); } }
 
 fn scaled<X, H: Holder<Item: Scale<X>>>(h: &H, by: X) -> X { return h.held().scale(by); }
 
@@ -194,7 +194,7 @@ test "on a family and its parameter" {
 
 fn settled<S: Shelf<Slot: Holder<Item = X>>, X: Default>(_s: &S) -> X { return X::default(); }
 
-fn settled_through<S: Shelf<Slot: Holder<Item = Y>>, Y: Default>(s: &S) -> Y { return settled(s); }
+fn settled_through<S: Shelf<Slot: Holder<Item = Y>>, Y: Default>(s: &S) -> Y { return settled(&s); }
 
 struct Point { x: i32, y: String }
 
@@ -211,7 +211,7 @@ fn fields<H: Holder<Item: ReflectStruct<FieldTypes = [..F]>>, ..F: Display>(h: &
 
 fn joined<P: ReflectStruct<FieldTypes = [..F]>, ..F: Display>(p: &P) -> String {
     let mut out = "";
-    for let f of ReflectStruct::<P>::members() { out.push_str(`${f.get(p)};`); }
+    for let f of ReflectStruct::<P>::members() { out.push_str(`${f.get(&p)};`); }
     return out;
 }
 
@@ -270,7 +270,7 @@ trait Grow<X> with () { fn grow(&self, by: X) -> X; }
 
 trait Weighed: Holder<Item: Grow<Self>> with () {}
 
-impl Grow<Num> for i32 { fn grow(&self, by: Num) -> Num { return Num { n: by.n * *self }; } }
+impl Grow<Num> for i32 { fn grow(&self, by: Num) -> Num { return Num { n: by.n * self }; } }
 
 impl Weighed for Num {}
 

@@ -9,7 +9,7 @@ trait Crossed with () {
 
 impl<..T: Display> Crossed for [..T] {
     fn crossed(&self) -> String {
-        let grid = [for let x of *self { [for let v of *self { `${x}-${v}` }] }];
+        let grid = [for let x of self { [for let v of self { `${x}-${v}` }] }];
         let mut parts: List<String> = [];
         for let row of grid {
             for let c of row {
@@ -20,8 +20,8 @@ impl<..T: Display> Crossed for [..T] {
     }
 
     fn rows(&self) -> String {
-        let inner = [for let v of *self { `${v}` }];
-        let grid = [for let _x of *self { inner }];
+        let inner = [for let v of self { `${v}` }];
+        let grid = [for let _x of self { inner }];
         let mut parts: List<String> = [];
         for let row of grid {
             for let c of row {

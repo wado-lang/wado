@@ -37,15 +37,15 @@ pub struct BranchNode {
 }
 
 pub fn walk_node<V: Visit>(v: &mut V, node: &Node) {
-    match node {
+    match &node {
         Leaf(l) => v.visit_leaf(l.value),
-        Branch(b) => walk_branch(v, b),
+        Branch(b) => walk_branch(&mut v, &b),
     }
 }
 
 pub fn walk_branch<V: Visit>(v: &mut V, b: &BranchNode) {
     for let c of &b.children {
-        walk_node(v, c);
+        walk_node(&mut v, &c);
     }
 }
 

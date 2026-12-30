@@ -155,7 +155,7 @@ theorem unchecked_returns (data : ByteArray) (buf : «core:linear/ListView<u8>»
     (crc : UInt32) (hp : buf.ptr = Int32.ofNat P) (hq : q + len < 2 ^ 31) (hF : max len 256 < F) :
     Returns F («core:deflate/crc32$unchecked» crc buf (Int32.ofNat q) (Int32.ofNat len))
       (go Zlib.crcByte data len q (crc ^^^ 0xFFFFFFFF) ^^^ 0xFFFFFFFF)
-      (Viewed P data q (q + len) buf.released) := by
+      (Holds P data q (q + len)) := by
   simp only [«core:deflate/crc32$unchecked», «core:deflate/crc32$unchecked$loop_1».eq_unfold, «core:deflate/CRC_TABLE»,
     «core:deflate/$init$CRC_TABLE»]
   refine Returns.bind (table_returns F (by omega) _) ?_
@@ -181,18 +181,18 @@ theorem checked_returns (data : ByteArray) (buf : «core:linear/ListView<u8>») 
     (hqn : q + len ≤ N) (hF : max len 256 < F) :
     Returns F («core:deflate/crc32» crc buf (Int32.ofNat q) (Int32.ofNat len))
       (go Zlib.crcByte data len q (crc ^^^ 0xFFFFFFFF) ^^^ 0xFFFFFFFF)
-      (Viewed P data q (q + len) buf.released) := by
+      (Holds P data q (q + len)) := by
   simp (disch := omega) only [«core:deflate/crc32», hl, i32_lit, i32_le, i32_sub, Nat.zero_le, decide_true,
     Bool.true_and, show len ≤ N - q by omega, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   exact unchecked_returns data buf P q len F crc hp (by omega) hF
 
 /-- The translated `crc32` over every byte array a `ListView<u8>` can hold,
-from any memory that holds it at the view's address and in which the view is
-live, is `Zlib.crc32`'s, and leaves memory as it found it. -/
+from any memory that holds it at the view's address, is `Zlib.crc32`'s, and
+leaves memory as it found it. -/
 theorem crc32_eq (data : ByteArray) (buf : «core:linear/ListView<u8>») (P F : Nat)
     (hp : buf.ptr = Int32.ofNat P) (hl : buf.len = Int32.ofNat data.size)
     (hs : data.size < 2 ^ 31) (hF : max data.size 256 < F) (mem : Mem)
-    (hm : Viewed P data 0 data.size buf.released mem) :
+    (hm : Holds P data 0 data.size mem) :
     «core:deflate/crc32» 0 buf 0 (Int32.ofNat data.size) mem F = .ok (Zlib.crc32 data, mem) := by
   rw [Zlib.crc32, foldl_go, show (0xFFFFFFFF : UInt32) = 0 ^^^ 0xFFFFFFFF from rfl]
   exact checked_returns data buf P 0 data.size data.size F 0 hp hl hs (by omega) hF mem

@@ -1,7 +1,6 @@
 // `list<borrow<t>>` — `wasi:webgpu`'s `gpu-queue.submit` shape. The element is
-// a `&Resource` on the Wado side and a `borrow` at the boundary: the adapter
-// must read the caller's own `List<&T>`, and the borrow must wrap the resource
-// rather than its `own` handle.
+// a `Borrow<Resource>` on the Wado side and a `borrow` at the boundary, which
+// must wrap the resource rather than its `own` handle.
 
 #[cm("wasi:demo/gfx@0.1.0#item")]
 resource Item {
@@ -15,12 +14,12 @@ interface Api {
     fn get_item() -> Item;
     #[cm("wasi:demo/gfx@0.1.0#submit")]
     #[cm_params("items")]
-    fn submit(items: List<&Item>);
+    fn submit(items: List<Borrow<Item>>);
 }
 
 export fn run() with (Api, Item) {
     let a = Api::get_item();
-    Api::submit([&a]);
+    Api::submit([Borrow::of(&a)]);
 }
 
 __DATA__

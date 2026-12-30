@@ -25,7 +25,7 @@ test "a List, a ByteList, a LinearArray and a list literal convert" {
 }
 
 fn pass_on(data: &ListView<u8>) -> i32 {
-    return sum(data);
+    return sum(&data);
 }
 
 fn sum_floats(data: &ListView<f32>) -> f32 {
@@ -47,11 +47,11 @@ test "a view passes on unconverted" {
 }
 
 fn through_bound<T: ListArg<u8>>(data: &T) -> i32 {
-    return sum(data);
+    return sum(&data);
 }
 
 fn through_mut_bound<T: ListArg<u8>>(data: &mut T) -> i32 {
-    return sum(data);
+    return sum(&data);
 }
 
 test "a reference to a bounded parameter converts as the parameter" {
@@ -65,7 +65,7 @@ struct Summer {}
 
 impl Summer {
     fn sum(&self, data: &ListView<u8>) -> i32 {
-        return sum(data);
+        return sum(&data);
     }
 }
 
@@ -74,22 +74,6 @@ test "a method's argument converts" {
     let bytes: ByteList = b"\x03\x04";
     assert summer.sum(bytes) == 7;
     assert summer.sum(&LinearArray::<u8>::filled(2, 1)) == 2;
-}
-
-struct Keeper {
-    view: Option<&ListView<u8>>,
-}
-
-fn keep(keeper: &mut Keeper, data: &ListView<u8>) -> i32 {
-    keeper.view = Some(data);
-    return data[0] as i32;
-}
-
-#[expect_trap]
-test "a view kept past its statement traps on a read" {
-    let mut keeper = Keeper { view: null };
-    assert keep(&mut keeper, [1, 2]) == 1;
-    let _ = keeper.view.unwrap()[0];
 }
 
 type Meters = f32;
@@ -121,22 +105,26 @@ test "a generic view parameter converts at an element the call names" {
 
 test "a view pins a generic view parameter's element" {
     let floats: List<f32> = [1.0, 2.0, 3.0];
-    let view = floats.lowered();
-    assert count(&view) == 3;
+    assert count(&floats.lowered()) == 3;
 }
 
 test "a reference converts as what it points at" {
     let mut list: List<u8> = [1, 2, 3];
     let bytes: ByteList = b"\x01\x02";
     let mut linear = LinearArray::<u8>::filled(2, 4);
-    let lent = &linear;
     assert sum(&list) == 6;
     assert sum(&mut list) == 6;
     assert sum(&bytes) == 3;
-    assert sum(&lent) == 8;
-    let lent_mut = &mut linear;
-    assert sum(lent_mut) == 8;
-    assert sum(&lent_mut) == 8;
+    assert sum_lent(&linear) == 8;
+    assert sum_lent_mut(&mut linear) == 8;
+}
+
+fn sum_lent(array: &LinearArray<u8>) -> i32 {
+    return sum(&array);
+}
+
+fn sum_lent_mut(array: &mut LinearArray<u8>) -> i32 {
+    return sum(&array);
 }
 
 test "a temporary array lives through the call" {

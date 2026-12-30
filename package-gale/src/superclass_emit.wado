@@ -40,8 +40,8 @@ internal fn after_receiver(items: &List<String>) -> String {
 /// op, each reading the recognizer the way an ANTLR base method reads `this`.
 internal fn gen_parser_super_interface<S: AsStrSlice>(w: &mut CodeWriter, name: S, ops: &List<SuperOp>) {
     w.line(`pub interface ${name} {`);
-    for let op of ops {
-        w.line(`    fn ${to_snake_case(&op.name)}(p: &Parser${super_op_params(op)}) -> bool;`);
+    for let op of &ops {
+        w.line(`    fn ${to_snake_case(op.name)}(p: &Parser${super_op_params(&op)}) -> bool;`);
     }
     w.line("}");
     w.blank();
@@ -52,14 +52,14 @@ internal fn gen_parser_super_interface<S: AsStrSlice>(w: &mut CodeWriter, name: 
 /// also takes the `Lexer`, for the command surface.
 internal fn gen_super_interface<S: AsStrSlice>(w: &mut CodeWriter, name: S, ops: &List<SuperOp>) {
     w.line(`pub interface ${name} {`);
-    for let op of ops {
+    for let op of &ops {
         if op.is_predicate {
-            w.line(`    fn ${to_snake_case(&op.name)}(view: LexerView${super_op_params(op)}) -> bool;`);
+            w.line(`    fn ${to_snake_case(op.name)}(view: LexerView${super_op_params(&op)}) -> bool;`);
         } else {
-            w.line(`    fn ${to_snake_case(&op.name)}(view: LexerView, lx: &mut Lexer${super_op_params(op)});`);
+            w.line(`    fn ${to_snake_case(op.name)}(view: LexerView, lx: &mut Lexer${super_op_params(&op)});`);
         }
     }
-    gen_super_hooks(w);
+    gen_super_hooks(&mut w);
     w.line("}");
     w.blank();
 }

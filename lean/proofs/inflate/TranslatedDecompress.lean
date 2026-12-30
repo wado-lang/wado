@@ -743,7 +743,7 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
     {E : List (Nat × Nat)} {W : Except Error (ByteArray × Nat)} (hPi : p + data.size < 2 ^ 32) (hPQ : p ≠ Q)
     (hmx : mx + 273 < 2 ^ 31) (hmem : base + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32)
     (hds : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 31 + data.size * 8 < F) (n : Nat) (s : LoopSt) :
-    Reaches F («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» .Gzip
+    Reaches F («core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$loop_1» .Gzip
         (byteSlice inp) s) (MInv data p Q mx Lc base E W n s)
       (fun r mem => match r with
         | .next s' => ∃ n', n' < n ∧ MInv data p Q mx Lc base E W n' s' mem
@@ -753,7 +753,7 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
   obtain ⟨acc, t, f, rfl, hf, hW, hL, rfl, rfl, ht, hacc, hzf, hzp, hzw, hzb, hzk, hzm, st, bytes, o, hzs, hB, hh0,
     hb0, hzo, hom, homv, how, hO⟩ := hI
   have h30 := hr.h30
-  simp only [«core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1»,
+  simp only [«core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$loop_1»,
     show («core:deflate/Format».Gzip == «core:deflate/Format».Gzip) = true from rfl, ↓reduceIte,
     starts_eq hr t (by omega), pure_bind]
   rcases hs : startsGzipMember data t with _ | _
@@ -966,7 +966,7 @@ theorem loop_reaches {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {fmt :
     (hPi : p + data.size < 2 ^ 32) (hPQ : p ≠ Q) (hmx : mx + 273 < 2 ^ 31)
     (hmem : base + 8 * (min mx (specPeak fmt data) + 273) + 1024 < 2 ^ 32)
     (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 31 + data.size * 8 < F) (s : LoopSt) :
-    Reaches F (Wado.loop s («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» fmt
+    Reaches F (Wado.loop s («core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$loop_1» fmt
         (byteSlice inp))) (Mid fmt data p Q mx base E out t s) (LPost fmt (specWhole fmt data) data p Q mx base E) := by
   have hn : data.size < F := Nat.lt_of_le_of_lt (show data.size ≤ 2 ^ 31 + data.size * 8 by omega) hF
   cases fmt with
@@ -1083,7 +1083,7 @@ theorem decompress_after {input : Bytes} {data : ByteArray} (hr : Rep input data
     (hmx : mx < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
     (hroom : fr + wide 5800 + 8 * (min (clampMax mx) (specPeak fmt data) + 273) + 1024 < 2 ^ 32)
     (hF16 : 2 ^ 31 + data.size * 16 < F) :
-    ∃ r mem', «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
+    ∃ r mem', «core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
         start F = .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ E) ∧ Decompresses fmt data mx r := by
   have h30 := hr.h30
   have hF : 2 ^ 31 + data.size * 8 < F := Nat.lt_of_le_of_lt (by omega) hF16
@@ -1094,7 +1094,7 @@ theorem decompress_after {input : Bytes} {data : ByteArray} (hr : Rep input data
     omega
   obtain ⟨Q, base, mem3, r, mem4, hw, hdw, hpQ, hbase, hpost⟩ := first_member hr fmt mx (specPeak fmt data) F mem2
     hH hhold hin hp0 hall hp32 hmx hds (first_peak fmt data) hroom hF16
-  simp only [«core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
+  simp only [«core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
     wado_default]
   have hdw' : «core:deflate/core:deflate/InflateStream::decode_whole» (newStream fmt Q (newOut (clampMax mx)))
       (linAt p data.size) 0 mem3 F = .ok (r, mem4) := hdw
@@ -1219,7 +1219,7 @@ theorem decompress_copied {input : Bytes} {data : ByteArray} (hr : Rep input dat
     {E : List (Nat × Nat)} {frB : Nat} (start : Mem) (hc : Copies input data start F E frB)
     (hmx : mx < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
     (hroom : frB + 8 * min mx (specPeak fmt data) + 2 ^ 15 < 2 ^ 32) (hF16 : 2 ^ 31 + data.size * 16 < F) :
-    ∃ r mem', «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
+    ∃ r mem', «core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
         start F = .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ E) ∧ Decompresses fmt data mx r := by
   obtain ⟨p, mem2, bs, bins, fr, hob, hH, hfr, hhold, hin, hp0, hall, hp32⟩ := hc
   -- `omega` exceeds the recursion depth on this one.
@@ -1234,7 +1234,7 @@ error where the spec errs, leaving no block in the heap. -/
 theorem decompress_eq {input : Bytes} {data : ByteArray} (hr : Rep input data) (fmt : Fmt) (mx F : Nat)
     (hmx : mx < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
     (hmem : data.size + 8 * min mx (specPeak fmt data) + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 31 + data.size * 16 < F) :
-    ∃ r mem', (init *> «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input fmt
+    ∃ r mem', (init *> «core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>» input fmt
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧ Decompresses fmt data mx r := by
   have h30 := hr.h30
   obtain ⟨hi, hc⟩ := fresh_copies hr F (Nat.lt_of_le_of_lt (show 2 ^ 30 ≤ 2 ^ 31 + data.size * 16 by omega) hF)
@@ -1252,7 +1252,7 @@ theorem decompress_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (st
     (hr : Rep input data) (hpos : 0 < data.size) (fmt : Fmt) (mx : Nat) (hmx : mx < 2 ^ 31)
     (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
     (hmem : fr + data.size + 8 * min mx (specPeak fmt data) + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 31 + data.size * 16 < F) :
-    ∃ r mem', «core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
+    ∃ r mem', «core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
         start F = .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ mem.blocks) ∧ Decompresses fmt data mx r :=
   decompress_copied hr fmt mx F start
     (heap_copies start mem F hfirst h hr hpos (Nat.lt_of_le_of_lt (show 2 ^ 30 ≤ 2 ^ 31 + data.size * 16 by omega) hF)
@@ -1311,7 +1311,7 @@ theorem decode_copied {input : Bytes} {data : ByteArray} (hr : Rep input data) (
     {E : List (Nat × Nat)} {frB : Nat} (start : Mem) (hc : Copies input data start F E frB)
     (hmx : mx < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
     (hroom : frB + 8 * min mx (runPeak fmt data 0) + 2 ^ 15 < 2 ^ 32) (hF16 : 2 ^ 31 + data.size * 16 < F) :
-    ∃ r mem', «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
+    ∃ r mem', «core:deflate/core:deflate/decode<core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
         start F = .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ E) ∧ Decodes fmt input data mx r := by
   obtain ⟨p, mem2, bs, bins, fr, hob, hH, hfr, hhold, hin, hp0, hall, hp32⟩ := hc
   have h30 := hr.h30
@@ -1326,7 +1326,7 @@ theorem decode_copied {input : Bytes} {data : ByteArray} (hr : Rep input data) (
     omega
   obtain ⟨Q, base, mem3, r, mem4, hw, hdw, hpQ, -, hpost⟩ := first_member hr fmt mx (runPeak fmt data 0) F mem2
     hH hhold hin hp0 hall hp32 hmx hds (Nat.le_refl _) hroom' hF16
-  simp only [«core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
+  simp only [«core:deflate/core:deflate/decode<core:prelude/bytes.wado/ByteList>», input_slice, pure_bind,
     wado_default]
   have hdw' : «core:deflate/core:deflate/InflateStream::decode_whole» (newStream fmt Q (newOut (clampMax mx)))
       (linAt p data.size) 0 mem3 F = .ok (r, mem4) := hdw
@@ -1362,7 +1362,7 @@ theorem decode_copied {input : Bytes} {data : ByteArray} (hr : Rep input data) (
 theorem decode_eq {input : Bytes} {data : ByteArray} (hr : Rep input data) (fmt : Fmt) (mx F : Nat)
     (hmx : mx < 2 ^ 31) (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
     (hmem : data.size + 8 * min mx (runPeak fmt data 0) + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 31 + data.size * 16 < F) :
-    ∃ r mem', (init *> «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» input fmt
+    ∃ r mem', (init *> «core:deflate/core:deflate/decode<core:prelude/bytes.wado/ByteList>» input fmt
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧ mem'.blocks = [] ∧ Decodes fmt input data mx r := by
   have h30 := hr.h30
   obtain ⟨hi, hc⟩ := fresh_copies hr F (Nat.lt_of_le_of_lt (show 2 ^ 30 ≤ 2 ^ 31 + data.size * 16 by omega) hF)
@@ -1380,7 +1380,7 @@ theorem decode_from {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (start 
     (hr : Rep input data) (hpos : 0 < data.size) (fmt : Fmt) (mx : Nat) (hmx : mx < 2 ^ 31)
     (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30)
     (hmem : fr + data.size + 8 * min mx (runPeak fmt data 0) + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 31 + data.size * 16 < F) :
-    ∃ r mem', «core:deflate/core:deflate/decode<&core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
+    ∃ r mem', «core:deflate/core:deflate/decode<core:prelude/bytes.wado/ByteList>» input fmt (Int32.ofNat mx)
         start F = .ok (r, mem') ∧ (∀ x ∈ mem'.blocks, x ∈ mem.blocks) ∧ Decodes fmt input data mx r :=
   decode_copied hr fmt mx F start
     (heap_copies start mem F hfirst h hr hpos (Nat.lt_of_le_of_lt (show 2 ^ 30 ≤ 2 ^ 31 + data.size * 16 by omega) hF)

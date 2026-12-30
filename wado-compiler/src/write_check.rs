@@ -1,10 +1,10 @@
 //! The write check over the TIR reify emits: an assignment writes a place, a
 //! `&mut` lends one for writing, and nothing on the way to the place's storage
 //! forbids the write. A target that is no place, a write that lands in a
-//! temporary, and one behind a `&` or an immutable binding are refused. A bare
-//! name assigned is the binder's to judge, with the rest of what a binding's
-//! initialization admits. A `&mut` of a temporary is no write anyone reads, so
-//! it is never refused.
+//! temporary, and one behind a `&` or an immutable binding are refused. A name
+//! declared without an initializer is the binder's to judge where it is
+//! assigned. A `&mut` of a temporary is no write anyone reads, so it is never
+//! refused.
 //!
 //! A lend is a `&mut`, or a call of `IndexMut` lending an element of its
 //! container. One a `&mut self` method takes as its receiver is judged at the
@@ -59,6 +59,8 @@ enum Refusal {
     Temporary,
     /// A `&` stands between the target and its storage.
     ThroughSharedReference,
+    /// The target is a binding not declared `mut`, replaced whole.
+    ImmutableName(String),
     /// The target is a part of a binding not declared `mut`.
     ImmutableBinding(String),
     /// The target is a global not declared `mut`.
@@ -76,6 +78,9 @@ impl From<WriteError> for Diagnostic {
             }
             (Site::Assignment, Refusal::ThroughSharedReference) => {
                 "cannot assign through immutable reference".to_string()
+            }
+            (Site::Assignment, Refusal::ImmutableName(name)) => {
+                format!("cannot assign to immutable variable '{name}'")
             }
             (Site::Assignment, Refusal::ImmutableBinding(name)) => {
                 format!("cannot assign into immutable '{name}'")
@@ -98,6 +103,9 @@ impl From<WriteError> for Diagnostic {
             ) => format!("cannot call `&mut self` method `{method}` on immutable '{name}'"),
             (Site::Lend | Site::Receiver(_), Refusal::NotAPlace | Refusal::Temporary) => {
                 unreachable!("a lend of a temporary is never refused")
+            }
+            (Site::Lend | Site::Receiver(_), Refusal::ImmutableName(_)) => {
+                unreachable!("a lend replaces no binding whole")
             }
         };
         Diagnostic {
@@ -151,6 +159,9 @@ fn check_function(
 struct Slot {
     name: String,
     is_mut: bool,
+    /// Whether it is declared without an initializer, so that the binder
+    /// judges each assignment of it.
+    uninitialized: bool,
 }
 
 impl Slot {
@@ -158,6 +169,7 @@ impl Slot {
         Slot {
             name: local.name.clone(),
             is_mut: local.is_mut,
+            uninitialized: false,
         }
     }
 }
@@ -378,7 +390,6 @@ impl Checker<'_, '_> {
             return operand.outcomes[reach as usize].clone();
         }
         let part = match reach {
-            // A whole binding assigned is the binder's to judge.
             Reach::Whole => false,
             Reach::Part => true,
             // The referent's storage is no binding's or temporary's.
@@ -402,7 +413,13 @@ impl Checker<'_, '_> {
                 });
             }
         };
-        (part && !slot.is_mut).then(|| Refusal::ImmutableBinding(slot.name.clone()))
+        if slot.is_mut {
+            None
+        } else if part {
+            Some(Refusal::ImmutableBinding(slot.name.clone()))
+        } else {
+            (!slot.uninitialized).then(|| Refusal::ImmutableName(slot.name.clone()))
+        }
     }
 
     /// Whether `expr` reads a binding holding a subscript's element, which
@@ -464,6 +481,16 @@ fn container(args: &[CallArg]) -> &TirExpr {
 
 impl TirRefVisitor for Checker<'_, '_> {
     fn visit_stmt(&mut self, stmt: &TirStmt) {
+        if let TirStmtKind::Let {
+            local_index,
+            value: None,
+            ..
+        } = &stmt.kind
+        {
+            let frame = self.frames.last_mut();
+            frame.expect("a body is walked in its frame").slots[*local_index as usize]
+                .uninitialized = true;
+        }
         if let TirStmtKind::Let {
             local_index,
             value: Some(value),

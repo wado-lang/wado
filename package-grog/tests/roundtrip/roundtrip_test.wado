@@ -34,7 +34,7 @@ fn unhex(text: String) -> ByteList {
 }
 
 fn held(bytes: &ByteList) -> LinearBuffer {
-    return LinearBuffer::of(LinearArray::from_slice(bytes));
+    return LinearBuffer::of(LinearArray::from_slice(&bytes));
 }
 
 /// Serves `content` `step` bytes a read, so every field straddles a read. An
@@ -49,8 +49,7 @@ struct Trickle {
 }
 
 impl Stream<u8> for Trickle {
-    fn begin_read(&mut self, this: &Stream<u8>, max: i32, into: ReadInto) -> StartedRead<u8> {
-        let _ = [this, into];
+    fn begin_read(&mut self, _this: &Stream<u8>, max: i32, _into: ReadInto) -> StartedRead<u8> {
         assert !self.open || self.at < self.content.len(), "a read waits on a writer with nothing more to send";
         self.largest = i32::max(self.largest, max);
         let end = i32::min(self.content.len(), self.at + i32::min(max, self.step));
@@ -101,7 +100,7 @@ test "every mapping round-trips" {
         contact: Option::Some(AccountContact::Phone(81)),
         scores: [1, -1, 300],
     };
-    assert grog::decode::<Account>(&grog::encode(&account)).unwrap() == account;
+    assert grog::decode::<Account>(grog::encode(&account)).unwrap() == account;
 }
 
 test "sint32 is zigzag and sfixed32 fixed on the wire" {
@@ -117,31 +116,31 @@ test "a repeated scalar is packed in proto3 and read either way" {
     assert grog::encode(&Account {
         scores: [1, -1],
     }).to_hex() == "8a01020201";
-    let unpacked = grog::decode::<Account>(&unhex("880102880101")).unwrap();
+    let unpacked = grog::decode::<Account>(unhex("880102880101")).unwrap();
     assert unpacked.scores == [1, -1];
 }
 
 test "a oneof holds its last member" {
-    let back = grog::decode::<Account>(&unhex("7a0161800102")).unwrap();
+    let back = grog::decode::<Account>(unhex("7a0161800102")).unwrap();
     assert back.contact == Option::Some(AccountContact::Phone(2));
 }
 
 test "an open enum keeps a number it does not declare" {
-    let back = grog::decode::<Account>(&unhex("5007")).unwrap();
+    let back = grog::decode::<Account>(unhex("5007")).unwrap();
     assert back.status == Status::Unrecognized(7);
     assert grog::encode(&back).to_hex() == "5007";
 }
 
 test "an undeclared field survives a round trip" {
     let input = unhex("0801a0063fa20603616263");
-    let back = grog::decode::<Account>(&input).unwrap();
+    let back = grog::decode::<Account>(input).unwrap();
     assert back.id == 1;
     assert grog::encode(&back).to_hex() == input.to_hex();
 }
 
 test "a message merges field by field" {
-    let mut account = grog::decode::<Account>(&unhex("0801")).unwrap();
-    grog::merge(&mut account, &unhex("12026869")).unwrap();
+    let mut account = grog::decode::<Account>(unhex("0801")).unwrap();
+    grog::merge(&mut account, unhex("12026869")).unwrap();
     assert account.id == 1;
     assert account.name == "hi";
 }
@@ -379,10 +378,10 @@ test "a repeated group is read one value at a time off a stream" {
 }
 
 test "a truncated or malformed input is refused" {
-    assert grog::decode::<Account>(&unhex("08")) matches { Err(_) };
-    assert grog::decode::<Account>(&unhex("1205ab")) matches { Err(_) };
-    assert grog::decode::<Account>(&unhex("0f")) matches { Err(_) };
-    assert grog::decode::<Account>(&unhex("1201ff")) matches { Err(_) };
+    assert grog::decode::<Account>(unhex("08")) matches { Err(_) };
+    assert grog::decode::<Account>(unhex("1205ab")) matches { Err(_) };
+    assert grog::decode::<Account>(unhex("0f")) matches { Err(_) };
+    assert grog::decode::<Account>(unhex("1201ff")) matches { Err(_) };
 }
 
 test "proto2 writes every set field, zeros included" {
@@ -395,7 +394,7 @@ test "proto2 writes every set field, zeros included" {
 
 test "a closed enum's undeclared number is an unknown field" {
     let input = unhex("08011009");
-    let back = grog::decode::<legacy::Record>(&input).unwrap();
+    let back = grog::decode::<legacy::Record>(input).unwrap();
     assert back.level matches { null };
     assert grog::encode(&back).to_hex() == input.to_hex();
 }
@@ -418,7 +417,7 @@ test "a group is delimited by tags" {
     };
     let bytes = grog::encode(&record);
     assert bytes.to_hex() == "333a016e34434a0161444344";
-    assert grog::decode::<legacy::Record>(&bytes).unwrap() == record;
+    assert grog::decode::<legacy::Record>(bytes).unwrap() == record;
 }
 
 test "onnx.proto round-trips a model" {
@@ -443,7 +442,7 @@ test "onnx.proto round-trips a model" {
             ],
         }),
     };
-    assert grog::decode::<onnx::ModelProto>(&grog::encode(&model)).unwrap() == model;
+    assert grog::decode::<onnx::ModelProto>(grog::encode(&model)).unwrap() == model;
 }
 
 test "descriptor.proto describes itself" {
@@ -465,7 +464,7 @@ test "descriptor.proto describes itself" {
         ],
         syntax: Option::Some("proto3"),
     };
-    assert grog::decode::<descriptor::FileDescriptorProto>(&grog::encode(&file)).unwrap() == file;
+    assert grog::decode::<descriptor::FileDescriptorProto>(grog::encode(&file)).unwrap() == file;
 }
 
 test "struct.proto nests values through a map and a oneof" {
@@ -479,7 +478,7 @@ test "struct.proto nests values through a map and a oneof" {
             ],
         })),
     };
-    assert grog::decode::<pbstruct::Value>(&grog::encode(&value)).unwrap() == value;
+    assert grog::decode::<pbstruct::Value>(grog::encode(&value)).unwrap() == value;
 }
 
 /// `depth` lists, each holding the next, as `Value`s.
@@ -501,7 +500,7 @@ test "a oneof message member read again merges in place" {
     for let _ of 0..<k {
         input.extend(&b"\x32\x04\x0a\x02\x08\x00");
     }
-    let back = grog::decode::<pbstruct::Value>(&input).unwrap();
+    let back = grog::decode::<pbstruct::Value>(input).unwrap();
     let Some(pbstruct::ValueKind::ListValue(list)) = back.kind else {
         panic("the last member read is the list");
     };
@@ -512,7 +511,7 @@ test "an open enum is equal by its number" {
     assert Status::Unrecognized(1) == Status::Active;
     assert Status::Unrecognized(7) != Status::Active;
     assert Status::Unrecognized(-1) < Status::Unspecified && Status::Retired < Status::Unrecognized(3);
-    assert grog::decode::<Account>(&grog::encode(&Account { status: Status::Unrecognized(1) })).unwrap() == Account {
+    assert grog::decode::<Account>(grog::encode(&Account { status: Status::Unrecognized(1) })).unwrap() == Account {
         status: Status::Active,
     };
 }
@@ -522,12 +521,12 @@ test "an open enum's zero is left off the wire however it is spelled" {
 }
 
 test "nesting past the depth limit is refused" {
-    assert grog::decode::<pbstruct::Value>(&nested_lists(50)) matches { Ok(_) };
-    assert grog::decode::<pbstruct::Value>(&nested_lists(51)) matches { Err(_) };
+    assert grog::decode::<pbstruct::Value>(nested_lists(50)) matches { Ok(_) };
+    assert grog::decode::<pbstruct::Value>(nested_lists(51)) matches { Err(_) };
 }
 
 test "a message behind its length nests as deep as a decode allows" {
-    let deepest = grog::decode::<pbstruct::Value>(&nested_lists(50)).unwrap();
+    let deepest = grog::decode::<pbstruct::Value>(nested_lists(50)).unwrap();
     let read: List<Result<pbstruct::Value, grog::DecodeError>> = grog::delimited::<pbstruct::Value>(held(
         &grog::encode_delimited(&deepest),
     )).collect();

@@ -93,7 +93,7 @@ fn generator_attr() -> String {
 // ===== Descriptor format =====
 
 fn is_known_section(name: &String) -> bool {
-    return match *name {
+    return match name {
         "notes" | "type" | "grammar" | "slaveGrammar" | "start" | "input" | "output" | "errors" | "flags" | "skip" => true,
         _ => false,
     };
@@ -159,7 +159,7 @@ fn parse_descriptor_text(text: &String) -> ParsedDescriptor {
                 current_value = String::with_capacity(256);
             },
             null => {
-                current_value.push_str(&line);
+                current_value.push_str(line);
                 current_value.push('\n');
             },
         }
@@ -279,7 +279,7 @@ fn post_process(raw: &String) -> String {
     }
     if trimmed.contains("\n") {
         let mut s = String::with_capacity(trimmed.len() + 1);
-        s.push_str(&trimmed);
+        s.push_str(trimmed);
         s.push('\n');
         return s;
     }
@@ -297,7 +297,7 @@ variant Triage {
 fn read_file_to_string(dir: &Descriptor, path: &String) -> Result<String, ErrorCode> with Descriptor {
     let opened = match dir.open_at(
         PathFlags::none(),
-        *path,
+        path,
         OpenFlags::none(),
         DescriptorFlags::Read,
     ).wait() {
@@ -319,7 +319,7 @@ fn read_file_to_string(dir: &Descriptor, path: &String) -> Result<String, ErrorC
 fn write_file_string(dir: &Descriptor, path: &String, content: &String) -> Result<(), ErrorCode> with Descriptor {
     let file = match dir.open_at(
         PathFlags::none(),
-        *path,
+        path,
         OpenFlags::Create | OpenFlags::Truncate,
         DescriptorFlags::Read | DescriptorFlags::Write,
     ).wait() {

@@ -85,7 +85,7 @@ use t_uStartingCharDoesNotCauseIllegalUnicodeEscape from "../../grammars/ParserE
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/PredicatedIfIfElse" {
     let input = "if x if x a else b";
-    let result = t_PredicatedIfIfElse::parse_s(&input);
+    let result = t_PredicatedIfIfElse::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -99,7 +99,7 @@ test "stage_a_parse: ParserExec/PredicatedIfIfElse" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/PredictionIssue334" {
     let input = "a";
-    let result = t_PredictionIssue334::parse_file_(&input);
+    let result = t_PredictionIssue334::parse_file_(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -111,9 +111,9 @@ test "stage_a_parse: ParserExec/PredictionIssue334" {
 test "stage_b: ParserExec/PredictionIssue334" {
     let input = "a";
     let expected = "(file_ (item a))";
-    let result = t_PredictionIssue334::parse_file_(&input);
+    let result = t_PredictionIssue334::parse_file_(input);
     let actual = t_PredictionIssue334::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -124,7 +124,7 @@ test "stage_b: ParserExec/PredictionIssue334" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/PredictionMode_LL" {
     let input = "X Y";
-    let result = t_PredictionMode_LL::parse_r(&input);
+    let result = t_PredictionMode_LL::parse_r(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -136,9 +136,9 @@ test "stage_a_parse: ParserExec/PredictionMode_LL" {
 test "stage_b: ParserExec/PredictionMode_LL" {
     let input = "X Y";
     let expected = "(r (a X) (b Y))";
-    let result = t_PredictionMode_LL::parse_r(&input);
+    let result = t_PredictionMode_LL::parse_r(input);
     let actual = t_PredictionMode_LL::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -150,7 +150,7 @@ test "stage_b: ParserExec/PredictionMode_LL" {
 test "stage_c_output: ParserExec/PredictionMode_SLL" {
     let input = "X Y";
     let expected = "XY\n";
-    let result = t_PredictionMode_SLL::parse_r(&input);
+    let result = t_PredictionMode_SLL::parse_r(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -162,7 +162,7 @@ test "stage_c_output: ParserExec/PredictionMode_SLL" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/ReferenceToATN_2" {
     let input = "a 34 c";
-    let result = t_ReferenceToATN_1::parse_a(&input);
+    let result = t_ReferenceToATN_1::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -177,7 +177,7 @@ test "stage_a_parse: ParserExec/ReferenceToATN_2" {
 test "stage_c_output: ParserExec/ReferenceToATN_2" {
     let input = "a 34 c";
     let expected = "a34c\n";
-    let result = t_ReferenceToATN_1::parse_a(&input);
+    let result = t_ReferenceToATN_1::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -188,7 +188,7 @@ test "stage_c_output: ParserExec/ReferenceToATN_2" {
 test "stage_b_oracle: ParserExec/ReferenceToATN_2" {
     let input = "a 34 c";
     let expected = "(a a 34 c)";
-    let result = t_ReferenceToATN_1::parse_a(&input);
+    let result = t_ReferenceToATN_1::parse_a(input);
     let actual = t_ReferenceToATN_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -200,7 +200,7 @@ test "stage_b_oracle: ParserExec/ReferenceToATN_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/ReservedWordsEscaping" {
     let input = "for for break break for if if for continue";
-    let result = t_ReservedWordsEscaping::parse_root(&input);
+    let result = t_ReservedWordsEscaping::parse_root(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -215,7 +215,7 @@ test "stage_a_parse: ParserExec/ReservedWordsEscaping" {
 test "stage_c_output: ParserExec/ReservedWordsEscaping" {
     let input = "for for break break for if if for continue";
     let expected = "for for break break for if if for continue";
-    let result = t_ReservedWordsEscaping::parse_root(&input);
+    let result = t_ReservedWordsEscaping::parse_root(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -226,7 +226,7 @@ test "stage_c_output: ParserExec/ReservedWordsEscaping" {
 test "stage_b_oracle: ParserExec/ReservedWordsEscaping" {
     let input = "for for break break for if if for continue";
     let expected = "(root (continue (for for ) (for for )) (continue break  break  (for for )) (continue if  if ) (continue (continue (for for )) continue))";
-    let result = t_ReservedWordsEscaping::parse_root(&input);
+    let result = t_ReservedWordsEscaping::parse_root(input);
     let actual = t_ReservedWordsEscaping::to_string_tree(&result);
     assert actual == expected;
 }
@@ -238,7 +238,7 @@ test "stage_b_oracle: ParserExec/ReservedWordsEscaping" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/TokenOffset" {
     let input = "12 34 56 66";
-    let result = t_TokenOffset::parse_a(&input);
+    let result = t_TokenOffset::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -253,7 +253,7 @@ test "stage_a_parse: ParserExec/TokenOffset" {
 test "stage_c_output: ParserExec/TokenOffset" {
     let input = "12 34 56 66";
     let expected = "12345666\n";
-    let result = t_TokenOffset::parse_a(&input);
+    let result = t_TokenOffset::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -264,7 +264,7 @@ test "stage_c_output: ParserExec/TokenOffset" {
 test "stage_b_oracle: ParserExec/TokenOffset" {
     let input = "12 34 56 66";
     let expected = "(a 12 34 56 66)";
-    let result = t_TokenOffset::parse_a(&input);
+    let result = t_TokenOffset::parse_a(input);
     let actual = t_TokenOffset::to_string_tree(&result);
     assert actual == expected;
 }
@@ -276,7 +276,7 @@ test "stage_b_oracle: ParserExec/TokenOffset" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/Wildcard" {
     let input = "x=10; abc;;;; y=99;";
-    let result = t_Wildcard::parse_a(&input);
+    let result = t_Wildcard::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -291,7 +291,7 @@ test "stage_a_parse: ParserExec/Wildcard" {
 test "stage_c_output: ParserExec/Wildcard" {
     let input = "x=10; abc;;;; y=99;";
     let expected = "x=10;\ny=99;\n";
-    let result = t_Wildcard::parse_a(&input);
+    let result = t_Wildcard::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -302,7 +302,7 @@ test "stage_c_output: ParserExec/Wildcard" {
 test "stage_b_oracle: ParserExec/Wildcard" {
     let input = "x=10; abc;;;; y=99;";
     let expected = "(a (assign x = 10 ;) abc ; ; ; ; (assign y = 99 ;))";
-    let result = t_Wildcard::parse_a(&input);
+    let result = t_Wildcard::parse_a(input);
     let actual = t_Wildcard::to_string_tree(&result);
     assert actual == expected;
 }
@@ -314,7 +314,7 @@ test "stage_b_oracle: ParserExec/Wildcard" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/uStartingCharDoesNotCauseIllegalUnicodeEscape" {
     let input = "u";
-    let result = t_uStartingCharDoesNotCauseIllegalUnicodeEscape::parse_u(&input);
+    let result = t_uStartingCharDoesNotCauseIllegalUnicodeEscape::parse_u(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -329,7 +329,7 @@ test "stage_a_parse: ParserExec/uStartingCharDoesNotCauseIllegalUnicodeEscape" {
 test "stage_c_output: ParserExec/uStartingCharDoesNotCauseIllegalUnicodeEscape" {
     let input = "u";
     let expected = "u\n";
-    let result = t_uStartingCharDoesNotCauseIllegalUnicodeEscape::parse_u(&input);
+    let result = t_uStartingCharDoesNotCauseIllegalUnicodeEscape::parse_u(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -340,7 +340,7 @@ test "stage_c_output: ParserExec/uStartingCharDoesNotCauseIllegalUnicodeEscape" 
 test "stage_b_oracle: ParserExec/uStartingCharDoesNotCauseIllegalUnicodeEscape" {
     let input = "u";
     let expected = "(u u)";
-    let result = t_uStartingCharDoesNotCauseIllegalUnicodeEscape::parse_u(&input);
+    let result = t_uStartingCharDoesNotCauseIllegalUnicodeEscape::parse_u(input);
     let actual = t_uStartingCharDoesNotCauseIllegalUnicodeEscape::to_string_tree(&result);
     assert actual == expected;
 }

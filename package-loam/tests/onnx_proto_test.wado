@@ -393,7 +393,7 @@ fn read_external(weight: onnx::TensorProto, files: &HashMap<String, ByteList>) -
             initializer: [weight],
         }),
     };
-    return read_with_external(grog::encode(&model), files);
+    return read_with_external(grog::encode(&model), &files);
 }
 
 test "an initializer's external data comes out of the file its location names" {
@@ -447,17 +447,17 @@ test "externalizing moves each weight's raw data out, back to back, and keeps a 
             ],
         }),
     });
-    let [external, data] = externalize(&model, "m.onnx_data").unwrap();
+    let [external, data] = externalize(model, "m.onnx_data").unwrap();
 
     assert data == b"\x00\x00\x80\x3f\x00\x00\x00\x40\x00\x00\x40\x40\x00\x00\x80\x40";
-    let left = read(&external).unwrap();
+    let left = read(external).unwrap();
     assert left.initializers[0].data matches { null } && left.initializers[1].data matches { null };
     assert left.in_place.unwrap().ranges["W"] == WeightRange { file: "m.onnx_data", start: 8, end: 16 };
     assert left.constants.contains_key("S");
     let mut files = HashMap::<String, ByteList>::new();
     files["m.onnx_data"] = data;
-    let read_back = read_with_external(&external, &files).unwrap();
-    assert read_back.initializers[1].data == read(&model).unwrap().initializers[1].data;
+    let read_back = read_with_external(external, &files).unwrap();
+    assert read_back.initializers[1].data == read(model).unwrap().initializers[1].data;
 }
 
 test "the committed external tiny GPT-2 is what externalizing its model writes" {
@@ -492,7 +492,7 @@ test "an initializer that shapes an output names an element type the build does 
 
 test "a model whose weights are external already is not externalized again" {
     let external = #include_bytes("./models/tiny-gpt2/external/model.onnx");
-    let e = externalize(&external, "model.onnx_data").unwrap_err();
+    let e = externalize(external, "model.onnx_data").unwrap_err();
 
     assert e.reason.ends_with(": external data already");
 }
@@ -679,7 +679,7 @@ test "a sequence, an optional and the type an attribute holds are read as the te
     };
     let graph = graph_of(grog::encode(&model));
     let text = read_text(
-        &`<ir_version: 8, opset_import: ["" : 18]>
+        `<ir_version: 8, opset_import: ["" : 18]>
         g (seq(float[2]) S, optional(seq(float[2])) O) => () { Y = Identity(S) }`,
     ).unwrap();
     assert graph.inputs == text.inputs;
@@ -710,7 +710,7 @@ test "a map is read as the text spells it, and one of other keys names them" {
             }),
         });
     };
-    let text = read_text(&"g (seq(map(string, float[2])) M) => () { Y = Identity(M) }").unwrap();
+    let text = read_text("g (seq(map(string, float[2])) M) => () { Y = Identity(M) }").unwrap();
     assert graph_of(mapped(String)).inputs == text.inputs;
     let keyed = read(mapped(Int32)).unwrap_err().reason;
     assert keyed == "M: a map of int32 keys is not read, only of int64 or string", keyed;

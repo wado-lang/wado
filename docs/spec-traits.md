@@ -38,9 +38,9 @@ test {
 }
 ```
 
-An impl, with a trait or without one, is written for a type or for one
-reference to it (`impl Greet for &Person`, `impl &mut Person`). A reference to
-a reference (`&&Person`, `&mut &Person`) is a compile error there.
+An impl, with a trait or without one, is written for a type. `&Person` is
+[no type](./spec-memory.md#where-a-lend-stands), so `impl Greet for &Person` is
+an error.
 
 An impl method takes and returns what its trait method declares, read at the
 impl. Its own type parameters require no more than the trait method's do: each
@@ -123,16 +123,14 @@ answers:
 1. An inherent method (`impl Type { … }`) shadows the trait methods of that
    name at its link of the newtype chain and at every link past it. A trait
    impl at a nearer link answers instead.
-2. A reference receiver's concrete `&T` impls come before its pointee's.
-3. The trait impls that apply to the receiver are ranked, below.
-4. A receiver whose type is a type parameter answers from its bounds instead.
+2. The trait impls that apply to the receiver are ranked, below.
+3. A receiver whose type is a type parameter answers from its bounds instead.
    A method that two or more of them declare is an error.
 
-A link is one type of the newtype chain together with the references to it. A
-call on `&W`, where `W` is a newtype over `Inner`, has two links: `&W` and `W`,
-then `&Inner` and `Inner`. So an inherent `fn m(&self)` on `W` shadows an
-`impl Tr for &W` as well as an `impl Tr for W`, and a trait impl on `W` answers
-before an inherent method on `Inner`.
+A link is one type of the newtype chain. A call on a `W`, where `W` is a newtype
+over `Inner`, has two links: `W`, then `Inner`. So an inherent `fn m(&self)` on
+`W` shadows an `impl Tr for W`, and a trait impl on `W` answers before an
+inherent method on `Inner`. How the receiver was lent changes nothing.
 
 <!-- {"fixture":"spec_traits_inherent_wins.wado"} -->
 
@@ -205,10 +203,7 @@ A call's candidates come from two places:
   one written for the receiver's own type, for one instantiation of it
   (`impl Tag for Box<i32>`), for some of its instantiations
   (`impl<T> Tag for Pair<T, i32>`), or for its head (`impl<T> Tag for Box<T>`).
-- Every value blanket (`impl<T: Bound> Tr for T`) whose bounds the receiver
-  satisfies.
-- Every reference blanket (`impl<T: Bound> Tr for &T`) whose bounds the pointee
-  of a reference receiver satisfies.
+- Every blanket (`impl<T: Bound> Tr for T`) whose bounds the receiver satisfies.
 
 A target reaches a receiver when every position it pins holds the receiver's
 argument there. A type parameter stands for one type wherever the target writes
@@ -216,13 +211,13 @@ it, at any depth. So `impl<T> Tag for Pair<List<T>, i32>` reaches
 `Pair<List<u8>, i32>`, and `impl<T> Tag for Pair<T, T>` does not reach
 `Pair<i32, i64>`.
 
-A value blanket must bound its receiver parameter. An unbounded
+A blanket must bound its receiver parameter. An unbounded
 `impl<T> Tr for T` names no condition that could select it, so it is rejected
 where it is written.
 
 `()` is the unit type, not the empty tuple `[]`, so an impl for `[..T]` never
-reaches it. An anonymous struct is a shape no impl can name, so only a value
-blanket reaches it.
+reaches it. An anonymous struct is a shape no impl can name, so only a blanket
+reaches it.
 
 #### The Order
 
@@ -237,8 +232,7 @@ blanket impls. They are ranked:
    of one trait. Impls of two traits at one level are the ambiguity below,
    however much of the receiver each names. One written for the receiver
    (`impl Tag for Box<i32>`) comes first, then one written for its head
-   (`impl<T> Tag for Box<T>`), then a value blanket
-   (`impl<T: Bound> Tr for T`). A blanket names no type at all, only a
+   (`impl<T> Tag for Box<T>`), then a blanket (`impl<T: Bound> Tr for T`). A blanket names no type at all, only a
    condition the receiver meets. At one argument list, an impl writing the
    trait's arguments (`impl Pick<String> for Tag`) comes before one writing a
    parameter there (`impl<K> Pick<K> for Tag`). See
@@ -251,23 +245,6 @@ impls, so a blanket whose bound only the base satisfies is still a candidate for
 the newtype, at the base's level. This holds when the bound is met through
 another blanket too: if that blanket's own bound holds only at the base, both
 sit at the base's level.
-
-A reference does not interrupt the chain. A call on `&W`, where `W` is a newtype
-over `Inner`, visits `&W`, then `W`, then `&Inner`, then `Inner`. Within one
-level the reference precedes its pointee.
-
-A reference blanket's method taking `&self` or `&mut self` is the exception. The
-pointee's own method of that name answers first, and the blanket's where the
-pointee has none. Both would read the same value, and the pointee's reads it
-directly. So a reference blanket forwards to its pointee with
-`(*self).method()`. Its method taking `self` by value keeps the order: it takes
-the reference, where the pointee's would take the value out of it.
-
-A newtype over a reference continues to the pointee. A call on `H`, where
-`type H = &mut T`, visits `H`, then `&mut T`, then `T`, so `T`'s impls answer it
-as they answer a call on `&mut T`. Only a reference a newtype wraps continues
-the chain this way. See
-[A Newtype over a Reference](./spec-types.md#a-newtype-over-a-reference).
 
 How many positions a head impl pins is not part of its generality, so
 `impl<T> Tr for Pair<T, i32>` and `impl<A, B> Tr for Pair<A, B>` tie at
@@ -348,8 +325,8 @@ for the type itself answers.
 
 A bound that does not hold produces no candidate. An impl's bound on its own
 parameter is read the same way wherever the impl puts that parameter: in a type
-argument (`impl<T: B> Tr for List<T>`), in a pointee (`impl<T: B> Tr for &T`),
-or in a pack's elements (`impl<..T: B> Tr for [..T]`).
+argument (`impl<T: B> Tr for List<T>`), or in a pack's elements
+(`impl<..T: B> Tr for [..T]`).
 
 A rigid type parameter satisfies a bound from the bounds in force on it and from
 nothing else. So `[..T]: Ord` does not hold of `[A, B]` under
@@ -367,7 +344,7 @@ trait with the trait-qualified form `Trait::method(recv, args…)` instead:
 
 ```wado
 fn show(p: P, f: &mut Formatter) {
-    Display::fmt(&p, f);          // p implements two traits declaring `fmt`
+    Display::fmt(&p, &mut f);          // p implements two traits declaring `fmt`
 }
 
 fn name_of<T: Left + Right>(x: T) -> String {
@@ -634,7 +611,7 @@ fn both<S: Store>(s: &S) -> [S::Buf<i32>, S::Buf<String>] {
 }
 
 fn total<S: Store>(s: &S) -> i32 {
-    let [ints, strs] = both(s);
+    let [ints, strs] = both(&s);
     return s.count(&ints) + s.count(&strs);
 }
 
@@ -796,7 +773,7 @@ impl<S: ReflectStruct<FieldTypes = [..F]>, ..F: Inspect> Show for S {
     fn show(&self) -> String {
         let mut out = "";
         for let f of ReflectStruct::<S>::members() {
-            out.push_str(`${f.get(self):?};`);
+            out.push_str(`${f.get(&self):?};`);
         }
         return out;
     }
@@ -884,9 +861,9 @@ fn max<T: Ord>(a: T, b: T) -> T {
 
 // Bounded impl blocks - methods only available when T: Ord
 impl<T: Ord> Pair<T> {
-    pub fn sort(&mut self) { *self = self.sorted(); }
+    pub fn sort(&mut self) { self = self.sorted(); }
     pub fn sorted(&self) -> Pair<T> {
-        return if self.first > self.second { Pair { first: self.second, second: self.first } } else { *self };
+        return if self.first > self.second { Pair { first: self.second, second: self.first } } else { self };
     }
 }
 
@@ -910,49 +887,6 @@ test {
 A type parameter has no fields. A field read on one is an error where it is
 written, and so is one on `Self` in a trait or on an associated type, whatever
 type a use supplies.
-
-### A Reference as a Type Argument
-
-A reference satisfies a bound in one of two ways. A trait implemented for the
-reference is satisfied by that impl. Otherwise the reference stands in for what
-it points to: `&T` satisfies a bound `T` satisfies, and a method called through
-the bound is the referent's, called through the reference. An associated type
-read through the bound is the answering impl's, as the method is.
-
-It stands in only where every method borrows it. A reference does not satisfy
-through its referent:
-
-- a trait with a method taking `self` by value, which would read the referent
-  out of the reference;
-- a trait with a method that has no receiver and names `Self`, which has
-  nothing to read through;
-- a trait with a method that names `Self` past its receiver, other than to
-  project an associated type off it: the referent's method takes and gives the
-  referent where the bound says the reference;
-- `Ord`.
-
-Such a trait is satisfied by the value, or by a reference it is implemented for.
-
-<!-- {"fixture":"reference_denied_by_value_self_bound.wado"} -->
-
-```wado
-fn size_of<T: Size>(t: T) -> i32 {
-    return t.size();
-}
-
-fn bump<affine T: Bump>(t: T) -> i32 {
-    return t.bumped();
-}
-
-export fn run() {
-    let mut c = Counter { n: 1 };
-    assert size_of(&c) == 1;
-    assert bump(c) == 2;
-    assert bump(&mut c) == 2;
-}
-```
-
-The last call is a compile error: `&mut Counter` does not implement `Bump`.
 
 ### Bounds on Generic Traits
 
@@ -1174,10 +1108,6 @@ For `impl<P1..Pn> Trait<A1..Am> for T0`, the implementation is valid if and only
 
 A type parameter `Pk` is _uncovered_ at position `i` if the type at position `i` is literally `Pk` (bare, not wrapped inside another type constructor). `List<Pk>` is covered; `Pk` alone is uncovered.
 
-#### Fundamental types
-
-`&T` and `&mut T` are _fundamental_: they are looked through when checking positions. `impl Trait for &LocalType` counts as having `LocalType` at position `T0`.
-
 ### Examples
 
 | Implementation                       | Verdict   | Reason                                                     |
@@ -1253,7 +1183,7 @@ the trait through an operator, a method or a bound:
 <!-- {"fixture":"impl_trait_arg_specific_wins.wado"} -->
 
 ```wado
-impl Add<String> for Tag { type Output = String; fn add(&self, rhs: &String) -> String { return `${self.name}:${*rhs}`; } }      // specific — wins for String
+impl Add<String> for Tag { type Output = String; fn add(&self, rhs: &String) -> String { return `${self.name}:${rhs}`; } }      // specific — wins for String
 impl<R: Text> Add<R> for Tag { type Output = String; fn add(&self, rhs: &R) -> String { return `${self.name}~${rhs.text()}`; } } // general
 
 fn joined<A: Add<U, Output = String>, U>(a: A, u: U) -> String {
@@ -1477,7 +1407,7 @@ trait Take<T> with () {
 
 impl Take<i32> for bool {
     fn take(&self, v: &i32) -> i32 {
-        return *v;
+        return v;
     }
 }
 
@@ -1602,9 +1532,7 @@ it. An `Eq` taken from `cmp` holds wherever the written `Ord` does, so
 `impl<T: Ord> Ord for Ranked<T>` makes `Ranked<T>` an `Eq` where `T: Ord`, and
 `impl Ord for Ranked<i32>` takes `Eq` from `cmp` at `Ranked<i32>` alone, leaving
 every other `Ranked` to derive both from its members. Likewise
-`impl Eq for Named<i32>` withholds `Ord` from `Named<i32>` only. A reference
-reads no row: its `Eq` and `Ord` are the prelude's, which compare what it
-points to.
+`impl Eq for Named<i32>` withholds `Ord` from `Named<i32>` only.
 
 A [marker](#compiler-synthesized-impl) asks for the impl this rule gives. So
 `impl Eq for T;` beside a written `cmp` takes `Eq` from `cmp`, and
@@ -1630,8 +1558,7 @@ instances it reaches. `impl<T> Eq for Pair<T, i32>` answers for
 `Pair<String, i32>`, and `Pair<i32, i64>` still derives. An impl reaches every
 instance of its head only when its target writes each argument as a distinct
 type parameter. A concrete argument or a repeated parameter narrows it to some
-instances, and a reference, a tuple, `()`, or a function type is one shape at a
-time.
+instances, and a tuple, `()`, or a function type is one shape at a time.
 
 `Inspect` holds for every type, a type parameter included. A user-defined trait
 is never derived.
@@ -1709,7 +1636,7 @@ supply.
 <!-- {"fixture":"spec_traits_format_bounds.wado"} -->
 
 ```wado
-fn describe<T>(v: &T) -> String { return `${*v:?}`; }         // any type
+fn describe<T>(v: &T) -> String { return `${v:?}`; }         // any type
 fn label<T: Display>(v: &T) -> String { return `${v}`; }     // requires a `Display`
 
 test {

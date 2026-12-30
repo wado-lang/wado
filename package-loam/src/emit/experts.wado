@@ -24,7 +24,7 @@ impl ExpertGroup {
     internal fn pools(&self) -> List<String> {
         let mut pools: List<String> = [];
         for let layer of &self.layers {
-            pools.extend(layer);
+            pools.extend(&layer);
         }
         return pools;
     }
@@ -51,7 +51,7 @@ impl ExpertPlan {
     /// pooled where each expert weight it reads is an initializer nothing else
     /// reads, whether the graph carries it or a checkpoint holds it.
     internal fn of(graph: &Graph<CoreNode>, checked: &Checked, taken: &mut NameRegistry) -> ExpertPlan {
-        let elsewhere = read_twice(graph, checked);
+        let elsewhere = read_twice(&graph, &checked);
         let mut initializers = HashSet::<String>::new();
         for let vi of &graph.initializers {
             initializers.insert(vi.name);
@@ -75,11 +75,11 @@ impl ExpertPlan {
                 continue;
             }
             let quantized = m.q;
-            let layout = `${layout_of(operation, checked)} ${quantized.bits}/${quantized.block}`;
+            let layout = `${layout_of(&operation, &checked)} ${quantized.bits}/${quantized.block}`;
             let at = match layouts.into_iter().position(&|l| l == layout) {
                 Some(at) => at,
                 null => {
-                    let slots = taken.fresh("ExpertSlots", &layout);
+                    let slots = taken.fresh("ExpertSlots", layout);
                     layouts.push(layout);
                     plan.groups.push(ExpertGroup { layers: [], steps: [], slots, quantized });
                     plan.groups.len() - 1;
@@ -98,7 +98,7 @@ impl ExpertPlan {
 
     /// Whether `weight` is held as a pool.
     internal fn is_pooled(&self, weight: &String) -> bool {
-        return self.pooled.contains(*weight);
+        return self.pooled.contains(weight);
     }
 
     /// Where each pooled `QMoE` reads its experts, by its first output.
@@ -123,8 +123,8 @@ impl ExpertPlan {
     /// The axes of the pool `pool`: its group's slots, then its own past its
     /// first.
     internal fn pool_axes(&self, checked: &Checked, pool: &String) -> String {
-        let group = self.groups.into_iter().find(&|g| g.pools().contains(pool)).unwrap();
-        let axes = checked.shapes[*pool].axes;
+        let group = self.groups.into_iter().find(&|g| g.pools().contains(&pool)).unwrap();
+        let axes = checked.shapes[pool].axes;
         let rest: List<String> = axes[1..<axes.len()].into_iter().map(|a| a.name).collect();
         let mut all: List<String> = [group.slots];
         all.extend(&rest);
@@ -160,7 +160,7 @@ fn read_twice(graph: &Graph<CoreNode>, checked: &Checked) -> HashSet<String> {
     for let vi of &graph.outputs {
         twice.insert(vi.name);
     }
-    for let region of regions_of(graph, checked) {
+    for let region of regions_of(&graph, &checked) {
         for let t of read_twice(&region.graph, &region.checked) {
             twice.insert(t);
         }

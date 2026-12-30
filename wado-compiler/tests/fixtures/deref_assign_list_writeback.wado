@@ -5,16 +5,16 @@
 // `GenericInstance` struct) silently dropped the assignment at every opt level.
 
 fn reset_empty(buf: &mut List<i32>) {
-    *buf = [];
+    buf = [];
 }
 
 fn replace(buf: &mut List<i32>) {
     let v: List<i32> = [9, 9];
-    *buf = v;
+    buf = v;
 }
 
 fn replace_strings(buf: &mut List<String>) {
-    *buf = ["x", "y"];
+    buf = ["x", "y"];
 }
 
 test "deref-assign of an empty list writes back" {

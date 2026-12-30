@@ -30,11 +30,11 @@ impl Placement {
     /// Whether a weight the graph lacks, `name`, is where this says: anywhere,
     /// where there is no `load` to find it.
     internal fn places(&self, name: &String) -> bool {
-        return match *self {
+        return match self {
             _::Unplaced => true,
             File(_) => true,
-            Shards(placed) => placed.contains_key(*name),
-            InPlace(in_place) => in_place.ranges.contains_key(*name),
+            Shards(placed) => placed.contains_key(name),
+            InPlace(in_place) => in_place.ranges.contains_key(name),
         };
     }
 }
@@ -58,33 +58,33 @@ internal fn emit_weights(
     for let vi of &graph.initializers {
         weights.add_field({
             name: names.get(&vi.name),
-            type: tensor_type(checked, &vi.name),
+            type: tensor_type(&checked, &vi.name),
             vis: Vis::Pub,
         });
     }
-    for let vi of held_initializers(graph, experts) {
+    for let vi of held_initializers(&graph, &experts) {
         params.add_field({
             name: names.get(&vi.name),
-            type: prepared_type(checked, &vi.name),
+            type: prepared_type(&checked, &vi.name),
             vis: Vis::Pub,
         });
     }
-    for let tensor of *kept {
+    for let tensor of kept {
         params.add_field({
             name: names.get(&tensor),
-            type: prepared_type(checked, &tensor),
+            type: prepared_type(&checked, &tensor),
             vis: Vis::Pub,
         });
     }
     for let pool of experts.pools() {
         params.add_field({
             name: names.get(&pool),
-            type: `${BACKEND_PARAM}::Tensor<${checked.elements[pool]}, [${experts.pool_axes(checked, &pool)}]>`,
+            type: `${BACKEND_PARAM}::Tensor<${checked.elements[pool]}, [${experts.pool_axes(&checked, &pool)}]>`,
             vis: Vis::Pub,
         });
     }
     w.blank();
-    weights.set_doc("The graph's initializers, held on the host as the graph holds them.").emit(w);
+    weights.set_doc("The graph's initializers, held on the host as the graph holds them.").emit(&mut w);
     w.blank();
     let mut hosts = HashMap::<String, String>::new();
     for let vi of &graph.initializers {
@@ -92,14 +92,14 @@ internal fn emit_weights(
     }
     let resident = |w: &mut CodeWriter| {
         w.begin("let pools = HeldExperts::resident(expert_layouts(&|at| Result::Ok(ExpertBytes::Held(match at");
-        for let [at, vi] of pooled_initializers(graph, experts) {
+        for let [at, vi] of pooled_initializers(&graph, &experts) {
             w.line(`${at} => ${hosts[vi.name]}.stored_bytes(),`);
         }
         w.line("_ => unreachable(),");
-        w.end_with("))).unwrap(), backend).pools(backend, &Unread {});");
+        w.end_with("))).unwrap(), &mut backend).pools(&mut backend, &Unread {});");
     };
     let pools: Option<fn(&mut CodeWriter)> = if experts.groups.is_empty() { null } else { Option::Some(resident) };
-    ImplSpec::new("Weights").emit(w, &mut |w| {
+    ImplSpec::new("Weights").emit(&mut w, &mut |w| {
         FnSpec::new("params", Vis::Pub)
             .set_doc("These weights as tensors of the graph `backend` builds.")
             .add_generic(BACKEND_BOUND)
@@ -107,16 +107,16 @@ internal fn emit_weights(
             .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
             .set_return_type(PARAMS_TYPE)
             .add_effect("_")
-            .emit(w, &mut |w| {
-                emit_held_call(w, graph, experts, &hosts, false, pools);
+            .emit(&mut w, &mut |w| {
+                emit_held_call(&mut w, &graph, &experts, &hosts, false, pools);
                 w.line("return weights;");
             });
     });
     w.blank();
-    params.set_doc("The graph's initializers as tensors of the graph `build` adds operations to.").emit(w);
-    emit_constructor(w, graph, checked, placement, experts);
-    emit_embedded_data(w, graph);
-    emit_expert_layouts(w, graph, checked, kept, experts);
+    params.set_doc("The graph's initializers as tensors of the graph `build` adds operations to.").emit(&mut w);
+    emit_constructor(&mut w, &graph, &checked, &placement, &experts);
+    emit_embedded_data(&mut w, &graph);
+    emit_expert_layouts(&mut w, &graph, &checked, &kept, &experts);
 }
 
 /// The initializers `Params` holds as they are: all but those pools hold.
@@ -145,8 +145,8 @@ fn emit_expert_layouts(
     if experts.groups.is_empty() {
         return;
     }
-    let position = |name: &String| graph.initializers.into_iter().position(&|vi| vi.name == *name).unwrap();
-    let mut first = held_initializers(graph, experts).len() + kept.len();
+    let position = |name: &String| graph.initializers.into_iter().position(&|vi| vi.name == name).unwrap();
+    let mut first = held_initializers(&graph, &experts).len() + kept.len();
     let mut layouts: List<String> = [];
     for let group of &experts.groups {
         let mut layers: List<String> = [];
@@ -156,13 +156,13 @@ fn emit_expert_layouts(
             pools.push(`[${positions.join(", ")}]`);
             first += layer.len();
             let mut stored: List<String> = [];
-            for let weight of layer {
-                let at = position(weight);
-                let extents = static_extents(&checked.shapes[*weight]).unwrap();
+            for let weight of &layer {
+                let at = position(&weight);
+                let extents = static_extents(&checked.shapes[weight]).unwrap();
                 let slice: List<String> = extents[1..<extents.len()].into_iter().map(|e| `${e}`).collect();
                 stored.push(
                     `StoredExperts { bytes: placed(${at})?, kind: ElementKind::${any_case(
-                        &checked.elements[*weight],
+                        &checked.elements[weight],
                     )}, extents: [${slice.join(", ")}] }`,
                 );
             }
@@ -185,7 +185,7 @@ fn emit_expert_layouts(
         .add_param({ name: "placed", type: "&fn(i32) -> Result<ExpertBytes, LoadError> with _" })
         .set_return_type("Result<List<ExpertLayout>, LoadError>")
         .add_effect("_")
-        .emit(w, &mut |w| w.line(`return Result::Ok([${layouts.join(", ")}]);`));
+        .emit(&mut w, &mut |w| w.line(`return Result::Ok([${layouts.join(", ")}]);`));
 }
 
 /// Whether some initializer's data is left to a checkpoint.
@@ -211,11 +211,22 @@ fn emit_constructor(
     placement: &Placement,
     experts: &ExpertPlan,
 ) {
+<<<<<<< HEAD
     if !loads_weights(graph) {
         emit_embedded(w, graph, checked, placement, experts);
     } else if !placement matches { _::Unplaced } {
         emit_load(w, graph, checked, placement, experts);
+||||||| 539c1f4800a
+    let loads = loads_weights(graph);
+    if loads && placement matches { _::Unplaced } {
+        return;
+=======
+    let loads = loads_weights(&graph);
+    if loads && placement matches { _::Unplaced } {
+        return;
+>>>>>>> origin/gfx/kind-ride-243e4a
     }
+<<<<<<< HEAD
 }
 
 /// Where the weights are, as `load`'s doc says it, and the lines that check its
@@ -232,8 +243,130 @@ fn opened(placement: &Placement) -> [String, List<String>] {
             for let [_, shard] of placed.entries() {
                 if !shards.contains(&shard) {
                     shards.push(shard);
+||||||| 539c1f4800a
+    w.blank();
+    let mut block = ImplSpec::new(PARAMS_TYPE);
+    block.add_generic(BACKEND_BOUND);
+    if loads {
+        // Where the weights are, and what `load` checks of its files before
+        // reading a weight out of one.
+        let [doc, firsts]: [String, List<String>] = match *placement {
+            _::Unplaced => unreachable(),
+            File(file) => [
+                `the safetensors checkpoint ${file}`,
+                [wado`let header = read_headers(source, ["${file}"])?;`],
+            ],
+            Shards(placed) => {
+                let mut shards: List<String> = [];
+                for let [_, shard] of placed.entries() {
+                    if !shards.contains(&shard) {
+                        shards.push(shard);
+                    }
+=======
+    w.blank();
+    let mut block = ImplSpec::new(PARAMS_TYPE);
+    block.add_generic(BACKEND_BOUND);
+    if loads {
+        // Where the weights are, and what `load` checks of its files before
+        // reading a weight out of one.
+        let [doc, firsts]: [String, List<String>] = match placement {
+            _::Unplaced => unreachable(),
+            File(file) => [
+                `the safetensors checkpoint ${file}`,
+                [wado`let header = read_headers(&source, ["${file}"])?;`],
+            ],
+            Shards(placed) => {
+                let mut shards: List<String> = [];
+                for let [_, shard] of placed.entries() {
+                    if !shards.contains(&shard) {
+                        shards.push(shard);
+                    }
+>>>>>>> origin/gfx/kind-ride-243e4a
                 }
+<<<<<<< HEAD
+||||||| 539c1f4800a
+                shards.sort();
+                let spelled: List<String> = shards.into_iter().map(|shard| wado`"${shard}"`).collect();
+                [
+                    `the shards of a safetensors checkpoint, by the file name its index gives each`,
+                    [`let header = read_headers(source, [${spelled.join(", ")}])?;`],
+                ];
+            },
+            InPlace(in_place) => {
+                let mut checks: List<String> = [];
+                for let [file, len] of in_place.lens.entries() {
+                    checks.push(wado`expect_len(source, "${file}", ${len})?;`);
+                }
+                // A file the build did not read, as external data, must hold
+                // at least what the graph places in it.
+                let mut ends = HashMap::<String, i32>::new();
+                for let [_, range] of in_place.ranges.entries() {
+                    if !in_place.lens.contains_key(range.file) {
+                        ends[range.file] = i32::max(ends.get(range.file).unwrap_or(0), range.end);
+                    }
+                }
+                for let [file, end] of ends.entries() {
+                    checks.push(wado`expect_holds(source, "${file}", ${end})?;`);
+                }
+                [`${in_place.files().join(", ")} where the build found them`, checks];
+            },
+        };
+        let pooled = !experts.groups.is_empty();
+        let pools_note = if pooled { "\nIts pools hold every expert." } else { "" };
+        let mut load = FnSpec::new("load", Vis::Pub);
+        load
+            .set_doc(`The weights, those the graph does not carry read from ${doc}.${pools_note}`)
+            .add_generic(SOURCE_BOUND)
+            .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
+            .add_param({ name: "source", type: `&${SOURCE_PARAM}` })
+            .set_return_type(`Result<${PARAMS_TYPE}, LoadError>`)
+            .add_effect("_");
+        let mut reads = |w: &mut CodeWriter| {
+            for let line of firsts {
+                w.line(line);
+=======
+                shards.sort();
+                let spelled: List<String> = shards.into_iter().map(|shard| wado`"${shard}"`).collect();
+                [
+                    `the shards of a safetensors checkpoint, by the file name its index gives each`,
+                    [`let header = read_headers(&source, [${spelled.join(", ")}])?;`],
+                ];
+            },
+            InPlace(in_place) => {
+                let mut checks: List<String> = [];
+                for let [file, len] of in_place.lens.entries() {
+                    checks.push(wado`expect_len(&source, "${file}", ${len})?;`);
+                }
+                // A file the build did not read, as external data, must hold
+                // at least what the graph places in it.
+                let mut ends = HashMap::<String, i32>::new();
+                for let [_, range] of in_place.ranges.entries() {
+                    if !in_place.lens.contains_key(range.file) {
+                        ends[range.file] = i32::max(ends.get(range.file).unwrap_or(0), range.end);
+                    }
+                }
+                for let [file, end] of ends.entries() {
+                    checks.push(wado`expect_holds(&source, "${file}", ${end})?;`);
+                }
+                [`${in_place.files().join(", ")} where the build found them`, checks];
+            },
+        };
+        let pooled = !experts.groups.is_empty();
+        let pools_note = if pooled { "\nIts pools hold every expert." } else { "" };
+        let mut load = FnSpec::new("load", Vis::Pub);
+        load
+            .set_doc(`The weights, those the graph does not carry read from ${doc}.${pools_note}`)
+            .add_generic(SOURCE_BOUND)
+            .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
+            .add_param({ name: "source", type: `&${SOURCE_PARAM}` })
+            .set_return_type(`Result<${PARAMS_TYPE}, LoadError>`)
+            .add_effect("_");
+        let mut reads = |w: &mut CodeWriter| {
+            for let line of firsts {
+                w.line(line);
+>>>>>>> origin/gfx/kind-ride-243e4a
             }
+<<<<<<< HEAD
             shards.sort();
             let spelled: List<String> = shards.into_iter().map(|shard| wado`"${shard}"`).collect();
             [
@@ -305,7 +438,55 @@ fn emit_load(
             });
         } else {
             null;
+||||||| 539c1f4800a
+            let pools: Option<fn(&mut CodeWriter)> = if pooled {
+                Option::Some(|w: &mut CodeWriter| {
+                    w.begin("let mut experts = HeldExperts::within(expert_layouts(&|at| Result::Ok(match at");
+                    for let [at, vi] of pooled_initializers(graph, experts) {
+                        let bytes = match vi.data {
+                            Some(_) => `ExpertBytes::Held(${EMBEDDED_DATA}(${at}))`,
+                            null => `ExpertBytes::File(${expert_place(
+                                &expected(&vi, &checked.shapes[vi.name]),
+                                placement,
+                            )})`,
+                        };
+                        w.line(`${at} => ${bytes},`);
+                    }
+                    w.line("_ => unreachable(),");
+                    w.end_with("))?, budget, backend)?;");
+                    w.line("let pools = experts.pools(backend, source);");
+                });
+            } else {
+                null;
+            };
+            emit_held_call(w, graph, experts, &held_hosts(graph, checked, placement, experts), true, pools);
+            w.line(if pooled { "return Result::Ok([weights, experts]);" } else { "return Result::Ok(weights);" });
+=======
+            let pools: Option<fn(&mut CodeWriter)> = if pooled {
+                Option::Some(|w: &mut CodeWriter| {
+                    w.begin("let mut experts = HeldExperts::within(expert_layouts(&|at| Result::Ok(match at");
+                    for let [at, vi] of pooled_initializers(&graph, &experts) {
+                        let bytes = match vi.data {
+                            Some(_) => `ExpertBytes::Held(${EMBEDDED_DATA}(${at}))`,
+                            null => `ExpertBytes::File(${expert_place(
+                                &expected(&vi, &checked.shapes[vi.name]),
+                                &placement,
+                            )})`,
+                        };
+                        w.line(`${at} => ${bytes},`);
+                    }
+                    w.line("_ => unreachable(),");
+                    w.end_with("))?, budget, &mut backend)?;");
+                    w.line("let pools = experts.pools(&mut backend, &source);");
+                });
+            } else {
+                null;
+            };
+            emit_held_call(&mut w, &graph, &experts, &held_hosts(&graph, &checked, &placement, &experts), true, pools);
+            w.line(if pooled { "return Result::Ok([weights, experts]);" } else { "return Result::Ok(weights);" });
+>>>>>>> origin/gfx/kind-ride-243e4a
         };
+<<<<<<< HEAD
         emit_held_call(w, graph, experts, &held_hosts(graph, checked, placement, experts), true, pools);
         w.line(if pooled { "return Result::Ok([weights, experts]);" } else { "return Result::Ok(weights);" });
     };
@@ -314,14 +495,23 @@ fn emit_load(
         .add_generic(BACKEND_BOUND)
         .emit(
             w,
+||||||| 539c1f4800a
+        block.emit(
+            w,
+=======
+        block.emit(
+            &mut w,
+>>>>>>> origin/gfx/kind-ride-243e4a
             &mut |w| {
                 if !pooled {
-                    load.emit(w, &mut reads);
+                    load.emit(&mut w, &mut reads);
                     return;
                 }
                 load.emit(
-                    w,
-                    &mut |w| w.line("return Result::Ok(Params::loaded(backend, source, Budget::Bytes(i64::MAX))?.0);"),
+                    &mut w,
+                    &mut |w| w.line(
+                        "return Result::Ok(Params::loaded(&mut backend, &source, Budget::Bytes(i64::MAX))?.0);",
+                    ),
                 );
                 w.blank();
                 FnSpec::new("loaded")
@@ -334,9 +524,10 @@ fn emit_load(
                     .add_param({ name: "budget", type: "Budget" })
                     .set_return_type(`Result<[${PARAMS_TYPE}, HeldExperts], LoadError>`)
                     .add_effect("_")
-                    .emit(w, &mut reads);
+                    .emit(&mut w, &mut reads);
             },
         );
+<<<<<<< HEAD
     if pooled {
         emit_model_constructor(
             w,
@@ -348,6 +539,35 @@ fn emit_load(
             ],
             ["let [weights, experts] = Params::loaded(backend, &source, budget)?;"],
         );
+||||||| 539c1f4800a
+        if pooled {
+            emit_model_constructor(
+                w,
+                "load",
+                `the weights, those the graph does not carry read from ${doc}`,
+                SOURCE_PARAM,
+                [
+                    ["source", SOURCE_PARAM],
+                ],
+                ["let [weights, experts] = Params::loaded(backend, &source, budget)?;"],
+            );
+        }
+        return;
+=======
+        if pooled {
+            emit_model_constructor(
+                &mut w,
+                "load",
+                `the weights, those the graph does not carry read from ${doc}`,
+                SOURCE_PARAM,
+                [
+                    ["source", SOURCE_PARAM],
+                ],
+                ["let [weights, experts] = Params::loaded(&mut backend, &source, budget)?;"],
+            );
+        }
+        return;
+>>>>>>> origin/gfx/kind-ride-243e4a
     }
 }
 
@@ -365,19 +585,19 @@ fn emit_embedded(
     block.add_generic(BACKEND_BOUND);
     let mut embedded = FnSpec::new("embedded", Vis::Pub);
     embedded.add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` }).set_return_type(PARAMS_TYPE).add_effect("_");
-    let hosts = held_hosts(graph, checked, placement, experts);
+    let hosts = held_hosts(&graph, &checked, &placement, &experts);
     if experts.groups.is_empty() {
-        block.emit(w, &mut |w| {
-            embedded.set_doc("The weights the graph carries.").emit(w, &mut |w| {
-                emit_held_call(w, graph, experts, &hosts, false, null);
+        block.emit(&mut w, &mut |w| {
+            embedded.set_doc("The weights the graph carries.").emit(&mut w, &mut |w| {
+                emit_held_call(&mut w, &graph, &experts, &hosts, false, null);
                 w.line("return weights;");
             });
         });
         return;
     }
-    block.emit(w, &mut |w| {
-        embedded.set_doc("The weights the graph carries.\nIts pools hold every expert.").emit(w, &mut |w| {
-            w.line("return Params::embedded_within(backend, Budget::Bytes(i64::MAX)).unwrap().0;");
+    block.emit(&mut w, &mut |w| {
+        embedded.set_doc("The weights the graph carries.\nIts pools hold every expert.").emit(&mut w, &mut |w| {
+            w.line("return Params::embedded_within(&mut backend, Budget::Bytes(i64::MAX)).unwrap().0;");
         });
         w.blank();
         FnSpec::new("embedded_within")
@@ -386,28 +606,28 @@ fn emit_embedded(
             .add_param({ name: "budget", type: "Budget" })
             .set_return_type(`Result<[${PARAMS_TYPE}, HeldExperts], LoadError>`)
             .add_effect("_")
-            .emit(w, &mut |w| {
+            .emit(&mut w, &mut |w| {
                 emit_held_call(
-                    w,
-                    graph,
-                    experts,
+                    &mut w,
+                    &graph,
+                    &experts,
                     &hosts,
                     false,
                     Option::Some(|w: &mut CodeWriter| {
-                        w.line(`let mut experts = HeldExperts::within(${CARRIED_LAYOUTS}, budget, backend)?;`);
-                        w.line("let pools = experts.pools(backend, &Unread {});");
+                        w.line(`let mut experts = HeldExperts::within(${CARRIED_LAYOUTS}, budget, &mut backend)?;`);
+                        w.line("let pools = experts.pools(&mut backend, &Unread {});");
                     }),
                 );
                 w.line("return Result::Ok([weights, experts]);");
             });
     });
     emit_model_constructor(
-        w,
+        &mut w,
         "embedded",
         "the weights the graph carries",
         UNREAD,
         [],
-        ["let [weights, experts] = Params::embedded_within(backend, budget)?;", "let source = Unread {};"],
+        ["let [weights, experts] = Params::embedded_within(&mut backend, budget)?;", "let source = Unread {};"],
     );
 }
 
@@ -441,8 +661,8 @@ fn emit_model_constructor(
         spec.add_param({ name: ident, type: ty });
     }
     spec.add_param({ name: "budget", type: "Budget" }).set_return_type(`Result<${model}, LoadError>`).add_effect("_");
-    block.emit(w, &mut |w| {
-        spec.emit(w, &mut |w| {
+    block.emit(&mut w, &mut |w| {
+        spec.emit(&mut w, &mut |w| {
             for let line of lines {
                 w.line(line);
             }
@@ -468,7 +688,7 @@ fn held_hosts(
         let e = expected(&vi, &checked.shapes[vi.name]);
         hosts[vi.name] = match vi.data {
             Some(_) => `HostWeight::of_bytes::<${element}>(${e.extents}, &${EMBEDDED_DATA}(${at}))`,
-            null => checkpoint_payload(&e, &element, placement),
+            null => checkpoint_payload(&e, &element, &placement),
         };
     }
     return hosts;
@@ -489,17 +709,17 @@ fn emit_held_call(
 ) {
     let error = if fallible { "LoadError" } else { "!" };
     let mutable = if pools matches { Some(_) } { "mut " } else { "" };
-    w.begin(`let ${mutable}held = ${PARAMS}::held::<${error}>(backend, &|at| Result::Ok(match at`);
-    for let [at, vi] of held_initializers(graph, experts).into_iter().enumerate() {
+    w.begin(`let ${mutable}held = ${PARAMS}::held::<${error}>(&mut backend, &|at| Result::Ok(match at`);
+    for let [at, vi] of held_initializers(&graph, &experts).into_iter().enumerate() {
         w.line(`${at} => ${hosts[vi.name]},`);
     }
     w.line("_ => unreachable(),");
     w.end_with(`))${if fallible { "?" } else { ".unwrap()" }};`);
     if let Some(bound) = pools {
-        bound(w);
+        bound(&mut w);
         w.line("held.extend(&pools);");
     }
-    w.line(`let weights: ${PARAMS_TYPE} = restored_fields(backend, &held, 0);`);
+    w.line(`let weights: ${PARAMS_TYPE} = restored_fields(&backend, &held, 0);`);
 }
 
 /// The function holding the bytes of each weight the graph carries, by its
@@ -510,7 +730,7 @@ fn emit_embedded_data(w: &mut CodeWriter, graph: &Graph<CoreNode>) {
     let mut arms: List<String> = [];
     for let [at, vi] of graph.initializers.into_iter().enumerate() {
         if let Some(bytes) = vi.data {
-            arms.push(`${at} => ${byte_string_literal(&bytes)},`);
+            arms.push(`${at} => ${byte_string_literal(bytes)},`);
         }
     }
     if arms.is_empty() {
@@ -521,7 +741,7 @@ fn emit_embedded_data(w: &mut CodeWriter, graph: &Graph<CoreNode>) {
         .set_doc("The bytes of the weight at each position among the initializers the graph carries.")
         .add_param({ name: "at", type: "i32" })
         .set_return_type("ByteList")
-        .emit(w, &mut |w| {
+        .emit(&mut w, &mut |w| {
             w.begin("return match at");
             for let arm of arms {
                 w.line(arm);
@@ -534,24 +754,24 @@ fn emit_embedded_data(w: &mut CodeWriter, graph: &Graph<CoreNode>) {
 /// The call reading a tensor's stored elements of `element` out of the source
 /// `load` was given, checked against what the build compiled it as.
 fn checkpoint_payload(e: &Expected, element: &ElementKind, placement: &Placement) -> String {
-    let primitive = `${*element}`;
-    let file = match *placement {
+    let primitive = `${element}`;
+    let file = match placement {
         _::Unplaced => unreachable(),
         File(file) => file,
         Shards(placed) => placed[e.tensor],
         InPlace(in_place) => {
             let range = in_place.ranges[e.tensor];
-            return wado`payload_at::<${primitive}, ${SOURCE_PARAM}>(source, "${range.file}", "${e.tensor}", ${e.extents}, ${range.start}, ${range.end})?`;
+            return wado`payload_at::<${primitive}, ${SOURCE_PARAM}>(&source, "${range.file}", "${e.tensor}", ${e.extents}, ${range.start}, ${range.end})?`;
         },
     };
-    return wado`header.payload::<${primitive}, ${SOURCE_PARAM}>(source, "${file}", &${expected_literal(e)})?`;
+    return wado`header.payload::<${primitive}, ${SOURCE_PARAM}>(&source, "${file}", &${expected_literal(&e)})?`;
 }
 
 /// Where the source `load` was given holds a tensor of experts: its file and
 /// its first byte. A header's entry is checked at load against what the build
 /// compiled the tensor as; a range the build found is that tensor's already.
 fn expert_place(e: &Expected, placement: &Placement) -> String {
-    let file = match *placement {
+    let file = match placement {
         _::Unplaced => unreachable(),
         File(file) => file,
         Shards(placed) => placed[e.tensor],
@@ -561,7 +781,7 @@ fn expert_place(e: &Expected, placement: &Placement) -> String {
             return wado`["${range.file}", ${range.start}]`;
         },
     };
-    return wado`["${file}", header.range("${file}", &${expected_literal(e)})?.0]`;
+    return wado`["${file}", header.range("${file}", &${expected_literal(&e)})?.0]`;
 }
 
 /// `e` as the `Expected` literal a header checks a tensor against.
@@ -586,9 +806,9 @@ internal fn emit_held(
     w.blank();
     let mut block = ImplSpec::new(PARAMS_TYPE);
     block.add_generic(BACKEND_BOUND);
-    let held = held_initializers(graph, experts).len();
+    let held = held_initializers(&graph, &experts).len();
     let count = held + kept.len();
-    block.emit(w, &mut |w| {
+    block.emit(&mut w, &mut |w| {
         FnSpec::new("held")
             .set_doc(
                 "The initializers `Params` holds as they are, `load(at)` the `at`th on the
@@ -600,14 +820,14 @@ literals: what the fields before the pools hold.",
             .add_param({ name: "load", type: "&fn(i32) -> Result<HostWeight, Er> with _" })
             .set_return_type(`Result<List<Any<${BACKEND_PARAM}>>, Er>`)
             .add_effect("_")
-            .emit(w, &mut |w| {
+            .emit(&mut w, &mut |w| {
                 if kept.is_empty() {
-                    w.line(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, load);`);
+                    w.line(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, &load);`);
                     return;
                 }
                 w.begin(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, &|at| match at`);
                 for let [k, tensor] of kept.into_iter().enumerate() {
-                    w.line(`${held + k} => Result::Ok(${kept_literal(checked, &tensor)}),`);
+                    w.line(`${held + k} => Result::Ok(${kept_literal(&checked, &tensor)}),`);
                 }
                 w.line("_ => load(at),");
                 w.end_with(");");

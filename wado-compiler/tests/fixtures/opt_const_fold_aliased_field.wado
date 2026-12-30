@@ -1,8 +1,8 @@
 // Soundness regression: const-fold's field-knowledge forwarding must not treat
-// two same-type references as non-aliasing. `a` and `b` point at the same Node
-// (Wado references alias), so a write through one invalidates the known value
-// of that field for the other — both by a direct field write and across a call
-// boundary (a `&mut self` method may mutate any field through the alias).
+// two same-type references as non-aliasing. `a` and `b` are lent the Node of one
+// cell, so a write through one invalidates the known value of that field for the
+// other — both by a direct field write and across a call boundary (a `&mut self`
+// method may mutate any field through the alias).
 
 use { println, Stdout } from "core:cli";
 
@@ -33,10 +33,10 @@ fn via_call(a: &mut Node, b: &mut Node) -> i32 {
 }
 
 export fn run() with Stdout {
-    let mut n = Node { value: 0 };
-    assert direct(&mut n, &mut n) == 20;
-    let mut m = Node { value: 0 };
-    assert via_call(&mut m, &mut m) == 20;
+    let n = Shared::new(Node { value: 0 });
+    assert direct(&mut n.value, &mut n.value) == 20;
+    let m = Shared::new(Node { value: 0 });
+    assert via_call(&mut m.value, &mut m.value) == 20;
     println("ok");
 }
 

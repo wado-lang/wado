@@ -476,7 +476,7 @@ impl<T> Pair<T> {
 
 impl<T: Ord> Pair<T> {
     fn pick_smaller(&self) -> T {
-        return self.pick_by(|x: &T, y: &T| *x < *y);
+        return self.pick_by(|x: &T, y: &T| x < y);
     }
 }
 
@@ -610,10 +610,10 @@ test "sort_by ascending" {
     let mut nums: List<i32> = [5, 3, 8, 1, 9, 2, 7, 4, 6];
 
     nums.sort_by(&|a: &i32, b: &i32| {
-        if *a < *b {
+        if a < b {
             return Ordering::Less;
         }
-        if *a > *b {
+        if a > b {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -628,10 +628,10 @@ test "sort_by descending" {
     let mut nums: List<i32> = [5, 3, 8, 1, 9, 2, 7, 4, 6];
 
     nums.sort_by(&|a: &i32, b: &i32| {
-        if *a > *b {
+        if a > b {
             return Ordering::Less;
         }
-        if *a < *b {
+        if a < b {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -645,10 +645,10 @@ test "sort_by descending" {
 test "sorted_by" {
     let original: List<i32> = [3, 1, 4, 1, 5, 9, 2, 6];
     let asc = original.sorted_by(&|a: &i32, b: &i32| {
-        if *a < *b {
+        if a < b {
             return Ordering::Less;
         }
-        if *a > *b {
+        if a > b {
             return Ordering::Greater;
         }
         return Ordering::Equal;

@@ -1,11 +1,16 @@
-// A cast of a `&mut` to a value passes no `&mut` on, so the failure message
+// A cast of a name lent by `&mut` passes no `&mut` on, so the failure message
 // shows what the cast read, as it does for any other operand.
 
 use { println, Stdout } from "core:cli";
 
+fn check(n: &mut i32) {
+    assert n as i64 == 7;
+    n += 1;
+}
+
 export fn run() with Stdout {
     let mut n = 3;
-    assert ((&mut n) as i32) == 7;
+    check(&mut n);
     println("unreachable");
 }
 
@@ -13,5 +18,5 @@ __DATA__
 {
     "trapped": true,
     "stdout": "",
-    "stderr_contains": ["&mut n as i32: 3"]
+    "stderr_contains": ["n as i64: 3"]
 }

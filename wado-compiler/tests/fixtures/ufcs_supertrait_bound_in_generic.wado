@@ -31,11 +31,11 @@ impl Derived for S {
 }
 
 fn supertrait_method<T: Derived>(x: &T) -> i32 {
-    return Base::base(x);
+    return Base::base(&x);
 }
 
 fn both_tags<T: Derived>(x: &T) -> i32 {
-    return Base::tag(x) + Derived::tag(x);
+    return Base::tag(&x) + Derived::tag(&x);
 }
 
 fn same<T: Ord>(a: T, b: T) -> bool {

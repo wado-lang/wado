@@ -286,9 +286,8 @@ pub struct Rotary<affine G: Graph, E: Float, Pos, Half> {
 }
 
 /// What runs a pass: it records the pass once per shape class and compiles
-/// it, and `compute` then runs the program it compiled. `RefMut`, so a model
-/// can lend the backend it holds.
-pub affine trait Backend: Graph + RefMut with _ {
+/// it, and `compute` then runs the program it compiled.
+pub affine trait Backend: Graph with _ {
     /// What [`Self::compiled`] makes of a recorded pass.
     type Program;
 
@@ -328,7 +327,7 @@ pub affine trait Backend: Graph + RefMut with _ {
     /// The most slots of `kind` and `slot`'s extents one [`Self::pool`]
     /// holds: as many as keep its bytes within `i32`.
     fn pool_slots(&self, kind: ElementKind, slot: &List<i32>) -> i32 with () {
-        return i32::MAX / stored_bytes(kind, slot);
+        return i32::MAX / stored_bytes(kind, &slot);
     }
 
     /// `pool`, which [`Self::pool`] made, with its slot `slot` holding `row`:
@@ -382,7 +381,7 @@ pub affine trait Backend: Graph + RefMut with _ {
     ) -> Result<List<Any<Self>>, Er> with _ {
         let mut kept: List<Any<Self>> = [];
         for let at of 0..<count {
-            kept.push(kept_any(self, &load(at)?.decoded()));
+            kept.push(kept_any(&mut self, &load(at)?.decoded()));
         }
         return Result::Ok(kept);
     }
@@ -500,43 +499,43 @@ pub affine trait Graph: Holds with _ {
     ) -> Self::Tensor<E, Out>;
     /// StableHLO's `reverse` along each of `dims`.
     fn reverse<E: Element, Axes>(&mut self, x: &Self::Tensor<E, Axes>, dims: List<i32>) -> Self::Tensor<E, Axes>;
-    /// StableHLO's `case` over two branches: `then` where the one element of
-    /// `pred` is true, `otherwise` where it is false. Each branch adds its
-    /// operations through the graph it captured, which this call has set to
-    /// record into that branch.
+    /// StableHLO's `case` over two branches: `branch` given true where the one
+    /// element of `pred` is true, and false where it is false. It adds its
+    /// operations through the graph it is given, and a graph that records runs
+    /// it for both, true first, each into a region of its own.
     fn conditional<Axes, T>(
         &mut self,
         pred: &Self::Tensor<bool, Axes>,
-        then: &mut fn() -> T with _,
-        otherwise: &mut fn() -> T with _,
+        branch: &mut fn(&mut Self, bool) -> T with _,
     ) -> T with _;
 
     /// `x` as a result of the branch being built, each in the order the
     /// branch returns them.
     fn yielded<E: Element, Axes>(&mut self, x: &Self::Tensor<E, Axes>) -> Self::Tensor<E, Axes> {
-        return *x;
+        return x;
     }
 
-    /// `branch`, the one the host took, whose results are its own: nothing it
-    /// yields is a result of the region it is added to.
-    fn taken<T>(&mut self, branch: &mut fn() -> T with _) -> T with _ {
-        return branch();
+    /// `branch` given `chosen`, the one the host took, whose results are its own:
+    /// nothing it yields is a result of the region it is added to.
+    fn taken<T>(&mut self, chosen: bool, branch: &mut fn(&mut Self, bool) -> T with _) -> T with _ {
+        return branch(&mut self, chosen);
     }
 
     /// StableHLO's `while` over a count: `body` run `count` times, each given
     /// which run it is, from 0, and what the run before returned, the first
     /// `initial`, and what the last returned. `body` adds its operations through
-    /// the graph it captured, which this call has set to record into the loop.
+    /// the graph it is given.
     fn repeated(
         &mut self,
         count: &Self::Tensor<i64, []>,
         initial: &List<Any<Self>>,
-        body: &mut fn(&Self::Tensor<i64, []>, &List<Any<Self>>) -> List<Any<Self>> with _,
+        body: &mut fn(&mut Self, &Self::Tensor<i64, []>, &List<Any<Self>>) -> List<Any<Self>> with _,
     ) -> List<Any<Self>> with _ {
-        let mut state = *initial;
-        for let at of 0..<self.download(count).data[0] {
-            let returned = body(&scalar(self, at), &state);
-            assert_carries(self, &state, &returned);
+        let mut state = initial;
+        for let at of 0..<self.download(&count).data[0] {
+            let step = scalar(&mut self, at);
+            let returned = body(&mut self, &step, &state);
+            assert_carries(&self, &state, &returned);
             state = returned;
         }
         return state;
@@ -553,9 +552,9 @@ pub affine trait Graph: Holds with _ {
         initial: &List<Any<Self>>,
         sequences: &List<Any<Self>>,
         outputs: &List<[ElementKind, List<i32>]>,
-        body: &mut fn(&List<Any<Self>>, &List<Any<Self>>) -> List<Any<Self>> with _,
+        body: &mut fn(&mut Self, &List<Any<Self>>, &List<Any<Self>>) -> List<Any<Self>> with _,
     ) -> List<Any<Self>> with _ {
-        return scanned_by_repeating(self, initial, sequences, outputs, body);
+        return scanned_by_repeating(&mut self, &initial, &sequences, &outputs, &mut body);
     }
 
     /// What the host gives back at its step `step` of the pass, having read
@@ -574,7 +573,7 @@ pub affine trait Graph: Holds with _ {
         axis: i32,
         extent: i32,
     ) -> Self::Tensor<E, Axes> with _ {
-        return padded_with_zeros::<Self, E, Axes>(self, x, axis, extent);
+        return padded_with_zeros::<Self, E, Axes>(&mut self, &x, axis, extent);
     }
 
     /// onnxruntime's `GroupQueryAttention` (its `docs/ContribOperators.md`),
@@ -604,7 +603,11 @@ pub affine trait Graph: Holds with _ {
         inputs: &AttentionInputs<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
         options: &Attention,
     ) -> [Self::Tensor<E, [B, S, Q]>, Self::Tensor<E, [B, H, T, D]>, Self::Tensor<E, [B, H, T, D]>] {
-        return decomposed_attention::<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(self, inputs, options);
+        return decomposed_attention::<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
+            &mut self,
+            &inputs,
+            &options,
+        );
     }
 
     /// onnxruntime's `MatMulNBits`: `a` times the transpose of the `[N, K]`
@@ -620,7 +623,7 @@ pub affine trait Graph: Holds with _ {
     ) -> Self::Tensor<E, Out>
         contract 8 % quantized.bits == 0, "a byte holds a whole number of values"
     {
-        return decomposed_product::<Self, E, In, N, Blocks, Blob, Z, Out>(self, a, weight, quantized);
+        return decomposed_product::<Self, E, In, N, Blocks, Blob, Z, Out>(&mut self, &a, &weight, &quantized);
     }
 
     /// onnxruntime's `GatherBlockQuantized` of a table packed along its rows:
@@ -636,7 +639,7 @@ pub affine trait Graph: Holds with _ {
     ) -> Self::Tensor<E, Out>
         contract 8 % quantized.bits == 0, "a byte holds a whole number of values"
     {
-        return decomposed_gather::<Self, E, R, P, I, Blocks, Z, Out>(self, table, indices, quantized);
+        return decomposed_gather::<Self, E, R, P, I, Blocks, Z, Out>(&mut self, &table, &indices, &quantized);
     }
 
     /// The experts of onnxruntime's `QMoE` past its routing, Loam's own
@@ -651,7 +654,7 @@ pub affine trait Graph: Holds with _ {
         ffn: &[Projection<Self, E>, Projection<Self, E>],
         experts: &Experts,
     ) -> Self::Tensor<f32, [Picked, Hidden]> with _ {
-        return decomposed_mixture::<Self, E>(self, rows, routing, held, ffn, experts);
+        return decomposed_mixture::<Self, E>(&mut self, &rows, &routing, &held, &ffn, &experts);
     }
 
     /// The routing of onnxruntime's `QMoE`, Loam's own composite: each row of
@@ -660,7 +663,7 @@ pub affine trait Graph: Holds with _ {
     /// `normalized`. The gates hold the weights at the picks and zero
     /// elsewhere, as [`decomposed_routing`] computes them.
     fn routing(&mut self, logits: &Self::Tensor<f32, [Picked, Pool]>, k: i32, normalized: bool) -> Routing<Self> with _ {
-        return decomposed_routing::<Self>(self, logits, k, normalized);
+        return decomposed_routing::<Self>(&mut self, &logits, k, normalized);
     }
 
     /// ONNX's `ArgMax` keeping its axis: the index of each lane's first
@@ -685,25 +688,25 @@ pub fn ragged_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, Pos, 
     ];
     let past = g.extents_of(&inputs.past_k)[2];
     if past == 0 {
-        return g.group_query_attention::<E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(inputs, options);
+        return g.group_query_attention::<E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(&inputs, &options);
     }
     let new = match sequence {
         Some(n) => n,
-        null => full::<G, i64, [Slots]>(g, s as i64, [batch]),
+        null => full::<G, i64, [Slots]>(&mut g, s as i64, [batch]),
     };
-    let none = full::<G, i64, [Slots]>(g, 0, [batch]);
+    let none = full::<G, i64, [Slots]>(&mut g, 0, [batch]);
     let before = g.binary(Binary::Subtract, &inputs.reach.unwrap(), &new);
     let first = g.binary(Binary::Maximum, &before, &none);
     let room = if inputs.past_length matches { null } { past + s } else { past };
-    let past_k = fitted::<G, E, [B, H, P, D]>(g, &inputs.past_k, 2, room);
-    let past_v = fitted::<G, E, [B, H, P, D]>(g, &inputs.past_v, 2, room);
+    let past_k = fitted::<G, E, [B, H, P, D]>(&mut g, &inputs.past_k, 2, room);
+    let past_v = fitted::<G, E, [B, H, P, D]>(&mut g, &inputs.past_v, 2, room);
     let own = AttentionInputs {
-        ..*inputs,
+        ..inputs,
         past_k,
         past_v,
         past_length: Option::Some(first),
     };
-    return g.group_query_attention::<E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(&own, options);
+    return g.group_query_attention::<E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(&own, &options);
 }
 
 /// `Graph::group_query_attention`'s decomposition, which a graph that runs
@@ -713,7 +716,7 @@ pub fn decomposed_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, P
     inputs: &AttentionInputs<G, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
     options: &Attention,
 ) -> [G::Tensor<E, [B, S, Q]>, G::Tensor<E, [B, H, T, D]>, G::Tensor<E, [B, H, T, D]>] with _ {
-    let AttentionInputs { q, k, v, past_k, past_v, past_length, reach, rotary, bias, sinks } = *inputs;
+    let AttentionInputs { q, k, v, past_k, past_v, past_length, reach, rotary, bias, sinks } = inputs;
     let [batch, s, past, d] = [
         g.extents_of(&q)[0],
         g.extents_of(&q)[1],
@@ -723,28 +726,28 @@ pub fn decomposed_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, P
     let [heads, kv] = [options.heads, options.kv_heads];
     let [first, total] = match past_length {
         Some(l) => [l, past],
-        null => [shared(g, &scalar(g, past as i64)), past + s],
+        null => [shared(&mut g, &scalar(&mut g, past as i64)), past + s],
     };
-    let mut query = heads_first::<G, E, B, S, Q, Heads, D>(g, &q, heads, d);
-    let mut key = heads_first::<G, E, B, S, K, H, D>(g, &k, kv, d);
-    let value = heads_first::<G, E, B, S, K, H, D>(g, &v, kv, d);
+    let mut query = heads_first::<G, E, B, S, Q, Heads, D>(&mut g, &q, heads, d);
+    let mut key = heads_first::<G, E, B, S, K, H, D>(&mut g, &k, kv, d);
+    let value = heads_first::<G, E, B, S, K, H, D>(&mut g, &v, kv, d);
     if let Some(r) = rotary {
-        let cos_rows = positions_of::<G, E, Pos, Half, S>(g, &r.cos, &first, s);
-        let sin_rows = positions_of::<G, E, Pos, Half, S>(g, &r.sin, &first, s);
-        query = turned::<G, E, B, Heads, S, D, Half>(g, &query, &cos_rows, &sin_rows);
-        key = turned::<G, E, B, H, S, D, Half>(g, &key, &cos_rows, &sin_rows);
+        let cos_rows = positions_of::<G, E, Pos, Half, S>(&mut g, &r.cos, &first, s);
+        let sin_rows = positions_of::<G, E, Pos, Half, S>(&mut g, &r.sin, &first, s);
+        query = turned::<G, E, B, Heads, S, D, Half>(&mut g, &query, &cos_rows, &sin_rows);
+        key = turned::<G, E, B, H, S, D, Half>(&mut g, &key, &cos_rows, &sin_rows);
     }
     let mut present = |held: &G::Tensor<E, [B, H, P, D]>, new: &G::Tensor<E, [B, H, S, D]>| -> G::Tensor<E, [B, H, T, D]> {
         if past_length matches { null } {
-            return g.concatenate(held, new, 2);
+            return g.concatenate(&held, &new, 2);
         }
-        let written = written_at::<G, E, [B, H, P, D], [B, H, S, D]>(g, held, new, 2, &first, Option::Some(0));
+        let written = written_at::<G, E, [B, H, P, D], [B, H, S, D]>(&mut g, &held, &new, 2, &first, Option::Some(0));
         return g.reshape(&written, [batch, kv, total, d]);
     };
     let present_k = present(&past_k, &key);
     let present_v = present(&past_v, &value);
-    let keys = grouped::<G, E, B, H, T, D, Heads>(g, &present_k, heads);
-    let values = grouped::<G, E, B, H, T, D, Heads>(g, &present_v, heads);
+    let keys = grouped::<G, E, B, H, T, D, Heads>(&mut g, &present_k, heads);
+    let values = grouped::<G, E, B, H, T, D, Heads>(&mut g, &present_v, heads);
     let product = DotDims {
         lhs_batch: [0, 1],
         rhs_batch: [0, 1],
@@ -760,34 +763,34 @@ pub fn decomposed_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, P
     let mut scores = g.binary(
         if options.divides { Binary::Divide } else { Binary::Multiply },
         &raw,
-        &full::<G, f32, [B, Heads, S, T]>(g, options.scale, score_extents),
+        &full::<G, f32, [B, Heads, S, T]>(&mut g, options.scale, score_extents),
     );
     let wide_bias: Option<G::Tensor<f32, [BB, BH, BS, T]>> = match bias {
         Some(b) => Option::Some(g.convert::<E, f32, [BB, BH, BS, T]>(&b)),
         null => null,
     };
     if options.softcap > 0.0 {
-        let cap = full::<G, f32, [B, Heads, S, T]>(g, options.softcap, score_extents);
+        let cap = full::<G, f32, [B, Heads, S, T]>(&mut g, options.softcap, score_extents);
         let tanh = g.unary(Unary::Tanh, &g.binary(Binary::Divide, &scores, &cap));
         scores = g.binary(Binary::Multiply, &cap, &tanh);
     }
     let bias_first = options.hidden matches { null };
     if let Some(b) = &wide_bias && bias_first {
-        scores = biased::<G, f32, [B, Heads, S, T], [BB, BH, BS, T]>(g, &scores, b, &score_extents);
+        scores = biased::<G, f32, [B, Heads, S, T], [BB, BH, BS, T]>(&mut g, &scores, &b, &score_extents);
     }
-    let hidden = attention_mask::<G, B, Heads, S, T>(g, &first, options, &score_extents);
+    let hidden = attention_mask::<G, B, Heads, S, T>(&mut g, &first, &options, &score_extents);
     let lowest = full::<G, f32, [B, Heads, S, T]>(
-        g,
+        &mut g,
         options.hidden.unwrap_or(f32::NEG_INFINITY),
         score_extents,
     );
     scores = g.select(&hidden, &lowest, &scores);
     if let Some(b) = &wide_bias && !bias_first {
-        scores = biased::<G, f32, [B, Heads, S, T], [BB, BH, BS, T]>(g, &scores, b, &score_extents);
+        scores = biased::<G, f32, [B, Heads, S, T], [BB, BH, BS, T]>(&mut g, &scores, &b, &score_extents);
     }
     if let Some(length) = reach {
         scores = masked::<G, f32, [B, Heads, S, T]>(
-            g,
+            &mut g,
             &scores,
             3,
             &length,
@@ -799,7 +802,7 @@ pub fn decomposed_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, P
         Some(h) => Option::Some(g.broadcast_in_dim(&g.convert::<E, f32, [SH]>(&h), [batch, heads, s], [1])),
         null => null,
     };
-    let weights = softmax_over::<G, f32, [B, Heads, S, T]>(g, &scores, 3, &sunk);
+    let weights = softmax_over::<G, f32, [B, Heads, S, T]>(&mut g, &scores, 3, &sunk);
     let attend = DotDims {
         lhs_batch: [0, 1],
         rhs_batch: [0, 1],
@@ -820,8 +823,8 @@ fn biased<affine G: Graph, E: Float, Axes, BiasAxes>(
     bias: &G::Tensor<E, BiasAxes>,
     extents: &List<i32>,
 ) -> G::Tensor<E, Axes> with _ {
-    let stretched: G::Tensor<E, Axes> = g.broadcast_in_dim(bias, *extents, [0, 1, 2, 3]);
-    return g.binary(Binary::Add, scores, &stretched);
+    let stretched: G::Tensor<E, Axes> = g.broadcast_in_dim(&bias, extents, [0, 1, 2, 3]);
+    return g.binary(Binary::Add, &scores, &stretched);
 }
 
 /// The query heads, the key heads' groups, and the head width, inside the
@@ -839,8 +842,8 @@ fn heads_first<affine G: Graph, E: Float, B, S, X, N, D>(
     heads: i32,
     width: i32,
 ) -> G::Tensor<E, [B, N, S, D]> with _ {
-    let extents = g.extents_of(x);
-    let split: G::Tensor<E, [B, S, N, D]> = g.reshape(x, [extents[0], extents[1], heads, width]);
+    let extents = g.extents_of(&x);
+    let split: G::Tensor<E, [B, S, N, D]> = g.reshape(&x, [extents[0], extents[1], heads, width]);
     return g.transpose(&split, [0, 2, 1, 3]);
 }
 
@@ -851,8 +854,8 @@ fn grouped<affine G: Graph, E: Float, B, H, T, D, N>(
     x: &G::Tensor<E, [B, H, T, D]>,
     heads: i32,
 ) -> G::Tensor<E, [B, N, T, D]> with _ {
-    let [batch, kv, total, width] = unpacked4(&g.extents_of(x));
-    let repeated: G::Tensor<E, [B, H, Group, T, D]> = g.broadcast_in_dim(x, [batch, kv, heads / kv, total, width], [
+    let [batch, kv, total, width] = unpacked4(&g.extents_of(&x));
+    let repeated: G::Tensor<E, [B, H, Group, T, D]> = g.broadcast_in_dim(&x, [batch, kv, heads / kv, total, width], [
         0, 1, 3, 4,
     ]);
     return g.reshape(&repeated, [batch, heads, total, width]);
@@ -870,19 +873,19 @@ pub fn decomposed_product<affine G: Graph, E: Float, In, N, Blocks, Blob, Z, Out
     weight: &QuantizedWeight<G, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
     quantized: &Quantized,
 ) -> G::Tensor<E, Out> with _ {
-    let rank = g.extents_of(a).len();
-    let k = g.extents_of(a)[rank - 1];
+    let rank = g.extents_of(&a).len();
+    let k = g.extents_of(&a)[rank - 1];
     let extents = g.extents_of(&weight.packed);
     let [n, blocks, blob] = [extents[0], extents[1], extents[2]];
     let rows: G::Tensor<u8, [N, Row]> = g.reshape(&weight.packed, [n, blocks * blob]);
     let values = dequantized::<G, E, N, Row, Blocks, Z>(
-        g,
+        &mut g,
         &QuantizedWeight { packed: rows, scales: weight.scales, zero_points: weight.zero_points },
-        quantized,
+        &quantized,
         k,
     );
     return g.dot_general(
-        a,
+        &a,
         &values,
         &DotDims {
             lhs_batch: [],
@@ -906,32 +909,32 @@ pub fn decomposed_gather<affine G: Graph, E: Float, R, P, I, Blocks, Z, Out>(
         g.extents_of(&table.packed)[1],
     ];
     assert rows > 0, "a packed table holds a row";
-    let mut extents = g.extents_of(indices);
+    let mut extents = g.extents_of(&indices);
     let count = element_count(&extents);
-    let flat: G::Tensor<i64, [Rows]> = g.reshape(indices, [count]);
-    let at = from_end_indices::<G, [Rows]>(g, &flat, &scalar(g, rows as i64));
-    let picked_packed = rows_at::<G, u8, R, P, Rows>(g, &table.packed, &at);
-    let picked_scales = rows_at::<G, E, R, Blocks, Rows>(g, &table.scales, &at);
+    let flat: G::Tensor<i64, [Rows]> = g.reshape(&indices, [count]);
+    let at = from_end_indices::<G, [Rows]>(&mut g, &flat, &scalar(&mut g, rows as i64));
+    let picked_packed = rows_at::<G, u8, R, P, Rows>(&mut g, &table.packed, &at);
+    let picked_scales = rows_at::<G, E, R, Blocks, Rows>(&mut g, &table.scales, &at);
     let picked_zeros: Option<G::Tensor<u8, [Rows, Z]>> = match table.zero_points {
-        Some(z) => Option::Some(rows_at::<G, u8, R, Z, Rows>(g, &z, &at)),
+        Some(z) => Option::Some(rows_at::<G, u8, R, Z, Rows>(&mut g, &z, &at)),
         null => null,
     };
     let width = bytes * (8 / quantized.bits);
     let values = dequantized::<G, E, Rows, P, Blocks, Z>(
-        g,
+        &mut g,
         &QuantizedWeight { packed: picked_packed, scales: picked_scales, zero_points: picked_zeros },
-        quantized,
+        &quantized,
         width,
     );
     // `gather` clamps an index outside the table, which reads zeros instead.
-    let above = g.compare(Comparison::Ge, &at, &full::<G, i64, [Rows]>(g, 0, [count]));
-    let below = g.compare(Comparison::Lt, &at, &full::<G, i64, [Rows]>(g, rows as i64, [count]));
-    let inside = g.select(&above, &below, &full::<G, bool, [Rows]>(g, false, [count]));
+    let above = g.compare(Comparison::Ge, &at, &full::<G, i64, [Rows]>(&mut g, 0, [count]));
+    let below = g.compare(Comparison::Lt, &at, &full::<G, i64, [Rows]>(&mut g, rows as i64, [count]));
+    let inside = g.select(&above, &below, &full::<G, bool, [Rows]>(&mut g, false, [count]));
     let plane: List<i32> = [count, width];
     let shown = g.select(
         &g.broadcast_in_dim::<bool, [Rows], [Rows, Row]>(&inside, plane, [0]),
         &values,
-        &full::<G, E, [Rows, Row]>(g, E::from_f32(0.0), plane),
+        &full::<G, E, [Rows, Row]>(&mut g, E::from_f32(0.0), plane),
     );
     extents.push(width);
     return g.reshape(&shown, extents);
@@ -948,9 +951,9 @@ pub fn rows_at<affine G: Graph, E: Element, R, C, I>(
         collapsed_slice_dims: [0],
         start_index_map: [0],
         index_vector_dim: 1,
-        slice_sizes: [1, g.extents_of(x)[1]],
+        slice_sizes: [1, g.extents_of(&x)[1]],
     };
-    return g.gather(x, at, &dims);
+    return g.gather(&x, &at, &dims);
 }
 
 /// The rows `weight` packs in blocks along its bytes, each value less its
@@ -966,17 +969,17 @@ fn dequantized<affine G: Graph, E: Float, M, P, Blocks, Z>(
         g.extents_of(&weight.scales)[1],
     ];
     let block = quantized.block;
-    let mut values = unpacked_values::<G, M, P>(g, &weight.packed, quantized.bits);
+    let mut values = unpacked_values::<G, M, P>(&mut g, &weight.packed, quantized.bits);
     // A table's last block may hold fewer values than a block.
     if g.extents_of(&values)[1] < blocks * block {
-        values = padded_with_zeros::<G, u8, [M, Row]>(g, &values, 1, blocks * block);
+        values = padded_with_zeros::<G, u8, [M, Row]>(&mut g, &values, 1, blocks * block);
     }
     let zero: G::Tensor<E, [M, Blocks]> = match weight.zero_points {
         Some(z) => {
-            let unpacked = unpacked_values::<G, M, Z>(g, &z, quantized.bits);
+            let unpacked = unpacked_values::<G, M, Z>(&mut g, &z, quantized.bits);
             g.convert(&g.slice::<u8, [M, Row], [M, Blocks]>(&unpacked, [0, 0], [m, blocks], [1, 1]));
         },
-        null => full::<G, E, [M, Blocks]>(g, E::from_i64(1 << (quantized.bits - 1) as i64), [m, blocks]),
+        null => full::<G, E, [M, Blocks]>(&mut g, E::from_i64(1 << (quantized.bits - 1) as i64), [m, blocks]),
     };
     let held: List<i32> = [m, blocks, block];
     let in_blocks: G::Tensor<E, [M, Blocks, Group]> = g.convert(&g.reshape::<u8, [M, Row], [M, Blocks, Group]>(
@@ -999,17 +1002,17 @@ fn unpacked_values<affine G: Graph, M, P>(
     bits: i32,
 ) -> G::Tensor<u8, [M, Row]> with _ {
     let [m, p] = [
-        g.extents_of(packed)[0],
-        g.extents_of(packed)[1],
+        g.extents_of(&packed)[0],
+        g.extents_of(&packed)[1],
     ];
     let lanes = 8 / bits;
-    let mut rest: G::Tensor<u8, [M, Row]> = g.relabeled(packed);
+    let mut rest: G::Tensor<u8, [M, Row]> = g.relabeled(&packed);
     if lanes == 1 {
         return rest;
     }
     // Each lane is what is left once the lanes below it are divided away,
     // less what the lanes above it hold.
-    let radix = full::<G, u8, [M, Row]>(g, (1 << bits) as u8, [m, p]);
+    let radix = full::<G, u8, [M, Row]>(&mut g, (1 << bits) as u8, [m, p]);
     let mut joined: Option<G::Tensor<u8, [M, Row, One]>> = null;
     for let lane of 0..<lanes {
         let mut value = rest;
@@ -1020,7 +1023,7 @@ fn unpacked_values<affine G: Graph, M, P>(
         }
         let column: G::Tensor<u8, [M, Row, One]> = g.reshape(&value, [m, p, 1]);
         joined = Option::Some(match &joined {
-            Some(j) => g.concatenate(j, &column, 2),
+            Some(j) => g.concatenate(&j, &column, 2),
             null => column,
         });
     }
@@ -1038,7 +1041,7 @@ pub fn scalar<affine G: Holds, E: Element>(g: &mut G, value: E) -> G::Tensor<E, 
 /// `value` at every position of `extents`: a constant broadcast, as StableHLO
 /// spells one.
 pub fn full<affine G: Graph, E: Element, Axes>(g: &mut G, value: E, extents: List<i32>) -> G::Tensor<E, Axes> with _ {
-    return g.broadcast_in_dim(&scalar(g, value), extents, []);
+    return g.broadcast_in_dim(&scalar(&mut g, value), extents, []);
 }
 
 /// ONNX's `Softmax` along `axis`: less the greatest along it, exponentiated,
@@ -1049,7 +1052,7 @@ pub fn softmax<affine G: Graph, E: Float, Axes>(
     x: &G::Tensor<E, Axes>,
     axis: i32,
 ) -> G::Tensor<E, Axes> with _ {
-    return softmax_over::<G, E, Axes>(g, x, axis, &null);
+    return softmax_over::<G, E, Axes>(&mut g, &x, axis, &null);
 }
 
 /// `softmax` whose denominator also holds each row's `sink`, a score that
@@ -1060,23 +1063,23 @@ fn softmax_over<affine G: Graph, E: Float, Axes>(
     axis: i32,
     sink: &Option<G::Tensor<f32, Rows>>,
 ) -> G::Tensor<E, Axes> with _ {
-    let extents = g.extents_of(x);
+    let extents = g.extents_of(&x);
     let mut kept: List<i32> = [];
     for let i of 0..<extents.len() {
         if i != axis {
             kept.push(i);
         }
     }
-    let wide: G::Tensor<f32, Axes> = g.convert::<E, f32, Axes>(x);
+    let wide: G::Tensor<f32, Axes> = g.convert::<E, f32, Axes>(&x);
     let mut top: G::Tensor<f32, Rows> = g.reduce(&wide, Fold::Max, [axis]);
-    if let Some(s) = sink {
-        top = g.binary(Binary::Maximum, &top, s);
+    if let Some(s) = &sink {
+        top = g.binary(Binary::Maximum, &top, &s);
     }
     let shifted = g.binary(Binary::Subtract, &wide, &g.broadcast_in_dim(&top, extents, kept));
     let e = g.unary(Unary::Exponential, &shifted);
     let mut sum: G::Tensor<f32, Rows> = g.reduce(&e, Fold::Sum, [axis]);
-    if let Some(s) = sink {
-        sum = g.binary(Binary::Add, &sum, &g.unary(Unary::Exponential, &g.binary(Binary::Subtract, s, &top)));
+    if let Some(s) = &sink {
+        sum = g.binary(Binary::Add, &sum, &g.unary(Unary::Exponential, &g.binary(Binary::Subtract, &s, &top)));
     }
     return g.convert::<f32, E, Axes>(&g.binary(Binary::Divide, &e, &g.broadcast_in_dim(&sum, extents, kept)));
 }
@@ -1087,13 +1090,13 @@ pub fn softmax_flattened<affine G: Graph, E: Float, Axes>(
     x: &G::Tensor<E, Axes>,
     axis: i32,
 ) -> G::Tensor<E, Axes> with _ {
-    let extents = g.extents_of(x);
+    let extents = g.extents_of(&x);
     let rows = element_count(&extents[0..<axis].to_list());
     let flat: G::Tensor<E, [Rows, Row]> = g.reshape(
-        x,
+        &x,
         [rows, element_count(&extents[axis..<extents.len()].to_list())],
     );
-    let normalized = softmax::<G, E, [Rows, Row]>(g, &flat, 1);
+    let normalized = softmax::<G, E, [Rows, Row]>(&mut g, &flat, 1);
     return g.reshape(&normalized, extents);
 }
 
@@ -1104,10 +1107,10 @@ pub fn lifted<affine G: Graph, E: Element, In, Out>(
     x: &G::Tensor<E, In>,
     rank: i32,
 ) -> G::Tensor<E, Out> with _ {
-    let own = g.extents_of(x);
+    let own = g.extents_of(&x);
     let mut extents = List::<i32>::filled(rank - own.len(), 1);
     extents.extend(&own);
-    return g.reshape(x, extents);
+    return g.reshape(&x, extents);
 }
 
 /// ONNX's `ReduceMean` over `dims`, which the result drops: the sum over
@@ -1120,9 +1123,9 @@ pub fn reduce_mean<affine G: Graph, E: Float, In, Out>(
     dims: List<i32>,
     count: &G::Tensor<i64, []>,
 ) -> G::Tensor<E, Out> with _ {
-    let wide: G::Tensor<f32, In> = g.convert::<E, f32, In>(x);
+    let wide: G::Tensor<f32, In> = g.convert::<E, f32, In>(&x);
     let sum: G::Tensor<f32, Out> = g.reduce(&wide, Fold::Sum, dims);
-    let divisor: G::Tensor<f32, Out> = g.broadcast_in_dim(&g.convert::<i64, f32, []>(count), g.extents_of(&sum), []);
+    let divisor: G::Tensor<f32, Out> = g.broadcast_in_dim(&g.convert::<i64, f32, []>(&count), g.extents_of(&sum), []);
     return g.convert::<f32, E, Out>(&g.binary(Binary::Divide, &sum, &divisor));
 }
 
@@ -1138,8 +1141,8 @@ pub fn masked<affine G: Graph, E: Element, Axes>(
     rows: Option<i32>,
     fill: E,
 ) -> G::Tensor<E, Axes> with _ {
-    let extents = g.extents_of(x);
-    let count = g.extents_of(length)[0];
+    let extents = g.extents_of(&x);
+    let count = g.extents_of(&length)[0];
     // The mask varies along `axis` and the rows alone, so it is built over those
     // and broadcast to the rest.
     let mut varying: List<i32> = [axis];
@@ -1150,16 +1153,16 @@ pub fn masked<affine G: Graph, E: Element, Axes>(
     let plane: List<i32> = varying.into_iter().map(|d| extents[d]).collect();
     let positions: G::Tensor<i64, [Slots, Row]> = g.iota(plane, varying.position(&|d| d == axis).unwrap());
     let lengths: G::Tensor<i64, [Slots, Row]> = if count == 1 {
-        g.broadcast_in_dim(&g.reshape::<i64, [Slots], []>(length, []), plane, []);
+        g.broadcast_in_dim(&g.reshape::<i64, [Slots], []>(&length, []), plane, []);
     } else {
-        g.broadcast_in_dim(length, plane, [varying.position(&|d| d != axis).unwrap()]);
+        g.broadcast_in_dim(&length, plane, [varying.position(&|d| d != axis).unwrap()]);
     };
     let valid: G::Tensor<bool, Axes> = g.broadcast_in_dim(
         &g.compare(Comparison::Lt, &positions, &lengths),
         extents,
         varying,
     );
-    return g.select(&valid, x, &full::<G, E, Axes>(g, fill, extents));
+    return g.select(&valid, &x, &full::<G, E, Axes>(&mut g, fill, extents));
 }
 
 /// `a` joined by `b` along `axis`, each row of `b` written from its row's
@@ -1173,24 +1176,22 @@ pub fn joined_at<affine G: Graph, E: Element, A, B, Out>(
     length: &G::Tensor<i64, [Slots]>,
     rows: Option<i32>,
 ) -> G::Tensor<E, Out> with _ {
-    let joined: G::Tensor<E, Out> = g.concatenate(a, b, axis);
-    return written_at::<G, E, Out, B>(g, &joined, b, axis, length, rows);
+    let joined: G::Tensor<E, Out> = g.concatenate(&a, &b, axis);
+    return written_at::<G, E, Out, B>(&mut g, &joined, &b, axis, &length, rows);
 }
 
-/// The branch `chosen` names, where the host took it, or `g`'s conditional on
-/// `pred`, which adds both. A branch's lengths may hold only where it is taken,
-/// so `g` adds both only at lengths that hold in each.
+/// `branch` given what `chosen` holds, where the host took it, or `g`'s
+/// conditional on `pred`, which adds both. A branch's lengths may hold only
+/// where it is taken, so `g` adds both only at lengths that hold in each.
 pub fn branched<affine G: Graph, Axes, T>(
     g: &mut G,
     pred: &G::Tensor<bool, Axes>,
     chosen: Option<bool>,
-    then: &mut fn() -> T with _,
-    otherwise: &mut fn() -> T with _,
+    branch: &mut fn(&mut G, bool) -> T with _,
 ) -> T with _ {
     return match chosen {
-        Some(true) => g.taken(then),
-        Some(false) => g.taken(otherwise),
-        null => g.conditional(pred, then, otherwise),
+        Some(taken) => g.taken(taken, &mut branch),
+        null => g.conditional(&pred, &mut branch),
     };
 }
 
@@ -1205,8 +1206,8 @@ pub fn written_at<affine G: Graph, E: Element, A, B>(
     at: &G::Tensor<i64, [Slots]>,
     rows: Option<i32>,
 ) -> G::Tensor<E, A> with _ {
-    let rank = g.extents_of(b).len();
-    let count = g.extents_of(at)[0];
+    let rank = g.extents_of(&b).len();
+    let count = g.extents_of(&at)[0];
     if count == 1 {
         let dims = ScatterDims {
             update_window_dims: (0..<rank).into_iter().collect(),
@@ -1214,12 +1215,12 @@ pub fn written_at<affine G: Graph, E: Element, A, B>(
             scatter_dims_to_operand_dims: [axis],
             index_vector_dim: 0,
         };
-        return g.scatter(a, at, b, null, &dims);
+        return g.scatter(&a, &at, &b, null, &dims);
     }
-    let r = rows_axis(rows, &g.extents_of(b), count);
+    let r = rows_axis(rows, &g.extents_of(&b), count);
     // Each row's index, then where its write starts along `axis`.
     let row_index: G::Tensor<i64, [Slots, One]> = g.iota([count, 1], 0);
-    let start: G::Tensor<i64, [Slots, One]> = g.reshape(at, [count, 1]);
+    let start: G::Tensor<i64, [Slots, One]> = g.reshape(&at, [count, 1]);
     let indices: G::Tensor<i64, [Slots, Row]> = g.concatenate(&row_index, &start, 1);
     let dims = ScatterDims {
         update_window_dims: (0..<rank).into_iter().filter(|d| d != r).collect(),
@@ -1227,7 +1228,7 @@ pub fn written_at<affine G: Graph, E: Element, A, B>(
         scatter_dims_to_operand_dims: [r, axis],
         index_vector_dim: 1,
     };
-    return g.scatter(a, &indices, b, null, &dims);
+    return g.scatter(&a, &indices, &b, null, &dims);
 }
 
 /// ONNX's `Range` of `count` elements: `start`, then `delta` apart, each a
@@ -1239,8 +1240,8 @@ pub fn range_i64<affine G: Graph, A>(
     delta: &G::Tensor<i64, []>,
 ) -> G::Tensor<i64, [A]> with _ {
     let steps: G::Tensor<i64, [A]> = g.iota([count], 0);
-    let scaled = g.binary(Binary::Multiply, &steps, &g.broadcast_in_dim(delta, [count], []));
-    return g.binary(Binary::Add, &scaled, &g.broadcast_in_dim(start, [count], []));
+    let scaled = g.binary(Binary::Multiply, &steps, &g.broadcast_in_dim(&delta, [count], []));
+    return g.binary(Binary::Add, &scaled, &g.broadcast_in_dim(&start, [count], []));
 }
 
 /// ONNX's indices into an axis of `extent` elements, each negative one counted
@@ -1250,10 +1251,10 @@ pub fn from_end_indices<affine G: Graph, I>(
     indices: &G::Tensor<i64, I>,
     extent: &G::Tensor<i64, []>,
 ) -> G::Tensor<i64, I> with _ {
-    let extents = g.extents_of(indices);
-    let negative = g.compare(Comparison::Lt, indices, &full::<G, i64, I>(g, 0, extents));
-    let wrapped = g.binary(Binary::Add, indices, &g.broadcast_in_dim(extent, extents, []));
-    return g.select(&negative, &wrapped, indices);
+    let extents = g.extents_of(&indices);
+    let negative = g.compare(Comparison::Lt, &indices, &full::<G, i64, I>(&mut g, 0, extents));
+    let wrapped = g.binary(Binary::Add, &indices, &g.broadcast_in_dim(&extent, extents, []));
+    return g.select(&negative, &wrapped, &indices);
 }
 
 /// `a / d` rounded down, or up where `up`, as shape arithmetic divides.
@@ -1266,17 +1267,17 @@ pub fn quotient<affine G: Graph, Axes>(
     d: &G::Tensor<i64, Axes>,
     up: bool,
 ) -> G::Tensor<i64, Axes> with _ {
-    let extents = g.extents_of(a);
-    let toward_zero = g.binary(Binary::Divide, a, d);
-    let rest = g.binary(Binary::Subtract, a, &g.binary(Binary::Multiply, &toward_zero, d));
-    let zero = full::<G, i64, Axes>(g, 0, extents);
+    let extents = g.extents_of(&a);
+    let toward_zero = g.binary(Binary::Divide, &a, &d);
+    let rest = g.binary(Binary::Subtract, &a, &g.binary(Binary::Multiply, &toward_zero, &d));
+    let zero = full::<G, i64, Axes>(&mut g, 0, extents);
     let signs = g.compare(
         if up { Comparison::Eq } else { Comparison::Ne },
         &g.compare(Comparison::Lt, &rest, &zero),
-        &g.compare(Comparison::Lt, d, &zero),
+        &g.compare(Comparison::Lt, &d, &zero),
     );
-    let off = g.select(&g.compare(Comparison::Ne, &rest, &zero), &signs, &full::<G, bool, Axes>(g, false, extents));
-    let step = full::<G, i64, Axes>(g, if up { 1 } else { -1 }, extents);
+    let off = g.select(&g.compare(Comparison::Ne, &rest, &zero), &signs, &full::<G, bool, Axes>(&mut g, false, extents));
+    let step = full::<G, i64, Axes>(&mut g, if up { 1 } else { -1 }, extents);
     return g.select(&off, &g.binary(Binary::Add, &toward_zero, &step), &toward_zero);
 }
 
@@ -1289,9 +1290,9 @@ pub fn assembled<affine G: Graph, E: Element, Axes>(
 ) -> G::Tensor<E, Axes> with _ {
     let count = elements.len();
     let positions: G::Tensor<i64, [Row]> = g.iota([count], 0);
-    let mut flat = full::<G, i64, [Row]>(g, 0, [count]);
+    let mut flat = full::<G, i64, [Row]>(&mut g, 0, [count]);
     for let [i, e] of elements.into_iter().enumerate() {
-        let here = g.compare(Comparison::Eq, &positions, &full::<G, i64, [Row]>(g, i as i64, [count]));
+        let here = g.compare(Comparison::Eq, &positions, &full::<G, i64, [Row]>(&mut g, i as i64, [count]));
         flat = g.select(&here, &g.broadcast_in_dim(&e, [count], []), &flat);
     }
     let shaped: G::Tensor<i64, Axes> = g.reshape(&flat, extents);
@@ -1311,11 +1312,11 @@ pub fn strided_gather<affine G: Graph, E: Element, In, Out>(
     count: i32,
     step: i64,
 ) -> G::Tensor<E, Out> with _ {
-    let mut sizes = g.extents_of(x);
-    let starts = g.extents_of(start)[0];
+    let mut sizes = g.extents_of(&x);
+    let starts = g.extents_of(&start)[0];
     if starts == 1 {
-        let one: G::Tensor<i64, []> = g.reshape(start, []);
-        let indices = range_i64::<G, Row>(g, &one, count, &scalar(g, step));
+        let one: G::Tensor<i64, []> = g.reshape(&start, []);
+        let indices = range_i64::<G, Row>(&mut g, &one, count, &scalar(&mut g, step));
         sizes[axis] = 1;
         let dims = GatherDims {
             offset_dims: (0..<sizes.len()).into_iter().filter(|d| d != axis).collect(),
@@ -1324,7 +1325,7 @@ pub fn strided_gather<affine G: Graph, E: Element, In, Out>(
             index_vector_dim: 1,
             slice_sizes: sizes,
         };
-        return g.gather(x, &indices, &dims);
+        return g.gather(&x, &indices, &dims);
     }
     // Each index names its row and its position, so the gather leads with
     // the rows and the positions, which the transpose puts back in place.
@@ -1333,8 +1334,8 @@ pub fn strided_gather<affine G: Graph, E: Element, In, Out>(
     let plane: List<i32> = [starts, count, 1];
     let row: G::Tensor<i64, [Slots, Row, One]> = g.iota(plane, 0);
     let steps: G::Tensor<i64, [Slots, Row, One]> = g.iota(plane, 1);
-    let strided = g.binary(Binary::Multiply, &steps, &full::<G, i64, [Slots, Row, One]>(g, step, plane));
-    let at = g.binary(Binary::Add, &strided, &g.broadcast_in_dim(start, plane, [0]));
+    let strided = g.binary(Binary::Multiply, &steps, &full::<G, i64, [Slots, Row, One]>(&mut g, step, plane));
+    let at = g.binary(Binary::Add, &strided, &g.broadcast_in_dim(&start, plane, [0]));
     let indices: G::Tensor<i64, [Slots, Row, Untyped]> = g.concatenate(&row, &at, 2);
     let rank = sizes.len();
     sizes[r] = 1;
@@ -1349,7 +1350,7 @@ pub fn strided_gather<affine G: Graph, E: Element, In, Out>(
         index_vector_dim: 2,
         slice_sizes: sizes,
     };
-    let gathered: G::Tensor<E, Untyped> = g.gather(x, &indices, &dims);
+    let gathered: G::Tensor<E, Untyped> = g.gather(&x, &indices, &dims);
     let mut perm: List<i32> = [];
     let mut rest = 2;
     for let d of 0..<rank {
@@ -1400,10 +1401,10 @@ internal fn padded_with_zeros<affine G: Graph, E: Element, Axes>(
     axis: i32,
     extent: i32,
 ) -> G::Tensor<E, Axes> with _ {
-    let mut extents = g.extents_of(x);
+    let mut extents = g.extents_of(&x);
     extents[axis] = extent - extents[axis];
-    let zeros = full::<G, E, Axes>(g, E::from_i64(0), extents);
-    return g.concatenate(x, &zeros, axis);
+    let zeros = full::<G, E, Axes>(&mut g, E::from_i64(0), extents);
+    return g.concatenate(&x, &zeros, axis);
 }
 
 /// `x` with `axis` cut to `extent` or `Graph::grown` to it, where the graph
@@ -1414,18 +1415,18 @@ pub fn fitted<affine G: Graph, E: Element, Axes>(
     axis: i32,
     extent: i32,
 ) -> G::Tensor<E, Axes> with _ {
-    let extents = g.extents_of(x);
+    let extents = g.extents_of(&x);
     let own = extents[axis];
     if extent == own {
-        return *x;
+        return x;
     }
     if extent < own {
         let mut limits = extents;
         limits[axis] = extent;
         let rank = extents.len();
-        return g.slice(x, List::<i32>::filled(rank, 0), limits, List::<i32>::filled(rank, 1));
+        return g.slice(&x, List::<i32>::filled(rank, 0), limits, List::<i32>::filled(rank, 1));
     }
-    return g.grown(x, axis, extent);
+    return g.grown(&x, axis, extent);
 }
 
 /// `t` under `extents`, each axis cut to its extent or padded past it with
@@ -1458,7 +1459,7 @@ pub fn first_kept<E: Default, In, Out>(x: &Tensor<E, In>, axis: i32, count: &Ten
 {
     let mut extents = x.extents;
     extents[axis] = count.data[0] as i32;
-    return renamed(&resized(x, extents));
+    return renamed(&resized(&x, extents));
 }
 
 /// A list as long as element `at` of `numbers`, a length the graph computes.
@@ -1552,7 +1553,7 @@ pub struct Slots {
 
 /// `length` as the one valid length every row shares.
 pub fn shared<affine G: Graph>(g: &mut G, length: &G::Tensor<i64, []>) -> G::Tensor<i64, [Slots]> with _ {
-    return g.reshape(length, [1]);
+    return g.reshape(&length, [1]);
 }
 
 /// `a` and `b`, lengths of `[Slots]`, as many rows each as the one with more:
@@ -1562,10 +1563,10 @@ fn rows_of_both<affine G: Graph>(
     a: &G::Tensor<i64, [Slots]>,
     b: &G::Tensor<i64, [Slots]>,
 ) -> [G::Tensor<i64, [Slots]>, G::Tensor<i64, [Slots]>] with _ {
-    let rows = i32::max(g.extents_of(a)[0], g.extents_of(b)[0]);
+    let rows = i32::max(g.extents_of(&a)[0], g.extents_of(&b)[0]);
     return [
-        g.broadcast_in_dim(a, [rows], [0]),
-        g.broadcast_in_dim(b, [rows], [0]),
+        g.broadcast_in_dim(&a, [rows], [0]),
+        g.broadcast_in_dim(&b, [rows], [0]),
     ];
 }
 
@@ -1576,7 +1577,7 @@ pub fn row_binary<affine G: Graph>(
     a: &G::Tensor<i64, [Slots]>,
     b: &G::Tensor<i64, [Slots]>,
 ) -> G::Tensor<i64, [Slots]> with _ {
-    let [x, y] = rows_of_both(g, a, b);
+    let [x, y] = rows_of_both(&mut g, &a, &b);
     return g.binary(op, &x, &y);
 }
 
@@ -1587,8 +1588,8 @@ pub fn row_quotient<affine G: Graph>(
     d: &G::Tensor<i64, [Slots]>,
     up: bool,
 ) -> G::Tensor<i64, [Slots]> with _ {
-    let [x, y] = rows_of_both(g, a, d);
-    return quotient::<G, [Slots]>(g, &x, &y, up);
+    let [x, y] = rows_of_both(&mut g, &a, &d);
+    return quotient::<G, [Slots]>(&mut g, &x, &y, up);
 }
 
 /// `from_end_indices` of each row's index `a` into its own `extent`.
@@ -1597,9 +1598,9 @@ pub fn row_from_end<affine G: Graph>(
     a: &G::Tensor<i64, [Slots]>,
     extent: &G::Tensor<i64, [Slots]>,
 ) -> G::Tensor<i64, [Slots]> with _ {
-    let [x, e] = rows_of_both(g, a, extent);
+    let [x, e] = rows_of_both(&mut g, &a, &extent);
     let rows = g.extents_of(&x);
-    let negative = g.compare(Comparison::Lt, &x, &full::<G, i64, [Slots]>(g, 0, rows));
+    let negative = g.compare(Comparison::Lt, &x, &full::<G, i64, [Slots]>(&mut g, 0, rows));
     return g.select(&negative, &g.binary(Binary::Add, &x, &e), &x);
 }
 
@@ -1610,7 +1611,7 @@ pub fn row_range<affine G: Graph, A>(
     count: i32,
     delta: &G::Tensor<i64, [Slots]>,
 ) -> G::Tensor<i64, [Slots, A]> with _ {
-    let [first, step] = rows_of_both(g, start, delta);
+    let [first, step] = rows_of_both(&mut g, &start, &delta);
     let plane: List<i32> = [g.extents_of(&first)[0], count];
     let steps: G::Tensor<i64, [Slots, A]> = g.iota(plane, 1);
     let scaled = g.binary(Binary::Multiply, &steps, &g.broadcast_in_dim(&step, plane, [0]));
@@ -1643,15 +1644,15 @@ fn positions_of<affine G: Graph, E: Float, Pos, Half, S>(
     first: &G::Tensor<i64, [Slots]>,
     count: i32,
 ) -> G::Tensor<E, [Slots, S, Half]> with _ {
-    let rows = g.extents_of(first)[0];
-    let half = g.extents_of(table)[1];
+    let rows = g.extents_of(&first)[0];
+    let half = g.extents_of(&table)[1];
     if rows == 1 {
-        let consecutive = strided_gather::<G, E, [Pos, Half], [S, Half]>(g, table, 0, first, null, count, 1);
+        let consecutive = strided_gather::<G, E, [Pos, Half], [S, Half]>(&mut g, &table, 0, &first, null, count, 1);
         return g.reshape(&consecutive, [1, count, half]);
     }
     let plane: List<i32> = [rows, count];
     let steps: G::Tensor<i64, [Slots, S]> = g.iota(plane, 1);
-    let at = g.binary(Binary::Add, &steps, &g.broadcast_in_dim(first, plane, [0]));
+    let at = g.binary(Binary::Add, &steps, &g.broadcast_in_dim(&first, plane, [0]));
     let dims = GatherDims {
         offset_dims: [2],
         collapsed_slice_dims: [0],
@@ -1659,7 +1660,7 @@ fn positions_of<affine G: Graph, E: Float, Pos, Half, S>(
         index_vector_dim: 2,
         slice_sizes: [1, half],
     };
-    return g.gather(table, &at, &dims);
+    return g.gather(&table, &at, &dims);
 }
 
 /// `x`'s rows `[a, b, rest]`, `a` and `b` as wide as a row of `cos`, turned
@@ -1671,8 +1672,8 @@ fn turned<affine G: Graph, E: Float, B, N, S, D, Half>(
     cos: &G::Tensor<E, [Slots, S, Half]>,
     sin: &G::Tensor<E, [Slots, S, Half]>,
 ) -> G::Tensor<E, [B, N, S, D]> with _ {
-    let extents = g.extents_of(x);
-    let half = g.extents_of(cos)[2];
+    let extents = g.extents_of(&x);
+    let half = g.extents_of(&cos)[2];
     let columns = |from: i32, to: i32| -> [List<i32>, List<i32>] {
         return [
             [0, 0, 0, from],
@@ -1682,15 +1683,15 @@ fn turned<affine G: Graph, E: Float, B, N, S, D, Half>(
     let [a_start, a_limit] = columns(0, half);
     let [b_start, b_limit] = columns(half, 2 * half);
     let half_of = |on: &mut G, start: List<i32>, limit: List<i32>| -> G::Tensor<f32, [B, N, S, Half]> {
-        let part: G::Tensor<E, [B, N, S, Half]> = on.slice(x, start, limit, [1, 1, 1, 1]);
+        let part: G::Tensor<E, [B, N, S, Half]> = on.slice(&x, start, limit, [1, 1, 1, 1]);
         return on.convert::<E, f32, [B, N, S, Half]>(&part);
     };
-    let a = half_of(g, a_start, a_limit);
-    let b = half_of(g, b_start, b_limit);
-    let c: G::Tensor<f32, [B, N, S, Half]> = g.broadcast_in_dim(&g.convert::<E, f32, [Slots, S, Half]>(cos), a_limit, [
+    let a = half_of(&mut g, a_start, a_limit);
+    let b = half_of(&mut g, b_start, b_limit);
+    let c: G::Tensor<f32, [B, N, S, Half]> = g.broadcast_in_dim(&g.convert::<E, f32, [Slots, S, Half]>(&cos), a_limit, [
         0, 2, 3,
     ]);
-    let n: G::Tensor<f32, [B, N, S, Half]> = g.broadcast_in_dim(&g.convert::<E, f32, [Slots, S, Half]>(sin), a_limit, [
+    let n: G::Tensor<f32, [B, N, S, Half]> = g.broadcast_in_dim(&g.convert::<E, f32, [Slots, S, Half]>(&sin), a_limit, [
         0, 2, 3,
     ]);
     // Each half rounds once, as one node of halves does.
@@ -1705,7 +1706,7 @@ fn turned<affine G: Graph, E: Float, B, N, S, D, Half>(
         return rotated;
     }
     let [rest_start, rest_limit] = columns(2 * half, extents[3]);
-    let rest: G::Tensor<E, [B, N, S, D]> = g.slice(x, rest_start, rest_limit, [1, 1, 1, 1]);
+    let rest: G::Tensor<E, [B, N, S, D]> = g.slice(&x, rest_start, rest_limit, [1, 1, 1, 1]);
     return g.concatenate(&rotated, &rest, 3);
 }
 
@@ -1717,17 +1718,21 @@ fn attention_mask<affine G: Graph, B, N, S, T>(
     options: &Attention,
     extents: &List<i32>,
 ) -> G::Tensor<bool, [B, N, S, T]> with _ {
-    let plane: List<i32> = [g.extents_of(first)[0], extents[2], extents[3]];
+    let plane: List<i32> = [g.extents_of(&first)[0], extents[2], extents[3]];
     let row: G::Tensor<i64, [Slots, S, T]> = g.iota(plane, 1);
-    let position = g.binary(Binary::Add, &row, &g.broadcast_in_dim(first, plane, [0]));
+    let position = g.binary(Binary::Add, &row, &g.broadcast_in_dim(&first, plane, [0]));
     let key: G::Tensor<i64, [Slots, S, T]> = g.iota(plane, 2);
     let mut hidden: G::Tensor<bool, [Slots, S, T]> = g.compare(Comparison::Gt, &key, &position);
     if options.window > 0 {
         let behind = g.binary(Binary::Subtract, &position, &key);
-        let far = g.compare(Comparison::Ge, &behind, &full::<G, i64, [Slots, S, T]>(g, options.window as i64, plane));
+        let far = g.compare(Comparison::Ge, &behind, &full::<G, i64, [Slots, S, T]>(
+            &mut g,
+            options.window as i64,
+            plane,
+        ));
         hidden = g.select(&far, &far, &hidden);
     }
-    return g.broadcast_in_dim(&hidden, *extents, [0, 2, 3]);
+    return g.broadcast_in_dim(&hidden, extents, [0, 2, 3]);
 }
 
 /// What `CpuBackend` runs of a pass: the recording, each node computed as `CpuBackend`'s
@@ -1748,7 +1753,7 @@ impl Backend for CpuBackend {
         weights: &List<Any<CpuBackend>>,
         earlier: &List<CpuProgram>,
     ) -> CpuProgram {
-        return CpuProgram { constants: Shared::new(constants(self, &recorded)), recorded };
+        return CpuProgram { constants: Shared::new(constants(&mut self, &recorded)), recorded };
     }
 
     fn executed(
@@ -1757,8 +1762,8 @@ impl Backend for CpuBackend {
         arguments: &List<Any<CpuBackend>>,
         weights: &List<Any<CpuBackend>>,
     ) -> List<Any<CpuBackend>> {
-        return Run::<CpuBackend>::new(&program.recorded, arguments, weights, program.constants).region(
-            self,
+        return Run::<CpuBackend>::new(&program.recorded, &arguments, &weights, program.constants).region(
+            &mut self,
             &program.recorded,
             &program.recorded.body,
         );
@@ -1769,7 +1774,7 @@ impl Backend for CpuBackend {
     }
 
     fn written(&mut self, pool: &mut Any<CpuBackend>, slot: i32, row: HostWeight) {
-        self.kept_mut(&kept_in(pool)).written_at(slot, &row);
+        self.kept_mut(&kept_in(&pool)).written_at(slot, &row);
     }
 
     /// Each weight kept as it is stored, in linear memory.
@@ -1809,23 +1814,23 @@ fn kept_any_of(kind: ElementKind, k: KeptWeight) -> Any<CpuBackend> {
 
 /// The kept weight `a` holds.
 fn kept_in(a: &Any<CpuBackend>) -> KeptWeight {
-    return match a {
-        F32(t) => kept_of(t),
-        F16(t) => kept_of(t),
-        BF16(t) => kept_of(t),
-        U8(t) => kept_of(t),
-        I8(t) => kept_of(t),
-        U16(t) => kept_of(t),
-        I16(t) => kept_of(t),
-        U32(t) => kept_of(t),
-        I64(t) => kept_of(t),
-        I32(t) => kept_of(t),
-        Bool(t) => kept_of(t),
+    return match &a {
+        F32(t) => kept_of(&t),
+        F16(t) => kept_of(&t),
+        BF16(t) => kept_of(&t),
+        U8(t) => kept_of(&t),
+        I8(t) => kept_of(&t),
+        U16(t) => kept_of(&t),
+        I16(t) => kept_of(&t),
+        U32(t) => kept_of(&t),
+        I64(t) => kept_of(&t),
+        I32(t) => kept_of(&t),
+        Bool(t) => kept_of(&t),
     };
 }
 
 fn kept_of<E, Axes>(t: &CpuTensor<E, Axes>) -> KeptWeight {
-    let Kept(k) = *t else {
+    let Kept(k) = t else {
         unreachable();
     };
     return k;
@@ -1833,9 +1838,9 @@ fn kept_of<E, Axes>(t: &CpuTensor<E, Axes>) -> KeptWeight {
 
 impl Graph for CpuBackend {
     fn relabeled<E: Element, In, Out>(&self, t: &CpuTensor<E, In>) -> CpuTensor<E, Out> {
-        return match t {
+        return match &t {
             Value(v) => CpuTensor::Value(Tensor { data: v.data, extents: v.extents }),
-            Kept(k) => CpuTensor::Kept(*k),
+            Kept(k) => CpuTensor::Kept(k),
         };
     }
 
@@ -1850,15 +1855,15 @@ impl Graph for CpuBackend {
     }
 
     fn convert<A: Element, B: Element, Axes>(&mut self, x: &CpuTensor<A, Axes>) -> CpuTensor<B, Axes> {
-        return CpuTensor::Value(self.held(x).converted::<B>());
+        return CpuTensor::Value(self.held(&x).converted::<B>());
     }
 
     fn bit_cast<A: Element, B: Element, Axes>(&mut self, x: &CpuTensor<A, Axes>) -> CpuTensor<B, Axes> {
-        return CpuTensor::Value(self.held(x).bit_cast::<B>());
+        return CpuTensor::Value(self.held(&x).bit_cast::<B>());
     }
 
     fn unary<E: Float, Axes>(&mut self, op: Unary, x: &CpuTensor<E, Axes>) -> CpuTensor<E, Axes> {
-        let x = self.held(x);
+        let x = self.held(&x);
         let mut data = List::<E>::with_capacity(x.data.len());
         for let v of x.data {
             data.push(E::from_f32(unary_f32(op, v.cast_to::<f32>())));
@@ -1867,7 +1872,7 @@ impl Graph for CpuBackend {
     }
 
     fn arg_max<E: Float, Axes>(&mut self, x: &CpuTensor<E, Axes>, axis: i32) -> CpuTensor<i64, Axes> {
-        return CpuTensor::Value(arg_max(&self.held(x), axis));
+        return CpuTensor::Value(arg_max(&self.held(&x), axis));
     }
 
     fn binary<E: Element, Axes>(
@@ -1877,8 +1882,8 @@ impl Graph for CpuBackend {
         b: &CpuTensor<E, Axes>,
     ) -> CpuTensor<E, Axes> {
         let [a, b] = [
-            self.held(a),
-            self.held(b),
+            self.held(&a),
+            self.held(&b),
         ];
         let extents = elementwise_extents([a.extents, b.extents]);
         return CpuTensor::Value(Tensor { data: binary_elements(op, &a.data, &b.data), extents });
@@ -1891,8 +1896,8 @@ impl Graph for CpuBackend {
         b: &CpuTensor<E, Axes>,
     ) -> CpuTensor<bool, Axes> {
         let [a, b] = [
-            self.held(a),
-            self.held(b),
+            self.held(&a),
+            self.held(&b),
         ];
         let extents = elementwise_extents([a.extents, b.extents]);
         let mut data = List::<bool>::with_capacity(a.data.len());
@@ -1913,9 +1918,9 @@ impl Graph for CpuBackend {
         on_false: &CpuTensor<E, Axes>,
     ) -> CpuTensor<E, Axes> {
         let [pred, on_true, on_false] = [
-            self.held(pred),
-            self.held(on_true),
-            self.held(on_false),
+            self.held(&pred),
+            self.held(&on_true),
+            self.held(&on_false),
         ];
         let extents = elementwise_extents([pred.extents, on_true.extents, on_false.extents]);
         let mut data = List::<E>::with_capacity(pred.data.len());
@@ -1931,19 +1936,19 @@ impl Graph for CpuBackend {
         extents: List<i32>,
         dims: List<i32>,
     ) -> CpuTensor<E, Out> {
-        let walk = broadcasting(&self.extents_of(x), extents, &dims);
-        return CpuTensor::Value(Tensor { data: walked(&self.held(x).data, &walk), extents: walk.extents });
+        let walk = broadcasting(&self.extents_of(&x), extents, &dims);
+        return CpuTensor::Value(Tensor { data: walked(&self.held(&x).data, &walk), extents: walk.extents });
     }
 
     fn reshape<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, extents: List<i32>) -> CpuTensor<E, Out> {
-        return match x {
-            Value(v) => CpuTensor::Value(reshape(v, extents)),
+        return match &x {
+            Value(v) => CpuTensor::Value(reshape(&v, extents)),
             Kept(k) => CpuTensor::Kept(k.reshaped(extents)),
         };
     }
 
     fn transpose<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, perm: List<i32>) -> CpuTensor<E, Out> {
-        return CpuTensor::Value(transposed(&self.held(x), perm));
+        return CpuTensor::Value(transposed(&self.held(&x), perm));
     }
 
     fn slice<E: Element, In, Out>(
@@ -1953,7 +1958,7 @@ impl Graph for CpuBackend {
         limit: List<i32>,
         strides: List<i32>,
     ) -> CpuTensor<E, Out> {
-        let x = self.held(x);
+        let x = self.held(&x);
         let walk = slicing(&x.extents, &start, &limit, &strides);
         return CpuTensor::Value(Tensor { data: walked(&x.data, &walk), extents: walk.extents });
     }
@@ -1965,8 +1970,8 @@ impl Graph for CpuBackend {
         dimension: i32,
     ) -> CpuTensor<E, Out> {
         let [a, b] = [
-            self.held(a),
-            self.held(b),
+            self.held(&a),
+            self.held(&b),
         ];
         let extents = joined_extents(&a.extents, &b.extents, dimension);
         let outer = element_count(&a.extents[0..<dimension].to_list());
@@ -1984,7 +1989,7 @@ impl Graph for CpuBackend {
 
     fn reduce<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, fold: Fold, dims: List<i32>) -> CpuTensor<E, Out> {
         let op = fold.binary();
-        let x = self.held(x);
+        let x = self.held(&x);
         let kept = kept_axes(x.extents.len(), &dims);
         let mut perm = kept;
         perm.extend(&(0..<x.extents.len()).into_iter().filter(|i| dims.contains(&i)).collect());
@@ -2022,10 +2027,10 @@ impl Graph for CpuBackend {
         dims: &DotDims,
     ) -> CpuTensor<E, Out> {
         let [lhs_extents, rhs_extents] = [
-            self.extents_of(lhs),
-            self.extents_of(rhs),
+            self.extents_of(&lhs),
+            self.extents_of(&rhs),
         ];
-        let extents = dot_extents(&lhs_extents, &rhs_extents, dims);
+        let extents = dot_extents(&lhs_extents, &rhs_extents, &dims);
         let lhs_free = free_axes(lhs_extents.len(), &dims.lhs_batch, &dims.lhs_contracting);
         let rhs_free = free_axes(rhs_extents.len(), &dims.rhs_batch, &dims.rhs_contracting);
         let mut lhs_order = dims.lhs_batch;
@@ -2049,10 +2054,10 @@ impl Graph for CpuBackend {
             right: if rows { RightLayout::Rows } else { RightLayout::Columns },
         };
         let rhs_order = if rows { by_rows } else { by_columns };
-        let data = if let Some(a) = stored_in(lhs, &lhs_order) {
-            times_right(self, &product, &self.weight(&a).bytes(), rhs, &rhs_order);
+        let data = if let Some(a) = stored_in(&lhs, &lhs_order) {
+            times_right(&self, &product, &self.weight(&a).bytes(), &rhs, &rhs_order);
         } else {
-            times_right(self, &product, &laid_out(&self.held(lhs), &lhs_order), rhs, &rhs_order);
+            times_right(&self, &product, &laid_out(&self.held(&lhs), &lhs_order), &rhs, &rhs_order);
         };
         return CpuTensor::Value(Tensor { data, extents });
     }
@@ -2066,12 +2071,12 @@ impl Graph for CpuBackend {
         dims: &GatherDims,
     ) -> CpuTensor<E, Out> {
         let runs = GatherRuns::of(
-            &self.extents_of(table),
-            &self.held(indices).data,
-            &self.extents_of(indices),
-            dims,
+            &self.extents_of(&table),
+            &self.held(&indices).data,
+            &self.extents_of(&indices),
+            &dims,
         );
-        return CpuTensor::Value(Tensor { data: self.runs_at(table, &runs.starts, runs.run), extents: runs.extents });
+        return CpuTensor::Value(Tensor { data: self.runs_at(&table, &runs.starts, runs.run), extents: runs.extents });
     }
 
     fn scatter<E: Element, D, I, U>(
@@ -2083,9 +2088,9 @@ impl Graph for CpuBackend {
         dims: &ScatterDims,
     ) -> CpuTensor<E, D> {
         let [operand, indices, updates] = [
-            self.held(operand),
-            self.held(indices),
-            self.held(updates),
+            self.held(&operand),
+            self.held(&indices),
+            self.held(&updates),
         ];
         let rank = operand.extents.len();
         let window_axes: List<i32> = (0..<rank)
@@ -2159,7 +2164,7 @@ impl Graph for CpuBackend {
     }
 
     fn running<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, along: &Accumulation) -> CpuTensor<E, Axes> {
-        let x = self.held(x);
+        let x = self.held(&x);
         let extent = x.extents[along.axis];
         // Not `row_major_strides`, whose step over an axis of 1 is 0.
         let step = element_count(&x.extents[along.axis + 1..<x.extents.len()].to_list());
@@ -2188,14 +2193,14 @@ impl Graph for CpuBackend {
     }
 
     fn arg_sort<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, sorting: &Sorting) -> CpuTensor<i64, Axes> {
-        let x = self.held(x);
+        let x = self.held(&x);
         let data = if E::is_float() {
-            sorted_indices(&f32s_of(&x.data), &x.extents, sorting);
+            sorted_indices(&f32s_of(&x.data), &x.extents, &sorting);
         } else {
             sorted_indices(
                 &x.data.into_iter().map(|v| v.cast_to::<i64>()).collect::<List<i64>>(),
                 &x.extents,
-                sorting,
+                &sorting,
             );
         };
         return CpuTensor::Value(Tensor { data, extents: x.extents });
@@ -2208,10 +2213,10 @@ impl Graph for CpuBackend {
         conv: &Convolution,
     ) -> CpuTensor<E, Out> {
         let [x, kernel] = [
-            self.held(x),
-            self.held(kernel),
+            self.held(&x),
+            self.held(&kernel),
         ];
-        let window = conv_window(&x.extents, &kernel.extents, conv);
+        let window = conv_window(&x.extents, &kernel.extents, &conv);
         let t = conv_grouped::<Batch, Feature, Feature, Feature, [Spatial], [Spatial], [Spatial]>(
             &Tensor { data: f32s_of(&x.data), extents: x.extents },
             &Tensor { data: f32s_of(&kernel.data), extents: kernel.extents },
@@ -2228,8 +2233,8 @@ impl Graph for CpuBackend {
         fold: Fold,
         window: &WindowReduce,
     ) -> CpuTensor<E, Out> {
-        let x = self.held(x);
-        let pooled = pooled_window(&x.extents, window);
+        let x = self.held(&x);
+        let pooled = pooled_window(&x.extents, &window);
         let t = folded_windows::<Batch, Feature, [Spatial], [Spatial]>(
             &Tensor { data: f32s_of(&x.data), extents: x.extents },
             &pooled,
@@ -2239,7 +2244,7 @@ impl Graph for CpuBackend {
     }
 
     fn reverse<E: Element, Axes>(&mut self, x: &CpuTensor<E, Axes>, dims: List<i32>) -> CpuTensor<E, Axes> {
-        let x = self.held(x);
+        let x = self.held(&x);
         return CpuTensor::Value(Tensor { data: walked(&x.data, &reversing(&x.extents, &dims)), extents: x.extents });
     }
 
@@ -2248,20 +2253,19 @@ impl Graph for CpuBackend {
         initial: &List<Any<CpuBackend>>,
         sequences: &List<Any<CpuBackend>>,
         outputs: &List<[ElementKind, List<i32>]>,
-        body: &mut fn(&List<Any<CpuBackend>>, &List<Any<CpuBackend>>) -> List<Any<CpuBackend>> with _,
+        body: &mut fn(&mut CpuBackend, &List<Any<CpuBackend>>, &List<Any<CpuBackend>>) -> List<Any<CpuBackend>> with _,
     ) -> List<Any<CpuBackend>> with _ {
-        return scanned_on_host(self, initial, sequences, outputs, body);
+        return scanned_on_host(&mut self, &initial, &sequences, &outputs, &mut body);
     }
 
     fn conditional<Axes, T>(
         &mut self,
         pred: &CpuTensor<bool, Axes>,
-        then: &mut fn() -> T with _,
-        otherwise: &mut fn() -> T with _,
+        branch: &mut fn(&mut CpuBackend, bool) -> T with _,
     ) -> T with _ {
-        let pred = self.held(pred);
+        let pred = self.held(&pred);
         assert pred.data.len() == 1, "a condition is one element";
-        return if pred.data[0] { then() } else { otherwise() };
+        return branch(&mut self, pred.data[0]);
     }
 
     /// Each row of the weight dequantized once, as the decomposition rounds it,
@@ -2272,23 +2276,23 @@ impl Graph for CpuBackend {
         weight: &QuantizedWeight<CpuBackend, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
-        let packed = PackedWeight::of(self, weight);
-        let mut extents = self.extents_of(a);
+        let packed = PackedWeight::of(&self, &weight);
+        let mut extents = self.extents_of(&a);
         let last = extents.len() - 1;
         let k = extents[last];
         let n = self.extents_of(&weight.packed)[0];
         let rows = element_count(&extents) / k;
-        let wide = f32s_of(&self.held(a).data);
+        let wide = f32s_of(&self.held(&a).data);
         let mut weights = List::<f32>::filled(k, 0.0);
         let mut out = List::<E>::filled(rows * n, E::from_f32(0.0));
         for let c of 0..<n {
             // A single row, as each step of a decode is, reads the weight as it
             // sums; more rows unpack it once for all of them.
             if rows == 1 {
-                out[c] = E::from_f32(unpacked_dot(&packed, quantized, c, &wide, 0, k));
+                out[c] = E::from_f32(unpacked_dot(&packed, &quantized, c, &wide, 0, k));
                 continue;
             }
-            unpacked_row(&packed, quantized, c, &mut weights);
+            unpacked_row(&packed, &quantized, c, &mut weights);
             for let r of 0..<rows {
                 out[r * n + c] = E::from_f32(dot::<f32, List<f32>, List<f32>>(&wide, r * k, &weights, 0, k));
             }
@@ -2306,8 +2310,8 @@ impl Graph for CpuBackend {
         indices: &CpuTensor<i64, I>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
-        let packed = PackedWeight::of(self, table);
-        let indices = self.held(indices);
+        let packed = PackedWeight::of(&self, &table);
+        let indices = self.held(&indices);
         let rows = self.extents_of(&table.packed)[0];
         let width = packed.bytes.width * (8 / quantized.bits);
         let mut values = List::<f32>::filled(width, 0.0);
@@ -2318,7 +2322,7 @@ impl Graph for CpuBackend {
                 out.extend(&List::<E>::filled(width, E::from_f32(0.0)));
                 continue;
             }
-            unpacked_row(&packed, quantized, row as i32, &mut values);
+            unpacked_row(&packed, &quantized, row as i32, &mut values);
             for let v of values {
                 out.push(E::from_f32(v));
             }
@@ -2365,7 +2369,7 @@ impl<E: Float> PackedWeight<E> {
             bytes: HeldRows::of(&cpu.held(&weight.packed)),
             scales: HeldRows::of(&cpu.held(&weight.scales)),
             zero_points: match &weight.zero_points {
-                Some(z) => Option::Some(HeldRows::of(&cpu.held(z))),
+                Some(z) => Option::Some(HeldRows::of(&cpu.held(&z))),
                 null => null,
             },
         };
@@ -2375,7 +2379,7 @@ impl<E: Float> PackedWeight<E> {
 /// The first `into.len()` values of row `row` of `packed`, each rounded to `E`
 /// as `dequantized` rounds it and held as an f32.
 fn unpacked_row<E: Float>(packed: &PackedWeight<E>, quantized: &Quantized, row: i32, into: &mut List<f32>) {
-    let mut values = PackedRow::new(packed, quantized, row, into.len());
+    let mut values = PackedRow::new(&packed, &quantized, row, into.len());
     for let b of 0..<values.blocks(into.len()) {
         values.enter(b);
         for let i of b * quantized.block..<i32::min(into.len(), (b + 1) * quantized.block) {
@@ -2397,7 +2401,7 @@ fn unpacked_dot<E: Float>(
 ) -> f32
     contract a_at + k <= a.len() && quantized.block % 4 == 0
 {
-    let mut values = PackedRow::new(packed, quantized, row, k);
+    let mut values = PackedRow::new(&packed, &quantized, row, k);
     let quads = k - k % 4;
     let [mut s0, mut s1, mut s2, mut s3]: [f32, f32, f32, f32] = [0.0, 0.0, 0.0, 0.0];
     for let b of 0..<values.blocks(k) {
@@ -2608,7 +2612,7 @@ fn sorted_indices<K: Ord>(data: &List<K>, extents: &List<i32>, sorting: &Sorting
         }
         let mut order: List<i32> = (0..<extent).into_iter().collect();
         order.sort_by(&|a, b| {
-            let [x, y] = [data[first + *a * step], data[first + *b * step]];
+            let [x, y] = [data[first + a * step], data[first + b * step]];
             return if sorting.descending { y.cmp(&x) } else { x.cmp(&y) };
         });
         for let [i, at] of order.into_iter().enumerate() {
@@ -2643,7 +2647,7 @@ internal fn compared_i64(direction: Comparison, a: i64, b: i64) -> bool {
 /// Each axis's step through a row-major tensor of `extents`. An axis of 1
 /// steps by zero, which reads the same elements.
 fn row_major_strides(extents: &List<i32>) -> List<i32> {
-    return stretched_strides(extents, extents.len());
+    return stretched_strides(&extents, extents.len());
 }
 
 /// `x` with input axis `perm[i]` moved to output axis `i`, copied as it is
@@ -2652,7 +2656,7 @@ fn transposed<E, In, Out>(x: &Tensor<E, In>, perm: List<i32>) -> Tensor<E, Out> 
     if is_identity(&perm) {
         return Tensor { data: x.data, extents: x.extents };
     }
-    return permute(x, perm);
+    return permute(&x, perm);
 }
 
 fn is_identity(perm: &List<i32>) -> bool {
@@ -2666,17 +2670,17 @@ fn is_identity(perm: &List<i32>) -> bool {
 
 /// `x`'s elements with its axes in `order`: its own where that order is.
 fn laid_out<E: Float, Axes>(x: &Tensor<E, Axes>, order: &List<i32>) -> &List<E> {
-    if is_identity(order) {
+    if is_identity(&order) {
         yield &x.data;
     } else {
-        yield &walked(&x.data, &permuting(&x.extents, order));
+        yield &walked(&x.data, &permuting(&x.extents, &order));
     }
 }
 
 /// A float tensor's elements widened to `f32`, which is exact for a half.
 fn f32s_of<E: Element>(data: &List<E>) -> List<f32> {
     let mut out = List::<f32>::with_capacity(data.len());
-    for let v of *data {
+    for let v of data {
         out.push(v.cast_to::<f32>());
     }
     return out;
@@ -2685,7 +2689,7 @@ fn f32s_of<E: Element>(data: &List<E>) -> List<f32> {
 /// What a kernel computed in `f32`, rounded once to the type it is stored in.
 fn rounded<E: Element>(data: &List<f32>) -> List<E> {
     let mut out = List::<E>::with_capacity(data.len());
-    for let v of *data {
+    for let v of data {
         out.push(E::from_f32(v));
     }
     return out;
@@ -2694,7 +2698,7 @@ fn rounded<E: Element>(data: &List<f32>) -> List<E> {
 /// The extents of the axes `axes`, in that order.
 internal fn picked(extents: &List<i32>, axes: &List<i32>) -> List<i32> {
     let mut out: List<i32> = [];
-    for let a of *axes {
+    for let a of axes {
         out.push(extents[a]);
     }
     return out;
@@ -2736,8 +2740,8 @@ pub fn broadcast_in_dim_extents(own: &List<i32>, extents: List<i32>, dims: &List
 
 /// The walk of a `broadcast_in_dim` of an operand of `own` along `dims`.
 fn broadcasting(own: &List<i32>, extents: List<i32>, dims: &List<i32>) -> Walk {
-    let extents = broadcast_in_dim_extents(own, extents, dims);
-    let own_strides = row_major_strides(own);
+    let extents = broadcast_in_dim_extents(&own, extents, &dims);
+    let own_strides = row_major_strides(&own);
     let mut strides = List::<i32>::filled(extents.len(), 0);
     for let [i, d] of dims.into_iter().enumerate() {
         strides[d] = own_strides[i];
@@ -2747,8 +2751,8 @@ fn broadcasting(own: &List<i32>, extents: List<i32>, dims: &List<i32>) -> Walk {
 
 /// The walk of a `slice` of an operand of `extents`.
 fn slicing(extents: &List<i32>, start: &List<i32>, limit: &List<i32>, strides: &List<i32>) -> Walk {
-    let own = row_major_strides(extents);
-    let mut walk = Walk { strides: [], extents: sliced_extents(extents, start, limit, strides) };
+    let own = row_major_strides(&extents);
+    let mut walk = Walk { strides: [], extents: sliced_extents(&extents, &start, &limit, &strides) };
     for let i of 0..<extents.len() {
         walk.base += start[i] * own[i];
         walk.strides.push(own[i] * strides[i]);
@@ -2758,8 +2762,8 @@ fn slicing(extents: &List<i32>, start: &List<i32>, limit: &List<i32>, strides: &
 
 /// The walk of a `reverse` along `dims` of an operand of `extents`.
 fn reversing(extents: &List<i32>, dims: &List<i32>) -> Walk {
-    let mut walk = Walk { strides: row_major_strides(extents), extents: *extents };
-    for let d of *dims {
+    let mut walk = Walk { strides: row_major_strides(&extents), extents: extents };
+    for let d of dims {
         walk.base += (extents[d] - 1) * walk.strides[d];
         walk.strides[d] = -walk.strides[d];
     }
@@ -2768,7 +2772,7 @@ fn reversing(extents: &List<i32>, dims: &List<i32>) -> Walk {
 
 /// The extents a `reduce` over `dims` leaves of `extents`.
 pub fn reduced_extents(extents: &List<i32>, dims: &List<i32>) -> List<i32> {
-    return picked(extents, &kept_axes(extents.len(), dims));
+    return picked(&extents, &kept_axes(extents.len(), &dims));
 }
 
 /// The extents of a `slice` of an operand of `extents`.
@@ -2783,7 +2787,7 @@ pub fn sliced_extents(extents: &List<i32>, start: &List<i32>, limit: &List<i32>,
 
 /// The extents of `a` and `b` joined along `dimension`.
 pub fn joined_extents(a: &List<i32>, b: &List<i32>, dimension: i32) -> List<i32> {
-    let mut extents = *a;
+    let mut extents = a;
     extents[dimension] = a[dimension] + b[dimension];
     for let i of 0..<extents.len() {
         assert i == dimension || a[i] == b[i], "concatenated operands agree off the joined axis";
@@ -2800,9 +2804,9 @@ pub fn dot_extents(lhs: &List<i32>, rhs: &List<i32>, dims: &DotDims) -> List<i32
     for let [i, a] of dims.lhs_contracting.into_iter().enumerate() {
         assert lhs[a] == rhs[dims.rhs_contracting[i]], "the contracting axes agree";
     }
-    let mut extents = picked(lhs, &dims.lhs_batch);
-    extents.extend(&picked(lhs, &free_axes(lhs.len(), &dims.lhs_batch, &dims.lhs_contracting)));
-    extents.extend(&picked(rhs, &free_axes(rhs.len(), &dims.rhs_batch, &dims.rhs_contracting)));
+    let mut extents = picked(&lhs, &dims.lhs_batch);
+    extents.extend(&picked(&lhs, &free_axes(lhs.len(), &dims.lhs_batch, &dims.lhs_contracting)));
+    extents.extend(&picked(&rhs, &free_axes(rhs.len(), &dims.rhs_batch, &dims.rhs_contracting)));
     return extents;
 }
 
@@ -2850,11 +2854,11 @@ impl GatherRuns {
             .into_iter()
             .filter(|a| !dims.collapsed_slice_dims.contains(&a))
             .collect();
-        let extents = gathered_extents(index_extents, dims);
+        let extents = gathered_extents(&index_extents, &dims);
         let out_rank = extents.len();
         let batch_at: List<i32> = (0..<out_rank).into_iter().filter(|d| !dims.offset_dims.contains(&d)).collect();
-        let own = row_major_strides(table);
-        let index_strides = row_major_strides(index_extents);
+        let own = row_major_strides(&table);
+        let index_strides = row_major_strides(&index_extents);
         let vector_stride = if implicit { 0 } else { index_strides[dims.index_vector_dim] };
         // The innermost output axes that walk the table's innermost axes in
         // order read one run of the table's elements, so each run's start is
@@ -2982,8 +2986,8 @@ impl<E: Float> Factors<E> for LinearArray<u8> {
 /// The kept weight `t` is, if its axes are already in `order`: a product
 /// neither copies nor decodes one.
 fn stored_in<E: Float, Axes>(t: &CpuTensor<E, Axes>, order: &List<i32>) -> Option<KeptWeight> {
-    if is_identity(order) && let Kept(weight) = t {
-        return Option::Some(*weight);
+    if is_identity(&order) && let Kept(weight) = &t {
+        return Option::Some(weight);
     }
     return null;
 }
@@ -3007,10 +3011,10 @@ struct Product {
 
 impl Product {
     fn of<E: Float, affine A: Factors<E>, affine B: Factors<E>>(&self, a: &A, b: &B) -> List<E> {
-        let { batch, m, k, n, .. } = *self;
+        let { batch, m, k, n, .. } = self;
         return match self.right {
-            _::Rows => product_by_rows(a, b, batch, m, k, n),
-            _::Columns => product_by_columns(a, b, batch, m, k, n),
+            _::Rows => product_by_rows(&a, &b, batch, m, k, n),
+            _::Columns => product_by_columns(&a, &b, batch, m, k, n),
         };
     }
 }
@@ -3023,10 +3027,10 @@ fn times_right<E: Float, affine A: Factors<E>, Axes>(
     rhs: &CpuTensor<E, Axes>,
     order: &List<i32>,
 ) -> List<E> {
-    if let Some(b) = stored_in(rhs, order) {
-        return product.of(a, &cpu.weight(&b).bytes());
+    if let Some(b) = stored_in(&rhs, &order) {
+        return product.of(&a, &cpu.weight(&b).bytes());
     }
-    return product.of(a, &laid_out(&cpu.held(rhs), order));
+    return product.of(&a, &laid_out(&cpu.held(&rhs), &order));
 }
 
 /// `batch` products of an `[m, k]` matrix by a `[k, n]` one. Each run of 16
@@ -3109,7 +3113,7 @@ fn product_by_rows<E: Float, affine A: Factors<E>, affine B: Factors<E>>(
     for let s of 0..<batch {
         for let r of 0..<m {
             for let c of 0..<n {
-                out.push(E::from_f32(dot::<E, A, B>(a, (s * m + r) * k, b, (s * n + c) * k, k)));
+                out.push(E::from_f32(dot::<E, A, B>(&a, (s * m + r) * k, &b, (s * n + c) * k, k)));
             }
         }
     }

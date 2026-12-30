@@ -19,12 +19,12 @@ fn list_len(named: Option<Named>) -> i32 {
 }
 
 fn bump(n: &mut i32) {
-    *n += 1;
+    n += 1;
 }
 
 fn grow(shape: &mut Shape) {
-    if let Circle(r) = shape {
-        *r += 1;
+    if let Circle(r) = &mut shape {
+        r += 1;
     }
 }
 
@@ -49,13 +49,13 @@ test "a payload holding storage reads as the constant it is" {
 test "a payload written in place is read as written" {
     let mut a = Shape::Circle(1);
     if let Circle(r) = &mut a {
-        *r = 5;
+        r = 5;
     }
     assert radius(a) == 5;
 
     let mut b = Shape::Circle(1);
     if let Circle(r) = &mut b {
-        bump(move r);
+        bump(&mut r);
     }
     assert radius(b) == 2;
 

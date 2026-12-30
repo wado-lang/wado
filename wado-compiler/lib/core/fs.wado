@@ -58,14 +58,14 @@ pub use { Instant } from "wasi:clocks";
 test {
     let dir = Path::parse("target/core-fs-synopsis").unwrap();
     let path = dir.join("reports/summary.txt").unwrap();
-    create_dir_all(&path.parent().unwrap()).unwrap();
-    write(&path, &"3 passed, 0 failed\n").unwrap();
+    create_dir_all(path.parent().unwrap()).unwrap();
+    write(path, &"3 passed, 0 failed\n").unwrap();
 
-    assert read_to_string(&path).unwrap().len() == 19;
-    assert metadata(&path).unwrap().size == 19;
+    assert read_to_string(path).unwrap().len() == 19;
+    assert metadata(path).unwrap().size == 19;
     assert path.file_name().unwrap() == "summary.txt";
 
-    let missing = read_to_string(&dir.join("missing.txt").unwrap()).unwrap_err();
+    let missing = read_to_string(dir.join("missing.txt").unwrap()).unwrap_err();
     assert `${missing}`.contains("no such file or directory");
 }
 
@@ -95,7 +95,7 @@ pub variant FsErrorKind {
 impl Display for FsError {
     fn fmt(&self, f: &mut Formatter) {
         if self.path.is_empty() {
-            f.write_str(&self.kind.message());
+            f.write_str(self.kind.message());
             return;
         }
         f.write_str(`${self.path}: ${self.kind.message()}`);
@@ -107,7 +107,7 @@ impl Error for FsError {
 
 impl FsErrorKind {
     fn message(&self) -> String {
-        return match *self {
+        return match self {
             _::NoPreopen => "no preopened directory available",
             _::NotFound => "no such file or directory",
             NotUtf8(e) => `not valid UTF-8: ${e}`,
@@ -166,7 +166,7 @@ pub fn read<S: AsStrSlice>(path: S) -> Result<ByteList, FsError> with Preopens {
     let [stream, done, expected] = open_read(&path)?;
     let bytes = stream.read_to_end_bytes_sized(expected);
     (move stream).drop();
-    finish(&path, move done)?;
+    finish(path, move done)?;
     return Result::Ok(bytes);
 }
 
@@ -178,7 +178,7 @@ pub fn read_linear<S: AsStrSlice>(path: S) -> Result<LinearArray<u8>, FsError> w
     let [stream, done, expected] = open_read(&path)?;
     let array = LinearArray::<u8>::read_stream(&stream, expected);
     (move stream).drop();
-    finish(&path, move done)?;
+    finish(path, move done)?;
     return Result::Ok(move array);
 }
 
@@ -213,8 +213,8 @@ pub fn read_linear_ranges(ranges: &List<FileRange>) -> Result<List<LinearArray<u
     let mut paths: List<Path> = [];
     let mut streams: List<Stream<u8>> = [];
     let mut ends: List<Future<Result<(), ErrorCode>>> = [];
-    for let r of ranges {
-        let path = Path::parse(&r.path)?;
+    for let r of &ranges {
+        let path = Path::parse(r.path)?;
         let [stream, done] = open_regular(&path)?.read_via_stream(r.start as Filesize);
         paths.push(path);
         streams.push(move stream);
@@ -226,7 +226,7 @@ pub fn read_linear_ranges(ranges: &List<FileRange>) -> Result<List<LinearArray<u
     }
     let mut at = 0;
     for let done of move ends {
-        finish(&paths[at], move done)?;
+        finish(paths[at], move done)?;
         if arrays[at].len() < ranges[at].len {
             return Result::Err(FsError { path: paths[at].to_string(), kind: FsErrorKind::PastEnd });
         }
@@ -238,7 +238,7 @@ pub fn read_linear_ranges(ranges: &List<FileRange>) -> Result<List<LinearArray<u
 /// The read stream of the regular file at `path`, the future it reports its
 /// end on, and the size the file states.
 fn open_read(path: &Path) -> Result<[Stream<u8>, Future<Result<(), ErrorCode>>, i32], FsError> with Preopens {
-    let file = open_regular(path)?;
+    let file = open_regular(&path)?;
     // The size is a hint: the file may change between the stat and the read.
     let expected = match file.stat().wait() {
         Ok(stat) => u64::min(stat.size as u64, i32::MAX as u64) as i32,
@@ -250,7 +250,7 @@ fn open_read(path: &Path) -> Result<[Stream<u8>, Future<Result<(), ErrorCode>>, 
 
 /// The regular file at `path`, opened to read.
 fn open_regular(path: &Path) -> Result<Descriptor, FsError> with Preopens {
-    let file = open(path, OpenFlags::none(), DescriptorFlags::Read)?;
+    let file = open(&path, OpenFlags::none(), DescriptorFlags::Read)?;
     // No open flag says "a regular file", and `read_via_stream` traps rather
     // than failing on anything else, so the kind is checked here instead.
     match file.get_type().wait() {
@@ -271,7 +271,7 @@ fn open_regular(path: &Path) -> Result<Descriptor, FsError> with Preopens {
 /// The whole content of `path` as text, or `NotUtf8` if it is not UTF-8.
 pub fn read_to_string<S: AsStrSlice>(path: S) -> Result<String, FsError> with Preopens {
     let path = Path::parse(path)?;
-    let bytes = read(&path)?;
+    let bytes = read(path)?;
     return match String::try_from_utf8(bytes) {
         Ok(s) => Result::Ok(s),
         Err(e) => Result::Err(FsError {
@@ -290,13 +290,13 @@ pub fn read_to_string<S: AsStrSlice>(path: S) -> Result<String, FsError> with Pr
 pub fn write<T: AsByteSlice, S: AsStrSlice>(path: S, data: &T) -> Result<(), FsError> with Preopens {
     let path = Path::parse(path)?;
     let [file, temp] = open_temp(&path)?;
-    let placed: Result<(), FsError> = match stream_out(&path, move file, data) {
+    let placed: Result<(), FsError> = match stream_out(&path, move file, &data) {
         Ok(_) => replace_file(&temp, &path),
         Err(e) => Result::Err(e),
     };
     if let Err(e) = placed {
         // The write already failed, so a failed cleanup is not a second error.
-        let _ = remove_file(&temp);
+        let _ = remove_file(temp);
         // No caller named the temporary file, so no error may name it either.
         return Result::Err(FsError { path: path.to_string(), kind: e.kind });
     }
@@ -333,7 +333,7 @@ fn replace_file(temp: &Path, path: &Path) -> Result<(), FsError> with Preopens {
 pub fn write_in_place<T: AsByteSlice, S: AsStrSlice>(path: S, data: &T) -> Result<(), FsError> with Preopens {
     let path = Path::parse(path)?;
     let file = open(&path, OpenFlags::Create | OpenFlags::Truncate, DescriptorFlags::Write)?;
-    return stream_out(&path, move file, data);
+    return stream_out(&path, move file, &data);
 }
 
 /// Move what `from` names to `to`, replacing what `to` names. Both paths
@@ -343,7 +343,7 @@ pub fn rename<F: AsStrSlice, T: AsStrSlice>(from: F, to: T) -> Result<(), FsErro
     let to = Path::parse(to)?;
     let dir = root()?;
     let moved = dir.rename_at(from.to_string(), &dir, to.to_string()).wait();
-    return settle(&from, moved);
+    return settle(from, moved);
 }
 
 /// Remove the file `path` names. A directory is not a file: `remove_file` on
@@ -351,7 +351,7 @@ pub fn rename<F: AsStrSlice, T: AsStrSlice>(from: F, to: T) -> Result<(), FsErro
 pub fn remove_file<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preopens {
     let path = Path::parse(path)?;
     let dir = root()?;
-    return settle(&path, dir.unlink_file_at(path.to_string()).wait());
+    return settle(path, dir.unlink_file_at(path.to_string()).wait());
 }
 
 /// Remove the directory `path` names, which has to be empty: one that still
@@ -361,7 +361,7 @@ pub fn remove_dir<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preopens {
     let path = Path::parse(path)?;
     deny_preopen(&path)?;
     let dir = root()?;
-    return settle(&path, dir.remove_directory_at(path.to_string()).wait());
+    return settle(path, dir.remove_directory_at(path.to_string()).wait());
 }
 
 /// Remove the directory `path` names and everything under it. A path that
@@ -374,7 +374,7 @@ pub fn remove_dir<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preopens {
 pub fn remove_dir_all<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preopens {
     let path = Path::parse(path)?;
     deny_preopen(&path)?;
-    let entries = match read_dir(&path) {
+    let entries = match read_dir(path) {
         Ok(entries) => entries,
         Err(e) => {
             if e.kind matches { _::NotFound } {
@@ -385,14 +385,14 @@ pub fn remove_dir_all<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preope
     };
     for let entry of entries {
         // Below a path that is not the preopen, no name reads as a drive.
-        let child = path.below(&entry.name);
+        let child = path.below(entry.name);
         if entry.type matches { _::Directory } {
-            remove_dir_all(&child)?;
+            remove_dir_all(child)?;
         } else {
-            remove_file(&child)?;
+            remove_file(child)?;
         }
     }
-    return remove_dir(&path);
+    return remove_dir(path);
 }
 
 /// A path under the preopen, as its text defines it: `./` and the names it
@@ -515,13 +515,13 @@ impl Path {
     /// name no `Path` holds is one reading as a drive at the preopen,
     /// such as `C:x`: `Io(NotPermitted)`.
     fn entry(&self, name: &String) -> Result<Path, FsError> {
-        return Path::parse(&self.below(name));
+        return Path::parse(self.below(name));
     }
 }
 
 impl Display for Path {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.text);
+        f.write_str(self.text);
     }
 }
 
@@ -542,7 +542,7 @@ fn preopen_path() -> Path {
 /// Whether `path` starts at a root rather than below the preopen: `/`, or a
 /// drive such as `C:`.
 fn is_rooted(path: &StrSlice) -> bool {
-    return path.starts_with("/") || reads_as_drive(path);
+    return path.starts_with("/") || reads_as_drive(&path);
 }
 
 /// Whether `name` starts as a drive does: one ASCII letter, then `:`.
@@ -566,7 +566,7 @@ pub fn metadata<S: AsStrSlice>(path: S) -> Result<Metadata, FsError> with Preope
             size: found.size as u64,
             modified: found.data_modification_timestamp,
         }),
-        Err(e) => Result::Err(failure(&path, e)),
+        Err(e) => Result::Err(failure(path, e)),
     };
 }
 
@@ -597,7 +597,7 @@ pub fn read_dir<S: AsStrSlice>(path: S) -> Result<List<DirEntry>, FsError> with 
     let [stream, done] = dir.read_directory();
     let raw = stream.read_to_end();
     (move stream).drop();
-    finish(&path, move done)?;
+    finish(path, move done)?;
     let mut out: List<DirEntry> = List::with_capacity(raw.len());
     for let entry of raw {
         out.push(DirEntry { name: entry.name, type: file_type(entry.type) });
@@ -694,7 +694,7 @@ impl<S> Frontier<S> {
     /// What the directory `path` holds, each entry carrying `from`.
     fn of(path: &Path, from: S) -> Result<Frontier<S>, FsError> with Preopens {
         let mut frontier = Frontier { ahead: [], failed: null };
-        frontier.list(path, from)?;
+        frontier.list(&path, from)?;
         return Result::Ok(frontier);
     }
 
@@ -719,7 +719,7 @@ impl<S> Frontier<S> {
     /// Enter the directory just yielded, so a failure to list it is what
     /// [`next`] answers next.
     fn enter(&mut self, path: &Path, from: S) with Preopens {
-        if let Err(e) = self.list(path, from) {
+        if let Err(e) = self.list(&path, from) {
             self.failed = Option::Some(e);
         }
     }
@@ -759,7 +759,7 @@ pub variant PathPatternError {
 
 impl Display for PathPatternError {
     fn fmt(&self, f: &mut Formatter) {
-        let message = match *self {
+        let message = match self {
             _::Empty => "a path pattern must not be empty",
             _::EmptyComponent => "a path pattern must not hold an empty component",
             DoubleStarInComponent(component) => `\`**\` must be a whole component, not part of \`${component}\``,
@@ -767,7 +767,7 @@ impl Display for PathPatternError {
             Reserved(c) => `\`${c}\` is reserved in a path pattern; \`\\${c}\` matches it`,
             InvalidEscape(component) => `a \`\\\` must precede \`*\`, \`?\`, \`[\` or \`\\\`, in \`${component}\``,
         };
-        f.write_str(&message);
+        f.write_str(message);
     }
 }
 
@@ -825,7 +825,7 @@ impl PathPattern {
                     next[i] = true;
                 },
                 Segment(runs) => {
-                    if match_segment(&runs, name) {
+                    if match_segment(&runs, &name) {
                         next[i + 1] = true;
                     }
                 },
@@ -867,10 +867,10 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
     if component.is_empty() {
         return Result::Err(PathPatternError::EmptyComponent);
     }
-    if *component == "**" {
+    if component == "**" {
         return Result::Ok(PatternComponent::AnyDepth);
     }
-    if *component == ".." {
+    if component == ".." {
         return Result::Err(PathPatternError::ParentComponent);
     }
     let mut runs: List<String> = [];
@@ -881,7 +881,7 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
             '*' => {
                 // Only `**` leaves an empty run between two `*`s.
                 if run.is_empty() && !runs.is_empty() {
-                    return Result::Err(PathPatternError::DoubleStarInComponent(*component));
+                    return Result::Err(PathPatternError::DoubleStarInComponent(component));
                 }
                 runs.push(run);
                 run = "";
@@ -889,7 +889,7 @@ fn parse_component(component: &String) -> Result<PatternComponent, PathPatternEr
             '\\' => match chars.next() {
                 Some(escaped) && escaped matches { '*' | '?' | '[' | '\\' } => run.push(escaped),
                 _ => {
-                    return Result::Err(PathPatternError::InvalidEscape(*component));
+                    return Result::Err(PathPatternError::InvalidEscape(component));
                 },
             },
             '?' | '[' => {
@@ -929,15 +929,15 @@ fn named_components(path: StrSlice) -> List<StrSlice> {
 fn match_segment(runs: &List<String>, name: &StrSlice) -> bool {
     let last = runs.len() - 1;
     if last == 0 {
-        return *name == runs[0].as_str_slice();
+        return name == runs[0].as_str_slice();
     }
     let end = name.len() - runs[last].len();
-    if end < runs[0].len() || !name.starts_with(&runs[0]) || !name.ends_with(&runs[last]) {
+    if end < runs[0].len() || !name.starts_with(runs[0]) || !name.ends_with(runs[last]) {
         return false;
     }
     let mut at = runs[0].len();
     for let i of 1..<last {
-        let Some(found) = name.slice(at, end).find(&runs[i]) else {
+        let Some(found) = name.slice(at, end).find(runs[i]) else {
             return false;
         };
         at += found + runs[i].len();
@@ -966,12 +966,6 @@ pub trait IntoPathPattern with () {
 impl IntoPathPattern for PathPattern {
     fn into_path_pattern(self) -> Result<PathPattern, FsError> {
         return Result::Ok(self);
-    }
-}
-
-impl IntoPathPattern for &PathPattern {
-    fn into_path_pattern(self) -> Result<PathPattern, FsError> {
-        return Result::Ok(*self);
     }
 }
 
@@ -1033,7 +1027,7 @@ impl Iterator for Glob {
 pub fn create_dir<S: AsStrSlice>(path: S) -> Result<(), FsError> with Preopens {
     let path = Path::parse(path)?;
     let dir = root()?;
-    return settle(&path, dir.create_directory_at(path.to_string()).wait());
+    return settle(path, dir.create_directory_at(path.to_string()).wait());
 }
 
 /// Create the directory `path` names, and every parent it needs. A directory
@@ -1143,7 +1137,7 @@ fn open_dir(path: &Path) -> Result<Descriptor, FsError> with Preopens {
     if path.is_preopen() {
         return root();
     }
-    return open(path, OpenFlags::Directory, DescriptorFlags::Read);
+    return open(&path, OpenFlags::Directory, DescriptorFlags::Read);
 }
 
 fn open(path: &Path, open_flags: OpenFlags, flags: DescriptorFlags) -> Result<Descriptor, FsError> with Preopens {

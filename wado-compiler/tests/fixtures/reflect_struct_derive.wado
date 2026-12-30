@@ -8,13 +8,13 @@ trait Row with () {
 
 impl Row for i32 {
     fn row(&self) -> String {
-        return `${*self}`;
+        return `${self}`;
     }
 }
 
 impl Row for String {
     fn row(&self) -> String {
-        return *self;
+        return self;
     }
 }
 
@@ -26,7 +26,7 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Row> Row for T {
                 Option::Some(w) => w,
                 Option::None => f.name(),
             };
-            out = `${out}${wire}=${f.get(self).row()};`;
+            out = `${out}${wire}=${f.get(&self).row()};`;
         }
         return out;
     }

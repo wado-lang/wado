@@ -11,7 +11,7 @@ internal fn normalize(mut set: List<[u32, u32]>) -> List<[u32, u32]> {
     set.sort_by(&|a, b| a.0.cmp(&b.0));
     let mut out: List<[u32, u32]> = [];
     for let r of &set {
-        let [lo, hi] = *r;
+        let [lo, hi] = r;
         let last = out.len() - 1;
         if last >= 0 && lo <= out[last].1 + 1 {
             if hi > out[last].1 {
@@ -28,8 +28,8 @@ internal fn normalize(mut set: List<[u32, u32]>) -> List<[u32, u32]> {
 internal fn complement(set: &List<[u32, u32]>) -> List<[u32, u32]> {
     let mut out: List<[u32, u32]> = [];
     let mut next: u32 = 0;
-    for let r of set {
-        let [lo, hi] = *r;
+    for let r of &set {
+        let [lo, hi] = r;
         if lo > next {
             out.push([next, lo - 1]);
         }
@@ -101,7 +101,7 @@ fn named(set: &NamedSet, ignore_case: bool) -> List<[u32, u32]> {
 internal fn resolve(set: &CharSet, ignore_case: bool) -> List<[u32, u32]> {
     let mut out: List<[u32, u32]> = [];
     for let item of &set.items {
-        match *item {
+        match item {
             Range(r) => out.push(r),
             Named(n) => {
                 for let r of named(&n, ignore_case) {

@@ -8,11 +8,11 @@ use { diff_lines } from "wado-lang:unidiff";
 /// reliably, and a model less so.
 pub fn numbered(diff: &String, files: &List<String>) -> String {
     let [mut out, mut wanted, mut n] = ["", false, 0];
-    for let [l, kind] of diff_lines(diff) {
+    for let [l, kind] of diff_lines(&diff) {
         match kind {
             _::Start => wanted = false,
             _::File(path) | _::Deleted(path) => {
-                wanted = files.contains_str(&path);
+                wanted = files.contains_str(path);
                 if wanted {
                     out.push_str(`${l}\n`);
                 }
@@ -37,10 +37,10 @@ pub fn numbered(diff: &String, files: &List<String>) -> String {
 /// it adds or one of a hunk's context.
 pub fn shows(diff: &String, file: &String, line: i32) -> bool {
     let mut in_file = false;
-    for let [_, kind] of diff_lines(diff) {
+    for let [_, kind] of diff_lines(&diff) {
         match kind {
             _::Start | _::Deleted(_) => in_file = false,
-            _::File(path) => in_file = path == *file,
+            _::File(path) => in_file = path == file,
             _::Hunk({ new: [start, count], .. }) && in_file && start <= line && line < start + count => {
                 return true;
             },

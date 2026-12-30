@@ -6,13 +6,13 @@ trait Weight with () {
 }
 
 impl Weight for i32 {
-    fn weight(&self) -> i32 { return *self; }
+    fn weight(&self) -> i32 { return self; }
 }
 
 fn total<T: ReflectStruct<FieldTypes = [..F]>, ..F: Weight>(v: &T) -> i32 {
     let mut n = 0;
     for let f of ReflectStruct::<T>::members() {
-        n += f.get(v).weight();
+        n += f.get(&v).weight();
     }
     return n;
 }

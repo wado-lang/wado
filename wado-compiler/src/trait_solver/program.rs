@@ -9,6 +9,7 @@ use super::coherence::CoherenceError;
 use super::holds::is_opaque;
 use super::type_list::{Contents, TypeList};
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::layered::{LayeredMap, LayeredSet, MAX_LAYERS};
 use crate::tir::PackStep;
 
 /// A type declaration — a struct, variant, enum, flags, newtype, resource, or
@@ -492,7 +493,7 @@ impl SolverType {
     /// where the projection reads the binding, does. A declaration among
     /// `projecting` holds one off whatever its arguments mention.
     #[must_use]
-    pub fn projects_param(&self, projecting: &IndexSet<TypeDeclId>) -> bool {
+    pub fn projects_param(&self, projecting: &LayeredSet<TypeDeclId>) -> bool {
         if !self.contents().param {
             return false;
         }
@@ -1240,7 +1241,7 @@ pub enum RefRule {
     /// `&T` holds the bound when `T` does, by auto-deref at the call.
     #[default]
     Inherits,
-    /// `&T` holds it of itself: the `Ref` / `RefMut` markers.
+    /// `&T` holds it of itself: `Copyable`.
     Always,
     /// `&T` never inherits it: `Ord`, or a trait with a method that names
     /// `Self` where a deref cannot stand in for it.
@@ -1336,7 +1337,7 @@ impl Declaration {
     pub fn projected_members_at(
         &self,
         args: &[SolverType],
-        projecting: &IndexSet<TypeDeclId>,
+        projecting: &LayeredSet<TypeDeclId>,
     ) -> Vec<SolverType> {
         let projected = self.members.iter().filter(|m| m.projects_param(projecting));
         Self::instantiated(projected, self.params, args)
@@ -1383,43 +1384,43 @@ pub struct Fact {
 
 /// What the solver is asked about (`docs/wep-2026-09-01-trait-resolution.md`,
 /// "The solver's input").
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
+#[derive(PartialEq, Eq, Debug, Default)]
 pub struct Program {
     /// Insertion order is the order every answer is reported in, so a caller
     /// that builds it deterministically gets deterministic diagnostics.
-    impls: IndexMap<ImplId, ImplDef>,
+    impls: LayeredMap<ImplId, ImplDef>,
     /// The trait impls in `impls` order: by trait, by trait and the
     /// declaration the target names (`None` for any other target), and by that
     /// declaration alone. A question names its trait and its type, and a scan
     /// of every impl per question is quadratic in a whole package.
-    impls_by_trait: IndexMap<TraitDeclId, Vec<ImplId>>,
-    impls_by_target: IndexMap<(TraitDeclId, Option<TypeDeclId>), Vec<ImplId>>,
-    trait_impls_by_head: IndexMap<Option<TypeDeclId>, Vec<ImplId>>,
-    pub traits: IndexMap<TraitDeclId, TraitDef>,
-    pub types: IndexMap<TypeDeclId, TypeDef>,
+    impls_by_trait: LayeredMap<TraitDeclId, Vec<ImplId>>,
+    impls_by_target: LayeredMap<(TraitDeclId, Option<TypeDeclId>), Vec<ImplId>>,
+    trait_impls_by_head: LayeredMap<Option<TypeDeclId>, Vec<ImplId>>,
+    pub traits: LayeredMap<TraitDeclId, TraitDef>,
+    pub types: LayeredMap<TypeDeclId, TypeDef>,
     /// The non-recursive ways a bound holds, keyed by the declaration and the
     /// trait they answer for.
-    pub facts: IndexMap<(TypeDeclId, TraitDeclId), Fact>,
+    pub facts: LayeredMap<(TypeDeclId, TraitDeclId), Fact>,
     /// Each impl's `type X = …;` bindings, spelled with the impl's own
     /// parameters. What an [`Asked`] is checked against. A family's binding
     /// (`type Buf<E> = List<E>;`) spells its own parameters past the impl's:
     /// `E` is [`SolverType::Param`] at the impl's parameter count.
-    pub assoc_bindings: IndexMap<ImplId, Vec<(AssocId, SolverType)>>,
+    pub assoc_bindings: LayeredMap<ImplId, Vec<(AssocId, SolverType)>>,
     /// The methods each impl block's body declares. One its trait does not
     /// declare — a helper the bodies call on `self` — is a candidate through
     /// that impl alone.
-    pub impl_methods: IndexMap<ImplId, Vec<MethodId>>,
+    pub impl_methods: LayeredMap<ImplId, Vec<MethodId>>,
     /// What each module may name, which gates the candidates of a call made
     /// there.
-    pub scopes: IndexMap<ModuleId, ModuleScope>,
+    pub scopes: LayeredMap<ModuleId, ModuleScope>,
     /// The declaration a tuple instantiates. An impl spells a tuple `[..T]`, so
     /// both sides lower to [`SolverType::Tuple`] rather than to a `Decl`, and a
     /// fact stated of that declaration needs this to reach an instance.
     pub tuple: Option<TypeDeclId>,
     /// Each declaration's members, which a structural body owes the bodies of.
-    pub declarations: IndexMap<TypeDeclId, Declaration>,
+    pub declarations: LayeredMap<TypeDeclId, Declaration>,
     /// The declarations [`SolverType::projects_param`] holds of a member of.
-    pub projecting: IndexSet<TypeDeclId>,
+    pub projecting: LayeredSet<TypeDeclId>,
     /// The types a numeric literal may be, past the newtypes over them.
     pub literal_types: IndexSet<TypeDeclId>,
     /// The sources of each structural trait's derived bodies, one per
@@ -1446,7 +1447,7 @@ pub struct Program {
     /// or a `flags` type's base: the stated `From` impls. Inheriting
     /// `From<Meters> for i64` would make every newtype of `i64` convert from
     /// `Meters`.
-    pub not_inherited: IndexSet<ImplId>,
+    pub not_inherited: LayeredSet<ImplId>,
     /// The derived traits' `Reflect*` blankets ([`Self::sources`]), which
     /// answer only a type no declaration heads: a parameter, or a projection.
     /// A declaration takes the derived impl stated for it instead.
@@ -1489,20 +1490,22 @@ impl Program {
 fn matching<'p, A: Iterator<Item = ImplId>>(
     ty: &SolverType,
     all: impl FnOnce() -> A,
-    by_head: impl Fn(Option<TypeDeclId>) -> Option<&'p Vec<ImplId>>,
+    by_head: impl Fn(Option<TypeDeclId>) -> LayeredIds<'p>,
 ) -> Matching<'p, A> {
     if matches!(ty, SolverType::OpenRow(_)) || is_opaque(ty) {
         return Matching::All(all());
     }
-    let ids = |head| by_head(head).map_or(&[][..], Vec::as_slice);
-    let named = target_head(ty).map_or(&[][..], |head| ids(Some(head)));
-    Matching::Heads(ids(None), named)
+    let named = target_head(ty).map_or([&[][..]; MAX_LAYERS], |head| by_head(Some(head)));
+    Matching::Heads(by_head(None), named)
 }
+
+/// The ids each layer holds, from the bottom, in the order they were added.
+type LayeredIds<'p> = [&'p [ImplId]; MAX_LAYERS];
 
 /// What [`matching`] answers: every id, or two buckets merged in id order.
 enum Matching<'p, A> {
     All(A),
-    Heads(&'p [ImplId], &'p [ImplId]),
+    Heads(LayeredIds<'p>, LayeredIds<'p>),
 }
 
 impl<A: Iterator<Item = ImplId>> Iterator for Matching<'_, A> {
@@ -1513,18 +1516,21 @@ impl<A: Iterator<Item = ImplId>> Iterator for Matching<'_, A> {
             Self::All(all) => return all.next(),
             Self::Heads(a, b) => (a, b),
         };
-        let side = match (a.first(), b.first()) {
-            (Some(x), Some(y)) if y < x => b,
-            (Some(_), _) => a,
-            (None, _) => b,
-        };
-        let (&first, rest) = side.split_first()?;
-        *side = rest;
-        Some(first)
+        // A layer numbers its impls on from the ones beneath.
+        a.iter_mut().zip(b).find_map(|(a, b)| {
+            let side = match (a.first(), b.first()) {
+                (Some(x), Some(y)) if y < x => b,
+                (Some(_), _) => a,
+                (None, _) => b,
+            };
+            let (&first, rest) = side.split_first()?;
+            *side = rest;
+            Some(first)
+        })
     }
 }
 
-fn target_head(ty: &SolverType) -> Option<TypeDeclId> {
+pub(super) fn target_head(ty: &SolverType) -> Option<TypeDeclId> {
     match ty {
         SolverType::Decl(head, _) => Some(*head),
         _ => None,
@@ -1548,6 +1554,37 @@ pub struct Env {
 }
 
 impl Program {
+    /// An empty layer over `program`, holding what `program` says of the whole.
+    #[must_use]
+    pub fn over(program: &Self) -> Self {
+        Self {
+            impls: LayeredMap::over(&program.impls),
+            impls_by_trait: LayeredMap::over(&program.impls_by_trait),
+            impls_by_target: LayeredMap::over(&program.impls_by_target),
+            trait_impls_by_head: LayeredMap::over(&program.trait_impls_by_head),
+            traits: LayeredMap::over(&program.traits),
+            types: LayeredMap::over(&program.types),
+            facts: LayeredMap::over(&program.facts),
+            assoc_bindings: LayeredMap::over(&program.assoc_bindings),
+            impl_methods: LayeredMap::over(&program.impl_methods),
+            scopes: LayeredMap::over(&program.scopes),
+            tuple: program.tuple,
+            declarations: LayeredMap::over(&program.declarations),
+            projecting: LayeredMap::over(&program.projecting),
+            literal_types: program.literal_types.clone(),
+            sources: program.sources.clone(),
+            comparisons: program.comparisons,
+            hash: program.hash,
+            member_channels: program.member_channels.clone(),
+            rejected: program.rejected.clone(),
+            not_inherited: LayeredMap::over(&program.not_inherited),
+            undeclared_only: program.undeclared_only.clone(),
+            copyable: program.copyable,
+            never: program.never,
+            held_by_ref: program.held_by_ref,
+        }
+    }
+
     /// Adds `declarations`, and grows [`Self::projecting`] to every
     /// declaration a member of reaches a projection off a parameter through
     /// the others. Each derived trait declares the same ones again.
@@ -1565,6 +1602,7 @@ impl Program {
         loop {
             let reached: Vec<TypeDeclId> = self
                 .declarations
+                .own()
                 .values()
                 .filter(|decl| {
                     !self.projecting.contains(&decl.id)
@@ -1578,7 +1616,9 @@ impl Program {
             if reached.is_empty() {
                 break;
             }
-            self.projecting.extend(reached);
+            for id in reached {
+                self.projecting.add(id);
+            }
         }
     }
 
@@ -1665,13 +1705,10 @@ impl Program {
             "{id:?} mentions a parameter it does not declare: {def:?}"
         );
         if let Some(trait_) = def.trait_ {
-            self.impls_by_trait.entry(trait_).or_default().push(id);
+            self.impls_by_trait.gather(trait_, id);
             let head = target_head(&def.target);
-            self.impls_by_target
-                .entry((trait_, head))
-                .or_default()
-                .push(id);
-            self.trait_impls_by_head.entry(head).or_default().push(id);
+            self.impls_by_target.gather((trait_, head), id);
+            self.trait_impls_by_head.gather(head, id);
         }
         assert!(self.impls.insert(id, def).is_none());
         id
@@ -1679,13 +1716,13 @@ impl Program {
 
     /// Every impl, in the order they were added.
     #[must_use]
-    pub fn impls(&self) -> &IndexMap<ImplId, ImplDef> {
+    pub fn impls(&self) -> &LayeredMap<ImplId, ImplDef> {
         &self.impls
     }
 
-    /// Put `def` in place of the impl at `id`.
+    /// Put `def` in place of the impl at `id`, which the top layer holds.
     pub fn replace_impl(&mut self, id: ImplId, def: ImplDef) {
-        let old = &mut self.impls[&id];
+        let old = &mut self.impls.own_mut()[&id];
         assert!(
             old.trait_ == def.trait_ && target_head(&old.target) == target_head(&def.target),
             "a replacement keeps the trait and the target head the indices file it under"
@@ -1693,7 +1730,8 @@ impl Program {
         *old = def;
     }
 
-    /// Take out the impls at `ids`, each index scanned once whatever their count.
+    /// Take out the impls at `ids`, which the top layer holds, each index
+    /// scanned once whatever their count.
     pub fn remove_impls(&mut self, ids: &IndexSet<ImplId>) {
         let mut keys = IndexSet::<(TraitDeclId, _)>::default();
         for id in ids {
@@ -1702,21 +1740,31 @@ impl Program {
                 keys.insert((trait_, target_head(&def.target)));
             }
         }
-        self.impls.retain(|id, _| !ids.contains(id));
+        self.impls.own_mut().retain(|id, _| !ids.contains(id));
         let kept = |other: &ImplId| !ids.contains(other);
         for &(trait_, head) in &keys {
-            self.impls_by_trait[&trait_].retain(kept);
-            self.impls_by_target[&(trait_, head)].retain(kept);
-            self.trait_impls_by_head[&head].retain(kept);
+            self.impls_by_trait.own_mut()[&trait_].retain(kept);
+            self.impls_by_target.own_mut()[&(trait_, head)].retain(kept);
+            self.trait_impls_by_head.own_mut()[&head].retain(kept);
         }
     }
 
     /// The impls of `trait_`, in the order they were added.
     pub fn impls_of(&self, trait_: TraitDeclId) -> impl Iterator<Item = (ImplId, &ImplDef)> {
         self.impls_by_trait
-            .get(&trait_)
-            .into_iter()
-            .flatten()
+            .gathered(&trait_)
+            .map(|&id| (id, &self.impls[&id]))
+    }
+
+    /// The impls of `trait_` whose target names `head`, or for `None` names no
+    /// declaration, in the order they were added.
+    pub fn impls_on(
+        &self,
+        trait_: TraitDeclId,
+        head: Option<TypeDeclId>,
+    ) -> impl Iterator<Item = (ImplId, &ImplDef)> {
+        self.impls_by_target
+            .gathered(&(trait_, head))
             .map(|&id| (id, &self.impls[&id]))
     }
 
@@ -1731,7 +1779,7 @@ impl Program {
         let ids = matching(
             ty,
             || self.impls_of(trait_).map(|(id, _)| id),
-            |head| self.impls_by_target.get(&(trait_, head)),
+            |head| self.impls_by_target.lists(&(trait_, head)),
         );
         self.accepted(ids, ty)
     }
@@ -1745,7 +1793,7 @@ impl Program {
                 let trait_impls = self.impls.iter().filter(|(_, def)| def.trait_.is_some());
                 trait_impls.map(|(&id, _)| id)
             },
-            |head| self.trait_impls_by_head.get(&head),
+            |head| self.trait_impls_by_head.lists(&head),
         );
         self.accepted(ids, ty)
     }

@@ -10,16 +10,16 @@ use { unwrap_label } from "./lr_util.wado";
 /// is typically a terminal (TokenRef / Literal) or a simple terminal set; we
 /// derive a readable name from it so multi-element alternatives can dedup.
 internal fn not_element_field_name(inner: &Element) -> String {
-    return match *inner {
+    return match inner {
         TokenRef(t) => `not_${t.lower_name}`,
-        Literal(l) => `not_${literal_field_name(&l.text)}`,
+        Literal(l) => `not_${literal_field_name(l.text)}`,
         _ => "not_set",
     };
 }
 
 /// Whether each alternative is a single RuleRef, as in `(a | b)`.
 fn is_simple_cst_group(alts: &List<Alternative>) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         if alt.elements.len() != 1 || !alt.elements[0] matches { RuleRef(_) } {
             return false;
         }
@@ -34,7 +34,7 @@ internal fn group_variant_type_name(alts: &List<Alternative>) -> String {
             result.push_str("Or");
         }
         if let RuleRef(r) = &alts[i].elements[0] {
-            result.push_str(&capitalized(&r.name));
+            result.push_str(capitalized(r.name));
         }
     }
     result.push_str("Group");
@@ -48,7 +48,7 @@ internal fn group_field_base_name(alts: &List<Alternative>) -> String {
             result.push_str("_or_");
         }
         if let RuleRef(r) = &alts[i].elements[0] {
-            result.push_str(&to_snake_case(&r.name));
+            result.push_str(to_snake_case(r.name));
         }
     }
     return result;
@@ -59,12 +59,12 @@ internal fn group_case_name(alt: &Alternative) -> String {
     let RuleRef(r) = alt.elements[0] else {
         unreachable();
     };
-    return capitalized(&r.name);
+    return capitalized(r.name);
 }
 
 /// A single-alternative multi-element group, as in `(',' pair)`.
 internal fn is_single_alt_group(alts: &List<Alternative>) -> bool {
-    return classify_group(alts) matches { _::SingleAlt };
+    return classify_group(&alts) matches { _::SingleAlt };
 }
 
 /// True when every alternative carries a `# Label` (ANTLR4 requires
@@ -77,7 +77,7 @@ internal fn rule_alts_labeled(alts: &List<Alternative>) -> bool {
 /// Every group except a `GroupClass::Transparent` one is storable: multi-alt
 /// groups get a variant type, a single alt with 2+ elements gets a struct.
 internal fn is_storable_group(alts: &List<Alternative>) -> bool {
-    return !classify_group(alts) matches { _::Transparent };
+    return !classify_group(&alts) matches { _::Transparent };
 }
 
 internal enum GroupClass {
@@ -101,13 +101,13 @@ internal fn classify_group(alts: &List<Alternative>) -> GroupClass
     }
     // Only the General shape keeps a per-alternative body to run an action in
     // and a per-alternative condition for a predicate to gate.
-    if group_alts_have_actions(alts) {
+    if group_alts_have_actions(&alts) {
         return GroupClass::General;
     }
-    if all_alts_are_single_token(alts) {
+    if all_alts_are_single_token(&alts) {
         return GroupClass::TokenOnly;
     }
-    if is_simple_cst_group(alts) {
+    if is_simple_cst_group(&alts) {
         return GroupClass::SimpleCst;
     }
     return GroupClass::General;
@@ -122,8 +122,8 @@ fn group_alts_have_actions(alts: &List<Alternative>) -> bool {
 /// Matches the type gen's counting logic (looks through Repeat wrappers).
 internal fn count_general_groups(elements: &List<Element>) -> i32 {
     let mut count: i32 = 0;
-    for let elem of elements {
-        count += count_element_groups(elem);
+    for let elem of &elements {
+        count += count_element_groups(&elem);
     }
     return count;
 }
@@ -131,20 +131,20 @@ internal fn count_general_groups(elements: &List<Element>) -> i32 {
 /// Groups nested under `alts`, plus one when `alts` is itself a general group.
 fn group_nesting_count(alts: &List<Alternative>) -> i32 {
     let mut max_nested: i32 = 0;
-    for let alt of alts {
+    for let alt of &alts {
         let nested = count_general_groups(&alt.elements);
         if nested > max_nested {
             max_nested = nested;
         }
     }
-    if classify_group(alts) matches { _::General } {
+    if classify_group(&alts) matches { _::General } {
         return 1 + max_nested;
     }
     return max_nested;
 }
 
 fn count_element_groups(elem: &Element) -> i32 {
-    return match elem {
+    return match &elem {
         Group(g) => group_nesting_count(&g.alternatives),
         Repeat(rep) => count_element_groups(&rep.element),
         Label(lab) => count_element_groups(&lab.element),
@@ -166,10 +166,10 @@ internal fn general_group_alt_struct_name<S: AsStrSlice>(rule_name: S, group_ind
 
 /// Get a field name for the elements in a single-alt group's element.
 fn element_base_name(elem: &Element) -> String {
-    return match elem {
+    return match &elem {
         RuleRef(r) => r.field_name,
         TokenRef(t) => t.field_name,
-        Literal(l) => literal_field_name(&l.text),
+        Literal(l) => literal_field_name(l.text),
         Repeat(rep) => element_base_name(&rep.element),
         Label(lab) => lab.field_name,
         _ => "item",
@@ -179,14 +179,14 @@ fn element_base_name(elem: &Element) -> String {
 /// Get a type-disambiguating base name for an element, including repeat suffixes.
 /// E.g. ','? -> "comma_opt", ','* -> "comma_list", ',' -> "comma"
 fn element_type_base_name(elem: &Element) -> String {
-    if let Repeat(rep) = elem {
+    if let Repeat(rep) = &elem {
         let inner = element_base_name(&rep.element);
         return match rep.kind {
             _::Optional => `${inner}_opt`,
             _::Star | _::Plus => `${inner}_list`,
         };
     }
-    return element_base_name(elem);
+    return element_base_name(&elem);
 }
 
 /// Generate a struct type name for a single-alt group from its elements.
@@ -195,7 +195,7 @@ fn element_type_base_name(elem: &Element) -> String {
 internal fn single_alt_group_type_name(alt: &Alternative) -> String {
     let mut result = String::with_capacity(64);
     for let elem of &alt.elements {
-        result.push_str(&to_pascal_case(&element_type_base_name(elem)));
+        result.push_str(to_pascal_case(element_type_base_name(&elem)));
     }
     result.push_str("Item");
     return result;
@@ -209,7 +209,7 @@ internal fn single_alt_group_field_name(alt: &Alternative) -> String {
         if i > 0 {
             result.push_str("_");
         }
-        result.push_str(&element_base_name(&alt.elements[i]));
+        result.push_str(element_base_name(&alt.elements[i]));
     }
     return result;
 }
@@ -222,7 +222,7 @@ internal fn token_group_field_name(alts: &List<Alternative>) -> String {
         if i > 0 {
             result.push_str("_or_");
         }
-        result.push_str(&element_base_name(&alts[i].elements[0]));
+        result.push_str(element_base_name(&alts[i].elements[0]));
     }
     return result;
 }
@@ -234,7 +234,7 @@ internal fn token_group_field_name(alts: &List<Alternative>) -> String {
 /// (`x='+'`) are `Label(...)`, not `TokenRef(...)`, so they are
 /// excluded — the compaction drops the per-alt label name.
 internal fn all_alts_are_single_token(alts: &List<Alternative>) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         if alt.elements.len() != 1 {
             return false;
         }
@@ -250,7 +250,7 @@ internal fn all_alts_are_single_token(alts: &List<Alternative>) -> bool {
 /// labeled, then the label, with a label several alternatives share
 /// numbered from 0 in order.
 internal fn case_names_for_rule(alts: &List<Alternative>) -> List<String> {
-    if !rule_alts_labeled(alts) {
+    if !rule_alts_labeled(&alts) {
         return (0..<alts.len()).into_iter().map(|i| `Alt${i}`).collect();
     }
     let labels: List<String> = alts.into_iter().map(|a: Alternative| a.label.unwrap()).collect();
@@ -271,8 +271,8 @@ internal fn case_names_for_rule(alts: &List<Alternative>) -> List<String> {
 /// Returns true only for exact terminal matches (TokenRef or Literal).
 /// Unwraps Labels to compare inner elements.
 internal fn elements_match(consumed: &Element, expected: &Element) -> bool {
-    let exp = unwrap_label(expected);
-    return match consumed {
+    let exp = unwrap_label(&expected);
+    return match &consumed {
         TokenRef(a) => exp matches { TokenRef(b) && b.name == a.name },
         Literal(a) => exp matches { Literal(b) && b.text == a.text },
         RuleRef(_) | Group(_) | Repeat(_) | Label(_) | Wildcard(_) | Not(_) => false,

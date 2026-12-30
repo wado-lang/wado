@@ -47,6 +47,15 @@ fn norm(p: &Point) -> i32 {
     return p.x * p.x + p.y * p.y;
 }
 
+fn lent(rx: &f64) -> bool {
+    return rx != rx;                     // warns, naming is_nan() through the `&`
+}
+
+fn lent_mut(r: &mut Counter) {
+    assert advance(&mut r) != advance(&mut r);     // no warning: `r` is a `&mut` argument
+    assert r.peek() == r.peek();         // warns: a `&self` method writes nothing
+}
+
 fn line_of(n: i32) -> i32 {
     return n;
 }
@@ -75,8 +84,7 @@ export fn run() with Stdout {
     assert a >= a;                       // warns
     assert !(x != x);                    // warns, naming is_nan()
     assert h == h;                       // warns, naming is_nan()
-    let rx = &x;
-    assert !(rx != rx);                  // warns, naming is_nan() through the `&`
+    assert !lent(&x);
     assert line_of(#line)
         != line_of(#line);               // no warning: each `#line` is its own line
     let b = builtin::black_box(4);
@@ -85,9 +93,7 @@ export fn run() with Stdout {
     assert tick() == tick();             // no warning: the call prints
     let mut c = Counter { n: 0 };
     assert c.bump() != c.bump();         // no warning: `bump` takes `&mut self`
-    let r = &mut c;
-    assert advance(r) != advance(r);     // no warning: `r` is a `&mut` argument
-    assert r.peek() == r.peek();         // warns: a `&self` method writes nothing
+    lent_mut(&mut c);
     let t = Tally { c: Shared::new(Counter { n: 0 }) };
     assert t.bump() != t.bump();         // no warning: `t` holds a cell
     let ts: List<Tally> = [t];

@@ -44,17 +44,6 @@ theorem Returns.mono {F : Nat} {m : M α} {a : α} {H H' : Mem → Prop} (h : Re
     (hH : ∀ mem, H' mem → H mem) : Returns F m a H' :=
   fun mem hm => h mem (hH mem hm)
 
-/-! ## Cells -/
-
-/-- Reading a cell every memory `H` holds of keeps `false` in, as a live
-`ListView`'s `released` does. -/
-theorem shared_get_false {F : Nat} {H : Mem → Prop} (c : Shared Bool)
-    (h : ∀ mem, H mem → mem.cells[c.id]? = some 0) : Returns F (shared_get c) false H := by
-  intro mem hm
-  simp only [shared_get, h mem hm, bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe,
-    MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, CellValue.ofInt]
-  rfl
-
 /-- A loop whose `i`-th pass takes its locals from `R i` to `R (i + 1)`, and
 whose pass `k` leaves it by exit `e` with `z`, ends so, given fuel for `k + 1`
 passes. -/
@@ -827,10 +816,6 @@ theorem Holds.append {P : Nat} {a b : ByteArray} {mem : Mem} (ha : Holds P a 0 a
   · rw [ByteArray.getElem_append_right (by omega), ← getElem!_pos b _ (by omega),
       show P + k = P + a.size + (k - a.size) by omega]
     exact b3 (k - a.size) (Nat.zero_le _) (by omega)
-
-/-- `Holds`, read through a live `ListView` whose `released` is the cell `c`. -/
-def Viewed (P : Nat) (data : ByteArray) (lo hi : Nat) (c : Shared Bool) (mem : Mem) : Prop :=
-  Holds P data lo hi mem ∧ mem.cells[c.id]? = some 0
 
 theorem address_ofNat {p : Nat} (h : p < 2 ^ 32) : address (Int32.ofNat p) = p := Nat.mod_eq_of_lt h
 

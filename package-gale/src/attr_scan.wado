@@ -43,23 +43,23 @@ fn scan_refs(src: &StrSlice, start: i32, end: i32, out: &mut List<AttrRef>) {
     while i < end {
         let b = src.byte_at(i);
         if b == b'\'' || b == b'"' {
-            i = scan_string(src, i);
+            i = scan_string(&src, i);
             continue;
         }
         if b == b'`' {
             // Only the holes are code; the template's text never names a reference.
-            let [after, holes] = scan_template(src, i, end);
+            let [after, holes] = scan_template(&src, i, end);
             for let h of &holes {
-                scan_refs(src, h.0, h.1, out);
+                scan_refs(&src, h.0, h.1, &mut out);
             }
             i = after;
             continue;
         }
-        if let Some(after) = comment_end(src, i, end) {
+        if let Some(after) = comment_end(&src, i, end) {
             i = after;
             continue;
         }
-        if let Some(r) = attr_ref_at(src, i, end) {
+        if let Some(r) = attr_ref_at(&src, i, end) {
             i = r.end;
             out.push(r);
             continue;
@@ -71,7 +71,7 @@ fn scan_refs(src: &StrSlice, start: i32, end: i32, out: &mut List<AttrRef>) {
 /// The `$ident(.ident)?` reference starting at `pos`, or `null` where `pos`
 /// holds no `$` followed by an identifier.
 internal fn attr_ref_at(src: &StrSlice, pos: i32, end: i32) -> Option<AttrRef> {
-    let [name_stop, ref_end] = attr_ref_span(src, pos, end)?;
+    let [name_stop, ref_end] = attr_ref_span(&src, pos, end)?;
     let name = src.slice(pos + 1, name_stop).to_string();
     if ref_end == name_stop {
         return Option::Some(AttrRef { name, start: pos, end: name_stop });
@@ -85,12 +85,12 @@ internal fn attr_ref_span(src: &StrSlice, pos: i32, end: i32) -> Option<[i32, i3
     if src.byte_at(pos) != b'$' {
         return null;
     }
-    let name = name_end(src, pos + 1, end);
+    let name = name_end(&src, pos + 1, end);
     if name == pos + 1 {
         return null;
     }
     if name < end && src.byte_at(name) == b'.' {
-        let member = name_end(src, name + 1, end);
+        let member = name_end(&src, name + 1, end);
         if member > name + 1 {
             return Option::Some([name, member]);
         }

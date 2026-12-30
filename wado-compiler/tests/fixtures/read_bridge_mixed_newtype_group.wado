@@ -14,7 +14,7 @@ struct Span {
 fn holes<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
     let mut out = "";
     for let h of ReflectTemplate::<T>::members() {
-        out.push_str(&`${h.get(&t)};`);
+        out.push_str(`${h.get(&t)};`);
     }
     return out;
 }
@@ -24,7 +24,7 @@ export fn run() with Stdout {
     let s = Span { len: m, raw: builtin::black_box(1.5) };
     let mut fields = "";
     for let f of ReflectStruct::<Span>::members() {
-        fields.push_str(&`${f.get(&s)};`);
+        fields.push_str(`${f.get(&s)};`);
     }
     println(fields);
     println(holes`${m}${builtin::black_box(0.5)}`);

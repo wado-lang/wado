@@ -27,12 +27,12 @@ impl<X: Holds> Tag for X {
     }
 }
 
-trait RefTag with () {
-    fn ref_tag(self) -> i32;
+trait OwnTag with () {
+    fn own_tag(self) -> i32;
 }
 
-impl<X: Holds> RefTag for &X {
-    fn ref_tag(self) -> i32 {
+impl<X: Holds> OwnTag for X {
+    fn own_tag(self) -> i32 {
         return 4;
     }
 }
@@ -47,11 +47,8 @@ test {
     assert takes(&e);
 }
 
-test "a blanket over a reference" {
+test "a blanket taking the receiver by value" {
     let e = Duo::<i32, _>::make();
-    assert (&e).ref_tag() == 4;
+    assert e.own_tag() == 4;
     assert takes(&e);
 }
-
-__DATA__
-{"test": {}}

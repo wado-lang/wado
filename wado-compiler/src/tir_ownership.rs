@@ -634,11 +634,11 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                     self.expr(element, mode);
                 }
             }
-            TirExprKind::TupleZip { expr: operand }
-            | TirExprKind::ListViewOf { value: operand, .. } => {
+            TirExprKind::TupleZip { expr: operand } => {
                 let mode = self.expected(operand);
                 self.expr(operand, mode);
             }
+            TirExprKind::ListViewOf { value: operand, .. } => self.expr(operand, Mode::Borrow),
             TirExprKind::TypePackExpansion { call_expr, .. } => {
                 self.expr(call_expr, Mode::Consume);
             }

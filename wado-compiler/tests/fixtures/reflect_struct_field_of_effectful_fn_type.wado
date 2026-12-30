@@ -15,7 +15,7 @@ struct Slot<F> {
 fn fields<S: ReflectStruct<FieldTypes = [..F]>, ..F>(s: &S) -> i32 {
     let mut n = 0;
     for let field of ReflectStruct::<S>::members() {
-        let _ = field.get_ref(s);
+        let _ = field.get_ref(&s);
         n += 1;
     }
     return n;

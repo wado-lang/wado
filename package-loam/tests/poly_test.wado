@@ -199,7 +199,7 @@ test "a clamp the build cannot decide is a symbol the run derives" {
 test "clamps of dim_params apart only past their 256th character are apart" {
     let long = |last: String| {
         let mut name = "batch size ".repeat(30);
-        name.push_str(&last);
+        name.push_str(last);
         return Poly::min_of(&s(name), &c(8), &ORIGIN);
     };
     assert long("a") != long("b");
@@ -366,7 +366,7 @@ impl Lowers for Written {
     }
 
     fn symbol(&mut self, name: &String) -> String {
-        return *name;
+        return name;
     }
 
     fn add(&mut self, a: String, b: String) -> String {

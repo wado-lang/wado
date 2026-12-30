@@ -198,12 +198,12 @@ impl CheckedPair {
 
 /// The paths merge `sha` changed.
 pub fn changed_paths(sha: &String) -> List<String> with Process {
-    return paths_between(&`${*sha}^1`, sha);
+    return paths_between(&`${sha}^1`, &sha);
 }
 
 /// What merge `sha` changed in `paths`, as a reviewer reads it.
 pub fn source_diff(sha: &String, paths: &List<String>, what: String, limit: i32) -> Result<String, String> with Process {
-    return diff_between(&`${*sha}^1`, sha, &reviewable(sha, paths)?, what, limit);
+    return diff_between(&`${sha}^1`, &sha, &reviewable(&sha, &paths)?, what, limit);
 }
 
 /// The pull requests merged into `origin/main`, oldest first. A merge's
@@ -236,7 +236,7 @@ pub fn merged_prs() -> List<Merge> with Process {
 
 /// The title of the pull request `sha` merged.
 pub fn merge_title(sha: &String) -> String with Process {
-    return first_line(&git(["log", "-1", "--format=%b", *sha]));
+    return first_line(&git(["log", "-1", "--format=%b", sha]));
 }
 
 fn first_line(body: &String) -> String {

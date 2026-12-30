@@ -1,0 +1,41 @@
+// A `let` in a `for`'s condition opens an arm, which the body and the update
+// both run within.
+affine struct Conn { id: i32 }
+
+impl Drop for Conn {
+    fn drop(self) {}
+}
+
+fn bump(n: &mut i32) -> i32 {
+    n += 1;
+    return n;
+}
+
+test {
+    let mut opt: Option<i32> = Option::Some(1);
+    for let mut i = 0; i < 1 && let Some(n) = &mut opt; i += 1 {
+        opt = null;
+        n = 9;
+    }
+    for ; let Some(n) = &mut opt; opt = null {
+        n = 9;
+    }
+    let mut held: Option<Conn> = Option::Some(Conn { id: 1 });
+    for let mut i = 0; i < 1 && let Some(c) = &mut held; i += 1 {
+        builtin::drop(held.take().unwrap());
+        assert c.id == 1;
+    }
+    let mut x = 0;
+    for let mut i = 0; i < 3 && let n = &mut x; i += bump(&mut n) {}
+    assert x == 1;
+}
+
+__DATA__
+{
+    "compile_error": ":17:9: analysis error: `opt` is written while `&mut opt` is lent, until the arm ends",
+    "test": {},
+    "compile_errors_contains": [
+        ":20:35: analysis error: `opt` is written while `&mut opt` is lent, until the arm ends",
+        ":25:23: analysis error: `held` is written while `&mut held` is lent, until the arm ends"
+    ]
+}

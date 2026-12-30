@@ -8,11 +8,11 @@ use { LumaForm } from "../src/luma.wado";
 fn farthest(form: LumaForm, lumas: &List<i32>) -> f64 {
     let weights = form.weights();
     let mut most = 0.0;
-    for let luma of lumas {
+    for let luma of &lumas {
         for let u of 0..<256 {
             for let v of 0..<256 {
-                let given = weights.colors(i8x16::splat(*luma), i8x16::splat(u), i8x16::splat(v));
-                let gray = (*luma - form.black) as f64 * form.gain;
+                let given = weights.colors(i8x16::splat(luma), i8x16::splat(u), i8x16::splat(v));
+                let gray = (luma - form.black) as f64 * form.gain;
                 let blue = (u - 128) as f64 * form.blue;
                 let red = (v - 128) as f64 * form.red;
                 let green = -(0.114 * blue + 0.299 * red) / 0.587;

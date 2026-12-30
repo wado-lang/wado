@@ -34,10 +34,8 @@ struct Cursor {
     i: i32,
 }
 
-fn swap(a: &mut i32, b: &mut i32) {
-    let t = *a;
-    *a = *b;
-    *b = t;
+fn replace(a: &mut i32, b: i32) {
+    a = b;
 }
 
 export fn run() with Stdout {
@@ -45,7 +43,7 @@ export fn run() with Stdout {
     let mut e = E::B([1, 2]);
     match &mut e {
         A([x, _y]) | B([_y, x]) => {
-            *x += 10;
+            x += 10;
         },
     }
     println(`${e:?}`);
@@ -53,24 +51,24 @@ export fn run() with Stdout {
     let mut s = S { count: Option::Some(1), name: "a" };
     match &mut s.count {
         Some(n) => {
-            *n += 1;
+            n += 1;
             println(s.name);
         },
         _ => {},
     }
 
     // Rebinding the root inside the arm leaves the matched place where it was.
-    let mut a = T { tag: Option::Some(1) };
-    let mut b = T { tag: Option::Some(100) };
-    let mut cur = &mut a;
-    match &mut cur.tag {
+    let a = Shared::new(T { tag: Option::Some(1) });
+    let b = Shared::new(T { tag: Option::Some(100) });
+    let mut cur = a;
+    match &mut cur.value.tag {
         Some(n) => {
-            *n += 1;
-            cur = &mut b;
+            n += 1;
+            cur = b;
         },
         _ => {},
     }
-    println(`${a.tag:?} ${b.tag:?} ${cur.tag:?}`);
+    println(`${a.value.tag:?} ${b.value.tag:?} ${cur.value.tag:?}`);
 
     // A field the subscript reads changes inside the arm: the place the arm
     // matched is the one it stores back to.
@@ -78,25 +76,22 @@ export fn run() with Stdout {
     let mut at = Cursor { i: 0 };
     match &mut ys[at.i] {
         Some(n) => {
-            *n = 10;
+            n = 10;
             at.i = 1;
-            ys[at.i] = null;
         },
         null => {},
     }
+    ys[at.i] = null;
     println(`${ys:?}`);
 
     let mut xs: List<i32> = [1, 2];
     let mut rng = R { n: 0 };
-    swap(&mut xs[rng.next()], &mut xs[rng.next()]);
+    replace(&mut xs[rng.next()], rng.next());
     println(`${xs:?}`);
 }
 
 __DATA__
 {
-    "stdout": "E::B([1, 12])\na\nOption::Some(2) Option::Some(100) Option::Some(100)\n[Option::Some(10), Option::None]\n[2, 1]\n",
-    "warnings_contains": [
-        "`&mut xs[rng.next()]` and `&mut xs[rng.next()]` may be one place, which each stores back to when the call returns, so one write is lost; `#[allow(lost_write)]` waives this"
-    ],
+    "stdout": "E::B([1, 12])\na\nOption::Some(2) Option::Some(100) Option::Some(100)\n[Option::Some(10), Option::None]\n[1, 0]\n",
     "warnings_not_contains": ["stale_reference"]
 }

@@ -40,12 +40,12 @@ impl Compiled {
         start: i32,
         earliest: bool,
     ) -> Answer {
-        if *dfa matches { null } {
+        if dfa matches { null } {
             let ahead: Option<List<i32>> = if trailing { Some(lookarounds.bytes.ahead()) } else { null };
-            *dfa = Some(Dfa::new(self.program, scan, &lookarounds.programs, ahead));
+            dfa = Some(Dfa::new(self.program, scan, &lookarounds.programs, ahead));
         }
-        return match dfa {
-            Some(built) => built.scan_forward(oracle, start, earliest),
+        return match &mut dfa {
+            Some(built) => built.scan_forward(&mut oracle, start, earliest),
             null => unreachable(),
         };
     }
@@ -119,16 +119,16 @@ impl Inspect for Lazy {
 /// groups, and `rex`'s whitespace and comments gone.
 impl Display for Regex {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&print(&self.tree()));
+        f.write_str(print(&self.tree()));
     }
 }
 
 /// Records each named group's name at its index in `names`.
 fn collect_names(node: &Node, names: &mut List<Option<String>>) {
-    if let Group(g) = *node && let Some(i) = g.index && let Some(name) = g.name {
+    if let Group(g) = node && let Some(i) = g.index && let Some(name) = g.name {
         names[i] = Some(name);
     }
-    each_child(node, &mut |n| collect_names(n, names));
+    each_child(&node, &mut |n| collect_names(&n, &mut names));
 }
 
 /// Fills in the groups of each lookaround that held on the way to the match
@@ -137,14 +137,14 @@ fn collect_names(node: &Node, names: &mut List<Option<String>>) {
 /// match, which nothing after it alters (CompileAssertion, §22.2.2.4).
 fn read_lookarounds(lookarounds: &List<LookaroundPrograms>, program: &Program, cache: &mut Cache, slots: &mut List<i32>) {
     for let index of &program.marked {
-        let { from, until, .. } = lookarounds[*index].reads[0];
+        let { from, until, .. } = lookarounds[index].reads[0];
         let at = slots[from];
         if at < 0 {
             continue;
         }
         // The oracle found a match from `at`.
-        let mut inner = read_body(&lookarounds[*index].reads[0].program, cache, at);
-        read_lookarounds(lookarounds, &lookarounds[*index].reads[0].program, cache, &mut inner);
+        let mut inner = read_body(&lookarounds[index].reads[0].program, &mut cache, at);
+        read_lookarounds(&lookarounds, &lookarounds[index].reads[0].program, &mut cache, &mut inner);
         for let k of from..<until {
             slots[k] = inner[k];
         }
@@ -157,19 +157,19 @@ fn read_body(program: &Program, cache: &mut Cache, at: i32) -> List<i32> {
     let forward = program.direction == Direction::Forward;
     if let Some(len) = program.match_len() {
         let end = if forward { at + len } else { at - len };
-        return read_groups(program, cache, at, end);
+        return read_groups(&program, &mut cache, at, end);
     }
     let limit = if forward { cache.oracle.text().len() } else { 0 };
-    return search(program, cache, at, Within::Span(limit), Goal::Groups).unwrap();
+    return search(&program, &mut cache, at, Within::Span(limit), Goal::Groups).unwrap();
 }
 
 /// The slots of the leftmost-first match of `program` starting at `start`,
 /// which is known to end at `end`.
 fn read_groups(program: &Program, cache: &mut Cache, start: i32, end: i32) -> List<i32> {
-    if fits(program, start, end) {
-        return vouched backtrack(program, cache, start, end);
+    if fits(&program, start, end) {
+        return vouched backtrack(&program, &mut cache, start, end);
     }
-    return search(program, cache, start, Within::Span(end), Goal::Groups).unwrap();
+    return search(&program, &mut cache, start, Within::Span(end), Goal::Groups).unwrap();
 }
 
 internal fn build(pattern: StrSlice, syntax: Syntax, holes: List<Hole> = []) -> Result<Regex, PatternError> {
@@ -196,7 +196,7 @@ internal fn build(pattern: StrSlice, syntax: Syntax, holes: List<Hole> = []) -> 
 
 fn has_name(names: Slice<Option<String>>) -> bool {
     for let n of &names {
-        if *n matches { Some(_) } {
+        if n matches { Some(_) } {
             return true;
         }
     }
@@ -239,7 +239,7 @@ impl Regex {
                     &lookarounds.value,
                     DfaScan::End,
                     true,
-                    oracle,
+                    &mut oracle,
                     start,
                     earliest,
                 ),
@@ -248,7 +248,7 @@ impl Regex {
                     &lookarounds.value,
                     DfaScan::EndHere,
                     true,
-                    oracle,
+                    &mut oracle,
                     start,
                     earliest,
                 ),
@@ -268,7 +268,7 @@ impl Regex {
                 &lookarounds.value,
                 DfaScan::End,
                 false,
-                oracle,
+                &mut oracle,
                 start,
                 earliest,
             ),
@@ -277,7 +277,7 @@ impl Regex {
                 &lookarounds.value,
                 DfaScan::EndHere,
                 false,
-                oracle,
+                &mut oracle,
                 start,
                 earliest,
             ),
@@ -304,7 +304,7 @@ impl Regex {
             self.lazy.value.reverse = Some(dfa);
         }
         let answer = match &mut self.lazy.value.reverse {
-            Some(dfa) => dfa.scan_reverse(oracle, start, end),
+            Some(dfa) => dfa.scan_reverse(&mut oracle, start, end),
             null => unreachable(),
         };
         if answer matches { _::GaveUp } {
@@ -317,10 +317,10 @@ impl Regex {
     /// `start`: every group's under `groups`, and otherwise at least the whole
     /// match's.
     fn slots(&self, cache: &mut Cache, start: i32, starts: Starts, groups: bool) -> Option<List<i32>> {
-        let mut slots = self.own_slots(cache, start, starts, groups)?;
+        let mut slots = self.own_slots(&mut cache, start, starts, groups)?;
         if groups {
             let lookarounds = self.lazy.value.lookarounds;
-            read_lookarounds(&lookarounds.value.programs, &self.compiled.value.program, cache, &mut slots);
+            read_lookarounds(&lookarounds.value.programs, &self.compiled.value.program, &mut cache, &mut slots);
         }
         return Some(slots);
     }
@@ -335,13 +335,13 @@ impl Regex {
             if !groups || self.compiled.value.program.slots == 2 {
                 return Some([from, end]);
             }
-            return Some(read_groups(&self.compiled.value.program, cache, from, end));
+            return Some(read_groups(&self.compiled.value.program, &mut cache, from, end));
         }
         let within = match starts {
             _::From => Within::Text,
             _::At => Within::Span(cache.oracle.text().len()),
         };
-        return search(&self.compiled.value.program, cache, start, within, Goal::Groups);
+        return search(&self.compiled.value.program, &mut cache, start, within, Goal::Groups);
     }
 
     /// Whether `text` holds a match.
@@ -423,7 +423,7 @@ impl Regex {
     }
 
     fn captures_with(&self, cache: &mut Cache, start: i32, starts: Starts) -> Option<Captures> {
-        let slots = self.slots(cache, start, starts, true)?;
+        let slots = self.slots(&mut cache, start, starts, true)?;
         return Some(Captures {
             text: cache.oracle.text(),
             slots,
@@ -435,12 +435,12 @@ impl Regex {
     /// other where the one before ended. It stops at the first place with no
     /// match, or an empty one, and `Scan::pos` then says where that is.
     pub fn scan<S: AsStrSlice>(&self, text: S) -> Scan {
-        return Scan { regex: *self, pos: 0, cache: Cache::new(self.oracle_of(text.as_str_slice())) };
+        return Scan { regex: self, pos: 0, cache: Cache::new(self.oracle_of(text.as_str_slice())) };
     }
 
     fn each_match(&self, text: StrSlice, groups: bool) -> Matches {
         return Matches {
-            regex: *self,
+            regex: self,
             text,
             next: 0,
             last_end: -1,
@@ -466,13 +466,13 @@ impl Regex {
     /// `text` with its leftmost match replaced by what `f` returns, as it is.
     /// `Captures::expand` fills in a template such as `$2-$1`.
     pub fn replace<S: AsStrSlice>(&self, text: S, f: &fn(&Captures) -> String with _) -> String with _ {
-        return self.replace_matches(text.as_str_slice(), f, false);
+        return self.replace_matches(text.as_str_slice(), &f, false);
     }
 
     /// `text` with each match, as `captures_iter` finds them, replaced as
     /// `replace` does.
     pub fn replace_all<S: AsStrSlice>(&self, text: S, f: &fn(&Captures) -> String with _) -> String with _ {
-        return self.replace_matches(text.as_str_slice(), f, true);
+        return self.replace_matches(text.as_str_slice(), &f, true);
     }
 
     fn replace_matches(&self, text: StrSlice, f: &fn(&Captures) -> String with _, all: bool) -> String with _ {
@@ -480,7 +480,7 @@ impl Regex {
         let mut copied = 0;
         for let caps of self.captures_iter(text) {
             out.push_str(text.slice(copied, caps.slots[0]));
-            out.push_str(&f(&caps));
+            out.push_str(f(&caps));
             copied = caps.slots[1];
             if !all {
                 break;
@@ -564,10 +564,10 @@ fn substitute(template: StrSlice, caps: &Captures, out: &mut String) {
                 -1;
             };
             if two >= 1 && two <= count {
-                push_group(caps, two, out);
+                push_group(&caps, two, &mut out);
                 i += 3;
             } else if one >= 1 && one <= count {
-                push_group(caps, one, out);
+                push_group(&caps, one, &mut out);
                 i += 2;
             } else {
                 out.push('$');
@@ -649,7 +649,7 @@ impl Captures {
     /// The group named `name`, if it took part in the match.
     pub fn name<S: AsStrSlice>(&self, name: S) -> Option<Match> {
         for let i of 1..<self.len() {
-            if let Some(n) = self.names[i] && name.eq_str(&n) {
+            if let Some(n) = self.names[i] && name.eq_str(n) {
                 return self.get(i);
             }
         }
@@ -661,7 +661,7 @@ impl Captures {
     /// `` $` `` and `$'` the text before and after it, and `$$` a `$`.
     pub fn expand<S: AsStrSlice>(&self, template: S) -> String {
         let mut out = "";
-        substitute(template.as_str_slice(), self, &mut out);
+        substitute(template.as_str_slice(), &self, &mut out);
         return out;
     }
 }
@@ -830,7 +830,7 @@ test "a DFA with too many states hands over to the Pike VM, and is released" {
     while bytes[last] != b'a' {
         last -= 1;
     }
-    let m = forward.find(&text).unwrap();
+    let m = forward.find(text).unwrap();
     assert m.start() == 0 && m.end() == last + 14;
     assert forward.lazy.value.off;
     assert forward.lazy.value.forward matches { null };
@@ -840,7 +840,7 @@ test "a DFA with too many states hands over to the Pike VM, and is released" {
     while bytes[first] != b'a' {
         first += 1;
     }
-    let tail = reverse.find(&text).unwrap();
+    let tail = reverse.find(text).unwrap();
     assert tail.start() == first - 13 && tail.end() == bytes.len();
     assert reverse.lazy.value.off;
     assert reverse.lazy.value.reverse matches { null };
@@ -870,8 +870,8 @@ test "the DFAs run a pattern of few lookarounds, and the Pike VM one of more" {
         assert !dfa.lazy.value.off;
         assert vm.lazy.value.off;
         let mut found = 0;
-        let mut others = vm.find_iter(&text);
-        for let m of dfa.find_iter(&text) {
+        let mut others = vm.find_iter(text);
+        for let m of dfa.find_iter(text) {
             let other = others.next().unwrap();
             assert m.start() == other.start() && m.end() == other.end();
             found += 1;
@@ -891,10 +891,7 @@ test "a window serves a shorter match where more than one byte may start it" {
     ] as List<[String, i32]> {
         let r = Regex::new(pattern).unwrap();
         assert r.is_match("Sherlock");
-        let Some(dfa) = &r.lazy.value.forward else {
-            unreachable();
-        };
-        assert dfa.window.len == len;
+        assert r.lazy.value.forward matches { Some(dfa) && dfa.window.len == len };
     }
 }
 
@@ -925,9 +922,9 @@ test "a lookaround whose DFA gives up is read by the oracle's own scan" {
     let r = Regex::new(#"(?<=a[ab]{13})c"#).unwrap();
     assert r.lazy.value.trails;
     // One iterator runs across each change of engine, and one starts after.
-    assert r.find_iter(&text).count() == expected;
+    assert r.find_iter(text).count() == expected;
     assert !r.lazy.value.trails;
-    assert r.find_iter(&text).count() == expected;
+    assert r.find_iter(text).count() == expected;
     assert expected > 100;
     assert r.lazy.value.lookarounds.value.markers[0].off;
     assert !r.lazy.value.off;
@@ -961,7 +958,7 @@ test "a one-byte body whose DFA gives up is read by the oracle's own scan" {
 test "a DFA whose states are large gives up before its tables are" {
     let text = "a".repeat(1300);
     let r = Regex::new(#"a[ab]{1200}b"#).unwrap();
-    assert !r.is_match(&text);
+    assert !r.is_match(text);
     assert r.lazy.value.off;
 }
 

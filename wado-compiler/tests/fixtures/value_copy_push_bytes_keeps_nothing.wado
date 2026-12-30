@@ -10,10 +10,10 @@ variant Tag {
 
 #[inline(never)]
 fn emit(out: &mut String, tag: &Tag) {
-    match tag {
+    match &tag {
         Name(s) => {
-            let name = *s;
-            out.push_str(&name);
+            let name = s;
+            out.push_str(name);
         },
         Code(c) => out.push_str(`${c}`),
     }
@@ -29,7 +29,7 @@ export fn run() with Stdout {
 __DATA__
 {
     "wir_pass": {"O2": ["lower/value_copy/share"]},
-    "wir_contrast": {"O2": [{"let name = *s;": "let mut name = *s; name.push_str(\"!\");"}]},
+    "wir_contrast": {"O2": [{"let name = s;": "let mut name = s; name.push_str(\"!\");"}]},
     "stdout": "x1\n",
     "wir_scope": "value_copy_push_bytes_keeps_nothing.wado/emit$sroa[tag.value]\"",
     "wir_not_expect:O2": ["array_clone"]

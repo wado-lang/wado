@@ -72,8 +72,8 @@ fn to_list(fields: &Fields) -> List<[String, String]> with Fields {
 
 fn from_list(list: &List<[String, ByteList]>) -> Fields with Fields {
     let mut entries: List<[FieldName, FieldValue]> = [];
-    for let [name, value] of list {
-        entries.push([*name as FieldName, *value as FieldValue]);
+    for let [name, value] of &list {
+        entries.push([name as FieldName, value as FieldValue]);
     }
     return Fields::from_list(entries).unwrap();
 }
@@ -998,6 +998,6 @@ test "an HttpError reads as its reason" {
         "not UTF-8: ", "invalid JSON body: ",
     ];
     for let i of 0..<errors.len() {
-        assert `${errors[i]}`.starts_with(&prefixes[i]);
+        assert `${errors[i]}`.starts_with(prefixes[i]);
     }
 }

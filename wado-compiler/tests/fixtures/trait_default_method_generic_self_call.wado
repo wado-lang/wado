@@ -20,7 +20,7 @@ trait Readable with () {
     fn read<R: Reader>(r: &mut R) -> Self;
 
     fn read_with_default<R: Reader>(r: &mut R, default: Self) -> Self {
-        return Self::read::<R>(r);
+        return Self::read::<R>(&mut r);
     }
 }
 
@@ -31,7 +31,7 @@ impl Readable for i32 {
 }
 
 fn read_item<T: Readable>(r: &mut FixedReader) -> T {
-    return T::read_with_default(r, T::read(r));
+    return T::read_with_default(&mut r, T::read(&mut r));
 }
 
 export fn run() with Stdout {

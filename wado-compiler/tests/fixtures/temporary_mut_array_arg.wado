@@ -18,14 +18,14 @@ use { println, Stdout } from "core:cli";
 
 fn helper(name: &String, counts: &mut List<[String, i32]>) -> String {
     for let mut i = 0; i < counts.len(); i += 1 {
-        if counts[i].0 == *name {
+        if counts[i].0 == name {
             let prev = counts[i].1;
-            counts[i] = [*name, prev + 1];
-            return `${*name}_${prev + 1}`;
+            counts[i] = [name, prev + 1];
+            return `${name}_${prev + 1}`;
         }
     }
-    counts.push([*name, 1]);
-    return *name;
+    counts.push([name, 1]);
+    return name;
 }
 
 export fn run() with Stdout {

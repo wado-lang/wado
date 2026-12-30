@@ -7,7 +7,7 @@ use { read } from "../src/onnx_text.wado";
 
 /// Each symbol `source`'s inputs read, as `loam dump` reports it.
 fn judged(source: String) -> List<String> {
-    let { graph, checked, sources } = infer(read(&source).unwrap()).unwrap();
+    let { graph, checked, sources } = infer(read(source).unwrap()).unwrap();
     return report(&Model { graph, checked, sources }).padding.into_iter().map(|j| `${j}`).collect();
 }
 

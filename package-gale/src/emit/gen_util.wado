@@ -45,7 +45,7 @@ fn method<S: AsStrSlice>(name: S, receiver: String, params: List<ParamSpec>, vis
 /// a doc comment above the generated `parse_X` / `try_X` function so the
 /// modifier stays observable in the output.
 internal fn gen_visibility_comment(w: &mut CodeWriter, visibility: &Visibility) {
-    let label = match *visibility {
+    let label = match visibility {
         _::Default => "",
         _::Public => "public",
         _::Private => "private",
@@ -93,7 +93,7 @@ internal fn follow_pushed<S: AsStrSlice>(site: S) -> String {
 /// A `follow_admits` call on the forwarded continuation: whether it can start
 /// at `pos`, which an unknown continuation always can.
 internal fn follow_admits_call<S: AsStrSlice, S1: AsStrSlice>(tokens: S, pos: S1) -> String {
-    return follow_query("follow_admits", tokens, pos, &FOLLOW_PARAM);
+    return follow_query("follow_admits", tokens, pos, FOLLOW_PARAM);
 }
 
 /// A call of the runtime continuation `query` on the continuation `cont`.

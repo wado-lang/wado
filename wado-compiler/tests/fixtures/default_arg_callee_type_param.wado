@@ -124,7 +124,7 @@ impl<T: Default> Show for Box2<T> {
 fn packed<..T: Default>(tag: String, t: [..T] = [..T::default()]) -> String {
     let mut s = tag;
     for let v of t {
-        s.push_str(&`${v:?}`);
+        s.push_str(`${v:?}`);
     }
     return s;
 }
@@ -134,7 +134,7 @@ fn packed<..T: Default>(tag: String, t: [..T] = [..T::default()]) -> String {
 fn applied<F: fn(i32) -> i32, ..T: Default>(f: F, t: [..T] = [..T::default()]) -> String {
     let mut s = `${f(1)}`;
     for let v of t {
-        s.push_str(&`${v:?}`);
+        s.push_str(`${v:?}`);
     }
     return s;
 }
@@ -148,7 +148,7 @@ fn forwarded_pack<..T: Default>(t: [..T]) -> String {
 fn headed<A: Default, ..T: Default>(a: A = A::default(), t: [..T] = [..T::default()]) -> String {
     let mut s = `${a:?}`;
     for let v of t {
-        s.push_str(&`${v:?}`);
+        s.push_str(`${v:?}`);
     }
     return s;
 }
@@ -159,7 +159,7 @@ impl<T: Default> Box2<T> {
     fn spread<..U: Default>(&self, u: [..U] = [..U::default()]) -> String {
         let mut s = `${self.v:?}`;
         for let v of u {
-            s.push_str(&`${v:?}`);
+            s.push_str(`${v:?}`);
         }
         return s;
     }
@@ -168,7 +168,7 @@ impl<T: Default> Box2<T> {
     fn spread_static<..U: Default>(u: [..U] = [..U::default()]) -> String {
         let mut s = "";
         for let v of u {
-            s.push_str(&`${v:?}`);
+            s.push_str(`${v:?}`);
         }
         return s;
     }
@@ -178,7 +178,7 @@ impl<T: Default> Box2<T> {
     fn headed<A: Default, ..U: Default>(&self, a: A = A::default(), u: [..U] = [..U::default()]) -> String {
         let mut s = `${a:?}`;
         for let v of u {
-            s.push_str(&`${v:?}`);
+            s.push_str(`${v:?}`);
         }
         return s;
     }

@@ -134,7 +134,7 @@ test "plain JSON reads as JSON does" {
 
 test "from_bytes" {
     let bytes: ByteList = b"[1, /* two */ 2,]";
-    let r: Result<List<i32>, DeserializeError> = from_bytes(&bytes);
+    let r: Result<List<i32>, DeserializeError> = from_bytes(bytes);
     assert r matches { Ok(v) && v.len() == 2 };
 }
 
@@ -238,7 +238,7 @@ test "set escapes a new key" {
 test "set result reads back" {
     let src = "{\n  \"host\": \"h\", // host\n}";
     let edited = set(src, "/port", &9).unwrap();
-    let r: Result<Server, DeserializeError> = from_string(&edited);
+    let r: Result<Server, DeserializeError> = from_string(edited);
     assert r matches { Ok(s) && s.host == "h" && s.port == 9 };
 }
 

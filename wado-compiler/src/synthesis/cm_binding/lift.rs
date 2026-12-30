@@ -25,7 +25,7 @@ use crate::synthesis::common::{
 
 use super::types::{
     LiftContext, OPTION_OR_RESULT_CASES, binary_add, cm_discriminant_byte_size, cm_flags_byte_size,
-    cm_held_type_to_type_id, disc_load_op, handle_load_op, kebab_to_pascal,
+    cm_type_to_type_id, disc_load_op, handle_load_op, kebab_to_pascal,
 };
 use crate::compiler_item::CompilerItem;
 use crate::component_model::cm_layout_with_registry;
@@ -323,6 +323,11 @@ fn synthesize_lift_inner(
                 &g.args[0], &g.args[1], addr, None, next_local, stmts, locals, ctx,
             ),
             Some(CompilerItem::Stream | CompilerItem::Future) => lift_handle(ty, addr, ctx),
+            Some(CompilerItem::Borrow) => {
+                let borrow_type = ctx.cm_type_id(ty, &mut ctx.type_table.borrow_mut());
+                let handle = builtin_call(Intrinsic::I32Load, vec![addr], TypeTable::I32);
+                borrow_of_handle(borrow_type, handle)
+            }
             _ => panic!("unsupported generic type for CM lift: {}", g.name),
         },
         Type::Tuple(elems) if elems.is_empty() => unreachable!("{EMPTY_TUPLE_AT_BOUNDARY}"),
@@ -332,10 +337,16 @@ fn synthesize_lift_inner(
     }
 }
 
+/// The `Borrow<R>` holding `handle`.
+pub(super) fn borrow_of_handle(borrow_type: TypeId, handle: TirExpr) -> TirExpr {
+    let name = CompilerItem::Borrow.attr_name();
+    struct_literal(borrow_type, name, [handle])
+}
+
 /// The resource `ty` names, lifted from the handle at `addr`. The cast is what
 /// makes the handle the resource's object (WEP: Affine Types).
 fn lift_handle(ty: &Type, addr: TirExpr, ctx: &LiftContext<'_>) -> TirExpr {
-    let resource = cm_held_type_to_type_id(
+    let resource = cm_type_to_type_id(
         ty,
         &mut ctx.type_table.borrow_mut(),
         ctx.cm_interface_registry,
@@ -788,7 +799,7 @@ fn synthesize_lift_list(
         {
             pair
         } else {
-            let elem = ctx.cm_held_type_id(elem_ty, &mut tt);
+            let elem = ctx.cm_type_id(elem_ty, &mut tt);
             let lt = tt.make_list(elem);
             (lt, elem)
         };
@@ -1026,7 +1037,7 @@ fn synthesize_lift_option_inner(
     // use the correct GC reference type.
     let option_type_id = {
         let mut tt = ctx.type_table.borrow_mut();
-        let inner_type_id = cm_held_type_to_type_id(inner_ty, &mut tt, ctx.cm_interface_registry);
+        let inner_type_id = cm_type_to_type_id(inner_ty, &mut tt, ctx.cm_interface_registry);
         tt.make_option(inner_type_id)
     };
 
@@ -1117,8 +1128,8 @@ fn synthesize_lift_result_inner(
 
     let result_type_id = {
         let mut tt = ctx.type_table.borrow_mut();
-        let ok_type_id = cm_held_type_to_type_id(ok_ty, &mut tt, ctx.cm_interface_registry);
-        let err_type_id = cm_held_type_to_type_id(err_ty, &mut tt, ctx.cm_interface_registry);
+        let ok_type_id = cm_type_to_type_id(ok_ty, &mut tt, ctx.cm_interface_registry);
+        let err_type_id = cm_type_to_type_id(err_ty, &mut tt, ctx.cm_interface_registry);
         tt.make_result(ok_type_id, err_type_id)
     };
 
@@ -1188,10 +1199,7 @@ fn synthesize_lift_tuple(
     }
     let tuple_type_id = {
         let mut tt = ctx.type_table.borrow_mut();
-        let elem_type_ids: Vec<TypeId> = elems
-            .iter()
-            .map(|t| ctx.cm_held_type_id(t, &mut tt))
-            .collect();
+        let elem_type_ids: Vec<TypeId> = elems.iter().map(|t| ctx.cm_type_id(t, &mut tt)).collect();
         tt.make_tuple(elem_type_ids)
     };
     // CM lift bindings synthesise tuple values that flow across the

@@ -26,7 +26,7 @@ struct Tag {
     name: String,
 }
 
-impl Add<String> for Tag { type Output = String; fn add(&self, rhs: &String) -> String { return `${self.name}:${*rhs}`; } }      // specific — wins for String
+impl Add<String> for Tag { type Output = String; fn add(&self, rhs: &String) -> String { return `${self.name}:${rhs}`; } }      // specific — wins for String
 impl<R: Text> Add<R> for Tag { type Output = String; fn add(&self, rhs: &R) -> String { return `${self.name}~${rhs.text()}`; } } // general
 
 fn joined<A: Add<U, Output = String>, U>(a: A, u: U) -> String {

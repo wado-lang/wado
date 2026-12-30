@@ -2,11 +2,11 @@
 // parameter needs an instance for every depth, so it is refused rather than
 // instantiated forever.
 
-fn walk<S: AsStrSlice>(n: i32, s: S) -> i32 {
+fn walk<T>(n: i32, v: T) -> i32 {
     if n == 0 {
-        return s.len();
+        return 1;
     }
-    return walk(n - 1, &s);
+    return walk(n - 1, Option::Some(v));
 }
 
 export fn run() {

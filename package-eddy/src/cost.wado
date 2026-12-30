@@ -18,7 +18,7 @@ global CACHE_WRITE: f64 = 1.25;
 /// What `model` charges a request, one with a long prompt where `long_prompt`,
 /// or `null` for a model this table does not list.
 fn price(model: &String, long_prompt: bool) -> Option<Price> {
-    return match *model {
+    return match model {
         "claude-fable-5-2" | "claude-mythos-5-2" => Some(Price { input: 8.0, output: 40.0, cache_read: 0.2 }),
         "claude-fable-5-1" | "claude-mythos-5-1" => Some(Price { input: 10.0, output: 50.0, cache_read: 0.25 }),
         "claude-fable-5" | "claude-mythos-5" => Some(Price { input: 10.0, output: 50.0, cache_read: 1.0 }),
@@ -41,7 +41,7 @@ fn price(model: &String, long_prompt: bool) -> Option<Price> {
 
 /// What `usage` of `model` costs, or `null` for a model with no listed price.
 pub fn cost_usd(model: &String, usage: &Usage) -> Option<f64> {
-    return Some(charges_of(model, usage)?.total());
+    return Some(charges_of(&model, &usage)?.total());
 }
 
 /// What tokens of each kind cost, in US dollars.
@@ -63,7 +63,7 @@ impl Charges {
 pub fn charges(model: &String, request: &Usage) -> Option<Charges> {
     assert request.long_prompts matches { null }, "the usage must be of one request";
     let prompt = request.input_tokens + request.cache_creation_input_tokens + request.cache_read_input_tokens;
-    return Some(at(&price(model, prompt > LONG_PROMPT)?, request));
+    return Some(at(&price(&model, prompt > LONG_PROMPT)?, &request));
 }
 
 /// What each kind of token of `usage`, a sum over requests, cost.
@@ -75,8 +75,8 @@ pub fn charges_of(model: &String, usage: &Usage) -> Option<Charges> {
         cache_creation_input_tokens: usage.cache_creation_input_tokens - long.cache_creation_input_tokens,
         cache_read_input_tokens: usage.cache_read_input_tokens - long.cache_read_input_tokens,
     };
-    let s = at(&price(model, false)?, &short);
-    let l = at(&price(model, true).unwrap(), &long);
+    let s = at(&price(&model, false)?, &short);
+    let l = at(&price(&model, true).unwrap(), &long);
     return Some(Charges {
         input: s.input + l.input,
         output: s.output + l.output,
@@ -100,10 +100,10 @@ fn at(p: &Price, u: &Usage) -> Charges {
 /// unpriced, and the total is then a lower bound.
 pub fn cost_summary(spent: &List<[String, Usage]>) -> String {
     let mut by_model = HashMap::<String, Usage>::new();
-    for let [model, usage] of spent {
-        let mut sum = by_model.get(*model).unwrap_or(Usage {});
-        sum.add(usage);
-        by_model[*model] = sum;
+    for let [model, usage] of &spent {
+        let mut sum = by_model.get(model).unwrap_or(Usage {});
+        sum.add(&usage);
+        by_model[model] = sum;
     }
     let [mut total, mut all_priced] = [0.0, true];
     let mut shares: List<String> = [];

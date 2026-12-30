@@ -14,7 +14,7 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Inspect> WireRow for T {
         let policy = Reflect::<T>::wire_name_policy();
         let mut out = "";
         for let f of ReflectStruct::<T>::members() {
-            out = `${out}${wire_name(&f, policy)}=${f.get(self):?};`;
+            out = `${out}${wire_name(&f, policy)}=${f.get(&self):?};`;
         }
         return out;
     }

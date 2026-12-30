@@ -11,7 +11,7 @@ impl<S: ReflectStruct<FieldTypes = [..F]>, ..F: Inspect> Show for S {
     fn show(&self) -> String {
         let mut out = "";
         for let f of ReflectStruct::<S>::members() {
-            out.push_str(`${f.get(self):?};`);
+            out.push_str(`${f.get(&self):?};`);
         }
         return out;
     }

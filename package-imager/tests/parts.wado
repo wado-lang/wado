@@ -12,7 +12,7 @@ internal fn joined(parts: List<ByteList>) -> ByteList {
 internal fn segment(marker: u8, data: &ByteList) -> ByteList {
     let mut all: ByteList = [0xFF, marker];
     all.push_be((data.len() + 2) as u16);
-    all.extend(data);
+    all.extend(&data);
     return all;
 }
 
@@ -58,7 +58,7 @@ internal fn overlapping_strips(rows: i32, compression: i32, data: &ByteList) -> 
             file.push_le(value);
         }
     }
-    file.extend(data);
+    file.extend(&data);
     return file;
 }
 
@@ -86,14 +86,14 @@ internal fn tile_part(index: u8, header: &ByteList, data: &ByteList) -> ByteList
     content.push_be(14 + header.len() + data.len());
     content.push(index);
     content.push(0);
-    return joined([segment(0x90, &content), *header, b"\xff\x93", *data]);
+    return joined([segment(0x90, &content), header, b"\xff\x93", data]);
 }
 
 internal fn codestream(size: &ByteList, coding: &ByteList, parts: List<ByteList>) -> ByteList {
     return joined([
         b"\xff\x4f",
-        segment(0x51, size),
-        *coding,
+        segment(0x51, &size),
+        coding,
         joined(parts),
         b"\xff\xd9",
     ]);

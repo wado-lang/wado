@@ -8,7 +8,7 @@ fn count<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
     for let h of ReflectTemplate::<T>::members() {
         f.write_str(h.lit(&t));
         h.fmt(&t, &mut f);
-        f.write_str(&"|");
+        f.write_str("|");
     }
     return f.buf;
 }
@@ -18,7 +18,7 @@ fn count<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
 fn values<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
     let mut out = "";
     for let h of ReflectTemplate::<T>::members() {
-        out.push_str(&`${h.get(&t)};`);
+        out.push_str(`${h.get(&t)};`);
     }
     return out;
 }

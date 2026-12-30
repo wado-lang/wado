@@ -81,9 +81,9 @@ test "highlight broken input keeps default classes and text" {
     // highlighter still walks it and default-classifies every token. The number
     // stays highlighted and the text round-trips (spans stripped).
     let src = "{\"key\": 42, \"x\":";
-    let html = json_hl::highlight(&src);
+    let html = json_hl::highlight(src);
     assert html.contains("class=\"number\""), "broken input lost number class";
-    let restored = plain_text(&html);
+    let restored = plain_text(html);
     assert restored == src, "broken input not text-preserving";
 }
 
@@ -91,8 +91,8 @@ test "highlight preserves multi-byte text" {
     // The escaper walks bytes and advances the character position on a UTF-8
     // lead byte only, so a wrong width would slice a character in two.
     let src = "{\"café\": 42, \"日本\": \"<🎉>\"}";
-    let html = json_hl::highlight(&src);
+    let html = json_hl::highlight(src);
     assert html.contains("&lt;🎉&gt;"), "escape run lost a multi-byte character";
-    let restored = plain_text(&html);
+    let restored = plain_text(html);
     assert restored == src, "multi-byte input not text-preserving";
 }

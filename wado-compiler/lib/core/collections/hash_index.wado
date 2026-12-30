@@ -106,7 +106,7 @@ impl HashIndex {
 
     /// The row `is_row` accepts among those indexed under `hash`, or `-1`.
     pub fn find(&self, hash: u64, is_row: &fn(i32) -> bool) -> i32 {
-        return i32::max(self.probe(hash, is_row), -1);
+        return i32::max(self.probe(hash, &is_row), -1);
     }
 
     /// The row `is_row` accepts among those indexed under `hash`, or `row`
@@ -114,7 +114,7 @@ impl HashIndex {
     pub fn find_or_insert(&mut self, hash: u64, is_row: &fn(i32) -> bool, row: i32) -> i32
         contract row >= 0
     {
-        let found = self.probe(hash, is_row);
+        let found = self.probe(hash, &is_row);
         if found >= 0 {
             return found;
         }

@@ -44,14 +44,14 @@ fn walk(
     leaf: fn(&mut Writer, i32, &String),
     close: fn(&mut Writer, i32, &String),
 ) {
-    match node {
-        Leaf(s) => leaf(w, depth, s),
+    match &node {
+        Leaf(s) => leaf(&mut w, depth, &s),
         Branch([name, kids]) => {
-            open(w, depth, name);
-            for let k of kids {
-                walk(k, w, depth + 1, open, leaf, close);
+            open(&mut w, depth, &name);
+            for let k of &kids {
+                walk(&k, &mut w, depth + 1, open, leaf, close);
             }
-            close(w, depth, name);
+            close(&mut w, depth, &name);
         },
     }
 }
@@ -61,7 +61,7 @@ fn walk(
 fn to_sexpr(node: &Node) -> String {
     let mut sink = Writer { out: "" };
     walk(
-        node,
+        &node,
         &mut sink,
         0,
         |w: &mut Writer, _d: i32, name: &String| {
@@ -82,7 +82,7 @@ fn to_sexpr(node: &Node) -> String {
 fn to_outline(node: &Node) -> String {
     let mut sink = Writer { out: "" };
     walk(
-        node,
+        &node,
         &mut sink,
         0,
         |w: &mut Writer, d: i32, name: &String| {

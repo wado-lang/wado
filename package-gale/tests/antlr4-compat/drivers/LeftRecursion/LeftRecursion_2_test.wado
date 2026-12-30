@@ -93,7 +93,7 @@ use t_TernaryExprExplicitAssociativity_1 from "../../grammars/LeftRecursion/Tern
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/PrefixAndOtherAlt_1" {
     let input = "-1";
-    let result = t_PrefixAndOtherAlt_1::parse_s(&input);
+    let result = t_PrefixAndOtherAlt_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -105,9 +105,9 @@ test "stage_a_parse: LeftRecursion/PrefixAndOtherAlt_1" {
 test "stage_b: LeftRecursion/PrefixAndOtherAlt_1" {
     let input = "-1";
     let expected = "(s (expr (literal - 1)))";
-    let result = t_PrefixAndOtherAlt_1::parse_s(&input);
+    let result = t_PrefixAndOtherAlt_1::parse_s(input);
     let actual = t_PrefixAndOtherAlt_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -118,7 +118,7 @@ test "stage_b: LeftRecursion/PrefixAndOtherAlt_1" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/PrefixAndOtherAlt_2" {
     let input = "-1 + -1";
-    let result = t_PrefixAndOtherAlt_1::parse_s(&input);
+    let result = t_PrefixAndOtherAlt_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -130,9 +130,9 @@ test "stage_a_parse: LeftRecursion/PrefixAndOtherAlt_2" {
 test "stage_b: LeftRecursion/PrefixAndOtherAlt_2" {
     let input = "-1 + -1";
     let expected = "(s (expr (expr (literal - 1)) (op +) (expr (literal - 1))))";
-    let result = t_PrefixAndOtherAlt_1::parse_s(&input);
+    let result = t_PrefixAndOtherAlt_1::parse_s(input);
     let actual = t_PrefixAndOtherAlt_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -143,7 +143,7 @@ test "stage_b: LeftRecursion/PrefixAndOtherAlt_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/PrefixOpWithActionAndLabel_1" {
     let input = "a";
-    let result = t_PrefixOpWithActionAndLabel_1::parse_s(&input);
+    let result = t_PrefixOpWithActionAndLabel_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -158,7 +158,7 @@ test "stage_a_parse: LeftRecursion/PrefixOpWithActionAndLabel_1" {
 test "stage_c_output: LeftRecursion/PrefixOpWithActionAndLabel_1" {
     let input = "a";
     let expected = "a\n";
-    let result = t_PrefixOpWithActionAndLabel_1::parse_s(&input);
+    let result = t_PrefixOpWithActionAndLabel_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -170,7 +170,7 @@ test "stage_c_output: LeftRecursion/PrefixOpWithActionAndLabel_1" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/PrefixOpWithActionAndLabel_2" {
     let input = "a+b";
-    let result = t_PrefixOpWithActionAndLabel_1::parse_s(&input);
+    let result = t_PrefixOpWithActionAndLabel_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -185,7 +185,7 @@ test "stage_a_parse: LeftRecursion/PrefixOpWithActionAndLabel_2" {
 test "stage_c_output: LeftRecursion/PrefixOpWithActionAndLabel_2" {
     let input = "a+b";
     let expected = "(a+b)\n";
-    let result = t_PrefixOpWithActionAndLabel_1::parse_s(&input);
+    let result = t_PrefixOpWithActionAndLabel_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -197,7 +197,7 @@ test "stage_c_output: LeftRecursion/PrefixOpWithActionAndLabel_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/PrefixOpWithActionAndLabel_3" {
     let input = "a=b+c";
-    let result = t_PrefixOpWithActionAndLabel_1::parse_s(&input);
+    let result = t_PrefixOpWithActionAndLabel_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -212,7 +212,7 @@ test "stage_a_parse: LeftRecursion/PrefixOpWithActionAndLabel_3" {
 test "stage_c_output: LeftRecursion/PrefixOpWithActionAndLabel_3" {
     let input = "a=b+c";
     let expected = "((a=b)+c)\n";
-    let result = t_PrefixOpWithActionAndLabel_1::parse_s(&input);
+    let result = t_PrefixOpWithActionAndLabel_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -223,7 +223,7 @@ test "stage_c_output: LeftRecursion/PrefixOpWithActionAndLabel_3" {
 test "stage_b_oracle: LeftRecursion/PrefixOpWithActionAndLabel_1" {
     let input = "a";
     let expected = "(s (e a))";
-    let result = t_PrefixOpWithActionAndLabel_1::parse_s(&input);
+    let result = t_PrefixOpWithActionAndLabel_1::parse_s(input);
     let actual = t_PrefixOpWithActionAndLabel_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -234,7 +234,7 @@ test "stage_b_oracle: LeftRecursion/PrefixOpWithActionAndLabel_1" {
 test "stage_b_oracle: LeftRecursion/PrefixOpWithActionAndLabel_2" {
     let input = "a+b";
     let expected = "(s (e (e a) + (e b)))";
-    let result = t_PrefixOpWithActionAndLabel_1::parse_s(&input);
+    let result = t_PrefixOpWithActionAndLabel_1::parse_s(input);
     let actual = t_PrefixOpWithActionAndLabel_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -245,7 +245,7 @@ test "stage_b_oracle: LeftRecursion/PrefixOpWithActionAndLabel_2" {
 test "stage_b_oracle: LeftRecursion/PrefixOpWithActionAndLabel_3" {
     let input = "a=b+c";
     let expected = "(s (e (e a = (e b)) + (e c)))";
-    let result = t_PrefixOpWithActionAndLabel_1::parse_s(&input);
+    let result = t_PrefixOpWithActionAndLabel_1::parse_s(input);
     let actual = t_PrefixOpWithActionAndLabel_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -257,7 +257,7 @@ test "stage_b_oracle: LeftRecursion/PrefixOpWithActionAndLabel_3" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsAndLabels_1" {
     let input = "4";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -272,7 +272,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsAndLabels_1" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActionsAndLabels_1" {
     let input = "4";
     let expected = "4\n";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -284,7 +284,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActionsAndLabels_1" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsAndLabels_2" {
     let input = "1+2";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -299,7 +299,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsAndLabels_2" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActionsAndLabels_2" {
     let input = "1+2";
     let expected = "3\n";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -311,7 +311,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActionsAndLabels_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsAndLabels_3" {
     let input = "1+2*3";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -326,7 +326,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsAndLabels_3" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActionsAndLabels_3" {
     let input = "1+2*3";
     let expected = "7\n";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -338,7 +338,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActionsAndLabels_3" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsAndLabels_4" {
     let input = "i++*3";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -353,7 +353,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsAndLabels_4" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActionsAndLabels_4" {
     let input = "i++*3";
     let expected = "12\n";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -364,7 +364,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActionsAndLabels_4" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsAndLabels_1" {
     let input = "4";
     let expected = "(s (e 4))";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     let actual = t_ReturnValueAndActionsAndLabels_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -375,7 +375,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsAndLabels_1" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsAndLabels_2" {
     let input = "1+2";
     let expected = "(s (e (e 1) + (e 2)))";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     let actual = t_ReturnValueAndActionsAndLabels_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -386,7 +386,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsAndLabels_2" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsAndLabels_3" {
     let input = "1+2*3";
     let expected = "(s (e (e 1) + (e (e 2) * (e 3))))";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     let actual = t_ReturnValueAndActionsAndLabels_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -397,7 +397,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsAndLabels_3" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsAndLabels_4" {
     let input = "i++*3";
     let expected = "(s (e (e (e i) ++) * (e 3)))";
-    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsAndLabels_1::parse_s(input);
     let actual = t_ReturnValueAndActionsAndLabels_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -409,7 +409,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsAndLabels_4" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList1_1" {
     let input = "a*b";
-    let result = t_ReturnValueAndActionsList1_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList1_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -421,9 +421,9 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList1_1" {
 test "stage_b: LeftRecursion/ReturnValueAndActionsList1_1" {
     let input = "a*b";
     let expected = "(s (expr (expr a) * (expr b)))";
-    let result = t_ReturnValueAndActionsList1_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList1_1::parse_s(input);
     let actual = t_ReturnValueAndActionsList1_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -434,7 +434,7 @@ test "stage_b: LeftRecursion/ReturnValueAndActionsList1_1" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList1_2" {
     let input = "a,c>>x";
-    let result = t_ReturnValueAndActionsList1_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList1_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -449,7 +449,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList1_2" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActionsList1_2" {
     let input = "a,c>>x";
     let expected = "(s (expr (expr a) , (expr c) >> (expr x)))\n";
-    let result = t_ReturnValueAndActionsList1_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList1_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -461,7 +461,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActionsList1_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList1_3" {
     let input = "x";
-    let result = t_ReturnValueAndActionsList1_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList1_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -473,9 +473,9 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList1_3" {
 test "stage_b: LeftRecursion/ReturnValueAndActionsList1_3" {
     let input = "x";
     let expected = "(s (expr x))";
-    let result = t_ReturnValueAndActionsList1_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList1_1::parse_s(input);
     let actual = t_ReturnValueAndActionsList1_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -486,7 +486,7 @@ test "stage_b: LeftRecursion/ReturnValueAndActionsList1_3" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList1_4" {
     let input = "a*b,c,x*y>>r";
-    let result = t_ReturnValueAndActionsList1_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList1_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -501,7 +501,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList1_4" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActionsList1_4" {
     let input = "a*b,c,x*y>>r";
     let expected = "(s (expr (expr (expr a) * (expr b)) , (expr c) , (expr (expr x) * (expr y)) >> (expr r)))\n";
-    let result = t_ReturnValueAndActionsList1_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList1_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -512,7 +512,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActionsList1_4" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsList1_2" {
     let input = "a,c>>x";
     let expected = "(s (expr (expr a) , (expr c) >> (expr x)))";
-    let result = t_ReturnValueAndActionsList1_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList1_1::parse_s(input);
     let actual = t_ReturnValueAndActionsList1_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -523,7 +523,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsList1_2" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsList1_4" {
     let input = "a*b,c,x*y>>r";
     let expected = "(s (expr (expr (expr a) * (expr b)) , (expr c) , (expr (expr x) * (expr y)) >> (expr r)))";
-    let result = t_ReturnValueAndActionsList1_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList1_1::parse_s(input);
     let actual = t_ReturnValueAndActionsList1_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -535,7 +535,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsList1_4" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList2_1" {
     let input = "a*b";
-    let result = t_ReturnValueAndActionsList2_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList2_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -547,9 +547,9 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList2_1" {
 test "stage_b: LeftRecursion/ReturnValueAndActionsList2_1" {
     let input = "a*b";
     let expected = "(s (expr (expr a) * (expr b)))";
-    let result = t_ReturnValueAndActionsList2_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList2_1::parse_s(input);
     let actual = t_ReturnValueAndActionsList2_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -560,7 +560,7 @@ test "stage_b: LeftRecursion/ReturnValueAndActionsList2_1" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList2_2" {
     let input = "a,c>>x";
-    let result = t_ReturnValueAndActionsList2_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList2_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -575,7 +575,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList2_2" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActionsList2_2" {
     let input = "a,c>>x";
     let expected = "(s (expr (expr (expr a) , (expr c)) >> (expr x)))\n";
-    let result = t_ReturnValueAndActionsList2_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList2_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -587,7 +587,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActionsList2_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList2_3" {
     let input = "x";
-    let result = t_ReturnValueAndActionsList2_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList2_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -599,9 +599,9 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList2_3" {
 test "stage_b: LeftRecursion/ReturnValueAndActionsList2_3" {
     let input = "x";
     let expected = "(s (expr x))";
-    let result = t_ReturnValueAndActionsList2_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList2_1::parse_s(input);
     let actual = t_ReturnValueAndActionsList2_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -612,7 +612,7 @@ test "stage_b: LeftRecursion/ReturnValueAndActionsList2_3" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList2_4" {
     let input = "a*b,c,x*y>>r";
-    let result = t_ReturnValueAndActionsList2_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList2_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -627,7 +627,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActionsList2_4" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActionsList2_4" {
     let input = "a*b,c,x*y>>r";
     let expected = "(s (expr (expr (expr (expr (expr a) * (expr b)) , (expr c)) , (expr (expr x) * (expr y))) >> (expr r)))\n";
-    let result = t_ReturnValueAndActionsList2_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList2_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -638,7 +638,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActionsList2_4" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsList2_2" {
     let input = "a,c>>x";
     let expected = "(s (expr (expr (expr a) , (expr c)) >> (expr x)))";
-    let result = t_ReturnValueAndActionsList2_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList2_1::parse_s(input);
     let actual = t_ReturnValueAndActionsList2_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -649,7 +649,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsList2_2" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsList2_4" {
     let input = "a*b,c,x*y>>r";
     let expected = "(s (expr (expr (expr (expr (expr a) * (expr b)) , (expr c)) , (expr (expr x) * (expr y))) >> (expr r)))";
-    let result = t_ReturnValueAndActionsList2_1::parse_s(&input);
+    let result = t_ReturnValueAndActionsList2_1::parse_s(input);
     let actual = t_ReturnValueAndActionsList2_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -661,7 +661,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActionsList2_4" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActions_1" {
     let input = "4";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -676,7 +676,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActions_1" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActions_1" {
     let input = "4";
     let expected = "4\n";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -688,7 +688,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActions_1" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActions_2" {
     let input = "1+2";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -703,7 +703,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActions_2" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActions_2" {
     let input = "1+2";
     let expected = "3\n";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -715,7 +715,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActions_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActions_3" {
     let input = "1+2*3";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -730,7 +730,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActions_3" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActions_3" {
     let input = "1+2*3";
     let expected = "7\n";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -742,7 +742,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActions_3" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/ReturnValueAndActions_4" {
     let input = "(1+2)*3";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -757,7 +757,7 @@ test "stage_a_parse: LeftRecursion/ReturnValueAndActions_4" {
 test "stage_c_output: LeftRecursion/ReturnValueAndActions_4" {
     let input = "(1+2)*3";
     let expected = "9\n";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -768,7 +768,7 @@ test "stage_c_output: LeftRecursion/ReturnValueAndActions_4" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActions_1" {
     let input = "4";
     let expected = "(s (e 4))";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     let actual = t_ReturnValueAndActions_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -779,7 +779,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActions_1" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActions_2" {
     let input = "1+2";
     let expected = "(s (e (e 1) + (e 2)))";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     let actual = t_ReturnValueAndActions_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -790,7 +790,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActions_2" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActions_3" {
     let input = "1+2*3";
     let expected = "(s (e (e 1) + (e (e 2) * (e 3))))";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     let actual = t_ReturnValueAndActions_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -801,7 +801,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActions_3" {
 test "stage_b_oracle: LeftRecursion/ReturnValueAndActions_4" {
     let input = "(1+2)*3";
     let expected = "(s (e (e ( (e (e 1) + (e 2)) )) * (e 3)))";
-    let result = t_ReturnValueAndActions_1::parse_s(&input);
+    let result = t_ReturnValueAndActions_1::parse_s(input);
     let actual = t_ReturnValueAndActions_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -813,7 +813,7 @@ test "stage_b_oracle: LeftRecursion/ReturnValueAndActions_4" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/SemPred" {
     let input = "x y z";
-    let result = t_SemPred::parse_s(&input);
+    let result = t_SemPred::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -825,9 +825,9 @@ test "stage_a_parse: LeftRecursion/SemPred" {
 test "stage_b: LeftRecursion/SemPred" {
     let input = "x y z";
     let expected = "(s (a (a (a x) y) z))";
-    let result = t_SemPred::parse_s(&input);
+    let result = t_SemPred::parse_s(input);
     let actual = t_SemPred::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -840,9 +840,9 @@ test "stage_b: LeftRecursion/SemPred" {
 test "stage_b: LeftRecursion/SemPredFailOption" {
     let input = "x y z";
     let expected = "(s (a (a x) y z))";
-    let result = t_SemPredFailOption::parse_s(&input);
-    let actual = strip_skip_markers(&t_SemPredFailOption::to_string_tree(&result));
-    let norm = normalize_tree(&expected);
+    let result = t_SemPredFailOption::parse_s(input);
+    let actual = strip_skip_markers(t_SemPredFailOption::to_string_tree(&result));
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -853,7 +853,7 @@ test "stage_b: LeftRecursion/SemPredFailOption" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/Simple_1" {
     let input = "x";
-    let result = t_Simple_1::parse_s(&input);
+    let result = t_Simple_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -865,9 +865,9 @@ test "stage_a_parse: LeftRecursion/Simple_1" {
 test "stage_b: LeftRecursion/Simple_1" {
     let input = "x";
     let expected = "(s (a x))";
-    let result = t_Simple_1::parse_s(&input);
+    let result = t_Simple_1::parse_s(input);
     let actual = t_Simple_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -878,7 +878,7 @@ test "stage_b: LeftRecursion/Simple_1" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/Simple_2" {
     let input = "x y";
-    let result = t_Simple_1::parse_s(&input);
+    let result = t_Simple_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -890,9 +890,9 @@ test "stage_a_parse: LeftRecursion/Simple_2" {
 test "stage_b: LeftRecursion/Simple_2" {
     let input = "x y";
     let expected = "(s (a (a x) y))";
-    let result = t_Simple_1::parse_s(&input);
+    let result = t_Simple_1::parse_s(input);
     let actual = t_Simple_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -903,7 +903,7 @@ test "stage_b: LeftRecursion/Simple_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/Simple_3" {
     let input = "x y z";
-    let result = t_Simple_1::parse_s(&input);
+    let result = t_Simple_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -915,9 +915,9 @@ test "stage_a_parse: LeftRecursion/Simple_3" {
 test "stage_b: LeftRecursion/Simple_3" {
     let input = "x y z";
     let expected = "(s (a (a (a x) y) z))";
-    let result = t_Simple_1::parse_s(&input);
+    let result = t_Simple_1::parse_s(input);
     let actual = t_Simple_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -928,7 +928,7 @@ test "stage_b: LeftRecursion/Simple_3" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_1" {
     let input = "a";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -940,9 +940,9 @@ test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_1" {
 test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_1" {
     let input = "a";
     let expected = "(s (e a))";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     let actual = t_TernaryExprExplicitAssociativity_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -953,7 +953,7 @@ test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_1" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_2" {
     let input = "a+b";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -965,9 +965,9 @@ test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_2" {
 test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_2" {
     let input = "a+b";
     let expected = "(s (e (e a) + (e b)))";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     let actual = t_TernaryExprExplicitAssociativity_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -978,7 +978,7 @@ test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_3" {
     let input = "a*b";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -990,9 +990,9 @@ test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_3" {
 test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_3" {
     let input = "a*b";
     let expected = "(s (e (e a) * (e b)))";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     let actual = t_TernaryExprExplicitAssociativity_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -1003,7 +1003,7 @@ test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_3" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_4" {
     let input = "a?b:c";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -1015,9 +1015,9 @@ test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_4" {
 test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_4" {
     let input = "a?b:c";
     let expected = "(s (e (e a) ? (e b) : (e c)))";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     let actual = t_TernaryExprExplicitAssociativity_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -1028,7 +1028,7 @@ test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_4" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_5" {
     let input = "a=b=c";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -1040,9 +1040,9 @@ test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_5" {
 test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_5" {
     let input = "a=b=c";
     let expected = "(s (e (e a) = (e (e b) = (e c))))";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     let actual = t_TernaryExprExplicitAssociativity_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -1053,7 +1053,7 @@ test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_5" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_6" {
     let input = "a?b+c:d";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -1065,9 +1065,9 @@ test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_6" {
 test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_6" {
     let input = "a?b+c:d";
     let expected = "(s (e (e a) ? (e (e b) + (e c)) : (e d)))";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     let actual = t_TernaryExprExplicitAssociativity_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -1078,7 +1078,7 @@ test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_6" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_7" {
     let input = "a?b=c:d";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -1090,9 +1090,9 @@ test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_7" {
 test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_7" {
     let input = "a?b=c:d";
     let expected = "(s (e (e a) ? (e (e b) = (e c)) : (e d)))";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     let actual = t_TernaryExprExplicitAssociativity_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -1103,7 +1103,7 @@ test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_7" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_8" {
     let input = "a? b?c:d : e";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -1115,9 +1115,9 @@ test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_8" {
 test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_8" {
     let input = "a? b?c:d : e";
     let expected = "(s (e (e a) ? (e (e b) ? (e c) : (e d)) : (e e)))";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     let actual = t_TernaryExprExplicitAssociativity_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -1128,7 +1128,7 @@ test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_8" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_9" {
     let input = "a?b: c?d:e";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -1140,8 +1140,8 @@ test "stage_a_parse: LeftRecursion/TernaryExprExplicitAssociativity_9" {
 test "stage_b: LeftRecursion/TernaryExprExplicitAssociativity_9" {
     let input = "a?b: c?d:e";
     let expected = "(s (e (e a) ? (e b) : (e (e c) ? (e d) : (e e))))";
-    let result = t_TernaryExprExplicitAssociativity_1::parse_s(&input);
+    let result = t_TernaryExprExplicitAssociativity_1::parse_s(input);
     let actual = t_TernaryExprExplicitAssociativity_1::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }

@@ -27,7 +27,7 @@ pub affine trait Generator with _ {
 
 /// Continues `PROMPT` on `model` a token a step.
 pub fn timed<affine G: Generator>(benchmark: String, model: &mut G) with (Stdout, MonotonicClock, _) {
-    timed_by(benchmark, model, |m, ids| continued(m, ids));
+    timed_by(benchmark, &mut model, |m, ids| continued(&mut m, &ids));
 }
 
 /// Continues `PROMPT` on `model` by `generate`, which picks `STEPS` tokens after
@@ -48,7 +48,7 @@ pub fn timed_by<affine G: Generator>(
     };
     let generated = b.run("generate", &mut || {
         model.reset();
-        return generate(model, &ids);
+        return generate(&mut model, &ids);
     });
     let mut all = ids;
     all.extend(&generated);
@@ -57,7 +57,7 @@ pub fn timed_by<affine G: Generator>(
 
 /// The `STEPS` tokens `model` picks greedily after `ids`.
 fn continued<affine G: Generator>(model: &mut G, ids: &List<i32>) -> List<i32> with _ {
-    let mut all = *ids;
+    let mut all = ids;
     for let _ of 0..<STEPS {
         all.push(model.step(&all));
     }

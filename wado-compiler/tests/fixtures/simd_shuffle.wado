@@ -12,8 +12,8 @@ fn lane(v: u8x16, i: i32) -> i32 {
 }
 
 test "shuffle names a byte of either operand" {
-    let a = u8x16::from_string(&"0123456789abcdef", 0);
-    let b = u8x16::from_string(&"ABCDEFGHIJKLMNOP", 0);
+    let a = u8x16::from_string("0123456789abcdef", 0);
+    let b = u8x16::from_string("ABCDEFGHIJKLMNOP", 0);
 
     // Take the first four bytes of `b`, then the first twelve of `a`.
     let rotated = builtin::i8x16_shuffle(
@@ -29,7 +29,7 @@ test "shuffle names a byte of either operand" {
 }
 
 test "shuffle may repeat and reverse" {
-    let a = u8x16::from_string(&"0123456789abcdef", 0);
+    let a = u8x16::from_string("0123456789abcdef", 0);
     let broadcast = builtin::i8x16_shuffle(
         7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
         a as v128,
@@ -41,7 +41,7 @@ test "shuffle may repeat and reverse" {
 }
 
 test "swizzle takes its indices at runtime, and zeroes an out-of-range one" {
-    let a = u8x16::from_string(&"0123456789abcdef", 0);
+    let a = u8x16::from_string("0123456789abcdef", 0);
     let indices: u8x16 = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 99];
 
     let picked = a.swizzle(&indices);

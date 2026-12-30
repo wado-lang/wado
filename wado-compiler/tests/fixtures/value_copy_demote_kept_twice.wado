@@ -1,0 +1,67 @@
+// A copy stored beside its source outlives the call with it, so the two share
+// no element, whichever way each is reached afterwards.
+
+struct Held { out: List<List<i32>>, sink: List<List<List<i32>>> }
+
+#[inline(never)]
+fn keep(h: &mut Held) {
+    h.sink.push(h.out);
+}
+
+test "one parameter holds both" {
+    let mut h = Held { out: [[1]], sink: [] };
+    keep(&mut h);
+    h.sink[0][0].push(8);
+    assert h.out[0].len() == 1 && h.sink[0][0].len() == 2;
+}
+
+#[inline(never)]
+fn both(n: i32) -> [List<List<i32>>, List<List<i32>>] {
+    let mut out: List<List<i32>> = [];
+    for let i of 0..<n { out.push([i]); }
+    let a = out;
+    return [out, a];
+}
+
+test "a result holds both" {
+    let mut r = both(builtin::black_box(2));
+    r.0[0].push(8);
+    assert r.0[0].len() == 2 && r.1[0].len() == 1;
+}
+
+#[inline(never)]
+fn both_ways(n: i32, sink: &mut List<List<List<i32>>>) -> List<List<i32>> {
+    let mut out: List<List<i32>> = [];
+    for let i of 0..<n {
+        out.push([i]);
+        sink.push(out);
+    }
+    return out;
+}
+
+test "a parameter holds one and the result the other" {
+    let mut sink: List<List<List<i32>>> = [];
+    let mut r = both_ways(builtin::black_box(2), &mut sink);
+    r[0].push(8);
+    assert r[0].len() == 2 && sink[1][0].len() == 1 && sink[0][0].len() == 1;
+}
+
+#[inline(never)]
+fn through_closure(n: i32, sink: &mut List<List<List<i32>>>) -> List<List<i32>> {
+    let mut out: List<List<i32>> = [];
+    let mut push = |v: i32| {
+        out.push([v]);
+        sink.push(out);
+        sink.push(out);
+    };
+    for let i of 0..<n { push(i); }
+    return out;
+}
+
+test "a closure is lent both" {
+    let mut sink: List<List<List<i32>>> = [];
+    let mut r = through_closure(builtin::black_box(3), &mut sink);
+    r[0].push(7);
+    sink[1][0].push(8);
+    assert r[0].len() == 2 && sink[1][0].len() == 2 && sink[0][0].len() == 1;
+}

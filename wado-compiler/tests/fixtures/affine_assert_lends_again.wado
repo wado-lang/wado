@@ -1,0 +1,68 @@
+// An `assert` that lends on what a `&` lent it drops nothing, in the operand
+// of a `&&` or a `||` too, where its report notes whether it was reached.
+// Regression: the lent value was dropped as a temporary of the condition.
+
+global mut DROPS: i32 = 0;
+
+affine struct Conn { id: i32 }
+
+impl Drop for Conn {
+    fn drop(self) { DROPS += 1; }
+}
+
+impl Conn {
+    fn same(&self, id: i32) -> bool { return self.id == id; }
+    fn bump(&mut self) -> bool { self.id += 1; return true; }
+}
+
+affine trait Numbered with () {
+    fn number(&self) -> i32;
+}
+
+impl Numbered for Conn {
+    fn number(&self) -> i32 { return self.id; }
+}
+
+fn plus(c: &Conn, n: i32) -> i32 { return c.id + n; }
+
+fn plus_number<affine T: Numbered>(c: &T, n: i32) -> i32 { return c.number() + n; }
+
+fn lent(c: &Conn) {
+    assert c.id == 1 && plus(&c, 1) == 2;
+    assert c.id == 2 || c.same(1);
+}
+
+fn lent_generic<affine T: Numbered>(c: &T) {
+    assert c.number() == 1 && plus_number(&c, 1) == 2 && c.number() == 1;
+}
+
+fn lent_mut(c: &mut Conn) {
+    assert c.id == 1 && plus(&c, 1) == 2 && c.bump() && plus(&c, 1) == 3;
+}
+
+test "a parameter" {
+    let c = Conn { id: 1 };
+    lent(&c);
+    lent_generic(&c);
+    assert DROPS == 0 && c.id == 1;
+}
+
+test "a parameter lent by `&mut`" {
+    let mut c = Conn { id: 1 };
+    lent_mut(&mut c);
+    assert DROPS == 0 && c.id == 2;
+}
+
+test "an arm's name" {
+    let c = Option::Some(Conn { id: 1 });
+    if let Some(c) = &c {
+        assert c.id == 1 && plus(&c, 1) == 2 && c.same(1);
+    }
+    assert DROPS == 0;
+}
+
+test "a local" {
+    let c = Conn { id: 1 };
+    assert c.id == 1 && plus(&c, 1) == 2 && c.same(1);
+    assert DROPS == 0;
+}

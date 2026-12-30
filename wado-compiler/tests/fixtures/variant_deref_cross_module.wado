@@ -1,37 +1,37 @@
 use { Elem, Alt, RepeatElem, LabelElem } from "./sub/variant_deref_helper.wado";
 
 fn process(elem: &Elem, out: &mut String) {
-    if let TokenRef(name) = *elem {
-        out.push_str(&name);
+    if let TokenRef(name) = elem {
+        out.push_str(name);
         return;
     }
-    if let Literal(text) = *elem {
-        out.push_str(&text);
+    if let Literal(text) = elem {
+        out.push_str(text);
         return;
     }
-    if let RuleRef(name) = *elem {
-        out.push_str(&name);
+    if let RuleRef(name) = elem {
+        out.push_str(name);
         return;
     }
-    if let Repeat(rep) = *elem {
-        process(&rep.element, out);
+    if let Repeat(rep) = elem {
+        process(&rep.element, &mut out);
         return;
     }
-    if let Group(alts) = *elem {
+    if let Group(alts) = elem {
         for let alt of alts {
-            process_all(&alt, out);
+            process_all(&alt, &mut out);
         }
         return;
     }
-    if let Label(lab) = *elem {
-        process(&lab.element, out);
+    if let Label(lab) = elem {
+        process(&lab.element, &mut out);
         return;
     }
 }
 
 fn process_all(alt: &Alt, out: &mut String) {
     for let elem of alt.elements {
-        process(&elem, out);
+        process(&elem, &mut out);
     }
 }
 

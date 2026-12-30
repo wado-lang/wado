@@ -10,7 +10,7 @@ fn head<A, ..T>(t: &[A, ..T]) -> A {
 }
 
 fn joined<..T>(t: &[..T]) -> String {
-    let all = [for let v of t { "tag" }];
+    let all = [for let v of &t { "tag" }];
     let mut out = "";
     for let s of all {
         out = `${out}${s};`;
@@ -19,7 +19,7 @@ fn joined<..T>(t: &[..T]) -> String {
 }
 
 fn rendered<..T: Inspect>(t: &[..T]) -> String {
-    let all = [for let v of t { `${v:?}` }];
+    let all = [for let v of &t { `${v:?}` }];
     let mut out = "";
     for let s of all {
         out = `${out}${s};`;

@@ -10,7 +10,7 @@ variant Payload {
 
 impl Payload {
     fn replace(&mut self) {
-        *self = Payload::Text(`xyz`);
+        self = Payload::Text(`xyz`);
     }
 }
 
@@ -20,7 +20,7 @@ trait Clear with () {
 
 impl Clear for Payload {
     fn clear(&mut self) {
-        *self = Payload::Empty;
+        self = Payload::Empty;
     }
 }
 
@@ -32,7 +32,7 @@ fn replace_via_forward(p: &mut Payload) {
 }
 
 fn is_text(p: &Payload, text: String) -> bool {
-    return p matches { Text(t) && *t == text };
+    return &p matches { Text(t) && t == text };
 }
 
 test "an inherent method replaces a list element" {

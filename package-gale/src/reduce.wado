@@ -73,7 +73,7 @@ impl<K: Eq> ReduceTree<K> {
             }
             stack.extend(&self.nodes[d].children);
         }
-        found.sort_by(&|a, b| self.size(*b).cmp(&self.size(*a)));
+        found.sort_by(&|a, b| self.size(b).cmp(&self.size(a)));
         return found;
     }
 }
@@ -94,9 +94,9 @@ pub fn reduce<K: Eq>(
     let mut current = text;
     loop {
         let tree = tree_of(&current);
-        let mut cuts = pass(&current, &tree, interesting, &mut seen);
+        let mut cuts = pass(&current, &tree, &mut interesting, &mut seen);
         if cuts.is_empty() {
-            cuts = ddmin_cuts(&current, &[], gap_cuts(&current, &tree), interesting, &mut seen);
+            cuts = ddmin_cuts(&current, &[], gap_cuts(&current, &tree), &mut interesting, &mut seen);
             if cuts.is_empty() {
                 return current;
             }
@@ -150,7 +150,7 @@ fn pass<K: Eq>(
         .into_iter()
         .filter(|n| tree.nodes[n].kind matches { Some(_) })
         .collect();
-    order.sort_by(&|a, b| tree.size(*b).cmp(&tree.size(*a)));
+    order.sort_by(&|a, b| tree.size(b).cmp(&tree.size(a)));
     let mut cuts: List<Cut> = [];
     for let n of order {
         if is_cut(&cuts, tree.span(n)) {
@@ -163,7 +163,7 @@ fn pass<K: Eq>(
             let mut trial = cuts;
             trial.push([tree.nodes[n].start, tree.nodes[d].start]);
             trial.push([tree.nodes[d].end, tree.nodes[n].end]);
-            if accepts(base, &trial, interesting, seen) {
+            if accepts(&base, &trial, &mut interesting, &mut seen) {
                 cuts = trial;
                 break;
             }
@@ -173,7 +173,7 @@ fn pass<K: Eq>(
             .map(|c| tree.span(c))
             .filter(|span| span.0 < span.1 && !is_cut(&cuts, span))
             .collect();
-        cuts.extend(&ddmin_cuts(base, &cuts, children, interesting, seen));
+        cuts.extend(&ddmin_cuts(&base, &cuts, children, &mut interesting, &mut seen));
     }
     return cuts;
 }
@@ -193,7 +193,12 @@ fn ddmin_cuts(
     interesting: &mut fn(&String) -> bool with _,
     seen: &mut HashMap<String, bool>,
 ) -> List<Cut> with _ {
-    let mut keeps = |keep: &List<Cut>| accepts(base, &joined(cuts, &without(&items, keep)), interesting, seen);
+    let mut keeps = |keep: &List<Cut>| accepts(
+        &base,
+        &joined(&cuts, &without(&items, &keep)),
+        &mut interesting,
+        &mut seen,
+    );
     if items.is_empty() || keeps(&[]) {
         return items;
     }
@@ -203,8 +208,8 @@ fn ddmin_cuts(
         let chunks = split(&kept, n);
         let mut reduced = false;
         for let chunk of &chunks {
-            if keeps(chunk) {
-                kept = *chunk;
+            if keeps(&chunk) {
+                kept = chunk;
                 n = 2;
                 reduced = true;
                 break;
@@ -212,7 +217,7 @@ fn ddmin_cuts(
         }
         if !reduced {
             for let chunk of &chunks {
-                let rest = without(&kept, chunk);
+                let rest = without(&kept, &chunk);
                 if keeps(&rest) {
                     kept = rest;
                     n = i32::max(n - 1, 2);
@@ -248,8 +253,8 @@ fn without(items: &List<Cut>, gone: &List<Cut>) -> List<Cut> {
 }
 
 fn joined(a: &List<Cut>, b: &List<Cut>) -> List<Cut> {
-    let mut all = *a;
-    all.extend(b);
+    let mut all = a;
+    all.extend(&b);
     return all;
 }
 
@@ -261,7 +266,7 @@ fn accepts(
     interesting: &mut fn(&String) -> bool with _,
     seen: &mut HashMap<String, bool>,
 ) -> bool with _ {
-    let text = render(base, cuts);
+    let text = render(&base, &cuts);
     if let Some(known) = seen.get(text) {
         return known;
     }
@@ -277,10 +282,10 @@ fn render(base: &String, cuts: &List<Cut>) -> String {
     let mut at = 0;
     for let [start, end] of sorted {
         if start > at {
-            out.push_str(&base.substr_bytes(at, start));
+            out.push_str(base.substr_bytes(at, start));
         }
         at = i32::max(at, end);
     }
-    out.push_str(&base.substr_bytes(at, base.len()));
+    out.push_str(base.substr_bytes(at, base.len()));
     return out;
 }

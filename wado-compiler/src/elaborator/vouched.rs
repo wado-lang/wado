@@ -81,23 +81,10 @@ impl Finder<'_> {
                 .all(|facts| &facts.operator_dispatch, index.id)
                 .filter_map(|dispatch| dispatch.method_def)
                 .collect(),
-            Expr::Call(call) => {
-                let statics: Vec<DefId> = types
-                    .all(|facts| &facts.static_method_dispatch, call.id)
-                    .filter_map(|dispatch| dispatch.method_def)
-                    .collect();
-                match &call.callee {
-                    Expr::Ident(ident) if statics.is_empty() => self
-                        .sem
-                        .bindings
-                        .references
-                        .get(&ident.name_id())
-                        .and_then(|&declared| self.contracts.resolutions.defs().of_ast_id(declared))
-                        .into_iter()
-                        .collect(),
-                    _ => statics,
-                }
-            }
+            Expr::Call(call) => types
+                .all(|facts| &facts.static_method_dispatch, call.id)
+                .filter_map(|dispatch| dispatch.method_def)
+                .collect(),
             _ => return None,
         };
         Some(defs)

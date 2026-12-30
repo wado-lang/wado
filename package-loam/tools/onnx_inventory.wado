@@ -48,11 +48,11 @@ fn element_name(number: i32) -> String {
 
 fn joined<T: Display>(values: &List<T>, separator: String) -> String {
     let mut text = "";
-    for let v of values {
+    for let v of &values {
         if !text.is_empty() {
-            text.push_str(&separator);
+            text.push_str(separator);
         }
-        text.push_str(&`${*v}`);
+        text.push_str(`${v}`);
     }
     return text;
 }
@@ -73,8 +73,8 @@ fn typed_value(vi: &onnx::ValueInfoProto) -> String {
     if let Some(shape) = &tensor.shape {
         for let d of shape.dim {
             dims.push(match &d.value {
-                Some(DimParam(param)) => *param,
-                Some(DimValue(value)) => `${*value}`,
+                Some(DimParam(param)) => param,
+                Some(DimValue(value)) => `${value}`,
                 null => "?",
             });
         }
@@ -94,7 +94,7 @@ fn attr_value(a: &onnx::AttributeProto) -> String {
             `[${joined(&strings, ",")}]`;
         },
         Some(onnx::AttributeProtoAttributeType::Tensor) => match &a.t {
-            Some(t) => `tensor<${typed_tensor(t)}>`,
+            Some(t) => `tensor<${typed_tensor(&t)}>`,
             null => "tensor",
         },
         Some(onnx::AttributeProtoAttributeType::Graph) => "graph",
@@ -133,10 +133,10 @@ fn count_nodes(graph: &onnx::GraphProto, ops: &mut HashMap<String, Operator>) {
         ops[key] = op;
         for let a of node.attribute {
             if let Some(branch) = &a.g {
-                count_nodes(branch, ops);
+                count_nodes(&branch, &mut ops);
             }
             for let branch of a.graphs {
-                count_nodes(&branch, ops);
+                count_nodes(&branch, &mut ops);
             }
         }
     }
@@ -146,8 +146,8 @@ fn count_nodes(graph: &onnx::GraphProto, ops: &mut HashMap<String, Operator>) {
 /// typed fields or external data that runs to the end of its file, its
 /// element count at its type's width, packed as `raw_data` packs it.
 fn stored_bytes(t: &onnx::TensorProto) -> i64 {
-    if let Some(length) = external_entry(t, "length") {
-        return i64::from_str(&length).unwrap_or(0);
+    if let Some(length) = external_entry(&t, "length") {
+        return i64::from_str(length).unwrap_or(0);
     }
     if let Some(raw) = &t.raw_data {
         return raw.len() as i64;
@@ -192,7 +192,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
         eprintln("usage: onnx_inventory <model.onnx>");
         exit(2);
     }
-    let bytes = match fs::read(&given[0]) {
+    let bytes = match fs::read(given[0]) {
         Ok(bytes) => bytes,
         Err(e) => {
             eprintln(`${e}`);

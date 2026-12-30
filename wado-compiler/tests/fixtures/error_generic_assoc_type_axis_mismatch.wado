@@ -21,10 +21,10 @@ fn forward<B: Backend>(
     x: &B::Tensor<[Batch, In]>,
     w: &B::Tensor<[In, Out]>,
 ) -> B::Tensor<[Batch, Out]> {
-    return backend.matmul(w, x);
+    return backend.matmul(&w, &x);
 }
 
 export fn run() {}
 
 __DATA__
-{"compile_error": ":24:30: analysis error: type mismatch: expected '&B::Tensor<[Out, In]>', found '&B::Tensor<[Batch, In]>'"}
+{"compile_error": ":24:31: analysis error: type mismatch: expected '&B::Tensor<[Out, In]>', found '&B::Tensor<[Batch, In]>'"}

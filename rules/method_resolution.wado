@@ -41,8 +41,8 @@ fn within(a: &List<String>, b: &List<String>) -> bool {
 
 pub fn compare_targets(a: &List<String>, b: &List<String>) -> Comparison {
     return match [
-        within(a, b),
-        within(b, a),
+        within(&a, &b),
+        within(&b, &a),
     ] {
         [true, true] => Comparison::Same,
         [true, false] => Comparison::Narrower,
@@ -63,8 +63,8 @@ pub variant ImplChoice {
 /// call is ambiguous when no target is narrower than all the others.
 pub fn select_impl(trait_name: &String, impls: &List<Impl>) -> ImplChoice {
     let mut nearest: List<Impl> = [];
-    for let candidate of *impls {
-        if candidate.trait_name != *trait_name {
+    for let candidate of impls {
+        if candidate.trait_name != trait_name {
             continue;
         }
         if !nearest.is_empty() && candidate.link < nearest[0].link {
@@ -128,8 +128,8 @@ pub fn clash(a: &Method, b: &Method) -> bool {
 }
 
 pub fn distinct(methods: &List<Method>) -> bool {
-    for let a of *methods {
-        for let b of *methods {
+    for let a of methods {
+        for let b of methods {
             if clash(&a, &b) {
                 return false;
             }
@@ -159,8 +159,8 @@ fn answers_before(a: &Method, b: &Method) -> bool {
     if a.link != b.link {
         return a.link < b.link;
     }
-    if is_derived(a) != is_derived(b) {
-        return is_derived(b);
+    if is_derived(&a) != is_derived(&b) {
+        return is_derived(&b);
     }
     return a.visible && !b.visible;
 }
@@ -168,13 +168,13 @@ fn answers_before(a: &Method, b: &Method) -> bool {
 /// A method the call may not use still takes the name, so visibility decides
 /// whether a call is allowed and never what it means.
 pub fn resolve_name(methods: &List<Method>) -> Meaning
-    contract distinct(methods)
+    contract distinct(&methods)
 {
     if methods.is_empty() {
         return Meaning::NoMethod;
     }
     let mut found = methods[0];
-    for let method of *methods {
+    for let method of methods {
         if answers_before(&method, &found) {
             found = method;
         }
@@ -199,9 +199,9 @@ pub variant Call {
 /// gives a method or not. So `x.m()` runs what `x.Trait::m()` runs once the name
 /// means `Trait`.
 pub fn method_call(methods: &List<Method>, impls: &List<Impl>) -> Call {
-    let meaning = resolve_name(methods);
+    let meaning = resolve_name(&methods);
     if let TraitMethod(name) = meaning {
-        return Call::Of(select_impl(&name, impls));
+        return Call::Of(select_impl(&name, &impls));
     }
     return Call::Named(meaning);
 }
@@ -356,7 +356,7 @@ fn lists_of<T>(pool: &List<T>) -> List<List<T>> {
     for let _ of 0..<3 {
         let end = lists.len();
         for let i of start..<end {
-            for let item of *pool {
+            for let item of pool {
                 let mut longer = lists[i];
                 longer.push(item);
                 lists.push(longer);
@@ -413,7 +413,7 @@ fn may_stand(methods: &List<Method>) -> bool {
             }
         }
     }
-    return distinct(methods);
+    return distinct(&methods);
 }
 
 test "the order methods are written in decides nothing" {

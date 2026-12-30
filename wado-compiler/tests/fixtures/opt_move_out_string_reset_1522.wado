@@ -5,8 +5,8 @@
 // source reads through a reference deref, so `text` keeps its pre-reset value.
 
 fn take(buf: &mut String) -> String {
-    let text = *buf;
-    *buf = String::new();
+    let text = buf;
+    buf = String::new();
     return text;
 }
 
@@ -18,8 +18,8 @@ struct Pair {
 // `(*p).a` reads through a `Deref` (a `FieldAccess` of a deref), the same
 // unsafe source `reads_through_deref` must reject.
 fn take_field(p: &mut Pair) -> String {
-    let text = (*p).a;
-    (*p).a = String::new();
+    let text = p.a;
+    p.a = String::new();
     return text;
 }
 

@@ -53,7 +53,7 @@ fn type_refusal(primary: &InputFile, inputs: &List<InputFile>) -> Option<String>
     if let Some(other) = primary.type && other != "antlr4" {
         return Option::Some(`gale: '${primary.path}' is given \`type: "${other}"\`; a grammar is \`type: "antlr4"\``);
     }
-    for let input of inputs {
+    for let input of &inputs {
         if let Some(other) = input.type && other != "antlr4" && other != "tree-sitter-highlights" {
             return Option::Some(
                 `gale: '${input.path}' is given \`type: "${other}"\`; an input is \`type: "antlr4"\` or \`type: "tree-sitter-highlights"\``,
@@ -129,7 +129,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
     if scm_inputs.len() > 0 {
         let mut all_rules: List<HighlightRule> = [];
         for let scm of &scm_inputs {
-            match parse_highlight_query(&scm.1) {
+            match parse_highlight_query(scm.1) {
                 Ok(rules) => {
                     for let r of rules {
                         all_rules.push(r);
@@ -166,7 +166,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> with Stream
     // the grammar name. Consumers import the generated module via the
     // `use { X } from "./path/to/grammar.g4"` redirect that the Kiln
     // pipeline installs.
-    let entry_name = to_snake_case(&grammar.name);
+    let entry_name = to_snake_case(grammar.name);
     let files: List<OutputFile> = [
         OutputFile {
             path: `${entry_name}.wado`,

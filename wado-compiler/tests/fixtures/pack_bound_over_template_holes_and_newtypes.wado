@@ -1,5 +1,5 @@
 // Where the axes meet: a template's holes as a pack, a newtype under a
-// closure bound and behind a reference in a pack bound, each through a
+// closure bound and beside a generic instance in a pack bound, each through a
 // bound, a selection and an instance.
 
 trait Tag with () {
@@ -14,7 +14,7 @@ impl Tag for String {
     fn tag(&self) -> i32 { return 2; }
 }
 
-impl Tag for &i32 {
+impl Tag for Option<i32> {
     fn tag(&self) -> i32 { return 3; }
 }
 
@@ -50,11 +50,11 @@ test "a template's holes are a pack each element of which meets the bound" {
     assert holes(id`a${n}b${s}c`) == 12;
 }
 
-test "a pack mixes references and newtypes" {
+test "a pack mixes generic instances and newtypes" {
     let c: Cm = 4;
-    let i = 7;
-    assert each([1, "s", &i]) == 123;
-    assert each([c, &i]) == 13;
+    let i = Option::<i32>::Some(7);
+    assert each([1, "s", i]) == 123;
+    assert each([c, i]) == 13;
 }
 
 test "a newtype stands in a closure bound" {

@@ -1,0 +1,24 @@
+// An element of a generic list is lent once every argument is evaluated, as
+// any other place is.
+
+fn swap_in<T>(a: &mut T, v: T) -> T {
+    let was = a;
+    a = v;
+    return was;
+}
+
+fn give<T>(xs: &mut List<T>, v: T, w: T) -> T {
+    return swap_in(&mut xs[0], b: {
+        xs[0] = v;
+        break b: w;
+    });
+}
+
+test "assigning a lent element in another argument" {
+    let mut xs: List<i32> = [1];
+    assert give(&mut xs, 5, 7) == 5;
+    assert xs[0] == 7;
+    let mut ys: List<String> = ["a"];
+    assert give(&mut ys, "b", "c") == "b";
+    assert ys[0] == "c";
+}

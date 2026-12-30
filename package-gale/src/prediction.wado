@@ -88,7 +88,7 @@ internal struct PredictionBranch {
 /// into an existing branch instead of creating a duplicate.
 fn find_merge_branch(branches: &List<PredictionBranch>, child: &PredictionNode) -> i32 {
     for let mut b = 0; b < branches.len(); b += 1 {
-        if prediction_node_eq(&branches[b].child, child) {
+        if prediction_node_eq(&branches[b].child, &child) {
             return b;
         }
     }
@@ -108,12 +108,12 @@ fn collect_config_first_tokens(
     config_firsts: &mut List<List<i32>>,
 ) {
     let mut seen: List<u64> = [];
-    for let c of configs {
-        let first = sll_config_first(c, analysis);
+    for let c of &configs {
+        let first = sll_config_first(&c, &mut analysis);
         for let tk of &first {
-            if !bits_test(&seen, *tk) {
-                bits_set(&mut seen, *tk);
-                tokens.push(*tk);
+            if !bits_test(&seen, tk) {
+                bits_set(&mut seen, tk);
+                tokens.push(tk);
             }
         }
         config_firsts.push(first);
@@ -143,7 +143,7 @@ internal fn build_prediction(
             return_stack: [],
         });
     }
-    let tree = build_sll_node(&configs, 0, max_depth, analysis, end_follow);
+    let tree = build_sll_node(&configs, 0, max_depth, &mut analysis, &end_follow);
     return strip_dead_consume(tree);
 }
 
@@ -158,7 +158,7 @@ internal fn group_prediction_order(
     non_lr_indices: &List<i32>,
 ) -> List<i32> {
     let mut sorted_group = group.sorted();
-    sort_group_by_specificity(&mut sorted_group, first_sets);
+    sort_group_by_specificity(&mut sorted_group, &first_sets);
     return sorted_group.into_iter().map(|gi: i32| non_lr_indices[gi]).collect();
 }
 
@@ -173,7 +173,7 @@ internal fn build_group_prediction_tree_from_order(
     end_follow: &List<i32>,
 ) -> PredictionNode {
     let pred_elements: List<List<Element>> = real_indices.into_iter().map(|ri: i32| alts[ri].elements).collect();
-    return build_prediction(real_indices, &pred_elements, MAX_LOOKAHEAD_DEPTH, analysis, end_follow);
+    return build_prediction(&real_indices, &pred_elements, MAX_LOOKAHEAD_DEPTH, &mut analysis, &end_follow);
 }
 
 /// `build_group_prediction_tree_from_order` with the ordering done for
@@ -188,8 +188,8 @@ internal fn build_group_prediction_tree(
     analysis: &mut GrammarAnalysis,
     end_follow: &List<i32>,
 ) -> PredictionNode {
-    let real_indices = group_prediction_order(group, first_sets, non_lr_indices);
-    return build_group_prediction_tree_from_order(alts, &real_indices, analysis, end_follow);
+    let real_indices = group_prediction_order(&group, &first_sets, &non_lr_indices);
+    return build_group_prediction_tree_from_order(&alts, &real_indices, &mut analysis, &end_follow);
 }
 
 /// Strip Consume nodes whose child contains any Ambiguous — fall back to
@@ -226,7 +226,7 @@ fn strip_dead_consume(node: PredictionNode) -> PredictionNode {
 }
 
 fn prediction_contains_ambiguous(node: &PredictionNode) -> bool {
-    return match *node {
+    return match node {
         Ambiguous(_) => true,
         Consume(c) => prediction_contains_ambiguous(&c.child),
         Dispatch(d) => {
@@ -237,11 +237,11 @@ fn prediction_contains_ambiguous(node: &PredictionNode) -> bool {
 }
 
 internal fn prediction_collect_all_indices(node: &PredictionNode, out: &mut List<i32>) {
-    match *node {
+    match node {
         Ambiguous(a) => {
             for let i of &a.alts {
-                if !out.into_iter().any(&|x: i32| x == *i) {
-                    out.push(*i);
+                if !out.into_iter().any(&|x: i32| x == i) {
+                    out.push(i);
                 }
             }
         },
@@ -250,10 +250,10 @@ internal fn prediction_collect_all_indices(node: &PredictionNode, out: &mut List
                 out.push(idx);
             }
         },
-        Consume(c) => prediction_collect_all_indices(&c.child, out),
+        Consume(c) => prediction_collect_all_indices(&c.child, &mut out),
         Dispatch(d) => {
             for let b of &d.branches {
-                prediction_collect_all_indices(&b.child, out);
+                prediction_collect_all_indices(&b.child, &mut out);
             }
         },
     }
@@ -266,7 +266,7 @@ internal fn prediction_collect_all_indices(node: &PredictionNode, out: &mut List
 /// `prediction_contains_ambiguous`, so that branch is unreachable in
 /// practice).
 fn prediction_first_ambiguous_reason(node: &PredictionNode) -> AmbiguityReason {
-    return match *node {
+    return match node {
         Ambiguous(a) => a.reason,
         Consume(c) => prediction_first_ambiguous_reason(&c.child),
         Dispatch(d) => {
@@ -304,8 +304,8 @@ fn assert_live(c: &SllConfig) {
 }
 
 fn push_return(stack: &List<SllReturn>, elements: &List<Element>, pos: i32) -> List<SllReturn> {
-    let mut new_stack = *stack;
-    new_stack.push(SllReturn { elements: *elements, pos });
+    let mut new_stack = stack;
+    new_stack.push(SllReturn { elements: elements, pos });
     return new_stack;
 }
 
@@ -328,7 +328,7 @@ fn pop_return(c: &SllConfig) -> SllConfig {
 /// nothing — the alt can finish here and a further token may belong to the
 /// calling context.
 fn config_is_at_end(c: &SllConfig, analysis: &mut GrammarAnalysis) -> bool {
-    assert_live(c);
+    assert_live(&c);
     if !analysis.tail_is_nullable_deep(&c.elements, c.pos) {
         return false;
     }
@@ -347,13 +347,13 @@ fn config_is_at_end(c: &SllConfig, analysis: &mut GrammarAnalysis) -> bool {
 /// Includes tokens from nullable elements that were skipped by closure.
 /// When at end of elements with a return stack, pops and continues from caller.
 fn sll_config_first(c: &SllConfig, analysis: &mut GrammarAnalysis) -> List<i32> {
-    assert_live(c);
+    assert_live(&c);
     if c.pos >= c.elements.len() {
         if c.return_stack.is_empty() {
             return [];
         }
-        let popped = pop_return(c);
-        return sll_config_first(&popped, analysis);
+        let popped = pop_return(&c);
+        return sll_config_first(&popped, &mut analysis);
     }
     return analysis.first_of_elements_from(&c.elements, c.pos);
 }
@@ -367,9 +367,9 @@ fn repeat_entry_alts(rep: &RepeatElement, analysis: &mut GrammarAnalysis) -> Opt
     return match &rep.element {
         RuleRef(rr) => {
             let mut stv: List<String> = [];
-            if analysis.rule_is_single_token(&rr.name, &mut stv) {
+            if analysis.rule_is_single_token(rr.name, &mut stv) {
                 null;
-            } else if let Some(inner_rule) = analysis.find_rule(&rr.name) {
+            } else if let Some(inner_rule) = analysis.find_rule(rr.name) {
                 Option::Some(inner_rule.value.alternatives);
             } else {
                 null;
@@ -384,7 +384,7 @@ fn repeat_entry_alts(rep: &RepeatElement, analysis: &mut GrammarAnalysis) -> Opt
 /// arm of `sll_advance` returns.
 fn sll_step(c: &SllConfig, pos: i32) -> List<SllConfig> {
     return [
-        SllConfig { ..*c, pos },
+        SllConfig { ..c, pos },
     ];
 }
 
@@ -393,11 +393,11 @@ fn sll_step(c: &SllConfig, pos: i32) -> List<SllConfig> {
 /// resumes as a `*`, since its one required iteration is behind it.
 fn after_iteration(elements: &List<Element>, at: i32, rep: &RepeatElement) -> SllReturn {
     return match rep.kind {
-        _::Optional => SllReturn { elements: *elements, pos: at + 1 },
-        _::Star => SllReturn { elements: *elements, pos: at },
+        _::Optional => SllReturn { elements: elements, pos: at + 1 },
+        _::Star => SllReturn { elements: elements, pos: at },
         _::Plus => {
-            let mut looped = *elements;
-            looped[at] = Element::Repeat(RepeatElement { ..*rep, kind: RepeatKind::Star });
+            let mut looped = elements;
+            looped[at] = Element::Repeat(RepeatElement { ..rep, kind: RepeatKind::Star });
             SllReturn { elements: looped, pos: at };
         },
     };
@@ -412,28 +412,28 @@ fn walk_repeat(c: &SllConfig, at: i32, token: i32, analysis: &mut GrammarAnalysi
         panic("walk_repeat: not a repeat");
     };
     let next = after_iteration(&c.elements, at, &rep);
-    let Some(inner_alts) = repeat_entry_alts(&rep, analysis) else {
+    let Some(inner_alts) = repeat_entry_alts(&rep, &mut analysis) else {
         return [
-            SllConfig { ..*c, elements: next.elements, pos: next.pos },
+            SllConfig { ..c, elements: next.elements, pos: next.pos },
         ];
     };
     if inner_alts.len() > 8 {
-        return sll_step(c, SLL_POS_OPAQUE);
+        return sll_step(&c, SLL_POS_OPAQUE);
     }
     let new_stack = push_return(&c.return_stack, &next.elements, next.pos);
     let mut body_results: List<SllConfig> = [];
     for let alt of &inner_alts {
         let mut v: List<String> = [];
-        if !analysis.first_of_alt(alt, &mut v).contains(&token) {
+        if !analysis.first_of_alt(&alt, &mut v).contains(&token) {
             continue;
         }
         let exp = SllConfig {
-            ..*c,
+            ..c,
             elements: alt.elements,
             pos: 0,
             return_stack: new_stack,
         };
-        for let a of sll_advance(&exp, token, analysis, inline_depth + 1) {
+        for let a of sll_advance(&exp, token, &mut analysis, inline_depth + 1) {
             body_results.push(a);
         }
     }
@@ -445,16 +445,16 @@ fn sll_advance(c: &SllConfig, token: i32, analysis: &mut GrammarAnalysis, inline
     // Bound inline expansion through recursive rules. The config stays alive
     // as opaque: dropping it would hand its token to whichever alt survives.
     if inline_depth > 2 {
-        return sll_step(c, SLL_POS_OPAQUE);
+        return sll_step(&c, SLL_POS_OPAQUE);
     }
-    assert_live(c);
+    assert_live(&c);
     // End of current elements: pop return stack if available.
     if c.pos >= c.elements.len() {
         if c.return_stack.is_empty() {
             return [];
         }
-        let popped = pop_return(c);
-        return sll_advance(&popped, token, analysis, inline_depth);
+        let popped = pop_return(&c);
+        return sll_advance(&popped, token, &mut analysis, inline_depth);
     }
     let elem = c.elements[c.pos];
 
@@ -462,7 +462,7 @@ fn sll_advance(c: &SllConfig, token: i32, analysis: &mut GrammarAnalysis, inline
         let mut results: List<SllConfig> = [];
         let mut visiting: List<String> = [];
         if analysis.first_of_element(&elem, &mut visiting).contains(&token) {
-            for let a of walk_repeat(c, c.pos, token, analysis, inline_depth) {
+            for let a of walk_repeat(&c, c.pos, token, &mut analysis, inline_depth) {
                 results.push(a);
             }
         }
@@ -471,37 +471,37 @@ fn sll_advance(c: &SllConfig, token: i32, analysis: &mut GrammarAnalysis, inline
         while skip_pos < c.elements.len() && is_nullable(&c.elements[skip_pos]) {
             let mut v: List<String> = [];
             if analysis.first_of_element(&c.elements[skip_pos], &mut v).contains(&token) {
-                for let a of walk_repeat(c, skip_pos, token, analysis, inline_depth) {
+                for let a of walk_repeat(&c, skip_pos, token, &mut analysis, inline_depth) {
                     results.push(a);
                 }
             }
             skip_pos += 1;
         }
         if skip_pos < c.elements.len() {
-            advance_past_empty(c, skip_pos, token, analysis, inline_depth, &mut results);
+            advance_past_empty(&c, skip_pos, token, &mut analysis, inline_depth, &mut results);
             let skipped_elem = c.elements[skip_pos];
             match &skipped_elem {
                 TokenRef(_) | Literal(_) => {
                     if analysis.terminal_kind(&skipped_elem) == token {
-                        results.push(SllConfig { ..*c, pos: skip_pos + 1 });
+                        results.push(SllConfig { ..c, pos: skip_pos + 1 });
                     }
                 },
                 RuleRef(r) => {
                     let mut v: List<String> = [];
-                    if analysis.first_of_rule(&r.name, &mut v).contains(&token) {
+                    if analysis.first_of_rule(r.name, &mut v).contains(&token) {
                         let mut stv: List<String> = [];
-                        if analysis.rule_is_single_token(&r.name, &mut stv) {
-                            results.push(SllConfig { ..*c, pos: skip_pos + 1 });
+                        if analysis.rule_is_single_token(r.name, &mut stv) {
+                            results.push(SllConfig { ..c, pos: skip_pos + 1 });
                         } else {
-                            results.push(SllConfig { ..*c, pos: SLL_POS_OPAQUE });
+                            results.push(SllConfig { ..c, pos: SLL_POS_OPAQUE });
                         }
                     }
                 },
                 _ => {
                     let mut v: List<String> = [];
                     if analysis.first_of_element(&skipped_elem, &mut v).contains(&token)
-                        || open_terminal_admits(&skipped_elem, token, analysis) {
-                        results.push(SllConfig { ..*c, pos: skip_pos + 1 });
+                        || open_terminal_admits(&skipped_elem, token, &mut analysis) {
+                        results.push(SllConfig { ..c, pos: skip_pos + 1 });
                     }
                 },
             }
@@ -511,9 +511,9 @@ fn sll_advance(c: &SllConfig, token: i32, analysis: &mut GrammarAnalysis, inline
 
     let mut results: List<SllConfig> = [];
     if !elem matches { Label(_) } {
-        advance_past_empty(c, c.pos, token, analysis, inline_depth, &mut results);
+        advance_past_empty(&c, c.pos, token, &mut analysis, inline_depth, &mut results);
     }
-    for let a of advance_into(c, &elem, token, analysis, inline_depth) {
+    for let a of advance_into(&c, &elem, token, &mut analysis, inline_depth) {
         results.push(a);
     }
     return results;
@@ -533,7 +533,7 @@ fn advance_past_empty(
     if !analysis.element_is_nullable_deep(&c.elements[at], &mut []) {
         return;
     }
-    for let a of sll_advance(&SllConfig { ..*c, pos: at + 1 }, token, analysis, inline_depth) {
+    for let a of sll_advance(&SllConfig { ..c, pos: at + 1 }, token, &mut analysis, inline_depth) {
         results.push(a);
     }
 }
@@ -546,21 +546,21 @@ fn advance_into(
     analysis: &mut GrammarAnalysis,
     inline_depth: i32,
 ) -> List<SllConfig> {
-    return match elem {
-        TokenRef(_) | Literal(_) => if analysis.terminal_kind(elem) == token { sll_step(c, c.pos + 1) } else { [] },
+    return match &elem {
+        TokenRef(_) | Literal(_) => if analysis.terminal_kind(&elem) == token { sll_step(&c, c.pos + 1) } else { [] },
         // Advance past a RuleRef only if the rule always consumes exactly one
         // token. A multi-token rule whose FIRST holds the token is opaque —
         // `build_sll_node` expands it only when needed to resolve ambiguity.
         RuleRef(r) => {
             let mut visiting: List<String> = [];
-            if !analysis.first_of_rule(&r.name, &mut visiting).contains(&token) {
+            if !analysis.first_of_rule(r.name, &mut visiting).contains(&token) {
                 [];
             } else {
                 let mut st_visiting: List<String> = [];
-                if analysis.rule_is_single_token(&r.name, &mut st_visiting) {
-                    sll_step(c, c.pos + 1);
+                if analysis.rule_is_single_token(r.name, &mut st_visiting) {
+                    sll_step(&c, c.pos + 1);
                 } else {
-                    sll_step(c, SLL_POS_OPAQUE);
+                    sll_step(&c, SLL_POS_OPAQUE);
                 }
             }
         },
@@ -574,7 +574,7 @@ fn advance_into(
                 }
             }
             if hit {
-                sll_step(c, c.pos + 1);
+                sll_step(&c, c.pos + 1);
             } else {
                 [];
             }
@@ -582,17 +582,21 @@ fn advance_into(
         Repeat(rep) => {
             let mut visiting: List<String> = [];
             if analysis.first_of_element(&rep.element, &mut visiting).contains(&token) {
-                walk_repeat(c, c.pos, token, analysis, inline_depth);
+                walk_repeat(&c, c.pos, token, &mut analysis, inline_depth);
             } else {
                 [];
             }
         },
         Label(lab) => {
-            let mut unwrapped = *c;
+            let mut unwrapped = c;
             unwrapped.elements[c.pos] = lab.element;
-            sll_advance(&unwrapped, token, analysis, inline_depth);
+            sll_advance(&unwrapped, token, &mut analysis, inline_depth);
         },
-        Wildcard(_) | Not(_) => if open_terminal_admits(elem, token, analysis) { sll_step(c, c.pos + 1) } else { [] },
+        Wildcard(_) | Not(_) => if open_terminal_admits(&elem, token, &mut analysis) {
+            sll_step(&c, c.pos + 1);
+        } else {
+            [];
+        },
     };
 }
 
@@ -602,7 +606,7 @@ fn open_terminal_admits(elem: &Element, token: i32, analysis: &mut GrammarAnalys
     if token == analysis.eof_kind_id() {
         return false;
     }
-    return match elem {
+    return match &elem {
         Wildcard(_) => true,
         Not(ne) => {
             let mut v: List<String> = [];
@@ -615,19 +619,19 @@ fn open_terminal_admits(elem: &Element, token: i32, analysis: &mut GrammarAnalys
 /// Whether the config's position admits a token no first set names: a `.` or
 /// `~X` it can reach there, directly or through what it would return into.
 fn sll_config_open(c: &SllConfig, analysis: &mut GrammarAnalysis) -> bool {
-    assert_live(c);
+    assert_live(&c);
     if c.pos >= c.elements.len() {
         if c.return_stack.is_empty() {
             return false;
         }
-        return sll_config_open(&pop_return(c), analysis);
+        return sll_config_open(&pop_return(&c), &mut analysis);
     }
     return analysis.elements_reach_open_end(&c.elements, c.pos);
 }
 
 fn sll_unique_alts(configs: &List<SllConfig>) -> List<i32> {
     let mut alts: List<i32> = [];
-    for let c of configs {
+    for let c of &configs {
         push_unique(&mut alts, c.alt_index);
     }
     return alts;
@@ -639,9 +643,9 @@ fn sll_unique_alts(configs: &List<SllConfig>) -> List<i32> {
 /// is the same.
 fn sll_dedup(configs: &List<SllConfig>) -> List<SllConfig> {
     let mut result: List<SllConfig> = [];
-    for let c of configs {
-        if !result.into_iter().any(&|kept| sll_same_config(&kept, c)) {
-            result.push(*c);
+    for let c of &configs {
+        if !result.into_iter().any(&|kept| sll_same_config(&kept, &c)) {
+            result.push(c);
         }
     }
     return result;
@@ -672,7 +676,7 @@ fn build_sll_node(
     // No explicit closure step: nullable handling is done in
     // `sll_config_first` (`first_of_elements_from`) and `sll_advance`
     // (explicit skip logic), so the config set is used as-is.
-    let closed = *configs;
+    let closed = configs;
 
     // A token that leaves one alternative is a leaf at its branch, so every
     // walk — the overlap group's and each deeper one — starts with two or more.
@@ -696,16 +700,16 @@ fn build_sll_node(
             .into_iter()
             .map(|c: SllConfig| SllConfig { ..c, pos: c.pos + 1 })
             .collect();
-        let child = build_sll_node(&advanced, depth, max_depth, analysis, end_follow);
+        let child = build_sll_node(&advanced, depth, max_depth, &mut analysis, &end_follow);
         return PredictionNode::Consume(ConsumeNode { element: elem, child });
     }
 
     let mut all_tokens: List<i32> = [];
     let mut config_firsts: List<List<i32>> = [];
-    collect_config_first_tokens(&closed, analysis, &mut all_tokens, &mut config_firsts);
+    collect_config_first_tokens(&closed, &mut analysis, &mut all_tokens, &mut config_firsts);
     let mut open: List<bool> = [];
     for let c of &closed {
-        open.push(sll_config_open(c, analysis));
+        open.push(sll_config_open(&c, &mut analysis));
     }
     let eof = analysis.eof_kind_id();
 
@@ -719,7 +723,7 @@ fn build_sll_node(
         for let mut i = 0; i < closed.len(); i += 1 {
             let opens_on_tk = open[i] && tk != eof;
             if config_firsts[i].contains(&tk) || opens_on_tk {
-                let advanced = sll_advance(&closed[i], tk, analysis);
+                let advanced = sll_advance(&closed[i], tk, &mut analysis);
                 // An open position admits the token even where the walk cannot
                 // follow it there; dropping the alt would hand the token away.
                 if opens_on_tk && advanced.is_empty() {
@@ -748,7 +752,15 @@ fn build_sll_node(
             PredictionNode::Leaf(next_alts[0]);
         } else if opaque_alts.len() > 0 {
             // Still ambiguous with opaque alts: try expansion before giving up.
-            let expanded = try_expand_opaque(&closed, tk, &next_configs, opaque_alts, depth + 1, max_depth, analysis);
+            let expanded = try_expand_opaque(
+                &closed,
+                tk,
+                &next_configs,
+                opaque_alts,
+                depth + 1,
+                max_depth,
+                &mut analysis,
+            );
             if let Some(node) = expanded {
                 node;
             } else {
@@ -756,7 +768,7 @@ fn build_sll_node(
             }
         } else {
             // Still ambiguous: recurse with deeper lookahead.
-            build_sll_node(&deduped, depth + 1, max_depth, analysis, end_follow);
+            build_sll_node(&deduped, depth + 1, max_depth, &mut analysis, &end_follow);
         };
         let idx = find_merge_branch(&branches, &child);
         if idx >= 0 {
@@ -793,7 +805,7 @@ fn build_sll_node(
     //  * Multiple at-end alts → true ambiguity → Ambiguous.
     let mut at_end_alts: List<i32> = [];
     for let c of &closed {
-        if config_is_at_end(c, analysis) {
+        if config_is_at_end(&c, &mut analysis) {
             push_unique(&mut at_end_alts, c.alt_index);
         }
     }
@@ -805,13 +817,13 @@ fn build_sll_node(
         }
         // No token a branch takes can follow the rule, so an at-end alternative
         // is viable exactly on what follows it: a token decides.
-        if !end_follow.is_empty() && !sets_overlap(&branch_tokens, end_follow) {
+        if !end_follow.is_empty() && !sets_overlap(&branch_tokens, &end_follow) {
             let ended = PredictionNode::Leaf(at_end_alts.sorted()[0]);
             let idx = find_merge_branch(&branches, &ended);
             if idx >= 0 {
-                dedup_append_arr(&mut branches[idx].tokens, end_follow);
+                dedup_append_arr(&mut branches[idx].tokens, &end_follow);
             } else {
-                branches.push(PredictionBranch { tokens: *end_follow, child: ended });
+                branches.push(PredictionBranch { tokens: end_follow, child: ended });
             }
             return PredictionNode::Dispatch(PredictionDispatch { depth, branches });
         }
@@ -834,8 +846,8 @@ fn build_sll_node(
 /// The alts alive at an expansion point, ordered as the caller's own fallback
 /// orders them: the surviving non-opaque configs first, then the opaque alts.
 fn expansion_alts(configs: &List<SllConfig>, opaque_alts: &List<i32>) -> List<i32> {
-    let mut alts = sll_unique_alts(configs);
-    dedup_append_arr(&mut alts, opaque_alts);
+    let mut alts = sll_unique_alts(&configs);
+    dedup_append_arr(&mut alts, &opaque_alts);
     return alts;
 }
 
@@ -857,7 +869,7 @@ fn try_expand_opaque(
     }
     // Rule diversity check: only expand when opaque configs reference different rules.
     let mut rule_refs = HashSet::<String>::new();
-    for let c of original_configs {
+    for let c of &original_configs {
         if !opaque_alts.contains(&c.alt_index) {
             continue;
         }
@@ -876,7 +888,7 @@ fn try_expand_opaque(
     // it would hand its tokens to the other alts. It still lets an at-end
     // conflict route to the simulator, which needs no lookahead from it.
     let mut expansion_opaque = false;
-    for let c of original_configs {
+    for let c of &original_configs {
         if !opaque_alts.contains(&c.alt_index) {
             continue;
         }
@@ -884,7 +896,7 @@ fn try_expand_opaque(
             continue;
         }
         if let RuleRef(r) = &c.elements[c.pos] {
-            let found_rule = analysis.find_rule(&r.name);
+            let found_rule = analysis.find_rule(r.name);
             if let Some(found_rule) = found_rule {
                 if found_rule.value.alternatives.len() > 8 {
                     continue;
@@ -892,7 +904,7 @@ fn try_expand_opaque(
                 let new_stack = push_return(&c.return_stack, &c.elements, c.pos + 1);
                 for let alt of &found_rule.value.alternatives {
                     let mut v: List<String> = [];
-                    if !analysis.first_of_alt(alt, &mut v).contains(&token) {
+                    if !analysis.first_of_alt(&alt, &mut v).contains(&token) {
                         continue;
                     }
                     let exp = SllConfig {
@@ -901,7 +913,7 @@ fn try_expand_opaque(
                         pos: 0,
                         return_stack: new_stack,
                     };
-                    for let a of sll_advance(&exp, token, analysis) {
+                    for let a of sll_advance(&exp, token, &mut analysis) {
                         if a.pos == SLL_POS_OPAQUE {
                             expansion_opaque = true;
                         } else {
@@ -919,15 +931,15 @@ fn try_expand_opaque(
     // All configs have consumed the same number of input tokens (depth),
     // so their FIRST sets are all at the same lookahead level (depth).
     let mut all_configs: List<SllConfig> = [];
-    for let c of non_opaque_configs {
-        all_configs.push(*c);
+    for let c of &non_opaque_configs {
+        all_configs.push(c);
     }
     for let ec of expanded_configs {
         all_configs.push(ec);
     }
     let mut all_tokens: List<i32> = [];
     let mut config_firsts: List<List<i32>> = [];
-    collect_config_first_tokens(&all_configs, analysis, &mut all_tokens, &mut config_firsts);
+    collect_config_first_tokens(&all_configs, &mut analysis, &mut all_tokens, &mut config_firsts);
     // A config with an empty FIRST set claims no token here, so no branch
     // below can carry it and the coverage check — opaque alts only — does not
     // notice. At-end is the expected shape: the alt is complete and the next
@@ -937,7 +949,7 @@ fn try_expand_opaque(
     // A flat token dispatch cannot hold an alternative that admits every
     // token, so an open position abandons the expansion the same way.
     for let c of &all_configs {
-        if sll_config_open(c, analysis) {
+        if sll_config_open(&c, &mut analysis) {
             return null;
         }
     }
@@ -946,7 +958,7 @@ fn try_expand_opaque(
         if !config_firsts[i].is_empty() {
             continue;
         }
-        if !config_is_at_end(&all_configs[i], analysis) {
+        if !config_is_at_end(&all_configs[i], &mut analysis) {
             return null;
         }
         has_at_end = true;
@@ -1019,7 +1031,7 @@ fn try_expand_opaque(
 
 /// Check if all configs are at the same terminal element (for Consume).
 fn sll_find_common_terminal(configs: &List<SllConfig>) -> Option<Element> {
-    for let c of configs {
+    for let c of &configs {
         if c.pos >= c.elements.len() {
             return null;
         }
@@ -1052,7 +1064,7 @@ fn sll_find_common_terminal(configs: &List<SllConfig>) -> Option<Element> {
 }
 
 internal fn prediction_node_eq(a: &PredictionNode, b: &PredictionNode) -> bool {
-    return match [*a, *b] {
+    return match [a, b] {
         [Leaf(ai), Leaf(bi)] => ai == bi,
         [Ambiguous(aa), Ambiguous(ba)] => ambiguous_eq(&aa, &ba),
         [Consume(ca), Consume(cb)] => element_eq(&ca.element, &cb.element) && prediction_node_eq(&ca.child, &cb.child),
@@ -1085,7 +1097,7 @@ fn dispatch_eq(a: &PredictionDispatch, b: &PredictionDispatch) -> bool {
 }
 
 fn element_eq(a: &Element, b: &Element) -> bool {
-    return match [*a, *b] {
+    return match [a, b] {
         [TokenRef(na), TokenRef(nb)] => na.name == nb.name,
         [Literal(ta), Literal(tb)] => ta.text == tb.text,
         _ => false,

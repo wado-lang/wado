@@ -36,7 +36,7 @@ pub use { SpawnError, Worker } from "core:worker/worker.wado";
 
 impl Display for SpawnError {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             _::ResourceExhausted => f.write_str("the host can start no more workers"),
             _::NoRespond => f.write_str("the component exports no `respond` for a worker to run"),
             Other(Some(why)) => f.write_str(why),

@@ -27,7 +27,7 @@ impl Start {
 
     /// The snapshot of `states` it names, in the float the body computes in.
     fn of(&self, body: &mut FunctionBody, states: &String) -> String {
-        return self.or_nan(body, body.cast(body.binary(_::Gather, states, &self.row)));
+        return self.or_nan(&mut body, body.cast(body.binary(_::Gather, &states, &self.row)));
     }
 }
 
@@ -111,12 +111,12 @@ internal fn mamba2_verify(
         is_held: body.is_within(&row, &slots),
     };
     // "packs [gate, xBC, dt]".
-    let given = start.or_nan(body, body.cast(projection));
+    let given = start.or_nan(&mut body, body.cast(projection));
     let gate = body.sliced(&given, 1, 0, inner);
     let fed = body.sliced(&given, 1, inner, inner + channels);
     let raw = body.sliced(&given, 1, inner + channels, i64::MAX);
 
-    let before = body.permuted(&start.of(body, &conv_state), [1, 0]);
+    let before = body.permuted(&start.of(&mut body, &conv_state), [1, 0]);
     let history = body.node(_::Concat, [before, fed], [int_holder("axis", 0)]);
     let taps = body.permuted(&body.shaped(&body.cast(conv_weight), [body.ints([channels, TAPS])]), [1, 0]);
     let mut z = body.cast(conv_bias);
@@ -132,7 +132,7 @@ internal fn mamba2_verify(
     let x = body.shaped(&body.sliced(&mixed, 1, 0, inner), [tokens, body.ints([heads, width])]);
     let mut by_head = |from: i64| -> String {
         let apart = body.shaped(&body.sliced(&mixed, 1, from, from + driven), [tokens, body.ints([groups, depth])]);
-        return repeated(body, &apart, groups, heads / groups);
+        return repeated(&mut body, &apart, groups, heads / groups);
     };
     let [b, c] = [
         by_head(inner),
@@ -141,7 +141,7 @@ internal fn mamba2_verify(
     // "dt=max(softplus(projection_dt+dt_bias),time_step_min)".
     let opened = body.softplus(&body.binary(_::Add, &raw, &dt_bias));
     let steps = body.binary(_::Max, &opened, &body.constant(least));
-    let mut beside = |each: &String| body.binary(_::Unsqueeze, each, &body.ints([-1]));
+    let mut beside = |each: &String| body.binary(_::Unsqueeze, &each, &body.ints([-1]));
     let ran = Recurrence {
         query: body.binary(_::Unsqueeze, &c, &body.ints([-2])),
         key: b,
@@ -149,7 +149,7 @@ internal fn mamba2_verify(
         kept: Option::Some(beside(&body.unary(_::Exp, &body.binary(_::Mul, &a_negative, &steps)))),
         rate: null,
         row: null,
-    }.run(body, &start.of(body, &ssm_state), &Asked { states: ssm_snapshots matches { Some(_) } });
+    }.run(&mut body, &start.of(&mut body, &ssm_state), &Asked { states: ssm_snapshots matches { Some(_) } });
     let rows = [tokens, body.ints([inner])] as List<String>;
     let skipped = body.binary(_::Mul, &beside(&d), &x);
     let sum = body.binary(_::Add, &skipped, &body.shaped(&ran.output, [tokens, body.ints([heads, width])]));
@@ -160,10 +160,10 @@ internal fn mamba2_verify(
             held.push(beside(&body.sliced(&history, 0, tap, before_last(TAPS - 1 - tap))));
         }
         let every = body.node(_::Concat, held, [int_holder("axis", 2)]);
-        body.output_as(latest(body, &every, &conv_state, 3), &conv_snapshots);
+        body.output_as(latest(&mut body, &every, &conv_state, 3), &conv_snapshots);
     }
     if let Some(every) = ran.states {
-        body.output_as(latest(body, &every, &ssm_state, 4), &ssm_snapshots);
+        body.output_as(latest(&mut body, &every, &ssm_state, 4), &ssm_snapshots);
     }
     body.kept_as(&xbc, &mixed_given);
     body.kept_as(&readout, &readout_given);
@@ -184,16 +184,16 @@ internal fn mamba2_verify(
 /// When R>slots, only the trailing slots tokens".
 fn latest(body: &mut FunctionBody, every: &String, held: &String, rank: i32) -> String {
     let [tokens, zero] = [
-        body.extent(every, 0),
+        body.extent(&every, 0),
         body.whole(0),
     ];
-    let skipped = body.binary(_::Max, &body.binary(_::Sub, &tokens, &body.extent(held, 0)), &zero);
-    let token = body.binary(_::Add, &body.counted_to(0, &body.extents(held, 0, Option::Some(1))), &skipped);
+    let skipped = body.binary(_::Max, &body.binary(_::Sub, &tokens, &body.extent(&held, 0)), &zero);
+    let token = body.binary(_::Add, &body.counted_to(0, &body.extents(&held, 0, Option::Some(1))), &skipped);
     let is_new = body.binary(_::Less, &token, &tokens);
-    let own = body.binary(_::Gather, every, &body.node(_::Where, [is_new, token, zero], []));
+    let own = body.binary(_::Gather, &every, &body.node(_::Where, [is_new, token, zero], []));
     return body.node(_::Where, [
         body.followed(&is_new, &body.ints([rank as i64])),
-        body.binary(_::CastLike, &own, held),
-        *held,
+        body.binary(_::CastLike, &own, &held),
+        held,
     ], []);
 }

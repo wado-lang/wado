@@ -12,15 +12,15 @@ use { subsumed_alts } from "./alt_subsumption.wado";
 /// The one classifier. Nullability and open-endedness are asked here and only
 /// here; `first_set` is the alternative's own, computed by the caller.
 internal fn alt_class(alt: &Alternative, first_set: &List<i32>, analysis: &mut GrammarAnalysis) -> AltClass {
-    if alt_is_open_ended(alt, analysis) {
+    if alt_is_open_ended(&alt, &mut analysis) {
         // `A? .` admits every token and still starts with `a`.
-        return AltClass::OpenEnded(*first_set);
+        return AltClass::OpenEnded(first_set);
     }
-    if alt_is_nullable(alt, analysis) {
-        return AltClass::Nullable(*first_set);
+    if alt_is_nullable(&alt, &mut analysis) {
+        return AltClass::Nullable(first_set);
     }
     assert !first_set.is_empty(), "an alternative that must match a token has a first set, unless it is open-ended";
-    return AltClass::Selects(*first_set);
+    return AltClass::Selects(first_set);
 }
 
 /// Whether the alternative can derive the empty string, through the rules it
@@ -28,7 +28,7 @@ internal fn alt_class(alt: &Alternative, first_set: &List<i32>, analysis: &mut G
 fn alt_is_nullable(alt: &Alternative, analysis: &mut GrammarAnalysis) -> bool {
     for let elem of &alt.elements {
         let mut visiting: List<String> = [];
-        if !analysis.element_is_nullable_deep(elem, &mut visiting) {
+        if !analysis.element_is_nullable_deep(&elem, &mut visiting) {
             return false;
         }
     }
@@ -38,8 +38,8 @@ fn alt_is_nullable(alt: &Alternative, analysis: &mut GrammarAnalysis) -> bool {
 /// `alt_class` for a caller that has no first set to hand.
 internal fn alt_class_of(alt: &Alternative, analysis: &mut GrammarAnalysis) -> AltClass {
     let mut visiting: List<String> = [];
-    let first = analysis.first_of_alt(alt, &mut visiting);
-    return alt_class(alt, &first, analysis);
+    let first = analysis.first_of_alt(&alt, &mut visiting);
+    return alt_class(&alt, &first, &mut analysis);
 }
 
 /// True when `alt` consumes a token of any kind — a `.` or `~X` written in it
@@ -49,7 +49,7 @@ internal fn alt_class_of(alt: &Alternative, analysis: &mut GrammarAnalysis) -> A
 /// cases are answered the same way behind a rule ref as in place.
 internal fn alt_is_open_ended(alt: &Alternative, analysis: &mut GrammarAnalysis) -> bool {
     let mut visiting: List<String> = [];
-    return analysis.alt_reaches_open_end(alt, &mut visiting);
+    return analysis.alt_reaches_open_end(&alt, &mut visiting);
 }
 
 /// The classification of each alternative a partition covers, in the index
@@ -64,13 +64,13 @@ internal fn alt_classes(
 ) -> List<AltClass>
     contract alt_of.len() == first_sets.len(), "one alternative per first set"
 {
-    let subsumed = subsumed_alts(alt_of, alts, ranked, analysis);
+    let subsumed = subsumed_alts(&alt_of, &alts, ranked, &mut analysis);
     let mut out: List<AltClass> = [];
     for let mut slot = 0; slot < alt_of.len(); slot += 1 {
         out.push(if subsumed[slot] {
             AltClass::Subsumed;
         } else {
-            alt_class(&alts[alt_of[slot]], &first_sets[slot], analysis);
+            alt_class(&alts[alt_of[slot]], &first_sets[slot], &mut analysis);
         });
     }
     return out;
@@ -80,24 +80,24 @@ internal fn alt_classes(
 /// sets to hand and no subset to map.
 internal fn alt_classes_of(alts: &List<Alternative>, analysis: &mut GrammarAnalysis) -> List<AltClass> {
     let slots = identity_slots(alts.len());
-    let subsumed = subsumed_alts(&slots, alts, false, analysis);
+    let subsumed = subsumed_alts(&slots, &alts, false, &mut analysis);
     let mut out: List<AltClass> = [];
     for let slot of slots {
-        out.push(if subsumed[slot] { AltClass::Subsumed } else { alt_class_of(&alts[slot], analysis) });
+        out.push(if subsumed[slot] { AltClass::Subsumed } else { alt_class_of(&alts[slot], &mut analysis) });
     }
     return out;
 }
 
 internal fn sort_group_by_specificity(group: &mut List<i32>, first_sets: &List<List<i32>>) {
     // A smaller first set is the more specific alt, so it is tried first.
-    let sets = *first_sets;
+    let sets = first_sets;
     group.sort_by(&|a: &i32, b: &i32| {
-        let sa = sets[*a].len();
-        let sb = sets[*b].len();
+        let sa = sets[a].len();
+        let sb = sets[b].len();
         if sa != sb {
             return sa.cmp(&sb);
         }
-        return a.cmp(b);
+        return a.cmp(&b);
     });
 }
 
@@ -136,8 +136,8 @@ internal fn alt_sort_priority(alt: &Alternative) -> i32 {
 /// then its `alt_sort_priority`.
 internal fn alt_match_rank(alt: &Alternative, analysis: &mut GrammarAnalysis) -> [i32, i32] {
     return [
-        ll_match_length(alt, analysis),
-        alt_sort_priority(alt),
+        ll_match_length(&alt, &mut analysis),
+        alt_sort_priority(&alt),
     ];
 }
 
@@ -150,10 +150,10 @@ internal fn ll_match_length(alt: &Alternative, analysis: &mut GrammarAnalysis) -
     let mut seen_mandatory: bool = false;
     for let elem of &alt.elements {
         let mut visiting: List<String> = [];
-        if !analysis.element_is_nullable_deep(elem, &mut visiting) {
+        if !analysis.element_is_nullable_deep(&elem, &mut visiting) {
             count += 1;
             seen_mandatory = true;
-        } else if seen_mandatory && analysis.element_is_first_exact(elem) {
+        } else if seen_mandatory && analysis.element_is_first_exact(&elem) {
             count += 1;
         }
     }
@@ -163,18 +163,18 @@ internal fn ll_match_length(alt: &Alternative, analysis: &mut GrammarAnalysis) -
 internal fn sort_group_by_element_count(group: &mut List<i32>, alts: &List<Alternative>) {
     // The source-order tie-break is what makes the tournament's first-tried
     // alt deterministic.
-    let all = *alts;
+    let all = alts;
     group.sort_by(&|a: &i32, b: &i32| {
-        let pa = alt_sort_priority(&all[*a]);
-        let pb = alt_sort_priority(&all[*b]);
+        let pa = alt_sort_priority(&all[a]);
+        let pb = alt_sort_priority(&all[b]);
         if pa != pb {
             return pb.cmp(&pa);
         }
-        let ea = all[*a].elements.len();
-        let eb = all[*b].elements.len();
+        let ea = all[a].elements.len();
+        let eb = all[b].elements.len();
         if ea != eb {
             return eb.cmp(&ea);
         }
-        return a.cmp(b);
+        return a.cmp(&b);
     });
 }

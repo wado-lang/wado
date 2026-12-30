@@ -40,7 +40,7 @@ fn parse_leaf(p: &mut Parser) -> Result<NodeA, String> {
 fn parse_item(p: &mut Parser) -> Result<NodeA, String> {
     let kind = p.peek_kind();
     if kind == 1 {
-        let node = parse_leaf(p)?;
+        let node = parse_leaf(&mut p)?;
         return Result::<NodeA, String>::Ok(node);
     }
     return Result::<NodeA, String>::Err("no match");
@@ -48,7 +48,7 @@ fn parse_item(p: &mut Parser) -> Result<NodeA, String> {
 
 fn parse_root(p: &mut Parser) -> Result<i32, String> {
     while p.peek_kind() == 1 {
-        let item = parse_item(p)?;
+        let item = parse_item(&mut p)?;
     }
     assert p.pos == 1, `expected pos=1, got pos=${p.pos}`;
     return Result::<i32, String>::Ok(0);

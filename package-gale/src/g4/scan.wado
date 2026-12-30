@@ -53,8 +53,8 @@ internal fn comment_end(src: &StrSlice, i: i32, n: i32) -> Option<i32> {
         return null;
     }
     return match src.byte_at(i + 1) {
-        b'/' => Option::Some(scan_line_comment(src, i)),
-        b'*' => Option::Some(scan_block_comment(src, i)),
+        b'/' => Option::Some(scan_line_comment(&src, i)),
+        b'*' => Option::Some(scan_block_comment(&src, i)),
         _ => null,
     };
 }
@@ -63,7 +63,7 @@ internal fn comment_end(src: &StrSlice, i: i32, n: i32) -> Option<i32> {
 /// quote. Honors `\` escapes. Returns the offset just past the closing
 /// quote, or `src.len()` if unterminated.
 internal fn scan_string(src: &StrSlice, pos: i32) -> i32 {
-    return scan_closed_string(src, pos).unwrap_or(src.len());
+    return scan_closed_string(&src, pos).unwrap_or(src.len());
 }
 
 /// `scan_string`, with an unterminated string reported as `None`.
@@ -102,7 +102,7 @@ internal fn scan_template(src: &StrSlice, pos: i32, n: i32) -> [i32, List<[i32, 
             return [i + 1, holes];
         }
         if b == b'$' && i + 1 < n && src.byte_at(i + 1) == b'{' {
-            let Some(close) = match_delim(src, i + 1, n, b'{', b'}') else {
+            let Some(close) = match_delim(&src, i + 1, n, b'{', b'}') else {
                 holes.push([i + 2, n]);
                 return [n, holes];
             };
@@ -119,9 +119,9 @@ internal fn scan_template(src: &StrSlice, pos: i32, n: i32) -> [i32, List<[i32, 
 /// `null` where none does: what a scan of Wado code steps over whole.
 internal fn wado_opaque_end(src: &StrSlice, i: i32, n: i32) -> Option<i32> {
     return match src.byte_at(i) {
-        b'"' | b'\'' => Option::Some(scan_string(src, i)),
-        b'`' => Option::Some(scan_template(src, i, n).0),
-        _ => comment_end(src, i, n),
+        b'"' | b'\'' => Option::Some(scan_string(&src, i)),
+        b'`' => Option::Some(scan_template(&src, i, n).0),
+        _ => comment_end(&src, i, n),
     };
 }
 
@@ -129,10 +129,10 @@ internal fn wado_opaque_end(src: &StrSlice, i: i32, n: i32) -> Option<i32> {
 /// template's literal text — with the `${ ... }` code spans inside it.
 internal fn inert_at(src: &StrSlice, i: i32, n: i32) -> [i32, List<[i32, i32]>] {
     if src.byte_at(i) == b'`' {
-        return scan_template(src, i, n);
+        return scan_template(&src, i, n);
     }
     let none: List<[i32, i32]> = [];
-    return [wado_opaque_end(src, i, n).unwrap_or(i), none];
+    return [wado_opaque_end(&src, i, n).unwrap_or(i), none];
 }
 
 /// In Wado code, the offset just past the delimiter matching the `open_b` at
@@ -141,7 +141,7 @@ internal fn match_delim(src: &StrSlice, open: i32, n: i32, open_b: u8, close_b: 
     let mut depth = 0;
     let mut i = open;
     while i < n {
-        if let Some(end) = wado_opaque_end(src, i, n) {
+        if let Some(end) = wado_opaque_end(&src, i, n) {
             i = end;
             continue;
         }
@@ -170,13 +170,13 @@ internal fn split_top_level_commas(src: &StrSlice, declarations: bool) -> List<S
     let mut in_type = declarations;
     let mut i = 0;
     while i < n {
-        if let Some(end) = wado_opaque_end(src, i, n) {
+        if let Some(end) = wado_opaque_end(&src, i, n) {
             i = end;
             continue;
         }
         let b = src.byte_at(i);
         if b matches { b'(' | b'[' | b'{' }
-            || b == b'<' && (in_type || open.last() == Option::Some(b'<') || opens_type_args(src, i)) {
+            || b == b'<' && (in_type || open.last() == Option::Some(b'<') || opens_type_args(&src, i)) {
             open.push(b);
         } else if b matches { b')' | b']' | b'}' }
             || b == b'>' && open.last() == Option::Some(b'<') && src.byte_at(i - 1) != b'-' {
@@ -203,19 +203,19 @@ internal fn split_top_level_commas(src: &StrSlice, declarations: bool) -> List<S
 /// Whether the `<` at `lt` follows a turbofish `::`, or a path where Wado
 /// expects a type: after `as`, a single `:` or `->`.
 fn opens_type_args(src: &StrSlice, lt: i32) -> bool {
-    if text_at(src, lt - 2, lt, "::") {
+    if text_at(&src, lt - 2, lt, "::") {
         return true;
     }
-    let mut j = ident_start(src, lt);
-    while text_at(src, j - 2, j, "::") {
-        j = ident_start(src, j - 2);
+    let mut j = ident_start(&src, lt);
+    while text_at(&src, j - 2, j, "::") {
+        j = ident_start(&src, j - 2);
     }
     while j > 0 && src.byte_at(j - 1).is_ascii_whitespace() {
         j -= 1;
     }
-    return word_at(src, j - 2, j, "as")
-        || text_at(src, j - 2, j, "->")
-        || text_at(src, j - 1, j, ":") && !text_at(src, j - 2, j, "::");
+    return word_at(&src, j - 2, j, "as")
+        || text_at(&src, j - 2, j, "->")
+        || text_at(&src, j - 1, j, ":") && !text_at(&src, j - 2, j, "::");
 }
 
 /// The start of the identifier ending at `end`, which is `end` itself when
@@ -224,7 +224,7 @@ internal fn ident_start(src: &StrSlice, end: i32) -> i32 {
     let mut j = end;
     while j > 0 {
         let prev = src.floor_char_boundary(j - 1);
-        if !is_id_continue_char(char_at(src, prev)) {
+        if !is_id_continue_char(char_at(&src, prev)) {
             break;
         }
         j = prev;
@@ -236,7 +236,7 @@ internal fn ident_start(src: &StrSlice, end: i32) -> i32 {
 /// none does.
 internal fn ident_end(src: &StrSlice, start: i32, n: i32) -> i32 {
     let mut j = start;
-    while j < n && is_id_continue_char(char_at(src, j)) {
+    while j < n && is_id_continue_char(char_at(&src, j)) {
         j = if src.byte_at(j) < 0x80 { j + 1 } else { src.ceil_char_boundary(j + 1) };
     }
     return j;
@@ -245,10 +245,10 @@ internal fn ident_end(src: &StrSlice, start: i32, n: i32) -> i32 {
 /// The end of the host identifier starting at `start`, which may start with
 /// '_'. `start` itself when none starts there.
 internal fn name_end(src: &StrSlice, start: i32, n: i32) -> i32 {
-    if start >= n || !is_id_start_char(char_at(src, start)) {
+    if start >= n || !is_id_start_char(char_at(&src, start)) {
         return start;
     }
-    return ident_end(src, start, n);
+    return ident_end(&src, start, n);
 }
 
 /// The end of the grammar name starting at `start`: a NameStartChar, then
@@ -257,7 +257,7 @@ internal fn grammar_name_end(src: &StrSlice, start: i32, n: i32) -> i32 {
     if start < n && src.byte_at(start) == b'_' {
         return start;
     }
-    return name_end(src, start, n);
+    return name_end(&src, start, n);
 }
 
 /// Scan an ANTLR4 char class `[...]`. `pos` must point at the opening `[`.
@@ -296,10 +296,10 @@ internal fn scan_balanced(src: &StrSlice, open_idx: i32, open: u8, close: u8) ->
     let mut depth = 1;
     while i < n {
         let b = src.byte_at(i);
-        if let Some(end) = comment_end(src, i, n) {
+        if let Some(end) = comment_end(&src, i, n) {
             i = end;
         } else if b == b'"' || b == b'\'' {
-            i = scan_string(src, i);
+            i = scan_string(&src, i);
         } else if b == open {
             depth += 1;
             i += 1;
@@ -349,17 +349,17 @@ internal fn text_at<S: AsStrSlice>(src: &StrSlice, i: i32, n: i32, text: S) -> b
 /// Whether `word` sits at `i` as a whole word, not part of a longer name.
 internal fn word_at<S: AsStrSlice>(src: &StrSlice, i: i32, n: i32, word: S) -> bool {
     let w = word.as_str_slice();
-    if !text_at(src, i, n, w) {
+    if !text_at(&src, i, n, w) {
         return false;
     }
-    return ident_start(src, i) == i && ident_end(src, i + w.len(), n) == i + w.len();
+    return ident_start(&src, i) == i && ident_end(&src, i + w.len(), n) == i + w.len();
 }
 
 /// Past the whitespace and comments from `start`, stopping at `n`.
 internal fn skip_trivia(src: &StrSlice, start: i32, n: i32) -> i32 {
-    let mut i = skip_ws(src, start, n);
-    while i < n && let Some(end) = comment_end(src, i, n) {
-        i = skip_ws(src, end, n);
+    let mut i = skip_ws(&src, start, n);
+    while i < n && let Some(end) = comment_end(&src, i, n) {
+        i = skip_ws(&src, end, n);
     }
     return i;
 }
@@ -371,7 +371,7 @@ internal fn calls_method<S: AsStrSlice>(src: &StrSlice, name: S) -> bool {
     let n = src.len();
     let mut i = 0;
     while i < n {
-        let [end, spans] = inert_at(src, i, n);
+        let [end, spans] = inert_at(&src, i, n);
         if end > i {
             if spans.into_iter().any(&|s: [i32, i32]| calls_method(&src.slice(s.0, s.1), method)) {
                 return true;
@@ -380,8 +380,8 @@ internal fn calls_method<S: AsStrSlice>(src: &StrSlice, name: S) -> bool {
             continue;
         }
         if src.byte_at(i) == b'.' {
-            let at = skip_trivia(src, i + 1, n);
-            if word_at(src, at, n, method) && text_at(src, skip_trivia(src, at + method.len(), n), n, "(") {
+            let at = skip_trivia(&src, i + 1, n);
+            if word_at(&src, at, n, method) && text_at(&src, skip_trivia(&src, at + method.len(), n), n, "(") {
                 return true;
             }
         }

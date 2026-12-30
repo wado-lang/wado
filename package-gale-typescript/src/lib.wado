@@ -131,7 +131,7 @@ enum Bracket {
 
 impl EmbedKind {
     fn nests(&self) -> Bracket {
-        return match *self {
+        return match self {
             _::Template | _::JsxExpression => Bracket::Brace,
             _::JsxTypeArguments => Bracket::Angle,
         };
@@ -143,14 +143,14 @@ impl EmbedKind {
 /// attribute is unnamed), or by `extends` and then neither `=`, `/` nor `>`,
 /// which would make `extends` a JSX attribute.
 fn opens_type_parameters(view: &LexerView) -> bool {
-    let mut k = skip_space(view, 1);
+    let mut k = skip_space(&view, 1);
     if !is_name_start(view.la(k)) {
         return false;
     }
     while is_name_part(view.la(k)) {
         k += 1;
     }
-    k = skip_space(view, k);
+    k = skip_space(&view, k);
     if view.la(k) == b',' as i32 || view.la(k) == b'=' as i32 {
         return true;
     }
@@ -163,7 +163,7 @@ fn opens_type_parameters(view: &LexerView) -> bool {
     if is_name_part(view.la(k)) {
         return false;
     }
-    let next = view.la(skip_space(view, k));
+    let next = view.la(skip_space(&view, k));
     return next != b'=' as i32 && next != b'/' as i32 && next != b'>' as i32;
 }
 
@@ -380,7 +380,7 @@ pub fn parse_typescript<S: AsStrSlice>(source: S, dialect: Dialect) -> ParseResu
 /// JSXOpeningElement does not equal to the source text matched by the
 /// JSXElementName of JSXClosingElement."
 fn check_closing_tags(result: &mut ParseResult) {
-    let found = mismatched_closing_tags(result);
+    let found = mismatched_closing_tags(&result);
     result.diagnostics.extend(&found);
     result.diagnostics.sort_by(&|a, b| a.span.start.cmp(&b.span.start));
 }
@@ -422,7 +422,7 @@ fn mismatched_closing_tags(result: &ParseResult) -> List<Diagnostic> {
 
 /// The parse tree of `result` in the `toStringTree` form ANTLR4 prints.
 pub fn to_string_tree(result: &ParseResult) -> String {
-    return ts::to_string_tree(result);
+    return ts::to_string_tree(&result);
 }
 
 /// The syntax errors in TypeScript `source`, one rendered message each; empty

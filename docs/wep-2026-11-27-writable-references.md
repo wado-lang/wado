@@ -194,9 +194,7 @@ of `fn` and `fn mut` it is, and making `fn mut` affine would restore nothing.
 calling it needs a `mut` root.
 
 A closure that captures a `&mut` refers into an affine local, so the rule that
-already holds such a closure inside the local's scope
-([Affine Types](./spec-affine.md#references-into-affine-values)) holds this
-one. That covers a binding a pattern scopes too: a closure cannot carry it past
+already holds such a closure inside the local's scope holds this one. That covers a binding a pattern scopes too: a closure cannot carry it past
 the arm that stores it back.
 
 ### `&` of a type replaced on assignment is its value

@@ -29,11 +29,9 @@ reach one slot.
 
 Rust's answer is `std::mem::swap(&mut a, &mut b)`. That shape does not fit Wado:
 
-- `&mut` of a primitive, `enum` or `flags` element is an error
-  ([spec-memory § References to a Value Replaced on Assignment](./spec-memory.md#references-to-a-value-replaced-on-assignment)),
-  so `swap(&mut xs[i], &mut xs[j])` cannot be written on a `List<i32>`.
-- `&mut` of a `variant` element points to a copy, so replacing the value
-  through it would not reach the list.
+- Two elements of one list are not lent to one call by `&mut`
+  ([A Place Written While It Is Lent](./spec-memory.md#a-place-written-while-it-is-lent)),
+  so `swap(&mut xs[i], &mut xs[j])` cannot be written.
 
 A place is not a concept the language surface has. What it has is the
 assignment target. Each form a target takes already dispatches to a trait of

@@ -101,7 +101,7 @@ use t_DelegatorRuleOverridesDelegates from "../../grammars/CompositeParsers/Dele
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: CompositeParsers/BringInLiteralsFromDelegate" {
     let input = "=a";
-    let result = t_BringInLiteralsFromDelegate::parse_s(&input);
+    let result = t_BringInLiteralsFromDelegate::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -116,7 +116,7 @@ test "stage_a_parse: CompositeParsers/BringInLiteralsFromDelegate" {
 test "stage_c_output: CompositeParsers/BringInLiteralsFromDelegate" {
     let input = "=a";
     let expected = "S.a";
-    let result = t_BringInLiteralsFromDelegate::parse_s(&input);
+    let result = t_BringInLiteralsFromDelegate::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -128,7 +128,7 @@ test "stage_c_output: CompositeParsers/BringInLiteralsFromDelegate" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: CompositeParsers/CombinedImportsCombined" {
     let input = "x 34 9";
-    let result = t_CombinedImportsCombined::parse_s(&input);
+    let result = t_CombinedImportsCombined::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -143,7 +143,7 @@ test "stage_a_parse: CompositeParsers/CombinedImportsCombined" {
 test "stage_c_output: CompositeParsers/CombinedImportsCombined" {
     let input = "x 34 9";
     let expected = "S.x\n";
-    let result = t_CombinedImportsCombined::parse_s(&input);
+    let result = t_CombinedImportsCombined::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -155,7 +155,7 @@ test "stage_c_output: CompositeParsers/CombinedImportsCombined" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: CompositeParsers/DelegatesSeeSameTokenType" {
     let input = "aa";
-    let result = t_DelegatesSeeSameTokenType::parse_s(&input);
+    let result = t_DelegatesSeeSameTokenType::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -170,7 +170,7 @@ test "stage_a_parse: CompositeParsers/DelegatesSeeSameTokenType" {
 test "stage_c_output: CompositeParsers/DelegatesSeeSameTokenType" {
     let input = "aa";
     let expected = "S.x\nT.y\n";
-    let result = t_DelegatesSeeSameTokenType::parse_s(&input);
+    let result = t_DelegatesSeeSameTokenType::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -182,7 +182,7 @@ test "stage_c_output: CompositeParsers/DelegatesSeeSameTokenType" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: CompositeParsers/DelegatorAccessesDelegateMembers" {
     let input = "b";
-    let result = t_DelegatorAccessesDelegateMembers::parse_s(&input);
+    let result = t_DelegatorAccessesDelegateMembers::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -197,7 +197,7 @@ test "stage_a_parse: CompositeParsers/DelegatorAccessesDelegateMembers" {
 test "stage_c_output: CompositeParsers/DelegatorAccessesDelegateMembers" {
     let input = "b";
     let expected = "foo\n";
-    let result = t_DelegatorAccessesDelegateMembers::parse_s(&input);
+    let result = t_DelegatorAccessesDelegateMembers::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -209,7 +209,7 @@ test "stage_c_output: CompositeParsers/DelegatorAccessesDelegateMembers" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: CompositeParsers/DelegatorInvokesDelegateRule" {
     let input = "b";
-    let result = t_DelegatorInvokesDelegateRule::parse_s(&input);
+    let result = t_DelegatorInvokesDelegateRule::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -224,7 +224,7 @@ test "stage_a_parse: CompositeParsers/DelegatorInvokesDelegateRule" {
 test "stage_c_output: CompositeParsers/DelegatorInvokesDelegateRule" {
     let input = "b";
     let expected = "S.a\n";
-    let result = t_DelegatorInvokesDelegateRule::parse_s(&input);
+    let result = t_DelegatorInvokesDelegateRule::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -236,7 +236,7 @@ test "stage_c_output: CompositeParsers/DelegatorInvokesDelegateRule" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: CompositeParsers/DelegatorInvokesDelegateRuleWithArgs" {
     let input = "b";
-    let result = t_DelegatorInvokesDelegateRuleWithArgs::parse_s(&input);
+    let result = t_DelegatorInvokesDelegateRuleWithArgs::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -251,7 +251,7 @@ test "stage_a_parse: CompositeParsers/DelegatorInvokesDelegateRuleWithArgs" {
 test "stage_c_output: CompositeParsers/DelegatorInvokesDelegateRuleWithArgs" {
     let input = "b";
     let expected = "S.a1000\n";
-    let result = t_DelegatorInvokesDelegateRuleWithArgs::parse_s(&input);
+    let result = t_DelegatorInvokesDelegateRuleWithArgs::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -263,7 +263,7 @@ test "stage_c_output: CompositeParsers/DelegatorInvokesDelegateRuleWithArgs" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: CompositeParsers/DelegatorInvokesDelegateRuleWithReturnStruct" {
     let input = "b";
-    let result = t_DelegatorInvokesDelegateRuleWithReturnStruct::parse_s(&input);
+    let result = t_DelegatorInvokesDelegateRuleWithReturnStruct::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -278,7 +278,7 @@ test "stage_a_parse: CompositeParsers/DelegatorInvokesDelegateRuleWithReturnStru
 test "stage_c_output: CompositeParsers/DelegatorInvokesDelegateRuleWithReturnStruct" {
     let input = "b";
     let expected = "S.ab";
-    let result = t_DelegatorInvokesDelegateRuleWithReturnStruct::parse_s(&input);
+    let result = t_DelegatorInvokesDelegateRuleWithReturnStruct::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -290,7 +290,7 @@ test "stage_c_output: CompositeParsers/DelegatorInvokesDelegateRuleWithReturnStr
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: CompositeParsers/DelegatorInvokesFirstVersionOfDelegateRule" {
     let input = "b";
-    let result = t_DelegatorInvokesFirstVersionOfDelegateRule::parse_s(&input);
+    let result = t_DelegatorInvokesFirstVersionOfDelegateRule::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -305,7 +305,7 @@ test "stage_a_parse: CompositeParsers/DelegatorInvokesFirstVersionOfDelegateRule
 test "stage_c_output: CompositeParsers/DelegatorInvokesFirstVersionOfDelegateRule" {
     let input = "b";
     let expected = "S.a\n";
-    let result = t_DelegatorInvokesFirstVersionOfDelegateRule::parse_s(&input);
+    let result = t_DelegatorInvokesFirstVersionOfDelegateRule::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -317,7 +317,7 @@ test "stage_c_output: CompositeParsers/DelegatorInvokesFirstVersionOfDelegateRul
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: CompositeParsers/DelegatorRuleOverridesDelegate" {
     let input = "c";
-    let result = t_DelegatorRuleOverridesDelegate::parse_a(&input);
+    let result = t_DelegatorRuleOverridesDelegate::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -332,7 +332,7 @@ test "stage_a_parse: CompositeParsers/DelegatorRuleOverridesDelegate" {
 test "stage_c_output: CompositeParsers/DelegatorRuleOverridesDelegate" {
     let input = "c";
     let expected = "S.a";
-    let result = t_DelegatorRuleOverridesDelegate::parse_a(&input);
+    let result = t_DelegatorRuleOverridesDelegate::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -344,7 +344,7 @@ test "stage_c_output: CompositeParsers/DelegatorRuleOverridesDelegate" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: CompositeParsers/DelegatorRuleOverridesDelegates" {
     let input = "c";
-    let result = t_DelegatorRuleOverridesDelegates::parse_a(&input);
+    let result = t_DelegatorRuleOverridesDelegates::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -359,7 +359,7 @@ test "stage_a_parse: CompositeParsers/DelegatorRuleOverridesDelegates" {
 test "stage_c_output: CompositeParsers/DelegatorRuleOverridesDelegates" {
     let input = "c";
     let expected = "M.b\nS.a\n";
-    let result = t_DelegatorRuleOverridesDelegates::parse_a(&input);
+    let result = t_DelegatorRuleOverridesDelegates::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }

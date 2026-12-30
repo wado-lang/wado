@@ -49,7 +49,7 @@ impl Message for Keyed {
         w.raw(&self.unknown_fields);
     }
 
-    fn merge_field<B: Input>(&mut self, number: i32, r: &mut Reader<B>) -> Result<bool, DecodeError> {
+    fn merge_field<affine B: Input>(&mut self, number: i32, r: &mut Reader<B>) -> Result<bool, DecodeError> {
         if number == 1 {
             return r.map::<Enum<Closed>, Int32, Closed, i32>(&mut self.m);
         }

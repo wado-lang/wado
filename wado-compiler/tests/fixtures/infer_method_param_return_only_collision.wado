@@ -44,7 +44,7 @@ impl<T: Default, E: Default> Decoder for Result<T, E> {
 }
 
 fn decode<X: Decoder>(va: &mut VAImpl) -> Result<X, i32> {
-    return X::decode(va);
+    return X::decode(&mut va);
 }
 
 test "return-only method param resolves per call site (Ok arm -> T)" {

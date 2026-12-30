@@ -28,12 +28,10 @@ impl Future<i32> for MockFuture {
         resume Future::<i32>::new()
     }
     fn read(&mut self, this: &Future<i32>) -> Option<i32> {
-        let _ = this;
         self.read_count += 1;
         resume self.stored
     }
     fn drop(&mut self, this: &Future<i32>) {
-        let _ = this;
         resume ()
     }
     ..trap
@@ -41,13 +39,11 @@ impl Future<i32> for MockFuture {
 
 impl FutureWritable<i32> for MockFuture {
     fn write(&mut self, this: &FutureWritable<i32>, value: i32) -> FutureWrite<i32> {
-        let _ = this;
         self.stored = Option::Some(value);
         self.write_count += 1;
         resume FutureWrite { rest: null, result: FutureWriteResult::Completed }
     }
     fn drop(&mut self, this: &FutureWritable<i32>) {
-        let _ = this;
         resume ()
     }
     ..trap

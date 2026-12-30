@@ -29,8 +29,8 @@ internal fn rms_normalization(
 ) -> Result<(), String> {
     let { x, scale, axis, epsilon, stash_type, y } = op;
     let axes = body.axes_from(axis, &x);
-    computes_in_stash(decomposed, body, stash_type)?;
-    body.output_as(rms_scaled(body, &body.cast(x), &axes, epsilon, &scale), &y);
+    computes_in_stash(&decomposed, &mut body, stash_type)?;
+    body.output_as(rms_scaled(&mut body, &body.cast(x), &axes, epsilon, &scale), &y);
     return Result::Ok(());
 }
 
@@ -42,7 +42,7 @@ internal fn simplified_layer_normalization(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { x, scale, axis, epsilon, stash_type, y } = op;
-    return rms_normalization(RMSNormalizationOp { x, scale, axis, epsilon, stash_type, y }, decomposed, body);
+    return rms_normalization(RMSNormalizationOp { x, scale, axis, epsilon, stash_type, y }, &mut decomposed, &mut body);
 }
 
 /// Sets the element `stash_type` names as the one the body computes in.
@@ -66,7 +66,7 @@ internal fn layer_normalization(
 ) -> Result<(), String> {
     let { x, scale, b, axis, epsilon, stash_type, y, mean, inv_std_dev } = op;
     let axes = body.axes_from(axis, &x);
-    computes_in_stash(decomposed, body, stash_type)?;
+    computes_in_stash(&decomposed, &mut body, stash_type)?;
     let moments = body.moments(&body.cast(x), &axes, epsilon);
     body.kept_as(&moments.mean, &mean);
     body.kept_as(&moments.inverse, &inv_std_dev);
@@ -94,7 +94,7 @@ internal fn instance_normalization(
     let x = body.cast(input);
     let axes = body.axes_from(2, &input);
     let { centered, inverse, .. } = body.moments(&x, &axes, epsilon);
-    let y = channels_scaled(body, &body.binary(_::Mul, &centered, &inverse), &scale, &b);
+    let y = channels_scaled(&mut body, &body.binary(_::Mul, &centered, &inverse), &scale, &b);
     body.output_as(body.binary(_::CastLike, &y, &input), &output);
     return Result::Ok(());
 }
@@ -102,9 +102,9 @@ internal fn instance_normalization(
 /// `x`, whose axis 1 lists its channels, scaled by `by` and shifted by `shift`,
 /// which give one element a channel, in the body's element.
 fn channels_scaled(body: &mut FunctionBody, x: &String, by: &String, shift: &String) -> String {
-    let scale = body.cast(body.per_channel(by, x));
-    let bias = body.cast(body.per_channel(shift, x));
-    return body.binary(_::Add, &body.binary(_::Mul, x, &scale), &bias);
+    let scale = body.cast(body.per_channel(&by, &x));
+    let bias = body.cast(body.per_channel(&shift, &x));
+    return body.binary(_::Add, &body.binary(_::Mul, &x, &scale), &bias);
 }
 
 /// `GroupNormalization` from opset 21: "the first stage normalizes the elements
@@ -119,8 +119,8 @@ internal fn group_normalization(
 ) -> Result<(), String> {
     let { x, scale, bias, epsilon, num_groups, stash_type, y } = op;
     let groups = decomposed.positive("num_groups", num_groups)?;
-    computes_in_stash(decomposed, body, stash_type)?;
-    let normalized = grouped_rows(body, &body.cast(x), groups, epsilon);
+    computes_in_stash(&decomposed, &mut body, stash_type)?;
+    let normalized = grouped_rows(&mut body, &body.cast(x), groups, epsilon);
     let scaled = body.binary(_::Mul, &body.binary(_::CastLike, &normalized, &x), &body.per_channel(&scale, &x));
     body.output_as(body.binary(_::Add, &scaled, &body.per_channel(&bias, &x)), &y);
     return Result::Ok(());
@@ -128,15 +128,15 @@ internal fn group_normalization(
 
 /// `x` standardized over each of the `groups` its channels, axis 1, are in.
 fn grouped_rows(body: &mut FunctionBody, x: &String, groups: i64, epsilon: f32) -> String {
-    let grouped = body.shaped(x, [
-        body.extents(x, 0, Option::Some(1)),
+    let grouped = body.shaped(&x, [
+        body.extents(&x, 0, Option::Some(1)),
         body.ints([groups]),
-        body.binary(_::Div, &body.extents(x, 1, Option::Some(2)), &body.ints([groups])),
-        body.extents(x, 2, null),
+        body.binary(_::Div, &body.extents(&x, 1, Option::Some(2)), &body.ints([groups])),
+        body.extents(&x, 2, null),
     ]);
     let axes = body.axes_from(2, &grouped);
     let { centered, inverse, .. } = body.moments(&grouped, &axes, epsilon);
-    return body.shaped(&body.binary(_::Mul, &centered, &inverse), [body.extents(x, 0, null)]);
+    return body.shaped(&body.binary(_::Mul, &centered, &inverse), [body.extents(&x, 0, null)]);
 }
 
 /// onnxruntime's `GroupNorm`, "y = gamma * (x - mean) / sqrt(variance +
@@ -149,10 +149,10 @@ internal fn contrib_group_norm(
 ) -> Result<(), String> {
     let { x, gamma, beta, activation, channels_last, epsilon, groups, y } = op;
     let norm = ChannelGroups { x, gamma, beta, activation, channels_last, epsilon, groups };
-    norm.checked(decomposed)?;
+    norm.checked(&mut decomposed)?;
     body.computes_in(ElementKind::F32);
-    let first = norm.channels_second(body, body.cast(x));
-    return norm.normalized(decomposed, body, &first, &y);
+    let first = norm.channels_second(&mut body, body.cast(x));
+    return norm.normalized(&decomposed, &mut body, &first, &y);
 }
 
 /// onnxruntime's `SkipGroupNorm`, the `GroupNorm` of "s = x + skip + bias",
@@ -164,13 +164,13 @@ internal fn skip_group_norm(
 ) -> Result<(), String> {
     let { x, gamma, beta, skip, bias, activation, channels_last, epsilon, groups, y, s } = op;
     let norm = ChannelGroups { x, gamma, beta, activation, channels_last, epsilon, groups };
-    norm.checked(decomposed)?;
+    norm.checked(&mut decomposed)?;
     let channels = norm.channel_axis();
     if let Some(b) = bias {
         decomposed.spans(b, x, [channels])?;
     }
     body.computes_in(ElementKind::F32);
-    let first = norm.channels_second(body, body.cast(x));
+    let first = norm.channels_second(&mut body, body.cast(x));
     let shape = decomposed.extents_of(skip)?;
     let spread = if shape.len() == 2 {
         decomposed.spans(skip, x, [0, channels])?;
@@ -185,16 +185,16 @@ internal fn skip_group_norm(
                 decomposed.fitted([skip, axis], [x, axis], _::Equal)?;
             }
         }
-        norm.channels_second(body, body.cast(skip));
+        norm.channels_second(&mut body, body.cast(skip));
     };
     let mut sum = body.binary(_::Add, &first, &spread);
     if let Some(b) = bias {
         sum = body.binary(_::Add, &sum, &body.cast(body.per_channel(&b, &sum)));
     }
     if let Some(name) = s {
-        body.output_to(_::CastLike, [norm.channels_back(body, sum), x], name);
+        body.output_to(_::CastLike, [norm.channels_back(&mut body, sum), x], name);
     }
-    return norm.normalized(decomposed, body, &sum, &y);
+    return norm.normalized(&decomposed, &mut body, &sum, &y);
 }
 
 /// What onnxruntime's two group normalizations share.
@@ -250,10 +250,10 @@ impl ChannelGroups {
         if y matches { null } {
             return Result::Ok(());
         }
-        let grouped = grouped_rows(body, rows, self.groups, epsilon);
-        let line = channels_scaled(body, &grouped, &self.gamma, &self.beta);
+        let grouped = grouped_rows(&mut body, &rows, self.groups, epsilon);
+        let line = channels_scaled(&mut body, &grouped, &self.gamma, &self.beta);
         let active = if self.activation == 1 { body.silu(&line) } else { line };
-        body.output_as(body.binary(_::CastLike, &self.channels_back(body, active), &self.x), y);
+        body.output_as(body.binary(_::CastLike, &self.channels_back(&mut body, active), &self.x), &y);
         return Result::Ok(());
     }
 }
@@ -295,13 +295,13 @@ internal fn batch_normalization(
     let by_channel = decomposed.since != 7 || spatial != Option::Some(0);
     body.computes_in(ElementKind::F32);
     let statistic = |body: &mut FunctionBody, s: &String| -> String {
-        return body.cast(if by_channel { body.per_channel(s, &x) } else { *s });
+        return body.cast(if by_channel { body.per_channel(&s, &x) } else { s });
     };
-    let centered = body.binary(_::Sub, &body.cast(x), &statistic(body, &input_mean));
-    let variance = statistic(body, &input_var);
+    let centered = body.binary(_::Sub, &body.cast(x), &statistic(&mut body, &input_mean));
+    let variance = statistic(&mut body, &input_var);
     let deviation = body.unary(_::Sqrt, &body.binary(_::Add, &variance, &body.constant(epsilon)));
-    let scaled = body.binary(_::Mul, &body.binary(_::Div, &centered, &deviation), &statistic(body, &scale));
-    body.output_as(body.binary(_::CastLike, &body.binary(_::Add, &scaled, &statistic(body, &b)), &x), &y);
+    let scaled = body.binary(_::Mul, &body.binary(_::Div, &centered, &deviation), &statistic(&mut body, &scale));
+    body.output_as(body.binary(_::CastLike, &body.binary(_::Add, &scaled, &statistic(&mut body, &b)), &x), &y);
     return Result::Ok(());
 }
 
@@ -318,19 +318,19 @@ internal fn lp_normalization(
     }
     let along = body.ints([axis]);
     body.computes_in(ElementKind::F32);
-    let y = lp_normalized(body, &body.cast(input), p as f32, &along);
+    let y = lp_normalized(&mut body, &body.cast(input), p as f32, &along);
     body.output_as(body.binary(_::CastLike, &y, &input), &output);
     return Result::Ok(());
 }
 
 /// `x` over its `p` norm along `axis`, and zero where that is zero.
 internal fn lp_normalized(body: &mut FunctionBody, x: &String, p: f32, axis: &String) -> String {
-    let norm = body.lp_norm(x, p, &|body, powers| body.binary(_::ReduceSum, powers, axis));
+    let norm = body.lp_norm(&x, p, &|body, powers| body.binary(_::ReduceSum, &powers, &axis));
     let zero = body.constant(0.0);
     return body.node(_::Where, [
         body.binary(_::Equal, &norm, &zero),
         zero,
-        body.binary(_::Div, x, &norm),
+        body.binary(_::Div, &x, &norm),
     ], []);
 }
 
@@ -343,10 +343,10 @@ internal fn skip_rms_normalization(
 ) -> Result<(), String> {
     let { input, skip, gamma, bias, epsilon, output, mean, inv_std_var, input_skip_bias_sum } = op;
     body.computes_in(ElementKind::F32);
-    let sum = residual(body, &input, [Option::Some(skip), bias], &input_skip_bias_sum);
+    let sum = residual(&mut body, &input, [Option::Some(skip), bias], &input_skip_bias_sum);
     let last = body.ints([-1]);
     if output matches { Some(_) } {
-        body.output_as(rms_scaled(body, &sum, &last, epsilon, &gamma), &output);
+        body.output_as(rms_scaled(&mut body, &sum, &last, epsilon, &gamma), &output);
     }
     if mean matches { Some(_) } || inv_std_var matches { Some(_) } {
         // It takes no mean from the sum, of which onnxruntime gives 0.
@@ -367,7 +367,7 @@ internal fn skip_layer_normalization(
 ) -> Result<(), String> {
     let { input, skip, gamma, beta, bias, epsilon, output, mean, inv_std_var, input_skip_bias_sum } = op;
     body.computes_in(ElementKind::F32);
-    let sum = residual(body, &input, [Option::Some(skip), bias], &input_skip_bias_sum);
+    let sum = residual(&mut body, &input, [Option::Some(skip), bias], &input_skip_bias_sum);
     let moments = body.moments(&sum, &body.ints([-1]), epsilon);
     body.kept_as(&moments.mean, &mean);
     body.kept_as(&moments.inverse, &inv_std_var);
@@ -379,7 +379,7 @@ internal fn skip_layer_normalization(
     } else {
         null;
     };
-    let y = moments.standardized(body, [body.cast(gamma), shift]);
+    let y = moments.standardized(&mut body, [body.cast(gamma), shift]);
     body.output_as(body.binary(_::CastLike, &y, &input), &output);
     return Result::Ok(());
 }
@@ -393,7 +393,7 @@ internal fn standardized(
     epsilon: f32,
     by: [String, Option<String>],
 ) -> String {
-    return body.moments(x, axes, epsilon).standardized(body, by);
+    return body.moments(&x, &axes, epsilon).standardized(&mut body, by);
 }
 
 /// onnxruntime's `EmbedLayerNormalization`, `Embedding` of tables of floats.
@@ -433,7 +433,7 @@ internal fn embed_layer_normalization(
         epsilon,
         mask_index,
         embedding_sum,
-    }.written(decomposed, body, &output);
+    }.written(&mut decomposed, &mut body, &output);
 }
 
 /// onnxruntime's `QEmbedLayerNormalization`, `Embedding` where "All embeddings,
@@ -495,7 +495,7 @@ internal fn quantized_embed_layer_normalization(
         epsilon,
         mask_index: mask_index_out,
         embedding_sum: null,
-    }.written(decomposed, body, &layernorm_out);
+    }.written(&mut decomposed, &mut body, &layernorm_out);
 }
 
 /// A table of floats, or of bytes with their scale and zero point.
@@ -510,7 +510,7 @@ impl Table {
         let Some([scale, zero_point]) = self.step else {
             return Result::Ok(part);
         };
-        return dequantized_part(decomposed, body, part, &ScaledCodes { codes: self.given, scale, zero_point });
+        return dequantized_part(&mut decomposed, &mut body, part, &ScaledCodes { codes: self.given, scale, zero_point });
     }
 }
 
@@ -579,11 +579,11 @@ impl Embedding {
         body: &mut FunctionBody,
         output: &Option<String>,
     ) -> Result<(), String> {
-        self.checked(decomposed)?;
+        self.checked(&mut decomposed)?;
         let ids = self.input_ids;
         body.computes_in(ElementKind::F32);
         let mut looked_up = |body: &mut FunctionBody, table: &Table, at: &String| {
-            return table.real(decomposed, body, body.looked_up(&table.given, at));
+            return table.real(&mut decomposed, &mut body, body.looked_up(&table.given, &at));
         };
         let places = if let Some(given) = self.position_ids {
             given;
@@ -592,11 +592,11 @@ impl Embedding {
         };
         let mut sum = body.binary(
             _::Add,
-            &looked_up(body, &self.words, &ids)?,
-            &looked_up(body, &self.positions, &places)?,
+            &looked_up(&mut body, &self.words, &ids)?,
+            &looked_up(&mut body, &self.positions, &places)?,
         );
         if let Some(table) = self.segments && let Some(segment_ids) = self.segment_ids {
-            sum = body.binary(_::Add, &sum, &looked_up(body, &table, &segment_ids)?);
+            sum = body.binary(_::Add, &sum, &looked_up(&mut body, &table, &segment_ids)?);
         }
         if let Some(name) = self.mask_index {
             let counted = if let Some(mask) = self.mask {
@@ -612,12 +612,12 @@ impl Embedding {
         if output matches { null } {
             return Result::Ok(());
         }
-        let gamma = self.gamma.real(decomposed, body, body.cast(self.gamma.given))?;
-        let beta = self.beta.real(decomposed, body, body.cast(self.beta.given))?;
-        let y = standardized(body, &sum, &body.ints([-1]), self.epsilon, [gamma, Option::Some(beta)]);
+        let gamma = self.gamma.real(&mut decomposed, &mut body, body.cast(self.gamma.given))?;
+        let beta = self.beta.real(&mut decomposed, &mut body, body.cast(self.beta.given))?;
+        let y = standardized(&mut body, &sum, &body.ints([-1]), self.epsilon, [gamma, Option::Some(beta)]);
         // Tables of bytes give their output in f32.
         let is_real = self.words.step matches { null };
-        body.output_as(if is_real { body.binary(_::CastLike, &y, &self.words.given) } else { y }, output);
+        body.output_as(if is_real { body.binary(_::CastLike, &y, &self.words.given) } else { y }, &output);
         return Result::Ok(());
     }
 }
@@ -632,14 +632,14 @@ internal fn residual(
     added: List<Option<String>>,
     kept: &Option<String>,
 ) -> String {
-    let mut sum = body.cast(*given);
+    let mut sum = body.cast(given);
     for let operand of added {
         if let Some(name) = operand {
             sum = body.binary(_::Add, &sum, &body.cast(name));
         }
     }
     if let Some(name) = kept {
-        body.output_to(_::CastLike, [sum, *given], *name);
+        body.output_to(_::CastLike, [sum, given], name);
     }
     return sum;
 }
@@ -648,8 +648,8 @@ internal fn residual(
 /// `scale`, whose element the result takes.
 internal fn rms_scaled(body: &mut FunctionBody, x: &String, axes: &String, epsilon: f32, scale: &String) -> String {
     // The result takes the scale's element, which may differ from the input's.
-    let normalized = body.binary(_::CastLike, &body.rms_normalized(x, axes, epsilon), scale);
-    return body.binary(_::Mul, &normalized, scale);
+    let normalized = body.binary(_::CastLike, &body.rms_normalized(&x, &axes, epsilon), &scale);
+    return body.binary(_::Mul, &normalized, &scale);
 }
 
 /// `X` less its mean over `axes`, over its deviation there, computed in f32 and
@@ -671,13 +671,13 @@ internal fn mean_variance_normalization(
         return body.unary(_::Sqrt, &body.binary(_::ReduceMean, &body.binary(_::Mul, &centered, &centered), &over));
     };
     let deviation = match [decomposed.since, epsilon] {
-        [9, _] => spread(body),
+        [9, _] => spread(&mut body),
         [13, _] => {
             let square_mean = body.binary(_::ReduceMean, &body.binary(_::Mul, &real, &real), &over);
             let variance = body.binary(_::Sub, &square_mean, &body.binary(_::Mul, &mean, &mean));
             body.binary(_::Add, &body.unary(_::Sqrt, &variance), &body.constant(1e-9));
         },
-        [29, Some(e)] => body.binary(_::Add, &spread(body), &body.constant(e)),
+        [29, Some(e)] => body.binary(_::Add, &spread(&mut body), &body.constant(e)),
         _ => unreachable(),
     };
     body.output_as(body.binary(_::CastLike, &body.binary(_::Div, &centered, &deviation), &x), &y);

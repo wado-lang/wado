@@ -314,13 +314,13 @@ impl Case {
     pub fn expected(&self, index: i32) -> String {
         let mut out = `case ${index}\nbefore\n`;
         if self.drops_at_consumer() {
-            out.push_str(&self.value.dropped(index));
+            out.push_str(self.value.dropped(index));
         }
         // The `return` leaves the body before the marker after the consumer.
         if !(self.context matches { _::IfReturn } && self.runs_consumer()) {
             out.push_str("after\n");
         }
-        out.push_str(&self.body_drops(index));
+        out.push_str(self.body_drops(index));
         return out;
     }
 
@@ -346,15 +346,15 @@ impl Case {
         if self.producer matches { _::Param } {
             f.add_param({ name: "t", type: "Tok" });
         }
-        f.emit(w, &mut |w| {
+        f.emit(&mut w, &mut |w| {
             w.line(`debug_println("case ${index}");`);
             let companion = `let s = Tok { id: ${companion_id(index)} };`;
             if self.companion matches { _::Before } {
-                w.line(&companion);
+                w.line(companion);
             }
-            self.producer.emit(index, self.value, w);
+            self.producer.emit(index, self.value, &mut w);
             if self.companion matches { _::After } {
-                w.line(&companion);
+                w.line(companion);
             }
             w.line("debug_println(\"before\");");
             let statement = self.consumer.statement(self.value);
@@ -362,40 +362,40 @@ impl Case {
                 w.begin("let f = ||");
             }
             match self.context {
-                _::Straight => w.line(&statement),
+                _::Straight => w.line(statement),
                 _::If => {
                     w.begin("if flag");
-                    w.line(&statement);
+                    w.line(statement);
                     w.end();
                 },
                 _::Match => {
                     w.begin("match flag");
                     w.begin("true =>");
-                    w.line(&statement);
+                    w.line(statement);
                     w.end_with(",");
                     w.line("false => {},");
                     w.end();
                 },
                 _::LoopOnce => {
                     w.begin("loop");
-                    w.line(&statement);
+                    w.line(statement);
                     w.line("break;");
                     w.end();
                 },
                 _::Labeled => {
                     w.begin("blk:");
-                    w.line(&statement);
+                    w.line(statement);
                     w.end();
                 },
                 _::While => {
                     w.begin("while flag");
-                    w.line(&statement);
+                    w.line(statement);
                     w.line("break;");
                     w.end();
                 },
                 _::IfReturn => {
                     w.begin("if flag");
-                    w.line(&statement);
+                    w.line(statement);
                     w.line("return;");
                     w.end();
                 },
@@ -427,17 +427,17 @@ fn companion_id(index: i32) -> i32 {
 
 /// One program running every case in `cases`, in order.
 pub fn program(cases: &List<Case>) -> String {
-    return emit_program(cases, None);
+    return emit_program(&cases, None);
 }
 
 /// [`program`], each case reading `t` once the consumer is done.
 pub fn read_after_program(cases: &List<Case>) -> String {
-    return emit_program(cases, ReadAfter);
+    return emit_program(&cases, ReadAfter);
 }
 
 /// [`program`], each case running the consumer inside a closure.
 pub fn in_closure_program(cases: &List<Case>) -> String {
-    return emit_program(cases, InClosure);
+    return emit_program(&cases, InClosure);
 }
 
 fn emit_program(cases: &List<Case>, probe: Probe) -> String {
@@ -534,7 +534,7 @@ fn emit_program(cases: &List<Case>, probe: Probe) -> String {
 pub fn expected(cases: &List<Case>) -> String {
     let mut out = String::new();
     for let i of 0..<cases.len() {
-        out.push_str(&cases[i].expected(i));
+        out.push_str(cases[i].expected(i));
     }
     return out;
 }

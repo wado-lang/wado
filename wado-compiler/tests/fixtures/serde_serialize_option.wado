@@ -21,27 +21,27 @@ struct JsonSerializer {
 
 impl Serializer for JsonSerializer {
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        self.buf.push_str(&`${v}`);
+        self.buf.push_str(`${v}`);
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn serialize_null(&mut self) -> Result<(), SerializeError> {
-        self.buf.push_str(&"null");
+        self.buf.push_str("null");
         return Result::<(), SerializeError>::Ok(());
     }
 }
 
 impl Serialize for i32 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i32(*self);
+        return s.serialize_i32(self);
     }
 }
 
 // Serialize for Option<T> — bounded impl
 impl<T: Serialize> Serialize for Option<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        if let Some(v) = self {
-            return v.serialize::<S>(s);
+        if let Some(v) = &self {
+            return v.serialize::<S>(&mut s);
         }
         return s.serialize_null();
     }

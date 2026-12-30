@@ -37,7 +37,7 @@ internal struct LrTable {
 
 /// The `AtnSim` a generated parser decodes from `atn`, with its LR tables.
 internal fn lr_sim(atn: &Atn) -> AtnSim {
-    return atn_with_lr_tables(atn_decode(&atn_blob_bytes(atn)));
+    return atn_with_lr_tables(atn_decode(&atn_blob_bytes(&atn)));
 }
 
 /// The table of LR loop decision `decision` over token kinds `0..kinds`.
@@ -56,7 +56,7 @@ internal fn lr_table(sim: &AtnSim, decision: i32, kinds: i32, eof: i32) -> LrTab
             .into_iter()
             .filter(
                 |j| sim.tr_kind[s + j] == ATN_TR_PRECEDENCE
-                    && atn_state_cont_admits(sim, sim.tr_target[s + j], t as TokenKind, eof as TokenKind),
+                    && atn_state_cont_admits(&sim, sim.tr_target[s + j], t as TokenKind, eof as TokenKind),
             )
             .collect();
         if admitting.len() > 1 {
@@ -102,7 +102,7 @@ internal fn gen_lr_decide_fn(
     }
     f.set_return_type("i32");
     f.emit(
-        w,
+        &mut w,
         &mut |w| {
             // A numeric `type(N)` lexes a kind past the table, which a wildcard suffix
             // may still take.
@@ -112,11 +112,11 @@ internal fn gen_lr_decide_fn(
                 w.begin(`${constant_patterns(&vocabulary.token_names_of(&e.tokens))} =>`);
                 w.line(`if min_prec > ${e.prec} { return ${table.exit}; }`);
                 if follow {
-                    w.line(`if !${follow_admits_call("tokens", "pos")} { return ${e.alt}; }`);
+                    w.line(`if !${follow_admits_call("&tokens", "pos")} { return ${e.alt}; }`);
                 }
                 // Only `e.alt` takes the token, so only a caller can contest it.
                 w.line(
-                    `return atn_lr_enter_or_ask(&ATN_SIM, atn, ${decision}, ${e.alt}, tokens, pos, TokenKind::EOF, min_prec);`,
+                    `return atn_lr_enter_or_ask(&ATN_SIM, &mut atn, ${decision}, ${e.alt}, &tokens, pos, TokenKind::EOF, min_prec);`,
                 );
                 w.end_with(",");
             }
@@ -126,7 +126,9 @@ internal fn gen_lr_decide_fn(
             w.line(`_ => { return ${table.exit}; },`);
             w.end_with(";");
             w.end();
-            w.line(`return atn_lr_loop_decision(&ATN_SIM, atn, ${decision}, tokens, pos, TokenKind::EOF, min_prec);`);
+            w.line(
+                `return atn_lr_loop_decision(&ATN_SIM, &mut atn, ${decision}, &tokens, pos, TokenKind::EOF, min_prec);`,
+            );
         },
     );
     w.blank();

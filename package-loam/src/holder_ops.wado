@@ -21,33 +21,33 @@ internal fn holder_op(node: &Node, scope: &Checked) -> Result<Option<[CoreOp, Li
     let of_operands = |op: HolderOp| Result::<Option<[CoreOp, List<String>]>, InferError>::Ok(
         Option::Some([CoreOp::Host(HostOp::Holders(op)), node.inputs]),
     );
-    let rank = || extents_in(scope, &node.inputs[0]).len();
+    let rank = || extents_in(&scope, &node.inputs[0]).len();
     return match node.op {
         _::SequenceConstruct => of_operands(_::Listed),
-        _::SequenceEmpty => of_operands(HolderOp::Empty(Holder { form: Form::Sequence, dtype: empty_dtype(node)? })),
+        _::SequenceEmpty => of_operands(HolderOp::Empty(Holder { form: Form::Sequence, dtype: empty_dtype(&node)? })),
         _::SplitToSequence => {
-            let axis = axis_within(node, rank())?;
+            let axis = axis_within(&node, rank())?;
             // "If input 'split' is specified, this attribute is ignored."
-            let drops = attr_read(node, node.int_attr("keepdims"))? == 0 && !node.has_operand(1);
+            let drops = attr_read(&node, node.int_attr("keepdims"))? == 0 && !node.has_operand(1);
             of_operands(if drops { HolderOp::Slices(axis) } else { HolderOp::Pieces(axis) });
         },
         _::SequenceInsert | _::SequenceErase | _::SequenceLength => {
-            sequence(node, scope)?;
+            sequence(&node, &scope)?;
             of_operands(match node.op {
                 _::SequenceInsert => HolderOp::Inserted,
                 _::SequenceErase => HolderOp::Erased,
                 _ => HolderOp::Count,
             });
         },
-        _::SequenceAt => of_operands(HolderOp::At(open_axes(&shared_extents(node, &node.inputs[0], &sequence(
-            node,
-            scope,
+        _::SequenceAt => of_operands(HolderOp::At(open_axes(&shared_extents(&node, &node.inputs[0], &sequence(
+            &node,
+            &scope,
         )?)?))),
         _::ConcatFromSequence => {
-            let extents = shared_extents(node, &node.inputs[0], &sequence(node, scope)?)?;
-            let is_new = attr_read(node, node.int_attr("new_axis"))? != 0;
+            let extents = shared_extents(&node, &node.inputs[0], &sequence(&node, &scope)?)?;
+            let is_new = attr_read(&node, node.int_attr("new_axis"))? != 0;
             // "When `new_axis` is 1, accepted range is `[-r - 1, r]`."
-            let axis = axis_within(node, extents.len() + is_new as i32)?;
+            let axis = axis_within(&node, extents.len() + is_new as i32)?;
             let mut counted: List<i32> = [axis];
             for let i of open_axes(&extents) {
                 if is_new {
@@ -58,7 +58,7 @@ internal fn holder_op(node: &Node, scope: &Checked) -> Result<Option<[CoreOp, Li
             }
             of_operands(HolderOp::Joined(Joining { axis, is_new, counted }));
         },
-        _::Optional => optional(node, scope).map(&|op| Option::Some([CoreOp::Host(HostOp::Holders(op)), node.inputs])),
+        _::Optional => optional(&node, &scope).map(&|op| Option::Some([CoreOp::Host(HostOp::Holders(op)), node.inputs])),
         _::OptionalHasElement => {
             if node.has_operand(0) && scope.holders.get(node.inputs[0]) matches { Some(h) && h.form.is_optional() } {
                 return of_operands(_::IsPresent);
@@ -76,7 +76,7 @@ internal fn holder_op(node: &Node, scope: &Checked) -> Result<Option<[CoreOp, Li
             let x = node.inputs[0];
             if node.op matches { _::OptionalGetElement } && let Some(h) = scope.holders.get(x) && h.form.is_optional() {
                 let open: List<i32> = if h.form matches { _::Optional } {
-                    open_axes(&shared_extents(node, &node.inputs[0], &h)?);
+                    open_axes(&shared_extents(&node, &node.inputs[0], &h)?);
                 } else {
                     [];
                 };
@@ -93,11 +93,11 @@ internal fn holder_op(node: &Node, scope: &Checked) -> Result<Option<[CoreOp, Li
 
 /// "The data type of the tensors in the output sequence."
 fn empty_dtype(node: &Node) -> Result<String, InferError> {
-    let number = attr_read(node, node.int_attr("dtype"))?;
+    let number = attr_read(&node, node.int_attr("dtype"))?;
     if let Some(dtype) = dtype_name(number as i32) && is_held(&dtype) {
         return Result::Ok(dtype);
     }
-    return Result::Err(attribute_error(node, "dtype", `is ${number}, an element type that is not supported`));
+    return Result::Err(attribute_error(&node, "dtype", `is ${number}, an element type that is not supported`));
 }
 
 /// "Constructs an optional-type value containing either an empty optional of a
@@ -106,7 +106,7 @@ fn empty_dtype(node: &Node) -> Result<String, InferError> {
 fn optional(node: &Node, scope: &Checked) -> Result<HolderOp, InferError> {
     let Some(Attr { type: Some(value), .. }) = node.attr("type") else {
         if !node.has_operand(0) {
-            return Result::Err(refusal(node, "is given neither a value nor the type of one"));
+            return Result::Err(refusal(&node, "is given neither a value nor the type of one"));
         }
         return Result::Ok(HolderOp::Present);
     };
@@ -118,12 +118,12 @@ fn optional(node: &Node, scope: &Checked) -> Result<HolderOp, InferError> {
         };
         if form != value.form || dtype != value.dtype {
             let own = form.typed(dtype);
-            return Result::Err(refusal(node, `its type is ${value.form.typed(value.dtype)}, and ${x} is ${own}`));
+            return Result::Err(refusal(&node, `its type is ${value.form.typed(value.dtype)}, and ${x} is ${own}`));
         }
         return Result::Ok(HolderOp::Present);
     }
-    let form = value.form.held_in(&"optional").map_err(&|reason| refusal(node, reason))?;
-    let declared = declared_holder(&value).map_err(&|reason| refusal(node, reason))?;
+    let form = value.form.held_in(&"optional").map_err(&|reason| refusal(&node, reason))?;
+    let declared = declared_holder(&value).map_err(&|reason| refusal(&node, reason))?;
     return Result::Ok(HolderOp::Empty(Holder { ..declared, form }));
 }
 
@@ -165,48 +165,48 @@ internal fn given_by<N>(operation: &CoreNode<N>, op: &HolderOp, scope: &Checked)
     let site = operation.origin;
     // One tensor of `h`, an axis the host counts of any extent.
     let taken = |h: &Holder| h.extents.unwrap().into_iter().map(|e| e.unwrap_or(Extent::Static(1))).collect() as List<Extent>;
-    let given = match op {
+    let given = match &op {
         _::Listed => {
-            let mut all = tensor_as_held(operation, 0, scope)?;
+            let mut all = tensor_as_held(&operation, 0, &scope)?;
             for let i of 1..<operation.operands.len() {
-                all = both(&site, &all, &tensor_as_held(operation, i, scope)?)?;
+                all = both(&site, &all, &tensor_as_held(&operation, i, &scope)?)?;
             }
             Given::Holder(all);
         },
-        Empty(h) => Given::Holder(*h),
+        Empty(h) => Given::Holder(h),
         Pieces(axis) => {
-            let mut held = tensor_as_held(operation, 0, scope)?;
+            let mut held = tensor_as_held(&operation, 0, &scope)?;
             let mut extents = held.extents.unwrap();
-            extents[*axis] = piece_extent(operation, *axis, scope)?;
+            extents[axis] = piece_extent(&operation, axis, &scope)?;
             held.extents = Option::Some(extents);
             Given::Holder(held);
         },
         Slices(axis) => {
-            let mut held = tensor_as_held(operation, 0, scope)?;
+            let mut held = tensor_as_held(&operation, 0, &scope)?;
             let mut extents = held.extents.unwrap();
-            extents.remove(*axis);
+            extents.remove(axis);
             held.extents = Option::Some(extents);
             Given::Holder(held);
         },
         _::Inserted => {
-            position_held(operation, 2, scope)?;
-            Given::Holder(both(&site, &held_at(operation, 0, scope), &tensor_as_held(operation, 1, scope)?)?);
+            position_held(&operation, 2, &scope)?;
+            Given::Holder(both(&site, &held_at(&operation, 0, &scope), &tensor_as_held(&operation, 1, &scope)?)?);
         },
         _::Erased => {
-            position_held(operation, 1, scope)?;
-            Given::Holder(held_at(operation, 0, scope));
+            position_held(&operation, 1, &scope)?;
+            Given::Holder(held_at(&operation, 0, &scope));
         },
         At(_) => {
-            position_held(operation, 1, scope)?;
-            let h = held_at(operation, 0, scope);
+            position_held(&operation, 1, &scope)?;
+            let h = held_at(&operation, 0, &scope);
             Given::Tensor([taken(&h), h.dtype]);
         },
         _::Count => Given::Tensor([[], ElementKind::I64.dtype()]),
         Joined({ axis, is_new, .. }) => {
-            let h = held_at(operation, 0, scope);
+            let h = held_at(&operation, 0, &scope);
             let mut extents = taken(&h);
-            if *is_new {
-                extents.insert(*axis, Extent::Static(1));
+            if is_new {
+                extents.insert(axis, Extent::Static(1));
             }
             Given::Tensor([extents, h.dtype]);
         },
@@ -215,11 +215,11 @@ internal fn given_by<N>(operation: &CoreNode<N>, op: &HolderOp, scope: &Checked)
                 let form = h.form.held_in(&"optional").map_err(&|reason| refusal(&site, reason))?;
                 Given::Holder(Holder { ..h, form });
             },
-            null => Given::Holder(Holder { ..tensor_as_held(operation, 0, scope)?, form: Form::Optional }),
+            null => Given::Holder(Holder { ..tensor_as_held(&operation, 0, &scope)?, form: Form::Optional }),
         },
         _::IsPresent => Given::Tensor([[], ElementKind::Bool.dtype()]),
         Value(_) => {
-            let h = held_at(operation, 0, scope);
+            let h = held_at(&operation, 0, &scope);
             if h.form matches { _::Optional } {
                 Given::Tensor([taken(&h), h.dtype]);
             } else {
@@ -229,7 +229,7 @@ internal fn given_by<N>(operation: &CoreNode<N>, op: &HolderOp, scope: &Checked)
         _::Same => match scope.holders.get(operation.operands[0]) {
             Some(h) => Given::Holder(h),
             null => Given::Tensor([
-                extents_in(scope, &operation.operands[0]),
+                extents_in(&scope, &operation.operands[0]),
                 scope.dtype(&operation.operands[0]).unwrap(),
             ]),
         },
@@ -254,7 +254,7 @@ internal fn tensor_as_held<N>(operation: &CoreNode<N>, index: i32, scope: &Check
     let Some(dtype) = scope.dtype(&x) else {
         return Result::Err(refusal(&operation.origin, `operand ${x} has no element type the build knows`));
     };
-    let extents: List<Option<Extent>> = extents_in(scope, &x).into_iter().map(|e| Option::Some(e)).collect();
+    let extents: List<Option<Extent>> = extents_in(&scope, &x).into_iter().map(|e| Option::Some(e)).collect();
     return Result::Ok(Holder { form: Form::Sequence, dtype, extents: Option::Some(extents) });
 }
 
@@ -262,14 +262,14 @@ internal fn tensor_as_held<N>(operation: &CoreNode<N>, index: i32, scope: &Check
 /// 'inputs' must have the same data type", and Loam reads one rank.
 fn both<L: Located>(site: &L, a: &Holder, b: &Holder) -> Result<Holder, InferError> {
     if a.dtype != b.dtype {
-        return Result::Err(refusal(site, `a tensor of ${b.dtype} is put in a sequence of ${a.dtype}`));
+        return Result::Err(refusal(&site, `a tensor of ${b.dtype} is put in a sequence of ${a.dtype}`));
     }
     let [Some(of_a), Some(of_b)] = [a.extents, b.extents] else {
-        return Result::Ok(Holder { ..*a, extents: if a.extents matches { null } { b.extents } else { a.extents } });
+        return Result::Ok(Holder { ..a, extents: if a.extents matches { null } { b.extents } else { a.extents } });
     };
     if of_a.len() != of_b.len() {
         return Result::Err(refusal(
-            site,
+            &site,
             `a tensor of rank ${of_b.len()} is put in a sequence of rank ${of_a.len()}, which is not supported`,
         ));
     }
@@ -277,7 +277,7 @@ fn both<L: Located>(site: &L, a: &Holder, b: &Holder) -> Result<Holder, InferErr
     for let [i, e] of of_a.into_iter().enumerate() {
         shared.push(if e == of_b[i] { e } else { null });
     }
-    return Result::Ok(Holder { ..*a, extents: Option::Some(shared) });
+    return Result::Ok(Holder { ..a, extents: Option::Some(shared) });
 }
 
 /// How long each piece of the first operand of `operation` is along `axis`, or
@@ -288,8 +288,8 @@ fn piece_extent<N>(operation: &CoreNode<N>, axis: i32, scope: &Checked) -> Resul
         return Result::Ok(Option::Some(Extent::Static(1)));
     }
     let split = operation.operands[1];
-    index_held(operation, 1, scope)?;
-    let rank = extents_in(scope, &split).len();
+    index_held(&operation, 1, &scope)?;
+    let rank = extents_in(&scope, &split).len();
     if rank > 1 {
         return Result::Err(refusal(&operation.origin, `${split} has rank ${rank}, and is read as a scalar or a list`));
     }
@@ -302,7 +302,7 @@ fn piece_extent<N>(operation: &CoreNode<N>, axis: i32, scope: &Checked) -> Resul
     if !(0 <= first <= i32::MAX as i64) {
         return Result::Ok(null);
     }
-    let divides = extents_in(scope, &operation.operands[0])[axis] matches { Static(n) && first > 0
+    let divides = extents_in(&scope, &operation.operands[0])[axis] matches { Static(n) && first > 0
         && n as i64 % first == 0 };
     let alike = if rank == 0 { divides } else { sizes.into_iter().all(&|s| s == first) };
     return Result::Ok(if alike { Option::Some(Extent::Static(first as i32)) } else { null });
@@ -323,9 +323,9 @@ fn position_held<N>(operation: &CoreNode<N>, index: i32, scope: &Checked) -> Res
     if !operation.has_operand(index) {
         return Result::Ok(());
     }
-    index_held(operation, index, scope)?;
+    index_held(&operation, index, &scope)?;
     let x = operation.operands[index];
-    let rank = extents_in(scope, &x).len();
+    let rank = extents_in(&scope, &x).len();
     if rank != 0 {
         return Result::Err(refusal(&operation.origin, `position ${x} has rank ${rank}, and must be a scalar`));
     }
@@ -338,14 +338,14 @@ internal fn sequence(node: &Node, scope: &Checked) -> Result<Holder, InferError>
     if let Some(h) = scope.holders.get(x) && h.form matches { _::Sequence } {
         return Result::Ok(h);
     }
-    return Result::Err(refusal(node, `${x} is no sequence`));
+    return Result::Err(refusal(&node, `${x} is no sequence`));
 }
 
 /// The extents the tensors of `h`, which `node` reads as `name`, share, refused
 /// where the build knows of none.
 internal fn shared_extents(node: &Node, name: &String, h: &Holder) -> Result<List<Option<Extent>>, InferError> {
     return h.extents.ok_or(
-        refusal(node, `${*name} is ${h.form.typed(h.dtype)}, whose tensors have no rank the build knows`),
+        refusal(&node, `${name} is ${h.form.typed(h.dtype)}, whose tensors have no rank the build knows`),
     );
 }
 

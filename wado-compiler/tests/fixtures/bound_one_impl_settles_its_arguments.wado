@@ -23,7 +23,7 @@ fn head_of<A, T: Items<List<A>>>(t: &T) -> A {
 }
 
 fn forwarded<T: Source<i32>>(t: &T) -> String {
-    let v = first_of(t);
+    let v = first_of(&t);
     return `${v}`;
 }
 
@@ -55,7 +55,7 @@ test "the settled result is a receiver" {
 }
 
 fn forwards_its_parameter<B, T: Source<B>>(t: &T) -> B {
-    return first_of(t);
+    return first_of(&t);
 }
 
 test "from a bound in force naming a parameter" {

@@ -66,7 +66,7 @@ pub struct Grammar<K> {
 /// The nodes and tokens of one file's tree. Nodes are in order of their open
 /// rows: node `i`'s subtree is `i + 1 ..< close[i]`, and its tokens
 /// `first_tok[i] ..< end_tok[i]`.
-struct Nodes<K> {
+internal struct Nodes<K> {
     kind: List<K> = [],
     parent: List<i32> = [],
     close: List<i32> = [],
@@ -78,7 +78,7 @@ struct Nodes<K> {
 }
 
 impl<K> Nodes<K> {
-    fn open(&mut self, kind: K) {
+    internal fn open(&mut self, kind: K) {
         self.parent.push(if self.open.is_empty() { -1 } else { self.open[self.open.len() - 1] });
         self.open.push(self.kind.len());
         self.kind.push(kind);
@@ -87,13 +87,13 @@ impl<K> Nodes<K> {
         self.end_tok.push(-1);
     }
 
-    fn close(&mut self) {
+    internal fn close(&mut self) {
         let i = self.open.pop().expect("a close row follows its open row");
         self.close[i] = self.kind.len();
         self.end_tok[i] = self.tok_start.len();
     }
 
-    fn token(&mut self, start: i32, end: i32) {
+    internal fn token(&mut self, start: i32, end: i32) {
         self.tok_start.push(start);
         self.tok_end.push(end);
     }
@@ -119,29 +119,29 @@ struct Owner {
     names: List<String>,
 }
 
-/// The declarations of a file, from its first syntax error, if any, and its
-/// parse's `walk`: a signature read from a broken tree could be wrong, since
-/// recovery drops tokens.
-pub fn decls<K: Hash, T>(
+/// The declarations of a file, from its first syntax error, if any, and the
+/// nodes `walk` adds from its parse: a signature read from a broken tree could
+/// be wrong, since recovery drops tokens.
+internal fn decls<K: Hash>(
     path: &String,
     source: &String,
     error: Option<String>,
-    walk: &fn(&mut fn(K, i32, i32), &mut fn(), &mut fn(i32, T, i32, i32)),
+    walk: &fn(&mut Nodes<K>),
     grammar: &Grammar<K>,
 ) -> Result<List<Decl>, String> {
     if let Some(error) = error {
         return Err(error);
     }
     let mut nodes = Nodes::<K> {};
-    walk(&mut |kind, _, _| nodes.open(kind), &mut || nodes.close(), &mut |_, _, start, end| nodes.token(start, end));
-    return Ok(extract(path, source, &nodes, grammar));
+    walk(&mut nodes);
+    return Ok(extract(&path, &source, &nodes, &grammar));
 }
 
 /// Each declaration in a file, in source order. A declaration inside a
 /// function's body is local to it and left out.
 fn extract<K: Hash>(path: &String, source: &String, nodes: &Nodes<K>, grammar: &Grammar<K>) -> List<Decl> {
     assert nodes.open.is_empty(), "every node is closed";
-    let lines = line_starts(source);
+    let lines = line_starts(&source);
     let mut out: List<Decl> = [];
     let mut items: List<i32> = [];
     let mut owners: List<Owner> = [];
@@ -149,10 +149,10 @@ fn extract<K: Hash>(path: &String, source: &String, nodes: &Nodes<K>, grammar: &
     let mut tested: List<i32> = [];
     let mut i = 0;
     while i < nodes.kind.len() {
-        leave_closed(nodes, &mut items, i, &|n| *n);
-        leave_closed(nodes, &mut owners, i, &|o| o.node);
-        leave_closed(nodes, &mut modules, i, &|m| m.0);
-        leave_closed(nodes, &mut tested, i, &|n| *n);
+        leave_closed(&nodes, &mut items, i, &|n| n);
+        leave_closed(&nodes, &mut owners, i, &|o| o.node);
+        leave_closed(&nodes, &mut modules, i, &|m| m.0);
+        leave_closed(&nodes, &mut tested, i, &|n| n);
         let Some(role) = grammar.roles.get(nodes.kind[i]) else {
             i += 1;
             continue;
@@ -163,12 +163,12 @@ fn extract<K: Hash>(path: &String, source: &String, nodes: &Nodes<K>, grammar: &
         }
         if role.item {
             items.push(i);
-            if is_test_item(nodes, grammar, source, i) {
+            if is_test_item(&nodes, &grammar, &source, i) {
                 tested.push(i);
             }
         }
         let name = if role.decl matches { Some(_) } || role.module {
-            first_name(nodes, grammar, source, i);
+            first_name(&nodes, &grammar, &source, i);
         } else {
             null;
         };
@@ -178,7 +178,7 @@ fn extract<K: Hash>(path: &String, source: &String, nodes: &Nodes<K>, grammar: &
         if let Some(kind) = role.decl && let Some(name) = name {
             assert !items.is_empty(), "a grammar's declarations sit inside its items";
             let item = items[items.len() - 1];
-            let head_start = after_attributes(nodes, grammar, item);
+            let head_start = after_attributes(&nodes, &grammar, item);
             let mut owner = "";
             let mut owner_names: List<String> = [];
             if !owners.is_empty() {
@@ -186,14 +186,14 @@ fn extract<K: Hash>(path: &String, source: &String, nodes: &Nodes<K>, grammar: &
                 owner_names = owners[owners.len() - 1].names;
             }
             out.push(Decl {
-                path: *path,
+                path: path,
                 line: line_of(&lines, nodes.tok_start[head_start]),
                 kind,
                 name,
                 owner,
                 owner_names,
-                head: head_of(nodes, source, head_start, nodes.end_tok[item]),
-                doc: doc_above(source, nodes.start(item)),
+                head: head_of(&nodes, &source, head_start, nodes.end_tok[item]),
+                doc: doc_above(&source, nodes.start(item)),
                 modules: modules.into_iter().map(|m| m.1).collect(),
                 test: !tested.is_empty(),
             });
@@ -205,9 +205,9 @@ fn extract<K: Hash>(path: &String, source: &String, nodes: &Nodes<K>, grammar: &
         if role.owner {
             let names: List<String> = match name {
                 Some(n) => [n],
-                null => target_names(nodes, grammar, source, i),
+                null => target_names(&nodes, &grammar, &source, i),
             };
-            owners.push(Owner { node: i, head: head_of(nodes, source, nodes.first_tok[i], nodes.end_tok[i]), names });
+            owners.push(Owner { node: i, head: head_of(&nodes, &source, nodes.first_tok[i], nodes.end_tok[i]), names });
         }
         i += 1;
     }
@@ -224,7 +224,7 @@ fn leave_closed<K, T>(nodes: &Nodes<K>, stack: &mut List<T>, i: i32, node: &fn(&
 fn first_name<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, source: &String, decl: i32) -> Option<String> {
     for let j of decl + 1..<nodes.close[decl] {
         if let Some(role) = grammar.roles.get(nodes.kind[j]) && role.name {
-            return Some(nodes.node_text(source, j).to_string());
+            return Some(nodes.node_text(&source, j).to_string());
         }
     }
     return null;
@@ -249,13 +249,13 @@ fn attributes<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, item: i32) -> Lis
 
 /// The first token of `item` after its leading attributes.
 fn after_attributes<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, item: i32) -> i32 {
-    let attrs = attributes(nodes, grammar, item);
+    let attrs = attributes(&nodes, &grammar, item);
     return if attrs.is_empty() { nodes.first_tok[item] } else { nodes.end_tok[attrs[attrs.len() - 1]] };
 }
 
 fn is_test_item<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, source: &String, item: i32) -> bool {
-    for let a of attributes(nodes, grammar, item) {
-        if (grammar.is_test_attribute)(nodes.node_text(source, a)) {
+    for let a of attributes(&nodes, &grammar, item) {
+        if (grammar.is_test_attribute)(nodes.node_text(&source, a)) {
             return true;
         }
     }
@@ -277,7 +277,7 @@ fn target_names<K: Hash>(nodes: &Nodes<K>, grammar: &Grammar<K>, source: &String
         let mut depth = 0;
         let mut base = "";
         for let t of nodes.first_tok[j]..<nodes.end_tok[j] {
-            let text = nodes.text(source, t);
+            let text = nodes.text(&source, t);
             if text == "<" {
                 depth += 1;
             } else if text == ">" {
@@ -309,7 +309,7 @@ fn head_of<K>(nodes: &Nodes<K>, source: &String, from: i32, to: i32) -> String {
     let mut depth = 0;
     let mut angles = 0;
     for let t of from..<to {
-        let text = nodes.text(source, t);
+        let text = nodes.text(&source, t);
         let const_argument = text == "{" && angles > 0 && (out.ends_with("<") || out.ends_with(","));
         if depth == 0 && !const_argument && (text == "{" || text == ";") {
             break;

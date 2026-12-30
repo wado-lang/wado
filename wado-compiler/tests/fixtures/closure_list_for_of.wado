@@ -16,7 +16,7 @@ export fn run() with Stdout {
     }
     let h = Holder { fs };
     for let f of &h.fs {
-        seen.push((*f)(2));
+        seen.push(f(2));
     }
     let mut counters: List<fn() -> i32> = [];
     let n = Shared::new(0);
@@ -29,10 +29,10 @@ export fn run() with Stdout {
     }
     let o: Option<fn(i32) -> i32> = Option::Some(|v: i32| v * 10);
     if let Some(f) = &o {
-        seen.push((*f)(3));
+        seen.push(f(3));
     }
     match &o {
-        Some(f) => seen.push((*f)(4)),
+        Some(f) => seen.push(f(4)),
         null => (),
     };
     println(`${seen:?}`);

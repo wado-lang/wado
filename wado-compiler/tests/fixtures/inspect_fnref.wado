@@ -24,8 +24,8 @@ fn fmt_ref(f: &fn(i32) -> i32) -> String {
     return `${f:?}`;
 }
 
-test "a reference to a fn renders as `&` and the fn" {
-    assert fmt_ref(&double) == "&|i32| -> i32";
+test "a lent fn renders as the fn" {
+    assert fmt_ref(&double) == "|i32| -> i32";
 }
 
 test "bare fn-ref :? signature" {
@@ -36,10 +36,8 @@ test "bare fn-ref :#? renders as a forwarding closure" {
     assert fmt_alt(double) == "|x: i32| double(x)";
 }
 
-// Explicit `&fn_name` — a genuine `&fn(...)` reference — renders the same
-// forwarding closure source behind its `&`.
-test "explicit &fn-ref :#? renders the bare form behind a `&`" {
-    assert fmt_alt_ref(&double) == "&|x: i32| double(x)";
+test "a lent fn :#? renders as a forwarding closure" {
+    assert fmt_alt_ref(&double) == "|x: i32| double(x)";
 }
 
 // User-written closure that happens to be shape-identical to the

@@ -161,49 +161,49 @@ fn "./linear_array_drop_frees.wado/round_trip"(round) {
 
 fn "./linear_array_drop_frees.wado/run"() with Stdout {
     let pages: i32;
-    let $sroa_$iter_0_next_134: i32;
+    let $sroa_$iter_0_next_130: i32;
     let current: i32;
-    let $sroa_out_repr_346: ref Array<u8>;
-    let line_122: ref Array<u8>;
+    let $sroa_out_repr_330: ref Array<u8>;
+    let line_118: ref Array<u8>;
     let total: u64;
-    let $sroa_write_back_348: ref "core:prelude/string.wado//String";
+    let $sroa_write_back_332: ref "core:prelude/string.wado//String";
     total = "./linear_array_drop_frees.wado/round_trip$specialized0$dae[round]"();
     pages = builtin::memory_size();
-    $sroa_$iter_0_next_134 = 1;
+    $sroa_$iter_0_next_130 = 1;
     b4: block {
         l5: loop {
-            break_if b4 $sroa_$iter_0_next_134 >= 50;
-            $sroa_$iter_0_next_134 = local.tee current($sroa_$iter_0_next_134) + 1;
+            break_if b4 $sroa_$iter_0_next_130 >= 50;
+            $sroa_$iter_0_next_130 = local.tee current($sroa_$iter_0_next_130) + 1;
             total = total + "./linear_array_drop_frees.wado/round_trip"(current);
             continue l5;
         };
     };
-    if @unlikely(local.tee $sroa_$iter_0_next_134(builtin::memory_size()) != pages) {
+    if @unlikely(local.tee $sroa_$iter_0_next_130(builtin::memory_size()) != pages) {
         cold_path;
-        "./linear_array_drop_frees.wado/run$cold0"(pages, $sroa_$iter_0_next_134);
+        "./linear_array_drop_frees.wado/run$cold0"(pages, $sroa_$iter_0_next_130);
         unreachable;
     }
-    $sroa_out_repr_346 = builtin::array_new<u8>(16);
-    $inline_core_prelude_string_wado_String__internal_push_view_26: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_26;
+    $sroa_out_repr_330 = builtin::array_new<u8>(16);
+    $inline_core_prelude_string_wado_String__internal_push_view_25: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_25;
     };
     if @unlikely(local.tee pages("core:prelude/numeric.wado/count_digits_u64"(total)) > 16) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_348(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_346, used: 0 }), pages);
-        $sroa_out_repr_346 = $sroa_write_back_348.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_332(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_330, used: 0 }), pages);
+        $sroa_out_repr_330 = $sroa_write_back_332.repr;
     }
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_346, 0, total, pages);
-    $inline_core_prelude_string_wado_String__internal_push_view_44: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_44;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_330, 0, total, pages);
+    $inline_core_prelude_string_wado_String__internal_push_view_42: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_42;
     };
-    $sroa_$iter_0_next_134 = builtin::i32_wrap_i64(local.tee total("wasi/stream-new"()));
+    $sroa_$iter_0_next_130 = builtin::i32_wrap_i64(local.tee total("wasi/stream-new"()));
     current = builtin::i32_wrap_i64(total >> 32_i64);
-    $sroa_$iter_0_next_134 = "./linear_array_drop_frees.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_134);
-    builtin::array_copy<u8>(local.tee line_122(builtin::array_new<u8>(pages + 1)), 0, $sroa_out_repr_346, 0, pages);
-    builtin::array_set<u8>(line_122, pages, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(current, line_122, pages + 1);
+    $sroa_$iter_0_next_130 = "./linear_array_drop_frees.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_130);
+    builtin::array_copy<u8>(local.tee line_118(builtin::array_new<u8>(pages + 1)), 0, $sroa_out_repr_330, 0, pages);
+    builtin::array_set<u8>(line_118, pages, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(current, line_118, pages + 1);
     "wasi/stream-drop-writable"(current);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_next_134);
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_next_130);
 }
 
 fn "./linear_array_drop_frees.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
@@ -682,7 +682,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let $hfs_used_35: i32;
     let i: i32;
     let new_used: i32;
-    let start_13: i32;
+    let start_14: i32;
     let $licm_arith_33: bool;
     let $licm_repr_32: ref Array<u8>;
     i = 0;
@@ -703,9 +703,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
                         $licm_repr_32 = self.repr;
                     }
-                    start_13 = $hfs_used_35;
+                    start_14 = $hfs_used_35;
                     $hfs_used_35 = new_used;
-                    builtin::array_set<u8>($licm_repr_32, start_13, c);
+                    builtin::array_set<u8>($licm_repr_32, start_14, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_35 + 4) > builtin::array_len($licm_repr_32)) {

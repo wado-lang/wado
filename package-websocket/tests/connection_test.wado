@@ -14,12 +14,12 @@ fn close_body(code: u16, reason: String) -> ByteList {
 
 /// The frames the connection has queued for the client.
 fn sent(connection: &mut Connection) -> List<Frame> {
-    return sent_frames(connection, false);
+    return sent_frames(&mut connection, false);
 }
 
 /// The code of the Close frame the connection sent, the only frame it sent.
 fn close_sent(connection: &mut Connection) -> u16 {
-    let frames = sent(connection);
+    let frames = sent(&mut connection);
     assert frames.len() == 1 && frames[0].opcode == Opcode::Close;
     return frames[0].payload[0] as u16 << 8 | frames[0].payload[1] as u16;
 }

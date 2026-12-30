@@ -15,7 +15,7 @@ use { println, Stdout } from "core:cli";
 
 fn snap(rows: &mut List<List<String>>) with Stdout {
     let x = rows[0];
-    rows[0][0].push_str(&"!");
+    rows[0][0].push_str("!");
     println(x[0]);
     assert x[0] == "a";
 }
@@ -30,6 +30,6 @@ __DATA__
     "stdout": "a\n",
     "wir_expect:O2": ["array_clone_deep"],
     "wir_contrast": {"O2": [
-        {"    rows[0][0].push_str(&\"!\");\n": ""}
+        {"    rows[0][0].push_str(\"!\");\n": ""}
     ]}
 }

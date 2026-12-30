@@ -251,12 +251,7 @@ impl Monomorphizer {
                     // receiver, so the call recorded every slot.
                     Some(recorded)
                         if type_table.impl_trait_sets_params(blanket.def)
-                            && recorded.len()
-                                == self
-                                    .functions
-                                    .trait_env
-                                    .blanket_param_sources(blanket)
-                                    .len() =>
+                            && recorded.len() == blanket.param_sources.len() =>
                     {
                         return Some(recorded.to_vec());
                     }
@@ -268,12 +263,11 @@ impl Monomorphizer {
                         _ => return None,
                     },
                 };
-                let trait_env = &self.functions.trait_env;
-                blanket_impl_args(trait_env, blanket, pointee, site.trait_args, type_table)
+                blanket_impl_args(blanket, pointee, site.trait_args, type_table)
             }
             BlanketReceiver::Value => {
-                let sources = self.functions.trait_env.blanket_param_sources(blanket);
-                let slot = sources
+                let slot = blanket
+                    .param_sources
                     .iter()
                     .position(|source| matches!(source, BlanketParamSource::Receiver))
                     .expect("a value blanket's receiver is one of its type parameters");
@@ -295,8 +289,7 @@ impl Monomorphizer {
                     (None, Some(receiver)) => type_table.peel_spelled_refs(receiver),
                     (None, None) => return None,
                 };
-                let trait_env = &self.functions.trait_env;
-                blanket_impl_args(trait_env, blanket, subject, &[], type_table)
+                blanket_impl_args(blanket, subject, &[], type_table)
                     .or_else(|| recorded.map(<[TypeId]>::to_vec))
             }
         }

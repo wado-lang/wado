@@ -31,14 +31,14 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit)
         eprintln("usage: expert_eviction <fetches.json> <budget in bytes>...");
         exit(2);
     }
-    let text = match fs::read_to_string(&given[0]) {
+    let text = match fs::read_to_string(given[0]) {
         Ok(text) => text,
         Err(e) => {
             eprintln(`${e}`);
             exit(1);
         },
     };
-    let record = match from_string::<Fetches>(&text) {
+    let record = match from_string::<Fetches>(text) {
         Ok(record) => record,
         Err(e) => {
             eprintln(`${given[0]}: ${e}`);

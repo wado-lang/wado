@@ -37,7 +37,7 @@ fn weight(kind: ElementKind, extents: List<i32>) -> HostWeight {
 }
 
 export(Command::run) fn run() with (Stdout, Environment, MonotonicClock, Worker, Responder) {
-    let workers = i32::from_str(&args()[0]).unwrap();
+    let workers = i32::from_str(args()[0]).unwrap();
     let mut host = ExpertsOnHost::new();
     if workers > 0 {
         host.spread(workers);

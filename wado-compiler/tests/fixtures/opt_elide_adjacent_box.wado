@@ -27,12 +27,12 @@ fn twice(x: i32) -> i32 {
 #[inline("never")]
 fn sum_leaves(nodes: &List<Node>) -> i32 {
     let mut sum = 0;
-    for let node of nodes {
-        match node {
+    for let node of &nodes {
+        match &node {
             // Each arm derefs the by-ref payload binding once, adjacent to it.
-            Token(i) => sum = sum + twice(*i),
-            Missing(i) => sum = sum + *i,
-            Group(i) => sum = sum + *i,
+            Token(i) => sum = sum + twice(i),
+            Missing(i) => sum = sum + i,
+            Group(i) => sum = sum + i,
         }
     }
     return sum;

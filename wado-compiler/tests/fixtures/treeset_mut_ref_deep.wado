@@ -21,25 +21,25 @@ struct LitToken {
 }
 
 fn collect_lits(elem: &Elem, seen: &mut TreeSet<String>, result: &mut List<LitToken>) {
-    if let Lit(text) = elem {
-        if !seen.contains(*text) {
-            seen.insert(*text);
-            result.push(LitToken { text: *text, const_name: `TK_${text}` });
+    if let Lit(text) = &elem {
+        if !seen.contains(text) {
+            seen.insert(text);
+            result.push(LitToken { text: text, const_name: `TK_${text}` });
         }
     }
-    if let Group(alts) = elem {
-        for let alt of alts {
-            collect_lits_from_elements(alt, seen, result);
+    if let Group(alts) = &elem {
+        for let alt of &alts {
+            collect_lits_from_elements(&alt, &mut seen, &mut result);
         }
     }
-    if let Repeat(rep) = elem {
-        collect_lits(&rep.element, seen, result);
+    if let Repeat(rep) = &elem {
+        collect_lits(&rep.element, &mut seen, &mut result);
     }
 }
 
 fn collect_lits_from_elements(elems: &List<Elem>, seen: &mut TreeSet<String>, result: &mut List<LitToken>) {
-    for let elem of elems {
-        collect_lits(elem, seen, result);
+    for let elem of &elems {
+        collect_lits(&elem, &mut seen, &mut result);
     }
 }
 

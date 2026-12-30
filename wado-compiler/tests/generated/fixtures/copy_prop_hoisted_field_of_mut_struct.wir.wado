@@ -50,7 +50,7 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./copy_prop_hoisted_field_of_mut_struct.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//./copy_prop_hoisted_field_of_mut_struct.wado/./copy_prop_hoisted_field_of_mut_struct.wado/words<&core:prelude/string.wado/String>" = fn(ref Array<u8>, i32) -> [ref "core:prelude/string.wado//StrSlice", ref "core:prelude/list.wado//List<i32>"];  // TypeId(14)
+type "functype//./copy_prop_hoisted_field_of_mut_struct.wado/./copy_prop_hoisted_field_of_mut_struct.wado/words<core:prelude/string.wado/String>" = fn(ref Array<u8>, i32) -> [ref "core:prelude/string.wado//StrSlice", ref "core:prelude/list.wado//List<i32>"];  // TypeId(14)
 
 type "functype//./copy_prop_hoisted_field_of_mut_struct.wado/run$cold0" = fn(i32);  // TypeId(15)
 
@@ -189,7 +189,7 @@ fn "./copy_prop_hoisted_field_of_mut_struct.wado/$cm_export__run"() {
         "./copy_prop_hoisted_field_of_mut_struct.wado/$initialize_modules$cold0"();
     };
     global:./copy_prop_hoisted_field_of_mut_struct.wado::TEXT = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("one three  fourth"), used: 17 };
-    multivalue_bind [$mv$found$src, $mv$found$ends] = "./copy_prop_hoisted_field_of_mut_struct.wado/./copy_prop_hoisted_field_of_mut_struct.wado/words<&core:prelude/string.wado/String>"(local.tee $mv_arg_1(global:./copy_prop_hoisted_field_of_mut_struct.wado::TEXT).repr, $mv_arg_1.used);
+    multivalue_bind [$mv$found$src, $mv$found$ends] = "./copy_prop_hoisted_field_of_mut_struct.wado/./copy_prop_hoisted_field_of_mut_struct.wado/words<core:prelude/string.wado/String>"(local.tee $mv_arg_1(global:./copy_prop_hoisted_field_of_mut_struct.wado::TEXT).repr, $mv_arg_1.used);
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: block -> bool {
         if local.tee a_end($mv$found$ends.used) != 3 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_3: 0;
@@ -241,30 +241,30 @@ found.ends: "), used: 123 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wad
     "wasi/task-return"(0);
 }
 
-fn "./copy_prop_hoisted_field_of_mut_struct.wado/./copy_prop_hoisted_field_of_mut_struct.wado/words<&core:prelude/string.wado/String>"($mv$text$repr, $mv$text$used) {
-    let $sroa_cur_pos_33: i32;
+fn "./copy_prop_hoisted_field_of_mut_struct.wado/./copy_prop_hoisted_field_of_mut_struct.wado/words<core:prelude/string.wado/String>"($mv$text$repr, $mv$text$used) {
+    let $sroa_cur_pos_32: i32;
     let end_4: i32;
     let $field_0: ref "core:prelude/list.wado//List<i32>";
-    let $licm_repr_34: ref Array<i32>;
+    let $licm_repr_33: ref Array<i32>;
     let src: ref "core:prelude/string.wado//StrSlice";
-    $sroa_cur_pos_33 = 0;
+    $sroa_cur_pos_32 = 0;
     src = struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$text$repr, start: 0, end: $mv$text$used };
-    $licm_repr_34 = local.tee $field_0(struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(($mv$text$used / 4) + 1), used: 0 }).repr;
+    $licm_repr_33 = local.tee $field_0(struct.new "core:prelude/list.wado//List<i32>" { repr: builtin::array_new<i32>(($mv$text$used / 4) + 1), used: 0 }).repr;
     b12: block {
         l13: loop {
-            break_if b12 $sroa_cur_pos_33 >= $mv$text$used;
-            end_4 = $sroa_cur_pos_33 + 1;
-            if "./copy_prop_hoisted_field_of_mut_struct.wado/first_byte$specialized0"($mv$text$repr, $mv$text$used, $sroa_cur_pos_33) != 32 {
-                end_4 = "./copy_prop_hoisted_field_of_mut_struct.wado/word_end$specialized0"($mv$text$repr, $mv$text$used, $sroa_cur_pos_33);
-                if @unlikely(local.tee $sroa_cur_pos_33($field_0.used) >= builtin::array_len($licm_repr_34)) {
+            break_if b12 $sroa_cur_pos_32 >= $mv$text$used;
+            end_4 = $sroa_cur_pos_32 + 1;
+            if "./copy_prop_hoisted_field_of_mut_struct.wado/first_byte$specialized0"($mv$text$repr, $mv$text$used, $sroa_cur_pos_32) != 32 {
+                end_4 = "./copy_prop_hoisted_field_of_mut_struct.wado/word_end$specialized0"($mv$text$repr, $mv$text$used, $sroa_cur_pos_32);
+                if @unlikely(local.tee $sroa_cur_pos_32($field_0.used) >= builtin::array_len($licm_repr_33)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"($field_0);
-                    $licm_repr_34 = $field_0.repr;
+                    $licm_repr_33 = $field_0.repr;
                 }
-                builtin::array_set<i32>($licm_repr_34, $sroa_cur_pos_33, end_4);
-                $field_0.used = $sroa_cur_pos_33 + 1;
+                builtin::array_set<i32>($licm_repr_33, $sroa_cur_pos_32, end_4);
+                $field_0.used = $sroa_cur_pos_32 + 1;
             }
-            $sroa_cur_pos_33 = end_4;
+            $sroa_cur_pos_32 = end_4;
             continue l13;
         };
     };
@@ -743,16 +743,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_4: i32;
+    let $load_5: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, c);
         return;
     }
-    if @unlikely((local.tee $load_4(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_5(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_4 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_5 + 4);
     }
-    self.used = local.tee $load_4(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_4, c);
+    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
+    self.used = self.used + c;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, byte) {

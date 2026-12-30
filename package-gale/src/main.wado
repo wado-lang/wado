@@ -89,11 +89,11 @@ global USAGE: String = "Usage: gale gen [--trace] [--prediction <mode>] [--log-l
 /// Tier 1 is a ceiling this cannot raise; `wado compile -D log.level=trace`
 /// moves that one.
 fn apply_log_level(spec: &Option<String>) -> Result<(), String> {
-    let Some(name) = *spec else {
+    let Some(name) = spec else {
         set_log_level(Level::Warn);
         return Result::Ok(());
     };
-    let Ok(level) = Level::from_str_lenient(&name) else {
+    let Ok(level) = Level::from_str_lenient(name) else {
         return Result::Err(`gale: unknown --log-level '${name}' (trace, debug, info, warn, error)`);
     };
     set_log_level(level);
@@ -107,8 +107,8 @@ fn cmd_gen(
     options: GenerateOptions,
 ) -> Result<(), String> with (Stdout, Preopens) {
     let source = gen_source(g4_paths, scm_paths, options)?;
-    match *output {
-        Some(path) => write_output(&path, &source)?,
+    match output {
+        Some(path) => write_output(path, source)?,
         null => print(source),
     }
     return Result::Ok(());

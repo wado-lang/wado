@@ -55,7 +55,7 @@ use { escape_ident, to_snake_case, PARSER_HANDLE } from "../ident.wado";
 /// keeps a keyword-named arg (`type`) a legal identifier; the value is stored
 /// into the vals field under the raw arg name so `$arg` -> `vals.<name>` holds.
 fn arg_param_name<S: AsStrSlice>(name: S) -> String {
-    return escape_ident(&to_snake_case(name));
+    return escape_ident(to_snake_case(name));
 }
 
 /// Append one defaulted parameter per rule argument (`escape(name): <type> =
@@ -68,9 +68,9 @@ internal fn add_arg_params(f: &mut FnSpec, ctx: &EmitContext) {
         return;
     }
     for let a of &rule.args {
-        let def = wado_type_default(&a.type_text).expect("add_arg_params: rule_threads_args/wado_type_default disagree");
+        let def = wado_type_default(a.type_text).expect("add_arg_params: rule_threads_args/wado_type_default disagree");
         f.add_param({
-            name: arg_param_name(&a.name),
+            name: arg_param_name(a.name),
             type: a.type_text.trim().to_string(),
             default: Option::Some(def),
         });
@@ -83,7 +83,7 @@ internal fn wrapper_args(ctx: &EmitContext) -> List<String> {
     if !ctx.settings.emit_actions || !rule_threads_args(&rule) {
         return [];
     }
-    return rule.args.into_iter().map(|a| arg_param_name(&a.name)).collect();
+    return rule.args.into_iter().map(|a| arg_param_name(a.name)).collect();
 }
 
 /// Store each `returns` / `locals` initializer into the rule's `vals` local.
@@ -96,8 +96,8 @@ internal fn emit_attr_inits(w: &mut CodeWriter, ctx: &mut EmitContext) {
     let rule = ctx.current_rule_attrs();
     let outer = ctx.cursor.alt_bindings();
     ctx.cursor.set_alt_bindings(unmatched_bindings(&rule));
-    emit_decl_inits(w, &rule, &rule.returns_decls, ctx);
-    emit_decl_inits(w, &rule, &rule.locals_decls, ctx);
+    emit_decl_inits(&mut w, &rule, &rule.returns_decls, &mut ctx);
+    emit_decl_inits(&mut w, &rule, &rule.locals_decls, &mut ctx);
     ctx.cursor.set_alt_bindings(outer);
 }
 
@@ -108,16 +108,16 @@ internal fn rule_has_attr_inits(ctx: &EmitContext) -> bool {
 }
 
 fn emit_decl_inits(w: &mut CodeWriter, rule: &RuleAttrs, decls: &List<AttrDecl>, ctx: &mut EmitContext) {
-    for let d of decls {
+    for let d of &decls {
         let Some(init) = d.init else {
             continue;
         };
-        if !field_in_vals(d) {
+        if !field_in_vals(&d) {
             continue;
         }
         let owner = DiagnosticOwner { rule: rule.name, site: DiagnosticSite::AttrInit(d.name) };
-        if let Some(code) = translate_body_or_warn(&`$${d.name} = ${init};`, &owner, false, ctx) {
-            emit_action_stmt(w, &code);
+        if let Some(code) = translate_body_or_warn(&`$${d.name} = ${init};`, &owner, false, &mut ctx) {
+            emit_action_stmt(&mut w, code);
         }
     }
 }
@@ -131,7 +131,7 @@ internal fn emit_arg_stores(w: &mut CodeWriter, ctx: &EmitContext) {
         return;
     }
     for let a of &rule.args {
-        w.line(`vals.${a.name} = ${arg_param_name(&a.name)};`);
+        w.line(`vals.${a.name} = ${arg_param_name(a.name)};`);
     }
 }
 
@@ -143,7 +143,7 @@ internal fn call_args(rc: &RuleCallOp, ctx: &mut EmitContext) -> List<String> {
     if !ctx.settings.emit_actions {
         return [];
     }
-    let Some(callee) = ctx.actions.rule_attrs_index(&rc.target_name) else {
+    let Some(callee) = ctx.actions.rule_attrs_index(rc.target_name) else {
         return [];
     };
     if !rule_threads_args(&ctx.actions.rule_attrs()[callee]) {
@@ -154,9 +154,9 @@ internal fn call_args(rc: &RuleCallOp, ctx: &mut EmitContext) -> List<String> {
     };
     let mut out: List<String> = [];
     for let e of &split_top_level_commas(&src.text.as_str_slice(), false) {
-        let code = match translate_caller_arg(e, ctx) {
+        let code = match translate_caller_arg(e, &ctx) {
             Some(c) => c,
-            null => *e,
+            null => e,
         };
         out.push(code.trim().to_string());
     }
@@ -178,7 +178,7 @@ fn translate_caller_arg<S: AsStrSlice>(expr: S, ctx: &EmitContext) -> Option<Str
         expr,
         ctx.current_rule_emits_vals(),
         &ctx.cursor.alt_bindings(),
-        &ctx.settings.grammar_name,
+        ctx.settings.grammar_name,
         &ctx.settings.action_members,
     ) {
         Ok(c) => Option::Some(c),
@@ -190,7 +190,7 @@ fn translate_caller_arg<S: AsStrSlice>(expr: S, ctx: &EmitContext) -> Option<Str
 /// carries it — a predicate can sit in any rule; scan fns evaluate none.
 internal fn add_parser_super_effect(f: &mut FnSpec, ctx: &EmitContext) {
     if ctx.settings.has_parser_superclass() {
-        f.add_effect(&ctx.settings.parser_superclass_name);
+        f.add_effect(ctx.settings.parser_superclass_name);
     }
 }
 
@@ -201,15 +201,15 @@ internal fn add_parser_super_effect(f: &mut FnSpec, ctx: &EmitContext) {
 /// the ATN's disabled alternatives call the same fn.
 internal fn gen_predicate_fns(w: &mut CodeWriter, ctx: &EmitContext) {
     for let a of &ctx.actions.predicate_owners() {
-        if !predicate_is_fn(a, &ctx.settings) {
+        if !predicate_is_fn(&a, &ctx.settings) {
             continue;
         }
-        let mut f = FnSpec::new(&pred_fn_name(a.source.action_id));
+        let mut f = FnSpec::new(pred_fn_name(a.source.action_id));
         f.add_param({ name: PARSER_HANDLE, type: "&Parser" });
-        add_parser_super_effect(&mut f, ctx);
+        add_parser_super_effect(&mut f, &ctx);
         f.set_return_type("bool");
         f.set_prunable();
-        f.emit(w, &mut |w| w.line(`return ${a.source.text};`));
+        f.emit(&mut w, &mut |w| w.line(`return ${a.source.text};`));
         w.blank();
     }
 }
@@ -220,11 +220,11 @@ internal fn warn_unhandled_actions(ctx: &mut EmitContext) {
     }
     for let rule of &ctx.actions.rule_attrs() {
         for let id of &rule.action_ids {
-            if !ctx.cursor.action_was_seen(*id) {
+            if !ctx.cursor.action_was_seen(id) {
                 ctx.diagnostics.warn(
-                    &DiagnosticOwner { rule: rule.name, site: DiagnosticSite::Action(*id) },
+                    &DiagnosticOwner { rule: rule.name, site: DiagnosticSite::Action(id) },
                     DiagnosticKind::UnsupportedAction,
-                    `action ${*id} in rule '${rule.name}' is on a code path that does not yet execute actions (nested group, LR suffix, single-token multi-alt, or multi-alt prequel)`,
+                    `action ${id} in rule '${rule.name}' is on a code path that does not yet execute actions (nested group, LR suffix, single-token multi-alt, or multi-alt prequel)`,
                 );
             }
         }
@@ -249,24 +249,24 @@ internal fn entry_emits_vals<S: AsStrSlice>(ctx: &EmitContext, rule_name: S) -> 
 /// the rule function can default-construct `<Rule>Vals {}`.
 internal fn gen_vals_structs(w: &mut CodeWriter, ctx: &EmitContext) {
     for let rule of &ctx.actions.rule_attrs() {
-        if !ctx.rule_emits_vals(rule) {
+        if !ctx.rule_emits_vals(&rule) {
             continue;
         }
-        let mut vals = StructSpec::new(vals_struct_name(rule));
-        if rule_threads_args(rule) {
+        let mut vals = StructSpec::new(vals_struct_name(&rule));
+        if rule_threads_args(&rule) {
             add_vals_fields(&mut vals, &rule.args);
         }
         add_vals_fields(&mut vals, &rule.returns_decls);
         add_vals_fields(&mut vals, &rule.locals_decls);
-        add_capture_fields(&mut vals, &ctx.plan.rule_captures(&rule.name));
-        for let label of &ctx.plan.rule_captures(&rule.name).labels {
+        add_capture_fields(&mut vals, &ctx.plan.rule_captures(rule.name));
+        for let label of &ctx.plan.rule_captures(rule.name).labels {
             vals.add_field({
-                name: after_label_field(&label.base),
-                type: label_value_type(label.is_token, &label.ref_name, ctx),
+                name: after_label_field(label.base),
+                type: label_value_type(label.is_token, label.ref_name, &ctx),
                 default: Option::Some(unbound_label_value(label.is_token)),
             });
         }
-        vals.emit(w);
+        vals.emit(&mut w);
         w.blank();
     }
 }
@@ -302,11 +302,11 @@ fn add_capture_fields(vals: &mut StructSpec, captures: &RuleCaptures) {
 }
 
 fn add_vals_fields(vals: &mut StructSpec, decls: &List<AttrDecl>) {
-    for let d of decls {
-        if !field_in_vals(d) {
+    for let d of &decls {
+        if !field_in_vals(&d) {
             continue;
         }
-        let def = wado_type_default(&d.type_text).expect("add_vals_fields: field_in_vals/wado_type_default disagree");
+        let def = wado_type_default(d.type_text).expect("add_vals_fields: field_in_vals/wado_type_default disagree");
         vals.add_field({ name: d.name, type: d.type_text, default: Option::Some(def) });
     }
 }
@@ -317,9 +317,9 @@ internal fn gen_parser_member_methods(w: &mut CodeWriter, members: &MemberDecls)
     if members.methods.is_empty() {
         return;
     }
-    ImplSpec::new("Parser").emit(w, &mut |w| {
+    ImplSpec::new("Parser").emit(&mut w, &mut |w| {
         for let m of &members.methods {
-            w.line(&m.source);
+            w.line(m.source);
         }
     });
     w.blank();
@@ -334,8 +334,8 @@ internal fn rule_result_type() -> String {
 /// A rule's inner / wrapper result type: `<Rule>Vals` when the rule exposes a
 /// value channel (action execution on), else `()`.
 internal fn rule_result_type_for(rule: &RuleAttrs, ctx: &EmitContext) -> String {
-    if ctx.rule_emits_vals(rule) {
-        return vals_struct_name(rule);
+    if ctx.rule_emits_vals(&rule) {
+        return vals_struct_name(&rule);
     }
     return rule_result_type();
 }
@@ -347,7 +347,7 @@ internal fn label_value_type<S: AsStrSlice>(is_token: bool, ref_name: S, ctx: &E
         return "i32";
     }
     let callee = ctx.actions.rule_attrs_index(ref_name).expect("a rule label calls a parser rule");
-    return `Option<${rule_result_type_for(&ctx.actions.rule_attrs()[callee], ctx)}>`;
+    return `Option<${rule_result_type_for(&ctx.actions.rule_attrs()[callee], &ctx)}>`;
 }
 
 /// A `label_value_type` value no alternative bound.
@@ -371,26 +371,26 @@ internal fn set_rule_result_type<S: AsStrSlice>(f: &mut FnSpec, result_type: S) 
 /// The value-struct field a labeled rule call's token range / builder row is
 /// captured into, or null where no action reads it.
 internal fn rule_call_span_field(op: &Op, ctx: &EmitContext) -> Option<String> {
-    return captured_field(op, ctx, false);
+    return captured_field(&op, &ctx, false);
 }
 
 internal fn rule_call_ctx_field(op: &Op, ctx: &EmitContext) -> Option<String> {
-    return captured_field(op, ctx, true);
+    return captured_field(&op, &ctx, true);
 }
 
 fn captured_field(op: &Op, ctx: &EmitContext, want_node: bool) -> Option<String> {
-    let rc = match op {
-        RuleCall(r) => *r,
+    let rc = match &op {
+        RuleCall(r) => r,
         _ => {
             return null;
         },
     };
-    let captured = if want_node { ctx.captures_node(&rc.field) } else { ctx.captures_span(&rc.field) };
+    let captured = if want_node { ctx.captures_node(rc.field) } else { ctx.captures_span(rc.field) };
     if !captured {
         return null;
     }
     // Every call a shared label binds captures into one place, so the last wins.
-    return match ctx.cursor.shared_label(false, &rc.dedup_base) {
+    return match ctx.cursor.shared_label(false, rc.dedup_base) {
         Some(label) => Option::Some(label.capture),
         null => Option::Some(rc.field),
     };
@@ -405,18 +405,18 @@ internal fn gen_alt_actions_at(w: &mut CodeWriter, actions: &List<AltAction>, be
         return;
     }
     let mut behind_action = false;
-    for let a of actions {
+    for let a of &actions {
         let here = a.before_index == before;
         let is_action = a.kind matches { _::Action };
         if here && is_action {
-            gen_action_body(w, &a.source, ctx);
+            gen_action_body(&mut w, &a.source, &mut ctx);
         } else if here {
             if ctx.cursor.is_predicate_gated(a.source.action_id) {
                 ctx.cursor.mark_action_seen(a.source.action_id);
-            } else if !behind_action && predicate_selects_alternative(before, ctx) {
-                warn_unsupported_prediction_predicate(&a.source, ctx);
+            } else if !behind_action && predicate_selects_alternative(before, &ctx) {
+                warn_unsupported_prediction_predicate(&a.source, &mut ctx);
             } else {
-                gen_predicate_guard(w, &a.source, ctx);
+                gen_predicate_guard(&mut w, &a.source, &mut ctx);
             }
         }
         behind_action = behind_action || is_action;
@@ -431,7 +431,7 @@ fn predicate_selects_alternative(before: i32, ctx: &EmitContext) -> bool {
     }
     return match ctx.cursor.in_alt_choice() {
         Some(multi_alt) => multi_alt,
-        null => current_rule_is_multi_alt(ctx),
+        null => current_rule_is_multi_alt(&ctx),
     };
 }
 
@@ -448,7 +448,7 @@ fn action_owner(id: i32, ctx: &EmitContext) -> DiagnosticOwner {
 fn warn_unsupported_prediction_predicate(src: &ActionSource, ctx: &mut EmitContext) {
     ctx.cursor.mark_action_seen(src.action_id);
     ctx.diagnostics.warn(
-        &action_owner(src.action_id, ctx),
+        &action_owner(src.action_id, &ctx),
         DiagnosticKind::UnsupportedAction,
         `predicate ${src.action_id}: alt-initial predicates in a multi-alt rule need prediction-time gating (not yet supported)`,
     );
@@ -479,21 +479,21 @@ internal struct AtnGate {
 internal fn atn_decision_gates(met: &List<MetPredicate>, ctx: &mut EmitContext, in_scan: bool) -> List<AtnGate> {
     let mut gates: List<AtnGate> = [];
     let rule = ctx.cursor.current_rule_index();
-    for let [a, met_site] of met {
+    for let [a, met_site] of &met {
         if gates.into_iter().any(&|g| g.label == a.source.action_id) {
             continue;
         }
-        let reads_invocation = !find_attr_refs(&a.source.text).is_empty();
+        let reads_invocation = !find_attr_refs(a.source.text).is_empty();
         if met_site.foreign && reads_invocation {
             continue;
         }
         let own = !met_site.foreign && met_site.rule_index == rule;
-        let site = if own { ctx.predicate_site() } else { *met_site };
+        let site = if own { ctx.predicate_site() } else { met_site };
         let cond = if in_scan {
-            scan_gate_condition_for(a, &ctx.settings, &ctx.actions, &site).map(&|c| ctx.scan_gate_cond(
-                scan_answered_at_edge(&ctx.settings, &c),
+            scan_gate_condition_for(&a, &ctx.settings, &ctx.actions, &site).map(&|c| ctx.scan_gate_cond(
+                scan_answered_at_edge(&ctx.settings, c),
             ));
-        } else if let Some(c) = predicate_condition_for(a, &ctx.settings, &ctx.actions, &site) {
+        } else if let Some(c) = predicate_condition_for(&a, &ctx.settings, &ctx.actions, &site) {
             Option::Some(ctx.cursor.take_cond(c));
         } else {
             null;
@@ -515,8 +515,8 @@ internal fn alt_initial_gate_conditions(actions: &List<AltAction>, ctx: &mut Emi
         return [];
     }
     let mut conds: List<String> = [];
-    for let a of &edge_gates(actions) {
-        if let Some(c) = ctx.gate_condition(a) {
+    for let a of &edge_gates(&actions) {
+        if let Some(c) = ctx.gate_condition(&a) {
             ctx.cursor.mark_predicate_gated(a.source.action_id);
             conds.push(ctx.cursor.take_cond(c));
         }
@@ -527,14 +527,14 @@ internal fn alt_initial_gate_conditions(actions: &List<AltAction>, ctx: &mut Emi
 /// Whether any of `rule`'s alternatives `alts` carries a gateable alt-initial
 /// predicate.
 fn any_alt_has_gate(alts: &List<i32>, rule: &Rule, ctx: &EmitContext) -> bool {
-    return alts.into_iter().any(&|idx| ctx.alt_has_gate(&rule_alt_actions(rule, idx)));
+    return alts.into_iter().any(&|idx| ctx.alt_has_gate(&rule_alt_actions(&rule, idx)));
 }
 
 /// Whether an `Ambiguous` group is resolved by predicate-gated dispatch: it has
 /// a gateable predicate and its alts are interchangeable. The marking pass and
 /// every emit site key on this so the gated set and emitted conditions agree.
 internal fn ambiguous_group_predicate_gated(a: &RuleAmbiguousNode, rule: &Rule, ctx: &EmitContext) -> bool {
-    return a.interchangeable && any_alt_has_gate(&a.alts, rule, ctx);
+    return a.interchangeable && any_alt_has_gate(&a.alts, &rule, &ctx);
 }
 
 /// Collect the alts the tree's picks gate: a gated `Leaf`, and every alt of a
@@ -544,23 +544,23 @@ internal fn ambiguous_group_predicate_gated(a: &RuleAmbiguousNode, rule: &Rule, 
 /// through the runtime ATN — where the simulator asks the predicates guarding
 /// the viable alternatives and closes the edges of the false ones instead.
 fn collect_gated_alts(node: &RulePrediction, rule: &Rule, ctx: &EmitContext, out: &mut List<i32>) {
-    match node {
+    match &node {
         Leaf(idx) => {
-            if ctx.alt_has_gate(&rule_alt_actions(rule, *idx)) {
-                out.push(*idx);
+            if ctx.alt_has_gate(&rule_alt_actions(&rule, idx)) {
+                out.push(idx);
             }
         },
-        Consume(c) => collect_gated_alts(&c.child, rule, ctx, out),
+        Consume(c) => collect_gated_alts(&c.child, &rule, &ctx, &mut out),
         Dispatch(d) => {
             for let branch of &d.branches {
-                collect_gated_alts(&branch.child, rule, ctx, out);
+                collect_gated_alts(&branch.child, &rule, &ctx, &mut out);
             }
         },
         Ambiguous(a) => {
-            if ambiguous_group_predicate_gated(a, rule, ctx)
-                || ctx.ambiguous_routes_via_atn() && any_alt_has_gate(&a.alts, rule, ctx) {
+            if ambiguous_group_predicate_gated(&a, &rule, &ctx)
+                || ctx.ambiguous_routes_via_atn() && any_alt_has_gate(&a.alts, &rule, &ctx) {
                 for let idx of &a.alts {
-                    out.push(*idx);
+                    out.push(idx);
                 }
             }
         },
@@ -575,12 +575,12 @@ internal fn mark_gated_predicates(rule: &Rule, ctx: &mut EmitContext) {
     if !ctx.settings.emit_actions {
         return;
     }
-    let decision = rule_decision(rule);
+    let decision = rule_decision(&rule);
     let mut gated: List<i32> = [];
     if decision.has_overlaps() {
         for let g of 0..<decision.groups.len() {
             if let Some(tree) = &decision.trees[g] {
-                collect_gated_alts(tree, rule, ctx, &mut gated);
+                collect_gated_alts(&tree, &rule, &ctx, &mut gated);
             } else {
                 gated.push(decision.non_lr_indices[decision.groups[g][0]]);
             }
@@ -589,7 +589,7 @@ internal fn mark_gated_predicates(rule: &Rule, ctx: &mut EmitContext) {
         gated = decision.non_lr_indices;
     }
     for let idx of &gated {
-        mark_alt_gate_predicates(&rule_alt_actions(rule, *idx), ctx);
+        mark_alt_gate_predicates(&rule_alt_actions(&rule, idx), &mut ctx);
     }
 }
 
@@ -597,8 +597,8 @@ internal fn mark_gated_predicates(rule: &Rule, ctx: &mut EmitContext) {
 /// gated, so the dispatch carries them as its condition and the body does not
 /// repeat them as a guard.
 fn mark_alt_gate_predicates(actions: &List<AltAction>, ctx: &mut EmitContext) {
-    for let a of &edge_gates(actions) {
-        if ctx.gate_condition(a) matches { Some(_) } {
+    for let a of &edge_gates(&actions) {
+        if ctx.gate_condition(&a) matches { Some(_) } {
             ctx.cursor.mark_predicate_gated(a.source.action_id);
         }
     }
@@ -609,7 +609,7 @@ fn mark_alt_gate_predicates(actions: &List<AltAction>, ctx: &mut EmitContext) {
 /// rendering it (`group_admits`).
 internal fn mark_alt_gate_answered(actions: &List<AltAction>, ctx: &mut EmitContext) {
     if ctx.settings.emit_actions {
-        mark_alt_gate_predicates(actions, ctx);
+        mark_alt_gate_predicates(&actions, &mut ctx);
     }
 }
 
@@ -617,13 +617,13 @@ internal fn mark_alt_gate_answered(actions: &List<AltAction>, ctx: &mut EmitCont
 /// token-led dispatch condition, or "" when off (keeping non-Wado grammars
 /// byte-identical) or the alt has none.
 internal fn alt_gate_and_suffix(actions: &List<AltAction>, ctx: &mut EmitContext) -> String {
-    return and_gate(alt_gate_condition(actions, ctx));
+    return and_gate(alt_gate_condition(&actions, &mut ctx));
 }
 
 /// An alt's gateable predicates joined into one condition, marked answered by
 /// it, or "" where it has none.
 internal fn alt_gate_condition(actions: &List<AltAction>, ctx: &mut EmitContext) -> String {
-    return join_gate_conds(&alt_initial_gate_conditions(actions, ctx));
+    return join_gate_conds(&alt_initial_gate_conditions(&actions, &mut ctx));
 }
 
 /// The ` && <cond>` a rendered gate condition adds to a test, or nothing.
@@ -641,8 +641,8 @@ internal fn alt_gate_suffix_unanswered(actions: &List<AltAction>, ctx: &mut Emit
         return String::new();
     }
     let mut conds: List<String> = [];
-    for let a of &edge_gates(actions) {
-        if let Some(c) = ctx.gate_condition(a) {
+    for let a of &edge_gates(&actions) {
+        if let Some(c) = ctx.gate_condition(&a) {
             conds.push(ctx.cursor.take_cond(c));
         }
     }
@@ -679,7 +679,7 @@ internal fn emit_no_viable_return(w: &mut CodeWriter, ctx: &EmitContext) {
 
 /// Run alternative `idx` through its helper as the rule's finished alternative.
 internal fn emit_alt_helper_exit<S: AsStrSlice>(w: &mut CodeWriter, fn_name: S, idx: i32, ctx: &EmitContext) {
-    let mut args: List<String> = ["p"];
+    let mut args: List<String> = ["&mut p"];
     if ctx.helpers_take_prec() {
         args.push("min_prec");
     }
@@ -723,15 +723,15 @@ internal fn emit_alt_exit(w: &mut CodeWriter, ctx: &EmitContext) {
 /// `UnsupportedAction` diagnostic rather than invalid `$x`.
 internal fn gen_action_body(w: &mut CodeWriter, src: &ActionSource, ctx: &mut EmitContext) {
     ctx.cursor.mark_action_seen(src.action_id);
-    if let Some(code) = translate_action_or_warn(src, false, ctx) {
-        emit_action_stmt(w, &code);
+    if let Some(code) = translate_action_or_warn(&src, false, &mut ctx) {
+        emit_action_stmt(&mut w, code);
     }
 }
 
 /// Translate an action (a statement list) or a predicate condition (an
 /// expression) to Wado, warning (loud) and returning `null` on failure.
 fn translate_action_or_warn(src: &ActionSource, is_predicate: bool, ctx: &mut EmitContext) -> Option<String> {
-    return translate_body_or_warn(&src.text, &action_owner(src.action_id, ctx), is_predicate, ctx);
+    return translate_body_or_warn(&src.text, &action_owner(src.action_id, &ctx), is_predicate, &mut ctx);
 }
 
 fn translate_body_or_warn(
@@ -744,7 +744,7 @@ fn translate_body_or_warn(
         // A refused base already reported the cause; an undeclared one has not.
         if !ctx.settings.parser_superclass_declared {
             ctx.diagnostics.warn(
-                owner,
+                &owner,
                 DiagnosticKind::UnsupportedAction,
                 `${owner.label()} names 'this', but the grammar declares no parser superClass to receive it`,
             );
@@ -752,7 +752,7 @@ fn translate_body_or_warn(
         return null;
     }
     if body_needs_no_translator(text, &ctx.settings) {
-        return Option::Some(*text);
+        return Option::Some(text);
     }
     let vals_in_scope = ctx.current_rule_emits_vals();
     let translated = if is_predicate {
@@ -763,7 +763,7 @@ fn translate_body_or_warn(
             text,
             vals_in_scope,
             &ctx.cursor.alt_bindings(),
-            &ctx.settings.grammar_name,
+            ctx.settings.grammar_name,
             &ctx.settings.action_members,
         );
     } else {
@@ -774,15 +774,15 @@ fn translate_body_or_warn(
             text,
             vals_in_scope,
             &ctx.cursor.alt_bindings(),
-            &ctx.settings.grammar_name,
+            ctx.settings.grammar_name,
             &ctx.settings.action_members,
-            &ctx.cursor.expected_names(),
+            ctx.cursor.expected_names(),
         );
     };
     return match translated {
         Ok(code) => Option::Some(code),
         Err(msg) => {
-            ctx.diagnostics.warn(owner, DiagnosticKind::UnsupportedAction, msg);
+            ctx.diagnostics.warn(&owner, DiagnosticKind::UnsupportedAction, msg);
             null;
         },
     };
@@ -808,14 +808,14 @@ internal fn emit_span_capture(w: &mut CodeWriter, ctx: &EmitContext, needed: boo
 /// point; a predicate choosing between alternatives gates the prediction.
 fn gen_predicate_guard(w: &mut CodeWriter, src: &ActionSource, ctx: &mut EmitContext) {
     ctx.cursor.mark_action_seen(src.action_id);
-    let cond = match translate_action_or_warn(src, true, ctx) {
+    let cond = match translate_action_or_warn(&src, true, &mut ctx) {
         Some(c) => c,
         null => {
             return;
         },
     };
     w.begin("if !p.speculating");
-    w.begin(`if ${negate_cond(&cond)}`);
+    w.begin(`if ${negate_cond(cond)}`);
     w.line(`p.no_viable("failed semantic predicate", p.peek_span(), &NO_EXPECTED);`);
     if ctx.current_rule_emits_vals() {
         w.line("return vals;");

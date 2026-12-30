@@ -35,7 +35,7 @@ fn check_whole(v: f64) -> Result<f64, NumError> {
 // `Result<f64, NumError>` error into this `Result<i64, NumError>` return.
 #[inline("never")]
 fn to_i64(text: String) -> Result<i64, NumError> {
-    return match f64::from_str(&text) {
+    return match f64::from_str(text) {
         Ok(v) => {
             let checked = check_whole(v)?;
             if checked >= 1000000000000000000.0 {

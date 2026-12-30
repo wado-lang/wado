@@ -143,7 +143,7 @@ impl From<String> for Value {
 
 impl Eq for Value {
     fn eq(&self, other: &Value) -> bool {
-        return match [*self, *other] {
+        return match [self, other] {
             [_::Null, _::Null] => true,
             [Bool(a), Bool(b)] => a == b,
             [Int(a), Int(b)] => a == b,
@@ -190,25 +190,25 @@ impl Eq for Value {
 
 impl Serialize for Value {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return match self {
+        return match &self {
             _::Null => s.serialize_null(),
-            Bool(b) => s.serialize_bool(*b),
-            Int(n) => s.serialize_i64(*n),
-            UInt(n) => s.serialize_u64(*n),
-            Int128(n) => s.serialize_i128(*n),
-            UInt128(n) => s.serialize_u128(*n),
-            Float(n) => s.serialize_f64(*n),
+            Bool(b) => s.serialize_bool(b),
+            Int(n) => s.serialize_i64(n),
+            UInt(n) => s.serialize_u64(n),
+            Int128(n) => s.serialize_i128(n),
+            UInt128(n) => s.serialize_u128(n),
+            Float(n) => s.serialize_f64(n),
             String(str_val) => s.serialize_string(str_val),
             Bytes(bytes) => s.serialize_bytes(bytes.as_byte_slice()),
             List(arr) => {
                 let mut seq = s.begin_seq(arr.len())?;
-                for let item of arr {
-                    seq.element(s, item)?;
+                for let item of &arr {
+                    seq.element(&mut s, &item)?;
                 }
-                seq.end(s);
+                seq.end(&mut s);
             },
             Object(map) => {
-                map.serialize(s);
+                map.serialize(&mut s);
             },
             // `Undefined` has no serde data-model entry, and `Unknown` holds
             // raw format-specific bytes that only the originating format can
@@ -278,22 +278,22 @@ impl Visitor for ValueVisitor {
 
     fn visit_seq<affine D: Deserializer>(&mut self, d: &mut D, mut seq: D::SeqAccess) -> Result<Value, DeserializeError> {
         let mut items: List<Value> = [];
-        while let Some(item) = seq.next_element::<Value>(d)? {
+        while let Some(item) = seq.next_element::<Value>(&mut d)? {
             items.push(item);
         }
-        seq.end(d)?;
+        seq.end(&mut d)?;
         return Result::Ok(Value::List(items));
     }
 
     fn visit_map<affine D: Deserializer>(&mut self, d: &mut D, mut map: D::MapAccess) -> Result<Value, DeserializeError> {
         let on_duplicate = d.on_duplicate_field();
         let mut obj: HashMap<String, Value> = HashMap::new();
-        while let Some(scalar) = map.next_key::<Value>(d)? {
+        while let Some(scalar) = map.next_key::<Value>(&mut d)? {
             let key = object_key(scalar)?;
-            let val = map.next_value::<Value>(d)?;
+            let val = map.next_value::<Value>(&mut d)?;
             obj.insert_decoded(on_duplicate, key, val)?;
         }
-        map.end(d)?;
+        map.end(&mut d)?;
         return Result::Ok(Value::Object(obj));
     }
 
@@ -308,25 +308,25 @@ impl Visitor for ValueVisitor {
 
 impl Inspect for Value {
     pub fn inspect(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             _::Null => f.write_str("null"),
-            Bool(b) => (*b).inspect(f),
-            Int(n) => (*n).inspect(f),
-            UInt(n) => (*n).inspect(f),
-            Int128(n) => (*n).inspect(f),
-            UInt128(n) => (*n).inspect(f),
-            Float(n) => (*n).inspect(f),
-            String(s) => (*s).inspect(f),
+            Bool(b) => b.inspect(&mut f),
+            Int(n) => n.inspect(&mut f),
+            UInt(n) => n.inspect(&mut f),
+            Int128(n) => n.inspect(&mut f),
+            UInt128(n) => n.inspect(&mut f),
+            Float(n) => n.inspect(&mut f),
+            String(s) => s.inspect(&mut f),
             Bytes(b) => {
                 f.write_str("0x");
-                f.write_str(&b.to_hex());
+                f.write_str(b.to_hex());
             },
-            List(arr) => arr.inspect(f),
-            Object(map) => map.inspect(f),
+            List(arr) => arr.inspect(&mut f),
+            Object(map) => map.inspect(&mut f),
             _::Undefined => f.write_str("undefined"),
             Unknown(b) => {
                 f.write_str("unknown(0x");
-                f.write_str(&b.to_hex());
+                f.write_str(b.to_hex());
                 f.write_char(')');
             },
         }
@@ -375,7 +375,7 @@ pub struct ValueVariantSerializer {
 
 impl SerializeSeq<ValueSerializer> for ValueSeqSerializer {
     fn element<T: Serialize>(&mut self, _s: &mut ValueSerializer, value: &T) -> Result<(), SerializeError> {
-        self.items.push(to_value(value)?);
+        self.items.push(to_value(&value)?);
         return Result::Ok(());
     }
 
@@ -394,7 +394,7 @@ impl SerializeMap<ValueSerializer> for ValueMapSerializer {
     }
 
     fn value<T: Serialize>(&mut self, _s: &mut ValueSerializer, value: &T) -> Result<(), SerializeError> {
-        self.entries[self.pending.take().expect("a value is written after its key")] = to_value(value)?;
+        self.entries[self.pending.take().expect("a value is written after its key")] = to_value(&value)?;
         return Result::Ok(());
     }
 
@@ -411,7 +411,7 @@ impl SerializeStruct<ValueSerializer> for ValueStructSerializer {
         name: N,
         value: &T,
     ) -> Result<(), SerializeError> {
-        self.entries[name.to_string()] = to_value(value)?;
+        self.entries[name.to_string()] = to_value(&value)?;
         return Result::Ok(());
     }
 
@@ -423,7 +423,7 @@ impl SerializeStruct<ValueSerializer> for ValueStructSerializer {
 
 impl SerializeVariant<ValueSerializer> for ValueVariantSerializer {
     fn payload<T: Serialize>(&mut self, _s: &mut ValueSerializer, value: &T) -> Result<(), SerializeError> {
-        self.payloads.push(to_value(value)?);
+        self.payloads.push(to_value(&value)?);
         return Result::Ok(());
     }
 
@@ -552,7 +552,7 @@ impl Serializer for ValueSerializer {
 /// where `core:json` would write one that way. A `Value` carries no position,
 /// so an error's offset is `-1`.
 pub fn from_value<T: Deserialize>(value: &Value) -> Result<T, DeserializeError> {
-    let mut de = ValueDeserializer { value: *value };
+    let mut de = ValueDeserializer { value: value };
     return T::deserialize(&mut de);
 }
 
@@ -576,7 +576,7 @@ fn merge_fields(fields: &mut HashMap<String, Value>, layer: &HashMap<String, Val
     for let [key, value] of layer.entries() {
         if let Object(sub_layer) = &value && fields.contains_key(key) {
             if let Object(sub_fields) = &mut fields[key] {
-                merge_fields(sub_fields, sub_layer);
+                merge_fields(&mut sub_fields, &sub_layer);
                 continue;
             }
         }
@@ -618,21 +618,21 @@ global TWO_POW_128: f64 = 340282366920938463463374607431768211456.0;
 /// The integer `value` holds, as `i128`, the width every narrower target is
 /// range-checked from. A value past `i128` is out of range for `type_name`.
 fn integer_of(value: &Value, type_name: String) -> Result<i128, DeserializeError> {
-    return match value {
-        Int(n) => Result::Ok(*n as i128),
-        UInt(n) => Result::Ok(*n as i128),
-        Int128(n) => Result::Ok(*n),
-        UInt128(n) && *n <= i128::MAX as u128 => Result::Ok(*n as i128),
+    return match &value {
+        Int(n) => Result::Ok(n as i128),
+        UInt(n) => Result::Ok(n as i128),
+        Int128(n) => Result::Ok(n),
+        UInt128(n) && n <= i128::MAX as u128 => Result::Ok(n as i128),
         UInt128(_) => Result::Err(out_of_range(type_name)),
-        Float(f) => Result::Ok(whole_float(*f, -TWO_POW_127, TWO_POW_127, type_name)? as i128),
-        String(s) => integer_string(s),
+        Float(f) => Result::Ok(whole_float(f, -TWO_POW_127, TWO_POW_127, type_name)? as i128),
+        String(s) => integer_string(&s),
         _ => Result::Err(DeserializeError::unexpected_type("expected integer")),
     };
 }
 
 /// The integer a string spells, as `core:json` writes one past 53 bits.
 fn integer_string<T: FromStr>(s: &String) -> Result<T, DeserializeError> {
-    return match T::from_str(s) {
+    return match T::from_str(&s) {
         Ok(n) => Result::Ok(n),
         Err(e) => Result::Err(DeserializeError::invalid_value(`invalid integer string: ${e}`)),
     };
@@ -651,7 +651,7 @@ fn whole_float(f: f64, min: f64, max: f64, type_name: String) -> Result<f64, Des
 
 /// The integer `value` holds, when it lies in `[min, max]`.
 fn integer_in(value: &Value, min: i128, max: i128, type_name: String) -> Result<i128, DeserializeError> {
-    let n = integer_of(value, type_name)?;
+    let n = integer_of(&value, type_name)?;
     if !(min <= n <= max) {
         return Result::Err(out_of_range(type_name));
     }
@@ -663,12 +663,12 @@ fn out_of_range(type_name: String) -> DeserializeError {
 }
 
 fn float_of(value: &Value) -> Result<f64, DeserializeError> {
-    return match value {
-        Float(f) => Result::Ok(*f),
-        Int(n) => Result::Ok(*n as f64),
-        UInt(n) => Result::Ok(*n as f64),
-        Int128(n) => Result::Ok(*n as f64),
-        UInt128(n) => Result::Ok(*n as f64),
+    return match &value {
+        Float(f) => Result::Ok(f),
+        Int(n) => Result::Ok(n as f64),
+        UInt(n) => Result::Ok(n as f64),
+        Int128(n) => Result::Ok(n as f64),
+        UInt128(n) => Result::Ok(n as f64),
         _ => Result::Err(DeserializeError::unexpected_type("expected number")),
     };
 }
@@ -684,14 +684,14 @@ fn object_access(fields: &HashMap<String, Value>) -> ValueObjectAccess {
 impl ValueDeserializer {
     fn string(&self) -> Result<String, DeserializeError> {
         if let String(s) = &self.value {
-            return Result::Ok(*s);
+            return Result::Ok(s);
         }
         return Result::Err(DeserializeError::unexpected_type("expected string"));
     }
 
     fn object(&self) -> Result<ValueObjectAccess, DeserializeError> {
         if let Object(fields) = &self.value {
-            return Result::Ok(object_access(fields));
+            return Result::Ok(object_access(&fields));
         }
         return Result::Err(DeserializeError::unexpected_type("expected object"));
     }
@@ -847,9 +847,9 @@ impl Deserializer for ValueDeserializer {
 
     fn deserialize_u128(&mut self) -> Result<u128, DeserializeError> {
         return match &self.value {
-            UInt128(n) => Result::Ok(*n),
-            String(s) => integer_string(s),
-            Float(f) => Result::Ok(whole_float(*f, 0.0, TWO_POW_128, "u128")? as u128),
+            UInt128(n) => Result::Ok(n),
+            String(s) => integer_string(&s),
+            Float(f) => Result::Ok(whole_float(f, 0.0, TWO_POW_128, "u128")? as u128),
             _ => Result::Ok(integer_in(&self.value, 0, i128::MAX, "u128")? as u128),
         };
     }
@@ -894,7 +894,7 @@ impl Deserializer for ValueDeserializer {
 
     fn deserialize_bytes(&mut self) -> Result<ByteList, DeserializeError> {
         if let Bytes(b) = &self.value {
-            return Result::Ok(*b);
+            return Result::Ok(b);
         }
         let Some(bytes) = base64_decode(&self.string()?) else {
             return Result::Err(DeserializeError::invalid_value("invalid base64 byte string"));
@@ -927,7 +927,7 @@ impl Deserializer for ValueDeserializer {
         num_cases: i32,
     ) -> Result<ValueVariantAccess, DeserializeError> {
         if let String(name) = &self.value {
-            return Result::Ok(ValueVariantAccess { name: *name, payload: null });
+            return Result::Ok(ValueVariantAccess { name: name, payload: null });
         }
         if let Object(fields) = &self.value && fields.len() == 1 {
             let [name, payload] = fields.entries().next().expect("a one-key object has an entry");
@@ -939,26 +939,27 @@ impl Deserializer for ValueDeserializer {
     }
 
     fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+        if self.value matches { List(_) } {
+            let seq = self.begin_seq()?;
+            return visitor.visit_seq(&mut self, seq);
+        }
+        if self.value matches { Object(_) } {
+            let map = self.object()?;
+            return visitor.visit_map(&mut self, map);
+        }
         return match &self.value {
             _::Null => visitor.visit_null(),
-            Bool(b) => visitor.visit_bool(*b),
-            Int(n) => visitor.visit_i64(*n),
-            UInt(n) => visitor.visit_u64(*n),
-            Int128(n) => visitor.visit_i128(*n),
-            UInt128(n) => visitor.visit_u128(*n),
-            Float(f) => visitor.visit_f64(*f),
+            Bool(b) => visitor.visit_bool(b),
+            Int(n) => visitor.visit_i64(n),
+            UInt(n) => visitor.visit_u64(n),
+            Int128(n) => visitor.visit_i128(n),
+            UInt128(n) => visitor.visit_u128(n),
+            Float(f) => visitor.visit_f64(f),
             String(s) => visitor.visit_string(s),
-            Bytes(b) => visitor.visit_bytes(*b),
-            List(items) => {
-                let seq = ValueSeqAccess { items: items.as_slice(), index: 0 };
-                visitor.visit_seq(self, seq);
-            },
-            Object(fields) => {
-                let map = object_access(fields);
-                visitor.visit_map(self, map);
-            },
+            Bytes(b) => visitor.visit_bytes(b),
+            List(_) | Object(_) => unreachable(),
             _::Undefined => visitor.visit_undefined(),
-            Unknown(raw) => visitor.visit_unknown(*raw),
+            Unknown(raw) => visitor.visit_unknown(raw),
         };
     }
 }

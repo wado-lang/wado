@@ -68,8 +68,8 @@ fn stated_bounds(heading: &String) -> Option<[i32, i32]> {
     if parts.len() != 2 {
         return null;
     }
-    let low = i32::from_str(&parts[0]).unwrap();
-    let high = if parts[1] == "&#8734;" { -1 } else { i32::from_str(&parts[1]).unwrap() };
+    let low = i32::from_str(parts[0]).unwrap();
+    let high = if parts[1] == "&#8734;" { -1 } else { i32::from_str(parts[1]).unwrap() };
     return Option::Some([low, high]);
 }
 
@@ -113,7 +113,7 @@ impl Attribute {
 
 /// `AttributeKind`'s case for the kind the documentation names.
 fn kind_case(kind: &String) -> String {
-    return match *kind {
+    return match kind {
         "int" => "Int",
         "ints" => "Ints",
         "float" => "Float",
@@ -124,7 +124,7 @@ fn kind_case(kind: &String) -> String {
         "sparse_tensor" => "SparseTensor",
         "graph" => "Graph",
         "type_proto" => "TypeProto",
-        _ => panic(`an attribute kind AttributeKind lacks: ${*kind}`),
+        _ => panic(`an attribute kind AttributeKind lacks: ${kind}`),
     };
 }
 
@@ -189,18 +189,18 @@ global STATED: List<String> = ["Default value is ", "default value is ", "Defaul
 /// The number `description` states as the default of a scalar of `kind`. A
 /// float may end in C's `f`.
 fn described_default(kind: &String, description: &String) -> Option<String> {
-    if *kind != "int" && *kind != "float" {
+    if kind != "int" && kind != "float" {
         return null;
     }
     for let phrase of STATED {
-        let Some(at) = description.find(&phrase) else {
+        let Some(at) = description.find(phrase) else {
             continue;
         };
         let after = description.substr_bytes(at + phrase.len(), description.len()).to_string();
         let end = after.find_char(&|c| c == ' ' || c == ',' || c == '<').unwrap_or(after.len());
         let word = after.substr_bytes(0, end).trim_suffix(".").to_string();
-        let number = if *kind == "float" { word.trim_suffix("f").to_string() } else { word };
-        let parses = if *kind == "int" { i64::from_str(&number).is_ok() } else { f64::from_str(&number).is_ok() };
+        let number = if kind == "float" { word.trim_suffix("f").to_string() } else { word };
+        let parses = if kind == "int" { i64::from_str(number).is_ok() } else { f64::from_str(number).is_ok() };
         return if parses { Option::Some(number) } else { null };
     }
     return null;
@@ -217,7 +217,7 @@ fn kind_of(written: &String) -> String {
 internal fn case_of(name: &String) -> String {
     let mut case = "";
     for let part of name.split(".") {
-        case.push_str(&part.substr_bytes(0, 1).to_ascii_uppercase());
+        case.push_str(part.substr_bytes(0, 1).to_ascii_uppercase());
         case.push_str(part.substr_bytes(1, part.len()));
     }
     return case;
@@ -228,7 +228,7 @@ internal fn case_of(name: &String) -> String {
 fn written_ops(forms: &List<Form>, w: &mut CodeWriter) {
     let mut names: List<String> = [];
     let mut cases: List<String> = [];
-    for let form of forms {
+    for let form of &forms {
         if names.contains(&form.name) {
             continue;
         }
@@ -259,7 +259,7 @@ fn written_ops(forms: &List<Form>, w: &mut CodeWriter) {
     w.blank();
     w.begin("impl Display for OnnxOp");
     w.begin("fn fmt(&self, f: &mut Formatter)");
-    w.line("f.write_str(&self.name());");
+    w.line("f.write_str(self.name());");
     w.end();
     w.end();
 }
@@ -334,31 +334,31 @@ impl Form {
         if line.starts_with("#### ") {
             // A form takes each heading once; a second means an operator's
             // heading went unrecognized, and its sections would land here.
-            assert !self.headings.contains(line), `${self.name}-${self.since}: ${*line} twice`;
-            self.headings.push(*line);
-            if *line == "#### Attributes" {
+            assert !self.headings.contains(&line), `${self.name}-${self.since}: ${line} twice`;
+            self.headings.push(line);
+            if line == "#### Attributes" {
                 return Section::Attributes;
             }
             if line.starts_with("#### Inputs") {
-                self.inputs.stated = stated_bounds(line);
+                self.inputs.stated = stated_bounds(&line);
                 return Section::Inputs;
             }
             if line.starts_with("#### Outputs") {
-                self.outputs.stated = stated_bounds(line);
+                self.outputs.stated = stated_bounds(&line);
                 return Section::Outputs;
             }
             return Section::Other;
         }
         if section matches { _::Attributes } && line.starts_with("<dd>") && !self.attributes.is_empty() {
             let last = self.attributes.len() - 1;
-            self.attributes[last].described = described_default(&self.attributes[last].kind, line);
+            self.attributes[last].described = described_default(&self.attributes[last].kind, &line);
             return section;
         }
         if line.starts_with("<dt><tt>") {
             match section {
-                _::Attributes => self.attributes.push(attribute_of(line)),
-                _::Inputs => self.inputs.listed.push(slot_of(line)),
-                _::Outputs => self.outputs.listed.push(slot_of(line)),
+                _::Attributes => self.attributes.push(attribute_of(&line)),
+                _::Inputs => self.inputs.listed.push(slot_of(&line)),
+                _::Outputs => self.outputs.listed.push(slot_of(&line)),
                 _::Other => {
                 },
             }
@@ -701,14 +701,14 @@ global ROUNDED: List<[String, String, String]> = [
 /// gives a default yet, and each of `ROUNDED` given where a heading rounds it.
 fn supplemented(forms: &mut List<Form>) {
     for let [op, name, default] of DEFAULTS {
-        rewritten(forms, op, name, |a| {
+        rewritten(&mut forms, op, name, |a| {
             assert a.default() matches { null }, `${op} ${name}: the documentation states a default`;
             a.headed = Option::Some(default);
             return true;
         });
     }
     for let [op, name, default] of ROUNDED {
-        rewritten(forms, op, name, |a| {
+        rewritten(&mut forms, op, name, |a| {
             if a.headed matches { null } {
                 return false;
             }
@@ -723,12 +723,12 @@ fn supplemented(forms: &mut List<Form>) {
 /// for at least one.
 fn rewritten(forms: &mut List<Form>, op: String, name: String, rewrite: fn(&mut Attribute) -> bool) {
     let mut taken = false;
-    for let form of &mut *forms {
+    for let form of &mut forms {
         if form.name != op {
             continue;
         }
         for let a of &mut form.attributes {
-            if a.name == name && rewrite(a) {
+            if a.name == name && rewrite(&mut a) {
                 taken = true;
             }
         }
@@ -760,7 +760,7 @@ export(Command::run) fn run() with (Stderr, Exit, Environment, Preopens) {
     let mut ops = CodeWriter::new();
     module.emit(&mut ops);
     written_ops(&forms, &mut ops);
-    fs::write(&ops_path, &ops.to_string()).unwrap();
+    fs::write(ops_path, &ops.to_string()).unwrap();
     let mut w = CodeWriter::new();
     module.emit(&mut w);
     w.line("use { OnnxOp } from \"./onnx_op.wado\";");
@@ -770,11 +770,11 @@ export(Command::run) fn run() with (Stderr, Exit, Environment, Preopens) {
     w.line("pub global FORMS: List<OperatorForm> = [");
     w.indent();
     for let form of &forms {
-        written_form(form, &mut w);
+        written_form(&form, &mut w);
     }
     w.dedent();
     w.line("];");
-    fs::write(&forms_path, &w.to_string()).unwrap();
+    fs::write(forms_path, &w.to_string()).unwrap();
     let mut structs = CodeWriter::new();
     module.emit(&mut structs);
     structs.line("use { Attr, Graph, Node } from \"../graph.wado\";");
@@ -782,5 +782,5 @@ export(Command::run) fn run() with (Stderr, Exit, Environment, Preopens) {
     structs.line("use { Decomposed, Operator } from \"./body.wado\";");
     structs.blank();
     written_operators(&forms, &mut structs);
-    fs::write(&operators_path, &structs.to_string()).unwrap();
+    fs::write(operators_path, &structs.to_string()).unwrap();
 }

@@ -158,7 +158,7 @@ impl Display for ParseIntError {
             _::PosOverflow => "number too large to fit in target type",
             _::NegOverflow => "number too small to fit in target type",
         };
-        f.write_str(&message);
+        f.write_str(message);
     }
 }
 
@@ -194,7 +194,7 @@ impl Display for ParseFloatError {
             _::Empty => "cannot parse float from empty string",
             _::Invalid => "invalid float literal",
         };
-        f.write_str(&message);
+        f.write_str(message);
     }
 }
 
@@ -311,7 +311,7 @@ internal fn split_plus(s: &StrSlice) -> Result<StrSlice, IntErrorKind> {
         }
         return Result::Ok(vouched s.slice(1, len));
     }
-    return Result::Ok(*s);
+    return Result::Ok(s);
 }
 
 /// Parse a signed integer in the given radix from the view, clamped to
@@ -322,7 +322,7 @@ internal fn split_plus(s: &StrSlice) -> Result<StrSlice, IntErrorKind> {
 internal fn parse_i64_radix(s: &StrSlice, radix: u32, max: i64, min_abs: u64) -> Result<i64, ParseIntError>
     contract 2 <= radix <= 36
 {
-    let [is_negative, digits] = match split_sign(s) {
+    let [is_negative, digits] = match split_sign(&s) {
         Ok(p) => p,
         Err(k) => {
             return Result::Err(ParseIntError::new(k));
@@ -353,7 +353,7 @@ internal fn parse_i64_radix(s: &StrSlice, radix: u32, max: i64, min_abs: u64) ->
 internal fn parse_u64_radix(s: &StrSlice, radix: u32, max: u64) -> Result<u64, ParseIntError>
     contract 2 <= radix <= 36
 {
-    let digits = match split_plus(s) {
+    let digits = match split_plus(&s) {
         Ok(v) => v,
         Err(k) => {
             return Result::Err(ParseIntError::new(k));
@@ -371,7 +371,7 @@ internal fn parse_float_bits(s: &StrSlice, format: &BinaryFormat) -> Result<u64,
     if s.is_empty() {
         return Result::Err(ParseFloatError::new(FloatErrorKind::Empty));
     }
-    return match parse_text_bits(s, format) {
+    return match parse_text_bits(&s, &format) {
         Some(bits) => Result::Ok(bits),
         null => Result::Err(ParseFloatError::new(FloatErrorKind::Invalid)),
     };

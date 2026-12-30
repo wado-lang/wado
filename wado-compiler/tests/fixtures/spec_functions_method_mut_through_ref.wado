@@ -1,5 +1,5 @@
-// A `&mut self` method cannot be reached through a `&T`, even when the
-// binding behind it is mutable.
+// A `&mut self` method cannot be reached through what was lent by `&`, even
+// when the variable lent is mutable.
 
 struct Counter {
     n: i32,
@@ -11,12 +11,15 @@ impl Counter {
     }
 }
 
+fn poke(c: &Counter) {
+    c.bump();              // Error: `c` is lent by `&`
+}
+
 test {
     let mut c = Counter { n: 0 };
-    let r = &c;
-    r.bump();
-    assert c.n == 1;
+    poke(&c);
+    assert c.n == 0;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":17:5: analysis error: cannot call `&mut self` method `bump` through immutable reference"}
+{"test": {}, "compile_error": ":15:5: analysis error: cannot call `&mut self` method `bump` through immutable reference"}

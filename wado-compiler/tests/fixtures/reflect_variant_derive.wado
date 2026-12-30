@@ -12,13 +12,13 @@ trait Tag with () {
 
 impl Tag for f64 {
     fn tag(&self) -> String {
-        return `f64:${*self}`;
+        return `f64:${self}`;
     }
 }
 
 impl Tag for i32 {
     fn tag(&self) -> String {
-        return `i32:${*self}`;
+        return `i32:${self}`;
     }
 }
 
@@ -32,8 +32,8 @@ impl<T: ReflectVariant<CasePayloads = [..P]>, ..P: Tag> Tag for T {
     fn tag(&self) -> String {
         let mut out = "";
         for let c of ReflectVariant::<T>::members() {
-            if c.holds(self) {
-                out = `${c.name()}(${c.extract(self).tag()})`;
+            if c.holds(&self) {
+                out = `${c.name()}(${c.extract(&self).tag()})`;
             }
         }
         return out;
@@ -48,8 +48,8 @@ impl<T: ReflectVariant<CasePayloads = [..P]>, ..P: Tag> Rebuild for T {
     fn rebuild(&self) -> T {
         let mut out: Option<T> = Option::None;
         for let c of ReflectVariant::<T>::members() {
-            if c.holds(self) {
-                out = Option::Some(c.construct(c.extract(self)));
+            if c.holds(&self) {
+                out = Option::Some(c.construct(c.extract(&self)));
             }
         }
         return out.unwrap();

@@ -19,22 +19,22 @@ use { single } from "./quantization.wado";
 /// `x` at the places along `axis` where `flags`, a bool for each of its first,
 /// holds.
 fn kept(body: &mut FunctionBody, x: &String, flags: &String, axis: i32) -> String {
-    return body.node(_::Compress, [*x, *flags], [int_holder("axis", axis as i64)]);
+    return body.node(_::Compress, [x, flags], [int_holder("axis", axis as i64)]);
 }
 
 /// The places at which `flags`, a list, holds.
 fn places_kept(body: &mut FunctionBody, flags: &String) -> String {
-    return kept(body, &places_of(body, flags), flags, 0);
+    return kept(&mut body, &places_of(&mut body, &flags), &flags, 0);
 }
 
 /// Every place in `list`.
 fn places_of(body: &mut FunctionBody, list: &String) -> String {
-    return body.counted_to(0, &body.unary(_::Shape, list));
+    return body.counted_to(0, &body.unary(_::Shape, &list));
 }
 
 /// `x` as one list.
 fn flat(body: &mut FunctionBody, x: &String) -> String {
-    return body.binary(_::Reshape, x, &body.ints([-1]));
+    return body.binary(_::Reshape, &x, &body.ints([-1]));
 }
 
 /// Where each of `places`, one place in `x` laid flat, lies along each of the
@@ -43,7 +43,7 @@ fn unflattened(body: &mut FunctionBody, places: String, x: &String, rank: i32) -
     let mut coordinates: List<String> = [];
     let mut rest = places;
     for let mut axis = rank as i64 - 1; axis > 0; axis -= 1 {
-        let extent = body.extents(x, axis, Option::Some(axis + 1));
+        let extent = body.extents(&x, axis, Option::Some(axis + 1));
         coordinates.insert(0, body.binary(_::Mod, &rest, &extent));
         rest = body.binary(_::Div, &rest, &extent);
     }
@@ -66,17 +66,17 @@ fn stacked(body: &mut FunctionBody, parts: List<String>, axis: i64) -> String {
 internal fn non_zero(op: NonZeroOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, y } = op;
     let rank = decomposed.extents_of(x)?.len();
-    let elements = flat(body, &x);
+    let elements = flat(&mut body, &x);
     let flags = if decomposed.element_of(x)? == ElementKind::Bool {
         elements;
     } else {
         body.negated(&body.binary(_::Equal, &elements, &body.constant(0.0)));
     };
-    let places = places_kept(body, &flags);
+    let places = places_kept(&mut body, &flags);
     let indices = if rank == 0 {
-        body.sliced(&stacked(body, [places], 0), 0, 0, 0);
+        body.sliced(&stacked(&mut body, [places], 0), 0, 0, 0);
     } else {
-        stacked(body, unflattened(body, places, &x, rank), 0);
+        stacked(&mut body, unflattened(&mut body, places, &x, rank), 0);
     };
     body.output_as(indices, &y);
     return Result::Ok(());
@@ -93,7 +93,7 @@ internal fn compress(op: CompressOp, decomposed: &mut Decomposed, body: &mut Fun
     if let Some(given) = axis {
         let along = decomposed.axis_of(given, rank)?;
         decomposed.fitted([condition, 0], [x, along], Fit::AtMost)?;
-        body.output_as(kept(body, &x, &condition, along), &output);
+        body.output_as(kept(&mut body, &x, &condition, along), &output);
         return Result::Ok(());
     }
     decomposed.at_most(
@@ -101,7 +101,7 @@ internal fn compress(op: CompressOp, decomposed: &mut Decomposed, body: &mut Fun
         &decomposed.elements_along(x, 0..<rank)?,
         `${condition} must be at most as long as ${x} has elements`,
     )?;
-    body.output_as(kept(body, &flat(body, &x), &condition, 0), &output);
+    body.output_as(kept(&mut body, &flat(&mut body, &x), &condition, 0), &output);
     return Result::Ok(());
 }
 
@@ -136,7 +136,7 @@ internal fn remove_padding(
     body.output_as(whole(body.joined([body.ints([0]), ends])), &cumulated_seq_len);
     body.output_as(whole(body.node(_::ReduceMax, [counts], [int_holder("keepdims", 1)])), &max_seq_len);
     let rows = body.shaped(&x, [tokens, body.extents(&x, 2, null)]);
-    body.output_as(kept(body, &rows, &present, 0), &output);
+    body.output_as(kept(&mut body, &rows, &present, 0), &output);
     return Result::Ok(());
 }
 
@@ -152,41 +152,41 @@ struct Ranked {
 impl Ranked {
     /// Of `keys`, a list. Equal ones keep the order they are in.
     fn of_list(body: &mut FunctionBody, keys: &String) -> Ranked {
-        let order = body.first_sorted(keys, &body.unary(_::Shape, keys), 0, false);
-        let sorted = body.binary(_::Gather, keys, &order);
-        let differs = body.negated(&body.binary(_::Equal, &sorted, &before(body, &sorted)));
-        return Ranked { order, starts: started(body, &differs) };
+        let order = body.first_sorted(&keys, &body.unary(_::Shape, &keys), 0, false);
+        let sorted = body.binary(_::Gather, &keys, &order);
+        let differs = body.negated(&body.binary(_::Equal, &sorted, &before(&mut body, &sorted)));
+        return Ranked { order, starts: started(&mut body, &differs) };
     }
 
     /// Of `keys`, a row for each slice, compared by the first element in which
     /// they differ. Sorting by the last column first, and by the first last,
     /// orders them so, since each sort keeps the order of equal ones.
     fn of_rows(body: &mut FunctionBody, keys: &String) -> Ranked {
-        let count = body.extents(keys, 0, Option::Some(1));
-        let columns = body.reversed(&body.permuted(keys, [1, 0]), 0);
+        let count = body.extents(&keys, 0, Option::Some(1));
+        let columns = body.reversed(&body.permuted(&keys, [1, 0]), 0);
         let scanned = body.scanned([body.counted_to(0, &count)], [columns], 0, &|step, order, column| {
             let resorted = step.first_sorted(&step.binary(_::Gather, &column[0], &order[0]), &count, 0, false);
             return [step.binary(_::Gather, &order[0], &resorted)];
         });
         let order = scanned[0];
-        let sorted = body.binary(_::Gather, keys, &order);
-        let apart = body.negated(&body.binary(_::Equal, &sorted, &before(body, &sorted)));
+        let sorted = body.binary(_::Gather, &keys, &order);
+        let apart = body.negated(&body.binary(_::Equal, &sorted, &before(&mut body, &sorted)));
         let found = body.reduced_away(_::ReduceSum, &body.cast_to(apart, ElementKind::I64), [1]);
-        return Ranked { order, starts: started(body, &body.binary(_::Less, &body.whole(0), &found)) };
+        return Ranked { order, starts: started(&mut body, &body.binary(_::Less, &body.whole(0), &found)) };
     }
 }
 
 /// The row of `x` before each, and the first before itself.
 fn before(body: &mut FunctionBody, x: &String) -> String {
-    let place = body.counted_to(0, &body.extents(x, 0, Option::Some(1)));
+    let place = body.counted_to(0, &body.extents(&x, 0, Option::Some(1)));
     let last = body.binary(_::Max, &body.binary(_::Sub, &place, &body.whole(1)), &body.whole(0));
-    return body.binary(_::Gather, x, &last);
+    return body.binary(_::Gather, &x, &last);
 }
 
 /// `differs`, and true at the first.
 fn started(body: &mut FunctionBody, differs: &String) -> String {
-    let is_first = body.binary(_::Equal, &places_of(body, differs), &body.whole(0));
-    return body.binary(_::Or, &is_first, differs);
+    let is_first = body.binary(_::Equal, &places_of(&mut body, &differs), &body.whole(0));
+    return body.binary(_::Or, &is_first, &differs);
 }
 
 /// `Unique`: "the unique values or sliced unique subtensors of the input", the
@@ -204,7 +204,7 @@ internal fn unique(op: UniqueOp, decomposed: &mut Decomposed, body: &mut Functio
         null;
     };
     let named = UniqueOutputs { y, indices, inverse_indices, counts };
-    return unique_outputs(decomposed, body, x, along, sorted == 1, &named);
+    return unique_outputs(&mut decomposed, &mut body, x, along, sorted == 1, &named);
 }
 
 /// onnxruntime's `Unique`, of "a 1-D input", "sorted in the same order that they
@@ -217,7 +217,7 @@ internal fn contrib_unique(
     let { x, y, idx: inverse_indices, counts } = op;
     decomposed.ranked(x, 1)?;
     let named = UniqueOutputs { y, indices: null, inverse_indices, counts };
-    return unique_outputs(decomposed, body, x, null, false, &named);
+    return unique_outputs(&mut decomposed, &mut body, x, null, false, &named);
 }
 
 /// The outputs of a `Unique`, each where the node names it.
@@ -242,14 +242,14 @@ fn unique_outputs(
 ) -> Result<(), String> {
     let rank = decomposed.extents_of(given)?.len();
     let sliced_along = axis.unwrap_or(0);
-    let x = if axis matches { Some(_) } { given } else { flat(body, &given) };
+    let x = if axis matches { Some(_) } { given } else { flat(&mut body, &given) };
     // No kernel sorts a bool.
     let keys = if decomposed.element_of(given)? matches { _::Bool } { body.cast_to(x, ElementKind::I32) } else { x };
     let ranked = if axis matches { Some(_) } && rank > 1 {
         let by_slice = body.moved(&keys, rank, sliced_along, 0);
-        Ranked::of_rows(body, &body.node(_::Flatten, [by_slice], [int_holder("axis", 1)]));
+        Ranked::of_rows(&mut body, &body.node(_::Flatten, [by_slice], [int_holder("axis", 1)]));
     } else {
-        Ranked::of_list(body, &keys);
+        Ranked::of_list(&mut body, &keys);
     };
 
     let { order, starts } = ranked;
@@ -259,28 +259,28 @@ fn unique_outputs(
     ];
     let blank = body.binary(_::Expand, &zero, &body.unary(_::Shape, &order));
     let ordinal = |body: &mut FunctionBody, flags: &String| {
-        return body.binary(_::Sub, &body.binary(_::CumSum, &body.cast_to(*flags, ElementKind::I64), &zero), &one);
+        return body.binary(_::Sub, &body.binary(_::CumSum, &body.cast_to(flags, ElementKind::I64), &zero), &one);
     };
     let mut written = |at: &String, updates: &String, reduction: String| body.scattered(
-        decomposed,
+        &decomposed,
         &blank,
-        &body.binary(_::Unsqueeze, at, &body.ints([1])),
-        updates,
+        &body.binary(_::Unsqueeze, &at, &body.ints([1])),
+        &updates,
         reduction,
     );
     // Which run of equal ones each belongs to, in the order of their values.
-    let run = ordinal(body, &starts);
+    let run = ordinal(&mut body, &starts);
     let mut number = run;
     let first = if is_sorted {
-        body.binary(_::Gather, &order, &places_kept(body, &starts));
+        body.binary(_::Gather, &order, &places_kept(&mut body, &starts));
     } else {
         let led = body.binary(_::Equal, &written(&order, &body.cast_to(starts, ElementKind::I64), "none"), &one);
         let leader = written(&run, &body.node(_::Where, [starts, order, zero], []), "add");
-        number = body.binary(_::Gather, &ordinal(body, &led), &body.binary(_::Gather, &leader, &run));
-        places_kept(body, &led);
+        number = body.binary(_::Gather, &ordinal(&mut body, &led), &body.binary(_::Gather, &leader, &run));
+        places_kept(&mut body, &led);
     };
     let ones = body.binary(_::Expand, &one, &body.unary(_::Shape, &order));
-    let counts = body.binary(_::Gather, &written(&number, &ones, "add"), &places_of(body, &first));
+    let counts = body.binary(_::Gather, &written(&number, &ones, "add"), &places_of(&mut body, &first));
     let values = body.node(_::Gather, [x, first], [int_holder("axis", sliced_along as i64)]);
     let inverse = written(&order, &number, "none");
     body.kept_as(&first, &named.indices);
@@ -327,11 +327,11 @@ internal fn dynamic_time_warping(
     let found = body.scanned([none, none], [diagonals], 1, &|step, sums, at| {
         // The sums of the points before each: across both, down, and along.
         let up = |step: &mut FunctionBody, x: &String| {
-            return step.node(_::Where, [is_top, unreached, step.binary(_::Gather, x, &above)], []);
+            return step.node(_::Where, [is_top, unreached, step.binary(_::Gather, &x, &above)], []);
         };
         let [both, down, along] = [
-            up(step, &sums[1]),
-            up(step, &sums[0]),
+            up(&mut step, &sums[1]),
+            up(&mut step, &sums[0]),
             sums[0],
         ];
         let least = step.binary(_::Min, &both, &step.binary(_::Min, &down, &along));
@@ -362,31 +362,31 @@ internal fn dynamic_time_warping(
         // No sum precedes the start's, so the walk moves along from it, to
         // column -1.
         let is_past = step.binary(_::Less, &point[1], &zero);
-        let clear = |step: &mut FunctionBody, x: &String| step.binary(_::Max, x, &zero);
+        let clear = |step: &mut FunctionBody, x: &String| step.binary(_::Max, &x, &zero);
         let [r, c] = [
-            clear(step, &point[0]),
-            clear(step, &point[1]),
+            clear(&mut step, &point[0]),
+            clear(&mut step, &point[1]),
         ];
         let taken = step.gathered_at(&moves, [step.binary(_::Add, &r, &c), r], []);
         let stepped = |step: &mut FunctionBody, x: &String, other: i64| {
-            let less = step.binary(_::Sub, x, &one);
+            let less = step.binary(_::Sub, &x, &one);
             let stays = step.binary(_::Or, &is_past, &step.binary(_::Equal, &taken, &step.whole(other)));
-            return step.node(_::Where, [stays, *x, less], []);
+            return step.node(_::Where, [stays, x, less], []);
         };
         return [
-            stepped(step, &point[0], ALONG),
-            stepped(step, &point[1], DOWN),
+            stepped(&mut step, &point[0], ALONG),
+            stepped(&mut step, &point[1], DOWN),
             point[0],
             point[1],
         ];
     });
-    let mut forward = |x: &String| body.reversed(&flat(body, x), 0);
+    let mut forward = |x: &String| body.reversed(&flat(&mut body, &x), 0);
     let [rows, columns] = [
         forward(&walked[2]),
         forward(&walked[3]),
     ];
     let is_point = body.negated(&body.binary(_::Less, &columns, &zero));
-    let path = kept(body, &stacked(body, [rows, columns], 0), &is_point, 1);
+    let path = kept(&mut body, &stacked(&mut body, [rows, columns], 0), &is_point, 1);
     body.output_as(body.cast_to(path, ElementKind::I32), &output);
     return Result::Ok(());
 }
@@ -423,23 +423,23 @@ internal fn non_max_suppression(
     decomposed.extent_is([boxes, 2], &Poly::constant(4))?;
     // "Default to 0, which means no output", and 0 for the overlap too.
     let most = if let Some(given) = max_output_boxes_per_class {
-        single(decomposed, body, given)?;
+        single(&mut decomposed, &mut body, given)?;
     } else {
         body.whole(0);
     };
     let overlap = if let Some(given) = iou_threshold {
-        single(decomposed, body, given)?;
+        single(&mut decomposed, &mut body, given)?;
     } else {
         body.constant(0.0);
     };
 
     let ordered = body.first_sorted(&scores, &body.extents(&scores, 2, null), 2, true);
     // Each box beside every class: `[batch, 1, box]`.
-    let all = Sides::of(body, &body.binary(_::Unsqueeze, &boxes, &body.ints([1])), centered);
+    let all = Sides::of(&mut body, &body.binary(_::Unsqueeze, &boxes, &body.ints([1])), centered);
     let shape = body.unary(_::Shape, &scores);
     let mut eligible = body.binary(_::Expand, &body.truth(true), &shape);
     if let Some(given) = score_threshold {
-        eligible = body.negated(&body.binary(_::Less, &scores, &single(decomposed, body, given)?));
+        eligible = body.negated(&body.binary(_::Less, &scores, &single(&mut decomposed, &mut body, given)?));
     }
     let taken = body.binary(_::Expand, &body.whole(0), &body.extents(&scores, 0, Option::Some(2)));
     let batch = body.positions_along(&scores, 0, 2);
@@ -453,11 +453,11 @@ internal fn non_max_suppression(
             let is_open = step.gathered_at(&open, [batch, class, candidate[0]], []);
             let selected = step.binary(_::And, &is_open, &step.binary(_::Less, &count, &most));
             let one = Sides::of(
-                step,
+                &mut step,
                 &step.binary(_::Unsqueeze, &step.gathered_at(&boxes, [batch, candidate[0]], []), &step.ints([2])),
                 centered,
             );
-            let covered = step.binary(_::Less, &overlap, &one.shared_with(step, &all));
+            let covered = step.binary(_::Less, &overlap, &one.shared_with(&mut step, &all));
             let closed = step.binary(_::And, &step.binary(_::Unsqueeze, &selected, &step.ints([2])), &covered);
             return [
                 step.binary(_::And, &open, &step.negated(&closed)),
@@ -467,10 +467,10 @@ internal fn non_max_suppression(
         },
     );
     let selected = body.permuted(&scanned[2], [1, 2, 0]);
-    let places = places_kept(body, &flat(body, &selected));
-    let mut coordinates = unflattened(body, places, &scores, 3);
-    coordinates[2] = body.binary(_::Gather, &flat(body, &ordered), &places);
-    body.output_as(stacked(body, coordinates, 1), &selected_indices);
+    let places = places_kept(&mut body, &flat(&mut body, &selected));
+    let mut coordinates = unflattened(&mut body, places, &scores, 3);
+    coordinates[2] = body.binary(_::Gather, &flat(&mut body, &ordered), &places);
+    body.output_as(stacked(&mut body, coordinates, 1), &selected_indices);
     return Result::Ok(());
 }
 
@@ -486,7 +486,7 @@ impl Sides {
     /// width, height]" where `centered`, and otherwise "any diagonal pair of box
     /// corners".
     fn of(body: &mut FunctionBody, boxes: &String, centered: bool) -> Sides {
-        let mut part = |at: i64| body.node(_::Gather, [*boxes, body.whole(at)], [int_holder("axis", -1)]);
+        let mut part = |at: i64| body.node(_::Gather, [boxes, body.whole(at)], [int_holder("axis", -1)]);
         let [a, b, c, d] = [
             part(0),
             part(1),
@@ -538,7 +538,7 @@ impl Sides {
         let first = along([self.least.0, others.least.0], [self.greatest.0, others.greatest.0]);
         let second = along([self.least.1, others.least.1], [self.greatest.1, others.greatest.1]);
         let shared = body.binary(_::Mul, &first, &second);
-        let both = body.binary(_::Add, &self.area(body), &others.area(body));
+        let both = body.binary(_::Add, &self.area(&mut body), &others.area(&mut body));
         return body.binary(_::Div, &shared, &body.binary(_::Sub, &both, &shared));
     }
 }
@@ -577,30 +577,30 @@ internal fn bifurcation_detector(
     let mut tokens = current;
     if let Some(predicted) = pred_tokens {
         decomposed.ranked(predicted, 1)?;
-        let at = body.binary(_::Add, &places_of(body, &predicted), &prev_suffix_match_idx);
-        let follows = matching(body, [&source, &predicted], [&at, &places_of(body, &predicted)]);
+        let at = body.binary(_::Add, &places_of(&mut body, &predicted), &prev_suffix_match_idx);
+        let follows = matching(&mut body, [source, predicted], [at, places_of(&mut body, &predicted)]);
         let parts = body.binary(_::Sub, &one, &body.cast_to(follows, ElementKind::I64));
         // How many tokens before each part from the source.
         let parted = body.node(_::CumSum, [parts, zero], [int_holder("exclusive", 1)]);
-        let taken = kept(body, &predicted, &body.binary(_::Equal, &parted, &zero), 0);
+        let taken = kept(&mut body, &predicted, &body.binary(_::Equal, &parted, &zero), 0);
         tokens = body.joined([current, taken]);
     }
     if suffix_match_idx matches { Some(_) } {
-        let places = places_of(body, &source);
+        let places = places_of(&mut body, &source);
         let last = body.binary(_::Sub, &body.extent(&tokens, 0), &one);
         let every = body.binary(_::Expand, &body.truth(true), &body.unary(_::Shape, &source));
         let none = body.ints([-1]);
         let back = body.counted_to(0, &body.ints([most]));
         let found = body.scanned([every, none], [back], 0, &|step, states, slices| {
-            let mut from = |x: &String| step.binary(_::Sub, x, &slices[0]);
-            let own = matching(step, [&source, &tokens], [
-                &from(&places),
-                &from(&last),
+            let mut from = |x: &String| step.binary(_::Sub, &x, &slices[0]);
+            let own = matching(&mut step, [source, tokens], [
+                from(&places),
+                from(&last),
             ]);
             // Whether the n-gram ends at each token of the source.
             let ends = step.binary(_::And, &states[0], &own);
             let ones = step.cast_to(ends, ElementKind::I64);
-            let mut total = |x: &String| step.node(_::ReduceSum, [*x, step.ints([0])], [int_holder("keepdims", 1)]);
+            let mut total = |x: &String| step.node(_::ReduceSum, [x, step.ints([0])], [int_holder("keepdims", 1)]);
             // "A match is considered found if source tokens contain a single
             // matching n-gram", and the fewest tokens that find one do.
             let is_first = step.binary(_::Less, &states[1], &step.whole(0));
@@ -620,7 +620,7 @@ internal fn bifurcation_detector(
 
 /// Whether the elements of the two `lists` at `places` are equal, where both
 /// lists have them.
-fn matching(body: &mut FunctionBody, lists: [&String, &String], places: [&String, &String]) -> String {
+fn matching(body: &mut FunctionBody, lists: [String, String], places: [String, String]) -> String {
     let zero = body.whole(0);
     let mut conditions: List<String> = [];
     let mut read: List<String> = [];
@@ -628,10 +628,24 @@ fn matching(body: &mut FunctionBody, lists: [&String, &String], places: [&String
         [lists.0, places.0],
         [lists.1, places.1],
     ] {
+<<<<<<< HEAD
         let is_held = body.is_within(at, &body.extent(list, 0));
+||||||| 539c1f4800a
+        let is_held = body.binary(
+            _::And,
+            &body.binary(_::LessOrEqual, &zero, at),
+            &body.binary(_::Less, at, &body.extent(list, 0)),
+        );
+=======
+        let is_held = body.binary(
+            _::And,
+            &body.binary(_::LessOrEqual, &zero, &at),
+            &body.binary(_::Less, &at, &body.extent(&list, 0)),
+        );
+>>>>>>> origin/gfx/kind-ride-243e4a
         // One more element, for a list that has none to read.
-        let padded = body.joined([*list, body.ints([0])]);
-        read.push(body.binary(_::Gather, &padded, &body.node(_::Where, [is_held, *at, zero], [])));
+        let padded = body.joined([list, body.ints([0])]);
+        read.push(body.binary(_::Gather, &padded, &body.node(_::Where, [is_held, at, zero], [])));
         conditions.push(is_held);
     }
     conditions.push(body.binary(_::Equal, &read[0], &read[1]));

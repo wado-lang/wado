@@ -58,13 +58,13 @@ internal struct OpenTok {
 
 internal fn parse_inline<S: AsStrSlice>(text: S, refs: &RefTable) -> List<Node> {
     let chars = text.to_chars();
-    return parse_inline_chars(StrCursor::over(&chars), refs);
+    return parse_inline_chars(StrCursor::over(&chars), &refs);
 }
 
 internal fn parse_inline_chars(cursor: StrCursor, refs: &RefTable) -> List<Node> {
     let mut toks: List<InlineTok> = [];
     let mut nodes: List<Node> = [];
-    tokenize(cursor, refs, &mut toks, &mut nodes);
+    tokenize(cursor, &refs, &mut toks, &mut nodes);
     process_emphasis(&mut toks);
     return build_tree(&toks, &nodes);
 }
@@ -87,13 +87,13 @@ fn tokenize(cursor: StrCursor, refs: &RefTable, toks: &mut List<InlineTok>, node
                 cur.set_position(i + 2);
             },
             '\\' && cur.is_at(i + 1, '\n') => {
-                flush_text(&mut buf, toks, nodes);
-                push_node(Node::HardBreak, toks, nodes);
+                flush_text(&mut buf, &mut toks, &mut nodes);
+                push_node(Node::HardBreak, &mut toks, &mut nodes);
                 cur.set_position(i + 2);
             },
             '\n' => {
-                flush_text(&mut buf, toks, nodes);
-                push_node(Node::SoftBreak, toks, nodes);
+                flush_text(&mut buf, &mut toks, &mut nodes);
+                push_node(Node::SoftBreak, &mut toks, &mut nodes);
                 cur.set_position(i + 1);
             },
             ' ' | '\t' => {
@@ -119,23 +119,23 @@ fn tokenize(cursor: StrCursor, refs: &RefTable, toks: &mut List<InlineTok>, node
                 cur.set_position(j);
             },
             '`' => {
-                cur.set_position(push_construct(try_code_span(&cur, i), c, i, &mut buf, toks, nodes));
+                cur.set_position(push_construct(try_code_span(&cur, i), c, i, &mut buf, &mut toks, &mut nodes));
             },
             '<' => {
-                cur.set_position(push_construct(try_angle_construct(&cur, i), c, i, &mut buf, toks, nodes));
+                cur.set_position(push_construct(try_angle_construct(&cur, i), c, i, &mut buf, &mut toks, &mut nodes));
             },
             'h' => {
-                cur.set_position(push_construct(try_bare_autolink(&cur, i), c, i, &mut buf, toks, nodes));
+                cur.set_position(push_construct(try_bare_autolink(&cur, i), c, i, &mut buf, &mut toks, &mut nodes));
             },
             '!' && cur.is_at(i + 1, '[') => {
-                cur.set_position(push_construct(try_image(&cur, i + 1, refs), c, i, &mut buf, toks, nodes));
+                cur.set_position(push_construct(try_image(&cur, i + 1, &refs), c, i, &mut buf, &mut toks, &mut nodes));
             },
             '[' => {
-                cur.set_position(push_construct(try_link(&cur, i, refs), c, i, &mut buf, toks, nodes));
+                cur.set_position(push_construct(try_link(&cur, i, &refs), c, i, &mut buf, &mut toks, &mut nodes));
             },
             '*' | '_' | '~' => {
-                flush_text(&mut buf, toks, nodes);
-                cur.set_position(push_delim(&cur, i, c, toks));
+                flush_text(&mut buf, &mut toks, &mut nodes);
+                cur.set_position(push_delim(&cur, i, c, &mut toks));
             },
             _ => {
                 buf.push(c);
@@ -143,7 +143,7 @@ fn tokenize(cursor: StrCursor, refs: &RefTable, toks: &mut List<InlineTok>, node
             },
         }
     }
-    flush_text(&mut buf, toks, nodes);
+    flush_text(&mut buf, &mut toks, &mut nodes);
 }
 
 fn char_at(cur: &StrCursor, idx: i32) -> char {
@@ -168,9 +168,9 @@ fn flush_text(buf: &mut String, toks: &mut List<InlineTok>, nodes: &mut List<Nod
     if buf.len() == 0 {
         return;
     }
-    let text = *buf;
-    *buf = String::new();
-    push_node(Node::Text(text), toks, nodes);
+    let text = buf;
+    buf = String::new();
+    push_node(Node::Text(text), &mut toks, &mut nodes);
 }
 
 fn push_construct(
@@ -183,8 +183,8 @@ fn push_construct(
 ) -> i32 {
     match result {
         Some([node, next]) => {
-            flush_text(buf, toks, nodes);
-            push_node(node, toks, nodes);
+            flush_text(&mut buf, &mut toks, &mut nodes);
+            push_node(node, &mut toks, &mut nodes);
             return next;
         },
         null => {
@@ -195,7 +195,7 @@ fn push_construct(
 }
 
 fn push_delim(cur: &StrCursor, i: i32, d: char, toks: &mut List<InlineTok>) -> i32 {
-    let n = run_length(cur, i, d);
+    let n = run_length(&cur, i, d);
     let prev = cur.at(i - 1);
     let next = cur.at(i + n);
     let next_is_alnum = opt_is_alnum(next);
@@ -221,8 +221,8 @@ fn process_emphasis(toks: &mut List<InlineTok>) {
         match toks[ci] {
             InlineTok::Delim(d) => {
                 if d.close && d.count > 0 {
-                    match find_opener(toks, ci, &d) {
-                        Some(oi) => ci = resolve_pair(toks, oi, ci),
+                    match find_opener(&toks, ci, &d) {
+                        Some(oi) => ci = resolve_pair(&mut toks, oi, ci),
                         null => ci += 1,
                     }
                 } else {
@@ -238,7 +238,7 @@ fn find_opener(toks: &List<InlineTok>, ci: i32, closer: &DelimTok) -> Option<i32
     for let mut oi = ci - 1; oi >= 0; oi -= 1 {
         match toks[oi] {
             InlineTok::Delim(o) => {
-                if o.open && o.count > 0 && o.ch == closer.ch && rule_of_three(&o, closer) {
+                if o.open && o.count > 0 && o.ch == closer.ch && rule_of_three(&o, &closer) {
                     return Option::Some(oi);
                 }
             },
@@ -259,8 +259,8 @@ fn rule_of_three(opener: &DelimTok, closer: &DelimTok) -> bool {
 }
 
 fn resolve_pair(toks: &mut List<InlineTok>, oi: i32, ci: i32) -> i32 {
-    let opener = delim_at(toks, oi);
-    let closer = delim_at(toks, ci);
+    let opener = delim_at(&toks, oi);
+    let closer = delim_at(&toks, ci);
     let strong = opener.count >= 2 && closer.count >= 2;
     let use_n = if strong { 2 } else { 1 };
     let strike = closer.ch == '~';
@@ -283,10 +283,10 @@ fn resolve_pair(toks: &mut List<InlineTok>, oi: i32, ci: i32) -> i32 {
     toks.insert(oi + 1, InlineTok::Open(OpenTok { strong, strike, keep_asterisk }));
     let closer_idx = ci + 2;
 
-    let mut op = delim_at(toks, oi);
+    let mut op = delim_at(&toks, oi);
     op.count -= use_n;
     toks[oi] = InlineTok::Delim(op);
-    let mut cl = delim_at(toks, closer_idx);
+    let mut cl = delim_at(&toks, closer_idx);
     cl.count -= use_n;
     toks[closer_idx] = InlineTok::Delim(cl);
 
@@ -311,7 +311,7 @@ global MAX_INLINE_NESTING: i32 = 256;
 
 fn build_tree(toks: &List<InlineTok>, nodes: &List<Node>) -> List<Node> {
     let mut out: List<Node> = [];
-    build_seq(toks, nodes, 0, true, 0, &mut out);
+    build_seq(&toks, &nodes, 0, true, 0, &mut out);
     return out;
 }
 
@@ -339,15 +339,15 @@ fn build_seq(
                 i += 1;
             },
             InlineTok::Delim(d) => {
-                push_leftover(&d, current);
+                push_leftover(&d, &mut current);
                 i += 1;
             },
             InlineTok::Open(o) => {
                 if depth >= MAX_INLINE_NESTING {
-                    i = flatten_construct(toks, nodes, i + 1, current);
+                    i = flatten_construct(&toks, &nodes, i + 1, &mut current);
                 } else {
                     let mut children: List<Node> = [];
-                    i = build_seq(toks, nodes, i + 1, false, depth + 1, &mut children);
+                    i = build_seq(&toks, &nodes, i + 1, false, depth + 1, &mut children);
                     current.push(wrap(&o, children));
                 }
             },
@@ -377,7 +377,7 @@ fn flatten_construct(toks: &List<InlineTok>, nodes: &List<Node>, start: i32, cur
             InlineTok::Open(_) => nesting += 1,
             InlineTok::Close => nesting -= 1,
             InlineTok::Node(idx) => current.push(vouched nodes[idx]),
-            InlineTok::Delim(d) => push_leftover(&d, current),
+            InlineTok::Delim(d) => push_leftover(&d, &mut current),
         }
         i += 1;
     }
@@ -418,14 +418,14 @@ fn repeat_char(ch: char, count: i32) -> String {
 // --- code spans ---
 
 fn try_code_span(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
-    let n = run_length(cur, i, '`');
+    let n = run_length(&cur, i, '`');
     let end = cur.end();
     let mut j = i + n;
     while j < end {
         if cur.is_at(j, '`') {
-            let m = run_length(cur, j, '`');
+            let m = run_length(&cur, j, '`');
             if m == n {
-                let content = code_content(cur, i + n, j);
+                let content = code_content(&cur, i + n, j);
                 return Option::Some([Node::Code(content), j + n]);
             }
             j += m;
@@ -439,13 +439,13 @@ fn try_code_span(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
 fn code_content(cur: &StrCursor, s: i32, e: i32) -> String {
     let mut a = s;
     let mut b = e;
-    if b - a >= 2 && cur.is_at(a, ' ') && cur.is_at(b - 1, ' ') && !all_spaces(cur, a, b) {
+    if b - a >= 2 && cur.is_at(a, ' ') && cur.is_at(b - 1, ' ') && !all_spaces(&cur, a, b) {
         a += 1;
         b -= 1;
     }
     let mut raw = String::new();
     for let k of a..<b {
-        let c = char_at(cur, k);
+        let c = char_at(&cur, k);
         raw.push(if c == '\n' { ' ' } else { c });
     }
     return raw;
@@ -466,11 +466,11 @@ fn try_bare_autolink(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
     if opt_is_alnum(cur.at(i - 1)) {
         return null;
     }
-    if !starts_with_at(cur, i, "http://") && !starts_with_at(cur, i, "https://") {
+    if !starts_with_at(&cur, i, "http://") && !starts_with_at(&cur, i, "https://") {
         return null;
     }
-    let mut j = url_run_end(cur, i);
-    while j > i && is_trailing_punct(char_at(cur, j - 1)) {
+    let mut j = url_run_end(&cur, i);
+    while j > i && is_trailing_punct(char_at(&cur, j - 1)) {
         j -= 1;
     }
     if j <= i {
@@ -482,7 +482,7 @@ fn try_bare_autolink(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
 fn url_run_end(cur: &StrCursor, start: i32) -> i32 {
     let end = cur.end();
     for let j of start..<end {
-        let c = char_at(cur, j);
+        let c = char_at(&cur, j);
         if is_space(c) || c matches { '<' | '>' } {
             return j;
         }
@@ -497,33 +497,33 @@ fn is_trailing_punct(c: char) -> bool {
 /// `<...>` is either a scheme-prefixed autolink (`<https://example.com>`) or
 /// a raw HTML span (`<div class="x">`, `</div>`, `<!-- comment -->`).
 fn try_angle_construct(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
-    match try_autolink_scheme(cur, i) {
+    match try_autolink_scheme(&cur, i) {
         Some(r) => {
             return Option::Some(r);
         },
         null => {
         },
     }
-    return try_html_span(cur, i);
+    return try_html_span(&cur, i);
 }
 
 fn try_autolink_scheme(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
     let end = cur.end();
     let mut j = i + 1;
-    if !(j < end && char_at(cur, j).is_ascii_alphabetic()) {
+    if !(j < end && char_at(&cur, j).is_ascii_alphabetic()) {
         return null;
     }
     let scheme_start = j;
     j += 1;
-    while j < end && is_scheme_char(char_at(cur, j)) {
+    while j < end && is_scheme_char(char_at(&cur, j)) {
         j += 1;
     }
-    if j - scheme_start < 1 || j >= end || char_at(cur, j) != ':' {
+    if j - scheme_start < 1 || j >= end || char_at(&cur, j) != ':' {
         return null;
     }
     j += 1;
     while j < end {
-        let c = char_at(cur, j);
+        let c = char_at(&cur, j);
         if c matches { ' ' | '\t' | '\n' | '<' } {
             return null;
         }
@@ -536,19 +536,19 @@ fn try_autolink_scheme(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
 }
 
 fn try_html_span(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
-    if starts_with_at(cur, i, &COMMENT_OPEN) {
-        return comment_at(cur, i);
+    if starts_with_at(&cur, i, COMMENT_OPEN) {
+        return comment_at(&cur, i);
     }
     let end = cur.end();
     let mut j = i + 1;
-    if j < end && char_at(cur, j) == '/' {
+    if j < end && char_at(&cur, j) == '/' {
         j += 1;
     }
-    if !(j < end && char_at(cur, j).is_ascii_alphabetic()) {
+    if !(j < end && char_at(&cur, j).is_ascii_alphabetic()) {
         return null;
     }
     while j < end {
-        let c = char_at(cur, j);
+        let c = char_at(&cur, j);
         if c == '>' {
             return Option::Some([Node::Html(cur.slice(i, j + 1)), j + 1]);
         }
@@ -564,12 +564,12 @@ fn try_html_span(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
 /// opens there or it never closes. As CommonMark says, `<!-->` and `<!--->` are
 /// empty comments.
 internal fn comment_at(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
-    if !starts_with_at(cur, i, &COMMENT_OPEN) {
+    if !starts_with_at(&cur, i, COMMENT_OPEN) {
         return null;
     }
     let start = i + COMMENT_OPEN.len();
     for let empty_close of [">", "->"] {
-        if starts_with_at(cur, start, empty_close) {
+        if starts_with_at(&cur, start, empty_close) {
             return Option::Some([
                 Node::Comment(""),
                 start + empty_close.len(),
@@ -577,7 +577,7 @@ internal fn comment_at(cur: &StrCursor, i: i32) -> Option<[Node, i32]> {
         }
     }
     for let mut j = start; j < cur.end(); j += 1 {
-        if starts_with_at(cur, j, &COMMENT_CLOSE) {
+        if starts_with_at(&cur, j, COMMENT_CLOSE) {
             return Option::Some([
                 Node::Comment(cur.slice(start, j)),
                 j + COMMENT_CLOSE.len(),
@@ -602,7 +602,7 @@ fn starts_with_at<S: AsStrSlice>(cur: &StrCursor, i: i32, pat: S) -> bool {
 
 fn try_link(cur: &StrCursor, open: i32, refs: &RefTable) -> Option<[Node, i32]> {
     let end = cur.end();
-    let close = match find_bracket_close(cur, open) {
+    let close = match find_bracket_close(&cur, open) {
         Some(c) => c,
         null => {
             return null;
@@ -610,21 +610,21 @@ fn try_link(cur: &StrCursor, open: i32, refs: &RefTable) -> Option<[Node, i32]> 
     };
     // A `(` that does not open a destination leaves `[text]` to be read as a
     // shortcut reference, per CommonMark.
-    if cur.is_at(close + 1, '(') && let Some([url, title, after]) = scan_inline_dest(cur, close + 1) {
+    if cur.is_at(close + 1, '(') && let Some([url, title, after]) = scan_inline_dest(&cur, close + 1) {
         return Option::Some([
-            Node::InlineLink(LinkNode { children: parse_inline_chars(cur.sub(open + 1, close), refs), url, title }),
+            Node::InlineLink(LinkNode { children: parse_inline_chars(cur.sub(open + 1, close), &refs), url, title }),
             after,
         ]);
     }
     if close + 1 < end && cur.is_at(close + 1, '[') {
-        return try_reference_link(cur, open, close, refs);
+        return try_reference_link(&cur, open, close, &refs);
     }
     let raw_label = cur.slice(open + 1, close);
-    return match ref_table_get(refs, &raw_label) {
+    return match ref_table_get(&refs, raw_label) {
         Some(_) => {
             Option::Some([
                 Node::ShortcutLink(ReferenceLinkNode {
-                    children: parse_inline_chars(cur.sub(open + 1, close), refs),
+                    children: parse_inline_chars(cur.sub(open + 1, close), &refs),
                     label: raw_label.to_string(),
                 }),
                 close + 1,
@@ -659,7 +659,7 @@ fn find_bracket_close(cur: &StrCursor, open: i32) -> Option<i32> {
 /// The `(destination "title")` opening at `open_paren`, and the index past
 /// its `)`.
 fn scan_inline_dest(cur: &StrCursor, open_paren: i32) -> Option<[String, String, i32]> {
-    let Some(field) = scan_dest_and_title(cur, open_paren + 1) else {
+    let Some(field) = scan_dest_and_title(&cur, open_paren + 1) else {
         return null;
     };
     if !cur.is_at(field.end, ')') {
@@ -688,17 +688,17 @@ fn find_label_close(cur: &StrCursor, open: i32) -> i32 {
 
 fn try_reference_link(cur: &StrCursor, open: i32, close: i32, refs: &RefTable) -> Option<[Node, i32]> {
     let second_open = close + 1;
-    let second_close = find_label_close(cur, second_open);
+    let second_close = find_label_close(&cur, second_open);
     if second_close < 0 {
         return null;
     }
     let inner = cur.slice(second_open + 1, second_close);
     let raw_label = if inner.trim().len() == 0 { cur.slice(open + 1, close) } else { inner };
-    return match ref_table_get(refs, &raw_label) {
+    return match ref_table_get(&refs, raw_label) {
         Some(_) => {
             Option::Some([
                 Node::ReferenceLink(ReferenceLinkNode {
-                    children: parse_inline_chars(cur.sub(open + 1, close), refs),
+                    children: parse_inline_chars(cur.sub(open + 1, close), &refs),
                     label: raw_label.trim().to_string(),
                 }),
                 second_close + 1,
@@ -710,25 +710,25 @@ fn try_reference_link(cur: &StrCursor, open: i32, close: i32, refs: &RefTable) -
 
 fn try_image(cur: &StrCursor, open: i32, refs: &RefTable) -> Option<[Node, i32]> {
     let end = cur.end();
-    let close = match find_bracket_close(cur, open) {
+    let close = match find_bracket_close(&cur, open) {
         Some(c) => c,
         null => {
             return null;
         },
     };
     let alt = cur.slice(open + 1, close);
-    if cur.is_at(close + 1, '(') && let Some([url, title, after]) = scan_inline_dest(cur, close + 1) {
+    if cur.is_at(close + 1, '(') && let Some([url, title, after]) = scan_inline_dest(&cur, close + 1) {
         return Option::Some([Node::InlineImage(ImageNode { alt, url, title }), after]);
     }
     if close + 1 < end && cur.is_at(close + 1, '[') {
         let second_open = close + 1;
-        let second_close = find_label_close(cur, second_open);
+        let second_close = find_label_close(&cur, second_open);
         if second_close < 0 {
             return null;
         }
         let inner = cur.slice(second_open + 1, second_close);
         let raw_label = if inner.trim().len() == 0 { alt } else { inner };
-        return match ref_table_get(refs, &raw_label) {
+        return match ref_table_get(&refs, raw_label) {
             Some(_) => Option::Some([
                 Node::ReferenceImage(ReferenceImageNode { alt, label: raw_label.trim().to_string() }),
                 second_close + 1,
@@ -736,7 +736,7 @@ fn try_image(cur: &StrCursor, open: i32, refs: &RefTable) -> Option<[Node, i32]>
             null => null,
         };
     }
-    return match ref_table_get(refs, &alt) {
+    return match ref_table_get(&refs, alt) {
         Some(_) => Option::Some([
             Node::ReferenceImage(ReferenceImageNode { alt, label: alt.trim().to_string() }),
             close + 1,

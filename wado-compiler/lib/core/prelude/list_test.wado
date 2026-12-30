@@ -179,10 +179,10 @@ test "sort ascending" {
 test "sort_by ascending" {
     let mut a: List<i32> = [5, 3, 8, 1, 9, 2, 7, 4, 6];
     a.sort_by(&|x: &i32, y: &i32| {
-        if *x < *y {
+        if x < y {
             return Ordering::Less;
         }
-        if *x > *y {
+        if x > y {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -194,10 +194,10 @@ test "sort_by ascending" {
 test "sort_by descending" {
     let mut a: List<i32> = [5, 3, 8, 1, 9, 2, 7, 4, 6];
     a.sort_by(&|x: &i32, y: &i32| {
-        if *x > *y {
+        if x > y {
             return Ordering::Less;
         }
-        if *x < *y {
+        if x < y {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -224,10 +224,10 @@ test "sorted returns new array" {
 test "sorted_by returns new array" {
     let c: List<i32> = [10, 30, 20, 50, 40];
     let d = c.sorted_by(&|x: &i32, y: &i32| {
-        if *x < *y {
+        if x < y {
             return Ordering::Less;
         }
-        if *x > *y {
+        if x > y {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -290,20 +290,6 @@ test "inspect array" {
     assert `${arr:?}` == "[1, 2, 3]";
 }
 
-fn inspect_shared(arr: &List<i32>) -> String {
-    return `${arr:?}`;
-}
-
-fn inspect_exclusive(arr: &mut List<i32>) -> String {
-    return `${arr:?}`;
-}
-
-test "inspect a reference marks it" {
-    let mut arr: List<i32> = [1, 2];
-    assert inspect_shared(&arr) == "&[1, 2]";
-    assert inspect_exclusive(&mut arr) == "&mut [1, 2]";
-}
-
 test "pretty-print empty array" {
     let arr: List<i32> = [];
     assert `${arr:#?}` == "[]";
@@ -339,8 +325,8 @@ test "sort stability" {
     // Sort by absolute value; -1 and 1 should keep relative order
     let mut g: List<i32> = [3, -1, -3, 2, -2, 1];
     g.sort_by(&|a: &i32, b: &i32| {
-        let va = i32::abs(*a);
-        let vb = i32::abs(*b);
+        let va = i32::abs(a);
+        let vb = i32::abs(b);
         if va < vb {
             return Ordering::Less;
         }
@@ -789,7 +775,7 @@ test "sorted copies the elements" {
 
 test "sorted_by copies the elements" {
     let src: List<List<i32>> = [[]];
-    let mut out = src.sorted_by(&|a, b| a.cmp(b));
+    let mut out = src.sorted_by(&|a, b| a.cmp(&b));
     out[0].push(1);
     assert src[0].is_empty();
 }

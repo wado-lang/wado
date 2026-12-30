@@ -20,7 +20,7 @@ struct Box<T> {
 type G<T> = Pair<T, i32>;
 type H<U> = G<U>;
 type Phantom<T> = Pair<i32, i32>;
-type R<T> = &Pair<T, i32>;
+type R<T> = Pair<T, i32>;
 
 impl AtBase for Pair<i32, i32> {}
 impl<T> AtBase for Box<T> {}
@@ -50,9 +50,9 @@ test "a parameter the base does not use" {
     assert Phantom::m(&p) == "blanket";
 }
 
-test "a newtype over a reference" {
+test "a cast to a generic newtype" {
     let pair: Pair<i32, i32> = { a: 1, b: 2 };
-    let r = &pair as R<i32>;
+    let r = pair as R<i32>;
     assert r.m() == "blanket";
     assert R::m(&r) == "blanket";
 }

@@ -29,8 +29,7 @@ use super::solver_bridge::ImplAsk;
 use super::synth::{ArgClass, KeyedAccess};
 use super::type_resolution::ArgList;
 use super::typecheck::{
-    Dereference, MeetRules, SlotFrame, TypeCheckResult, admits_condition, check_assignable,
-    equations,
+    LendHint, MeetRules, SlotFrame, TypeCheckResult, admits_condition, check_assignable, equations,
 };
 use super::types::TypeLookup;
 use super::types::{CallableKind, FunctionContext, TypeError, VarRef};
@@ -1250,6 +1249,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if let Some(lend) = ctx.binding(&ident.name).and_then(|b| b.lent.clone()) {
                 self.check_lent(ident.id, ident.span, &lend, ctx);
             }
+            let ty = self.name_place(ident, ty, ctx);
             return self.value_without_turbofish(ident, ty);
         }
 
@@ -1370,6 +1370,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             TypeError::UnknownIdentifier { name, span }
         });
         TypeTable::ERROR
+    }
+
+    /// The type of the place the binding `ident`, held as `held`, names: what
+    /// was lent, where it is a lend.
+    fn name_place(
+        &mut self,
+        ident: &ast::IdentExpr,
+        held: TypeId,
+        ctx: &FunctionContext,
+    ) -> TypeId {
+        let table = self.tysys.type_table.borrow();
+        let Some((kind, place)) = table.ref_kind(held).zip(table.referent(held)) else {
+            return held;
+        };
+        let copies_function =
+            table.is_lent_function(held) && ctx.lend_site.is_none_or(|site| site.expr != ident.id);
+        drop(table);
+        self.sem.types.lent_names.insert(ident.id, kind);
+        if copies_function {
+            let _ = self.emit(TypeError::LentFunctionCopied { span: ident.span });
+            return TypeTable::ERROR;
+        }
+        place
     }
 
     /// `ty`, or ERROR once a turbofish on `ident` is reported: the value it
@@ -1913,7 +1936,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             field_access.span,
         );
 
-        self.part_read_through(&field_access.expr, expr_type, field_type)
+        let part = self.part_read_through(&field_access.expr, expr_type, field_type);
+        // A view's `#[shared_storage]` field names the storage it shares.
+        self.tysys.pointee_of(part).unwrap_or(part)
     }
 
     /// The type a part of type `part_type` reads as, out of `base` of
@@ -1926,7 +1951,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// cell, the path that reached `base` no longer counts.
     fn reads_through_shared(&self, base: &ast::Expr, base_type: TypeId) -> bool {
         self.tysys.reference_mutability(base_type) == Some(false)
-            || (!self.crosses_cell(base_type, false) && self.place_roots_at_immutable_ref(base))
+            || (!self.crosses_cell(base_type) && self.place_roots_at_immutable_ref(base))
     }
 
     pub(super) fn read_through(&self, through_shared: bool, part_type: TypeId) -> TypeId {
@@ -2662,7 +2687,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::TypeMismatch {
                 expected,
                 found: "null".to_string(),
-                dereference: Dereference::UNKNOWN,
+                hint: LendHint::None,
                 span,
             });
         }
@@ -5728,7 +5753,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     found: format!(
                         "{end_name} (range `{op_str}` requires both operands to have the same type)"
                     ),
-                    dereference: Dereference::UNKNOWN,
+                    hint: LendHint::None,
                     span: range.span,
                 });
                 return TypeTable::ERROR;

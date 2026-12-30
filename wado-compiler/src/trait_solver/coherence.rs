@@ -2,6 +2,7 @@
 
 use super::program::{
     ImplDef, ImplId, ImplOrigin, ParamBound, Program, SolverType, TraitDeclId, WrittenArgs,
+    target_head,
 };
 use crate::hashmap::IndexMap;
 
@@ -17,26 +18,41 @@ pub enum CoherenceError {
     UnboundedValueBlanket { impl_: ImplId },
 }
 
-/// Every coherence violation in `program`, in program order. The orphan rule
-/// still runs over the AST in `elaborator::trait_env`.
+/// Every coherence violation of `program`'s top layer, in program order: each
+/// of its impls against every impl before it. The orphan rule still runs over
+/// the AST in `elaborator::trait_env`.
 fn coherence_errors(program: &Program) -> Vec<CoherenceError> {
     let mut errors = Vec::new();
     let mut seen: IndexMap<ImplKey, ImplId> = IndexMap::default();
-    for (&id, def) in program.impls() {
+    for (&id, def) in program.impls().own() {
         if is_unbounded_value_blanket(def) {
             errors.push(CoherenceError::UnboundedValueBlanket { impl_: id });
         }
         let Some(key) = impl_key(program, def) else {
             continue;
         };
-        match seen.get(&key) {
-            Some(&first) => errors.push(CoherenceError::DuplicateImpl { first, second: id }),
+        let first = seen
+            .get(&key)
+            .copied()
+            .or_else(|| written_beneath(program, &key));
+        match first {
+            Some(first) => errors.push(CoherenceError::DuplicateImpl { first, second: id }),
             None => {
                 seen.insert(key, id);
             }
         }
     }
     errors
+}
+
+/// The impl a layer beneath the top one writes with `key`.
+fn written_beneath(program: &Program, key: &ImplKey) -> Option<ImplId> {
+    let (trait_, _, target, _) = key;
+    program
+        .impls_on(*trait_, target_head(target))
+        .filter(|(id, def)| def.origin == ImplOrigin::Written && program.impls().lies_beneath(id))
+        .find(|(_, def)| impl_key(program, def).as_ref() == Some(key))
+        .map(|(id, _)| id)
 }
 
 /// Record every impl a coherence error rejects in [`Program::rejected`], under

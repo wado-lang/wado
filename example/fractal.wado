@@ -77,7 +77,7 @@ struct Viewport {
 
 impl Preset {
     fn viewport(&self) -> Viewport {
-        return match *self {
+        return match self {
             _::Full => Viewport { center_x: -0.6, center_y: 0.0, zoom: 1.0 },
             _::Seahorse => Viewport { center_x: -0.7453, center_y: 0.1127, zoom: 150.0 },
             _::Elephant => Viewport { center_x: 0.2849, center_y: 0.0113, zoom: 120.0 },
@@ -99,7 +99,7 @@ global BAILOUT: f64 = 256.0;
 /// Smooth escape time for two points at once, None for a point that never
 /// escaped. Lanes are frozen as they escape, so the loop runs until both have.
 fn escape_time(set: &Set, x: f64x2, y: f64x2, max_iter: i32) -> [Option<f64>, Option<f64>] {
-    let [mut zr, mut zi, cr, ci] = match *set {
+    let [mut zr, mut zi, cr, ci] = match set {
         _::Mandelbrot => [
             f64x2::splat(0.0),
             f64x2::splat(0.0),
@@ -187,7 +187,7 @@ fn render(opts: &Options, set: &Set, view: &Viewport) -> Image {
                 for let sx of 0..<n {
                     let dx = (sx as f64 + 0.5) * step;
                     let x: f64x2 = [left + px as f64 * scale + dx, left + px1 as f64 * scale + dx];
-                    let [t0, t1] = escape_time(set, x, f64x2::splat(y), opts.iterations);
+                    let [t0, t1] = escape_time(&set, x, f64x2::splat(y), opts.iterations);
                     let c0 = colorize(opts.palette, t0);
                     let c1 = colorize(opts.palette, t1);
                     acc0 = [acc0.0 + c0.0 * weight, acc0.1 + c0.1 * weight, acc0.2 + c0.2 * weight];
@@ -234,7 +234,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, MonotonicClock, Ter
     let img = render(&opts, &set, &view);
     let render_ms = elapsed_ms(start);
     let png = encode(&img);
-    if let Err(e) = fs::write(&opts.out, &png) {
+    if let Err(e) = fs::write(opts.out, &png) {
         fail(`${e}`);
     }
     show(&img, &png, opts.view, opts.columns);

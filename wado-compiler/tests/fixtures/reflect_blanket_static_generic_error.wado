@@ -25,7 +25,7 @@ impl FromWire for () {
 impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: FromWire> FromWire for V {
     fn from_wire(w: &Wire) -> V {
         for let case of ReflectVariant::<V>::members() {
-            return case.construct(P::from_wire(w));
+            return case.construct(P::from_wire(&w));
         }
         panic("a variant always has a case");
     }

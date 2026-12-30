@@ -36,7 +36,7 @@ fn gale_tree(input: &String) -> [String, List<String>] with (Environment, Proces
         null => "target/debug/wado",
     };
     let ran = match Command::new(wado_bin)
-        .args(["run", `${PACKAGE}/tools/tree.wado`, "--", "--terminals", *input])
+        .args(["run", `${PACKAGE}/tools/tree.wado`, "--", "--terminals", input])
         .capture_limit(TREE_CAPTURE_LIMIT)
         .output() {
         Ok(ran) => ran,
@@ -45,19 +45,19 @@ fn gale_tree(input: &String) -> [String, List<String>] with (Environment, Proces
             exit(1);
         },
     };
-    eprint(String::from_utf8_lossy(&ran.stderr));
+    eprint(String::from_utf8_lossy(ran.stderr));
     if ran.status != ExitStatus::Exited(0) {
-        eprintln(`oracle-typescript: ${PACKAGE}/tools/tree.wado did not run on ${*input}`);
+        eprintln(`oracle-typescript: ${PACKAGE}/tools/tree.wado did not run on ${input}`);
         exit(1);
     }
-    let out = String::from_utf8_lossy(&ran.stdout);
+    let out = String::from_utf8_lossy(ran.stdout);
     let lines: List<String> = out.lines().map(|l| l.to_string()).collect();
     assert lines.len() == 2, "tree.wado prints the tree, then its terminals";
-    return [lines[0], from_string::<List<String>>(&lines[1]).unwrap()];
+    return [lines[0], from_string::<List<String>>(lines[1]).unwrap()];
 }
 
 fn write_or_exit(path: String, text: &String) with (Preopens, Stderr, Exit) {
-    if let Err(e) = fs::write(&path, text) {
+    if let Err(e) = fs::write(path, &text) {
         eprintln(`oracle-typescript: ${e}`);
         exit(1);
     }
@@ -66,7 +66,7 @@ fn write_or_exit(path: String, text: &String) with (Preopens, Stderr, Exit) {
 export(CliCommand::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit, Process, SystemClock, Random) {
     let arguments = args();
     let input = if arguments.is_empty() { `${PACKAGE}/benchmark/input.ts` } else { arguments[0] };
-    let source = match fs::read_to_string(&input) {
+    let source = match fs::read_to_string(input) {
         Ok(source) => source,
         Err(e) => {
             eprintln(`oracle-typescript: ${e}`);
@@ -97,7 +97,7 @@ export(CliCommand::run) fn run() with (Stdout, Stderr, Environment, Preopens, Ex
         eprintln(`oracle-typescript: the jar did not parse ${input} (exit ${ran.code})`);
         exit(1);
     }
-    let jar_tree = String::from_utf8_lossy(&ran.stdout);
+    let jar_tree = String::from_utf8_lossy(ran.stdout);
     let [gale, terminals] = gale_tree(&input);
     write_or_exit(`${OUT_DIR}/jar.tree`, &jar_tree);
     write_or_exit(`${OUT_DIR}/gale.tree`, &gale);

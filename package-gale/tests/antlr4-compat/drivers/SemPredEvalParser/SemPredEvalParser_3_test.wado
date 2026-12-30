@@ -19,7 +19,7 @@ use t_UnpredicatedPathsInAlt from "../../grammars/SemPredEvalParser/Unpredicated
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: SemPredEvalParser/UnpredicatedPathsInAlt" {
     let input = "x 4";
-    let result = t_UnpredicatedPathsInAlt::parse_s(&input);
+    let result = t_UnpredicatedPathsInAlt::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -34,7 +34,7 @@ test "stage_a_parse: SemPredEvalParser/UnpredicatedPathsInAlt" {
 test "stage_c_output: SemPredEvalParser/UnpredicatedPathsInAlt" {
     let input = "x 4";
     let expected = "alt 1\n";
-    let result = t_UnpredicatedPathsInAlt::parse_s(&input);
+    let result = t_UnpredicatedPathsInAlt::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -45,7 +45,7 @@ test "stage_c_output: SemPredEvalParser/UnpredicatedPathsInAlt" {
 test "stage_b_oracle: SemPredEvalParser/UnpredicatedPathsInAlt" {
     let input = "x 4";
     let expected = "(s (a x 4))";
-    let result = t_UnpredicatedPathsInAlt::parse_s(&input);
+    let result = t_UnpredicatedPathsInAlt::parse_s(input);
     let actual = t_UnpredicatedPathsInAlt::to_string_tree(&result);
     assert actual == expected;
 }

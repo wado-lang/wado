@@ -6,19 +6,19 @@ trait Doubled with () {
 
 impl Doubled for i32 {
     fn doubled(&self) -> i32 {
-        return *self * 2;
+        return self * 2;
     }
 }
 
 impl Doubled for String {
     fn doubled(&self) -> String {
-        return `${*self}${*self}`;
+        return `${self}${self}`;
     }
 }
 
 impl<..T: Doubled> Doubled for [..T] {
     fn doubled(&self) -> [..T] {
-        return [for let v of *self { v.doubled() }];
+        return [for let v of self { v.doubled() }];
     }
 }
 

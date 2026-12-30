@@ -77,17 +77,22 @@ internal fn product_params(
 ) -> List<u32> {
     let [rows, inner, cols] = dims;
     let mut params: List<u32> = [rows as u32, inner as u32, cols as u32];
-    push_all(&mut params, batch);
+    push_all(&mut params, &batch);
     for let i of 0..<2 {
         let m = views[i];
         let r = m.extents.len();
-        push_view(&mut params, m.offset, &batch_strides(&m, batch));
+        push_view(&mut params, m.offset, &batch_strides(&m, &batch));
         push_signed(&mut params, m.strides[r - 2]);
         push_signed(&mut params, m.strides[r - 1]);
     }
     for let i of 2..<views.len() {
         let o = views[i];
-        push_view(&mut params, o.offset, &internal_strides(&stretched(&o, extents), a_extents, b_extents, batch.len()));
+        push_view(&mut params, o.offset, &internal_strides(
+            &stretched(&o, &extents),
+            &a_extents,
+            &b_extents,
+            batch.len(),
+        ));
     }
     return params;
 }
@@ -125,12 +130,12 @@ internal fn spread(groups: i32) -> [i32, i32] {
 /// the count, the invocations per row of `x` workgroups, and the extents.
 internal fn element_params(count: i32, x: i32, extents: &List<i32>) -> List<u32> {
     let mut params: List<u32> = [count as u32, (x * LANES) as u32];
-    push_all(&mut params, extents);
+    push_all(&mut params, &extents);
     return params;
 }
 
 internal fn push_all(params: &mut List<u32>, values: &List<i32>) {
-    for let v of *values {
+    for let v of values {
         params.push(v as u32);
     }
 }
@@ -141,9 +146,9 @@ internal fn push_signed(params: &mut List<u32>, v: i32) {
 }
 
 internal fn push_view(params: &mut List<u32>, offset: i32, strides: &List<i32>) {
-    push_signed(params, offset);
-    for let s of *strides {
-        push_signed(params, s);
+    push_signed(&mut params, offset);
+    for let s of strides {
+        push_signed(&mut params, s);
     }
 }
 
@@ -336,7 +341,7 @@ impl ShaderKey {
     /// The name of its case.
     internal fn kind(&self) -> String {
         for let case of ReflectVariant::<ShaderKey>::members() {
-            if case.holds(self) {
+            if case.holds(&self) {
                 return case.name();
             }
         }
@@ -356,68 +361,68 @@ impl Shader {
     internal fn source(&self) -> String {
         let words = self.words;
         let source = match &self.key {
-            Elementwise([op, bindings, rank]) => elementwise_shader(op, bindings, *rank, &words),
+            Elementwise([op, bindings, rank]) => elementwise_shader(&op, &bindings, rank, &words),
             Rows([op, bindings, rank, row_axes, reduced, serial]) => row_shader(
-                op,
-                bindings,
-                *rank,
-                *row_axes,
-                *reduced,
-                *serial,
+                &op,
+                &bindings,
+                rank,
+                row_axes,
+                reduced,
+                serial,
                 &words,
             ),
-            Copy(rank) => copy_shader(*rank, &words),
+            Copy(rank) => copy_shader(rank, &words),
             Product([op, bindings, batch, continued, across]) => product_shader(
-                op,
-                bindings,
-                *batch,
-                *continued,
-                *across,
+                &op,
+                &bindings,
+                batch,
+                continued,
+                across,
                 &words,
             ),
             NarrowProduct([op, bindings, batch, continued, across, width, lanes, paired, staged]) => narrow_product_shader(
-                op,
-                bindings,
-                *batch,
-                *continued,
-                *across,
-                *width,
-                *lanes,
-                *paired,
-                staged,
+                &op,
+                &bindings,
+                batch,
+                continued,
+                across,
+                width,
+                lanes,
+                paired,
+                &staged,
                 &words,
             ),
             Gather([rank, axis, ranked]) => {
                 let mut bound = words;
-                if !*ranked {
+                if !ranked {
                     bound[1] = Words::U32;
                 }
-                gather_shader(*rank, *axis, *ranked, &bound);
+                gather_shader(rank, axis, ranked, &bound);
             },
-            Append([bindings, rotary, batch, stored]) => append_shader(bindings, *rotary, *batch, *stored, &words),
+            Append([bindings, rotary, batch, stored]) => append_shader(&bindings, rotary, batch, stored, &words),
             Attend([bindings, head, rotary, biased, part, chunks, batch, stored]) => attend_shader(
-                bindings,
-                *head,
-                *rotary,
-                *biased,
-                *part,
-                *chunks,
-                *batch,
-                *stored,
+                &bindings,
+                head,
+                rotary,
+                biased,
+                part,
+                chunks,
+                batch,
+                stored,
                 &words,
             ),
-            AttendJoin([bindings, sunk, stored]) => attend_join_shader(bindings, *sunk, *stored, &words),
-            ArgMax([bindings, rank, stage]) => arg_max_shader(bindings, *rank, *stage, &words),
-            QuantizedProduct([op, bindings, shape]) => quantized_product_shader(op, bindings, shape, &words),
+            AttendJoin([bindings, sunk, stored]) => attend_join_shader(&bindings, sunk, stored, &words),
+            ArgMax([bindings, rank, stage]) => arg_max_shader(&bindings, rank, stage, &words),
+            QuantizedProduct([op, bindings, shape]) => quantized_product_shader(&op, &bindings, &shape, &words),
             QuantizedGather([bindings, bits, block, zero_points, half]) => quantized_gather_shader(
-                bindings,
-                *bits,
-                *block,
-                *zero_points,
-                *half,
+                &bindings,
+                bits,
+                block,
+                zero_points,
+                half,
                 &words,
             ),
-            Routing(n) => routing_shader(*n, &words),
+            Routing(n) => routing_shader(n, &words),
         };
         // An `enable` directive comes before every declaration.
         let enable = if words.contains(&Words::F16) { "enable f16;\n" } else { "" };
@@ -493,8 +498,8 @@ fn turned_wgsl(
     row: fn(String) -> String,
     indent: String,
 ) -> String {
-    let cosine = |i: String| view_wgsl(bindings, cos, at, [position, i]);
-    let sine = |i: String| view_wgsl(bindings, cos + 1, at + 3, [position, i]);
+    let cosine = |i: String| view_wgsl(&bindings, cos, at, [position, i]);
+    let sine = |i: String| view_wgsl(&bindings, cos + 1, at + 3, [position, i]);
     return `${indent}var turned = x;
 ${indent}if e < half {
 ${indent}    turned = x * ${cosine("e")} - ${row("e + half")} * ${sine("e")};
@@ -520,14 +525,34 @@ fn append_shader(
     words: &List<Words>,
 ) -> String {
     let views = 13 + batch;
-    let new_at = |k: i32, at: i32, col: String| view_wgsl(bindings, k, at, ["b", "s", col]);
+    let new_at = |k: i32, at: i32, col: String| view_wgsl(&bindings, k, at, ["b", "s", col]);
     let key = if rotary {
-        turned_wgsl(bindings, 2, views + 8, "t", |c| new_at(0, views, `h * d + ${c}`), "    ");
+        turned_wgsl(&bindings, 2, views + 8, "t", |c| new_at(0, views, `h * d + ${c}`), "    ");
     } else {
         "    let turned = x;\n";
     };
+<<<<<<< HEAD
     return `${buffers_wgsl(words)}
 ${EACH_ELEMENT}    let n = p[0] / 2u;
+||||||| 539c1f4800a
+    return `${buffers_wgsl(words)}
+@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * p[1];
+    if i >= p[0] {
+        return;
+    }
+    let n = p[0] / 2u;
+=======
+    return `${buffers_wgsl(&words)}
+@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * p[1];
+    if i >= p[0] {
+        return;
+    }
+    let n = p[0] / 2u;
+>>>>>>> origin/gfx/kind-ride-243e4a
     let r = i % n;
     let d = p[5];
     let e = r % d;
@@ -584,15 +609,15 @@ fn attend_shader(
     words: &List<Words>,
 ) -> String {
     let views = 14 + 2 * batch;
-    let query_at = |c: String| view_wgsl(bindings, 0, views, ["b", "s", `h * d + ${c}`]);
+    let query_at = |c: String| view_wgsl(&bindings, 0, views, ["b", "s", `h * d + ${c}`]);
     let turning = if rotary {
-        turned_wgsl(bindings, 3, views + 14, "position", query_at, "        ");
+        turned_wgsl(&bindings, 3, views + 14, "position", query_at, "        ");
     } else {
         "        let turned = x;\n";
     };
     let [bias, bias_at] = if rotary { [5, views + 20] } else { [3, views + 14] };
     let biasing = if biased {
-        `            sc += ${view_wgsl(bindings, bias, bias_at, ["b", "h", "s", "j"])};\n`;
+        `            sc += ${view_wgsl(&bindings, bias, bias_at, ["b", "h", "s", "j"])};\n`;
     } else {
         "";
     };
@@ -602,7 +627,7 @@ fn attend_shader(
     // Each lane sums the elements `LANES` apart from its own, kept where it
     // alone reads them.
     let lane_elements = head.div_ceil(LANES);
-    return `${buffers_wgsl(words)}
+    return `${buffers_wgsl(&words)}
 var<workgroup> query: array<f32, ${head}>;
 var<workgroup> partial: array<f32, ${LANES}>;
 var<workgroup> weights: array<f32, ${part}>;
@@ -741,11 +766,11 @@ ${ELEMENTWISE_OPERATORS}`;
 fn attend_join_shader(bindings: &List<i32>, sunk: bool, stored: Option<HalfFloat>, words: &List<Words>) -> String {
     let part = |c: String, at: String| `load${bindings[0]}(p[5] + (row * parts + ${c}) * (d + 2u) + ${at})`;
     let [sink, least, sunk_weight] = if sunk {
-        [`let sink = ${view_wgsl(bindings, 1, 7, ["row % p[4]"])};\n    `, "sink", "exp(sink - most)"];
+        [`let sink = ${view_wgsl(&bindings, 1, 7, ["row % p[4]"])};\n    `, "sink", "exp(sink - most)"];
     } else {
         ["", "none", "0.0"];
     };
-    return `${buffers_wgsl(words)}
+    return `${buffers_wgsl(&words)}
 @compute @workgroup_size(${LANES})
 fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
     let row = group.x + group.y * p[1];
@@ -825,7 +850,7 @@ ${coords_wgsl("row", 4, 0, rank - 1, "c", "    ")}`, direct,
 `, "        out[row] = f32(indices[0]);\n",
         ],
     };
-    return `${buffers_wgsl(words)}
+    return `${buffers_wgsl(&words)}
 var<workgroup> values: array<f32, ${LANES}>;
 var<workgroup> indices: array<u32, ${LANES}>;
 ${RANKED_WGSL}
@@ -898,7 +923,7 @@ fn before(a: f32, i: u32, b: f32, j: u32) -> bool {
 /// storage write. Parameters: the rows, the workgroups per row of the
 /// grid, `k`, whether normalized, then the view of the logits.
 fn routing_shader(n: i32, words: &List<Words>) -> String {
-    return `${buffers_wgsl(words)}${RANKED_WGSL}
+    return `${buffers_wgsl(&words)}${RANKED_WGSL}
 var<workgroup> x: array<f32, ${n}>;
 var<workgroup> ranked: array<u32, ${n}>;
 
@@ -970,9 +995,31 @@ fn elementwise_shader(op: &Expr, bindings: &List<i32>, rank: i32, words: &List<W
         let index = index_wgsl(at, 0, rank, "c", `bitcast<i32>(p[${at}])`);
         body.push_str(`    let x${k} = load${binding}(u32(${index}));\n`);
     }
+<<<<<<< HEAD
     body.push_str(&steps_wgsl(op, op.steps.len() - 1, "    "));
     return `${buffers_wgsl(words)}
 ${EACH_ELEMENT}${body}    put(i, s${op.steps.len() - 1});
+||||||| 539c1f4800a
+    body.push_str(&steps_wgsl(op, op.steps.len() - 1, "    "));
+    return `${buffers_wgsl(words)}
+@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * p[1];
+    if i >= p[0] {
+        return;
+    }
+${body}    put(i, s${op.steps.len() - 1});
+=======
+    body.push_str(steps_wgsl(&op, op.steps.len() - 1, "    "));
+    return `${buffers_wgsl(&words)}
+@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * p[1];
+    if i >= p[0] {
+        return;
+    }
+${body}    put(i, s${op.steps.len() - 1});
+>>>>>>> origin/gfx/kind-ride-243e4a
 }
 ${ELEMENTWISE_OPERATORS}`;
 }
@@ -1012,7 +1059,7 @@ fn row_shader(
             let at = 3 + rank + k * (rank + 1);
             code.push_str(`        let x${k} = load${binding}(u32(${index_wgsl(at, lead, rank, "t", `base${k}`)}));\n`);
         }
-        code.push_str(&steps_wgsl(op, last, "        "));
+        code.push_str(steps_wgsl(&op, last, "        "));
         return code;
     };
     let mut phases = "";
@@ -1045,7 +1092,7 @@ ${element(last)}        put(row * len + e, s${last});
 `;
     };
     if serial {
-        return `${buffers_wgsl(words)}
+        return `${buffers_wgsl(&words)}
 @compute @workgroup_size(${LANES})
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let row = id.x + id.y * p[1];
@@ -1053,13 +1100,13 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let len = p[2];
-    var folds: array<f32, ${fold_slots(op)}>;
+    var folds: array<f32, ${fold_slots(&op)}>;
 ${prelude}${phases}${write}}
 ${ELEMENTWISE_OPERATORS}`;
     }
-    return `${buffers_wgsl(words)}
+    return `${buffers_wgsl(&words)}
 var<workgroup> partial: array<f32, ${LANES}>;
-var<workgroup> folds: array<f32, ${fold_slots(op)}>;
+var<workgroup> folds: array<f32, ${fold_slots(&op)}>;
 
 @compute @workgroup_size(${LANES})
 fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
@@ -1079,6 +1126,7 @@ fn copy_shader(rank: i32, words: &List<Words>) -> String {
     let from = 2 + rank;
     let to = from + rank + 1;
     let source = index_wgsl(from, 0, rank, "c", `bitcast<i32>(p[${from}])`);
+<<<<<<< HEAD
     return `${buffers_wgsl(words)}
 ${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_wgsl(
         to,
@@ -1087,6 +1135,25 @@ ${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_w
         "c",
         `bitcast<i32>(p[${to}])`,
     )}), load0(u32(${source})));
+||||||| 539c1f4800a
+    return `${buffers_wgsl(words)}
+@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * p[1];
+    if i >= p[0] {
+        return;
+    }
+${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_wgsl(to, 0, rank, "c", `bitcast<i32>(p[${to}])`)}), load0(u32(${source})));
+=======
+    return `${buffers_wgsl(&words)}
+@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * p[1];
+    if i >= p[0] {
+        return;
+    }
+${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_wgsl(to, 0, rank, "c", `bitcast<i32>(p[${to}])`)}), load0(u32(${source})));
+>>>>>>> origin/gfx/kind-ride-243e4a
 }
 `;
 }
@@ -1340,7 +1407,25 @@ ${self.summed(weight, past_k, "t", "v", |w| `to_f16(${w})`)}                    
 /// operands over `[M, N]`, or `[M, N / 2]` where `paired`, then any picks',
 /// then any experts' slots.
 fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedShape, words: &List<Words>) -> String {
+<<<<<<< HEAD
     let QuantizedShape { bits, block, zero_points, rows, aligned, paired, staged, slotted, slots_from, .. } = *shape;
+||||||| 539c1f4800a
+    let QuantizedShape { bits, block, zero_points, half, rows, aligned, paired, padded, staged, slotted, slots_from } = *shape;
+=======
+    let QuantizedShape {
+        bits,
+        block,
+        zero_points,
+        half,
+        rows,
+        aligned,
+        paired,
+        padded,
+        staged,
+        slotted,
+        slots_from,
+    } = shape;
+>>>>>>> origin/gfx/kind-ride-243e4a
     let picked = !slotted.is_empty();
     assert picked == slots_from matches { Some(_) }, "a slotted view reads each row's slot";
     let operands = if picked { bindings.len() - 1 } else { bindings.len() };
@@ -1409,7 +1494,7 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
             in_slot(slotted_at(i), ["m", column]),
         )};\n`);
     }
-    epilogue.push_str(&steps_wgsl(op, op.steps.len() - 1, "        "));
+    epilogue.push_str(steps_wgsl(&op, op.steps.len() - 1, "        "));
     // A row staged whole sums in the memory it was staged in, once no lane
     // reads it, so that the two fit the workgroup's memory together.
     let [declared, staged_once, chunk_staging, chunk_done, summing] = if staged > 0 {
@@ -1448,7 +1533,7 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
     } else {
         ["", ""];
     };
-    return `${buffers_wgsl(words)}
+    return `${buffers_wgsl(&words)}
 ${dequantizing_wgsl(bits, block, zero_points, zp, zp_at, zero_points && slotted_at(3))}
 ${slot_declared}${declared}
 
@@ -1515,7 +1600,7 @@ fn quantized_gather_shader(
     let byte = view_wgsl(bindings, 0, 4, ["n", "e / PER"]);
     let scale = view_wgsl(bindings, 2, 9, ["n", "b"]);
     let zp = if zero_points { bindings[3] } else { 0 };
-    return `${buffers_wgsl(words)}
+    return `${buffers_wgsl(&words)}
 ${dequantizing_wgsl(bits, block, zero_points, zp, 12, false)}
 ${EACH_ELEMENT}    let at = i / p[2];
     let e = i % p[2];
@@ -1551,8 +1636,28 @@ fn gather_shader(rank: i32, axis: i32, ranked: bool, words: &List<Words>) -> Str
     let source = index_wgsl(data, 0, rank, "c", `bitcast<i32>(p[${data}])`);
     let index = `o1[p[${first}] + c${axis}]`;
     let picked = if ranked { `clamp(${index}, 0.0, f32(p[${out + rank + 1}]))` } else { index };
+<<<<<<< HEAD
     return `${buffers_wgsl(words)}
 ${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    let picked = i32(${picked});
+||||||| 539c1f4800a
+    return `${buffers_wgsl(words)}
+@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * p[1];
+    if i >= p[0] {
+        return;
+    }
+${coords_wgsl("i", 2, 0, rank, "c", "    ")}    let picked = i32(${picked});
+=======
+    return `${buffers_wgsl(&words)}
+@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * p[1];
+    if i >= p[0] {
+        return;
+    }
+${coords_wgsl("i", 2, 0, rank, "c", "    ")}    let picked = i32(${picked});
+>>>>>>> origin/gfx/kind-ride-243e4a
     put(u32(${index_wgsl(out, 0, rank, "c", `bitcast<i32>(p[${out}])`)}), load0(u32(${source} + picked * bitcast<i32>(p[${along}]))));
 }
 `;
@@ -1582,11 +1687,11 @@ fn product_shader(
     let mut start = "";
     if continued {
         start = `    if row < rows && col < cols {
-        acc = ${product_partial(bindings, batch)};
+        acc = ${product_partial(&bindings, batch)};
     }
 `;
     }
-    return `${buffers_wgsl(words)}
+    return `${buffers_wgsl(&words)}
 var<workgroup> ta: array<f32, 256>;
 var<workgroup> tb: array<f32, 256>;
 
@@ -1606,7 +1711,7 @@ ${start}    for (var t = 0u; t < (inner + 15u) / 16u; t++) {
         let cb = group.x * 16u + ${column};
         var vb = 0.0;
         if kb < inner && cb < cols {
-            vb = ${right_wgsl(bindings, "kb", "cb")};
+            vb = ${right_wgsl(&bindings, "kb", "cb")};
         }
         tb[${step} * 16u + ${column}] = vb;
         workgroupBarrier();
@@ -1616,7 +1721,7 @@ ${start}    for (var t = 0u; t < (inner + 15u) / 16u; t++) {
         workgroupBarrier();
     }
     if row < rows && col < cols {
-${product_epilogue(op, bindings, batch, continued, false, 0)}    }
+${product_epilogue(&op, &bindings, batch, continued, false, 0)}    }
 }
 ${ELEMENTWISE_OPERATORS}`;
 }
@@ -1661,20 +1766,20 @@ fn narrow_product_shader(
     } else {
         [`group.x * ${lanes * width}u + lid % ${lanes}u * ${width}u`, `lid / ${lanes}u`, `${lanes}u`];
     };
-    let [stage, staging, prologue_operands] = match staged {
+    let [stage, staging, prologue_operands] = match &staged {
         Some(s) => [
-            stage_wgsl(s, bindings, batch),
-            staged_wgsl(s),
+            stage_wgsl(&s, &bindings, batch),
+            staged_wgsl(&s),
             s.operands,
         ],
         null => ["", "", 0],
     };
-    let lhs: fn(String) -> String = match staged {
+    let lhs: fn(String) -> String = match &staged {
         Some(s) => |k: String| `staged[b * ${s.inner}u + ${k}]`,
         null => |k: String| `load${bindings[0]}(u32(a_base + i32(r0 + b) * a_row + i32(${k}) * a_inner))`,
     };
     let sum = if width == 1 {
-        `                let vb = ${right_wgsl(bindings, "k")};
+        `                let vb = ${right_wgsl(&bindings, "k")};
                 for (var b = 0u; b < block; b++) {
                     sums[b] += ${lhs("k")} * vb;
                 }
@@ -1698,14 +1803,14 @@ fn narrow_product_shader(
 `;
         }
     };
-    let start = if continued { product_partial(bindings, batch) } else { "0.0" };
+    let start = if continued { product_partial(&bindings, batch) } else { "0.0" };
     // Where `across`, the next column's sum is a column's lanes further on.
     let pair_sum = if paired {
         `                        let acc_pair = partial[b * ${NARROW_LANES}u + lid + ${splits}u];\n`;
     } else {
         "";
     };
-    return `${buffers_wgsl(words)}
+    return `${buffers_wgsl(&words)}
 var<workgroup> partial: array<f32, ${NARROW * lane_cols * NARROW_LANES}>;
 ${staging}
 @compute @workgroup_size(${NARROW_LANES})
@@ -1740,7 +1845,7 @@ ${sum}            }
                     let col = first + j;
                     if col < cols {
                         let acc = ${start} + partial[(b * ${lane_cols}u + j) * ${NARROW_LANES}u + lid];
-${pair_sum}${product_epilogue(op, bindings, batch, continued, paired, prologue_operands)}                    }
+${pair_sum}${product_epilogue(&op, &bindings, batch, continued, paired, prologue_operands)}                    }
                 }
             }
         }
@@ -1855,7 +1960,7 @@ fn product_epilogue(
     if paired {
         out.push_str("        let x1 = acc_pair;\n");
     }
-    out.push_str(&steps_wgsl(op, op.steps.len() - 1, "        "));
+    out.push_str(steps_wgsl(&op, op.steps.len() - 1, "        "));
     out.push_str(`        put(group.z * rows * ${written} + row * ${written} + ${column}, s${op.steps.len() - 1});\n`);
     return out;
 }
@@ -1972,7 +2077,7 @@ ${indent}let c${batch + 1} = k;
             let index = index_wgsl(at, 0, rank, "c", `bitcast<i32>(p[${at}])`);
             code.push_str(`${indent}let x${j} = load${bindings[first_operand + j]}(u32(${index}));\n`);
         }
-        code.push_str(&steps_wgsl(&s.op, last, indent));
+        code.push_str(steps_wgsl(&s.op, last, indent));
         return code;
     };
     let mut out = "";
@@ -2002,7 +2107,7 @@ internal fn max_of(values: &List<i32>) -> i32
     contract !values.is_empty()
 {
     let mut m = values[0];
-    for let v of *values {
+    for let v of values {
         m = i32::max(m, v);
     }
     return m;

@@ -239,8 +239,8 @@ test "the child sees only the guest's grants" {
 
 fn scratch<S: AsStrSlice>(case: S) -> String with Preopens {
     let dir = `target/core-process-test/${case}`;
-    fs::remove_dir_all(&dir).unwrap();
-    fs::create_dir_all(&dir).unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    fs::create_dir_all(dir).unwrap();
     return dir;
 }
 
@@ -339,7 +339,7 @@ test "a script that names no interpreter runs under sh" {
     }
     let dir = scratch("bare-script");
     let script = `${dir}/script`;
-    fs::write(&script, &"printf %s \"$1\"\n").unwrap();
+    fs::write(script, &"printf %s \"$1\"\n").unwrap();
     assert Command::new("chmod").args(["+x", script]).status().unwrap() == ExitStatus::Exited(0);
     assert Command::new(`./${script}`).arg("ran").read().unwrap() == b"ran";
 }

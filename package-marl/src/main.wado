@@ -43,7 +43,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
     let mut had_changes = false;
     let mut had_errors = false;
     for let path of files {
-        let original = match fs::read_to_string(&path) {
+        let original = match fs::read_to_string(path) {
             Ok(s) => s,
             Err(e) => {
                 eprintln(`marl-format: cannot read ${e}`);
@@ -64,7 +64,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
         if cli.check {
             println(`would reformat: ${path}`);
         } else {
-            match fs::write(&path, &formatted) {
+            match fs::write(path, &formatted) {
                 Ok(_) => println(`formatted: ${path}`),
                 Err(e) => {
                     eprintln(`marl-format: cannot write ${e}`);
@@ -83,7 +83,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, Exit) {
 /// path from the preopened root, empty at the root itself.
 fn collect_md_files<S: AsStrSlice>(dir: S) -> Result<List<String>, fs::FsError> with Preopens {
     let mut out: List<String> = [];
-    for let entry of fs::walk_dir(dir, |found| !is_excluded_dir(found))? {
+    for let entry of fs::walk_dir(dir, |found| !is_excluded_dir(&found))? {
         let entry = entry?;
         if entry.type matches { _::File } && entry.path.ends_with(".md") {
             out.push(entry.path.to_string());
@@ -97,7 +97,7 @@ fn is_excluded_dir(entry: &fs::WalkEntry) -> bool {
         return false;
     };
     for let excluded of EXCLUDED_DIRS {
-        if name.eq_str(&excluded) {
+        if name.eq_str(excluded) {
             return true;
         }
     }
@@ -108,7 +108,7 @@ fn is_excluded_dir(entry: &fs::WalkEntry) -> bool {
 /// is taken as one file.
 fn resolve_paths(paths: &List<String>) -> Result<List<String>, fs::FsError> with Preopens {
     let mut out: List<String> = [];
-    for let path of paths {
+    for let path of &paths {
         // A path the host will not stat is taken as a file, so the loop that
         // reads each one reports it and the rest are still formatted.
         let walk = match fs::metadata(path) {
@@ -116,7 +116,7 @@ fn resolve_paths(paths: &List<String>) -> Result<List<String>, fs::FsError> with
             Err(_) => false,
         };
         if !walk {
-            out.push(*path);
+            out.push(path);
             continue;
         }
         let walked = collect_md_files(path)?;

@@ -24,8 +24,8 @@ struct Record {
 export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
     let arguments = args();
     assert arguments.len() == 1, "usage: spend.wado <record or evaluation file>";
-    let text = fs::read_to_string(&arguments[0]).unwrap();
-    if let Ok(b) = from_string::<Baseline, &String>(&text) {
+    let text = fs::read_to_string(arguments[0]).unwrap();
+    if let Ok(b) = from_string::<Baseline>(text) {
         for let e of &b.entries {
             for let [i, r] of e.runs.into_iter().enumerate() {
                 println(`#${e.fix} run ${i + 1}`);
@@ -34,13 +34,13 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
         }
         return;
     }
-    let record = from_string::<Record, &String>(&text).unwrap();
+    let record = from_string::<Record>(text).unwrap();
     report(&record.reviewer, &record.result);
 }
 
 fn report(model: &String, r: &Reviewed) with (Stdout, Stderr) {
-    match spends(model, r) {
+    match spends(&model, &r) {
         Some(s) => println(spend_report(&s)),
-        null => eprintln(`${*model} has no listed price`),
+        null => eprintln(`${model} has no listed price`),
     }
 }

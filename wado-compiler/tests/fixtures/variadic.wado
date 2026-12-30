@@ -233,7 +233,7 @@ impl Processable for bool {
 }
 
 fn process_all<..T: Processable>(items: &[..T]) -> Result<(), String> {
-    for let v of *items {
+    for let v of items {
         v.process()?;
     }
     return Result::<(), String>::Ok(());
@@ -355,7 +355,7 @@ impl Source for String {
 }
 
 fn read_all<..T: Source>(r: &mut FixedReader) -> [..T] {
-    return [..T::read_from(r)];
+    return [..T::read_from(&mut r)];
 }
 
 test "type pack expansion method type param" {

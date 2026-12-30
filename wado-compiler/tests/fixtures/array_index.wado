@@ -40,7 +40,7 @@ struct Entries<K, V> {
 impl<K: Ord, V> Entries<K, V> {
     fn find_key_index(&self, key: &K) -> i32 {
         let mut i = 0;
-        while i < self.keys.len() && self.keys[i] < *key {
+        while i < self.keys.len() && self.keys[i] < key {
             i += 1;
         }
         return i;
@@ -86,7 +86,7 @@ impl<K: Ord> Keys<K> {
 
     fn find_index(&self, key: &K) -> i32 {
         let mut i = 0;
-        while i < self.keys.len() && self.keys[i] < *key {
+        while i < self.keys.len() && self.keys[i] < key {
             i += 1;
         }
         return i;
@@ -104,7 +104,7 @@ impl<K: Ord> Tree<K> {
     fn check(&self, key: &K) -> i32 {
         let active = self.root.count_active();
         let full = self.root.is_full(self.max_keys);
-        let idx = self.root.find_index(key);
+        let idx = self.root.find_index(&key);
         if full {
             return active + 100;
         }
@@ -112,9 +112,9 @@ impl<K: Ord> Tree<K> {
     }
 }
 
-affine struct Child<K> {
+struct Child<K> {
     keys: List<K>,
-    children: List<&mut Child<K>>,
+    children: List<Child<K>>,
     is_leaf: bool,
 }
 
@@ -123,7 +123,7 @@ impl<K> Child<K> {
         out.push(depth);
         if !self.is_leaf {
             for let mut i = 0; i < self.children.len(); i += 1 {
-                self.children[i].depths(depth + 1, out);
+                self.children[i].depths(depth + 1, &mut out);
             }
         }
     }
@@ -131,7 +131,7 @@ impl<K> Child<K> {
 
 fn find_key_index(keys: &List<String>, key: &String) -> i32 {
     let mut i = 0;
-    while i < keys.len() && keys[i] < *key {
+    while i < keys.len() && keys[i] < key {
         i += 1;
     }
     return i;
@@ -219,12 +219,12 @@ test "index through a chain of inlined generic methods" {
     assert tree.check(&"cherry") == 5;
 }
 
-test "index into recursive &mut children" {
-    let mut leaf1: Child<String> = Child { keys: ["a", "b"], children: [], is_leaf: true };
-    let mut leaf2: Child<String> = Child { keys: ["d", "e"], children: [], is_leaf: true };
+test "index into recursive children" {
+    let leaf1: Child<String> = Child { keys: ["a", "b"], children: [], is_leaf: true };
+    let leaf2: Child<String> = Child { keys: ["d", "e"], children: [], is_leaf: true };
     let root: Child<String> = Child {
         keys: ["c"],
-        children: [&mut leaf1, &mut leaf2],
+        children: [leaf1, leaf2],
         is_leaf: false,
     };
     let mut seen: List<i32> = [];

@@ -34,7 +34,7 @@ internal fn translate_gate_bodies(grammar: &Grammar, settings: &GenSettings) -> 
             if src.action_id < 0 {
                 continue;
             }
-            if let Some(code) = translate_gate_body(&src.text, &attrs[i], &attrs, grammar, settings) {
+            if let Some(code) = translate_gate_body(src.text, &attrs[i], &attrs, &grammar, &settings) {
                 out[src.action_id] = code;
             }
         }
@@ -48,10 +48,10 @@ internal fn translate_gate_bodies(grammar: &Grammar, settings: &GenSettings) -> 
 fn rule_gate_sources(rule: &ParserRule) -> List<ActionSource> {
     let mut out: List<ActionSource> = [];
     if let Some(a) = &rule.init_action {
-        out.push(*a);
+        out.push(a);
     }
     if let Some(a) = &rule.after_action {
-        out.push(*a);
+        out.push(a);
     }
     for let alt of &rule.alternatives {
         for let a of &alt.actions {
@@ -73,12 +73,12 @@ fn translate_gate_body<S: AsStrSlice>(
 ) -> Option<String> {
     return match translate_action(
         &grammar.action_language,
-        rule,
-        rules,
+        &rule,
+        &rules,
         text,
         /*vals_in_scope=*/ true,
         &NO_GATE_BINDINGS,
-        &grammar.name,
+        grammar.name,
         &settings.action_members,
     ) {
         Ok(code) => Option::Some(code),
@@ -107,30 +107,30 @@ internal fn collect_members(
     // predicate-only and the rewrite leaves java2wado a body to translate, so
     // there the carve-out does not apply.
     let emittable = if lexer {
-        action_language_is_emittable(grammar);
+        action_language_is_emittable(&grammar);
     } else {
-        parser_action_language_is_emittable(grammar);
+        parser_action_language_is_emittable(&grammar);
     };
     if !settings.emit_actions || !emittable {
         return empty;
     }
     let mut body = String::new();
     for let act of &grammar.named_actions {
-        let mine = if lexer { is_lexer_members(act, &grammar.kind) } else { is_parser_members(act, &grammar.kind) };
+        let mine = if lexer { is_lexer_members(&act, &grammar.kind) } else { is_parser_members(&act, &grammar.kind) };
         if !mine {
             continue;
         }
-        body.push_str(&act.body.text);
+        body.push_str(act.body.text);
         body.push('\n');
     }
     if body.is_empty() {
         return empty;
     }
     let owner = if lexer { "@lexer::members" } else { "@members" };
-    return match translate_members(&settings.action_language, &body, &grammar.name, lexer) {
+    return match translate_members(&settings.action_language, body, grammar.name, lexer) {
         Ok(m) => m,
         Err(msg) => {
-            diagnostics.warn(&DiagnosticOwner::host(&owner), DiagnosticKind::UnsupportedAction, msg);
+            diagnostics.warn(&DiagnosticOwner::host(owner), DiagnosticKind::UnsupportedAction, msg);
             empty;
         },
     };

@@ -18,15 +18,15 @@ fn scan<S: AsStrSlice>(path: S, failed: &mut i32) -> List<InlinePath> with (Stde
         Ok(s) => s,
         Err(e) => {
             eprintln(`error: ${e}`);
-            *failed += 1;
+            failed += 1;
             return [];
         },
     };
-    return match find_inline_paths(&source) {
+    return match find_inline_paths(source) {
         Ok(hits) => hits,
         Err(why) => {
             eprintln(`error: ${path}: ${why}`);
-            *failed += 1;
+            failed += 1;
             return [];
         },
     };
@@ -35,13 +35,13 @@ fn scan<S: AsStrSlice>(path: S, failed: &mut i32) -> List<InlinePath> with (Stde
 /// File path to the number of inline paths it carries, omitting the clean ones.
 /// The baseline is serialized straight from this, so the walk is sorted.
 fn census(paths: &List<String>, failed: &mut i32) -> HashMap<String, i32> with (Stderr, Preopens) {
-    let mut sorted = *paths;
+    let mut sorted = paths;
     sorted.sort();
     let mut counts = HashMap::<String, i32>::new();
     for let path of &sorted {
-        let found = scan(path, failed).len();
+        let found = scan(path, &mut failed).len();
         if found > 0 {
-            counts[*path] = found;
+            counts[path] = found;
         }
     }
     return counts;
@@ -50,9 +50,9 @@ fn census(paths: &List<String>, failed: &mut i32) -> HashMap<String, i32> with (
 fn list_mode(paths: &List<String>) -> i32 with (Stdout, Stderr, Preopens) {
     let mut found = 0;
     let mut failed = 0;
-    for let path of paths {
+    for let path of &paths {
         for let hit of scan(path, &mut failed) {
-            println(`${*path}:${hit.line}:${hit.column}: ${hit.text}`);
+            println(`${path}:${hit.line}:${hit.column}: ${hit.text}`);
             found += 1;
         }
     }
@@ -62,7 +62,7 @@ fn list_mode(paths: &List<String>) -> i32 with (Stdout, Stderr, Preopens) {
 
 fn ratchet_mode(paths: &List<String>, update: bool) -> i32 with (Stdout, Stderr, Preopens) {
     let mut failed = 0;
-    let counts = census(paths, &mut failed);
+    let counts = census(&paths, &mut failed);
     if failed > 0 {
         eprintln(`error: ${failed} of ${paths.len()} files could not be measured`);
         return 1;
