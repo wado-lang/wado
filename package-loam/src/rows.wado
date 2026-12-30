@@ -542,12 +542,7 @@ impl Judge {
             return self.contracted(&left, last, &right, right_matrix.contracted(right.rank()));
         }
         let batch = out.rank() - 2;
-        let under_batch = |matrix: &Shape| {
-            let mut axes = out.axes[0..<batch].to_list();
-            axes.extend(&matrix.axes[matrix.rank() - 2..<matrix.rank()].to_list());
-            return Shape { axes };
-        };
-        return self.contracted(&under_batch(&left), batch + 1, &under_batch(&right), batch);
+        return self.contracted(&left.under_batch(out), batch + 1, &right.under_batch(out), batch);
     }
 
     /// Why an operation combining the elements of a tensor of `shape` along each

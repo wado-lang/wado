@@ -2,7 +2,7 @@
 //! them.
 
 use { HashMap } from "core:collections";
-use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
+use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./symbols.wado";
 use {
     ComputedOp,
     ConvWindow,
@@ -22,14 +22,14 @@ use {
     Quantization,
     Reduction,
     RightMatrix,
-} from "./core.wado";
-use { Elements, settled } from "./graph.wado";
-use { BACKEND_PARAM } from "./idents.wado";
-use { Checked, range_bounds } from "./infer.wado";
-use { Poly } from "./poly.wado";
-use { Fold } from "./runtime/hlo.wado";
-use { ElementKind } from "./runtime/tensor.wado";
-use { Axis, Shape } from "./shape.wado";
+} from "../core.wado";
+use { Elements, settled } from "../graph.wado";
+use { BACKEND_PARAM } from "../idents.wado";
+use { Checked, range_bounds } from "../infer.wado";
+use { Poly } from "../poly.wado";
+use { Fold } from "../runtime/hlo.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Axis, Shape } from "../shape.wado";
 
 /// What a call reads of a tensor in place of what `Checked` and `Operands`
 /// hold of it: the shape of one the rows judged lifted or folded, and the
@@ -429,14 +429,9 @@ fn built_matmul(
         );
     }
     let batch = out.rank() - 2;
-    let under_batch = |matrix: &Shape| {
-        let mut axes = out.axes[0..<batch].to_list();
-        axes.extend(&matrix.axes[matrix.rank() - 2..<matrix.rank()].to_list());
-        return Shape { axes };
-    };
     let [lhs, rhs] = [
-        under_batch(&left),
-        under_batch(&right),
+        left.under_batch(&out),
+        right.under_batch(&out),
     ];
     return dot_call(
         &element,

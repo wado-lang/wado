@@ -5,32 +5,21 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis, wado } from "wado-lang:wadopoet";
-use { Model } from "./compile.wado";
-use { CoreNode, Holder, HolderOp, Looping, MapKeys, MapOp, Mapping, TextOp } from "./core.wado";
-use {
-    Caller,
-    EmitError,
-    SpelledAxis,
-    add_seed,
-    check_of,
-    constant_literal,
-    emit_outputs,
-    emit_stage,
-    host_type,
-    import_runtime,
-    input_checks,
-    names_bound,
-    push_markers,
-    refuse_unmapped_dtype,
-    run_result,
-} from "./emit.wado";
-use { Carrier, Names, Symbols, symbol_carriers, symbol_key } from "./emit_symbols.wado";
-use { Graph } from "./graph.wado";
-use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS } from "./idents.wado";
-use { Checked } from "./infer.wado";
-use { Condition } from "./poly.wado";
-use { ElementKind } from "./runtime/tensor.wado";
-use { Stage, literals_on_host, open_shapes, owed_between } from "./stages.wado";
+use { Model } from "../compile.wado";
+use { CoreNode, Holder, HolderOp, Looping, MapKeys, MapOp, Mapping, TextOp } from "../core.wado";
+use { Graph } from "../graph.wado";
+use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS } from "../idents.wado";
+use { Checked } from "../infer.wado";
+use { Condition } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Stage, literals_on_host, open_shapes, owed_between } from "../stages.wado";
+use { Caller, SpelledAxis, check_of, input_checks } from "./checks.wado";
+use { add_seed } from "./compute.wado";
+use { constant_literal } from "./literals.wado";
+use { emit_stage, import_runtime } from "./module.wado";
+use { names_bound, push_markers, refuse_unmapped_dtype } from "./prepared.wado";
+use { Carrier, EmitError, Names, Symbols, symbol_carriers, symbol_key } from "./symbols.wado";
+use { BACKEND_BOUND, GRAPH_BOUND, emit_outputs, host_type, run_result } from "./types.wado";
 
 /// The source of a generated module: its entry's, and that of each other file,
 /// by the name the entry imports it under.
@@ -272,19 +261,33 @@ fn emit_held(w: &mut CodeWriter, modules: &List<String>) {
     };
     let mut declared = |name: String, bound: String, doc: String| {
         let mut held = StructSpec::new(name, Vis::Pub);
+<<<<<<< HEAD:package-loam/src/emit_stages.wado
         held.add_generic(`affine ${BACKEND_PARAM}: ${bound}`).set_doc(doc);
         for let module of modules {
+||||||| b8abace4309:package-loam/src/emit_stages.wado
+        held.add_generic(`affine ${BACKEND_PARAM}: ${bound}`).set_doc(doc);
+        for let module of *modules {
+=======
+        held.add_generic(bound).set_doc(doc);
+        for let module of *modules {
+>>>>>>> origin/main:package-loam/src/emit/stages.wado
             held.add_field({ name: module, type: `${module}::${name}<${BACKEND_PARAM}>` });
         }
         w.blank();
         held.emit(&mut w);
     };
-    declared(PARAMS, "Graph", "The graph's initializers, those each stage reads as it holds them.");
-    declared(MODEL, "Backend", "The weights, and the programs compiled for each stage.");
+    declared(PARAMS, GRAPH_BOUND, "The graph's initializers, those each stage reads as it holds them.");
+    declared(MODEL, BACKEND_BOUND, "The weights, and the programs compiled for each stage.");
 
     w.blank();
     let mut params = ImplSpec::new(`${PARAMS}<${BACKEND_PARAM}>`);
+<<<<<<< HEAD:package-loam/src/emit_stages.wado
     params.add_generic(`affine ${BACKEND_PARAM}: Backend`).emit(&mut w, &mut |w| {
+||||||| b8abace4309:package-loam/src/emit_stages.wado
+    params.add_generic(`affine ${BACKEND_PARAM}: Backend`).emit(w, &mut |w| {
+=======
+    params.add_generic(BACKEND_BOUND).emit(w, &mut |w| {
+>>>>>>> origin/main:package-loam/src/emit/stages.wado
         FnSpec::new("embedded", Vis::Pub)
             .set_doc("The weights the graph carries.")
             .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
@@ -296,7 +299,13 @@ fn emit_held(w: &mut CodeWriter, modules: &List<String>) {
     });
     w.blank();
     let mut model = ImplSpec::new(`${MODEL}<${BACKEND_PARAM}>`);
+<<<<<<< HEAD:package-loam/src/emit_stages.wado
     model.add_generic(`affine ${BACKEND_PARAM}: Backend`).emit(&mut w, &mut |w| {
+||||||| b8abace4309:package-loam/src/emit_stages.wado
+    model.add_generic(`affine ${BACKEND_PARAM}: Backend`).emit(w, &mut |w| {
+=======
+    model.add_generic(BACKEND_BOUND).emit(w, &mut |w| {
+>>>>>>> origin/main:package-loam/src/emit/stages.wado
         FnSpec::new("new", Vis::Pub)
             .set_doc("A model of `weights`.")
             .add_param({ name: "weights", type: `${PARAMS}<${BACKEND_PARAM}>` })
@@ -321,7 +330,7 @@ fn emit_run(
     let mut compute = FnSpec::new("compute", Vis::Pub);
     compute
         .set_doc("The graph's pass over inputs on the host, stage by stage.")
-        .add_generic(`affine ${BACKEND_PARAM}: Backend`)
+        .add_generic(BACKEND_BOUND)
         .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
         .add_effect("_");
     // The place of each value the entry holds.
