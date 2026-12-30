@@ -1,7 +1,7 @@
 #![generated(by = "loam-oracle-operators")]
 //! Each case of the family, over the module Loam generates from its model.
 
-use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { Backend, Budget, CpuBackend, Holds, RunError } from "wado-lang:loam";
 use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
 use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
 
@@ -23,17 +23,25 @@ impl OperatorCase for PagedAttentionCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionGraph::Model::new(PagedAttentionGraph::Params::embedded(&mut backend));
-        return Computed::floats(PagedAttentionGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -69,13 +77,27 @@ impl OperatorCase for PagedAttentionPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionPresentKeyGraph::Model::new(PagedAttentionPresentKeyGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(PagedAttentionPresentKeyGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -105,19 +127,27 @@ impl OperatorCase for PagedAttentionPresentValueCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionPresentValueGraph::Model::new(PagedAttentionPresentValueGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(PagedAttentionPresentValueGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionPresentValueGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -147,17 +177,25 @@ impl OperatorCase for PagedAttentionWindowCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionWindowGraph::Model::new(PagedAttentionWindowGraph::Params::embedded(&mut backend));
-        return Computed::floats(PagedAttentionWindowGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionWindowGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -187,19 +225,27 @@ impl OperatorCase for PagedAttentionBothWaysCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionBothWaysGraph::Model::new(PagedAttentionBothWaysGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(PagedAttentionBothWaysGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionBothWaysGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -229,19 +275,27 @@ impl OperatorCase for PagedAttentionUnmappedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionUnmappedGraph::Model::new(PagedAttentionUnmappedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(PagedAttentionUnmappedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionUnmappedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -271,19 +325,21 @@ impl OperatorCase for PagedAttentionUnmappedPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionUnmappedPresentKeyGraph::Model::new(
             PagedAttentionUnmappedPresentKeyGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionUnmappedPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionUnmappedPresentKeyGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+                1,
+            ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -313,13 +369,27 @@ impl OperatorCase for PagedAttentionSlotMappingCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionSlotMappingGraph::Model::new(PagedAttentionSlotMappingGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(PagedAttentionSlotMappingGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionSlotMappingGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -349,19 +419,27 @@ impl OperatorCase for PagedAttentionSlotMappingPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionSlotMappingPresentKeyGraph::Model::new(
             PagedAttentionSlotMappingPresentKeyGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionSlotMappingPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionSlotMappingPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -397,18 +475,26 @@ impl OperatorCase for PagedAttentionSinkCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionSinkGraph::Model::new(PagedAttentionSinkGraph::Params::embedded(&mut backend));
-        return Computed::floats(PagedAttentionSinkGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionSinkGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -440,15 +526,23 @@ impl OperatorCase for PagedAttentionPackedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionPackedGraph::Model::new(PagedAttentionPackedGraph::Params::embedded(&mut backend));
-        return Computed::floats(PagedAttentionPackedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionPackedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -478,21 +572,29 @@ impl OperatorCase for PagedAttentionTurnedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionTurnedGraph::Model::new(PagedAttentionTurnedGraph::Params::embedded(&mut backend));
-        return Computed::floats(PagedAttentionTurnedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &inputs.floats(8),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionTurnedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &inputs.floats(8),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -524,23 +626,31 @@ impl OperatorCase for PagedAttentionTurnedPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionTurnedPresentKeyGraph::Model::new(
             PagedAttentionTurnedPresentKeyGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionTurnedPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &inputs.floats(8),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionTurnedPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &inputs.floats(8),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -572,17 +682,25 @@ impl OperatorCase for PagedAttentionInt8Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionInt8Graph::Model::new(PagedAttentionInt8Graph::Params::embedded(&mut backend));
-        return Computed::floats(PagedAttentionInt8Graph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionInt8Graph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -612,19 +730,27 @@ impl OperatorCase for PagedAttentionInt8PresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionInt8PresentKeyGraph::Model::new(
             PagedAttentionInt8PresentKeyGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionInt8PresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionInt8PresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -654,19 +780,27 @@ impl OperatorCase for PagedAttentionInt8PresentValueCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionInt8PresentValueGraph::Model::new(
             PagedAttentionInt8PresentValueGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionInt8PresentValueGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionInt8PresentValueGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -696,17 +830,25 @@ impl OperatorCase for PagedAttentionInt4Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionInt4Graph::Model::new(PagedAttentionInt4Graph::Params::embedded(&mut backend));
-        return Computed::floats(PagedAttentionInt4Graph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionInt4Graph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -736,19 +878,27 @@ impl OperatorCase for PagedAttentionInt4PresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionInt4PresentKeyGraph::Model::new(
             PagedAttentionInt4PresentKeyGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionInt4PresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionInt4PresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -778,19 +928,27 @@ impl OperatorCase for PagedAttentionInt4PresentValueCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionInt4PresentValueGraph::Model::new(
             PagedAttentionInt4PresentValueGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionInt4PresentValueGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionInt4PresentValueGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -820,15 +978,23 @@ impl OperatorCase for PagedAttentionLatentCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionLatentGraph::Model::new(PagedAttentionLatentGraph::Params::embedded(&mut backend));
-        return Computed::floats(PagedAttentionLatentGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionLatentGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -858,17 +1024,25 @@ impl OperatorCase for PagedAttentionLatentValueWidthCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionLatentValueWidthGraph::Model::new(
             PagedAttentionLatentValueWidthGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionLatentValueWidthGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionLatentValueWidthGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -898,17 +1072,25 @@ impl OperatorCase for PagedAttentionLatentPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionLatentPresentKeyGraph::Model::new(
             PagedAttentionLatentPresentKeyGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionLatentPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionLatentPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -938,21 +1120,29 @@ impl OperatorCase for PagedAttentionRelativeCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionRelativeGraph::Model::new(PagedAttentionRelativeGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(PagedAttentionRelativeGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionRelativeGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -984,24 +1174,32 @@ impl OperatorCase for PagedAttentionRelativeScaledCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionRelativeScaledGraph::Model::new(
             PagedAttentionRelativeScaledGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionRelativeScaledGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &inputs.floats(8),
-            &inputs.floats(9),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionRelativeScaledGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &inputs.floats(8),
+                &inputs.floats(9),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1035,24 +1233,32 @@ impl OperatorCase for PagedAttentionRelativeScaledPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionRelativeScaledPresentKeyGraph::Model::new(
             PagedAttentionRelativeScaledPresentKeyGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionRelativeScaledPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &inputs.floats(8),
-            &inputs.floats(9),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionRelativeScaledPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &inputs.floats(8),
+                &inputs.floats(9),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1093,24 +1299,32 @@ impl OperatorCase for PagedAttentionRelativeScaledPresentValueCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = PagedAttentionRelativeScaledPresentValueGraph::Model::new(
             PagedAttentionRelativeScaledPresentValueGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionRelativeScaledPresentValueGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &inputs.floats(8),
-            &inputs.floats(9),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(PagedAttentionRelativeScaledPresentValueGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &inputs.floats(8),
+                &inputs.floats(9),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1151,17 +1365,25 @@ impl OperatorCase for SparsePagedAttentionCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SparsePagedAttentionGraph::Model::new(SparsePagedAttentionGraph::Params::embedded(&mut backend));
-        return Computed::floats(SparsePagedAttentionGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SparsePagedAttentionGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1191,19 +1413,27 @@ impl OperatorCase for SparsePagedAttentionSoftcapCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SparsePagedAttentionSoftcapGraph::Model::new(SparsePagedAttentionSoftcapGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(SparsePagedAttentionSoftcapGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SparsePagedAttentionSoftcapGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1233,20 +1463,28 @@ impl OperatorCase for SparsePagedAttentionBothWaysCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SparsePagedAttentionBothWaysGraph::Model::new(
             SparsePagedAttentionBothWaysGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SparsePagedAttentionBothWaysGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SparsePagedAttentionBothWaysGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1278,19 +1516,27 @@ impl OperatorCase for SparsePagedAttentionUnmappedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SparsePagedAttentionUnmappedGraph::Model::new(
             SparsePagedAttentionUnmappedGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SparsePagedAttentionUnmappedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SparsePagedAttentionUnmappedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1320,21 +1566,29 @@ impl OperatorCase for SparsePagedAttentionAuxiliaryCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SparsePagedAttentionAuxiliaryGraph::Model::new(
             SparsePagedAttentionAuxiliaryGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SparsePagedAttentionAuxiliaryGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SparsePagedAttentionAuxiliaryGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1366,20 +1620,28 @@ impl OperatorCase for SparsePagedAttentionSharedAuxiliaryCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SparsePagedAttentionSharedAuxiliaryGraph::Model::new(
             SparsePagedAttentionSharedAuxiliaryGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SparsePagedAttentionSharedAuxiliaryGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SparsePagedAttentionSharedAuxiliaryGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1416,13 +1678,27 @@ impl OperatorCase for SparsePagedAttentionInt8Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SparsePagedAttentionInt8Graph::Model::new(SparsePagedAttentionInt8Graph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(SparsePagedAttentionInt8Graph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SparsePagedAttentionInt8Graph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1452,23 +1728,31 @@ impl OperatorCase for SparsePagedAttentionTurnedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SparsePagedAttentionTurnedGraph::Model::new(SparsePagedAttentionTurnedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(SparsePagedAttentionTurnedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &inputs.floats(8),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SparsePagedAttentionTurnedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &inputs.floats(8),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1500,23 +1784,31 @@ impl OperatorCase for SparsePagedAttentionTurnedPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SparsePagedAttentionTurnedPresentKeyGraph::Model::new(
             SparsePagedAttentionTurnedPresentKeyGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SparsePagedAttentionTurnedPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &inputs.floats(8),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SparsePagedAttentionTurnedPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &inputs.floats(8),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

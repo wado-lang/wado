@@ -1451,8 +1451,10 @@ fn typed_results(
         Gather(axis) => {
             index_operand(&operation, 1, &scope.elements)?;
             let data = operand(0);
+            let indices = operand(1);
+            owe_gathered(&origin, &data, axis, &indices, &mut scope.owed)?;
             let mut axes = data.axes[0..<axis].to_list();
-            axes.extend(&operand(1).axes);
+            axes.extend(&indices.axes);
             axes.extend(&data.axes[axis + 1..<data.rank()].to_list());
             Result::Ok([
                 Shape { axes },
@@ -2322,6 +2324,30 @@ fn slice_bound<L: Located>(node: &L, written: &Poly, dim: &Poly, floor: i64, top
 /// holds it.
 internal fn difference<L: Located>(node: &L, a: &Poly, b: &Poly) -> Result<Poly, InferError> {
     return a.try_sub(&b).ok_or(refusal(&node, `${a} - ${b} leaves i64`));
+}
+
+/// Owe that `axis` of `data` holds an element where `indices` holds an index,
+/// as an index names one of its elements.
+fn owe_gathered(
+    node: &Origin,
+    data: &Shape,
+    axis: i32,
+    indices: &Shape,
+    owed: &mut List<Condition>,
+) -> Result<(), InferError> {
+    let extent = data.axes[axis].extent.poly();
+    // 1 where there is an index, else 0.
+    let mut asked = Poly::constant(1);
+    for let a of &indices.axes {
+        let along = Poly::min_of(&a.extent.poly(), &Poly::constant(1), &node.site());
+        asked = asked.try_mul(&along).expect("each factor is at most 1");
+    }
+    return owe(
+        &node,
+        &mut owed,
+        difference(&node, &extent, &asked)?,
+        `an index must have an element among the ${extent} it gathers from`,
+    );
 }
 
 /// `count` as the extent of what the run computes, or the refusal where no

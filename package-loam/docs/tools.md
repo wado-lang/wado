@@ -103,6 +103,10 @@ which holds the family's imports. `operators/<family>_test.wado` runs
 naming the cases that file leaves out, once it has written the rest.
 `semantics_test.wado` is written by hand too, its imports included.
 
+On each backend, a case then runs again over damaged inputs: a NaN, a negative
+index, the greatest integer. What they give is not compared. The test only holds
+the model to [not trapping](../AGENTS.md#traps).
+
 The task writes the devices' tests too, `operators/<family>_pjrt_test.wado` and
 `operators/<family>_webgpu_test.wado`. A device is held only to what its
 specification settles:

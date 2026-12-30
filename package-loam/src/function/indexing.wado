@@ -66,7 +66,6 @@ internal fn top_k(op: TopKOp, decomposed: &mut Decomposed, body: &mut FunctionBo
         [given[0], named];
     };
     decomposed.at_most(&Poly::constant(1), &k, "K must be positive")?;
-    decomposed.at_most(&k, &decomposed.extent_of(x, axis)?.poly(), `K must be at most axis ${axis} of ${x}`)?;
     let indices = body.first_sorted(&x, &count, axis, largest.unwrap_or(1) != 0);
     body.kept_as(&indices, &output);
     if values matches { Some(_) } {

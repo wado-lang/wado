@@ -186,15 +186,22 @@ internal fn decomposed(
             let axis = axis_within(&node, rank())?;
             let sorting = Sorting { axis, descending: int_attr(&node, "largest")? != 0 };
             let count = operand_polys(&node, &scope.known, 1).map_err(&|reason| refusal(&node, reason))?;
+            let x = node.inputs[0];
+            let mut owed: List<Condition> = [];
+            let room = difference(&node, &extents_in(&scope, &x)[axis].poly(), &count[0])?;
+            owe(&node, &mut owed, room, `K must be at most axis ${axis} of ${x}`)?;
             let sorted = `${node.outputs[0]}/sorted`;
-            let mut first = of_first(ComputedOp::Part(PartRun { axis, start: Poly::constant(0), length: count[0] }));
-            first.operands = [sorted];
+            let first = of_first(ComputedOp::Part(PartRun { axis, start: Poly::constant(0), length: count[0] }));
             return Result::Ok([
                 CoreNode {
                     ..of_first(ComputedOp::ArgSort(sorting)),
                     results: [sorted],
                 },
-                first,
+                CoreNode {
+                    ..first,
+                    operands: [sorted],
+                    owed,
+                },
             ]);
         },
         // Only a function's body writes one, its condition a bool for each

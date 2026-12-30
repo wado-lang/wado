@@ -1,7 +1,7 @@
 #![generated(by = "loam-oracle-operators")]
 //! Each case of the family, over the module Loam generates from its model.
 
-use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { Backend, Budget, CpuBackend, Holds, RunError } from "wado-lang:loam";
 use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
 use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
 
@@ -23,14 +23,21 @@ impl OperatorCase for NGramRepeatBlockCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramRepeatBlockGraph::Model::new(NGramRepeatBlockGraph::Params::embedded(&mut backend));
-        return Computed::floats(NGramRepeatBlockGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                NGramRepeatBlockGraph::compute(&mut backend, &inputs.ints(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -63,16 +70,24 @@ impl OperatorCase for NGramRepeatBlockThreeCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramRepeatBlockThreeGraph::Model::new(NGramRepeatBlockThreeGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(NGramRepeatBlockThreeGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramRepeatBlockThreeGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -102,14 +117,21 @@ impl OperatorCase for NGramRepeatBlockOneCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramRepeatBlockOneGraph::Model::new(NGramRepeatBlockOneGraph::Params::embedded(&mut backend));
-        return Computed::floats(NGramRepeatBlockOneGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                NGramRepeatBlockOneGraph::compute(&mut backend, &inputs.ints(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -139,16 +161,24 @@ impl OperatorCase for NGramRepeatBlockLongerCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramRepeatBlockLongerGraph::Model::new(NGramRepeatBlockLongerGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(NGramRepeatBlockLongerGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramRepeatBlockLongerGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -178,15 +208,23 @@ impl OperatorCase for NGramHashMappingCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingGraph::Model::new(NGramHashMappingGraph::Params::embedded(&mut backend));
-        return Computed::ints(NGramHashMappingGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -220,15 +258,19 @@ impl OperatorCase for NGramHashMappingI32Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingI32Graph::Model::new(NGramHashMappingI32Graph::Params::embedded(&mut backend));
-        return Computed::ints(NGramHashMappingI32Graph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingI32Graph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+                2,
+            ), &mut model).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -258,18 +300,26 @@ impl OperatorCase for NGramHashMappingWrappedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingWrappedGraph::Model::new(NGramHashMappingWrappedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(NGramHashMappingWrappedGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingWrappedGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -299,17 +349,25 @@ impl OperatorCase for NGramHashMappingNegativeCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingNegativeGraph::Model::new(NGramHashMappingNegativeGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(NGramHashMappingNegativeGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingNegativeGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -339,17 +397,25 @@ impl OperatorCase for NGramHashMappingPastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingPastGraph::Model::new(NGramHashMappingPastGraph::Params::embedded(&mut backend));
-        return Computed::ints(NGramHashMappingPastGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingPastGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -379,16 +445,19 @@ impl OperatorCase for NGramHashMappingEndCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingEndGraph::Model::new(NGramHashMappingEndGraph::Params::embedded(&mut backend));
-        return Computed::ints(NGramHashMappingEndGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingEndGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+                2,
+            ), &inputs.ints(3), &mut model).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -418,19 +487,27 @@ impl OperatorCase for NGramHashMappingResetCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingResetGraph::Model::new(NGramHashMappingResetGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(NGramHashMappingResetGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingResetGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -460,13 +537,26 @@ impl OperatorCase for NGramHashMappingResetWithoutEndCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingResetWithoutEndGraph::Model::new(
             NGramHashMappingResetWithoutEndGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(NGramHashMappingResetWithoutEndGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(
-            1,
-        ), &inputs.ints(2), &inputs.ints(3), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingResetWithoutEndGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -496,19 +586,27 @@ impl OperatorCase for NGramHashMappingSegmentsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingSegmentsGraph::Model::new(NGramHashMappingSegmentsGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(NGramHashMappingSegmentsGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingSegmentsGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -538,19 +636,21 @@ impl OperatorCase for NGramHashMappingAllCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingAllGraph::Model::new(NGramHashMappingAllGraph::Params::embedded(&mut backend));
-        return Computed::ints(NGramHashMappingAllGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &inputs.ints(5),
-            &inputs.ints(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingAllGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+                2,
+            ), &inputs.ints(3), &inputs.ints(4), &inputs.ints(5), &inputs.ints(6), &mut model).map(&|t| Computed::ints(
+                t,
+            )));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -582,18 +682,26 @@ impl OperatorCase for NGramHashMappingPresentCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NGramHashMappingPresentGraph::Model::new(NGramHashMappingPresentGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(NGramHashMappingPresentGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NGramHashMappingPresentGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -623,18 +731,26 @@ impl OperatorCase for VarlenNGramHashMappingCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = VarlenNGramHashMappingGraph::Model::new(VarlenNGramHashMappingGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(VarlenNGramHashMappingGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(VarlenNGramHashMappingGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -664,20 +780,28 @@ impl OperatorCase for VarlenNGramHashMappingPastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = VarlenNGramHashMappingPastGraph::Model::new(VarlenNGramHashMappingPastGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(VarlenNGramHashMappingPastGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &inputs.ints(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(VarlenNGramHashMappingPastGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &inputs.ints(5),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -709,19 +833,27 @@ impl OperatorCase for VarlenNGramHashMappingResetCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = VarlenNGramHashMappingResetGraph::Model::new(VarlenNGramHashMappingResetGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(VarlenNGramHashMappingResetGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(VarlenNGramHashMappingResetGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -751,13 +883,28 @@ impl OperatorCase for VarlenNGramHashMappingSegmentsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = VarlenNGramHashMappingSegmentsGraph::Model::new(
             VarlenNGramHashMappingSegmentsGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(VarlenNGramHashMappingSegmentsGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(
-            1,
-        ), &inputs.ints(2), &inputs.ints(3), &inputs.ints(4), &inputs.ints(5), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(VarlenNGramHashMappingSegmentsGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &inputs.ints(5),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -789,23 +936,31 @@ impl OperatorCase for VarlenNGramHashMappingAllCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = VarlenNGramHashMappingAllGraph::Model::new(VarlenNGramHashMappingAllGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(VarlenNGramHashMappingAllGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &inputs.ints(5),
-            &inputs.ints(6),
-            &inputs.ints(7),
-            &inputs.ints(8),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(VarlenNGramHashMappingAllGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &inputs.ints(5),
+                &inputs.ints(6),
+                &inputs.ints(7),
+                &inputs.ints(8),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -837,18 +992,26 @@ impl OperatorCase for VarlenNGramHashMappingPresentCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = VarlenNGramHashMappingPresentGraph::Model::new(
             VarlenNGramHashMappingPresentGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(VarlenNGramHashMappingPresentGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(VarlenNGramHashMappingPresentGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -878,19 +1041,27 @@ impl OperatorCase for VarlenNGramHashMappingPresentPastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = VarlenNGramHashMappingPresentPastGraph::Model::new(
             VarlenNGramHashMappingPresentPastGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(VarlenNGramHashMappingPresentPastGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(VarlenNGramHashMappingPresentPastGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -920,23 +1091,31 @@ impl OperatorCase for VarlenNGramHashMappingPresentSegmentsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = VarlenNGramHashMappingPresentSegmentsGraph::Model::new(
             VarlenNGramHashMappingPresentSegmentsGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(VarlenNGramHashMappingPresentSegmentsGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &inputs.ints(5),
-            &inputs.ints(6),
-            &inputs.ints(7),
-            &inputs.ints(8),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(VarlenNGramHashMappingPresentSegmentsGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &inputs.ints(5),
+                &inputs.ints(6),
+                &inputs.ints(7),
+                &inputs.ints(8),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -976,24 +1155,32 @@ impl OperatorCase for VarlenNGramHashMappingCaptureCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = VarlenNGramHashMappingCaptureGraph::Model::new(
             VarlenNGramHashMappingCaptureGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(VarlenNGramHashMappingCaptureGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &inputs.ints(5),
-            &inputs.ints(6),
-            &inputs.ints(7),
-            &inputs.ints(8),
-            &inputs.ints(9),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(VarlenNGramHashMappingCaptureGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &inputs.ints(5),
+                &inputs.ints(6),
+                &inputs.ints(7),
+                &inputs.ints(8),
+                &inputs.ints(9),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1027,21 +1214,29 @@ impl OperatorCase for VarlenNGramHashMappingCaptureEndCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = VarlenNGramHashMappingCaptureEndGraph::Model::new(
             VarlenNGramHashMappingCaptureEndGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(VarlenNGramHashMappingCaptureEndGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &inputs.ints(5),
-            &inputs.ints(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(VarlenNGramHashMappingCaptureEndGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &inputs.ints(5),
+                &inputs.ints(6),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1073,9 +1268,19 @@ impl OperatorCase for MurmurHash3Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MurmurHash3Graph::Model::new(MurmurHash3Graph::Params::embedded(&mut backend));
-        return Computed::ints(MurmurHash3Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MurmurHash3Graph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1103,9 +1308,19 @@ impl OperatorCase for MurmurHash3SeededCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MurmurHash3SeededGraph::Model::new(MurmurHash3SeededGraph::Params::embedded(&mut backend));
-        return Computed::ints(MurmurHash3SeededGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MurmurHash3SeededGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1133,9 +1348,19 @@ impl OperatorCase for MurmurHash3Int64Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MurmurHash3Int64Graph::Model::new(MurmurHash3Int64Graph::Params::embedded(&mut backend));
-        return Computed::ints(MurmurHash3Int64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MurmurHash3Int64Graph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1163,9 +1388,19 @@ impl OperatorCase for MurmurHash3UnsignedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MurmurHash3UnsignedGraph::Model::new(MurmurHash3UnsignedGraph::Params::embedded(&mut backend));
-        return Computed::ints(MurmurHash3UnsignedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MurmurHash3UnsignedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1193,9 +1428,19 @@ impl OperatorCase for MurmurHash3Uint32Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MurmurHash3Uint32Graph::Model::new(MurmurHash3Uint32Graph::Params::embedded(&mut backend));
-        return Computed::ints(MurmurHash3Uint32Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MurmurHash3Uint32Graph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1223,9 +1468,19 @@ impl OperatorCase for MurmurHash3FloatCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MurmurHash3FloatGraph::Model::new(MurmurHash3FloatGraph::Params::embedded(&mut backend));
-        return Computed::ints(MurmurHash3FloatGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MurmurHash3FloatGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1253,9 +1508,19 @@ impl OperatorCase for RestorePaddingCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RestorePaddingGraph::Model::new(RestorePaddingGraph::Params::embedded(&mut backend));
-        return Computed::floats(RestorePaddingGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RestorePaddingGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1283,9 +1548,19 @@ impl OperatorCase for RestorePaddingHalfCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RestorePaddingHalfGraph::Model::new(RestorePaddingHalfGraph::Params::embedded(&mut backend));
-        return Computed::floats(RestorePaddingHalfGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RestorePaddingHalfGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1313,9 +1588,19 @@ impl OperatorCase for QEmbedLayerNormCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QEmbedLayerNormGraph::Model::new(QEmbedLayerNormGraph::Params::embedded(&mut backend));
-        return Computed::floats(QEmbedLayerNormGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(QEmbedLayerNormGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1343,9 +1628,19 @@ impl OperatorCase for QEmbedLayerNormAllCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QEmbedLayerNormAllGraph::Model::new(QEmbedLayerNormAllGraph::Params::embedded(&mut backend));
-        return Computed::floats(QEmbedLayerNormAllGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(QEmbedLayerNormAllGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1373,9 +1668,19 @@ impl OperatorCase for QEmbedLayerNormMaskCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QEmbedLayerNormMaskGraph::Model::new(QEmbedLayerNormMaskGraph::Params::embedded(&mut backend));
-        return Computed::floats(QEmbedLayerNormMaskGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(QEmbedLayerNormMaskGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1403,11 +1708,21 @@ impl OperatorCase for QEmbedLayerNormNoMaskCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QEmbedLayerNormNoMaskGraph::Model::new(QEmbedLayerNormNoMaskGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(QEmbedLayerNormNoMaskGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(QEmbedLayerNormNoMaskGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1435,13 +1750,21 @@ impl OperatorCase for QEmbedLayerNormDefaultEpsilonCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QEmbedLayerNormDefaultEpsilonGraph::Model::new(
             QEmbedLayerNormDefaultEpsilonGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(
-            QEmbedLayerNormDefaultEpsilonGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(QEmbedLayerNormDefaultEpsilonGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1469,17 +1792,25 @@ impl OperatorCase for MergedRangeCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MergedRangeGraph::Model::new(MergedRangeGraph::Params::embedded(&mut backend));
-        return Computed::ints(MergedRangeGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MergedRangeGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1515,17 +1846,25 @@ impl OperatorCase for MergedRangeCountsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MergedRangeCountsGraph::Model::new(MergedRangeCountsGraph::Params::embedded(&mut backend));
-        return Computed::ints(MergedRangeCountsGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MergedRangeCountsGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1561,17 +1900,25 @@ impl OperatorCase for MergedRangeStatusCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MergedRangeStatusGraph::Model::new(MergedRangeStatusGraph::Params::embedded(&mut backend));
-        return Computed::ints(MergedRangeStatusGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MergedRangeStatusGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1607,11 +1954,25 @@ impl OperatorCase for MergedIndicesCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MergedIndicesGraph::Model::new(MergedIndicesGraph::Params::embedded(&mut backend));
-        return Computed::ints(MergedIndicesGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
-            2,
-        ), &inputs.ints(3), &inputs.ints(4), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MergedIndicesGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &inputs.ints(4),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1647,17 +2008,19 @@ impl OperatorCase for MergedIndicesCountsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MergedIndicesCountsGraph::Model::new(MergedIndicesCountsGraph::Params::embedded(&mut backend));
-        return Computed::ints(MergedIndicesCountsGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MergedIndicesCountsGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+                2,
+            ), &inputs.ints(3), &inputs.ints(4), &mut model).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1687,17 +2050,19 @@ impl OperatorCase for MergedIndicesStatusCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = MergedIndicesStatusGraph::Model::new(MergedIndicesStatusGraph::Params::embedded(&mut backend));
-        return Computed::ints(MergedIndicesStatusGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(MergedIndicesStatusGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+                2,
+            ), &inputs.ints(3), &inputs.ints(4), &mut model).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
