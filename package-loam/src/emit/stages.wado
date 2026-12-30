@@ -5,32 +5,21 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis, wado } from "wado-lang:wadopoet";
-use { Model } from "./compile.wado";
-use { CoreNode, Holder, HolderOp, Looping, MapKeys, MapOp, Mapping, TextOp } from "./core.wado";
-use {
-    Caller,
-    EmitError,
-    SpelledAxis,
-    add_seed,
-    check_of,
-    constant_literal,
-    emit_outputs,
-    emit_stage,
-    host_type,
-    import_runtime,
-    input_checks,
-    names_bound,
-    push_markers,
-    refuse_unmapped_dtype,
-    run_result,
-} from "./emit.wado";
-use { Carrier, Names, Symbols, symbol_carriers, symbol_key } from "./emit_symbols.wado";
-use { Graph } from "./graph.wado";
-use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS } from "./idents.wado";
-use { Checked } from "./infer.wado";
-use { Condition } from "./poly.wado";
-use { ElementKind } from "./runtime/tensor.wado";
-use { Stage, literals_on_host, open_shapes, owed_between } from "./stages.wado";
+use { Model } from "../compile.wado";
+use { CoreNode, Holder, HolderOp, Looping, MapKeys, MapOp, Mapping, TextOp } from "../core.wado";
+use { Graph } from "../graph.wado";
+use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS } from "../idents.wado";
+use { Checked } from "../infer.wado";
+use { Condition } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Stage, literals_on_host, open_shapes, owed_between } from "../stages.wado";
+use { Caller, SpelledAxis, check_of, input_checks } from "./checks.wado";
+use { add_seed } from "./compute.wado";
+use { constant_literal } from "./literals.wado";
+use { emit_stage, import_runtime } from "./module.wado";
+use { names_bound, push_markers, refuse_unmapped_dtype } from "./prepared.wado";
+use { Carrier, EmitError, Names, Symbols, symbol_carriers, symbol_key } from "./symbols.wado";
+use { emit_outputs, host_type, run_result } from "./types.wado";
 
 /// The source of a generated module: its entry's, and that of each other file,
 /// by the name the entry imports it under.
