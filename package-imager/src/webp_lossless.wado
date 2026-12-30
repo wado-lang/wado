@@ -3,11 +3,12 @@
 //! number: "alpha in bits 31..24, red in bits 23..16, green in bits 15..8, and
 //! blue in bits 7..0".
 
-use { Color, Image, ImageError, check_beside, malformed } from "./image.wado";
+use { Budget } from "./budget.wado";
+use { Color, Image, ImageError, malformed } from "./image.wado";
 use { Area } from "./numbers.wado";
 
-/// The image of a `VP8L` chunk, of `most` samples at most.
-internal fn read_lossless(chunk: &ByteSlice, most: i64) -> Result<Image<u8>, ImageError> {
+/// The image of a `VP8L` chunk.
+internal fn read_lossless(chunk: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
     // "1-byte signature 0x2f"
     if chunk.get(0) != Option::Some(0x2F) {
         return malformed();
@@ -20,15 +21,14 @@ internal fn read_lossless(chunk: &ByteSlice, most: i64) -> Result<Image<u8>, Ima
         return malformed();
     }
     let area = Area::of(width as i64, height as i64)?;
-    area.check(3, most)?;
-    let pixels = read_stream(&mut bits, width, height, most)?;
+    budget.canvas(area, Color::Rgb)?;
+    let pixels = read_stream(&mut bits, width, height, budget)?;
     // "The alpha_is_used bit is a hint only and SHOULD NOT impact decoding."
     let has_alpha = is_alpha_used || pixels.into_iter().any(&|pixel| pixel >> 24 != 255);
     let color = Color::of(false, has_alpha);
     let channels = color.channels();
     // Only the pixels tell whether there is an opacity.
-    area.check(channels, most)?;
-    let mut image = Image::<u8>::over(area, color);
+    let mut image = Image::<u8>::over(budget.canvas(area, color)?);
     for let [i, pixel] of pixels.into_iter().enumerate() {
         image.samples[i * channels] = (pixel >> 16 & 0xFF) as u8;
         image.samples[i * channels + 1] = (pixel >> 8 & 0xFF) as u8;
@@ -41,14 +41,14 @@ internal fn read_lossless(chunk: &ByteSlice, most: i64) -> Result<Image<u8>, Ima
 }
 
 /// The opacity of each pixel of an image of `width` and `height` that an `ALPH`
-/// chunk holds, where the image may have `most` samples.
-internal fn read_alpha(chunk: &ByteSlice, width: i32, height: i32, most: i64) -> Result<ByteList, ImageError> {
+/// chunk holds.
+internal fn read_alpha(chunk: &ByteSlice, width: i32, height: i32, budget: &mut Budget) -> Result<ByteList, ImageError> {
     let head = chunk.get(0).ok_or(ImageError::Malformed)? as i32;
     let mut alphas = match head & 3 {
         0 => chunk.slice(1, chunk.len()).to_list() as ByteList,
         // "the transparency information must be extracted from the green channel
         // of the ARGB quadruplet".
-        1 => read_stream(&mut LowBits::from(chunk, 1), width, height, most)?
+        1 => read_stream(&mut LowBits::from(chunk, 1), width, height, budget)?
             .into_iter()
             .map(|pixel| (pixel >> 8 & 0xFF) as u8)
             .collect() as ByteList,
@@ -81,9 +81,9 @@ internal fn read_alpha(chunk: &ByteSlice, width: i32, height: i32, most: i64) ->
     return Result::Ok(alphas);
 }
 
-/// The pixels of an image of `width` and `height`, of which there may be `most`
-/// samples: its transforms, then what they made of it.
-fn read_stream(bits: &mut LowBits, width: i32, height: i32, most: i64) -> Result<List<u32>, ImageError> {
+/// The pixels of an image of `width` and `height`: its transforms, then what they
+/// made of it.
+fn read_stream(bits: &mut LowBits, width: i32, height: i32, budget: &mut Budget) -> Result<List<u32>, ImageError> {
     let mut transforms: List<Transform> = [];
     let mut stored_width = width;
     while bits.read(1) == 1 {
@@ -97,7 +97,7 @@ fn read_stream(bits: &mut LowBits, width: i32, height: i32, most: i64) -> Result
         }
         transforms.push(transform);
     }
-    let mut pixels = read_main(bits, stored_width, height, most)?;
+    let mut pixels = read_main(bits, stored_width, height, budget)?;
     // "The inverse transforms are applied in the reverse order that they are
     // read from the bitstream, that is, last one first."
     while let Some(transform) = transforms.pop() {
@@ -335,10 +335,9 @@ global DISTANCE_CODES: i32 = 40;
 /// How many samples a group of prefix codes counts as: about the bytes it takes.
 global GROUP_WEIGHT: i64 = 8192;
 
-/// Read the pixels of an ARGB image, of which there may be `most` samples. "Meta
-/// prefix codes may be used only when the image is being used in the role of an
-/// ARGB image".
-fn read_main(bits: &mut LowBits, width: i32, height: i32, most: i64) -> Result<List<u32>, ImageError> {
+/// Read the pixels of an ARGB image. "Meta prefix codes may be used only when the
+/// image is being used in the role of an ARGB image".
+fn read_main(bits: &mut LowBits, width: i32, height: i32, budget: &mut Budget) -> Result<List<u32>, ImageError> {
     let cache_bits = read_cache_bits(bits).ok_or(ImageError::Malformed)?;
     let mut group_bits = 0;
     let mut group_of: List<u32> = [];
@@ -355,9 +354,12 @@ fn read_main(bits: &mut LowBits, width: i32, height: i32, most: i64) -> Result<L
             group_count = i32::max(group_count, group as i32 + 1);
         }
     }
-    check_beside(group_count as i64 * GROUP_WEIGHT, most)?;
+    let groups = group_count as i64 * GROUP_WEIGHT;
+    budget.hold(groups)?;
     let coding = PixelCoding { cache_bits, group_bits, group_of, group_count };
-    return read_pixels(bits, width, height, coding).ok_or(ImageError::Malformed);
+    let pixels = read_pixels(bits, width, height, coding).ok_or(ImageError::Malformed)?;
+    budget.release(groups);
+    return Result::Ok(pixels);
 }
 
 /// Read the pixels of an image in any other role.

@@ -1,7 +1,8 @@
 //! How a JPEG 2000 divides a tile into code-blocks, and the packets that hold
 //! them: Annex B of ITU-T T.800.
 
-use { ImageError, Work } from "./image.wado";
+use { Budget } from "./budget.wado";
+use { ImageError } from "./image.wado";
 use { BYPASS, BandKind, CODED_PASSES, Segment, TERMINATE } from "./jpeg2000_block.wado";
 use { StuffedBits } from "./jpeg2000_bits.wado";
 
@@ -556,10 +557,20 @@ impl Packets {
     }
 }
 
+/// "Progression order", in the order of Table A.16, each by what comes first:
+/// layers, resolution levels, components and positions.
+pub enum ProgressionOrder {
+    Lrcp,
+    Rlcp,
+    Rpcl,
+    Pcrl,
+    Cprl,
+}
+
 /// A "progression order volume": from `start` to before `end`, over resolution
 /// levels and components, and to before layer `layers`.
 pub struct Progression {
-    pub order: i32,
+    pub order: ProgressionOrder,
     pub resolutions: [i32, i32],
     pub components: [i32, i32],
     pub layers: i32,
@@ -576,8 +587,7 @@ struct Visit {
 /// What the packets need to know of a component.
 pub struct Coded {
     pub tile: TileComponent,
-    pub block_style: i32,
-    pub levels: i32,
+    pub style: CodingStyle,
     /// "XRsiz" and "YRsiz".
     pub steps: [i64, i64],
 }
@@ -590,15 +600,15 @@ internal fn read_packets(
     coded: &mut List<Coded>,
     tile: &Rect,
     progressions: &List<Progression>,
-    work: &mut Work,
+    budget: &mut Budget,
 ) -> Result<(), ImageError> {
     for let progression of progressions {
-        for let visits of progression.rounds(coded, tile, work)? {
+        for let visits of progression.rounds(coded, tile, budget)? {
             for let layer of 0..<progression.layers {
-                work.spend(visits.len() as i64)?;
+                budget.spend(visits.len() as i64)?;
                 for let visit of &visits {
                     let of = &mut coded[visit.component];
-                    let style = of.block_style;
+                    let style = of.style.block_style;
                     let next = &mut of.tile.resolutions[visit.resolution].precincts[visit.precinct];
                     // "No packet is ever repeated in the codestream."
                     if next.layer != layer {
@@ -608,7 +618,7 @@ internal fn read_packets(
                     for let part of &next.parts {
                         blocks += part.blocks.len();
                     }
-                    work.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
+                    budget.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
                     if !packets.read(next, style).ok_or(ImageError::Malformed)? {
                         return Result::Ok(());
                     }
@@ -621,21 +631,21 @@ internal fn read_packets(
 
 impl Progression {
     /// The precincts in order, in rounds that each go through every layer.
-    fn rounds(&self, coded: &List<Coded>, tile: &Rect, work: &mut Work) -> Result<List<List<Visit>>, ImageError> {
+    fn rounds(&self, coded: &List<Coded>, tile: &Rect, budget: &mut Budget) -> Result<List<List<Visit>>, ImageError> {
         let mut visits: List<Visit> = [];
         for let i of self.components.0..<i32::min(self.components.1, coded.len()) {
-            work.spend(1)?;
-            for let r of self.resolutions.0..<i32::min(self.resolutions.1, coded[i].levels + 1) {
+            budget.spend(1)?;
+            for let r of self.resolutions.0..<i32::min(self.resolutions.1, coded[i].style.levels + 1) {
                 let resolution = &coded[i].tile.resolutions[r];
-                work.spend(1 + resolution.precincts.len() as i64 * PLACE_WORK)?;
+                budget.spend(1 + resolution.precincts.len() as i64 * PLACE_WORK)?;
                 for let k of 0..<resolution.precincts.len() {
                     let [x, y] = coded[i].reference_of(r, k, tile);
                     let [component, level, precinct] = [i as i64, r as i64, k as i64];
                     let place: List<i64> = match self.order {
-                        0 | 1 => [level, component, precinct],
-                        2 => [level, y, x, component],
-                        3 => [y, x, component, level],
-                        _ => [component, y, x, level],
+                        _::Lrcp | _::Rlcp => [level, component, precinct],
+                        _::Rpcl => [level, y, x, component],
+                        _::Pcrl => [y, x, component, level],
+                        _::Cprl => [component, y, x, level],
                     };
                     visits.push(Visit { place, component: i, resolution: r, precinct: k });
                 }
@@ -647,9 +657,9 @@ impl Progression {
         let mut rounds: List<List<Visit>> = [];
         for let [i, visit] of visits.into_iter().enumerate() {
             let is_new = match self.order {
-                0 => i == 0,
-                1 => i == 0 || visits[i - 1].resolution != visit.resolution,
-                _ => true,
+                _::Lrcp => i == 0,
+                _::Rlcp => i == 0 || visits[i - 1].resolution != visit.resolution,
+                _::Rpcl | _::Pcrl | _::Cprl => true,
             };
             if is_new {
                 rounds.push([]);
@@ -670,7 +680,7 @@ impl Coded {
         let across = resolution.across;
         let cells = rect.cells(precinct.0, precinct.1);
         let place = cell(cells.left + (k % across) as i64, cells.top + (k / across) as i64, precinct.0, precinct.1);
-        let reduced = (self.levels - r) as i64;
+        let reduced = (self.style.levels - r) as i64;
         return [
             if place.left < rect.left { tile.left } else { (place.left << reduced) * self.steps.0 },
             if place.top < rect.top { tile.top } else { (place.top << reduced) * self.steps.1 },

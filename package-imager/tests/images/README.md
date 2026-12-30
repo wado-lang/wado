@@ -34,6 +34,13 @@ Files, and what libwebp 1.5.0 decodes each to. libwebp wrote `waves-lossy`,
 `waves-coarse` (at quality 5), `waves-lossless` and `stripes-indexed`, from
 drawn images of 37 by 35 pixels.
 
+libwebp 1.3.2 wrote these, as the best of what it tries:
+
+- `grains-<n>` have `n` colors in no order, over 37 by 35 pixels. Each has a color
+  table: eight pixels share a byte in the first, and two in the second.
+- `averages` is an image of 64 by 96 pixels in three bands. Most pixels of each
+  are what a predictor makes of the pixels before them: 6, then 9, then 10.
+
 The others are streams drawn at random, which reach what an encoder seldom
 writes:
 
@@ -61,14 +68,17 @@ they were drawn from:
 
 `fading-<kind>.jp2` are files `opj_compress` of OpenJPEG 2.5.4 wrote from one
 drawn image of 40 by 30 pixels, and `fading-<kind>.rgb` what `opj_decompress`
-reads from each. `fading.rgb` is the image itself, which `tiles` and `styles`
-keep.
+reads from each. OpenJPEG 2.5.0 wrote `bypass` and `edges`. `fading.rgb` is the
+image itself, which `tiles`, `styles` and `bypass` keep.
 
 - `tiles` has tiles, precincts, three layers and markers around each packet, from
   an offset on the reference grid.
 - `styles` has every style of the coding passes at once: the arithmetic coder
   bypassed, its contexts reset, each pass terminated, contexts that look no
   further down, and segmentation symbols.
+- `bypass` has the arithmetic coder bypassed, and no other style.
+- `edges` is the upper left 17 by 17 pixels at an odd offset on the reference
+  grid. Its tiles of 8 by 8 leave one row and one column in the last ones.
 - `progressions` changes the order of its packets halfway, and leaves some out.
 - `irreversible` has the irreversible transformations, in two layers.
 - `region` has its first component shifted as a region of interest, and the colors
