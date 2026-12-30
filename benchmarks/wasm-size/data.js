@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798602822988,
+  "lastUpdate": 1798604892106,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106625,6 +106625,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8a04eaaa691ecabf9ad54cc6f59a774f637013b2"
         },
         "date": 1798602822005,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f61e7fa625f6ee693d877cd72d27efddf074d964",
+          "message": "Merge pull request #3403 from wado-lang/loam-run-error\n\nfeat(loam)!: a model answers input it cannot compute with an error, not a trap",
+          "timestamp": "2026-12-30T03:05:14Z",
+          "tree_id": "556ffed7fb5e4ee741cb40fd8d4060e81bc9c960",
+          "url": "https://github.com/wado-lang/wado/commit/f61e7fa625f6ee693d877cd72d27efddf074d964"
+        },
+        "date": 1798604890893,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
