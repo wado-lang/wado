@@ -878,9 +878,7 @@ impl TypeSystem {
     fn collect_trait_impl_refs(&self, type_key: &ImplTargetKey) -> Vec<ImplBlockRef> {
         self.trait_env
             .impl_index
-            .get(type_key)
-            .into_iter()
-            .flatten()
+            .gathered(type_key)
             .map(|&def| ImplBlockRef(def))
             .collect()
     }

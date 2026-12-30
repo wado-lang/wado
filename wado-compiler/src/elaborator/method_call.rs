@@ -2439,7 +2439,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .blanket_of_block(block)
                     .expect("a match through a blanket names its block");
                 let args = blanket_impl_args(
-                    &trait_env,
                     blanket,
                     receiver,
                     trait_args,

@@ -25,7 +25,7 @@ use crate::compiler_host::{
 };
 use crate::compiler_trace;
 use crate::elaborator::liveness::LivenessScope;
-use crate::hashmap::IndexSet;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::loader::{LoadResult, ModuleLoader};
 use crate::logger::Logger;
 use crate::module_path::entry_dir_of;
@@ -136,26 +136,64 @@ pub(crate) async fn dependency_snapshot(
 }
 
 /// The modules of `load` a program neither wrote nor could change, and what
-/// they reach, ordered by name: its dependencies' modules, and the stdlib's
-/// that the stdlib snapshot leaves out.
-fn key_of(load: &LoadResult) -> Key {
-    let stdlib = get_or_init_snapshot(None, None)
-        .expect("no compile picks a dependency snapshot while the stdlib's builds");
-    let served = snapshot_sources(&stdlib);
+/// they reach: its dependencies' modules, and the stdlib's outside `stdlib`,
+/// which the stdlib snapshot serves.
+fn second_layer<'l>(
+    load: &'l LoadResult,
+    stdlib: &IndexSet<ModuleSource>,
+) -> IndexSet<&'l ModuleSource> {
     let mut reached: IndexSet<&ModuleSource> = load
         .modules
         .keys()
         .filter(|source| {
             matches!(source, ModuleSource::Dependency { .. })
-                || ((source.is_core() || source.is_binding()) && !served.contains(*source))
+                || ((source.is_core() || source.is_binding()) && !stdlib.contains(*source))
         })
         .collect();
     let mut next = 0;
     while let Some(source) = reached.get_index(next) {
         next += 1;
         let imported = load.imports.get(*source).map_or(&[][..], Vec::as_slice);
-        reached.extend(imported.iter().filter(|target| !served.contains(*target)));
+        reached.extend(imported.iter().filter(|target| !stdlib.contains(*target)));
     }
+    reached
+}
+
+/// Put `load`'s modules in the order the layers of an index hold them: what
+/// `stdlib` serves, then the dependencies by name, then the program's own as
+/// loaded. An index over a snapshot is walked from the bottom layer, so a walk
+/// goes the same way whichever snapshots serve the compile.
+pub(crate) fn order_by_layer(load: &mut LoadResult, stdlib: &Semantics) {
+    #[derive(PartialEq, Eq, PartialOrd, Ord)]
+    enum Place {
+        Stdlib(usize),
+        Dependency(String),
+        Own(usize),
+    }
+    let served = snapshot_sources(stdlib);
+    let second = second_layer(load, &served);
+    let mut places: IndexMap<ModuleSource, Place> = (load.modules.keys().enumerate())
+        .map(|(loaded, source)| {
+            let place = if served.contains(source) {
+                let at = stdlib.modules.get_index_of(source);
+                Place::Stdlib(at.expect("a snapshot holds the modules it serves"))
+            } else if second.contains(source) {
+                Place::Dependency(source.to_string())
+            } else {
+                Place::Own(loaded)
+            };
+            (source.clone(), place)
+        })
+        .collect();
+    load.modules
+        .sort_by_cached_key(|source, _| places.swap_remove(source));
+}
+
+/// [`second_layer`] of `load` as a snapshot of it is found, ordered by name.
+fn key_of(load: &LoadResult) -> Key {
+    let stdlib = get_or_init_snapshot(None, None)
+        .expect("no compile picks a dependency snapshot while the stdlib's builds");
+    let reached = second_layer(load, &snapshot_sources(&stdlib));
     let mut key: Key = reached
         .into_iter()
         .map(|source| {
@@ -179,10 +217,12 @@ fn key_of(load: &LoadResult) -> Key {
 
 /// Whether a snapshot can serve `source`: a module whose parse a later compile
 /// takes again, declaring no resource a program could extend, since `extends`
-/// validation reads the parent's methods from a pass a served module skips.
+/// validation reads the parent's methods from a pass a served module skips. A
+/// module of the entry's own package is the compile's to judge for dead code.
 fn servable(load: &LoadResult, source: &ModuleSource) -> bool {
     let module = &load.modules[source];
     is_snapshot_kind(source)
+        && !source.is_entry_package()
         && !module
             .items
             .iter()

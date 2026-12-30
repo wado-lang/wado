@@ -51,6 +51,7 @@ pub mod hex_suffix_lookalike;
 pub mod intern;
 pub mod intrinsic;
 pub mod kiln;
+pub mod layered;
 pub mod lean;
 mod lend_order;
 mod lend_positions;

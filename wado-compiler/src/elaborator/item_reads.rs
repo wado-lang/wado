@@ -50,11 +50,11 @@ impl Clone for ReadCache {
 impl ReadCache {
     /// What `item`, holding `bodies`, reads by the facts this cache sits
     /// beside.
-    pub(super) fn item(
+    pub(super) fn item<'b>(
         &self,
         defs: &DefTable,
         item: AstId,
-        bodies: &[Body<'_>],
+        bodies: impl FnOnce() -> Vec<Body<'b>>,
         bindings: &ModuleBindings,
         types: &TypeAnnotations,
     ) -> Rc<ItemReads> {
@@ -62,7 +62,7 @@ impl ReadCache {
             return Rc::clone(reads);
         }
         let mut collector = IdCollector::default();
-        for body in bodies {
+        for body in bodies() {
             match body {
                 Body::Block(block) => ast::walk_block(&mut collector, block),
                 Body::Expr(expr) => ast::walk_expr(&mut collector, expr),

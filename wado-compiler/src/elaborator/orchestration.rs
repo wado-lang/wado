@@ -49,14 +49,13 @@ use crate::elaborator::item::{
     register_enum_compiler_items, register_struct_compiler_items, register_trait_compiler_item,
     register_tuple_compiler_item, register_type_compiler_item, register_variant_compiler_items,
 };
-use crate::elaborator::liveness::{CompilerNamed, Liveness, LivenessScope, TraitMethodImpls};
+use crate::elaborator::liveness::{CompilerNamed, Liveness, LivenessIndex, LivenessScope};
 use crate::elaborator::reify::Reify;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
-    ImplHeader, ImplMethodHeader, ImplTargetKey, NamespaceImports, TraitEnv,
-    impl_coherence_violations, inherent_impl_overlaps, is_user_local, namespace_imports_of,
-    written_arg_nodes, written_type_source,
+    NamespaceImports, TraitEnv, impl_coherence_violations, inherent_impl_overlaps, is_user_local,
+    namespace_imports_of, written_arg_nodes, written_type_source,
 };
 use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
@@ -965,6 +964,9 @@ pub(crate) struct AnnotateState {
     /// in [`Self::build_tir_from_state`]. Empty until that runs; consumed by
     /// the prune after reify and the unused-diagnostics emitter.
     pub(crate) liveness: Liveness,
+    /// What [`Self::liveness`] was computed over, for the compiles this one's
+    /// snapshot serves.
+    pub(crate) liveness_index: Option<LivenessIndex>,
     /// The coverage plan reify instruments with, planned in
     /// [`Self::build_tir_from_state`] once the bodies' callees resolve.
     pub(crate) coverage: Option<CoverageMap>,
@@ -994,6 +996,7 @@ impl AnnotateState {
             abstract_selections: Rc::default(),
             transpositions: Rc::default(),
             effect_decls: None,
+            liveness_index: None,
             liveness: Liveness::default(),
             coverage: None,
             marks: None,
@@ -1002,11 +1005,7 @@ impl AnnotateState {
 
     /// The namespace aliases `module` binds.
     fn namespace_imports(&self, module: &ModuleSource) -> NamespaceImports {
-        self.tysys
-            .trait_env
-            .namespace_imports(module)
-            .cloned()
-            .unwrap_or_default()
+        self.tysys.trait_env.namespace_imports(module).clone()
     }
 
     /// What the phases after the elaborator read, the rest dropped here: a
@@ -1737,6 +1736,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let seed = snapshot_state.map(|s| s.tysys.resolutions.as_ref());
             let defs = std::sync::Arc::new(DefTable::build_seeded(
                 seed.map(|r| r.defs().as_ref()),
+                &served,
                 modules,
                 symbols,
             ));
@@ -1744,10 +1744,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             // declaration it carries, so it reads the same identities.
             type_table.borrow_mut().attach_defs(defs.clone());
             Rc::new(Resolutions::build_seeded(
-                seed.map(|r| (r, &served)),
-                modules,
-                symbols,
-                defs,
+                seed, &served, modules, symbols, defs,
             ))
         };
         for redeclaration in resolutions.redeclarations() {
@@ -1762,6 +1759,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let (trait_env, orphan_violations) = {
             let _span = logger.span("elaborate/trait_env");
             TraitEnv::build(
+                snapshot_state.map(|s| s.tysys.trait_env.as_ref()),
                 modules,
                 &mut interner.borrow_mut(),
                 Some(entry_module_source),
@@ -1806,23 +1804,28 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
         let (cm_interface_registry, world_registry) = {
             let _span = logger.span("elaborate/cm_interface_registry");
-            let (mut cm_interface_registry, world_registry) =
-                CmInterfaceRegistry::build_from_stdlib(logger.host());
+            let (bundled, world_registry) = CmInterfaceRegistry::build_from_stdlib(logger.host());
             // `build_from_stdlib` hands back a process-wide cached `Arc`, and
             // this compilation answers reference sites into the registry's
-            // interior-mutable table. Take a private copy before anything can
-            // write, or one compilation's answers become every later one's.
-            let _ = Arc::make_mut(&mut cm_interface_registry);
+            // interior-mutable table. Take a layer or a copy of its own before
+            // anything can write, or one compilation's answers become every
+            // later one's.
+            let mut cm_interface_registry = Arc::new(match snapshot_state {
+                Some(state) => CmInterfaceRegistry::over(&state.tysys.cm_interface_registry),
+                None => CmInterfaceRegistry::clone(&bundled),
+            });
+            let own_modules: Vec<_> = judged_modules(modules, &served).collect();
             // Only the WIT importer knows a component reference's precise
             // owning interface, so its answers are carried here rather than
             // re-derived from the binding module's own interface FQ. They must
             // land before the decls are registered: registration resolves a
             // parameter's newtype through the interface its reference names.
             cm_interface_registry.extend_source_interfaces(cm_source_interfaces.clone());
-            Arc::make_mut(&mut cm_interface_registry).bind_program_types(modules, &resolutions);
+            Arc::make_mut(&mut cm_interface_registry)
+                .bind_program_types(&own_modules, &resolutions);
             // Resolve `Interface::method` calls into CM components during
             // annotate — the same role build_from_stdlib plays for WASI.
-            fold_component_interfaces(&mut cm_interface_registry, modules)
+            fold_component_interfaces(&mut cm_interface_registry, &own_modules)
                 .map_err(|msg| bail_with(logger, Code::DuplicateDefinition, msg))?;
             (cm_interface_registry, world_registry)
         };
@@ -1953,6 +1956,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             abstract_selections: Rc::default(),
             transpositions: Rc::default(),
             effect_decls: None,
+            liveness_index: None,
             liveness: Liveness::default(),
             coverage: None,
             marks: None,
@@ -2211,10 +2215,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
         Self::publish_data_decls(&mut round, &sources);
         let asked_none = !round.tysys.type_table.borrow().asked_before_solver();
-        (
-            Arc::new(SolverBridge::build(&round.tysys, &sources)),
-            asked_none,
-        )
+        let beneath = (snapshot.and_then(|snap| snap.state.as_ref()))
+            .map(|state| state.tysys.type_table.borrow().solver());
+        let own: Vec<ModuleSource> = sources
+            .into_iter()
+            .filter(|source| {
+                !is_snapshot_hit(snapshot, source) && !source.is_blank_entry(&modules[source])
+            })
+            .collect();
+        let solver = SolverBridge::build(beneath.as_deref(), &round.tysys, &own);
+        (Arc::new(solver), asked_none)
     }
 
     /// Run the per-module decl pass, then the body walk that populates each
@@ -2456,8 +2466,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let walks_bodies_of =
             |module_source: &ModuleSource| !is_snapshot_hit(snapshot, module_source);
         state.transpositions = Rc::new(transposition::transpositions(modules, walks_bodies_of));
+        let own_modules: Vec<_> = modules
+            .iter()
+            .filter(|(source, _)| walks_bodies_of(source))
+            .collect();
         let effect_decls = OwnedEffectData::build(
-            modules,
+            (snapshot.and_then(|snap| snap.state.as_ref()))
+                .and_then(|state| state.effect_decls.as_deref()),
+            &own_modules,
             &state.tysys.type_table.borrow(),
             state,
             provided_import_fqs.clone(),
@@ -2565,15 +2581,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .all_export_names()
                 .map(str::to_string)
                 .collect();
-            state.liveness = liveness::compute(
+            let (liveness, index) = liveness::compute(
                 modules,
+                &own_modules,
                 &entry_module_source,
                 state,
+                (snapshot.and_then(|snap| snap.state.as_ref()))
+                    .and_then(|state| state.liveness_index.as_ref()),
                 &export_names,
                 &compiler_named_entities(&state.tysys),
-                &trait_method_impls(&state.tysys),
                 liveness_scope,
             );
+            state.liveness = liveness;
+            state.liveness_index = Some(index);
         }
 
         // The plan reads which callee names `core:rt`'s `unreachable`, so it
@@ -2718,16 +2738,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Populate `TypeTable::type_by_symbol` / `symbol_by_type` by walking every
-    /// type-declaring symbol and looking up the `TypeId` minted for it. A
-    /// post-pass rather than instrumentation at each `make_*` call site: those
-    /// are spread across five elaborator modules, and threading an `AstId`
-    /// through all of them would churn ~40 sites for a walk that is O(symbols).
+    /// type-declaring symbol no snapshot holds and looking up the `TypeId`
+    /// minted for it. A post-pass rather than instrumentation at each `make_*`
+    /// call site: threading an `AstId` through all of them would reach far for a
+    /// walk that is O(symbols).
     fn register_symbol_key_type_indices(
         symbols: &SymbolTable,
         type_table: &Rc<RefCell<TypeTable>>,
     ) {
         let mut tt = type_table.borrow_mut();
-        for symbol in symbols.all_symbols() {
+        for (_, symbol) in symbols.iter_own() {
             if !symbol.kind.declares_type() {
                 continue;
             }
@@ -2913,7 +2933,7 @@ fn compiler_named_entities(tysys: &TypeSystem) -> CompilerNamed {
         .filter(|item| item.dispatched_by_synthesis())
         .filter_map(|&item| items.trait_def(item))
         .collect();
-    for (impl_def, header) in &tysys.trait_env.impl_headers {
+    for (impl_def, header) in tysys.trait_env.impl_headers.own() {
         if header
             .trait_def()
             .is_some_and(|trait_| synthesis_traits.contains(&trait_))
@@ -2926,69 +2946,15 @@ fn compiler_named_entities(tysys: &TypeSystem) -> CompilerNamed {
     named
 }
 
-/// Which impl methods one method stands for, where only monomorphization can
-/// say which block a call reaches. See the WEP's Liveness section.
-fn trait_method_impls(tysys: &TypeSystem) -> TraitMethodImpls {
-    let defs = tysys.resolutions.defs();
-    let mut stands_for = TraitMethodImpls::default();
-    let mut edge = |from: DefId, to: DefId, block: &ImplHeader| {
-        stands_for
-            .entry(defs.ast_id(from))
-            .or_default()
-            .insert(defs.ast_id(to), Head::of_target(&block.target));
-    };
-    let mut by_trait: IndexMap<DefId, Vec<&ImplHeader>> = IndexMap::default();
-    for header in tysys.trait_env.impl_headers.values() {
-        let Some(trait_) = header.trait_def() else {
-            continue;
-        };
-        // A call through a generic bound has its block picked by
-        // monomorphization, so the trait's method stands for every impl's.
-        for method in &header.methods {
-            if let Some(declared) = method.answers {
-                edge(declared, method.def, header);
-            }
-        }
-        by_trait.entry(trait_).or_default().push(header);
-    }
-    // Coherence Rule 1: a generic block and one written for a single
-    // instantiation of the same head mangle to one name, and the specific block
-    // wins. A blanket over a bare type parameter covers every head, so it yields
-    // to every other block of its trait. The source spells only the call through
-    // the generic block, so its method must reach the specific one or
-    // monomorphization never sees the block it has to yield to.
-    for headers in by_trait.values() {
-        for generic in headers.iter().filter(|header| !header.is_concrete()) {
-            let covers_every_head = matches!(generic.target, ImplTargetKey::TypeParam { .. });
-            let specifics = headers.iter().filter(|other| {
-                !std::ptr::eq(**other, *generic)
-                    && (covers_every_head
-                        || (other.is_concrete() && other.target == generic.target))
-            });
-            for specific in specifics {
-                for method in &generic.methods {
-                    let Some(yields_to) =
-                        ImplMethodHeader::declared(&specific.methods, &method.name)
-                    else {
-                        continue;
-                    };
-                    edge(method.def, yields_to.def, specific);
-                }
-            }
-        }
-    }
-    stands_for
-}
-
 /// Fold component-dependency interfaces into `registry` (copy-on-write) so
 /// `Interface::method` calls resolve their CM signatures. Component binding
 /// modules are loader-synthesized `ModuleSource::Wasm` modules; the `Wasm`-source
 /// guard excludes stdlib WASI. Shared by elaboration and the dump pipeline.
 pub(crate) fn fold_component_interfaces(
     registry: &mut Arc<CmInterfaceRegistry>,
-    modules: &IndexMap<ModuleSource, Module>,
+    modules: &[(&ModuleSource, &Module)],
 ) -> Result<(), String> {
-    for (ms, module) in modules {
+    for &(ms, module) in modules {
         if !matches!(ms, ModuleSource::Wasm { .. }) {
             continue;
         }

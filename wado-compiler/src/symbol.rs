@@ -12,6 +12,7 @@ use crate::hashmap::IndexMap;
 use crate::ast::{AstId, CmImport, UseNameSpelling, Visibility};
 use std::sync::Arc;
 
+use crate::layered::LayeredMap;
 use crate::module_source::ModuleSource;
 use crate::name::{mangle_local_method, split_local_method};
 use crate::reach::{Reach, Reaches};
@@ -264,23 +265,26 @@ struct Import {
 #[derive(Debug, Default, Clone)]
 pub struct SymbolTable {
     /// All symbols keyed by their declaring node's [`AstId`].
-    symbols: IndexMap<AstId, Symbol>,
+    symbols: LayeredMap<AstId, Symbol>,
     /// Module → symbol name → declaring `AstId`.
-    modules: IndexMap<ModuleSource, IndexMap<String, AstId>>,
+    modules: LayeredMap<ModuleSource, IndexMap<String, AstId>>,
     /// Re-exports: module → exported name → re-export target
-    reexports: IndexMap<ModuleSource, IndexMap<String, ReExportTarget>>,
+    reexports: LayeredMap<ModuleSource, IndexMap<String, ReExportTarget>>,
     /// Imported symbols, scoped per importing module: module → imported name →
     /// what it means. Each module sees only the names it explicitly
     /// `use`s. This is *not* a program-wide map: a name imported
     /// by one module is not visible to another, so same-named imports in
     /// different modules cannot collide.
-    imports: IndexMap<ModuleSource, IndexMap<String, Import>>,
+    imports: LayeredMap<ModuleSource, IndexMap<String, Import>>,
     /// Each `use` specifier naming what its source module exports under an
     /// alias, and that alias.
-    specifier_aliases: IndexMap<AstId, AstId>,
+    specifier_aliases: LayeredMap<AstId, AstId>,
+    /// The names two items of one rank of a component share, which import
+    /// neither, each with the items as a `use` reaches them.
+    ambiguous_names: LayeredMap<(ModuleSource, String), Vec<String>>,
     /// Every `type Name;` in the prelude's implementation, with its declaring
     /// node. [`Self::builtin_types`] says which are read without an import.
-    prelude_builtin_types: IndexMap<String, AstId>,
+    prelude_builtin_types: LayeredMap<String, AstId>,
     /// What every visibility reaches.
     reaches: Arc<Reaches>,
 }
@@ -290,6 +294,21 @@ impl SymbolTable {
     /// Create a new empty symbol table
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An empty layer over `table`, for the modules it does not hold.
+    #[must_use]
+    pub fn over(table: &Self) -> Self {
+        Self {
+            symbols: LayeredMap::over(&table.symbols),
+            modules: LayeredMap::over(&table.modules),
+            reexports: LayeredMap::over(&table.reexports),
+            imports: LayeredMap::over(&table.imports),
+            specifier_aliases: LayeredMap::over(&table.specifier_aliases),
+            ambiguous_names: LayeredMap::over(&table.ambiguous_names),
+            prelude_builtin_types: LayeredMap::over(&table.prelude_builtin_types),
+            reaches: Arc::clone(&table.reaches),
+        }
     }
 
     pub fn set_reaches(&mut self, reaches: Reaches) {
@@ -306,11 +325,15 @@ impl SymbolTable {
             .reach(symbol.visibility, symbol.module_source())
     }
 
-    /// Iterate every symbol with its canonical key, across all modules.
-    /// Order follows insertion (`define` order). Callers that want a single
-    /// module filter on `key.module`.
+    /// Every symbol with its canonical key, across all modules. A caller that
+    /// wants a single module filters on [`Symbol::module_source`].
     pub fn iter(&self) -> impl Iterator<Item = (&AstId, &Symbol)> {
         self.symbols.iter()
+    }
+
+    /// Every symbol the top layer defines, in `define` order.
+    pub fn iter_own(&self) -> impl Iterator<Item = (&AstId, &Symbol)> {
+        self.symbols.own().iter()
     }
 
     /// Check whether a symbol with `name` is already defined directly in
@@ -402,8 +425,9 @@ impl SymbolTable {
 
     /// Each `use` specifier spelling an alias its source module exports, and
     /// that alias.
-    pub fn specifier_aliases(&self) -> impl Iterator<Item = (AstId, AstId)> {
+    pub fn own_specifier_aliases(&self) -> impl Iterator<Item = (AstId, AstId)> {
         self.specifier_aliases
+            .own()
             .iter()
             .map(|(site, alias)| (*site, *alias))
     }
@@ -630,30 +654,6 @@ impl SymbolTable {
             .and_then(|reexports| reexports.get(name))
     }
 
-    /// Get all struct import aliases
-    ///
-    /// Returns tuples of (`alias_name`, `module_source`, `original_struct_name`) for imports where:
-    /// - The alias name differs from the original name
-    /// - The imported symbol is a struct
-    pub fn get_struct_aliases(&self) -> Vec<(String, ModuleSource, String)> {
-        let mut aliases = Vec::new();
-        for names in self.imports.values() {
-            for (alias_name, import) in names {
-                if let Some(symbol) = self.symbols.get(&import.key)
-                    && matches!(symbol.kind, SymbolKind::Struct(_))
-                    && alias_name != &symbol.name
-                {
-                    aliases.push((
-                        alias_name.clone(),
-                        symbol.module_source().clone(),
-                        symbol.name.clone(),
-                    ));
-                }
-            }
-        }
-        aliases
-    }
-
     /// Every name `module` explicitly `use`d, with the symbol it names.
     ///
     /// The one record of what an explicit import means: the local name (an
@@ -778,6 +778,25 @@ impl SymbolTable {
             .filter_map(|name| Some((name.as_str(), self.builtin_type(name)?)))
     }
 
+    /// Record that `name`, in the component `module`, is shared by the items
+    /// `candidates` spells, each as a `use` reaches it.
+    pub fn register_ambiguous(
+        &mut self,
+        module: &ModuleSource,
+        name: String,
+        candidates: Vec<String>,
+    ) {
+        self.ambiguous_names
+            .insert((module.clone(), name), candidates);
+    }
+
+    /// The items sharing `name` in the component `module`, where several do.
+    pub fn ambiguous(&self, module: &ModuleSource, name: &str) -> Option<&[String]> {
+        self.ambiguous_names
+            .get(&(module.clone(), name.to_string()))
+            .map(Vec::as_slice)
+    }
+
     /// Get a symbol by its canonical key.
     pub fn get(&self, key: &AstId) -> Option<&Symbol> {
         self.symbols.get(key)
@@ -804,9 +823,9 @@ impl SymbolTable {
             .unwrap_or_default()
     }
 
-    /// Iterate over all symbols in insertion order.
+    /// Every symbol, across all modules.
     pub fn all_symbols(&self) -> impl Iterator<Item = &Symbol> {
-        self.symbols.values()
+        self.iter().map(|(_, symbol)| symbol)
     }
 }
 
@@ -913,56 +932,5 @@ mod tests {
         // The import is scoped to `importer`; another module does not see it.
         let other = interner.local("./other.wado");
         assert!(table.imported(&other, "println").is_none());
-    }
-
-    #[test]
-    fn test_struct_aliases() {
-        let mut table = SymbolTable::new();
-
-        let mut interner = ModuleSourceInterner::new();
-        let geometry = interner.local("./geometry.wado");
-
-        let key = table.define(
-            &geometry,
-            AstId::fresh(),
-            "Point",
-            SymbolKind::Struct(StructSymbol {
-                fields: vec!["x".to_string(), "y".to_string()],
-            }),
-            Visibility::Public,
-            None,
-        );
-
-        table.register_import(&geometry, "OtherPoint", key, Some(AstId::fresh()));
-
-        let aliases = table.get_struct_aliases();
-        assert_eq!(aliases.len(), 1);
-        assert_eq!(aliases[0].0, "OtherPoint");
-        assert_eq!(aliases[0].1, geometry);
-        assert_eq!(aliases[0].2, "Point");
-    }
-
-    #[test]
-    fn test_struct_aliases_same_name() {
-        let mut table = SymbolTable::new();
-
-        let mut interner = ModuleSourceInterner::new();
-        let geometry = interner.local("./geometry.wado");
-
-        let key = table.define(
-            &geometry,
-            AstId::fresh(),
-            "Point",
-            SymbolKind::Struct(StructSymbol {
-                fields: vec!["x".to_string(), "y".to_string()],
-            }),
-            Visibility::Public,
-            None,
-        );
-
-        table.register_import(&geometry, "Point", key, None);
-
-        let aliases = table.get_struct_aliases();
-        assert_eq!(aliases.len(), 0);
     }
 }
