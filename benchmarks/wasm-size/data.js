@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798630604063,
+  "lastUpdate": 1798631696746,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107065,6 +107065,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/019ab0a88b56e5c72fd9ecd6415d6722ea5b3a6e"
         },
         "date": 1798630603415,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "25edeaf10effac008ba018075a6ab9f130c4919c",
+          "message": "Merge pull request #3413 from wado-lang/gfx/clone-large-callee-once\n\nperf(compiler): compile Loam's algebra, tree and layout tests in 14% less CPU time",
+          "timestamp": "2026-12-30T10:21:00Z",
+          "tree_id": "8da8b1532e326bb50f52aad672691dc5ec860f27",
+          "url": "https://github.com/wado-lang/wado/commit/25edeaf10effac008ba018075a6ab9f130c4919c"
+        },
+        "date": 1798631696197,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
