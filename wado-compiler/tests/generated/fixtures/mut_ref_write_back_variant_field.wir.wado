@@ -120,7 +120,7 @@ type "functype//./mut_ref_write_back_variant_field.wado/$cm_export__$test_6_a_ho
 
 type "functype//./mut_ref_write_back_variant_field.wado/$cm_export__$test_7_an_argument_before_the_place_is_read_before_the_place_is" = fn();  // TypeId(43)
 
-type "functype//./mut_ref_write_back_variant_field.wado/$cm_export__$test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store" = fn();  // TypeId(44)
+type "functype//./mut_ref_write_back_variant_field.wado/$cm_export__$test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store" = fn();  // TypeId(44)
 
 type "functype//./mut_ref_write_back_variant_field.wado/$cm_export__$test_9_a_later_argument_rebinding_the_place_s_index_does_not_move_the_store" = fn();  // TypeId(45)
 
@@ -160,9 +160,9 @@ type "functype//./mut_ref_write_back_variant_field.wado/$test_6_a_hoisted_by_val
 
 type "functype//./mut_ref_write_back_variant_field.wado/$test_7_an_argument_before_the_place_is_read_before_the_place_is$cold0" = fn();  // TypeId(63)
 
-type "functype//./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store$cold0" = fn();  // TypeId(64)
+type "functype//./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store$cold0" = fn();  // TypeId(64)
 
-type "functype//./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store$cold1" = fn();  // TypeId(65)
+type "functype//./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store$cold1" = fn();  // TypeId(65)
 
 type "functype//./mut_ref_write_back_variant_field.wado/$test_9_a_later_argument_rebinding_the_place_s_index_does_not_move_the_store$cold0" = fn();  // TypeId(66)
 
@@ -857,7 +857,7 @@ fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_7_an_argument_befo
     "wasi/task-return"(0);
 }
 
-fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store"() {
+fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store"() {
     let i: i32;
     let a_end: i32;
     let $before__10: ref null "core:prelude/string.wado//String";
@@ -873,7 +873,12 @@ fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_8_a_later_argument
     if ref.eq(local.tee $moved__9($write_back_8.value), $before__10) == 0 {
         $held_1_16.item = $moved__9;
     }
-    if @unlikely((if ref.is_null(local.tee $before__10($held_1_14.item)) == 0 -> bool {
+    if @unlikely(ref.is_null($held_1_14.item) == 0) {
+        cold_path;
+        "./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store$cold1"();
+        unreachable;
+    }
+    if @unlikely((if ref.is_null(local.tee $before__10($held_1_16.item)) == 0 -> bool {
         t = ref.as_non_null($before__10);
         $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: block -> bool {
             if local.tee a_end(t.used) != 2 {
@@ -881,9 +886,9 @@ fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_8_a_later_argument
             }
             i = 0;
             $licm_repr_27 = t.repr;
-            b96: block {
-                l97: loop {
-                    break_if b96 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
+            b97: block {
+                l98: loop {
+                    break_if b97 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
                     if builtin::array_get_value<u8>($licm_repr_27, i) != builtin::array_get_value<u8>(global:./mut_ref_write_back_variant_field.wado::$const_obj_7, i) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
@@ -897,17 +902,17 @@ fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_8_a_later_argument
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i = i + 1;
-                    continue l97;
+                    continue l98;
                 };
             };
-            b102: block {
-                l103: loop {
-                    break_if b102 i >= a_end;
+            b103: block {
+                l104: loop {
+                    break_if b103 i >= a_end;
                     if builtin::array_get_value<u8>($licm_repr_27, i) != builtin::array_get_value<u8>(global:./mut_ref_write_back_variant_field.wado::$const_obj_7, i) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i = i + 1;
-                    continue l103;
+                    continue l104;
                 };
             };
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 1;
@@ -916,12 +921,7 @@ fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_8_a_later_argument
         0;
     }) == 0) {
         cold_path;
-        "./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store$cold1"();
-        unreachable;
-    }
-    if @unlikely(ref.is_null($held_1_16.item) == 0) {
-        cold_path;
-        "./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store$cold0"();
+        "./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store$cold0"();
         unreachable;
     }
     "wasi/task-return"(0);
@@ -1492,17 +1492,17 @@ condition: bs[0].item matches { Text(t) && t == `0` }
     unreachable;
 }
 
-fn "./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store$cold0"() {
-    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store at ./mut_ref_write_back_variant_field.wado:219
-condition: b.value.item matches { _::Empty }
-"), 188);
+fn "./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store$cold0"() {
+    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store at ./mut_ref_write_back_variant_field.wado:219
+condition: b.value.item matches { Text(t) && t == `ab` }
+"), 192);
     unreachable;
 }
 
-fn "./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store$cold1"() {
-    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store at ./mut_ref_write_back_variant_field.wado:218
-condition: a.value.item matches { Text(t) && t == `ab` }
-"), 200);
+fn "./mut_ref_write_back_variant_field.wado/$test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store$cold1"() {
+    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store at ./mut_ref_write_back_variant_field.wado:218
+condition: a.value.item matches { _::Empty }
+"), 180);
     unreachable;
 }
 
@@ -2454,7 +2454,7 @@ export fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_4_the_place
 export fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_5_a_write_through_another_route_to_the_place_is_not_undone" as "$test_5_a_write_through_another_route_to_the_place_is_not_undone"
 export fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_6_a_hoisted_by_value_argument_is_still_copied" as "$test_6_a_hoisted_by_value_argument_is_still_copied"
 export fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_7_an_argument_before_the_place_is_read_before_the_place_is" as "$test_7_an_argument_before_the_place_is_read_before_the_place_is"
-export fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store" as "$test_8_a_later_argument_rebinding_the_place_s_cell_does_not_move_the_store"
+export fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store" as "$test_8_a_later_argument_rebinding_the_place_s_cell_moves_the_store"
 export fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_9_a_later_argument_rebinding_the_place_s_index_does_not_move_the_store" as "$test_9_a_later_argument_rebinding_the_place_s_index_does_not_move_the_store"
 export fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_trap_10_an_element_a_later_argument_removed_is_not_lent" as "$test_trap_10_an_element_a_later_argument_removed_is_not_lent"
 export fn "./mut_ref_write_back_variant_field.wado/$cm_export__$test_11_an_indirect_callee_runs_before_the_place_is_read" as "$test_11_an_indirect_callee_runs_before_the_place_is_read"
