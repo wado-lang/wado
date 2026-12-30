@@ -119,10 +119,10 @@ fn newest_first(versions: &List<List<String>>) -> List<String> {
             }
         }
     }
-    // Holds each row of `names` to a slot some form lists among `slots`.
     return names;
 }
 
+/// Holds each row of `names` to a slot some form lists among `slots`.
 fn each_applies(names: &List<[String, String, String]>, forms: &List<Form>, slots: &fn(Form) -> Count) {
     for let [op, earlier, _] of names {
         let applies = forms
@@ -253,11 +253,13 @@ fn attribute_field(versions: &List<Form>, name: &String) -> Field {
             _ => ["Attr", "held"],
         }
     };
-    return if is_plain {
-        Field { name: snake_case(name), type, read: wado`${reads}_attr("${*name}")?` };
-    } else {
-        Field { name: snake_case(name), type: `Option<${type}>`, read: wado`${reads}_given("${*name}")?` };
-    };
+    if is_plain {
+        return Field { name: snake_case(name), type, read: wado`${reads}_attr("${*name}")?` };
+    }
+    let given = wado`${reads}_given("${*name}")`;
+    // An attribute read whole is of no wrong kind.
+    let read = if type == "Attr" { given } else { `${given}?` };
+    return Field { name: snake_case(name), type: `Option<${type}>`, read };
 }
 
 /// `InvStdDev` as `inv_std_dev`, `transA` as `trans_a` and `QKV` as `qkv`.

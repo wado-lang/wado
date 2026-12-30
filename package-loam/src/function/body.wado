@@ -33,10 +33,11 @@ internal enum Fit {
     AtMost,
 }
 
-/// An operator's node with a field for each operand, attribute and output of its
-/// documentation, which `operators.wado` declares for every one. A body takes
-/// its fields apart without `..`, so a field it leaves unread is an unused
-/// variable, or a `_` that says why.
+/// An operator's node, with a field for each operand, attribute and output its
+/// documentation gives it. `operators.wado` declares one for every operator. A
+/// body takes the fields apart without `..`, which `schema_test.wado` holds it
+/// to: a field it does not read is then an unused variable, or a `_` that says
+/// why.
 internal trait Operator with () {
     fn op() -> OnnxOp;
     /// Refused where the node leaves out what every version of it requires.
@@ -498,7 +499,7 @@ impl Decomposed {
 
     /// The attribute `name`, whatever its kind.
     internal fn held_attr(&mut self, name: String) -> Result<Attr, String> {
-        let held = self.held_given(name)?;
+        let held = self.held_given(name);
         return self.needed(name, held);
     }
 
@@ -508,18 +509,14 @@ impl Decomposed {
 
     /// The attribute `name` as the node gives it, or as the version of its
     /// operator defaults it, or `None` where neither does.
-    internal fn held_given(&mut self, name: String) -> Result<Option<Attr>, String> {
+    internal fn held_given(&mut self, name: String) -> Option<Attr> {
         let given = self.attr(name);
-        return Result::Ok(if given matches { null } {
-            default_attr(self.node.op, &name, Option::Some(self.since));
-        } else {
-            given;
-        });
+        return if given matches { null } { default_attr(self.node.op, &name, Option::Some(self.since)) } else { given };
     }
 
     /// `held_given`, read as `read` reads it.
     fn read_given<T>(&mut self, name: String, read: &fn(&Attr) -> Result<T, AttrError>) -> Result<Option<T>, String> {
-        let Some(held) = self.held_given(name)? else {
+        let Some(held) = self.held_given(name) else {
             return Result::Ok(null);
         };
         return Result::Ok(Option::Some(self.noted(name, read(&held))?));

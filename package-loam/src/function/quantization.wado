@@ -165,7 +165,7 @@ impl Placed {
     }
 }
 
-/// The operand `index`, a scalar or a list of one, as a scalar.
+/// Operand `index`, a scalar or a list of one, as a scalar.
 internal fn single<O: Operand>(decomposed: &mut Decomposed, body: &mut FunctionBody, index: O) -> Result<String, String> {
     let name = decomposed.tensor_of(index);
     if decomposed.extents_of(index)?.is_empty() {
@@ -200,15 +200,15 @@ internal fn listed_along(
 /// Refuses a zero point, operand `zero_point`, of another element than the
 /// operand `index` it is subtracted from.
 fn zero_point_checked<A: Operand, B: Operand>(decomposed: &Decomposed, index: A, zero_point: B) -> Result<(), String> {
-    let node = decomposed.node;
     let element = decomposed.element_of(index)?;
     let given = decomposed.element_of(zero_point)?;
     if given != element {
-        return Result::Err(
-            `${node.site()}: the zero point ${decomposed.tensor_of(zero_point)} is ${given}, and ${decomposed.tensor_of(
-                index,
-            )} is ${element}`,
-        );
+        let site = decomposed.node.site();
+        let [x, zero] = [
+            decomposed.tensor_of(index),
+            decomposed.tensor_of(zero_point),
+        ];
+        return Result::Err(`${site}: the zero point ${zero} is ${given}, and ${x} is ${element}`);
     }
     return Result::Ok(());
 }
@@ -271,7 +271,7 @@ internal struct ScaledCodes {
     internal zero_point: Option<String>,
 }
 
-/// `part`, read of the codes of `quantized`, of bytes, and cast to f32, as the
+/// `part`, read of the codes of `of`, which are bytes, and cast to f32, as the
 /// reals it stands for.
 internal fn dequantized_part(
     decomposed: &mut Decomposed,
@@ -408,12 +408,10 @@ internal fn integer_of<O: Operand>(
 ) -> Result<ElementKind, String> {
     let element = decomposed.element_of(index)?;
     if !admitted.contains(&element) {
-        let node = decomposed.node;
-        return Result::Err(
-            `${node.site()}: operand ${decomposed.tensor_of(index)} is ${element}, where Loam takes ${admitted.join(
-                ", ",
-            )}`,
-        );
+        let site = decomposed.node.site();
+        let name = decomposed.tensor_of(index);
+        let taken = admitted.join(", ");
+        return Result::Err(`${site}: operand ${name} is ${element}, where Loam takes ${taken}`);
     }
     return Result::Ok(element);
 }

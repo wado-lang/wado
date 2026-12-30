@@ -237,9 +237,9 @@ The literal evaluates its fields in order, so the holes are evaluated in source
 order, the order an untagged template evaluates them. A hole is read in situ
 only while nothing after it can write that storage. A hole that names storage
 and is followed by one that does not is copied in its own field, after the holes
-before it have run, and the tag then sees the value the storage held there. That
-is what holds
-`` String::format`${a} ${bump(&mut a)}` `` to what `` `${a} ${bump(&mut a)}` `` renders.
+before it have run, and the tag then sees the value the storage held there. So
+`` String::format`${a} ${bump(&mut a)}` `` renders what
+`` `${a} ${bump(&mut a)}` `` does.
 
 The struct literal is the only place the synthesized type is built. Passing it
 by value copies scalars and handles, never the storage a handle points at.
@@ -555,12 +555,11 @@ the tag's result type:
 
 `reify_tagged_template` reifies each hole in order, copying a place that a later
 hole may write to a `let $hole_{n}_{k}` local in a block that is the field's
-value, and builds the `Call` the dispatch fact
-names over a `StructLiteral` whose field `h{k}` is the place or value,
-referenced when the field type is `&V_k`, and whose segment fields are string
-literals, cooked through `unescape_template_segment` and raw verbatim. The
-`TirStruct` reaches the module through the pending
-list `reify` already drains.
+value. It builds the `Call` the dispatch fact names over a `StructLiteral` whose
+field `h{k}` is the place or value, referenced when the field type is `&V_k`, and
+whose segment fields are string literals, cooked through
+`unescape_template_segment` and raw verbatim. The `TirStruct` reaches the module
+through the pending list `reify` already drains.
 
 `{n}` is `FunctionContext::fresh_serial`, taken before the holes are reified. The
 serial advances on read, so a template nested inside a hole mints its own
