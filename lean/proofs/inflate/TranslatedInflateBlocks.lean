@@ -514,6 +514,31 @@ theorem Cont.prefixes {st : St} {Q : Nat} {mem : Mem} {pos b : Nat} {blk : OB} {
     obtain ⟨lt, dt, -, -, -, -, -, -, -, -, -, -, -, rfl⟩ := h
     exact .bind (Zlib.Resume.codesRest_ext _ _) (Zlib.Prefix.codesRest_pre _ _) (fun _ => hA) fun _ => hG
 
+/-- What follows a stop ends on more input where it ends on less. -/
+theorem Cont.extends {st : St} {Q : Nat} {mem : Mem} {pos b : Nat} {blk : OB} {lb : Bool} {k : Dec Unit}
+    (h : Cont st Q mem pos b blk lb k) : Zlib.Extend.Extends k k := by
+  have hA : Zlib.Extend.Extends (afterB lb) (afterB lb) := by
+    unfold afterB; split
+    · exact Zlib.Extend.pure_ext _
+    · exact Zlib.Resume.rest_ext
+  cases blk with
+  | None => rw [show k = Zlib.Resume.rest from h]; exact Zlib.Resume.rest_ext
+  | Stored =>
+    obtain ⟨r, -, -, -, -, rfl⟩ := h
+    exact .bind (Zlib.Extend.copy_ext r) fun _ => hA
+  | Coded =>
+    obtain ⟨lt, dt, -, -, -, -, -, -, -, -, -, -, -, rfl⟩ := h
+    exact .bind (Zlib.Resume.codesRest_ext _ _) fun _ => hA
+
+/-- From a stop, a run that ends on some input ends the same on more. -/
+theorem Stop.ends {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
+    {out : ByteArray} {mem : Mem} (h : Stop data a w run0 Q st blk lb out mem) {x : ByteArray} {s' : Zlib.State}
+    (hx : run0 x = .ok () s') (y : ByteArray) : run0 (x ++ y) = .ok () s' := by
+  obtain ⟨pos, b, k, -, -, -, -, -, -, hk, hr⟩ := h
+  rw [hr] at hx ⊢
+  rw [← ByteArray.append_assoc]
+  exact hk.extends (data ++ x) y w ⟨pos, out⟩ () s' hx
+
 /-- From a stop, the run on more input writes what the run on less writes, and
 more. -/
 theorem Stop.prefix {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
