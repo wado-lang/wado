@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798643010121,
+  "lastUpdate": 1798647606745,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107329,6 +107329,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ad82289c753aec621dc03d00df5e96a6b96634af"
         },
         "date": 1798643009366,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "851b7394a59f2f252c575487c289e207e515808a",
+          "message": "Merge pull request #3418 from wado-lang/gfx/no-prelude\n\nfix(compiler)!: keep the prelude out of scope under `#![no_prelude]`",
+          "timestamp": "2026-12-30T15:04:32Z",
+          "tree_id": "d98be7f4d51771461ad178bcb42343ff9ea76b62",
+          "url": "https://github.com/wado-lang/wado/commit/851b7394a59f2f252c575487c289e207e515808a"
+        },
+        "date": 1798647605807,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
