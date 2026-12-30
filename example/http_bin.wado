@@ -554,6 +554,10 @@ test "the homepage's commands name the origin it was asked at" {
     assert !page.contains("{{");
 }
 
+test "every command quotes its URL, so a shell takes `http://[::1]:8080` as text" {
+    assert HOMEPAGE.split("{{origin}}").count() == HOMEPAGE.split("'{{origin}}/").count();
+}
+
 test "the homepage escapes the origin, which the Host header supplies" {
     let page = homepage(&"http://<script>&");
     assert page.contains("http://&lt;script&gt;&amp;/get");
