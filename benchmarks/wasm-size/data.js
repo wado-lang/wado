@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798591436839,
+  "lastUpdate": 1798596106184,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106493,6 +106493,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/80c03978b12503f7dd677fa7834e9d0d11adb9c2"
         },
         "date": 1798591436268,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "91d6cc27f2dddc9a6b1f20dec0e90cf42973218d",
+          "message": "Merge pull request #3400 from wado-lang/gfx/test-wado-batch-compile\n\nperf(cli): cut a cold test-wado run from 48 to 41 minutes",
+          "timestamp": "2026-12-30T00:22:34Z",
+          "tree_id": "d5e2ae02dafad594a236d1c7566594ff9a7a4158",
+          "url": "https://github.com/wado-lang/wado/commit/91d6cc27f2dddc9a6b1f20dec0e90cf42973218d"
+        },
+        "date": 1798596105519,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
