@@ -1,8 +1,8 @@
 //! Per-thread snapshots of a compile's dependency packages and of the stdlib
 //! modules it imports beyond the prelude's closure, seeded from the stdlib
 //! snapshot ([`crate::stdlib_snapshot`]) and served the same way: a compile
-//! whose such modules are the ones a snapshot was built over, parsed alike,
-//! skips elaborating them.
+//! whose such modules are the ones a snapshot was built over, parsed alike and
+//! including the same files, skips elaborating them.
 //!
 //! A compile reports nothing in that code but errors, and a snapshot
 //! is built only from code that has none, so serving one hides nothing. A build
@@ -13,6 +13,8 @@ use std::mem::DropGuard;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use sha2::{Digest, Sha256};
 
 use crate::Lints;
 use crate::ast::{AstIdSpace, Item, declares_extern_handle};
@@ -35,9 +37,23 @@ use crate::stdlib_snapshot::{
     get_or_init_snapshot, is_snapshot_kind, reparsed_snapshot_module, snapshot_sources,
 };
 
-/// The modules a snapshot serves, each with the parse it was built over and
-/// what its imports resolved to, in a fixed order.
-type Key = Vec<(ModuleSource, AstIdSpace, Vec<ModuleSource>)>;
+/// The modules a snapshot serves, in a fixed order.
+type Key = Vec<KeyedModule>;
+
+/// A module and all that its elaboration read of it.
+#[derive(PartialEq, Eq)]
+struct KeyedModule {
+    source: ModuleSource,
+    /// What the output and the diagnostics call it. Two packages may name one
+    /// `source` differently.
+    name: String,
+    parse: AstIdSpace,
+    /// What its imports resolved to.
+    imports: Vec<ModuleSource>,
+    /// The SHA-256 of each file it includes, in the order its parse names
+    /// them.
+    included: Vec<[u8; 32]>,
+}
 
 /// What this thread knows of one set of modules it compiled over.
 enum Slot {
@@ -79,8 +95,8 @@ pub(crate) async fn dependency_snapshot(
     if key.is_empty() {
         return None;
     }
-    if let Some((unservable, ..)) = key.iter().find(|(source, ..)| !servable(load, source)) {
-        compiler_trace!("dependency_snapshot", "cannot serve {unservable}");
+    if let Some(unservable) = key.iter().find(|module| !servable(load, &module.source)) {
+        compiler_trace!("dependency_snapshot", "cannot serve {}", unservable.name);
         return None;
     }
     let remembered = SNAPSHOTS.with_borrow_mut(|sets| {
@@ -143,22 +159,30 @@ fn key_of(load: &LoadResult) -> Key {
     let mut key: Key = reached
         .into_iter()
         .map(|source| {
-            let imports = load.imports.get(source).cloned().unwrap_or_default();
-            (source.clone(), load.modules[source].ast_id_space(), imports)
+            let module = &load.modules[source];
+            let name = source.to_string();
+            KeyedModule {
+                source: source.clone(),
+                parse: module.ast_id_space(),
+                imports: load.imports.get(source).cloned().unwrap_or_default(),
+                included: (module.include_paths().keys())
+                    .map(|path| &load.included_files[&[name.clone(), path.clone()]])
+                    .map(|bytes| Sha256::digest(bytes).into())
+                    .collect(),
+                name,
+            }
         })
         .collect();
-    key.sort_by_cached_key(|(source, ..)| source.to_string());
+    key.sort_by(|a, b| a.name.cmp(&b.name));
     key
 }
 
 /// Whether a snapshot can serve `source`: a module whose parse a later compile
-/// takes again, made of its own source alone, declaring no resource a program
-/// could extend, since `extends` validation reads the parent's methods from a
-/// pass a served module skips.
+/// takes again, declaring no resource a program could extend, since `extends`
+/// validation reads the parent's methods from a pass a served module skips.
 fn servable(load: &LoadResult, source: &ModuleSource) -> bool {
     let module = &load.modules[source];
     is_snapshot_kind(source)
-        && module.include_paths().is_empty()
         && !module
             .items
             .iter()
@@ -176,7 +200,7 @@ async fn build(load: &LoadResult, host: &ErasedHost<'_>, key: &Key) -> Option<Se
     let host = ErasedHost::new(&build_host);
     let dir = entry_dir_of(Some(&load.entry_module_source));
     let entry = synthesized_module_path(&dir, "dependencies");
-    let roots = key.iter().map(|(source, ..)| source.clone()).collect();
+    let roots = key.iter().map(|module| module.source.clone()).collect();
     let loaded = ModuleLoader::new(&host, LogLevel::Off)
         .with_invocations(load.invocations.clone())
         .with_roots(roots)
