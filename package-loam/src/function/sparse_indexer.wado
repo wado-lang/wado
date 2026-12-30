@@ -1,12 +1,12 @@
 //! The operators that pick what a sparse attention reads by scoring blocks of
 //! keys, as onnxruntime's `ContribOperators.md` defines each.
 
-use { Node } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, asked_scale, int_holder } from "./body.wado";
 use { Heads, length_after, rows_of, scored, split, split_beside, written } from "./heads.wado";
 use { rms_scaled } from "./normalization.wado";
+use { ComMicrosoftPackedSparseAttentionIndexerOp, ComMicrosoftSparseAttentionIndexerOp } from "./operators.wado";
 use { Element, History, Packed, Requests } from "./packed.wado";
 use { single } from "./quantization.wado";
 use { placed, replaced } from "./selection.wado";
@@ -19,29 +19,75 @@ use { states_held } from "./window.wado";
 /// token_budget / compress_ratio highest scoring blocks and emits the token
 /// indices of those blocks followed by the visible tokens of the trailing
 /// incomplete block."
-internal fn sparse_attention_indexer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let { ratio, kept, epsilon, scale } = Policy::of(decomposed, [8, 9, 10, 11, 13], 2)?;
-    for let index of [2, 3, 4, 5, 7] as List<i32> {
-        decomposed.required(index)?;
-    }
+internal fn sparse_attention_indexer(
+    op: ComMicrosoftSparseAttentionIndexerOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        query,
+        key,
+        query_norm_weight,
+        key_norm_weight,
+        cos_cache,
+        sin_cache,
+        mask,
+        past_key,
+        gate,
+        position_bias,
+        head_weights,
+        position_ids,
+        past_sequence_length,
+        past_proj_buffer,
+        compress_ratio: ratio,
+        epsilon,
+        head_weight_scale,
+        index_topk,
+        policy_mode,
+        scale,
+        token_budget,
+        selected_indices,
+        present_key,
+        present_proj_buffer,
+    } = op;
+    only_qsa(
+        decomposed,
+        policy_mode,
+        [head_weight_scale matches { Some(_) }, index_topk matches { Some(_) }],
+        [gate, position_bias, head_weights, position_ids, past_proj_buffer],
+        &present_proj_buffer,
+    )?;
+    let kept = blocks_kept(decomposed, ratio, token_budget)?;
 
-    let [q, k] = queries_and_key(decomposed, body, 3)?;
+    let [q, k] = queries_and_key(decomposed, body, [query, query_norm_weight], key, 3)?;
     let sequence = body.extents(&q.tensor, 2, Option::Some(3));
-    let [keys, start] = raw_keys(decomposed, body, &k)?;
-    body.outputs_after(&node, [body.binary(_::Squeeze, &keys, &body.ints([1]))]);
-    if !node.has_output(0) {
+    let [keys, start] = raw_keys(decomposed, body, past_key, past_sequence_length, &k)?;
+    body.output_as(body.binary(_::Squeeze, &keys, &body.ints([1])), &present_key);
+    if selected_indices matches { null } {
         return Result::Ok(());
     }
     let own = body.binary(_::Add, &start, &body.counted_to(0, &sequence));
-    let visible = Visible::of(decomposed, body, &keys, &body.binary(_::Add, &start, &sequence), &own)?;
+    let total = body.binary(_::Add, &start, &sequence);
+    if let Some(given) = mask {
+        decomposed.ranked(given, 2)?;
+        decomposed.fitted([given, 0], [query, 0], _::Equal)?;
+        if past_sequence_length matches { null } {
+            let length = length_after(decomposed, &decomposed.extent_of(past_key, 1)?.poly())?;
+            decomposed.extent_is([given, 1], &length)?;
+        }
+    }
+    let visible = Visible::of(decomposed, body, &keys, &total, &own, mask);
 
     body.computes_in(ElementKind::F32);
-    owes_tables(decomposed, &decomposed.extent_of(0, 0)?.poly())?;
+    let turn = HalfTurn {
+        tables: [cos_cache, sin_cache],
+        epsilon,
+    };
+    turn.owes_tables(decomposed, &decomposed.extent_of(query, 0)?.poly())?;
     let by_batch = [body.extents(&q.tensor, 0, Option::Some(1)), sequence] as List<String>;
     let position = body.binary(_::Expand, &own, &body.joined(by_batch));
     let entry = body.positions_along(&position, 0, 2);
-    let q = prepared(decomposed, body, &q, 2, epsilon, &Place { position, entry })?;
+    let q = turn.prepared(decomposed, body, &q, query_norm_weight, &Place { position, entry })?;
 
     // Each block of the visible tokens, complete or not.
     let length = body.extents(&keys, 2, Option::Some(3));
@@ -71,83 +117,143 @@ internal fn sparse_attention_indexer(decomposed: &mut Decomposed, body: &mut Fun
     // convention at the block's first logical token position".
     let block_starts = body.binary(_::Mul, &body.counted_to(0, &blocks), &body.whole(ratio));
     let first = body.node(_::Gather, [visible.tokens, block_starts], [int_holder("axis", 1)]);
-    let pool = prepared(decomposed, body, &pool, 3, epsilon, &Place { position: first, entry })?;
+    let pool = turn.prepared(decomposed, body, &pool, key_norm_weight, &Place { position: first, entry })?;
 
     // "sum_h ReLU(q_h . k)", `[batch, sequence, blocks]`.
-    let by_head = body.unary(_::Relu, &scored(body, &q, &pool, scale));
+    let by_head = body.unary(_::Relu, &scored(body, &q, &pool, asked_scale(scale)));
     let scores = body.reduced_away(_::ReduceSum, &by_head, [1]);
     let y = visible.chosen(body, &scores, ratio, kept);
-    body.output(body.cast_to(y, ElementKind::I32), &node);
+    body.output_as(body.cast_to(y, ElementKind::I32), &selected_indices);
     return Result::Ok(());
 }
 
 /// `PackedSparseAttentionIndexer` under the policy `qsa`, which keeps "the
 /// semantics of SparseAttentionIndexer, applied independently to each request's
 /// own packed token range and fixed-capacity state slice".
-internal fn packed_sparse_attention_indexer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let { ratio, kept, epsilon, scale } = Policy::of(decomposed, [8, 9, 10, 11, 14], 4)?;
-    let capacity = decomposed.count_attr("state_capacity")?;
-    let asked = decomposed.int_given("state_update_capacity")?;
-    let updates = states_held(decomposed, "state_update_capacity", asked)?;
-    for let name of ["indexshare_state_policy", "max_output_entries"] as List<String> {
-        if decomposed.attr(name) matches { Some(_) } {
+internal fn packed_sparse_attention_indexer(
+    op: ComMicrosoftPackedSparseAttentionIndexerOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        query,
+        key,
+        query_norm_weight,
+        key_norm_weight,
+        cos_cache,
+        sin_cache,
+        cumulative_sequence_lengths,
+        past_sequence_lengths,
+        gate,
+        position_bias,
+        head_weights,
+        position_ids,
+        past_key_state,
+        past_kv_buffer,
+        past_gate_buffer,
+        past_state_lengths,
+        state_update_capture_count,
+        state_update_active,
+        indexshare_mode,
+        merged_indices,
+        merged_counts,
+        merged_status,
+        compress_ratio: ratio,
+        epsilon,
+        head_weight_scale,
+        index_topk,
+        indexshare_state_policy,
+        max_output_entries,
+        policy_mode,
+        scale,
+        state_capacity,
+        state_update_capacity,
+        token_budget,
+        selected_indices,
+        selected_counts,
+        present_key_state,
+        present_kv_buffer,
+        present_gate_buffer,
+        present_state_lengths,
+        state_update,
+        indexshare_status,
+        state_status,
+    } = op;
+    let site = decomposed.node.site();
+    only_qsa(
+        decomposed,
+        policy_mode,
+        [head_weight_scale matches { Some(_) }, index_topk matches { Some(_) }],
+        [gate, position_bias, head_weights, position_ids, past_gate_buffer],
+        &present_gate_buffer,
+    )?;
+    let kept = blocks_kept(decomposed, ratio, token_budget)?;
+    let capacity = decomposed.positive("state_capacity", state_capacity)?;
+    let updates = states_held(decomposed, "state_update_capacity", Option::Some(state_update_capacity))?;
+    for let [name, is_given] of [
+        ["indexshare_state_policy", indexshare_state_policy matches { Some(_) }],
+        ["max_output_entries", max_output_entries matches { Some(_) }],
+        ["indexshare_mode", indexshare_mode matches { Some(_) }],
+        ["merged_indices", merged_indices matches { Some(_) }],
+        ["merged_counts", merged_counts matches { Some(_) }],
+        ["merged_status", merged_status matches { Some(_) }],
+        ["indexshare_status", indexshare_status matches { Some(_) }],
+    ] as List<[String, bool]> {
+        if is_given {
             return Result::Err(`${site}: ${name} of the IndexShare interface is not compiled`);
         }
     }
-    for let index of 18..<22 {
-        if node.has_operand(index) {
-            return Result::Err(`${site}: ${node.inputs[index]} of the IndexShare interface is not compiled`);
-        }
-    }
-    if node.has_output(7) {
-        return Result::Err(`${site}: indexshare_status of the IndexShare interface is not compiled`);
-    }
-    if node.has_output(6) && updates == 0 {
+    if state_update matches { Some(_) } && updates == 0 {
         return Result::Err(`${site}: names state_update, which a state_update_capacity of 0 leaves empty`);
     }
-    for let index of [2, 3, 4, 5, 6, 7, 12, 13, 15] as List<i32> {
-        decomposed.required(index)?;
-    }
 
-    let [q, k] = queries_and_key(decomposed, body, 2)?;
-    let requests = Requests::of(decomposed, body, 6)?;
-    owes_tables(decomposed, &requests.count)?;
-    decomposed.ranked(7, 1)?;
-    decomposed.extent_is([7, 0], &requests.count)?;
-    for let [index, rows] of [
-        [12, capacity],
-        [13, 2 * ratio - 1],
-    ] as List<[i32, i64]> {
-        decomposed.ranked(index, 3)?;
-        decomposed.extent_is([index, 0], &requests.count)?;
-        decomposed.extent_is([index, 1], &Poly::constant(rows))?;
-        decomposed.extent_is([index, 2], &Poly::constant(k.width))?;
+    let [q, k] = queries_and_key(decomposed, body, [query, query_norm_weight], key, 2)?;
+    let requests = Requests::of(decomposed, body, cumulative_sequence_lengths)?;
+    let turn = HalfTurn {
+        tables: [cos_cache, sin_cache],
+        epsilon,
+    };
+    turn.owes_tables(decomposed, &requests.count)?;
+    decomposed.ranked(past_sequence_lengths, 1)?;
+    decomposed.extent_is([past_sequence_lengths, 0], &requests.count)?;
+    for let [held, rows] of [
+        [past_key_state, capacity],
+        [past_kv_buffer, 2 * ratio - 1],
+    ] as List<[String, i64]> {
+        decomposed.ranked(held, 3)?;
+        decomposed.extent_is([held, 0], &requests.count)?;
+        decomposed.extent_is([held, 1], &Poly::constant(rows))?;
+        decomposed.extent_is([held, 2], &Poly::constant(k.width))?;
     }
-    decomposed.ranked(15, 2)?;
-    decomposed.extent_is([15, 0], &requests.count)?;
-    decomposed.extent_is([15, 1], &Poly::constant(2))?;
+    decomposed.ranked(past_state_lengths, 2)?;
+    decomposed.extent_is([past_state_lengths, 0], &requests.count)?;
+    decomposed.extent_is([past_state_lengths, 1], &Poly::constant(2))?;
 
-    let keys = body.binary(_::Squeeze, &k.tensor, &body.ints([0, 1]));
-    let pending = Pending::of(body, &node, &requests, &keys, [ratio, capacity]);
+    let keys = Heads { ..k, tensor: body.binary(_::Squeeze, &k.tensor, &body.ints([0, 1])) };
+    let past = PastState {
+        keys: past_key_state,
+        buffer: past_kv_buffer,
+        lengths: past_state_lengths,
+        tokens: past_sequence_lengths,
+    };
+    let pending = Pending::of(body, &past, &requests, &keys, [ratio, capacity]);
     body.computes_in(ElementKind::F32);
-    let state = pending.closed(decomposed, body, epsilon)?;
-    if node.has_output(6) {
-        let captured = pending.captured(decomposed, body, &state, updates)?;
-        body.output_to(_::Identity, [captured], node.outputs[6]);
+    let state = pending.closed(decomposed, body, &turn, key_norm_weight)?;
+    if state_update matches { Some(_) } {
+        let capture = [state_update_capture_count, state_update_active];
+        body.output_as(pending.captured(decomposed, body, &state, capture, updates)?, &state_update);
     }
-    if node.has_output(8) {
-        body.output_to(_::Identity, [body.cast_to(pending.status, ElementKind::I32)], node.outputs[8]);
+    if state_status matches { Some(_) } {
+        body.output_as(body.cast_to(pending.status, ElementKind::I32), &state_status);
     }
 
     let own = Place {
         position: body.binary(_::Unsqueeze, &pending.positions, &body.ints([0])),
         entry: pending.tokens.request,
     };
-    let q = prepared(decomposed, body, &q, 2, epsilon, &own)?;
+    let q = turn.prepared(decomposed, body, &q, query_norm_weight, &own)?;
     let every = Heads { tensor: pending.merged(body, &state, [1, 1]), count: 1, width: k.width };
-    let by_head = body.unary(_::Relu, &scored(body, &q, &every, scale));
+    let by_head = body.unary(_::Relu, &scored(body, &q, &every, asked_scale(scale)));
     // "sum_h ReLU(q_h . k)", `[tokens, requests * capacity]`, of which each
     // query reads its own request's.
     let by_state = body.reduced_away(_::ReduceSum, &by_head, [0, 1]);
@@ -180,27 +286,36 @@ internal fn packed_sparse_attention_indexer(decomposed: &mut Decomposed, body: &
     );
     let ranks = body.binary(_::Squeeze, &chosen.ranks, &body.ints([0]));
     let counts = body.reduced_away(_::ReduceSum, &body.cast_to(is_used, ElementKind::I64), [1]);
-    body.outputs_after(&node, [
-        body.cast_to(counts, ElementKind::I32),
-        state,
-        pending.kept(body),
-        "",
-        body.cast_to(pending.lengths(body), ElementKind::I32),
-    ]);
-    if node.has_output(0) {
+    body.output_as(body.cast_to(counts, ElementKind::I32), &selected_counts);
+    body.kept_as(&state, &present_key_state);
+    body.output_as(pending.kept(body), &present_kv_buffer);
+    body.output_as(body.cast_to(pending.lengths(body), ElementKind::I32), &present_state_lengths);
+    if selected_indices matches { Some(_) } {
         let entries = body.node(_::Where, [is_used, ranks, body.whole(-1)], []);
-        body.output(body.cast_to(entries, ElementKind::I32), &node);
+        body.output_as(body.cast_to(entries, ElementKind::I32), &selected_indices);
     }
     return Result::Ok(());
+}
+
+/// What a `PackedSparseAttentionIndexer` holds of each request before the run.
+struct PastState {
+    /// `past_key_state`, `[requests, capacity, head_size]`.
+    keys: String,
+    /// `past_kv_buffer`, the raw keys after the last complete block.
+    buffer: String,
+    /// `past_state_lengths`, `[requests, 2]`.
+    lengths: String,
+    /// `past_sequence_lengths`.
+    tokens: String,
 }
 
 /// The new tokens of each request after the ones its state holds: the keys of
 /// `entries` complete blocks, and the raw keys of `rest` tokens of the next.
 struct Pending {
-    node: Node,
+    past: PastState,
     requests: Requests,
-    /// The raw key of each new token, `[tokens, head_size]`.
-    keys: String,
+    /// The raw key of each new token, `[tokens, head_size]`, one head.
+    keys: Heads,
     ratio: i64,
     capacity: i64,
     /// For each request, a list each, in i64: `past_state_lengths`, and how many
@@ -221,7 +336,7 @@ struct Pending {
 }
 
 impl Pending {
-    fn of(body: &mut FunctionBody, node: &Node, requests: &Requests, keys: &String, sizes: [i64, i64]) -> Pending {
+    fn of(body: &mut FunctionBody, past: &PastState, requests: &Requests, keys: &Heads, sizes: [i64, i64]) -> Pending {
         let [ratio, capacity] = sizes;
         let [zero, one, each, most] = [
             body.whole(0),
@@ -229,14 +344,14 @@ impl Pending {
             body.whole(ratio),
             body.whole(capacity),
         ];
-        let state = body.cast_to(node.inputs[15], ElementKind::I64);
+        let state = body.cast_to(past.lengths, ElementKind::I64);
         let mut column = |at: i64| body.node(_::Gather, [state, body.whole(at)], [int_holder("axis", 1)]);
         let [entries, rest] = [
             column(0),
             column(1),
         ];
-        let past = body.cast_to(node.inputs[7], ElementKind::I64);
-        let count = body.extent(keys, 0);
+        let held = body.cast_to(past.tokens, ElementKind::I64);
+        let count = body.extent(&keys.tensor, 0);
         let added = body.binary(_::Sub, &requests.ends, &requests.starts);
         let filled = body.binary(_::Add, &body.binary(_::Mul, &entries, &each), &rest);
         let is_valid = body.folded(_::And, [
@@ -245,14 +360,14 @@ impl Pending {
             body.binary(_::LessOrEqual, &entries, &most),
             body.binary(_::LessOrEqual, &zero, &rest),
             body.binary(_::Less, &rest, &each),
-            body.binary(_::Equal, &past, &filled),
+            body.binary(_::Equal, &held, &filled),
         ]);
         let closed = body.binary(_::Div, &body.binary(_::Add, &rest, &added), &each);
         let fits = body.binary(_::LessOrEqual, &body.binary(_::Add, &entries, &closed), &most);
         let status = body.node(_::Where, [is_valid, body.node(_::Where, [fits, zero, body.whole(2)], []), one], []);
         let is_applied = body.binary(_::Equal, &status, &zero);
 
-        let token = body.counted_to(0, &body.extents(keys, 0, Option::Some(1)));
+        let token = body.counted_to(0, &body.extents(&keys.tensor, 0, Option::Some(1)));
         // Bounds the status refuses may leave a token past every request.
         let found = requests.of_tokens(body, &token);
         let request = body.held_within(&found.request, &body.extent(&requests.ends, 0));
@@ -262,7 +377,7 @@ impl Pending {
         let is_taken = body.binary(_::Gather, &is_applied, &request);
         let position = body.binary(_::Add, &body.binary(_::Gather, &filled, &request), &offset);
         return Pending {
-            node: *node,
+            past: *past,
             requests: *requests,
             keys: *keys,
             ratio,
@@ -292,8 +407,8 @@ impl Pending {
     /// The raw keys at `positions` of the packed tokens, the ones before a
     /// request's first among those its state holds.
     fn raw(&self, body: &mut FunctionBody, at: &Packed, positions: &String) -> String {
-        let history = History::Queued([self.node.inputs[13], self.rest]);
-        return at.read(body, &self.keys, &history, 0, positions, Element::Row);
+        let history = History::Queued([self.past.buffer, self.rest]);
+        return at.read(body, &self.keys.tensor, &history, 0, positions, Element::Row);
     }
 
     /// The state with the key of each block the new tokens close, `[requests,
@@ -302,7 +417,13 @@ impl Pending {
     /// leading/split-half rotary convention at the block's first logical token
     /// position, and appends the prepared (already normalized and rotated) key
     /// to key_state".
-    fn closed(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, epsilon: f32) -> Result<String, String> {
+    fn closed(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        turn: &HalfTurn,
+        key_norm_weight: String,
+    ) -> Result<String, String> {
         let [zero, one, each] = [
             body.whole(0),
             body.whole(1),
@@ -314,7 +435,7 @@ impl Pending {
         let closes = body.binary(_::And, &self.is_taken, &body.binary(_::Equal, &after, &zero));
         let rank = body.binary(_::Sub, &body.binary(_::CumSum, &body.cast_to(closes, ElementKind::I64), &zero), &one);
         // As many blocks as every token new and held can close.
-        let count = body.extents(&self.keys, 0, Option::Some(1));
+        let count = body.extents(&self.keys.tensor, 0, Option::Some(1));
         let held = body.binary(
             _::Mul,
             &body.extents(&self.requests.ends, 0, Option::Some(1)),
@@ -348,13 +469,12 @@ impl Pending {
             &body.ints((1 - self.ratio..=0).into_iter().collect()),
         );
         let pooled = body.reduced_away(_::ReduceMean, &body.cast(self.raw(body, &by_block, &members)), [1]);
-        let width = decomposed.known_extent(3, 0)?;
-        let blocks = Heads { tensor: body.binary(_::Unsqueeze, &pooled, &body.ints([0, 1])), count: 1, width };
+        let blocks = Heads { ..self.keys, tensor: body.binary(_::Unsqueeze, &pooled, &body.ints([0, 1])) };
         let first = body.binary(_::Sub, &position, &body.whole(self.ratio - 1));
         let at = Place { position: body.binary(_::Unsqueeze, &first, &as_row), entry: request };
-        let ready = prepared(decomposed, body, &blocks, 3, epsilon, &at)?;
+        let ready = turn.prepared(decomposed, body, &blocks, key_norm_weight, &at)?;
 
-        let state = self.node.inputs[12];
+        let state = self.past.keys;
         let table = self.merged(body, &state, []);
         let own = body.binary(
             _::Add,
@@ -373,7 +493,7 @@ impl Pending {
     /// the first rows of its buffer.
     fn kept(&self, body: &mut FunctionBody) -> String {
         let column = body.ints([1]);
-        let buffer = self.node.inputs[13];
+        let buffer = self.past.buffer;
         let row = body.positions_along(&buffer, 1, 2);
         let left = body.binary(_::Unsqueeze, &self.left(body), &column);
         let first = body.binary(_::Sub, &body.binary(_::Unsqueeze, &self.requests.ends, &column), &left);
@@ -411,29 +531,31 @@ impl Pending {
         );
     }
 
-    /// The first tokens of each request, as many as operand 16 asks and at most
-    /// `most`, `[requests, most, head_size]`: "A token that completes a
-    /// compression block stores the prepared block representative; any other
-    /// captured token stores its raw key. Inactive and unused slots are zero."
+    /// The first tokens of each request, as many as `capture.0`, the
+    /// `state_update_capture_count`, asks and at most `most`, `[requests, most,
+    /// head_size]`, where `capture.1`, the `state_update_active`, is not 0: "A
+    /// token that completes a compression block stores the prepared block
+    /// representative; any other captured token stores its raw key. Inactive and
+    /// unused slots are zero."
     fn captured(
         &self,
         decomposed: &mut Decomposed,
         body: &mut FunctionBody,
         state: &String,
+        capture: [Option<String>, Option<String>],
         most: i64,
     ) -> Result<String, String> {
-        let node = self.node;
-        decomposed.required(16)?;
+        let count = decomposed.given("state_update_capture_count", capture.0)?;
         let column = body.ints([1]);
         let mut by_request = |x: &String| body.binary(_::Unsqueeze, x, &column);
         let mut is_captured = body.binary(
             _::And,
             &by_request(&self.is_applied),
-            &self.requests.captured(decomposed, body, 16, most)?,
+            &self.requests.captured(decomposed, body, count, most)?,
         );
-        if node.has_operand(17) {
-            decomposed.lists(17, 1)?;
-            let is_active = body.negated(&body.binary(_::Equal, &node.inputs[17], &body.cast_to(
+        if let Some(active) = capture.1 {
+            decomposed.lists(active, 1)?;
+            let is_active = body.negated(&body.binary(_::Equal, &active, &body.cast_to(
                 body.whole(0),
                 ElementKind::I32,
             )));
@@ -445,7 +567,8 @@ impl Pending {
         let after = body.binary(_::Add, &position, &body.whole(1));
         let closes = body.binary(_::Equal, &body.binary(_::Mod, &after, &each), &body.whole(0));
         let token = self.requests.leading(body, most);
-        let raw = body.binary(_::Gather, &self.keys, &body.held_within(&token, &body.extent(&self.keys, 0)));
+        let keys = self.keys.tensor;
+        let raw = body.binary(_::Gather, &keys, &body.held_within(&token, &body.extent(&keys, 0)));
         let entry = body.held_within(&body.binary(_::Div, &position, &each), &body.whole(self.capacity));
         let block = body.gathered_at(state, [body.positions_along(state, 0, 2), entry], []);
         let last = body.ints([2]);
@@ -459,74 +582,85 @@ impl Pending {
     }
 }
 
-/// What the attributes ask of an indexer under the policy `qsa`.
-struct Policy {
-    /// How many tokens make a block.
-    ratio: i64,
-    /// How many blocks each query keeps.
-    kept: i64,
-    epsilon: f32,
-    scale: Option<f32>,
-}
-
-impl Policy {
-    /// It, once what "must be omitted when policy_mode is 'qsa'" is, and the
-    /// `operands` and the `output` "only for policy_mode 'csa'".
-    fn of(decomposed: &mut Decomposed, operands: List<i32>, output: i32) -> Result<Policy, String> {
-        let node = decomposed.node;
-        let site = node.site();
-        let policy = decomposed.string_attr("policy_mode")?;
-        if policy != "qsa" {
-            return Result::Err(
-                `${site}: policy_mode ${policy} is not compiled: its documentation does not say which position turns an entry`,
-            );
-        }
-        for let name of ["head_weight_scale", "index_topk"] as List<String> {
-            if decomposed.attr(name) matches { Some(_) } {
-                return Result::Err(`${site}: ${name} is only for policy_mode csa`);
-            }
-        }
-        for let index of operands {
-            if node.has_operand(index) {
-                return Result::Err(`${site}: operand ${node.inputs[index]} is only for policy_mode csa`);
-            }
-        }
-        if node.has_output(output) {
-            return Result::Err(`${site}: output ${node.outputs[output]} is only for policy_mode csa`);
-        }
-        let ratio = decomposed.count_attr("compress_ratio")?;
-        let budget = decomposed.count_attr("token_budget")?;
-        if budget % ratio != 0 {
-            return Result::Err(`${site}: compress_ratio ${ratio} does not divide token_budget ${budget}`);
-        }
-        let epsilon = decomposed.float_attr("epsilon")?;
-        return Result::Ok(Policy { ratio, kept: budget / ratio, epsilon, scale: decomposed.asked_scale()? });
+/// Refused under another policy than `qsa`, and where the node gives what is
+/// "only for policy_mode 'csa'" and "must be omitted when policy_mode is 'qsa'":
+/// `attributes`, whether it gives `head_weight_scale` and `index_topk`, the
+/// `operands` and the `output`.
+fn only_qsa(
+    decomposed: &Decomposed,
+    policy: String,
+    attributes: [bool, bool],
+    operands: List<Option<String>>,
+    output: &Option<String>,
+) -> Result<(), String> {
+    let site = decomposed.node.site();
+    if policy != "qsa" {
+        return Result::Err(
+            `${site}: policy_mode ${policy} is not compiled: its documentation does not say which position turns an entry`,
+        );
     }
+    for let [name, is_given] of [
+        ["head_weight_scale", attributes.0],
+        ["index_topk", attributes.1],
+    ] as List<[String, bool]> {
+        if is_given {
+            return Result::Err(`${site}: ${name} is only for policy_mode csa`);
+        }
+    }
+    for let operand of operands {
+        if let Some(name) = operand {
+            return Result::Err(`${site}: operand ${name} is only for policy_mode csa`);
+        }
+    }
+    if let Some(name) = output {
+        return Result::Err(`${site}: output ${*name} is only for policy_mode csa`);
+    }
+    return Result::Ok(());
 }
 
-/// The heads of the queries, and the key of each token as one head: operand 1,
-/// or what follows the queries in operand 0, of `rank` axes. The norm's weight
-/// says how long a head is.
-fn queries_and_key(decomposed: &mut Decomposed, body: &mut FunctionBody, rank: i32) -> Result<[Heads, Heads], String> {
-    let node = decomposed.node;
-    decomposed.ranked(0, rank)?;
-    decomposed.ranked(2, 1)?;
-    let width = decomposed.known_extent(2, 0)?;
-    let hidden = decomposed.known_extent(0, rank - 1)?;
-    let given = rows_of(decomposed, body, 0)?;
+/// How many blocks of `ratio` tokens, the `compress_ratio`, a `token_budget`
+/// keeps for each query.
+fn blocks_kept(decomposed: &Decomposed, ratio: i64, token_budget: Option<i64>) -> Result<i64, String> {
+    decomposed.positive("compress_ratio", ratio)?;
+    let budget = decomposed.positive("token_budget", decomposed.needed("token_budget", token_budget)?)?;
+    if budget % ratio != 0 {
+        return Result::Err(
+            `${decomposed.node.site()}: compress_ratio ${ratio} does not divide token_budget ${budget}`,
+        );
+    }
+    return Result::Ok(budget / ratio);
+}
+
+/// The heads of the queries, and the key of each token as one head: `key`, or
+/// what follows the queries in `queries.0`, of `rank` axes. The weight of the
+/// queries' norm, `queries.1`, says how long a head is.
+fn queries_and_key(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    queries: [String, String],
+    key: Option<String>,
+    rank: i32,
+) -> Result<[Heads, Heads], String> {
+    let site = decomposed.node.site();
+    let [query, weight] = queries;
+    decomposed.ranked(query, rank)?;
+    decomposed.ranked(weight, 1)?;
+    let width = decomposed.known_extent(weight, 0)?;
+    let hidden = decomposed.known_extent(query, rank - 1)?;
+    let given = rows_of(decomposed, body, query)?;
     if width < 1 || hidden % width != 0 {
-        return Result::Err(`${node.site()}: heads of ${width} do not divide the ${hidden} elements of the query`);
+        return Result::Err(`${site}: heads of ${width} do not divide the ${hidden} elements of the query`);
     }
     let count = hidden / width;
-    if node.has_operand(1) {
+    if let Some(keys) = key {
         return Result::Ok([
             split(decomposed, body, &given, hidden, count)?,
-            split_beside(decomposed, body, 1, 1, width)?,
+            split_beside(decomposed, body, keys, 1, width)?,
         ]);
     }
     if count < 2 {
         return Result::Err(
-            `${node.site()}: is given no key, and the query holds ${hidden} elements for heads of ${width}`,
+            `${site}: is given no key, and the query holds ${hidden} elements for heads of ${width}`,
         );
     }
     let heads = hidden - width;
@@ -536,22 +670,28 @@ fn queries_and_key(decomposed: &mut Decomposed, body: &mut FunctionBody, rank: i
     ]);
 }
 
-/// The keys of the past and of `k`, as one head, and how many of the past there
-/// are, a list of one.
-fn raw_keys(decomposed: &mut Decomposed, body: &mut FunctionBody, k: &Heads) -> Result<[String, String], String> {
-    let node = decomposed.node;
-    decomposed.ranked(7, 3)?;
-    decomposed.fitted([7, 0], [0, 0], _::Equal)?;
-    decomposed.extent_is([7, 2], &Poly::constant(k.width))?;
-    let past = body.binary(_::Unsqueeze, &node.inputs[7], &body.ints([1]));
-    if !node.has_operand(12) {
+/// The keys of `past_key` and of `k`, as one head, and how many of the past there
+/// are, a list of one: as many as `past_key` holds, or as `length` says of a
+/// buffer.
+fn raw_keys(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    past_key: String,
+    length: Option<String>,
+    k: &Heads,
+) -> Result<[String, String], String> {
+    decomposed.ranked(past_key, 3)?;
+    decomposed.fitted([past_key, 0], [0, 0], _::Equal)?;
+    decomposed.extent_is([past_key, 2], &Poly::constant(k.width))?;
+    let past = body.binary(_::Unsqueeze, &past_key, &body.ints([1]));
+    let Some(counted) = length else {
         let rows = body.binary(_::CastLike, &k.tensor, &past);
         return Result::Ok([
             body.node(_::Concat, [past, rows], [int_holder("axis", 2)]),
             body.extents(&past, 2, Option::Some(3)),
         ]);
-    }
-    let held = body.cast_to(single(decomposed, body, 12)?, ElementKind::I64);
+    };
+    let held = body.cast_to(single(decomposed, body, counted)?, ElementKind::I64);
     let start = body.binary(_::Unsqueeze, &held, &body.ints([0]));
     let first = body.binary(_::Unsqueeze, &start, &body.ints([0]));
     return Result::Ok([written(body, &past, k, &first), start]);
@@ -565,73 +705,89 @@ struct Place {
     entry: String,
 }
 
-/// Owes that operands 4 and 5 are the tables of a rotation, "shared across the
-/// batch" or one for each of `entries`.
-fn owes_tables(decomposed: &mut Decomposed, entries: &Poly) -> Result<(), String> {
-    decomposed.shaped_as(5, 4)?;
-    let rank = decomposed.extents_of(4)?.len();
-    if rank == 3 {
-        return decomposed.extent_is([4, 0], entries);
-    }
-    if rank != 2 {
-        return Result::Err(`${decomposed.node.site()}: cos_cache has ${rank} axes, not 2 or 3`);
-    }
-    return Result::Ok(());
-}
-
-/// `heads` normalized by the root of their mean square, scaled by operand
-/// `weight`, and turned as they stand at `at`, in f32.
-fn prepared(
-    decomposed: &mut Decomposed,
-    body: &mut FunctionBody,
-    heads: &Heads,
-    weight: i32,
+/// How an indexer prepares its queries and its keys: normalized, and turned by
+/// the tables `cos_cache` and `sin_cache`.
+struct HalfTurn {
+    tables: [String, String],
     epsilon: f32,
-    at: &Place,
-) -> Result<Heads, String> {
-    decomposed.lists(weight, heads.width)?;
-    let by = body.cast(decomposed.node.inputs[weight]);
-    let normalized = rms_scaled(body, &body.cast(heads.tensor), &body.ints([-1]), epsilon, &by);
-    let ready = Heads { ..*heads, tensor: normalized };
-    return Result::Ok(Heads { ..ready, tensor: half_turned(decomposed, body, &ready, at)? });
 }
 
-/// `heads` with the first elements of each turned by the row of the tables
-/// where it stands: "the half-rotation of the
-/// model's (M)RoPE to the leading rotary_dim = cos_cache.shape[2] channels",
-/// whose tables hold a wave for each element, not for each pair. Tables of three
-/// axes hold one for each entry.
-fn half_turned(decomposed: &Decomposed, body: &mut FunctionBody, heads: &Heads, at: &Place) -> Result<String, String> {
-    let node = decomposed.node;
-    let rank = decomposed.extents_of(4)?.len();
-    let count = decomposed.known_extent(4, rank - 1)?;
-    if count % 2 != 0 || count > heads.width {
-        return Result::Err(`${node.site()}: turns ${count} elements of a head of ${heads.width}`);
+impl HalfTurn {
+    /// Owes that the tables are "shared across the batch" or one for each of
+    /// `entries`.
+    fn owes_tables(&self, decomposed: &mut Decomposed, entries: &Poly) -> Result<(), String> {
+        let [cos, sin] = self.tables;
+        decomposed.shaped_as(sin, cos)?;
+        let rank = decomposed.extents_of(cos)?.len();
+        if rank == 3 {
+            return decomposed.extent_is([cos, 0], entries);
+        }
+        if rank != 2 {
+            return Result::Err(`${decomposed.node.site()}: cos_cache has ${rank} axes, not 2 or 3`);
+        }
+        return Result::Ok(());
     }
-    let mut by = |index: i32| {
-        let table = node.inputs[index];
-        let rows = if rank == 2 {
-            body.binary(_::Gather, &table, &at.position);
-        } else {
-            body.gathered_at(&table, [at.entry, at.position], []);
+
+    /// `heads` normalized by the root of their mean square, scaled by the operand
+    /// `weight`, and turned as they stand at `at`, in f32.
+    fn prepared(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        heads: &Heads,
+        weight: String,
+        at: &Place,
+    ) -> Result<Heads, String> {
+        decomposed.lists(weight, heads.width)?;
+        let by = body.cast(weight);
+        let normalized = rms_scaled(body, &body.cast(heads.tensor), &body.ints([-1]), self.epsilon, &by);
+        let ready = Heads { ..*heads, tensor: normalized };
+        return Result::Ok(Heads { ..ready, tensor: self.turned(decomposed, body, &ready, at)? });
+    }
+
+    /// `heads` with the first elements of each turned by the row of the tables
+    /// where it stands: "the half-rotation of the
+    /// model's (M)RoPE to the leading rotary_dim = cos_cache.shape[2] channels",
+    /// whose tables hold a wave for each element, not for each pair. Tables of
+    /// three axes hold one for each entry.
+    fn turned(
+        &self,
+        decomposed: &Decomposed,
+        body: &mut FunctionBody,
+        heads: &Heads,
+        at: &Place,
+    ) -> Result<String, String> {
+        let rank = decomposed.extents_of(self.tables.0)?.len();
+        let count = decomposed.known_extent(self.tables.0, rank - 1)?;
+        if count % 2 != 0 || count > heads.width {
+            return Result::Err(
+                `${decomposed.node.site()}: turns ${count} elements of a head of ${heads.width}`,
+            );
+        }
+        let mut by = |table: &String| {
+            let rows = if rank == 2 {
+                body.binary(_::Gather, table, &at.position);
+            } else {
+                body.gathered_at(table, [at.entry, at.position], []);
+            };
+            return body.binary(_::Unsqueeze, &body.cast(rows), &body.ints([1]));
         };
-        return body.binary(_::Unsqueeze, &body.cast(rows), &body.ints([1]));
-    };
-    let [cos, sin] = [
-        by(4),
-        by(5),
-    ];
-    let x = if count == heads.width { heads.tensor } else { body.sliced(&heads.tensor, 3, 0, count) };
-    let crossed = body.node(_::Concat, [
-        body.unary(_::Neg, &body.sliced(&x, 3, count / 2, count)),
-        body.sliced(&x, 3, 0, count / 2),
-    ], [int_holder("axis", 3)]);
-    let turned = body.binary(_::Add, &body.binary(_::Mul, &x, &cos), &body.binary(_::Mul, &crossed, &sin));
-    if count == heads.width {
-        return Result::Ok(turned);
+        let [cos, sin] = [
+            by(&self.tables.0),
+            by(&self.tables.1),
+        ];
+        let x = if count == heads.width { heads.tensor } else { body.sliced(&heads.tensor, 3, 0, count) };
+        let crossed = body.node(_::Concat, [
+            body.unary(_::Neg, &body.sliced(&x, 3, count / 2, count)),
+            body.sliced(&x, 3, 0, count / 2),
+        ], [int_holder("axis", 3)]);
+        let turned = body.binary(_::Add, &body.binary(_::Mul, &x, &cos), &body.binary(_::Mul, &crossed, &sin));
+        if count == heads.width {
+            return Result::Ok(turned);
+        }
+        let rest = body.sliced(&heads.tensor, 3, count, heads.width);
+        return Result::Ok(body.node(_::Concat, [turned, rest], [int_holder("axis", 3)]));
     }
-    let rest = body.sliced(&heads.tensor, 3, count, heads.width);
-    return Result::Ok(body.node(_::Concat, [turned, rest], [int_holder("axis", 3)]));
 }
 
 /// The tokens of a cache that the mask shows. A query sees a prefix of them, so
@@ -646,29 +802,24 @@ struct Visible {
 
 impl Visible {
     /// Of the tokens of `keys` before `total`, a list of one, for the queries at
-    /// `own`: "Nonzero entries are visible subject to causal masking."
+    /// `own`, those `mask`, `[batch, total]`, shows where there is one: "Nonzero
+    /// entries are visible subject to causal masking."
     fn of(
-        decomposed: &mut Decomposed,
+        decomposed: &Decomposed,
         body: &mut FunctionBody,
         keys: &String,
         total: &String,
         own: &String,
-    ) -> Result<Visible, String> {
-        let node = decomposed.node;
+        mask: Option<String>,
+    ) -> Visible {
         let zero = body.whole(0);
         let places = body.positions_along(keys, 2, 3);
         let mut is_shown = body.binary(_::Less, &places, total);
-        if node.has_operand(6) {
-            decomposed.ranked(6, 2)?;
-            decomposed.fitted([6, 0], [0, 0], _::Equal)?;
-            if !node.has_operand(12) {
-                let length = length_after(decomposed, &decomposed.extent_of(7, 1)?.poly())?;
-                decomposed.extent_is([6, 1], &length)?;
-            }
+        if let Some(given) = mask {
             // The mask is as long as `total`, which a buffer passes.
-            let within = body.held_within(&places, &body.extents(&node.inputs[6], 1, null));
-            let mask = body.node(_::Gather, [node.inputs[6], within], [int_holder("axis", 1)]);
-            is_shown = body.binary(_::And, &is_shown, &body.negated(&body.binary(_::Equal, &mask, &zero)));
+            let within = body.held_within(&places, &body.extents(&given, 1, null));
+            let read = body.node(_::Gather, [given, within], [int_holder("axis", 1)]);
+            is_shown = body.binary(_::And, &is_shown, &body.negated(&body.binary(_::Equal, &read, &zero)));
         }
         let shape = body.joined([
             body.extents(keys, 0, Option::Some(1)),
@@ -681,7 +832,7 @@ impl Visible {
         let positions = body.binary(_::Expand, &places, &shape);
         let tokens = placed(decomposed, body, &positions, [rank, shown], &length, &zero);
         let seen = body.node(_::Gather, [counted, *own], [int_holder("axis", 1)]);
-        return Result::Ok(Visible { tokens, seen: body.binary(_::Unsqueeze, &seen, &body.ints([2])) });
+        return Visible { tokens, seen: body.binary(_::Unsqueeze, &seen, &body.ints([2])) };
     }
 
     /// The tokens that `ranked` chooses by `scores`. "Unused entries are -1."

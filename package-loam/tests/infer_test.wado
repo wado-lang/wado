@@ -3806,9 +3806,9 @@ test "a PackedSparseAttentionIndexerMerge takes the operands of its policy" {
     let indices = merged("append_indices", `"", "", T, S`);
     assert indices matches { Ok(_) }, `${indices:?}`;
     let both = merged("append_range", "S, S, T, S");
-    assert both matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: append_range is given operand 5, which it does not read") }, `${both:?}`;
+    assert both matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: append_range is given additional_indices, which it does not read") }, `${both:?}`;
     let missing = merged("append_range", "S");
-    assert missing matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: is given no operand 4, which it needs") }, `${missing:?}`;
+    assert missing matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: is given no range_ends, which it needs") }, `${missing:?}`;
     let policy = merged("append", "S, S");
     assert policy matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: policy_mode append is neither append_range nor append_indices") }, `${policy:?}`;
 }
@@ -4219,7 +4219,7 @@ test "a DynamicSparseAttention refuses a mode that does not read its source" {
     let bare = of(`${local}, local_window_size = 0`);
     assert bare == "Y = com.microsoft.DynamicSparseAttention: local_window_size 0 is not positive", bare;
     let missing = of(`${local}, local_window_size = 2`);
-    assert missing == "Y = com.microsoft.DynamicSparseAttention: is given no operand 5, which it needs", missing;
+    assert missing == "Y = com.microsoft.DynamicSparseAttention: is given no auxiliary_key, which it needs", missing;
 }
 
 test "a DynamicSparseAttention refuses operands that do not go together" {
@@ -4366,7 +4366,7 @@ test "a PagedAttention refuses a cache and operands that do not go together" {
     let capped = of(every, `${two}, softcap = 1.0`, relative);
     assert capped == "relative positions beside a rotation, a softcap or a norm are not compiled", capped;
     let warm = of(every, `${two}, log_scale_alpha = 1.0`, relative);
-    assert warm == "is given no operand 22, which it needs", warm;
+    assert warm == "is given no position_ids, which it needs", warm;
 }
 
 test "a SparsePagedAttention refuses a mode that does not read its source" {
@@ -4378,7 +4378,7 @@ test "a SparsePagedAttention refuses a mode that does not read its source" {
     let apart = of("attention_mode = \"local_plus_selected\", selected_kv_source = \"main\"");
     assert apart == "attention_mode local_plus_selected does not read the selected_kv_source main", apart;
     let missing = of("attention_mode = \"local_plus_selected\", selected_kv_source = \"auxiliary\"");
-    assert missing == "is given no operand 11, which it needs", missing;
+    assert missing == "is given no auxiliary_key, which it needs", missing;
 }
 
 /// A `PackedSparseAttentionIndexer` of N tokens of 3 requests, blocks of 2 and a
@@ -4409,7 +4409,7 @@ test "a PackedSparseAttentionIndexer refuses what only the policy csa and IndexS
     let empty = of(`${every}, U`, "state_capacity = 5", "");
     assert empty == "names state_update, which a state_update_capacity of 0 leaves empty", empty;
     let captured = of(`${every}, U`, "state_capacity = 5, state_update_capacity = 2", "");
-    assert captured == "is given no operand 16, which it needs", captured;
+    assert captured == "is given no state_update_capture_count, which it needs", captured;
     let many = of(every, "state_capacity = 5, state_update_capacity = 9", "");
     assert many == "state_update_capacity 9 is not in [0, 8]", many;
 }

@@ -10,23 +10,20 @@ internal struct Heads {
     internal width: i64,
 }
 
-/// Operand `index`, "4D tensor with shape `(batch_size, q_num_heads,
+/// `operand`, "4D tensor with shape `(batch_size, q_num_heads,
 /// q_sequence_length, head_size)` or 3D tensor with shape `(batch_size,
-/// q_sequence_length, q_hidden_size)`", whose heads the attribute `counted`
-/// then counts.
+/// q_sequence_length, q_hidden_size)`", whose heads `counted`, the attribute
+/// `name`, then counts.
 internal fn by_head(
-    decomposed: &mut Decomposed,
+    decomposed: &Decomposed,
     body: &mut FunctionBody,
-    index: i32,
-    counted: String,
+    operand: String,
+    name: String,
+    counted: Option<i64>,
 ) -> Result<Heads, String> {
-    let mut count: Option<i64> = null;
-    if decomposed.extents_of(index)?.len() == 4 {
-        decomposed.attr(counted);
-    } else {
-        count = Option::Some(decomposed.int_attr(counted)?);
-    }
-    return split_by_head(decomposed, body, index, count);
+    let is_split = decomposed.extents_of(operand)?.len() == 4;
+    let count = if is_split { null } else { Option::Some(decomposed.needed(name, counted)?) };
+    return split_by_head(decomposed, body, operand, count);
 }
 
 /// Operand `index` as `by_head` reads it, its heads `counted` where it is 3D.
