@@ -50,6 +50,30 @@ theorem Paused.base_le {data : ByteArray} {c Q : Nat} {o : Output} {base base' s
   obtain ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
   exact ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, TranslatedInflateWindow.OutG.base_le h12 hb⟩
 
+theorem extract_tail (data : ByteArray) {d c : Nat} (h : d ≤ c) :
+    (data.extract d data.size).extract (c - d) (data.extract d data.size).size = data.extract c data.size := by
+  rw [ByteArray.extract_extract, ByteArray.size_extract, Nat.min_self]
+  congr 1 <;> omega
+
+/-- A stream paused on `data` is paused on what follows the `d` bytes it
+dropped, the spec's run going on from where the run past them goes. -/
+theorem Paused.shift {data : ByteArray} {c Q : Nat} {o : Output} {base s mx w : Nat} {pre : ByteArray}
+    {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS} {mem : Mem}
+    (h : Paused data c Q o base s mx w pre E run0 X t out z mem) :
+    ∃ d run1, d ≤ c ∧ (∀ more, run0 more = Zlib.Shift.Result.unshift (data.extract 0 d) (run1 more)) ∧
+      Paused (data.extract d data.size) (c - d) Q o base s mx w pre E run1 X t out z mem := by
+  obtain ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  by_cases ha : 0 < a
+  · obtain ⟨run1, hr, hS⟩ := Stop.shift (a - 1) h11 (by omega)
+    refine ⟨a - 1, run1, by omega, hr, a - (a - 1), bytes, by omega, by simp; omega,
+      by rw [h3]; congr 1; omega, by rw [extract_tail data (by omega)]; exact h4, h5, h6, h7, h8, h9, h10, hS, h12⟩
+  · have he : data.extract 0 0 = .empty := ByteArray.extract_eq_empty_iff.mpr (by omega)
+    refine ⟨0, run0, Nat.zero_le _, fun more => ?_, ?_⟩
+    · rw [he]
+      cases run0 more <;> rfl
+    · rw [ByteArray.extract_zero_size, Nat.sub_zero]
+      exact ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
+
 theorem wide_mono {m n : Nat} (h : m ≤ n) : wide m ≤ wide n := by
   unfold wide; omega
 
