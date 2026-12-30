@@ -1,6 +1,7 @@
 //! What the inverse wavelet transformations make of a signal of one coefficient.
 
 use { f32x4, i32x4 } from "core:simd";
+use { Budget } from "../src/budget.wado";
 use { Coefficient, Irreversible, LevelAxis, Reversible, Table, rebuild } from "../src/jpeg2000_wavelet.wado";
 
 /// The sample of a level whose one coefficient is `value`, at a place that is
@@ -10,7 +11,7 @@ fn alone<N: Coefficient>(value: i32x4, is_across_odd: bool, is_down_odd: bool) -
     table.set_four(0, value);
     let across = LevelAxis { length: 1, is_odd: is_across_odd };
     let down = LevelAxis { length: 1, is_odd: is_down_odd };
-    rebuild::<N>(&mut table, 1, across, down, 1).unwrap();
+    rebuild::<N>(&mut table, 1, across, down, &mut Budget::of(1)).unwrap();
     return table.four(0);
 }
 

@@ -3,9 +3,9 @@
 
 use { LinearArray } from "core:linear";
 use { i16x8, i8x16 } from "core:simd";
-use { Color, Image } from "./image.wado";
+use { Canvas } from "./budget.wado";
+use { Image } from "./image.wado";
 use { LumaForm } from "./luma.wado";
-use { Area } from "./numbers.wado";
 
 /// Samples of one kind, in rows from the top.
 pub affine struct Plane {
@@ -150,26 +150,23 @@ impl PlaneRows {
     }
 }
 
-/// The gray image of `area` that `plane` gives.
-internal fn gray_image(plane: Plane, area: Area) -> Image<u8> {
+/// The gray image over `canvas` that `plane` gives.
+internal fn gray_image(plane: Plane, canvas: Canvas) -> Image<u8> {
+    let area = canvas.area();
     let mut rows = PlaneRows::of(move plane, area.width());
     let mut samples = List::<u8>::with_capacity(area.pixels());
     for let y of 0..<area.height() {
         rows.make(y);
         samples.extend(&rows.row.to_byte_list(area.width()));
     }
-    return Image::<u8> {
-        width: area.width(),
-        height: area.height(),
-        color: Color::Gray,
-        samples,
-    };
+    return Image::<u8>::of_samples(canvas, move samples);
 }
 
-/// The image of `area` whose colors `first`, `second` and `third` give: the red,
-/// the green and the blue where `form` is null, else the luma and the chroma of
-/// the blue and of the red.
-internal fn color_image(first: Plane, second: Plane, third: Plane, area: Area, form: Option<LumaForm>) -> Image<u8> {
+/// The image over `canvas` whose colors `first`, `second` and `third` give: the
+/// red, the green and the blue where `form` is null, else the luma and the chroma
+/// of the blue and of the red.
+internal fn color_image(first: Plane, second: Plane, third: Plane, canvas: Canvas, form: Option<LumaForm>) -> Image<u8> {
+    let area = canvas.area();
     let width = area.width();
     let mut first = PlaneRows::of(move first, width);
     let mut second = PlaneRows::of(move second, width);
@@ -196,7 +193,7 @@ internal fn color_image(first: Plane, second: Plane, third: Plane, area: Area, f
         }
         samples.extend(&pixels.to_byte_list(width * 3));
     }
-    return Image::<u8> { width, height: area.height(), color: Color::Rgb, samples };
+    return Image::<u8>::of_samples(canvas, move samples);
 }
 
 /// Write 16 pixels at `at`.

@@ -13,14 +13,15 @@ Imager decodes image files into memory, and encodes PNG. The
 - Imager accepts malicious input. It answers with an `ImageError`, never with a
   panic or a hang. An assertion or a contract states only what the package's own
   code owes.
-- A few bytes may ask for any amount of memory. Check what a file states against
-  the caller's limit before allocating it, the image and everything else whose
-  size the file sets, and give `TooLarge` past it. The limit is a guide to what a
-  decoder holds, not an exact count. After a change to what a decoder holds in
-  memory, decode an image of `DEFAULT_MAX_BYTES` and see that it fits.
+- A few bytes may ask for any amount of memory. Decoding one file has one
+  `Budget`, which sums what is held at a time. Count in it everything whose size
+  the file sets, before allocating it: the image as a `Canvas`, and what is beside
+  it with `hold`. The limit is a guide to what a decoder holds, not an exact
+  count. After a change to what a decoder holds in memory, decode an image of
+  `DEFAULT_MAX_BYTES` and see that it fits.
 - A few bytes may ask for any amount of time. A step costs what it reads of the
-  file or writes of the image. Where a step may cost more, count it in `Work`
-  first, and take a view where a copy would be of all the file.
+  file or writes of the image. Where a step may cost more, `spend` it from the
+  `Budget` first, and take a view where a copy would be of all the file.
 - A decoder writes each sample through `to_sample`, so it answers in 8 and in 16
   bits.
 - The rules come from the specification each module names, and a comment quotes

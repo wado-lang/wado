@@ -1,7 +1,8 @@
 //! How a JPEG 2000 divides a tile into code-blocks, and the packets that hold
 //! them: Annex B of ITU-T T.800.
 
-use { ImageError, Work } from "./image.wado";
+use { Budget } from "./budget.wado";
+use { ImageError } from "./image.wado";
 use { BYPASS, BandKind, CODED_PASSES, Segment, TERMINATE } from "./jpeg2000_block.wado";
 use { StuffedBits } from "./jpeg2000_bits.wado";
 
@@ -590,12 +591,12 @@ internal fn read_packets(
     coded: &mut List<Coded>,
     tile: &Rect,
     progressions: &List<Progression>,
-    work: &mut Work,
+    budget: &mut Budget,
 ) -> Result<(), ImageError> {
     for let progression of progressions {
-        for let visits of progression.rounds(coded, tile, work)? {
+        for let visits of progression.rounds(coded, tile, budget)? {
             for let layer of 0..<progression.layers {
-                work.spend(visits.len() as i64)?;
+                budget.spend(visits.len() as i64)?;
                 for let visit of &visits {
                     let of = &mut coded[visit.component];
                     let style = of.block_style;
@@ -608,7 +609,7 @@ internal fn read_packets(
                     for let part of &next.parts {
                         blocks += part.blocks.len();
                     }
-                    work.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
+                    budget.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
                     if !packets.read(next, style).ok_or(ImageError::Malformed)? {
                         return Result::Ok(());
                     }
@@ -621,13 +622,13 @@ internal fn read_packets(
 
 impl Progression {
     /// The precincts in order, in rounds that each go through every layer.
-    fn rounds(&self, coded: &List<Coded>, tile: &Rect, work: &mut Work) -> Result<List<List<Visit>>, ImageError> {
+    fn rounds(&self, coded: &List<Coded>, tile: &Rect, budget: &mut Budget) -> Result<List<List<Visit>>, ImageError> {
         let mut visits: List<Visit> = [];
         for let i of self.components.0..<i32::min(self.components.1, coded.len()) {
-            work.spend(1)?;
+            budget.spend(1)?;
             for let r of self.resolutions.0..<i32::min(self.resolutions.1, coded[i].levels + 1) {
                 let resolution = &coded[i].tile.resolutions[r];
-                work.spend(1 + resolution.precincts.len() as i64 * PLACE_WORK)?;
+                budget.spend(1 + resolution.precincts.len() as i64 * PLACE_WORK)?;
                 for let k of 0..<resolution.precincts.len() {
                     let [x, y] = coded[i].reference_of(r, k, tile);
                     let [component, level, precinct] = [i as i64, r as i64, k as i64];

@@ -3,21 +3,20 @@
 //! "Ancillary chunks may be ignored by a decoder."
 
 use { BEST_COMPRESSION, Format, compress, crc32, crc32_init, decode } from "core:deflate";
+use { Budget } from "./budget.wado";
 use { Color, Image, ImageError, Sample, malformed, sample_bytes, to_sample } from "./image.wado";
 use { Area, ByteOrder, packed_number } from "./numbers.wado";
 
 internal global PNG_SIGNATURE: ByteList = b"\x89PNG\r\n\x1a\n";
 
-/// The image of a file that begins with `PNG_SIGNATURE`, of `most` samples at
-/// most.
-internal fn read_png<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
+/// The image of a file that begins with `PNG_SIGNATURE`.
+internal fn read_png<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
     let chunks = Chunks::of(bytes).ok_or(ImageError::Malformed)?;
     let header = PngHeader::of(&chunks.header)?;
     let transparency = Transparency::of(&chunks, &header).ok_or(ImageError::Malformed)?;
     let is_gray = header.color matches { _::Gray | _::GrayAlpha };
     let has_alpha = header.color.has_alpha() || transparency != Transparency::Opaque;
-    let color = Color::of(is_gray, has_alpha);
-    header.area.check(color.channels(), most)?;
+    let canvas = budget.canvas(header.area, Color::of(is_gray, has_alpha))?;
     let passes = header.passes();
     let mut held = 0 as i64;
     for let pass of &passes {
@@ -33,7 +32,7 @@ internal fn read_png<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>
     if lines.len() as i64 != held {
         return malformed();
     }
-    let mut image = Image::<S>::over(header.area, color);
+    let mut image = Image::<S>::over(canvas);
     let mut at = 0;
     for let pass of &passes {
         let stride = header.line_bytes(pass.width);

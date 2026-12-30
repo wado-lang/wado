@@ -3,7 +3,8 @@
 
 use { LinearArray } from "core:linear";
 use { f32x4, i16x8, i32x4, i64x2 } from "core:simd";
-use { ImageError, Work, check_beside, malformed, unsupported } from "./image.wado";
+use { Budget } from "./budget.wado";
+use { ImageError, malformed, unsupported } from "./image.wado";
 use { BlockDecoder } from "./jpeg2000_block.wado";
 use { Coded, CodingStyle, Packets, Progression, Rect, TileComponent, read_packets } from "./jpeg2000_packets.wado";
 use { Coefficient, Irreversible, LevelAxis, Reversible, Table, rebuild } from "./jpeg2000_wavelet.wado";
@@ -44,19 +45,20 @@ pub affine struct StreamComponent {
     samples: LinearArray<u8>,
 }
 
-/// The image of the codestream `bytes`, whose components have `most` samples at
-/// most, all together.
-internal fn decode_codestream(bytes: &ByteSlice, most: i64) -> Result<Codestream, ImageError> {
+/// How many samples the place for a component in the header of a tile counts as.
+/// It takes some 20 bytes while the samples are in memory too.
+global SETTING_WEIGHT: i64 = 32;
+
+/// The image of the codestream `bytes`.
+internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<Codestream, ImageError> {
     let mut reader = Reader { bytes: *bytes, at: 0 };
     if reader.number(2)? != START || reader.number(2)? != SIZE {
         return malformed();
     }
     let mut segment = reader.segment()?;
-    let [mut image, grid] = read_size(&mut segment, most)?;
-    // The header of each tile has a place for each component. It takes some 20
-    // bytes while the samples are in memory too, so it counts as 32 of them.
+    let [mut image, grid] = read_size(&mut segment, budget)?;
     let places = (grid.across * grid.down) as i64 * image.components.len() as i64;
-    check_beside(places * 32, most)?;
+    budget.hold(places * SETTING_WEIGHT)?;
     let mut main = Header::of(image.components.len());
     let mut marker = reader.number(2)?;
     while marker != TILE_PART {
@@ -101,12 +103,11 @@ internal fn decode_codestream(bytes: &ByteSlice, most: i64) -> Result<Codestream
     if marker != END {
         return malformed();
     }
-    let mut work = Work::of(most);
     for let index of 0..<tiles.len() {
         let Some(tile) = &tiles[index] else {
             return malformed();
         };
-        tile.decode(&grid.tile(index, &image.rect), &main, &mut image.components, most, &mut work)?;
+        tile.decode(&grid.tile(index, &image.rect), &main, &mut image.components, budget)?;
     }
     return Result::Ok(move image);
 }
@@ -173,7 +174,7 @@ impl Grid {
 }
 
 /// "A.5.1 Image and tile size (SIZ)".
-fn read_size(segment: &mut Reader, most: i64) -> Result<[Codestream, Grid], ImageError> {
+fn read_size(segment: &mut Reader, budget: &mut Budget) -> Result<[Codestream, Grid], ImageError> {
     segment.take(2)?;
     let [right, bottom, left, top] = [
         segment.long(4)?,
@@ -221,9 +222,7 @@ fn read_size(segment: &mut Reader, most: i64) -> Result<[Codestream, Grid], Imag
         if columns > 0 && rows > 0 {
             held += Area::of(columns, rows)?.pixels() as i64;
         }
-        if held > most {
-            return Result::Err(ImageError::TooLarge);
-        }
+        budget.image(held)?;
         components.push(StreamComponent {
             depth: precision + 1,
             steps,
@@ -531,15 +530,13 @@ impl Tile {
         return Result::Ok(());
     }
 
-    /// Write the samples of the tile over `rect` into `components`, where an
-    /// image has `most` samples at most.
+    /// Write the samples of the tile over `rect` into `components`.
     fn decode(
         &self,
         rect: &Rect,
         main: &Header,
         components: &mut List<StreamComponent>,
-        most: i64,
-        work: &mut Work,
+        budget: &mut Budget,
     ) -> Result<(), ImageError> {
         let style = if let Some(own) = self.header.style {
             own;
@@ -554,8 +551,8 @@ impl Tile {
             let within = rect.over(steps.0, steps.1);
             let division = coding.division(&within).ok_or(ImageError::Malformed)?;
             parts += division.weight();
-            check_beside(parts, most)?;
-            work.spend(division.work())?;
+            budget.hold(division.weight())?;
+            budget.spend(division.work())?;
             coded.push(Coded {
                 tile: TileComponent::of(within, &coding).ok_or(ImageError::Malformed)?,
                 block_style: coding.block_style,
@@ -565,7 +562,7 @@ impl Tile {
         }
         let own = &self.header.progressions;
         let stated = if own.is_empty() { &main.progressions } else { own };
-        work.spend(stated.len() as i64)?;
+        budget.spend(stated.len() as i64)?;
         let mut progressions = *stated;
         if progressions.is_empty() {
             progressions.push(Progression {
@@ -586,7 +583,7 @@ impl Tile {
             may_start: style.may_start,
             has_end: style.has_end,
         };
-        read_packets(&mut packets, &mut coded, rect, &progressions, work)?;
+        read_packets(&mut packets, &mut coded, rect, &progressions, budget)?;
         let mut samples: List<TileSamples> = [];
         let mut decoder = BlockDecoder::new();
         // By place here and below, as `enumerate` copies what it walks.
@@ -597,9 +594,9 @@ impl Tile {
             let shift = self.header.shift.before(&main.shift, i).unwrap_or(0);
             let depth = components[i].depth;
             let values = if coding.is_reversible {
-                samples_of::<Reversible>(tile, &coding, &quantization, shift, depth, &mut decoder, most)?;
+                samples_of::<Reversible>(tile, &coding, &quantization, shift, depth, &mut decoder, budget)?;
             } else {
-                samples_of::<Irreversible>(tile, &coding, &quantization, shift, depth, &mut decoder, most)?;
+                samples_of::<Irreversible>(tile, &coding, &quantization, shift, depth, &mut decoder, budget)?;
             };
             samples.push(TileSamples { values: move values, is_reversible: coding.is_reversible });
         }
@@ -609,12 +606,12 @@ impl Tile {
         for let i of 0..<samples.len() {
             components[i].put(&coded[i].tile.rect, &samples[i]);
         }
+        budget.release(parts);
         return Result::Ok(());
     }
 }
 
-/// The samples of a component in a tile, before their level is shifted. The image
-/// has `most` samples at most.
+/// The samples of a component in a tile, before their level is shifted.
 fn samples_of<N: Coefficient>(
     tile: &TileComponent,
     coding: &CodingStyle,
@@ -622,7 +619,7 @@ fn samples_of<N: Coefficient>(
     shift: i32,
     depth: i32,
     decoder: &mut BlockDecoder,
-    most: i64,
+    budget: &mut Budget,
 ) -> Result<Table, ImageError> {
     let stride = tile.rect.width();
     let mut values = Table::of(stride * tile.rect.height());
@@ -669,7 +666,7 @@ fn samples_of<N: Coefficient>(
         if r > 0 && !resolution.rect.is_empty() {
             let across = LevelAxis { length: resolution.rect.width(), is_odd: resolution.rect.left % 2 == 1 };
             let down = LevelAxis { length: resolution.rect.height(), is_odd: resolution.rect.top % 2 == 1 };
-            rebuild::<N>(&mut values, stride, across, down, most)?;
+            rebuild::<N>(&mut values, stride, across, down, budget)?;
         }
     }
     return Result::Ok(move values);

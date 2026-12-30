@@ -1,6 +1,7 @@
 //! The key frame of a WebP file's `VP8 ` chunk, as RFC 6386 defines it.
 
-use { Image, ImageError, malformed } from "./image.wado";
+use { Budget, Canvas } from "./budget.wado";
+use { Color, Image, ImageError, malformed } from "./image.wado";
 use { LumaForm } from "./luma.wado";
 use { Area, ByteOrder, zigzag } from "./numbers.wado";
 use { Plane, PlaneAxis, color_image } from "./plane.wado";
@@ -27,9 +28,8 @@ use {
     V_PRED,
 } from "./webp_lossy_prediction.wado";
 
-/// The image of a `VP8 ` chunk, which is to have at most `most` samples once it
-/// has `channels` a pixel.
-internal fn read_lossy(chunk: &ByteSlice, channels: i32, most: i64) -> Result<Image<u8>, ImageError> {
+/// The image of a `VP8 ` chunk.
+internal fn read_lossy(chunk: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
     if chunk.len() < 10 {
         return malformed();
     }
@@ -44,7 +44,7 @@ internal fn read_lossy(chunk: &ByteSlice, channels: i32, most: i64) -> Result<Im
     let width = ByteOrder::LeastFirst.number(chunk, 6, 2) & 0x3FFF;
     let height = ByteOrder::LeastFirst.number(chunk, 8, 2) & 0x3FFF;
     let area = Area::of(width, height)?;
-    area.check(channels, most)?;
+    let canvas = budget.canvas(area, Color::Rgb)?;
     let data = chunk.slice(10, chunk.len());
     let first_size = tag >> 5;
     if first_size > data.len() {
@@ -55,7 +55,7 @@ internal fn read_lossy(chunk: &ByteSlice, channels: i32, most: i64) -> Result<Im
     let partitions = partitions_of(&data.slice(first_size, data.len()), header.partitions).ok_or(ImageError::Malformed)?;
     let mut frame = Frame::of(area, header);
     frame.decode(&mut bits, partitions).ok_or(ImageError::Malformed)?;
-    return Result::Ok((move frame).image(area));
+    return Result::Ok((move frame).image(canvas));
 }
 
 /// The data of the coefficients: the size of each partition but the last, "in 3
@@ -573,7 +573,8 @@ impl Frame {
         }
     }
 
-    fn image(self, area: Area) -> Image<u8> {
+    fn image(self, canvas: Canvas) -> Image<u8> {
+        let area = canvas.area();
         // Of `parts` halves of the image's samples along each axis.
         let plane = |rebuilt: Rebuilt, parts: i32| {
             let [start, stride] = [rebuilt.place(0, 0), rebuilt.stride];
@@ -590,7 +591,7 @@ impl Frame {
         let mut planes = move planes;
         let red = plane(planes.pop().unwrap(), 1);
         let blue = plane(planes.pop().unwrap(), 1);
-        return color_image(plane(planes.pop().unwrap(), 2), move blue, move red, area, Option::Some(STUDIO));
+        return color_image(plane(planes.pop().unwrap(), 2), move blue, move red, canvas, Option::Some(STUDIO));
     }
 }
 

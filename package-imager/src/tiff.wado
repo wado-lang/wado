@@ -5,7 +5,8 @@
 //! opacity is kept.
 
 use { Format, InflateStream } from "core:deflate";
-use { Color, Image, ImageError, Sample, Work, check_beside, malformed, to_sample, unsupported } from "./image.wado";
+use { Budget } from "./budget.wado";
+use { Color, Image, ImageError, Sample, malformed, to_sample, unsupported } from "./image.wado";
 use { Area, ByteOrder, packed_number } from "./numbers.wado";
 
 global IMAGE_WIDTH: i32 = 256;
@@ -33,8 +34,12 @@ global SAMPLE_FORMAT: i32 = 339;
 global ASSOCIATED_ALPHA: i64 = 1;
 global UNASSOCIATED_ALPHA: i64 = 2;
 
-/// The image of `file`, whose numbers are in `order`, of `limit` samples at most.
-internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64) -> Result<Image<S>, ImageError> {
+/// The image of `file`, whose numbers are in `order`.
+internal fn read_tiff<S: Sample>(
+    file: &ByteSlice,
+    order: ByteOrder,
+    budget: &mut Budget,
+) -> Result<Image<S>, ImageError> {
     let directory = Directory::first(file, order).ok_or(ImageError::Malformed)?;
     let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;
     let layout = Layout::read(&directory, area)?;
@@ -54,7 +59,7 @@ internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64)
     }
     let is_gray = colors matches { _::Gray | _::Inverted };
     let color = Color::of(is_gray, opacity matches { Some(_) });
-    area.check(color.channels(), limit)?;
+    let canvas = budget.canvas(area, color)?;
     // The planes follow one another, each in as many pieces as the image.
     let covering = layout.across * layout.down;
     let mut unpacked: List<ByteList> = [];
@@ -62,15 +67,15 @@ internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64)
     // A tile may be larger than the image, and a pixel have samples that the
     // image leaves out.
     let pixels = if layout.is_tiled { covering as i64 * layout.size.pixels() as i64 } else { area.pixels() as i64 };
-    check_beside(pixels * (planes.len() * layout.interleaved()) as i64, limit)?;
-    let mut work = Work::of(limit);
+    let stored = pixels * (planes.len() * layout.interleaved()) as i64;
+    budget.hold(i64::max(stored - area.pixels() as i64 * color.channels() as i64, 0))?;
     for let plane of planes {
         for let place of 0..<covering {
             let count = layout.row_bytes() * layout.rows_of(place, area) as i64;
-            unpacked.push(layout.pieces[plane * covering + place].unpacked(file, layout.compression, count, &mut work)?);
+            unpacked.push(layout.pieces[plane * covering + place].unpacked(file, layout.compression, count, budget)?);
         }
     }
-    let mut image = Image::<S>::over(area, color);
+    let mut image = Image::<S>::over(canvas);
     let alpha_channel = image.color.channels() - 1;
     let most = (1 as i64 << layout.depth as i64) - 1;
     // By place, as `enumerate` copies what it walks.
@@ -274,7 +279,13 @@ impl Layout {
 
 impl Piece {
     /// The `count` bytes the piece holds once it is not compressed.
-    fn unpacked(&self, file: &ByteSlice, compression: i64, count: i64, work: &mut Work) -> Result<ByteList, ImageError> {
+    fn unpacked(
+        &self,
+        file: &ByteSlice,
+        compression: i64,
+        count: i64,
+        budget: &mut Budget,
+    ) -> Result<ByteList, ImageError> {
         if self.offset + self.count > file.len() as i64 {
             return malformed();
         }
@@ -304,7 +315,7 @@ impl Piece {
         // may make a byte a thousand, and does not stay in memory: pieces may be
         // many, and each hold all of the file.
         let is_whole = bytes.len() as i64 == count;
-        work.spend(bytes.len() as i64 - count)?;
+        budget.spend(bytes.len() as i64 - count)?;
         return Result::Ok(if is_whole { bytes } else { bytes.slice(0, count as i32).to_list() as ByteList });
     }
 }

@@ -153,8 +153,8 @@ fn empty(width: i32, height: i32) -> ByteList {
 
 test "the transformation of a long and narrow JPEG 2000 counts" {
     for let [width, height] of [
-        [1, 1000000],
-        [1000000, 1],
+        [1, 900000],
+        [900000, 1],
     ] as List<[i32, i32]> {
         assert is_exact::<u8>(&empty(width, height), 1);
     }
@@ -167,6 +167,11 @@ test "the transformation of a long and narrow JPEG 2000 counts" {
         assert decode::<u8>(&file) matches { Ok(_) };
         assert is_too_large::<u8>(&file, side as i64);
     }
+    // Its code-blocks and its transformation each fit beside an image of this
+    // size, but not both.
+    let both = 1000000;
+    assert decode::<u8>(&empty(1, both)) matches { Ok(_) };
+    assert is_too_large::<u8>(&empty(1, both), both as i64);
     // Whatever the caller allows, a side of this many samples is too long.
     let long = 1 << 25;
     for let most of [1 << 28, i64::MAX] as List<i64> {

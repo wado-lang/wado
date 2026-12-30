@@ -1,14 +1,14 @@
 //! JPEG 2000 images, as ITU-T T.800 defines them: a codestream alone, or in a
 //! JP2 file, which says what its components are. An ICC profile is left out.
 
+use { Budget } from "./budget.wado";
 use { Color, Image, ImageError, Sample, malformed, to_sample, unsupported } from "./image.wado";
 use { Codestream, decode_codestream } from "./jpeg2000_codestream.wado";
 use { Area, ByteOrder, rgb_of_ycbcr } from "./numbers.wado";
 
 /// The image of `file`, which is a JP2 file. "a conforming reader shall ignore
-/// all codestreams after the first", so nothing after that is read. The image has
-/// `most` samples at most.
-internal fn read_jp2<S: Sample>(file: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
+/// all codestreams after the first", so nothing after that is read.
+internal fn read_jp2<S: Sample>(file: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
     let mut header: Option<List<FileBox>> = null;
     let mut at = 0;
     while at < file.len() {
@@ -18,17 +18,16 @@ internal fn read_jp2<S: Sample>(file: &ByteSlice, most: i64) -> Result<Image<S>,
         }
         if part.is(b"jp2c") {
             let boxes = header.ok_or(ImageError::Malformed)?;
-            return image_of::<S>(&decode_codestream(&part.content, most)?, &boxes, most);
+            return image_of::<S>(&decode_codestream(&part.content, budget)?, &boxes, budget);
         }
         at = part.end;
     }
     return malformed();
 }
 
-/// The image of the codestream `file`, of gray samples or of red, green and blue,
-/// `most` at most.
-internal fn read_j2k<S: Sample>(file: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
-    return image_of::<S>(&decode_codestream(file, most)?, &[], most);
+/// The image of the codestream `file`, of gray samples or of red, green and blue.
+internal fn read_j2k<S: Sample>(file: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
+    return image_of::<S>(&decode_codestream(file, budget)?, &[], budget);
 }
 
 /// "I.4 Box definition".
@@ -90,7 +89,11 @@ enum ColorSpace {
     Ycc,
 }
 
-fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>, most: i64) -> Result<Image<S>, ImageError> {
+fn image_of<S: Sample>(
+    codestream: &Codestream,
+    boxes: &List<FileBox>,
+    budget: &mut Budget,
+) -> Result<Image<S>, ImageError> {
     let space = space_of(boxes)?;
     let channels = Channels::<S>::read(codestream.components.len(), boxes)?;
     let is_gray = match space {
@@ -106,7 +109,7 @@ fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>, most: i64
     if let Some(definition) = opacity {
         sources.push(channels.sources.get(definition.channel).ok_or(ImageError::Malformed)?);
     }
-    let mut image = drawn(codestream, &channels, &sources, Color::of(is_gray, opacity matches { Some(_) }), most)?;
+    let mut image = drawn(codestream, &channels, &sources, Color::of(is_gray, opacity matches { Some(_) }), budget)?;
     if space == ColorSpace::Ycc {
         let samples = &mut image.samples;
         for let mut i = 0; i < samples.len(); i += sources.len() {
@@ -119,13 +122,13 @@ fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>, most: i64
     return Result::Ok(image);
 }
 
-/// The image whose channels come from `sources`, of `most` samples at most.
+/// The image whose channels come from `sources`.
 fn drawn<S: Sample>(
     codestream: &Codestream,
     channels: &Channels<S>,
     sources: &List<[i32, Option<i32>]>,
     color: Color,
-    most: i64,
+    budget: &mut Budget,
 ) -> Result<Image<S>, ImageError> {
     // "M = gcd{XRsizc, YRsizc | for all c, 0 ≤ c < Csiz}".
     let mut unit = 0 as i64;
@@ -134,8 +137,7 @@ fn drawn<S: Sample>(
     }
     let rect = codestream.rect.over(unit, unit);
     let area = Area::of(rect.right - rect.left, rect.bottom - rect.top)?;
-    area.check(color.channels(), most)?;
-    let mut image = Image::<S>::over(area, color);
+    let mut image = Image::<S>::over(budget.canvas(area, color)?);
     for let [channel, [component, column]] of sources.into_iter().enumerate() {
         if component >= codestream.components.len() {
             return malformed();

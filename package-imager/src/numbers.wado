@@ -25,16 +25,6 @@ impl Area {
         return Result::Ok(Area { width: width as i32, height: height as i32 });
     }
 
-    /// Whether a decoder may make `channels` samples for each pixel, where it may
-    /// make `most` for an image.
-    internal fn check(&self, channels: i32, most: i64) -> Result<(), ImageError> {
-        return if self.pixels() as i64 * channels as i64 > most {
-            Result::Err(ImageError::TooLarge);
-        } else {
-            Result::Ok(());
-        };
-    }
-
     internal fn width(&self) -> i32 {
         return self.width;
     }

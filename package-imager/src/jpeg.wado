@@ -2,7 +2,8 @@
 //! ITU-T T.81 defines them, with the colors ITU-T T.872 gives each.
 
 use { LinearArray } from "core:linear";
-use { Image, ImageError, Work, malformed, unsupported } from "./image.wado";
+use { Budget, Canvas } from "./budget.wado";
+use { Color, Image, ImageError, malformed, unsupported } from "./image.wado";
 use { Band, BitReader, Carried, HuffmanTable } from "./jpeg_entropy.wado";
 use { Component } from "./jpeg_samples.wado";
 use { LumaForm } from "./luma.wado";
@@ -30,9 +31,8 @@ global APP14: i32 = 0xEE;
 /// one, since an end-of-band run may pass over them without a bit.
 global TABLE_WORK: i64 = 1 << 12;
 
-/// The image of a file that begins with an SOI marker, of `most` samples at most.
-internal fn read_jpeg(bytes: &ByteSlice, most: i64) -> Result<Image<u8>, ImageError> {
-    let mut work = Work::of(most);
+/// The image of a file that begins with an SOI marker.
+internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
     let mut tables = Tables {
         steps: List::filled(4, []),
         dc: List::filled(4, null),
@@ -63,7 +63,7 @@ internal fn read_jpeg(bytes: &ByteSlice, most: i64) -> Result<Image<u8>, ImageEr
         at += length;
         match marker.code {
             == DQT => tables.set_steps(&segment)?,
-            == DHT => tables.set_codes(&segment, &mut work)?,
+            == DHT => tables.set_codes(&segment, budget)?,
             == DRI => {
                 if segment.len() != 2 {
                     return malformed();
@@ -83,7 +83,7 @@ internal fn read_jpeg(bytes: &ByteSlice, most: i64) -> Result<Image<u8>, ImageEr
                 }
                 let coded = Coded::from(bytes, at);
                 at = coded.end;
-                frames[0].decode(&segment, &tables, coded.intervals, &mut work)?;
+                frames[0].decode(&segment, &tables, coded.intervals, budget)?;
             },
             code => {
                 // DAC, which conditions arithmetic codes, is among the markers of
@@ -96,7 +96,7 @@ internal fn read_jpeg(bytes: &ByteSlice, most: i64) -> Result<Image<u8>, ImageEr
                     if !frames.is_empty() {
                         return malformed();
                     }
-                    frames.push(Frame::of(&segment, code, bytes.len(), most)?);
+                    frames.push(Frame::of(&segment, code, bytes.len(), budget)?);
                 } else if code < RST0 || code == SOI || RST0 <= code <= RST7 {
                     return malformed();
                 }
@@ -148,10 +148,10 @@ impl Tables {
         return Result::Ok(());
     }
 
-    fn set_codes(&mut self, segment: &ByteSlice, work: &mut Work) -> Result<(), ImageError> {
+    fn set_codes(&mut self, segment: &ByteSlice, budget: &mut Budget) -> Result<(), ImageError> {
         let mut at = 0;
         while at < segment.len() {
-            work.spend(TABLE_WORK)?;
+            budget.spend(TABLE_WORK)?;
             let [kind, target] = nibbles(segment[at]);
             if kind > 1 || target > 3 || segment.len() - at < 17 {
                 return malformed();
@@ -213,7 +213,7 @@ impl Coded {
 }
 
 affine struct Frame {
-    area: Area,
+    canvas: Canvas,
     is_progressive: bool,
     /// `Ci` of each component, then `Tqi`.
     names: List<[i32, i32]>,
@@ -221,9 +221,8 @@ affine struct Frame {
 }
 
 impl Frame {
-    /// The frame a header specifies, of a file of `file_bytes` and an image of
-    /// `limit` samples at most.
-    fn of(segment: &ByteSlice, code: i32, file_bytes: i32, limit: i64) -> Result<Frame, ImageError> {
+    /// The frame a header specifies, of a file of `file_bytes`.
+    fn of(segment: &ByteSlice, code: i32, file_bytes: i32, budget: &mut Budget) -> Result<Frame, ImageError> {
         if segment.len() < 6 {
             return malformed();
         }
@@ -244,7 +243,7 @@ impl Frame {
         if count != 1 && count != 3 {
             return malformed();
         }
-        area.check(count, limit)?;
+        let canvas = budget.canvas(area, if count == 1 { Color::Gray } else { Color::Rgb })?;
         let mut names: List<[i32, i32]> = [];
         let mut factors: List<[i32, i32]> = [];
         let mut most = [1, 1];
@@ -283,7 +282,7 @@ impl Frame {
             }
             components[components.len() - 1].coefficients = LinearArray::<i16>::filled(columns * rows * 64, 0);
         }
-        return Result::Ok(Frame { area, is_progressive: code == SOF2, names, components: move components });
+        return Result::Ok(Frame { canvas, is_progressive: code == SOF2, names, components: move components });
     }
 
     /// Decode the scan of header `segment`, whose data is `intervals`.
@@ -292,7 +291,7 @@ impl Frame {
         segment: &ByteSlice,
         tables: &Tables,
         intervals: List<ByteList>,
-        work: &mut Work,
+        budget: &mut Budget,
     ) -> Result<(), ImageError> {
         let count = segment.get(0).ok_or(ImageError::Malformed)? as i32;
         if !(1 <= count <= 3) || segment.len() != 4 + 2 * count {
@@ -304,7 +303,7 @@ impl Frame {
         }
         let mut parts: List<ScanPart> = [];
         for let i of 0..<count {
-            work.spend(TABLE_WORK)?;
+            budget.spend(TABLE_WORK)?;
             let name = segment[1 + 2 * i] as i32;
             let component = self.names.into_iter().position(&|n| n.0 == name).ok_or(ImageError::Malformed)?;
             let [dc, ac] = nibbles(segment[2 + 2 * i]);
@@ -341,7 +340,7 @@ impl Frame {
         let units = columns * rows;
         for let part of &parts {
             let blocks = units as i64 * (part.unit.0 * part.unit.1) as i64;
-            work.spend(blocks * (1 + (band.last - band.first) / 16) as i64)?;
+            budget.spend(blocks * (1 + (band.last - band.first) / 16) as i64)?;
         }
         let each = if tables.restart == 0 { units } else { tables.restart };
         if intervals.len() != units.div_ceil(each) {
@@ -394,7 +393,7 @@ impl Frame {
 
     /// The image, whose every component is to have had a scan.
     fn image(self, is_rgb: bool) -> Result<Image<u8>, ImageError> {
-        let Frame { area, components, .. } = move self;
+        let Frame { canvas, components, .. } = move self;
         let mut planes: List<Plane> = [];
         for let c of move components {
             if c.steps.is_empty() {
@@ -404,10 +403,10 @@ impl Frame {
         }
         let last = planes.pop().unwrap();
         let Some(middle) = planes.pop() else {
-            return Result::Ok(gray_image(move last, area));
+            return Result::Ok(gray_image(move last, canvas));
         };
         let form = if is_rgb { null } else { Option::Some(YCBCR) };
-        return Result::Ok(color_image(planes.pop().unwrap(), move middle, move last, area, form));
+        return Result::Ok(color_image(planes.pop().unwrap(), move middle, move last, canvas, form));
     }
 }
 
