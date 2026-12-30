@@ -1,18 +1,21 @@
-//! Writes `src/onnx_op.wado`, the operators the specifications define, and
-//! `src/schema_forms.wado`, the forms of each, from their documentation: ONNX's
-//! `docs/Changelog.md` and `docs/Changelog-ml.md`, and onnxruntime's
-//! `docs/ContribOperators.md`. Each file is given as an argument, the two
-//! outputs last.
+//! Writes `src/onnx_op.wado`, the operators the specifications define,
+//! `src/schema_forms.wado`, the forms of each, and
+//! `src/function/operators.wado`, each as a struct its body reads, from their
+//! documentation: ONNX's `docs/Changelog.md` and `docs/Changelog-ml.md`, and
+//! onnxruntime's `docs/ContribOperators.md`. Each file is given as an argument,
+//! the three outputs last.
 //!
 //! An operator's form is what the documentation states from one opset version
-//! on: its attributes, each with its kind and its default where one is given,
-//! and how many inputs and outputs it takes, `-1` for no bound.
+//! on: its attributes, each with its kind and its default where one is given, its
+//! inputs and outputs by name, and how many of each it takes, `-1` for no
+//! bound.
 
 use { args, eprintln, exit, Environment, Exit, Stderr } from "core:cli";
 use { Command } from "wasi:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { CodeWriter, ModuleSpec, wado } from "wado-lang:wadopoet";
+use { written_operators } from "./onnx_operators.wado";
 
 /// The section of an operator's documentation a line falls in.
 enum Section {
@@ -22,25 +25,35 @@ enum Section {
     Outputs,
 }
 
-/// The count of a list of inputs or outputs: the bounds its heading states, or
-/// the entries the list holds.
-struct Count {
+/// An input or an output as its `<dt>` heading states it.
+internal struct Slot {
+    internal name: String,
+    internal optional: bool = false,
+    internal variadic: bool = false,
+}
+
+/// A list of inputs or outputs: the bounds its heading states, and the entries
+/// it holds, which are the bounds where the heading states none.
+internal struct Count {
     stated: Option<[i32, i32]> = null,
-    listed: i32 = 0,
+    internal listed: List<Slot> = [],
 }
 
 impl Count {
     fn bounds(&self) -> [i32, i32] {
-        return self.stated.unwrap_or([self.listed, self.listed]);
+        return self.stated.unwrap_or([
+            self.listed.len(),
+            self.listed.len(),
+        ]);
     }
 }
 
-struct Form {
-    name: String,
-    since: i32,
-    attributes: List<Attribute> = [],
-    inputs: Count = Count {},
-    outputs: Count = Count {},
+internal struct Form {
+    internal name: String,
+    internal since: i32,
+    internal attributes: List<Attribute> = [],
+    internal inputs: Count = Count {},
+    internal outputs: Count = Count {},
     /// The `####` headings read so far.
     headings: List<String> = [],
 }
@@ -61,9 +74,10 @@ fn stated_bounds(heading: &String) -> Option<[i32, i32]> {
 }
 
 /// An attribute as its `<dt>` heading and its `<dd>` description state it.
-struct Attribute {
-    name: String,
-    kind: String,
+internal struct Attribute {
+    internal name: String,
+    internal kind: String,
+    internal required: bool = false,
     /// The default the heading gives, which prints a float to six significant
     /// digits.
     headed: Option<String> = null,
@@ -75,7 +89,7 @@ impl Attribute {
     /// The text of the attribute's default. A scalar's default is the
     /// description's number where it states one: the heading rounds a float,
     /// and some headings give none at all.
-    fn default(&self) -> Option<String> {
+    internal fn default(&self) -> Option<String> {
         return match [self.headed, self.described] {
             [Some(h), Some(d)] => {
                 assert agrees(&h, &d), `${self.name}: the heading's default ${h} is not the description's ${d}`;
@@ -151,9 +165,22 @@ fn attribute_of(entry: &String) -> Attribute {
         };
     }
     if let Some(at) = typed.find(" (required)") {
-        return Attribute { name, kind: kind_of(&typed.substr_bytes(0, at).to_string()) };
+        return Attribute { name, kind: kind_of(&typed.substr_bytes(0, at).to_string()), required: true };
     }
     return Attribute { name, kind: kind_of(&typed) };
+}
+
+/// An input's or an output's `<dt>` heading: its name, then its marks, as
+/// `(optional, differentiable)`, where it has any.
+fn slot_of(entry: &String) -> Slot {
+    let rest = entry.trim_prefix("<dt><tt>").to_string();
+    let [name, after] = rest.split_once("</tt>").unwrap();
+    let [marks, _] = after.split_once(" : ").unwrap();
+    return Slot {
+        name: name.to_string(),
+        optional: marks.contains("optional"),
+        variadic: marks.contains("variadic"),
+    };
 }
 
 /// The phrases a description states a default with, before its number.
@@ -187,7 +214,7 @@ fn kind_of(written: &String) -> String {
 /// The `OnnxOp` case of the operator ONNX names `name`: each part of its
 /// domain capitalized, then its own name, which an operator of the default
 /// domain is alone.
-fn case_of(name: &String) -> String {
+internal fn case_of(name: &String) -> String {
     let mut case = "";
     for let part of name.split(".") {
         case.push_str(&part.substr_bytes(0, 1).to_ascii_uppercase());
@@ -330,8 +357,8 @@ impl Form {
         if line.starts_with("<dt><tt>") {
             match section {
                 _::Attributes => self.attributes.push(attribute_of(line)),
-                _::Inputs => self.inputs.listed += 1,
-                _::Outputs => self.outputs.listed += 1,
+                _::Inputs => self.inputs.listed.push(slot_of(line)),
+                _::Outputs => self.outputs.listed.push(slot_of(line)),
                 _::Other => {
                 },
             }
@@ -647,8 +674,17 @@ fn undocumented() -> Form {
             Attribute { name: "epsilon", kind: "float", headed: Option::Some("1e-5") },
             int("stash_type", "1"),
         ],
-        inputs: Count { stated: Option::Some([2, 2]) },
-        outputs: Count { stated: Option::Some([1, 1]) },
+        inputs: Count {
+            listed: [
+                Slot { name: "X" },
+                Slot { name: "scale" },
+            ],
+        },
+        outputs: Count {
+            listed: [
+                Slot { name: "Y" },
+            ],
+        },
     };
 }
 
@@ -702,11 +738,18 @@ fn rewritten(forms: &mut List<Form>, op: String, name: String, rewrite: fn(&mut 
 
 export(Command::run) fn run() with (Stderr, Exit, Environment, Preopens) {
     let given = args();
-    if given.len() < 3 {
-        eprintln("usage: onnx_schema <documentation.md>... <onnx_op.wado> <schema_forms.wado>");
+    if given.len() < 4 {
+        eprintln(
+            "usage: onnx_schema <documentation.md>... <onnx_op.wado> <schema_forms.wado> <operators.wado>",
+        );
         exit(2);
     }
-    let read = given.into_iter().take(given.len() - 2).collect();
+    let read = given.into_iter().take(given.len() - 3).collect();
+    let [ops_path, forms_path, operators_path] = [
+        given[read.len()],
+        given[read.len() + 1],
+        given[read.len() + 2],
+    ];
     let mut forms: List<Form> = [];
     for let path of &read {
         forms_of(&fs::read_to_string(path).unwrap(), &mut forms);
@@ -717,7 +760,7 @@ export(Command::run) fn run() with (Stderr, Exit, Environment, Preopens) {
     let mut ops = CodeWriter::new();
     module.emit(&mut ops);
     written_ops(&forms, &mut ops);
-    fs::write(&given[given.len() - 2], &ops.to_string()).unwrap();
+    fs::write(&ops_path, &ops.to_string()).unwrap();
     let mut w = CodeWriter::new();
     module.emit(&mut w);
     w.line("use { OnnxOp } from \"./onnx_op.wado\";");
@@ -731,5 +774,13 @@ export(Command::run) fn run() with (Stderr, Exit, Environment, Preopens) {
     }
     w.dedent();
     w.line("];");
-    fs::write(&given[given.len() - 1], &w.to_string()).unwrap();
+    fs::write(&forms_path, &w.to_string()).unwrap();
+    let mut structs = CodeWriter::new();
+    module.emit(&mut structs);
+    structs.line("use { Attr, Graph, Node } from \"../graph.wado\";");
+    structs.line("use { OnnxOp } from \"../onnx_op.wado\";");
+    structs.line("use { Decomposed, Operator } from \"./body.wado\";");
+    structs.blank();
+    written_operators(&forms, &mut structs);
+    fs::write(&operators_path, &structs.to_string()).unwrap();
 }

@@ -108,14 +108,53 @@ them.
 `internal` takes an optional list of paths. An item declared
 `internal("./a.wado", "./g4/**")` reaches the file that declares it and the
 modules of its package those paths match, and no other module. Its rung sits
-between the file and the package:
+between the file and the package.
 
-| Keyword              | Reach                                   |
-| -------------------- | --------------------------------------- |
-| (none)               | The defining file                       |
-| `internal("./p", …)` | The defining file and the modules named |
-| `internal`           | Every module of the package             |
-| `pub`                | Other packages                          |
+A reach is a set of modules. The rules below are functions on such sets, over
+the modules that `Modules` names:
+
+<!-- {"source":"./rules/visibility.wado"} -->
+
+```wado
+/// Modules enough to tell every reach apart. `Lib`, `A`, `B` and `C` are files
+/// of one package, and `Other` is in another. Two files a path names show a
+/// reach neither holds of the other, and `C`, which none names, keeps the two
+/// together from being the package.
+pub flags Modules {
+    Lib,
+    A,
+    B,
+    C,
+    Other,
+}
+
+/// What a declaration, or a `use`, writes before itself.
+pub variant Modifier {
+    Private,
+    /// `internal("./a.wado", …)`, by the modules its paths match.
+    InternalTo(Modules),
+    Internal,
+    Pub,
+    Export,
+}
+
+pub fn package_of(module: Modules) -> Modules {
+    if module == Modules::Other {
+        return Modules::Other;
+    }
+    return Modules::Lib | Modules::A | Modules::B | Modules::C;
+}
+
+/// The modules a declaration in `home` reaches.
+pub fn reach(home: Modules, written: Modifier) -> Modules {
+    return match written {
+        _::Private => home,
+        InternalTo(named) => home | named & package_of(home),
+        _::Internal => package_of(home),
+        _::Pub | _::Export => Modules::all(),
+    };
+}
+```
 
 <!-- {"fixture":"sub/internal_path_scope_lib.wado"} -->
 
@@ -153,11 +192,24 @@ patterns.
 
 #### Module Bounds
 
-`#![internal("<path>", …)]` bounds every item of its module. An item reaches
-the modules both its own modifier and the bound admit, so `internal` in a
-bounded module reaches what the bound names. A `pub` or `export` item, or a
-`pub use`, in a bounded module is an error, since it claims a reach the bound
-never gives. A module writes one bound; a second is an error.
+`#![internal("<path>", …)]` bounds every item of its module, a `use` that
+re-exports included. A `pub` or `export` in a bounded module is an error, since
+it claims a reach the bound never gives:
+
+<!-- {"source":"./rules/visibility.wado"} -->
+
+```wado
+/// The same in a module whose `#![internal(…)]` names `bound`, or `null` where
+/// the modifier is an error there.
+pub fn bounded_reach(home: Modules, written: Modifier, bound: Modules) -> Option<Modules> {
+    if written matches { _::Pub | _::Export } {
+        return null;
+    }
+    return Option::Some(reach(home, written) & reach(home, Modifier::InternalTo(bound)));
+}
+```
+
+A module writes one bound; a second is an error.
 
 <!-- {"fixture":"sub/internal_module_bound_lib.wado"} -->
 
@@ -186,14 +238,38 @@ struct Hidden { n: i32 }
 pub fn make() -> Hidden { return Hidden { n: 0 }; }   // ERROR: widen `Hidden`, or narrow `make`
 ```
 
-The rule holds at every rung: an item may not name a type whose reach leaves
-out a module the item reaches, so an `internal` item that reaches another
-module may not name a file-private type either. `export` counts as `pub` here.
+The rule holds at every rung, and `may_name` is the whole of it:
+
+<!-- {"source":"./rules/visibility.wado"} -->
+
+```wado
+/// Whether what reaches `by` may name what reaches `named`: no module may
+/// reach the one and not the other.
+///
+/// A signature names a type with the reach of its item. A `use` names an item
+/// with the reach its own modifier gives in its module, so an import that
+/// re-exports nothing names it from that module alone.
+pub fn may_name(by: Modules, named: Modules) -> bool {
+    return by & named == by;
+}
+```
+
 Whether the type crosses the CM boundary is a separate question, answered at
 the definition site.
 
 A member reaches no further than what encloses it, whatever its own modifier
-says. A struct field reaches no further than its struct. An impl's member
+says:
+
+<!-- {"source":"./rules/visibility.wado"} -->
+
+```wado
+/// A member reaches the modules that both it and what encloses it reach.
+pub fn member_reach(enclosing: Modules, member: Modules) -> Modules {
+    return enclosing & member;
+}
+```
+
+A struct field reaches no further than its struct. An impl's member
 reaches no further than the impl's head, and a trait impl's no further than the
 trait either: a caller has to be able to write the head to name the member.
 This cap is the member's reach for access as well as for its signature, so a
@@ -234,16 +310,14 @@ as members of the importing module, at the modifier's reach:
 | `internal("./p") use { x } from "M"` | `x` is re-exported to the modules named     |
 | `use { x } from "M"`                 | file-private import; `x` is not re-exported |
 
-A re-export cannot reach further than `x` itself, so `pub use { x }` requires
-`x` to be `pub`; claiming more is a compile error at the re-export. Narrowing is
-allowed.
+Every `use` names `x` with the reach in this table, so `may_name` of
+[Signature Reach](#signature-reach) decides it: `pub use { x }` requires `x` to
+be `pub`, and narrowing is allowed. A `use` always reaches its own module, so
+one rule refuses both an import of a name the module cannot see and a re-export
+that claims more than `x` has. The error is at the `use`.
 
-A module can re-export only a name it can see: `x` must be importable there
-(`x` is `pub`, or `x` is `internal` and this module is one it reaches).
-Re-exporting a file-private name is a visibility error, like any other import.
-
-A name reached through a chain of re-exports reaches as far as the narrowest
-hop in the chain.
+It follows that a name reached through a chain of re-exports reaches as far as
+the narrowest hop in the chain.
 
 Rationale: [WEP: Visibility — `internal` / `pub` / `export`](./wep-2026-06-25-visibility-internal-pub-export.md)
 and [WEP: Path-Scoped Visibility](./wep-2026-11-29-path-scoped-visibility.md).

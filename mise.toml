@@ -596,6 +596,10 @@ run = "tools/dev-bin.sh wado run package-jade/tools/suite.wado"
 description = "Regenerate the affine_matrix_* e2e fixtures: an affine value moved by each consumer in each context it runs in"
 run = "tools/dev-bin.sh wado run tools/affine_matrix/main.wado"
 
+[tasks.gen-visibility-fixtures]
+description = "Regenerate the visibility_rule_* e2e fixtures: every case of rules/visibility.wado, accepted or refused"
+run = "tools/dev-bin.sh wado run rules/visibility_fixtures.wado"
+
 [tasks.oracle-gale-typescript]
 description = "List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's"
 tools = { java = "{{vars.java}}" }
@@ -918,7 +922,8 @@ curl -sfL -o package-loam/build/onnxruntime/ContribOperators.md \
 wado run --dir . package-loam/tools/onnx_schema.wado -- \
   vendor/onnx/docs/Changelog.md vendor/onnx/docs/Changelog-ml.md \
   package-loam/build/onnxruntime/ContribOperators.md \
-  package-loam/src/onnx_op.wado package-loam/src/schema_forms.wado
+  package-loam/src/onnx_op.wado package-loam/src/schema_forms.wado \
+  package-loam/src/function/operators.wado
 wado run --dir . package-loam/tools/onnx_codebooks.wado -- \
   vendor/onnx/docs/DequantizePacked.md package-loam/assets/codebooks
 """

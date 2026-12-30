@@ -138,8 +138,9 @@ pub variant FrameError {
     /// A control frame is fragmented, or carries more than
     /// `MAX_CONTROL_PAYLOAD` bytes (§5.5).
     Control,
-    /// The payload is longer than the decoder's limit (§10.4).
-    TooLarge,
+    /// The payload of a frame of this opcode is longer than the decoder's limit
+    /// (§10.4).
+    TooLarge(Opcode),
 }
 
 impl Display for FrameError {
@@ -150,7 +151,7 @@ impl Display for FrameError {
             _::Masking => f.write_str("the frame's masking is wrong for its sender"),
             _::Length => f.write_str("the payload length is not in its shortest form"),
             _::Control => f.write_str("a control frame is fragmented or longer than 125 bytes"),
-            _::TooLarge => f.write_str("the payload is larger than the limit"),
+            TooLarge(_) => f.write_str("the payload is larger than the limit"),
         }
     }
 }
@@ -314,7 +315,7 @@ impl FrameDecoder {
         }
         // Compared wide: the length may not fit an i32.
         if len > self.max_payload as u64 {
-            return Err(FrameError::TooLarge);
+            return Err(FrameError::TooLarge(opcode));
         }
         let mask = if masked { Option::Some(self.at + size) } else { null };
         if masked {
