@@ -215,16 +215,7 @@ fn fixup_adapter_return_from_call_site(
     type_table: &RefCell<TypeTable>,
     applied_returns: &mut IndexMap<usize, TypeId>,
 ) {
-    // A newtype over a CM resource (`type Trailers = Fields`) shares the base's
-    // canonical binding, so normalize to the underlying resource.
-    let call_site_type = {
-        let tt = type_table.borrow();
-        if matches!(tt.get(call_site_type), ResolvedType::Newtype { .. }) {
-            tt.representation_head(call_site_type)
-        } else {
-            call_site_type
-        }
-    };
+    let call_site_type = with_resources_unwrapped(call_site_type, &mut type_table.borrow_mut());
     if let Some(prev) = record_applied_return(applied_returns, adapter_key, call_site_type) {
         let tt = type_table.borrow();
         panic!(
@@ -241,6 +232,25 @@ fn fixup_adapter_return_from_call_site(
     let old_return_type = adapter.return_type;
     adapter.return_type = call_site_type;
     fixup_return_type_in_body(adapter, old_return_type, call_site_type);
+}
+
+/// `ty` with each newtype over a CM resource in it (`type Trailers = Fields`)
+/// read as that resource, whose binding it shares.
+fn with_resources_unwrapped(ty: TypeId, type_table: &mut TypeTable) -> TypeId {
+    fn collect(ty: TypeId, type_table: &TypeTable, unwrapped: &mut IndexMap<TypeId, TypeId>) {
+        let head = type_table.representation_head(ty);
+        if head != ty && type_table.is_resource_type(head) {
+            unwrapped.insert(ty, head);
+            return;
+        }
+        type_table.any_constituent(ty, &mut |held| {
+            collect(held, type_table, unwrapped);
+            false
+        });
+    }
+    let mut unwrapped = IndexMap::default();
+    collect(ty, type_table, &mut unwrapped);
+    type_table.replace_subterms(ty, &unwrapped)
 }
 
 /// Record `call_site_type` as the applied return for `adapter_key`, or answer

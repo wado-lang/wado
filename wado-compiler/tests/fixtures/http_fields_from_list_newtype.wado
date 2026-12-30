@@ -1,0 +1,29 @@
+// A static method inherited by a newtype over a resource returns the newtype,
+// nested in its `Result`. `Fields`, `Headers` and `Trailers` then share the one
+// binding of `[static]fields.from-list`.
+
+use { Request, Response, ErrorCode, Fields, Headers, FieldName, FieldValue, Trailers } from "wasi:http";
+
+export async fn handle(request: Request) -> Result<Response, ErrorCode> with Response {
+    let entries: List<[FieldName, FieldValue]> = [
+        ["x-one" as FieldName, b"1" as FieldValue],
+    ];
+
+    let fields = Fields::from_list(entries).unwrap();
+    assert fields.has("x-one" as FieldName);
+    let trailers = Trailers::from_list(entries).unwrap();
+    assert trailers.has("x-one" as FieldName);
+    let invalid: List<[FieldName, FieldValue]> = [
+        ["x one" as FieldName, b"1" as FieldValue],
+    ];
+    assert Headers::from_list(invalid) matches { Err(_) };
+    let headers = Headers::from_list(entries).unwrap();
+
+    let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+    let [response, _tx_future] = Response::new(move headers, null, move trailers_future);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+}
+
+__DATA__
+{"wasi:http/service": {"status": 200, "headers": [["x-one", "1"]]}}
