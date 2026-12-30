@@ -2,7 +2,7 @@
 
 use { Budget, Canvas } from "./budget.wado";
 use { Color, Image, ImageError, malformed } from "./image.wado";
-use { LumaForm } from "./luma.wado";
+use { STUDIO } from "./luma.wado";
 use { Area, zigzag } from "./numbers.wado";
 use { Plane, PlaneAxis, color_image } from "./plane.wado";
 use { ByteOrder, Reader } from "./reader.wado";
@@ -585,15 +585,6 @@ impl Frame {
         return color_image(plane(planes.pop().unwrap(), 2), move blue, move red, canvas, Option::Some(STUDIO));
     }
 }
-
-/// The colors of ITU-R BT.601, whose luma is of 16 to 235, and whose chroma is
-/// of 16 to 240 around 128.
-global STUDIO: LumaForm = LumaForm {
-    black: 16,
-    gain: 255.0 / 219.0,
-    blue: 1.772 * 255.0 / 224.0,
-    red: 1.402 * 255.0 / 224.0,
-};
 
 /// Read block `block` of `coefficients`, of kind `kind`, each multiplied by its
 /// step of `by`, and return whether one is not 0. `context` counts the blocks

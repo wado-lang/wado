@@ -1,0 +1,365 @@
+//! The tiles of a JPEG 2000: what their parts hold, and the samples they make.
+
+use { LinearArray } from "core:linear";
+use { f32x4, i16x8, i32x4, i64x2 } from "core:simd";
+use { Budget } from "./budget.wado";
+use { ImageError, malformed, unsupported } from "./image.wado";
+use { BlockDecoder } from "./jpeg2000_block.wado";
+use { ComponentCoding, Header, TileStyle } from "./jpeg2000_header.wado";
+use { Coded, Packets, Progression, Rect, TileComponent, read_packets } from "./jpeg2000_packets.wado";
+use { Coefficient, Irreversible, LevelAxis, Reversible, Table, rebuild } from "./jpeg2000_wavelet.wado";
+use { BLUE_WEIGHT, RED_WEIGHT } from "./luma.wado";
+use { Area } from "./numbers.wado";
+use { Reader } from "./reader.wado";
+
+global DATA: i32 = 0xFF93;
+
+/// The samples of a component of an image.
+pub affine struct StreamComponent {
+    /// How many bits a sample has, which is unsigned.
+    pub depth: i32,
+    /// "XRsiz" and "YRsiz": its samples are at the multiples of these on the
+    /// reference grid.
+    pub steps: [i64, i64],
+    pub rect: Rect,
+    /// 16 bits for each, in rows from the top.
+    samples: LinearArray<u8>,
+}
+
+impl StreamComponent {
+    /// The component that "Ssiz", "XRsiz" and "YRsiz" state in an image over
+    /// `image`, whose components before it have `held` samples.
+    internal fn read(
+        segment: &mut Reader,
+        image: &Rect,
+        held: i64,
+        budget: &mut Budget,
+    ) -> Result<StreamComponent, ImageError> {
+        let precision = segment.number(1)?;
+        let steps = [
+            segment.long(1)?,
+            segment.long(1)?,
+        ];
+        if steps.0 == 0 || steps.1 == 0 {
+            return malformed();
+        }
+        if precision & 0x80 != 0 {
+            return unsupported("a JPEG 2000 of signed samples");
+        }
+        if precision >= 16 {
+            return unsupported("a JPEG 2000 of samples of more than 16 bits");
+        }
+        let rect = image.over(steps.0, steps.1);
+        let [columns, rows] = [rect.right - rect.left, rect.bottom - rect.top];
+        // It may be empty, which an `Area` is not.
+        let count = if columns > 0 && rows > 0 { Area::of(columns, rows)?.pixels() } else { 0 };
+        budget.image(held + count as i64)?;
+        return Result::Ok(StreamComponent {
+            depth: precision + 1,
+            steps,
+            rect,
+            samples: LinearArray::<u8>::filled(count * 2, 0),
+        });
+    }
+
+    /// Write the samples of a tile over `rect`: "inverse DC level shifting", and
+    /// "clipping the value to the nearest value within the original dynamic
+    /// range".
+    fn put(&mut self, rect: &Rect, samples: &TileSamples) {
+        // Without a column there may still be 2³¹ rows, which no limit counts.
+        if rect.is_empty() {
+            return;
+        }
+        let half = 1 << self.depth - 1;
+        let stride = self.rect.width();
+        let width = rect.width();
+        for let y of 0..<rect.height() {
+            let from = y * width;
+            let to = ((rect.top - self.rect.top) as i32 + y) * stride + (rect.left - self.rect.left) as i32;
+            for let mut x = 0; x < width; x += 4 {
+                let held = i32::min(4, width - x);
+                let given = samples.values.some(from + x, 1, held);
+                let value = if samples.is_reversible {
+                    given;
+                } else {
+                    i32x4::trunc_sat_f32x4_s((given as f32x4).nearest());
+                };
+                let level = value.max_s(&i32x4::splat(-half)).min_s(&i32x4::splat(half - 1)) + i32x4::splat(half);
+                if held == 4 {
+                    let four = (level as i16x8).narrow_i32x4_u(&(level as i16x8)) as i64x2;
+                    self.samples.store_at((to + x) * 2, four.extract_lane(0));
+                } else {
+                    for let i of 0..<held {
+                        self.samples.store_at((to + x + i) * 2, level.extract_lane(i) as u16);
+                    }
+                }
+            }
+        }
+    }
+
+    /// How many samples it has.
+    internal fn len(&self) -> i32 {
+        return self.samples.len() / 2;
+    }
+
+    internal fn sample(&self, at: i32) -> i32 {
+        return self.samples.load_at::<u16>(at * 2) as i32;
+    }
+}
+
+/// The samples of a component in a tile, by the transformation that made them.
+affine struct TileSamples {
+    values: Table,
+    is_reversible: bool,
+}
+
+pub struct Tile {
+    header: Header,
+    /// The packet headers and the data of its parts, one after another.
+    packet_headers: Option<ByteList>,
+    data: ByteList,
+}
+
+impl Tile {
+    /// A tile whose parts are yet to be read, in an image of `components`.
+    internal fn empty(components: i32) -> Tile {
+        return Tile { header: Header::of(components), packet_headers: null, data: b"" };
+    }
+
+    /// Read what follows the first segment of a tile-part, which ends at `end`.
+    /// `all_headers` are the packet headers the main header has.
+    internal fn read_part(
+        &mut self,
+        reader: &mut Reader,
+        all_headers: &mut Option<Reader>,
+        end: i64,
+    ) -> Result<(), ImageError> {
+        self.header.drop_packet_headers();
+        let mut marker = reader.number(2)?;
+        while marker != DATA {
+            self.header.read(marker, reader)?;
+            marker = reader.number(2)?;
+        }
+        let mut headers = self.header.packet_headers();
+        if let Some(all) = all_headers {
+            let count = all.long(4)?;
+            headers = Option::Some(all.take(count)?.to_list() as ByteList);
+        }
+        // They go behind those of the parts before.
+        if let Some(more) = headers {
+            if let Some(before) = &mut self.packet_headers {
+                before.extend(&more);
+            } else {
+                self.packet_headers = Option::Some(more);
+            }
+        }
+        self.data.extend_from_slice(reader.take(end - reader.at() as i64)? as Slice<u8>);
+        return Result::Ok(());
+    }
+
+    /// Write the samples of the tile over `rect` into `components`.
+    internal fn decode(
+        &self,
+        rect: &Rect,
+        main: &Header,
+        components: &mut List<StreamComponent>,
+        budget: &mut Budget,
+    ) -> Result<(), ImageError> {
+        let style = self.header.style(main)?;
+        let mut codings: List<ComponentCoding> = [];
+        let mut coded: List<Coded> = [];
+        let mut parts = 0 as i64;
+        for let component of &*components {
+            let coding = self.header.coding(main, codings.len())?;
+            let within = rect.over(component.steps.0, component.steps.1);
+            let division = coding.style.division(&within).ok_or(ImageError::Malformed)?;
+            budget.hold(division.weight())?;
+            parts += division.weight();
+            budget.spend(division.work())?;
+            coded.push(Coded {
+                tile: TileComponent::of(within, &coding.style).ok_or(ImageError::Malformed)?,
+                style: coding.style,
+                steps: component.steps,
+            });
+            codings.push(coding);
+        }
+        let progressions = self.progressions(main, &style, budget)?;
+        let mut packets = Packets {
+            data: self.data,
+            headers: self.packet_headers,
+            at: 0,
+            header_at: 0,
+            may_start: style.may_start,
+            has_end: style.has_end,
+        };
+        read_packets(&mut packets, &mut coded, rect, &progressions, budget)?;
+        let mut samples: List<TileSamples> = [];
+        let mut decoder = BlockDecoder::new();
+        for let i of 0..<coded.len() {
+            let [coding, depth] = [&codings[i], components[i].depth];
+            let is_reversible = coding.style.is_reversible;
+            let values = if is_reversible {
+                samples_of::<Reversible>(&coded[i].tile, coding, depth, &mut decoder, budget)?;
+            } else {
+                samples_of::<Irreversible>(&coded[i].tile, coding, depth, &mut decoder, budget)?;
+            };
+            samples.push(TileSamples { values: move values, is_reversible });
+        }
+        if style.is_mixed {
+            unmix(&mut samples)?;
+        }
+        for let i of 0..<samples.len() {
+            components[i].put(&coded[i].tile.rect, &samples[i]);
+        }
+        budget.release(parts);
+        return Result::Ok(());
+    }
+
+    /// What orders the packets: the progressions a header states, or else the one
+    /// of `style` over all of the tile.
+    fn progressions(
+        &self,
+        main: &Header,
+        style: &TileStyle,
+        budget: &mut Budget,
+    ) -> Result<List<Progression>, ImageError> {
+        let mut progressions = self.header.progressions(main);
+        budget.spend(progressions.len() as i64)?;
+        if progressions.is_empty() {
+            progressions.push(Progression {
+                order: style.order,
+                resolutions: [0, 33],
+                components: [0, i32::MAX],
+                layers: style.layers,
+            });
+        }
+        for let progression of &mut progressions {
+            progression.layers = i32::min(progression.layers, style.layers);
+        }
+        return Result::Ok(progressions);
+    }
+}
+
+/// The samples of `depth` bits of a component in a tile, before their level is
+/// shifted.
+fn samples_of<N: Coefficient>(
+    tile: &TileComponent,
+    coding: &ComponentCoding,
+    depth: i32,
+    decoder: &mut BlockDecoder,
+    budget: &mut Budget,
+) -> Result<Table, ImageError> {
+    let { style, quantization, shift } = coding;
+    let stride = tile.rect.width();
+    let mut values = Table::of(stride * tile.rect.height());
+    let mut index = 0;
+    for let [r, resolution] of (&tile.resolutions).into_iter().enumerate() {
+        for let [b, band] of (&resolution.bands).into_iter().enumerate() {
+            let [exponent, mantissa] = quantization.step(index, style.levels - band.level).ok_or(ImageError::Malformed)?;
+            index += 1;
+            // "Mb = G + εb - 1".
+            let planes = quantization.guard_bits + exponent - 1;
+            // "Δb = 2^(Rb - εb) (1 + μb / 2¹¹)".
+            let step = f32::pow(2.0, (depth + band.gain - exponent) as f32) * (1.0 + mantissa as f32 / 2048.0);
+            for let precinct of &resolution.precincts {
+                for let block of &precinct.parts[b].blocks {
+                    if block.segments.is_empty() {
+                        continue;
+                    }
+                    let size = [block.width, block.height];
+                    let coded = planes + *shift - block.missing;
+                    decoder.decode(size, band.kind, style.block_style, coded, block.segments)?;
+                    let first = (band.top + block.top) * stride + band.left + block.left;
+                    let restored = |row: i32x4| N::restored(unshifted(row, *shift), step);
+                    put_block(&mut values, first, stride, decoder, size, &restored);
+                }
+            }
+        }
+        if r > 0 && !resolution.rect.is_empty() {
+            let across = LevelAxis { length: resolution.rect.width(), is_odd: resolution.rect.left % 2 == 1 };
+            let down = LevelAxis { length: resolution.rect.height(), is_odd: resolution.rect.top % 2 == 1 };
+            rebuild::<N>(&mut values, stride, across, down, budget)?;
+        }
+    }
+    return Result::Ok(move values);
+}
+
+/// Write the code-block of `size` that `decoder` decoded at `first` of `values`,
+/// whose rows are `stride` apart, as `restored` makes them.
+fn put_block(
+    values: &mut Table,
+    first: i32,
+    stride: i32,
+    decoder: &BlockDecoder,
+    size: [i32, i32],
+    restored: &fn(i32x4) -> i32x4,
+) {
+    let [width, height] = size;
+    for let mut y = 0; y < height; y += 4 {
+        for let mut x = 0; x < width; x += 4 {
+            let held = i32::min(4, width - x);
+            let rows = decoder.doubled_from(x, y);
+            for let [i, row] of [rows.0, rows.1, rows.2, rows.3].enumerate() {
+                if y + i < height {
+                    values.set_some(first + (y + i) * stride + x, 1, held, restored(row));
+                }
+            }
+        }
+    }
+}
+
+/// "H.1 Decoding of ROI": twice each coefficient, whose bits of a region of
+/// interest are `shift` above those of the background.
+fn unshifted(doubled: i32x4, shift: i32) -> i32x4 {
+    if shift == 0 || shift >= 30 {
+        return doubled;
+    }
+    let size = doubled.abs();
+    let sign = doubled >> 31;
+    let whole = size >> shift as u32 | i32x4::splat(1);
+    return doubled.bitselect(&size.lt(&i32x4::splat(2 << shift)), &((whole ^ sign) - sign));
+}
+
+/// Undo the transformation of the first three components, which are to be alike.
+fn unmix(samples: &mut List<TileSamples>) -> Result<(), ImageError> {
+    if samples.len() < 3 {
+        return malformed();
+    }
+    let len = samples[0].values.len();
+    let is_reversible = samples[0].is_reversible;
+    for let i of 1..<3 {
+        if samples[i].values.len() != len || samples[i].is_reversible != is_reversible {
+            return malformed();
+        }
+    }
+    for let mut at = 0; at < len; at += 4 {
+        let given = [
+            samples[0].values.four(at),
+            samples[1].values.four(at),
+            samples[2].values.four(at),
+        ];
+        let [red, green, blue] = if is_reversible { unmixed_whole(given) } else { unmixed(given) };
+        samples[0].values.set_four(at, red);
+        samples[1].values.set_four(at, green);
+        samples[2].values.set_four(at, blue);
+    }
+    return Result::Ok(());
+}
+
+/// "G.2.2 Inverse RCT".
+fn unmixed_whole(given: [i32x4, i32x4, i32x4]) -> [i32x4, i32x4, i32x4] {
+    let [first, second, third] = given;
+    let green = first - (second + third >> 2);
+    return [third + green, green, second + green];
+}
+
+/// "G.3.2 Inverse ICT".
+fn unmixed(given: [i32x4, i32x4, i32x4]) -> [i32x4, i32x4, i32x4] {
+    let [y, cb, cr] = [given.0 as f32x4, given.1 as f32x4, given.2 as f32x4];
+    let by = |values: f32x4, factor: f32| values * f32x4::splat(factor);
+    return [
+        (y + by(cr, RED_WEIGHT as f32)) as i32x4,
+        (y - by(cb, 0.34413) - by(cr, 0.71414)) as i32x4,
+        (y + by(cb, BLUE_WEIGHT as f32)) as i32x4,
+    ];
+}

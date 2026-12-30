@@ -6,7 +6,7 @@ use { Budget, Canvas } from "./budget.wado";
 use { Color, Image, ImageError, malformed, unsupported } from "./image.wado";
 use { Band, BitReader, Carried, HuffmanTable } from "./jpeg_entropy.wado";
 use { Component } from "./jpeg_samples.wado";
-use { LumaForm } from "./luma.wado";
+use { FULL_RANGE } from "./luma.wado";
 use { Area } from "./numbers.wado";
 use { Plane, PlaneAxis, color_image, gray_image } from "./plane.wado";
 use { ByteOrder, Reader } from "./reader.wado";
@@ -404,14 +404,10 @@ impl Frame {
         let Some(middle) = planes.pop() else {
             return Result::Ok(gray_image(move last, canvas));
         };
-        let form = if is_rgb { null } else { Option::Some(YCBCR) };
+        let form = if is_rgb { null } else { Option::Some(FULL_RANGE) };
         return Result::Ok(color_image(planes.pop().unwrap(), move middle, move last, canvas, form));
     }
 }
-
-/// "The inverse relationship for computing full scale 8-bit per colour channel
-/// gamma pre-corrected RGB values [...] from YCbCr colours", of ITU-T T.871.
-global YCBCR: LumaForm = LumaForm { black: 0, gain: 1.0, blue: 1.772, red: 1.402 };
 
 /// A component of a scan.
 struct ScanPart {

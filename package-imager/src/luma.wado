@@ -1,6 +1,42 @@
-//! Colors from the luma and the chroma that JPEG and lossy WebP store.
+//! Colors from the luma and the chroma that JPEG, JPEG 2000 and lossy WebP store.
 
 use { i16x8, i32x4, i8x16 } from "core:simd";
+use { Sample } from "./image.wado";
+
+/// What a color takes of its chroma, over the full range of both: 2 - 2 × 0.299
+/// for the red and 2 - 2 × 0.114 for the blue, by the luma of ITU-R BT.601.
+internal global RED_WEIGHT: f64 = 1.402;
+internal global BLUE_WEIGHT: f64 = 1.772;
+
+/// "The inverse relationship for computing full scale 8-bit per colour channel
+/// gamma pre-corrected RGB values [...] from YCbCr colours", of ITU-T T.871.
+internal global FULL_RANGE: LumaForm = LumaForm { black: 0, gain: 1.0, blue: BLUE_WEIGHT, red: RED_WEIGHT };
+
+/// The colors of ITU-R BT.601, whose luma is of 16 to 235, and whose chroma is
+/// of 16 to 240 around 128.
+internal global STUDIO: LumaForm = LumaForm {
+    black: 16,
+    gain: 255.0 / 219.0,
+    blue: BLUE_WEIGHT * 255.0 / 224.0,
+    red: RED_WEIGHT * 255.0 / 224.0,
+};
+
+/// The red, the green and the blue as `FULL_RANGE` has them, which samples of 16
+/// bits follow over their own range.
+internal fn rgb_of_ycbcr<S: Sample>(y: S, cb: S, cr: S) -> [S, S, S] {
+    let most = S::most();
+    let middle = ((most + 1) / 2) as f64;
+    let luma = y.value() as f64;
+    let blue = BLUE_WEIGHT * (cb.value() as f64 - middle);
+    let red = RED_WEIGHT * (cr.value() as f64 - middle);
+    // To add a half and truncate rounds to the nearest.
+    let nearest = |v: f64| S::of(i64::clamp((v + 0.5) as i64, 0, most));
+    return [
+        nearest(luma + red),
+        nearest(luma - (0.114 * blue + 0.299 * red) / 0.587),
+        nearest(luma + blue),
+    ];
+}
 
 /// How a format stores a color of 8-bit samples: its luma, and its chroma of the
 /// blue and of the red, each around 128. The red is `gain * (luma - black) +

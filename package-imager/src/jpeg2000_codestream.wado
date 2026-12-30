@@ -1,49 +1,22 @@
-//! The codestream of a JPEG 2000: the marker segments of Annex A of ITU-T T.800,
-//! and the samples of its tiles.
+//! The codestream of a JPEG 2000: the main header and the tile-parts, as Annex A
+//! of ITU-T T.800 lays them out.
 
-use { LinearArray } from "core:linear";
-use { f32x4, i16x8, i32x4, i64x2 } from "core:simd";
 use { Budget } from "./budget.wado";
-use { ImageError, malformed, unsupported } from "./image.wado";
-use { BlockDecoder } from "./jpeg2000_block.wado";
-use { Coded, CodingStyle, Packets, Progression, Rect, TileComponent, read_packets } from "./jpeg2000_packets.wado";
-use { Coefficient, Irreversible, LevelAxis, Reversible, Table, rebuild } from "./jpeg2000_wavelet.wado";
-use { Area } from "./numbers.wado";
+use { ImageError, malformed } from "./image.wado";
+use { END, Header } from "./jpeg2000_header.wado";
+use { Rect } from "./jpeg2000_packets.wado";
+use { StreamComponent, Tile } from "./jpeg2000_tile.wado";
 use { ByteOrder, Reader } from "./reader.wado";
 
 global START: i32 = 0xFF4F;
 global SIZE: i32 = 0xFF51;
-global STYLE: i32 = 0xFF52;
-global COMPONENT_STYLE: i32 = 0xFF53;
-global QUANTIZATION: i32 = 0xFF5C;
-global COMPONENT_QUANTIZATION: i32 = 0xFF5D;
-global REGION: i32 = 0xFF5E;
-global PROGRESSIONS: i32 = 0xFF5F;
-global ALL_HEADERS: i32 = 0xFF60;
-global TILE_HEADERS: i32 = 0xFF61;
 global TILE_PART: i32 = 0xFF90;
-global DATA: i32 = 0xFF93;
-global END: i32 = 0xFFD9;
-
-/// The kind of an image that states what T.800 leaves reserved.
-global LATER_PART: String = "a JPEG 2000 of a later part of the standard";
 
 /// The image a codestream holds.
 pub affine struct Codestream {
     /// "An image area is defined on the reference grid".
     pub rect: Rect,
     pub components: List<StreamComponent>,
-}
-
-pub affine struct StreamComponent {
-    /// How many bits a sample has, which is unsigned.
-    pub depth: i32,
-    /// "XRsiz" and "YRsiz": its samples are at the multiples of these on the
-    /// reference grid.
-    pub steps: [i64, i64],
-    pub rect: Rect,
-    /// 16 bits for each, in rows from the top.
-    samples: LinearArray<u8>,
 }
 
 /// How many samples the place for a component in the header of a tile counts as.
@@ -66,11 +39,25 @@ internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<
         main.read(marker, &mut reader)?;
         marker = reader.number(2)?;
     }
-    let mut tiles = List::<Option<Tile>>::filled(grid.across * grid.down, null);
+    let tiles = read_tiles(&mut reader, &main, grid.across * grid.down, image.components.len())?;
+    for let index of 0..<tiles.len() {
+        let Some(tile) = &tiles[index] else {
+            return malformed();
+        };
+        tile.decode(&grid.tile(index, &image.rect), &main, &mut image.components, budget)?;
+    }
+    return Result::Ok(move image);
+}
+
+/// Read the tile-parts, the marker of the first of which is read, and what ends
+/// the codestream. "tile-parts from other tiles may be interleaved in the
+/// codestream." A tile without a part is null.
+fn read_tiles(reader: &mut Reader, main: &Header, count: i32, components: i32) -> Result<List<Option<Tile>>, ImageError> {
+    let mut tiles = List::<Option<Tile>>::filled(count, null);
     let mut all_headers = main
         .packet_headers()
         .map(&|headers| Reader::of(&headers.as_byte_slice(), ByteOrder::MostFirst));
-    // "tile-parts from other tiles may be interleaved in the codestream."
+    let mut marker = TILE_PART;
     while marker == TILE_PART {
         let start = reader.at() - 2;
         let mut part = reader.segment()?;
@@ -81,36 +68,24 @@ internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<
         }
         // "If the Psot is 0, this tile-part is assumed to contain all data until
         // the EOC marker."
+        let last = reader.at() as i64 + reader.left() as i64;
         let end = if length > 0 {
             start as i64 + length;
-        } else if reader.from(bytes.len() as i64 - 2)?.number(2)? == END {
-            bytes.len() as i64 - 2;
+        } else if reader.from(last - 2)?.number(2)? == END {
+            last - 2;
         } else {
-            bytes.len() as i64;
+            last;
         };
         if tiles[index] matches { null } {
-            tiles[index] = Option::Some(Tile {
-                header: Header::of(image.components.len()),
-                packet_headers: null,
-                data: b"",
-            });
+            tiles[index] = Option::Some(Tile::empty(components));
         }
         // In place, as a tile may have many parts, and a copy takes all of them.
         if let Some(tile) = &mut tiles[index] {
-            tile.read_part(&mut reader, &mut all_headers, end)?;
+            tile.read_part(reader, &mut all_headers, end)?;
         }
         marker = if reader.left() == 0 { END } else { reader.number(2)? };
     }
-    if marker != END {
-        return malformed();
-    }
-    for let index of 0..<tiles.len() {
-        let Some(tile) = &tiles[index] else {
-            return malformed();
-        };
-        tile.decode(&grid.tile(index, &image.rect), &main, &mut image.components, budget)?;
-    }
-    return Result::Ok(move image);
+    return if marker == END { Result::Ok(tiles) } else { malformed() };
 }
 
 /// "B.3 Image area division into tiles": where the first tile starts, the size
@@ -125,6 +100,7 @@ struct Grid {
 }
 
 impl Grid {
+    /// The tile at `index` of an image over `image`.
     fn tile(&self, index: i32, image: &Rect) -> Rect {
         let left = self.left + (index % self.across) as i64 * self.width;
         let top = self.top + (index / self.across) as i64 * self.height;
@@ -134,6 +110,27 @@ impl Grid {
             right: i64::min(left + self.width, image.right),
             bottom: i64::min(top + self.height, image.bottom),
         };
+    }
+
+    /// The grid of an image over `image`, whose fields follow in `segment`.
+    fn read(segment: &mut Reader, image: &Rect) -> Result<Grid, ImageError> {
+        let [width, height, left, top] = [
+            segment.long(4)?,
+            segment.long(4)?,
+            segment.long(4)?,
+            segment.long(4)?,
+        ];
+        // The first tile is to hold the first sample.
+        if !(left <= image.left < left + width) || !(top <= image.top < top + height) {
+            return malformed();
+        }
+        let across = (image.right - left).div_ceil(width);
+        let down = (image.bottom - top).div_ceil(height);
+        // "Isot" is "0 to 65 534".
+        if across > 65535 || down > 65535 || across * down > 65535 {
+            return malformed();
+        }
+        return Result::Ok(Grid { left, top, width, height, across: across as i32, down: down as i32 });
     }
 }
 
@@ -146,593 +143,25 @@ fn read_size(segment: &mut Reader, budget: &mut Budget) -> Result<[Codestream, G
         segment.long(4)?,
         segment.long(4)?,
     ];
-    let [width, height, first, above] = [
-        segment.long(4)?,
-        segment.long(4)?,
-        segment.long(4)?,
-        segment.long(4)?,
-    ];
-    let is_tiled = first <= left < first + width && above <= top < above + height;
-    if left >= right || top >= bottom || !is_tiled {
-        return malformed();
-    }
-    let across = (right - first).div_ceil(width);
-    let down = (bottom - above).div_ceil(height);
-    let count = segment.number(2)?;
-    // "Csiz" is "1 to 16 384", and "Isot" "0 to 65 534".
-    if !(1 <= count <= 16384) || segment.left() < 3 * count || across > 65535 || down > 65535 || across * down > 65535 {
+    if left >= right || top >= bottom {
         return malformed();
     }
     let rect = Rect { left, top, right, bottom };
+    let grid = Grid::read(segment, &rect)?;
+    let count = segment.number(2)?;
+    // "Csiz" is "1 to 16 384".
+    if !(1 <= count <= 16384) || segment.left() < 3 * count {
+        return malformed();
+    }
     let mut components: List<StreamComponent> = [];
     let mut held = 0 as i64;
     for let _ of 0..<count {
-        let precision = segment.number(1)?;
-        let steps = [
-            segment.long(1)?,
-            segment.long(1)?,
-        ];
-        if steps.0 == 0 || steps.1 == 0 {
-            return malformed();
-        }
-        if precision & 0x80 != 0 {
-            return unsupported("a JPEG 2000 of signed samples");
-        }
-        if precision >= 16 {
-            return unsupported("a JPEG 2000 of samples of more than 16 bits");
-        }
-        let within = rect.over(steps.0, steps.1);
-        let [columns, rows] = [within.right - within.left, within.bottom - within.top];
-        if columns > 0 && rows > 0 {
-            held += Area::of(columns, rows)?.pixels() as i64;
-        }
-        budget.image(held)?;
-        components.push(StreamComponent {
-            depth: precision + 1,
-            steps,
-            rect: within,
-            samples: LinearArray::<u8>::filled(within.width() * within.height() * 2, 0),
-        });
+        let component = StreamComponent::read(segment, &rect, held, budget)?;
+        held += component.len() as i64;
+        components.push(move component);
     }
-    let grid = Grid {
-        left: first,
-        top: above,
-        width,
-        height,
-        across: across as i32,
-        down: down as i32,
-    };
     return Result::Ok([
         Codestream { rect, components: move components },
         grid,
     ]);
-}
-
-/// "A.6.1 Coding style default (COD)", without what it says of a component.
-struct TileStyle {
-    order: i32,
-    layers: i32,
-    /// Whether the first three components are transformed together.
-    is_mixed: bool,
-    may_start: bool,
-    has_end: bool,
-}
-
-/// "A.6.4 Quantization default (QCD)".
-struct Quantization {
-    guard_bits: i32,
-    /// The exponent and the mantissa of the step of each sub-band.
-    steps: List<[i32, i32]>,
-    /// Whether they are "signalled for NLLL sub-band only".
-    is_derived: bool,
-}
-
-/// What a header states for each component, or for those it does not name.
-struct Setting<T> {
-    common: Option<T>,
-    own: List<Option<T>>,
-}
-
-impl<T> Setting<T> {
-    fn unset(components: i32) -> Setting<T> {
-        return Setting { common: null, own: List::<Option<T>>::filled(components, null) };
-    }
-
-    fn of(&self, component: i32) -> Option<T> {
-        if let Some(own) = self.own[component] {
-            return Option::Some(own);
-        }
-        return self.common;
-    }
-
-    /// "Tile-part COC > Tile-part COD > Main COC > Main COD".
-    fn before(&self, main: &Setting<T>, component: i32) -> Option<T> {
-        if let Some(stated) = self.of(component) {
-            return Option::Some(stated);
-        }
-        return main.of(component);
-    }
-}
-
-/// The main header, or those of a tile's parts.
-struct Header {
-    style: Option<TileStyle>,
-    coding: Setting<CodingStyle>,
-    quantization: Setting<Quantization>,
-    /// "Binary shifting of ROI coefficients above the background".
-    shift: Setting<i32>,
-    progressions: List<Progression>,
-    /// The packet headers it holds, by the "Zppm" or "Zppt" of the marker segment
-    /// each came in.
-    pieces: List<[i32, ByteList]>,
-}
-
-impl Header {
-    fn of(components: i32) -> Header {
-        return Header {
-            style: null,
-            coding: Setting::unset(components),
-            quantization: Setting::unset(components),
-            shift: Setting::unset(components),
-            progressions: [],
-            pieces: [],
-        };
-    }
-
-    /// The packet headers of all its marker segments, or null where it has none.
-    fn packet_headers(&self) -> Option<ByteList> {
-        if self.pieces.is_empty() {
-            return null;
-        }
-        let mut joined = b"";
-        for let [_, bytes] of self.pieces.sorted_by(&|a, b| a.0.cmp(&b.0)) {
-            joined.extend(&bytes);
-        }
-        return Option::Some(joined);
-    }
-
-    /// Read the marker segment of `marker`.
-    fn read(&mut self, marker: i32, reader: &mut Reader) -> Result<(), ImageError> {
-        // Markers without a segment.
-        if 0xFF30 <= marker <= 0xFF3F {
-            return Result::Ok(());
-        }
-        if marker < 0xFF00 || marker == END {
-            return malformed();
-        }
-        let mut segment = reader.segment()?;
-        let components = self.coding.own.len();
-        match marker {
-            == STYLE => {
-                let flags = segment.number(1)?;
-                let order = segment.number(1)?;
-                let layers = segment.number(2)?;
-                let mixing = segment.number(1)?;
-                if order > 4 {
-                    return malformed();
-                }
-                if mixing > 1 {
-                    return unsupported("a JPEG 2000 of a component transformation of its own");
-                }
-                self.style = Option::Some(TileStyle {
-                    order,
-                    layers,
-                    is_mixed: mixing == 1,
-                    may_start: flags & 2 != 0,
-                    has_end: flags & 4 != 0,
-                });
-                self.coding.common = Option::Some(read_coding(&mut segment, flags & 1 != 0)?);
-            },
-            == COMPONENT_STYLE => {
-                let component = read_component(&mut segment, components)?;
-                let has_precincts = segment.number(1)? & 1 != 0;
-                self.coding.own[component] = Option::Some(read_coding(&mut segment, has_precincts)?);
-            },
-            == QUANTIZATION => {
-                self.quantization.common = Option::Some(read_quantization(&mut segment)?);
-            },
-            == COMPONENT_QUANTIZATION => {
-                let component = read_component(&mut segment, components)?;
-                self.quantization.own[component] = Option::Some(read_quantization(&mut segment)?);
-            },
-            == REGION => {
-                let component = read_component(&mut segment, components)?;
-                if segment.number(1)? != 0 {
-                    return malformed();
-                }
-                self.shift.own[component] = Option::Some(segment.number(1)?);
-            },
-            == PROGRESSIONS => {
-                let wide = if components < 257 { 1 } else { 2 };
-                while segment.left() > 0 {
-                    let first = segment.number(1)?;
-                    let from = segment.number(wide)?;
-                    let layers = segment.number(2)?;
-                    let last = segment.number(1)?;
-                    let to = segment.number(wide)?;
-                    let order = segment.number(1)?;
-                    if order > 4 {
-                        return malformed();
-                    }
-                    self.progressions.push(Progression {
-                        order,
-                        resolutions: [first, last],
-                        // "0 is interpreted as 256", where the index has a byte.
-                        components: [from, if to == 0 { i32::MAX } else { to }],
-                        layers,
-                    });
-                }
-            },
-            == ALL_HEADERS | == TILE_HEADERS => {
-                let place = segment.number(1)?;
-                self.pieces.push([place, segment.rest().to_list() as ByteList]);
-            },
-            // What this part of the standard defines beside the above is not needed.
-            0xFF4F..=0xFF6F | 0xFF90..=0xFF93 => {
-            },
-            _ => {
-                return unsupported(LATER_PART);
-            },
-        }
-        return Result::Ok(());
-    }
-}
-
-fn read_component(segment: &mut Reader, components: i32) -> Result<i32, ImageError> {
-    let component = segment.number(if components < 257 { 1 } else { 2 })?;
-    return if component < components { Result::Ok(component) } else { malformed() };
-}
-
-/// The "SPcod and SPcoc parameters", of Table A.15.
-fn read_coding(segment: &mut Reader, has_precincts: bool) -> Result<CodingStyle, ImageError> {
-    let levels = segment.number(1)?;
-    let block = [
-        segment.number(1)? + 2,
-        segment.number(1)? + 2,
-    ];
-    let block_style = segment.number(1)?;
-    let transformation = segment.number(1)?;
-    if levels > 32 || block.0 > 10 || block.1 > 10 || block.0 + block.1 > 12 {
-        return malformed();
-    }
-    if block_style >= 0x40 || transformation > 1 {
-        return unsupported(LATER_PART);
-    }
-    let mut precincts: List<[i32, i32]> = [];
-    if has_precincts {
-        for let _ of 0..=levels {
-            let exponents = segment.number(1)?;
-            precincts.push([exponents & 15, exponents >> 4]);
-        }
-    }
-    return Result::Ok(CodingStyle {
-        levels,
-        block,
-        block_style,
-        is_reversible: transformation == 1,
-        precincts,
-    });
-}
-
-/// The sub-bands of 32 decomposition levels, as many as "Lqcd", which is "4 to
-/// 197", has room for.
-global MOST_STEPS: i32 = 97;
-
-/// The "Quantization default values", of Table A.28.
-fn read_quantization(segment: &mut Reader) -> Result<Quantization, ImageError> {
-    let style = segment.number(1)?;
-    let kind = style & 31;
-    if kind > 2 {
-        return malformed();
-    }
-    let mut steps: List<[i32, i32]> = [];
-    while segment.left() > 0 {
-        if steps.len() == MOST_STEPS {
-            return malformed();
-        }
-        steps.push(if kind == 0 {
-            [segment.number(1)? >> 3, 0];
-        } else {
-            let step = segment.number(2)?;
-            [step >> 11, step & 0x7FF];
-        });
-    }
-    return Result::Ok(Quantization { guard_bits: style >> 5, steps, is_derived: kind == 1 });
-}
-
-impl Quantization {
-    /// The exponent and the mantissa of sub-band `index` in the order of F.3.1,
-    /// `above` levels below the highest.
-    fn step(&self, index: i32, above: i32) -> Option<[i32, i32]> {
-        if !self.is_derived {
-            return self.steps.get(index);
-        }
-        // "(εb, μb) = (εo - NL + nb, μo)".
-        let [exponent, mantissa] = self.steps.get(0)?;
-        return Option::Some([exponent - above, mantissa]);
-    }
-}
-
-struct Tile {
-    header: Header,
-    /// The packet headers and the data of its parts, one after another.
-    packet_headers: Option<ByteList>,
-    data: ByteList,
-}
-
-/// The samples of a component in a tile, by the transformation that made them.
-affine struct TileSamples {
-    values: Table,
-    is_reversible: bool,
-}
-
-impl Tile {
-    /// Read what follows the first segment of a tile-part, which ends at `end`.
-    /// `all_headers` are the packet headers the main header has.
-    fn read_part(&mut self, reader: &mut Reader, all_headers: &mut Option<Reader>, end: i64) -> Result<(), ImageError> {
-        self.header.pieces = [];
-        let mut marker = reader.number(2)?;
-        while marker != DATA {
-            self.header.read(marker, reader)?;
-            marker = reader.number(2)?;
-        }
-        let mut headers = self.header.packet_headers();
-        if let Some(all) = all_headers {
-            let count = all.long(4)?;
-            headers = Option::Some(all.take(count)?.to_list() as ByteList);
-        }
-        // They go behind those of the parts before.
-        if let Some(more) = headers {
-            if let Some(before) = &mut self.packet_headers {
-                before.extend(&more);
-            } else {
-                self.packet_headers = Option::Some(more);
-            }
-        }
-        self.data.extend_from_slice(reader.take(end - reader.at() as i64)? as Slice<u8>);
-        return Result::Ok(());
-    }
-
-    /// Write the samples of the tile over `rect` into `components`.
-    fn decode(
-        &self,
-        rect: &Rect,
-        main: &Header,
-        components: &mut List<StreamComponent>,
-        budget: &mut Budget,
-    ) -> Result<(), ImageError> {
-        let style = if let Some(own) = self.header.style {
-            own;
-        } else {
-            main.style.ok_or(ImageError::Malformed)?;
-        };
-        let mut coded: List<Coded> = [];
-        let mut parts = 0 as i64;
-        for let i of 0..<components.len() {
-            let coding = self.header.coding.before(&main.coding, i).ok_or(ImageError::Malformed)?;
-            let steps = components[i].steps;
-            let within = rect.over(steps.0, steps.1);
-            let division = coding.division(&within).ok_or(ImageError::Malformed)?;
-            parts += division.weight();
-            budget.hold(division.weight())?;
-            budget.spend(division.work())?;
-            coded.push(Coded {
-                tile: TileComponent::of(within, &coding).ok_or(ImageError::Malformed)?,
-                block_style: coding.block_style,
-                levels: coding.levels,
-                steps,
-            });
-        }
-        let own = &self.header.progressions;
-        let stated = if own.is_empty() { &main.progressions } else { own };
-        budget.spend(stated.len() as i64)?;
-        let mut progressions = *stated;
-        if progressions.is_empty() {
-            progressions.push(Progression {
-                order: style.order,
-                resolutions: [0, 33],
-                components: [0, i32::MAX],
-                layers: style.layers,
-            });
-        }
-        for let progression of &mut progressions {
-            progression.layers = i32::min(progression.layers, style.layers);
-        }
-        let mut packets = Packets {
-            data: self.data,
-            headers: self.packet_headers,
-            at: 0,
-            header_at: 0,
-            may_start: style.may_start,
-            has_end: style.has_end,
-        };
-        read_packets(&mut packets, &mut coded, rect, &progressions, budget)?;
-        let mut samples: List<TileSamples> = [];
-        let mut decoder = BlockDecoder::new();
-        // By place here and below, as `enumerate` copies what it walks.
-        for let i of 0..<coded.len() {
-            let tile = &coded[i].tile;
-            let coding = self.header.coding.before(&main.coding, i).ok_or(ImageError::Malformed)?;
-            let quantization = self.header.quantization.before(&main.quantization, i).ok_or(ImageError::Malformed)?;
-            let shift = self.header.shift.before(&main.shift, i).unwrap_or(0);
-            let depth = components[i].depth;
-            let values = if coding.is_reversible {
-                samples_of::<Reversible>(tile, &coding, &quantization, shift, depth, &mut decoder, budget)?;
-            } else {
-                samples_of::<Irreversible>(tile, &coding, &quantization, shift, depth, &mut decoder, budget)?;
-            };
-            samples.push(TileSamples { values: move values, is_reversible: coding.is_reversible });
-        }
-        if style.is_mixed {
-            unmix(&mut samples)?;
-        }
-        for let i of 0..<samples.len() {
-            components[i].put(&coded[i].tile.rect, &samples[i]);
-        }
-        budget.release(parts);
-        return Result::Ok(());
-    }
-}
-
-/// The samples of a component in a tile, before their level is shifted.
-fn samples_of<N: Coefficient>(
-    tile: &TileComponent,
-    coding: &CodingStyle,
-    quantization: &Quantization,
-    shift: i32,
-    depth: i32,
-    decoder: &mut BlockDecoder,
-    budget: &mut Budget,
-) -> Result<Table, ImageError> {
-    let stride = tile.rect.width();
-    let mut values = Table::of(stride * tile.rect.height());
-    let mut index = 0;
-    for let [r, resolution] of (&tile.resolutions).into_iter().enumerate() {
-        for let [b, band] of (&resolution.bands).into_iter().enumerate() {
-            let [exponent, mantissa] = quantization
-                .step(index, coding.levels - band.level)
-                .ok_or(ImageError::Malformed)?;
-            index += 1;
-            // "Mb = G + εb - 1".
-            let planes = quantization.guard_bits + exponent - 1;
-            // "Δb = 2^(Rb - εb) (1 + μb / 2¹¹)".
-            let step = f32::pow(2.0, (depth + band.gain - exponent) as f32) * (1.0 + mantissa as f32 / 2048.0);
-            for let precinct of &resolution.precincts {
-                for let block of &precinct.parts[b].blocks {
-                    if block.segments.is_empty() {
-                        continue;
-                    }
-                    let coded = planes + shift - block.missing;
-                    decoder.decode(
-                        [block.width, block.height],
-                        band.kind,
-                        coding.block_style,
-                        coded,
-                        block.segments,
-                    )?;
-                    let first = (band.top + block.top) * stride + band.left + block.left;
-                    for let mut y = 0; y < block.height; y += 4 {
-                        for let mut x = 0; x < block.width; x += 4 {
-                            let held = i32::min(4, block.width - x);
-                            let rows = decoder.doubled_from(x, y);
-                            for let [i, row] of [rows.0, rows.1, rows.2, rows.3].enumerate() {
-                                if y + i < block.height {
-                                    let restored = N::restored(unshifted(row, shift), step);
-                                    values.set_some(first + (y + i) * stride + x, 1, held, restored);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if r > 0 && !resolution.rect.is_empty() {
-            let across = LevelAxis { length: resolution.rect.width(), is_odd: resolution.rect.left % 2 == 1 };
-            let down = LevelAxis { length: resolution.rect.height(), is_odd: resolution.rect.top % 2 == 1 };
-            rebuild::<N>(&mut values, stride, across, down, budget)?;
-        }
-    }
-    return Result::Ok(move values);
-}
-
-/// "H.1 Decoding of ROI": twice each coefficient, whose bits of a region of
-/// interest are `shift` above those of the background.
-fn unshifted(doubled: i32x4, shift: i32) -> i32x4 {
-    if shift == 0 || shift >= 30 {
-        return doubled;
-    }
-    let size = doubled.abs();
-    let sign = doubled >> 31;
-    let whole = size >> shift as u32 | i32x4::splat(1);
-    return doubled.bitselect(&size.lt(&i32x4::splat(2 << shift)), &((whole ^ sign) - sign));
-}
-
-/// Undo the transformation of the first three components, which are to be alike.
-fn unmix(samples: &mut List<TileSamples>) -> Result<(), ImageError> {
-    if samples.len() < 3 {
-        return malformed();
-    }
-    let len = samples[0].values.len();
-    let is_reversible = samples[0].is_reversible;
-    for let i of 1..<3 {
-        if samples[i].values.len() != len || samples[i].is_reversible != is_reversible {
-            return malformed();
-        }
-    }
-    for let mut at = 0; at < len; at += 4 {
-        let given = [
-            samples[0].values.four(at),
-            samples[1].values.four(at),
-            samples[2].values.four(at),
-        ];
-        let [red, green, blue] = if is_reversible { unmixed_whole(given) } else { unmixed(given) };
-        samples[0].values.set_four(at, red);
-        samples[1].values.set_four(at, green);
-        samples[2].values.set_four(at, blue);
-    }
-    return Result::Ok(());
-}
-
-/// "G.2.2 Inverse RCT".
-fn unmixed_whole(given: [i32x4, i32x4, i32x4]) -> [i32x4, i32x4, i32x4] {
-    let [first, second, third] = given;
-    let green = first - (second + third >> 2);
-    return [third + green, green, second + green];
-}
-
-/// "G.3.2 Inverse ICT".
-fn unmixed(given: [i32x4, i32x4, i32x4]) -> [i32x4, i32x4, i32x4] {
-    let [y, cb, cr] = [given.0 as f32x4, given.1 as f32x4, given.2 as f32x4];
-    let by = |values: f32x4, factor: f32| values * f32x4::splat(factor);
-    return [
-        (y + by(cr, 1.402)) as i32x4,
-        (y - by(cb, 0.34413) - by(cr, 0.71414)) as i32x4,
-        (y + by(cb, 1.772)) as i32x4,
-    ];
-}
-
-impl StreamComponent {
-    /// Write the samples of a tile over `rect`: "inverse DC level shifting", and
-    /// "clipping the value to the nearest value within the original dynamic
-    /// range".
-    fn put(&mut self, rect: &Rect, samples: &TileSamples) {
-        // Without a column there may still be 2³¹ rows, which no limit counts.
-        if rect.is_empty() {
-            return;
-        }
-        let half = 1 << self.depth - 1;
-        let stride = self.rect.width();
-        let width = rect.width();
-        for let y of 0..<rect.height() {
-            let from = y * width;
-            let to = ((rect.top - self.rect.top) as i32 + y) * stride + (rect.left - self.rect.left) as i32;
-            for let mut x = 0; x < width; x += 4 {
-                let held = i32::min(4, width - x);
-                let given = samples.values.some(from + x, 1, held);
-                let value = if samples.is_reversible {
-                    given;
-                } else {
-                    i32x4::trunc_sat_f32x4_s((given as f32x4).nearest());
-                };
-                let level = value.max_s(&i32x4::splat(-half)).min_s(&i32x4::splat(half - 1)) + i32x4::splat(half);
-                if held == 4 {
-                    let four = (level as i16x8).narrow_i32x4_u(&(level as i16x8)) as i64x2;
-                    self.samples.store_at((to + x) * 2, four.extract_lane(0));
-                } else {
-                    for let i of 0..<held {
-                        self.samples.store_at((to + x + i) * 2, level.extract_lane(i) as u16);
-                    }
-                }
-            }
-        }
-    }
-
-    /// How many samples it has.
-    internal fn len(&self) -> i32 {
-        return self.samples.len() / 2;
-    }
-
-    internal fn sample(&self, at: i32) -> i32 {
-        return self.samples.load_at::<u16>(at * 2) as i32;
-    }
 }
