@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798611572647,
+  "lastUpdate": 1798618240803,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106801,6 +106801,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/76708611fe61e6b3b5a472d57599d8dc4beba394"
         },
         "date": 1798611571740,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b9bbc546dee85066cda73a0dc7c3307a476ef2a2",
+          "message": "Merge pull request #3407 from wado-lang/gfx/funny-einstein-d5sohu\n\nperf(imager): decode JPEG 2000 1.6 to 2.1 times faster",
+          "timestamp": "2026-12-30T06:51:56Z",
+          "tree_id": "c5a5ba63e0da81cea4a3ccd2314b9e5eca6b6e3e",
+          "url": "https://github.com/wado-lang/wado/commit/b9bbc546dee85066cda73a0dc7c3307a476ef2a2"
+        },
+        "date": 1798618240291,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
