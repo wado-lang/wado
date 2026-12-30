@@ -464,7 +464,7 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflatePiece.decode_piece_body` and `decode_piece_trailer`: the
   translated `InflateStream::decode_piece`, on a raw or zlib stream paused with
   the bytes from its stop kept unread, in its body (`Paused`) or in its trailer
-  (`PausedT`), copies those bytes and the next piece into a fresh block and
+  (`PausedT`), copies those bytes and the next piece, a nonempty one, into a fresh block and
   decodes on from the stop. It pauses again on all the input so far, ends where
   the spec's blocks through the piece end and the trailer reads whole (`Tail`),
   or fails with an error that run allows or on a trailer whose check fails
