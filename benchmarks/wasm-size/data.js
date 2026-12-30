@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798604892106,
+  "lastUpdate": 1798606251745,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106669,6 +106669,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f61e7fa625f6ee693d877cd72d27efddf074d964"
         },
         "date": 1798604890893,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "84bb7631ac3301421b532de1538a66bd195d9e6c",
+          "message": "Merge pull request #3405 from wado-lang/gfx/hopeful-tesla-rsmfod\n\nfix(release): keep a push after the release merge from cancelling the release",
+          "timestamp": "2026-12-30T03:38:15Z",
+          "tree_id": "46970ada4e5d0746bc9d69185c235487eecbe1c5",
+          "url": "https://github.com/wado-lang/wado/commit/84bb7631ac3301421b532de1538a66bd195d9e6c"
+        },
+        "date": 1798606250643,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
