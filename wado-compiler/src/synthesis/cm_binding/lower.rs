@@ -580,6 +580,16 @@ pub(super) fn synthesize_lower_result_to_memory(
     synthesize_lower_variant_to_memory(value, addr, cases, disc_of, next_local, stmts, locals, ctx);
 }
 
+/// Linear memory for `count` elements, each `elem_size` bytes at `elem_align`.
+pub(super) fn alloc_buffer(
+    count: TirExpr,
+    elem_size: i32,
+    elem_align: i32,
+    tt: &TypeTable,
+) -> TirExpr {
+    linear_alloc(i32_const(elem_align), buffer_bytes(count, elem_size, tt))
+}
+
 /// `cm_buffer_bytes(count, elem_size)`: a buffer's size, trapping where an `i32`
 /// cannot count it.
 pub(super) fn buffer_bytes(count: TirExpr, elem_size: i32, tt: &TypeTable) -> TirExpr {
@@ -703,13 +713,11 @@ pub(super) fn synthesize_lower_list_to_buffer(
         "$list_base",
         base_local,
         TypeTable::I32,
-        linear_alloc(
-            i32_const(elem_align),
-            buffer_bytes(
-                local_ref(len_local, "$list_len", TypeTable::I32),
-                elem_size,
-                &ctx.type_table.borrow(),
-            ),
+        alloc_buffer(
+            local_ref(len_local, "$list_len", TypeTable::I32),
+            elem_size,
+            elem_align,
+            &ctx.type_table.borrow(),
         ),
     ));
 
@@ -929,13 +937,11 @@ pub(super) fn synthesize_lower_map_to_buffer(
         "$base",
         base_local,
         TypeTable::I32,
-        linear_alloc(
-            i32_const(pair_align),
-            buffer_bytes(
-                local_ref(len_local, "$len", TypeTable::I32),
-                pair_size,
-                &ctx.type_table.borrow(),
-            ),
+        alloc_buffer(
+            local_ref(len_local, "$len", TypeTable::I32),
+            pair_size,
+            pair_align,
+            &ctx.type_table.borrow(),
         ),
     ));
 

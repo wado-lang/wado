@@ -27,7 +27,7 @@ use crate::synthesis::common::{
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
 use super::lift::{lift_variant_from_disc, materialize_if_needed, synthesize_lift};
 use super::lower::{
-    buffer_bytes, list_element, list_len, synthesize_flatten_value_to_flat_args,
+    alloc_buffer, list_element, list_len, synthesize_flatten_value_to_flat_args,
     synthesize_lower_wasi_type_to_memory,
 };
 use super::types::{
@@ -1250,13 +1250,11 @@ impl<'a> AdapterBuilder<'a> {
             &base_name,
             base_local,
             TypeTable::I32,
-            linear_alloc(
-                i32_const(elem_align),
-                buffer_bytes(
-                    local_ref(len_local, &len_name, TypeTable::I32),
-                    elem_size,
-                    &self.lower_ctx.type_table.borrow(),
-                ),
+            alloc_buffer(
+                local_ref(len_local, &len_name, TypeTable::I32),
+                elem_size,
+                elem_align,
+                &self.lower_ctx.type_table.borrow(),
             ),
         ));
 

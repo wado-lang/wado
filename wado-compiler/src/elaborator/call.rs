@@ -41,7 +41,7 @@ use super::util::{integer_digits, parse_i128_literal};
 use super::{Elaborator, InstanceImpl, InstanceOrder};
 use crate::ast::{AstId, GenericParam};
 use crate::compiler_item::CompilerItem;
-use crate::defs::{DefId, DefKind};
+use crate::defs::DefId;
 use crate::elaborator::SelfBinding;
 use crate::elaborator::sem::types::DesugarKind;
 use crate::elaborator::trait_env::ImplMethodEntry;
@@ -2694,12 +2694,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // The call's own reference site, answered by the module that wrote it
         // (WEP 2026-08-12) — not by the module the walk is standing in, which
         // for a parameter default is the caller's.
-        if let Some(callee) = self
-            .tysys
-            .resolutions
-            .declared_if_walked(ident.id)
-            .filter(|def| self.tysys.resolutions.defs().kind(*def) == DefKind::Function)
-        {
+        if let Some(callee) = self.tysys.free_function_at(ident.id) {
             if self.record_reference_to_decl(ident.id, callee, ident.span) {
                 return ControlFlow::Break(TypeTable::ERROR);
             }

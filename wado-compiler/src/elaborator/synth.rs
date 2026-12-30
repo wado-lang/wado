@@ -720,13 +720,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// A function reference's type, which `resolve_func_ref_ident` builds from
     /// the signature alone where nothing is left to the expected type.
     fn synth_func_ref(&self, id: &ast::IdentExpr) -> ArgClass {
-        let Some((sig, _, _)) = self.tysys.lookup_func_sig_for_ref(id) else {
+        let Some(sig) = self.tysys.free_function_sig_at(id.id) else {
             return ArgClass::Opaque(OpaqueReason::Unresolved);
         };
         if !id.type_args.is_empty() || !sig.decl.own_effects.is_empty() {
             return ArgClass::Opaque(OpaqueReason::Inference);
         }
-        match self.compute_func_ref_type_from_sig(&sig, &[]) {
+        match self.compute_func_ref_type_from_sig(sig, &[]) {
             Some(ty) => self.class_of_type(ty),
             None => ArgClass::Opaque(OpaqueReason::Inference),
         }

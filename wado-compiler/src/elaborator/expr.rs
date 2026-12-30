@@ -1341,8 +1341,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.value_without_turbofish(ident, ty);
         }
 
-        if self.tysys.free_function_at(ident.id).is_some() {
-            return self.resolve_func_ref_ident(ident, expected_type);
+        if let Some(function) = self.tysys.free_function_at(ident.id) {
+            return self.resolve_func_ref_ident(ident, function, expected_type);
         }
 
         if ident.owner_segment().is_some()
@@ -1612,33 +1612,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ))
     }
 
-    /// Resolve a bare identifier naming a user-defined function as a function
+    /// Resolve an identifier naming the free function `function` as a function
     /// reference value. A generic one takes its type params from a turbofish,
     /// else positionally from an expected `fn(…)` type, else gets a dedicated
-    /// diagnostic. An aliased import emits a `FuncRef` under the defining-module
-    /// name, not the alias, so it keys the same as a direct reference.
+    /// diagnostic.
     fn resolve_func_ref_ident(
         &mut self,
         ident: &ast::IdentExpr,
+        function: DefId,
         expected_type: Option<TypeId>,
     ) -> TypeId {
-        self.record_item_reference_by_name(ident.name_id(), &ident.name);
-
         // Naming the function without calling it resolves the same declaration
         // a call does, so it gets the same answer: a reason instead of a value.
-        if let Some(def) = self.tysys.resolutions.declared_if_walked(ident.id)
-            && self.report_unavailable(def, ident.span)
-        {
+        if self.record_reference_to_decl(ident.name_id(), function, ident.span) {
             return TypeTable::ERROR;
         }
 
-        let Some((sig, _def_module, _defining_name)) = self.tysys.lookup_func_sig_for_ref(ident)
-        else {
-            // Fallback: known function but its signature is unreachable
-            // (shouldn't normally happen). Emit a stub FuncRef so downstream
-            // stays sane.
-            return TypeTable::UNKNOWN;
-        };
+        let sig = (self.tysys.signatures.function_sig(function))
+            .expect("the decl pass records every free function's signature")
+            .clone();
 
         if sig.decl.lends.is_some() {
             let _ = self.emit(TypeError::CallableAsValue {
@@ -5509,18 +5501,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 }
 
 impl TypeSystem {
-    /// Signature, defining module and defining name of the function an identifier
-    /// references; the defining name (`foo` under `use { foo as bar }`) is the mono key.
-    pub(super) fn lookup_func_sig_for_ref(
-        &self,
-        ident: &ast::IdentExpr,
-    ) -> Option<(FunctionSig, ModuleSource, String)> {
-        let def = self.free_function_at(ident.id)?;
-        let sig = self.signatures.function_sig(def)?.clone();
-        let defs = self.resolutions.defs();
-        Some((sig, defs.module(def).clone(), defs.name(def).to_string()))
-    }
-
     /// The branch type that types a block its use site expects nothing from:
     /// the first that is not `never`, `unit` or unresolved, else the first.
     fn representative_branch_type(&self, branch_types: &[TypeId]) -> TypeId {

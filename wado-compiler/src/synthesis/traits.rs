@@ -4254,8 +4254,6 @@ struct FnSignature {
     receiver: FqTypeName,
 }
 
-/// Generate `Name^Eq::eq(&self, &Self) -> bool` for a type that compares as
-/// the scalar `scalar` maps each dereferenced operand to.
 /// `a == b` on two values that are one Wasm scalar each.
 fn scalars_equal(a: TirExpr, b: TirExpr, _: &TypeTable, span: Span) -> TirExpr {
     TirExpr::new(
@@ -4269,6 +4267,8 @@ fn scalars_equal(a: TirExpr, b: TirExpr, _: &TypeTable, span: Span) -> TirExpr {
     )
 }
 
+/// Generate `Name^Eq::eq(&self, &Self) -> bool` for a type whose dereferenced
+/// operands `same` compares.
 fn generate_scalar_eq_fn(
     receiver: &FqTypeName,
     impl_type_params: &[TirTypeParam],
