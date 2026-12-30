@@ -12,33 +12,19 @@ use { BlockMode, Coefficients, MEANS, Rebuilt, SubblockMode } from "./webp_lossy
 
 /// The image of a `VP8 ` chunk.
 internal fn read_lossy(chunk: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
-    let mut data = Reader::of(chunk, ByteOrder::LeastFirst);
+    let mut data = Reader::of(&chunk, ByteOrder::LeastFirst);
     // "0 for key frames", a version of "0 - 3", and "1 when current frame is
     // for display".
-<<<<<<< HEAD
-    let tag = ByteOrder::LeastFirst.number(&chunk, 0, 3) as i32;
-||||||| 4f03a3b80e4
-    let tag = ByteOrder::LeastFirst.number(chunk, 0, 3) as i32;
-=======
     let tag = data.number(3)?;
->>>>>>> origin/main
     let is_shown_key = tag & 0b1_1001 == 0b1_0000;
     if !is_shown_key || !data.is(b"\x9d\x01\x2a")? {
         return malformed();
     }
     // The two highest bits of each scale the image as a player shows it.
-<<<<<<< HEAD
-    let width = ByteOrder::LeastFirst.number(&chunk, 6, 2) & 0x3FFF;
-    let height = ByteOrder::LeastFirst.number(&chunk, 8, 2) & 0x3FFF;
-||||||| 4f03a3b80e4
-    let width = ByteOrder::LeastFirst.number(chunk, 6, 2) & 0x3FFF;
-    let height = ByteOrder::LeastFirst.number(chunk, 8, 2) & 0x3FFF;
-=======
     let [width, height] = [
         data.long(2)? & 0x3FFF,
         data.long(2)? & 0x3FFF,
     ];
->>>>>>> origin/main
     let area = Area::of(width, height)?;
     let canvas = budget.canvas(area, Color::Rgb)?;
     let mut bits = OddBits::over(data.take((tag >> 5) as i64)?);
@@ -57,28 +43,8 @@ fn partitions_of(data: &mut Reader, count: i32) -> Result<List<OddBits>, ImageEr
         sizes.push(data.long(3)?);
     }
     let mut partitions: List<OddBits> = [];
-<<<<<<< HEAD
-    for let i of 0..<count {
-        let rest = data.len() - at;
-        let size = if i == count - 1 { rest } else { ByteOrder::LeastFirst.number(&data, 3 * i, 3) as i32 };
-        if size > rest {
-            return null;
-        }
-        partitions.push(OddBits::over(data.slice(at, at + size)));
-        at += size;
-||||||| 4f03a3b80e4
-    for let i of 0..<count {
-        let rest = data.len() - at;
-        let size = if i == count - 1 { rest } else { ByteOrder::LeastFirst.number(data, 3 * i, 3) as i32 };
-        if size > rest {
-            return null;
-        }
-        partitions.push(OddBits::over(data.slice(at, at + size)));
-        at += size;
-=======
     for let size of sizes {
         partitions.push(OddBits::over(data.take(size)?));
->>>>>>> origin/main
     }
     partitions.push(OddBits::over(data.rest()));
     return Result::Ok(partitions);
@@ -163,7 +129,7 @@ impl OddBits {
 
     /// A mode of `tree`, whose leaves are the cases of `E` by their places.
     fn mode<E: ReflectEnum>(&mut self, tree: &List<i32>, odds: &List<u8>, first: i32) -> E {
-        return ReflectEnum::<E>::from_discriminant(self.tree(tree, odds, first)).unwrap();
+        return ReflectEnum::<E>::from_discriminant(self.tree(&tree, &odds, first)).unwrap();
     }
 }
 
@@ -271,59 +237,11 @@ impl FrameHeader {
         // The color space, of which there is one, and whether the samples need
         // no clamping, which clamping leaves as they are.
         bits.literal(2);
-<<<<<<< HEAD
-        let has_segments = bits.flag();
-        let mut segment_odds: List<u8> = [];
-        let mut is_absolute = false;
-        let mut quantizers = List::<i32>::filled(4, 0);
-        let mut levels = List::<i32>::filled(4, 0);
-        if has_segments {
-            let states_map = bits.flag();
-            if bits.flag() {
-                is_absolute = bits.flag();
-                for let quantizer of &mut quantizers {
-                    quantizer = bits.optional_signed(7);
-                }
-                for let level of &mut levels {
-                    level = bits.optional_signed(6);
-                }
-            }
-            if states_map {
-                for let _ of 0..<3 {
-                    segment_odds.push(if bits.flag() { bits.literal(8) as u8 } else { 255 });
-                }
-            }
-        }
-||||||| 4f03a3b80e4
-        let has_segments = bits.flag();
-        let mut segment_odds: List<u8> = [];
-        let mut is_absolute = false;
-        let mut quantizers = List::<i32>::filled(4, 0);
-        let mut levels = List::<i32>::filled(4, 0);
-        if has_segments {
-            let states_map = bits.flag();
-            if bits.flag() {
-                is_absolute = bits.flag();
-                for let quantizer of &mut quantizers {
-                    *quantizer = bits.optional_signed(7);
-                }
-                for let level of &mut levels {
-                    *level = bits.optional_signed(6);
-                }
-            }
-            if states_map {
-                for let _ of 0..<3 {
-                    segment_odds.push(if bits.flag() { bits.literal(8) as u8 } else { 255 });
-                }
-            }
-        }
-=======
-        let segmentation = Segmentation::read(bits);
->>>>>>> origin/main
+        let segmentation = Segmentation::read(&mut bits);
         let is_simple = bits.flag();
         let level = bits.literal(6);
         let filter = FilterKind { is_simple, sharpness: bits.literal(3) };
-        let level_shift = read_level_shift(bits);
+        let level_shift = read_level_shift(&mut bits);
         let partitions = 1 << bits.literal(2);
         let quantizer = bits.literal(7);
         let mut deltas: List<i32> = [];
@@ -403,7 +321,7 @@ impl Segmentation {
         let mut segments: List<Segment> = [];
         for let [own_quantizer, own_level] of self.stated {
             segments.push(Segment {
-                steps: Steps::of(of_frame(quantizer) + own_quantizer, deltas),
+                steps: Steps::of(of_frame(quantizer) + own_quantizer, &deltas),
                 level: of_frame(level) + own_level,
             });
         }
@@ -518,28 +436,14 @@ impl Frame {
                 } else {
                     true;
                 };
-<<<<<<< HEAD
                 let modes = self.modes(&mut bits, column);
-||||||| 4f03a3b80e4
-                let modes = self.modes(bits, column);
-=======
-                let modes = self.modes(bits, column);
                 let is_split = modes.luma == BlockMode::B;
->>>>>>> origin/main
                 let holds = if is_coded {
                     self.residue(
                         &mut partitions[tokens],
                         column,
-<<<<<<< HEAD
-                        modes.luma != B_PRED,
-                        segment,
-||||||| 4f03a3b80e4
-                        modes.luma != B_PRED,
-                        &self.header.segments[segment].steps,
-=======
                         !is_split,
-                        &self.header.segments[segment].steps,
->>>>>>> origin/main
+                        segment,
                         &mut coefficients,
                     );
                 } else {
@@ -653,49 +557,7 @@ impl Frame {
 
     /// Predict a macroblock and add its coefficients' residue.
     fn rebuild(&mut self, column: i32, row: i32, modes: &Modes, coefficients: &Coefficients) {
-<<<<<<< HEAD
         rebuild_luma(&mut self.planes[0], column * 16, row * 16, self.columns * 16, &modes, &coefficients);
-||||||| 4f03a3b80e4
-        let [x, y] = [column * 16, row * 16];
-        let luma = &mut self.planes[0];
-        if modes.luma != B_PRED {
-            luma.predict(x, y, 16, modes.luma);
-        }
-        let above_right = luma.above_right(x, y, self.columns * 16);
-        for let i of 0..<16 {
-            let at = luma.place(x + i % 4 * 4, y + i / 4 * 4);
-            if modes.luma == B_PRED {
-                let mut beyond = above_right;
-                if i % 4 < 3 {
-                    for let j of 0..<4 {
-                        beyond[j] = luma.samples[at - luma.stride + 4 + j] as i32;
-                    }
-                }
-                luma.predict_subblock(at, modes.subblocks[i], &beyond);
-            }
-            luma.add_residue(at, coefficients, i);
-        }
-=======
-        let [x, y] = [column * 16, row * 16];
-        let luma = &mut self.planes[0];
-        if modes.luma != BlockMode::B {
-            luma.predict(x, y, 16, modes.luma);
-        }
-        let above_right = luma.above_right(x, y, self.columns * 16);
-        for let i of 0..<16 {
-            let at = luma.place(x + i % 4 * 4, y + i / 4 * 4);
-            if modes.luma == BlockMode::B {
-                let mut beyond = above_right;
-                if i % 4 < 3 {
-                    for let j of 0..<4 {
-                        beyond[j] = luma.samples[at - luma.stride + 4 + j] as i32;
-                    }
-                }
-                luma.predict_subblock(at, modes.subblocks[i], &beyond);
-            }
-            luma.add_residue(at, coefficients, i);
-        }
->>>>>>> origin/main
         for let p of 1..<3 {
             let [x, y] = [column * 8, row * 8];
             self.planes[p].predict(x, y, 8, modes.chroma);
@@ -728,26 +590,16 @@ impl Frame {
     }
 }
 
-<<<<<<< HEAD
-/// The colors of ITU-R BT.601, whose luma is of 16 to 235, and whose chroma is
-/// of 16 to 240 around 128.
-global STUDIO: LumaForm = LumaForm {
-    black: 16,
-    gain: 255.0 / 219.0,
-    blue: 1.772 * 255.0 / 224.0,
-    red: 1.402 * 255.0 / 224.0,
-};
-
 /// Predict the macroblock at `x` and `y` of `luma`, which is `width` samples
 /// across, and add its coefficients' residue.
 fn rebuild_luma(luma: &mut Rebuilt, x: i32, y: i32, width: i32, modes: &Modes, coefficients: &Coefficients) {
-    if modes.luma != B_PRED {
+    if modes.luma != BlockMode::B {
         luma.predict(x, y, 16, modes.luma);
     }
     let above_right = luma.above_right(x, y, width);
     for let i of 0..<16 {
         let at = luma.place(x + i % 4 * 4, y + i / 4 * 4);
-        if modes.luma == B_PRED {
+        if modes.luma == BlockMode::B {
             let mut beyond = above_right;
             if i % 4 < 3 {
                 for let j of 0..<4 {
@@ -760,18 +612,6 @@ fn rebuild_luma(luma: &mut Rebuilt, x: i32, y: i32, width: i32, modes: &Modes, c
     }
 }
 
-||||||| 4f03a3b80e4
-/// The colors of ITU-R BT.601, whose luma is of 16 to 235, and whose chroma is
-/// of 16 to 240 around 128.
-global STUDIO: LumaForm = LumaForm {
-    black: 16,
-    gain: 255.0 / 219.0,
-    blue: 1.772 * 255.0 / 224.0,
-    red: 1.402 * 255.0 / 224.0,
-};
-
-=======
->>>>>>> origin/main
 /// Read block `block` of `coefficients`, of kind `kind`, each multiplied by its
 /// step of `by`, and return whether one is not 0. `context` counts the blocks
 /// beside it that have one.

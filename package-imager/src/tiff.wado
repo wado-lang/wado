@@ -35,23 +35,13 @@ global SAMPLE_FORMAT: i32 = 339;
 global ASSOCIATED_ALPHA: i64 = 1;
 global UNASSOCIATED_ALPHA: i64 = 2;
 
-<<<<<<< HEAD
-/// The image of `file`, whose numbers are in `order`, of `limit` samples at most.
-internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64) -> Result<Image<S>, ImageError> {
-    let directory = Directory::first(&file, order).ok_or(ImageError::Malformed)?;
-||||||| 4f03a3b80e4
-/// The image of `file`, whose numbers are in `order`, of `limit` samples at most.
-internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64) -> Result<Image<S>, ImageError> {
-    let directory = Directory::first(file, order).ok_or(ImageError::Malformed)?;
-=======
 /// The image of `file`, whose numbers are in `order`.
 internal fn read_tiff<S: Sample>(
     file: &ByteSlice,
     order: ByteOrder,
     budget: &mut Budget,
 ) -> Result<Image<S>, ImageError> {
-    let directory = Directory::first(file, order)?;
->>>>>>> origin/main
+    let directory = Directory::first(&file, order)?;
     let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;
     let layout = Layout::read(&directory, area)?;
     let colors = Colors::<S>::read(&directory, layout.depth)?;
@@ -71,86 +61,13 @@ internal fn read_tiff<S: Sample>(
     for let plane of planes {
         for let place of 0..<covering {
             let count = layout.row_bytes() * layout.rows_of(place, area) as i64;
-<<<<<<< HEAD
-            unpacked.push(
-                layout.pieces[plane * covering + place].unpacked(&file, layout.compression, count, &mut work)?,
-            );
-||||||| 4f03a3b80e4
-            unpacked.push(layout.pieces[plane * covering + place].unpacked(file, layout.compression, count, &mut work)?);
-=======
-            unpacked.push(layout.pieces[plane * covering + place].unpacked(file, layout.compression, count, budget)?);
->>>>>>> origin/main
+            let piece = layout.pieces[plane * covering + place];
+            unpacked.push(piece.unpacked(&file, layout.compression, count, &mut budget)?);
         }
     }
     let mut image = Image::<S>::over(canvas);
     // By place, as `enumerate` copies what it walks.
     for let i of 0..<unpacked.len() {
-<<<<<<< HEAD
-        let [plane, place] = [i / covering, i % covering];
-        let [left, top] = [
-            place % layout.across * layout.size.width(),
-            place / layout.across * layout.size.height(),
-        ];
-        for let row of 0..<i32::min(layout.size.height(), area.height() - top) {
-            let numbers = layout.row(&unpacked[i], row, order);
-            for let column of 0..<i32::min(layout.size.width(), area.width() - left) {
-                let to = image.index_of(left + column, top + row);
-                for let c of if layout.is_planar { plane..<plane + 1 } else { 0..<taken.len() } {
-                    let from = if layout.is_planar { 0 } else { taken[c] };
-                    let number = numbers[column * layout.interleaved() + from] as i64;
-                    if c == color_samples {
-                        image.samples[to + alpha_channel] = to_sample::<S>(number, most);
-                        continue;
-                    }
-                    match &colors {
-                        _::Gray | _::Rgb => {
-                            image.samples[to + c] = to_sample::<S>(number, most);
-                        },
-                        _::Inverted => {
-                            image.samples[to] = to_sample::<S>(most - number, most);
-                        },
-                        // "all the Red values come first, followed by the Green
-                        // values, then the Blue values".
-                        Palette(map) => {
-                            for let channel of 0..<3 {
-                                image.samples[to + channel] = map[channel * (most as i32 + 1) + number as i32];
-                            }
-                        },
-                    }
-||||||| 4f03a3b80e4
-        let bytes = &unpacked[i];
-        let [plane, place] = [i / covering, i % covering];
-        let [left, top] = [
-            place % layout.across * layout.size.width(),
-            place / layout.across * layout.size.height(),
-        ];
-        for let row of 0..<i32::min(layout.size.height(), area.height() - top) {
-            let numbers = layout.row(bytes, row, order);
-            for let column of 0..<i32::min(layout.size.width(), area.width() - left) {
-                let to = image.index_of(left + column, top + row);
-                for let c of if layout.is_planar { plane..<plane + 1 } else { 0..<taken.len() } {
-                    let from = if layout.is_planar { 0 } else { taken[c] };
-                    let number = numbers[column * layout.interleaved() + from] as i64;
-                    if c == color_samples {
-                        image.samples[to + alpha_channel] = to_sample::<S>(number, most);
-                        continue;
-                    }
-                    match &colors {
-                        _::Gray | _::Rgb => {
-                            image.samples[to + c] = to_sample::<S>(number, most);
-                        },
-                        _::Inverted => {
-                            image.samples[to] = to_sample::<S>(most - number, most);
-                        },
-                        // "all the Red values come first, followed by the Green
-                        // values, then the Blue values".
-                        Palette(map) => {
-                            for let channel of 0..<3 {
-                                image.samples[to + channel] = map[channel * (most as i32 + 1) + number as i32];
-                            }
-                        },
-                    }
-=======
         let samples = taken.of_plane(&layout, i / covering);
         draw(&mut image, &unpacked[i], i % covering, &samples, &layout, &colors, order);
     }
@@ -230,16 +147,15 @@ fn draw<S: Sample>(
         place / layout.across * layout.size.height(),
     ];
     for let row of 0..<i32::min(layout.size.height(), image.height - top) {
-        let numbers = layout.row(bytes, row, order);
+        let numbers = layout.row(&bytes, row, order);
         for let column of 0..<i32::min(layout.size.width(), image.width - left) {
             let to = image.index_of(left + column, top + row);
             for let { channel, from } of taken {
-                let number = numbers[column * layout.interleaved() + *from] as i64;
+                let number = numbers[column * layout.interleaved() + from] as i64;
                 if let Some(channel) = channel {
-                    colors.put(image, to, *channel, number, most);
+                    colors.put(&mut image, to, channel, number, most);
                 } else {
                     image.samples[to + alpha_channel] = to_sample::<S>(number, most);
->>>>>>> origin/main
                 }
             }
         }
@@ -605,7 +521,7 @@ struct Field {
 
 impl Directory {
     fn first(file: &ByteSlice, order: ByteOrder) -> Result<Directory, ImageError> {
-        let file = Reader::of(file, order);
+        let file = Reader::of(&file, order);
         let start = file.from(4)?.long(4)?;
         let mut entries = file.from(start)?;
         let mut fields: List<Field> = [];
@@ -617,31 +533,7 @@ impl Directory {
                 value: Reader::of(&entries.take(4)?, order),
             });
         }
-<<<<<<< HEAD
-        let at = order.number(&file, 4, 4);
-        if at + 2 > file.len() as i64 {
-            return null;
-        }
-        let count = order.number(&file, at as i32, 2);
-        if at + 2 + count * 12 > file.len() as i64 {
-            return null;
-        }
-        let entries = (0..<count as i32).into_iter().map(|i| at as i32 + 2 + i * 12).collect();
-        return Option::Some(Directory { file: file, order, entries });
-||||||| 4f03a3b80e4
-        let at = order.number(file, 4, 4);
-        if at + 2 > file.len() as i64 {
-            return null;
-        }
-        let count = order.number(file, at as i32, 2);
-        if at + 2 + count * 12 > file.len() as i64 {
-            return null;
-        }
-        let entries = (0..<count as i32).into_iter().map(|i| at as i32 + 2 + i * 12).collect();
-        return Option::Some(Directory { file: *file, order, entries });
-=======
         return Result::Ok(Directory { file, fields });
->>>>>>> origin/main
     }
 
     fn field(&self, tag: i32) -> Option<Field> {

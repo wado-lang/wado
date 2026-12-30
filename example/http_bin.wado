@@ -68,8 +68,8 @@ variant QueryValue {
 impl Serialize for QueryValue {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return match self {
-            One(value) => value.serialize(s),
-            Many(values) => values.serialize(s),
+            One(value) => value.serialize(&mut s),
+            Many(values) => values.serialize(&mut s),
         };
     }
 }
@@ -197,10 +197,11 @@ fn query_args(url: &Url) -> HashMap<String, QueryValue> {
         for let [name, value] of parse_query(part).entries() {
             if name.ends_with("[]") {
                 args.update(name, QueryValue::Many([]), &|list| {
-                    let Many(values) = list else {
+                    if let Many(values) = &mut list {
+                        values.push(value);
+                    } else {
                         unreachable();
-                    };
-                    values.push(value);
+                    }
                 });
             } else {
                 args[name] = QueryValue::One(value);
@@ -291,34 +292,12 @@ fn parse_status_code(s: String) -> Option<u16> {
 }
 
 fn build_request_json(method: Method, url: Url, headers: &Headers, body: Option<String>) -> ByteList with Fields {
-<<<<<<< HEAD
-    let origin = match get_header(&headers, "x-forwarded-for") {
-        Some(s) => s,
-        null => "",
-    };
-||||||| 4f03a3b80e4
-    let origin = match get_header(headers, "x-forwarded-for") {
-        Some(s) => s,
-        null => "",
-    };
-=======
->>>>>>> origin/main
     return json_line(&RequestInfo {
         method: method_name(method),
         path: url.path,
-<<<<<<< HEAD
-        args: url.query_params(),
-        headers: headers_to_map(&headers),
-        origin,
-||||||| 4f03a3b80e4
-        args: url.query_params(),
-        headers: headers_to_map(headers),
-        origin,
-=======
         args: query_args(&url),
-        headers: headers_to_map(headers),
-        origin: get_header(headers, "x-forwarded-for"),
->>>>>>> origin/main
+        headers: headers_to_map(&headers),
+        origin: get_header(&headers, "x-forwarded-for"),
         url,
         body,
     });
@@ -616,7 +595,7 @@ test "an unknown origin is null in every reply" {
 test "a query of many distinct lists is read in one pass" {
     let mut query = "";
     for let i of 0..<20000 {
-        query.push_str(&`${i:x}[]&`);
+        query.push_str(`${i:x}[]&`);
     }
     // Reading the whole query again for each list would outlast the test's time limit.
     assert query_args(&Url::from_str(`http://a/get?${query}`).unwrap()).len() == 20000;

@@ -513,7 +513,13 @@ impl Packets {
     /// Read the packet of `precinct` in layer `layer`, and answer false where the
     /// data have none left. One read before is passed over: "No packet is ever
     /// repeated in the codestream."
-    fn visit(&mut self, precinct: &mut Precinct, layer: i32, style: i32, work: &mut Work) -> Result<bool, ImageError> {
+    fn visit(
+        &mut self,
+        precinct: &mut Precinct,
+        layer: i32,
+        style: i32,
+        budget: &mut Budget,
+    ) -> Result<bool, ImageError> {
         if precinct.layer != layer {
             return Result::Ok(true);
         }
@@ -521,7 +527,7 @@ impl Packets {
         for let part of &precinct.parts {
             blocks += part.blocks.len();
         }
-        work.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
+        budget.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
         return self.read(&mut precinct, style).ok_or(ImageError::Malformed);
     }
 
@@ -618,56 +624,19 @@ internal fn read_packets(
     progressions: &List<Progression>,
     budget: &mut Budget,
 ) -> Result<(), ImageError> {
-<<<<<<< HEAD
-    for let progression of &progressions {
-        for let visits of progression.rounds(&coded, &tile, &mut work)? {
-||||||| 4f03a3b80e4
     for let progression of progressions {
-        for let visits of progression.rounds(coded, tile, work)? {
-=======
-    for let progression of progressions {
-        for let visits of progression.rounds(coded, tile, budget)? {
->>>>>>> origin/main
+        for let visits of progression.rounds(&coded, &tile, &mut budget)? {
             for let layer of 0..<progression.layers {
                 budget.spend(visits.len() as i64)?;
                 for let visit of &visits {
-<<<<<<< HEAD
-                    let style = coded[visit.component].block_style;
-                    if !packets.visit(
+                    let style = coded[visit.component].style.block_style;
+                    let has_more = packets.visit(
                         &mut coded[visit.component].tile.resolutions[visit.resolution].precincts[visit.precinct],
                         layer,
                         style,
-                        &mut work,
-                    )? {
-||||||| 4f03a3b80e4
-                    let of = &mut coded[visit.component];
-                    let style = of.block_style;
-                    let next = &mut of.tile.resolutions[visit.resolution].precincts[visit.precinct];
-                    // "No packet is ever repeated in the codestream."
-                    if next.layer != layer {
-                        continue;
-                    }
-                    let mut blocks = 0;
-                    for let part of &next.parts {
-                        blocks += part.blocks.len();
-                    }
-                    work.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
-                    if !packets.read(next, style).ok_or(ImageError::Malformed)? {
-=======
-                    let of = &mut coded[visit.component];
-                    let style = of.style.block_style;
-                    let next = &mut of.tile.resolutions[visit.resolution].precincts[visit.precinct];
-                    // "No packet is ever repeated in the codestream."
-                    if next.layer != layer {
-                        continue;
-                    }
-                    let mut blocks = 0;
-                    for let part of &next.parts {
-                        blocks += part.blocks.len();
-                    }
-                    budget.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
-                    if !packets.read(next, style).ok_or(ImageError::Malformed)? {
->>>>>>> origin/main
+                        &mut budget,
+                    )?;
+                    if !has_more {
                         return Result::Ok(());
                     }
                 }
@@ -682,28 +651,12 @@ impl Progression {
     fn rounds(&self, coded: &List<Coded>, tile: &Rect, budget: &mut Budget) -> Result<List<List<Visit>>, ImageError> {
         let mut visits: List<Visit> = [];
         for let i of self.components.0..<i32::min(self.components.1, coded.len()) {
-<<<<<<< HEAD
-            work.spend(1)?;
-            for let r of self.resolutions.0..<i32::min(self.resolutions.1, coded[i].levels + 1) {
-                let count = coded[i].tile.resolutions[r].precincts.len();
-                work.spend(1 + count as i64 * PLACE_WORK)?;
-                for let k of 0..<count {
-                    let [x, y] = coded[i].reference_of(r, k, &tile);
-||||||| 4f03a3b80e4
-            work.spend(1)?;
-            for let r of self.resolutions.0..<i32::min(self.resolutions.1, coded[i].levels + 1) {
-                let resolution = &coded[i].tile.resolutions[r];
-                work.spend(1 + resolution.precincts.len() as i64 * PLACE_WORK)?;
-                for let k of 0..<resolution.precincts.len() {
-                    let [x, y] = coded[i].reference_of(r, k, tile);
-=======
             budget.spend(1)?;
             for let r of self.resolutions.0..<i32::min(self.resolutions.1, coded[i].style.levels + 1) {
-                let resolution = &coded[i].tile.resolutions[r];
-                budget.spend(1 + resolution.precincts.len() as i64 * PLACE_WORK)?;
-                for let k of 0..<resolution.precincts.len() {
-                    let [x, y] = coded[i].reference_of(r, k, tile);
->>>>>>> origin/main
+                let precincts = coded[i].tile.resolutions[r].precincts.len();
+                budget.spend(1 + precincts as i64 * PLACE_WORK)?;
+                for let k of 0..<precincts {
+                    let [x, y] = coded[i].reference_of(r, k, &tile);
                     let [component, level, precinct] = [i as i64, r as i64, k as i64];
                     let place: List<i64> = match self.order {
                         _::Lrcp | _::Rlcp => [level, component, precinct],

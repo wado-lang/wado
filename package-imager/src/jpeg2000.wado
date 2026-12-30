@@ -3,63 +3,34 @@
 
 use { Budget } from "./budget.wado";
 use { Color, Image, ImageError, Sample, malformed, to_sample, unsupported } from "./image.wado";
-<<<<<<< HEAD
-use { Codestream, decode_codestream, StreamComponent } from "./jpeg2000_codestream.wado";
+use { Codestream, decode_codestream } from "./jpeg2000_codestream.wado";
 use { Rect } from "./jpeg2000_packets.wado";
-use { Area, ByteOrder, rgb_of_ycbcr } from "./numbers.wado";
-||||||| 4f03a3b80e4
-use { Codestream, decode_codestream } from "./jpeg2000_codestream.wado";
-use { Area, ByteOrder, rgb_of_ycbcr } from "./numbers.wado";
-=======
-use { Codestream, decode_codestream } from "./jpeg2000_codestream.wado";
+use { StreamComponent } from "./jpeg2000_tile.wado";
 use { rgb_of_ycbcr } from "./luma.wado";
 use { Area } from "./numbers.wado";
 use { ByteOrder, Reader } from "./reader.wado";
->>>>>>> origin/main
 
 /// The image of `file`, which is a JP2 file. "a conforming reader shall ignore
 /// all codestreams after the first", so nothing after that is read.
 internal fn read_jp2<S: Sample>(file: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
     let mut header: Option<List<FileBox>> = null;
-<<<<<<< HEAD
-    let mut at = 0;
-    while at < file.len() {
-        let part = FileBox::read(&file, at).ok_or(ImageError::Malformed)?;
-||||||| 4f03a3b80e4
-    let mut at = 0;
-    while at < file.len() {
-        let part = FileBox::read(file, at).ok_or(ImageError::Malformed)?;
-=======
-    let mut reader = Reader::of(file, ByteOrder::MostFirst);
+    let mut reader = Reader::of(&file, ByteOrder::MostFirst);
     while reader.left() > 0 {
         let part = FileBox::read(&mut reader)?;
->>>>>>> origin/main
         if part.is(b"jp2h") && header matches { null } {
             header = Option::Some(boxes_of(&part.content)?);
         }
         if part.is(b"jp2c") {
             let boxes = header.ok_or(ImageError::Malformed)?;
-            return image_of::<S>(&decode_codestream(&part.content, budget)?, &boxes, budget);
+            return image_of::<S>(&decode_codestream(&part.content, &mut budget)?, &boxes, &mut budget);
         }
     }
     return malformed();
 }
 
-<<<<<<< HEAD
-/// The image of the codestream `file`, of gray samples or of red, green and blue,
-/// `most` at most.
-internal fn read_j2k<S: Sample>(file: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
-    return image_of::<S>(&decode_codestream(&file, most)?, &[], most);
-||||||| 4f03a3b80e4
-/// The image of the codestream `file`, of gray samples or of red, green and blue,
-/// `most` at most.
-internal fn read_j2k<S: Sample>(file: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
-    return image_of::<S>(&decode_codestream(file, most)?, &[], most);
-=======
 /// The image of the codestream `file`, of gray samples or of red, green and blue.
 internal fn read_j2k<S: Sample>(file: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
-    return image_of::<S>(&decode_codestream(file, budget)?, &[], budget);
->>>>>>> origin/main
+    return image_of::<S>(&decode_codestream(&file, &mut budget)?, &[], &mut budget);
 }
 
 /// "I.4 Box definition".
@@ -69,54 +40,16 @@ struct FileBox {
 }
 
 impl FileBox {
-<<<<<<< HEAD
-    /// The box at `at` of `bytes`, or null where it ends beyond them.
-    fn read(bytes: &ByteSlice, at: i32) -> Option<FileBox> {
-        let left = bytes.len() - at;
-        if left < 8 {
-            return null;
-        }
-        let kind = bytes.slice(at + 4, at + 8);
-        let [length, start] = match ByteOrder::MostFirst.number(&bytes, at, 4) {
-||||||| 4f03a3b80e4
-    /// The box at `at` of `bytes`, or null where it ends beyond them.
-    fn read(bytes: &ByteSlice, at: i32) -> Option<FileBox> {
-        let left = bytes.len() - at;
-        if left < 8 {
-            return null;
-        }
-        let kind = bytes.slice(at + 4, at + 8);
-        let [length, start] = match ByteOrder::MostFirst.number(bytes, at, 4) {
-=======
     fn read(bytes: &mut Reader) -> Result<FileBox, ImageError> {
         let length = bytes.long(4)?;
         let kind = bytes.take(4)?;
         // A length counts itself and the kind.
         let held = match length {
->>>>>>> origin/main
             // "the length of the box was not known": it goes to the end.
-<<<<<<< HEAD
-            0 => [left as i64, 8],
-            1 => if left < 16 {
-                return null;
-            } else {
-                [ByteOrder::MostFirst.number(&bytes, at + 8, 8), 16];
-            },
-            length => [length, 8],
-||||||| 4f03a3b80e4
-            0 => [left as i64, 8],
-            1 => if left < 16 {
-                return null;
-            } else {
-                [ByteOrder::MostFirst.number(bytes, at + 8, 8), 16];
-            },
-            length => [length, 8],
-=======
             0 => bytes.left() as i64,
             // The length follows, in 8 bytes.
             1 => bytes.long(8)? - 16,
             _ => length - 8,
->>>>>>> origin/main
         };
         return Result::Ok(FileBox { kind, content: bytes.take(held)? });
     }
@@ -134,23 +67,9 @@ impl FileBox {
 /// The boxes of `bytes`, one after another.
 fn boxes_of(bytes: &ByteSlice) -> Result<List<FileBox>, ImageError> {
     let mut boxes: List<FileBox> = [];
-<<<<<<< HEAD
-    let mut at = 0;
-    while at < bytes.len() {
-        let part = FileBox::read(&bytes, at)?;
-        at = part.end;
-        boxes.push(part);
-||||||| 4f03a3b80e4
-    let mut at = 0;
-    while at < bytes.len() {
-        let part = FileBox::read(bytes, at)?;
-        at = part.end;
-        boxes.push(part);
-=======
-    let mut reader = Reader::of(bytes, ByteOrder::MostFirst);
+    let mut reader = Reader::of(&bytes, ByteOrder::MostFirst);
     while reader.left() > 0 {
         boxes.push(FileBox::read(&mut reader)?);
->>>>>>> origin/main
     }
     return Result::Ok(boxes);
 }
@@ -164,23 +83,13 @@ enum ColorSpace {
     Ycc,
 }
 
-<<<<<<< HEAD
-fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>, most: i64) -> Result<Image<S>, ImageError> {
-    let space = space_of(&boxes)?;
-    let channels = Channels::<S>::read(codestream.components.len(), &boxes)?;
-||||||| 4f03a3b80e4
-fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>, most: i64) -> Result<Image<S>, ImageError> {
-    let space = space_of(boxes)?;
-    let channels = Channels::<S>::read(codestream.components.len(), boxes)?;
-=======
 fn image_of<S: Sample>(
     codestream: &Codestream,
     boxes: &List<FileBox>,
     budget: &mut Budget,
 ) -> Result<Image<S>, ImageError> {
-    let space = space_of(boxes)?;
-    let channels = Channels::<S>::read(codestream.components.len(), boxes)?;
->>>>>>> origin/main
+    let space = space_of(&boxes)?;
+    let channels = Channels::<S>::read(codestream.components.len(), &boxes)?;
     let is_gray = match space {
         _::Counted => channels.colors() < 3,
         _::Gray => true,
@@ -194,13 +103,8 @@ fn image_of<S: Sample>(
     if let Some(definition) = opacity {
         sources.push(channels.sources.get(definition.channel).ok_or(ImageError::Malformed)?);
     }
-<<<<<<< HEAD
-    let mut image = drawn(&codestream, &channels, &sources, Color::of(is_gray, opacity matches { Some(_) }), most)?;
-||||||| 4f03a3b80e4
-    let mut image = drawn(codestream, &channels, &sources, Color::of(is_gray, opacity matches { Some(_) }), most)?;
-=======
-    let mut image = drawn(codestream, &channels, &sources, Color::of(is_gray, opacity matches { Some(_) }), budget)?;
->>>>>>> origin/main
+    let color = Color::of(is_gray, opacity matches { Some(_) });
+    let mut image = drawn(&codestream, &channels, &sources, color, &mut budget)?;
     if space == ColorSpace::Ycc {
         for let mut i = 0; i < image.samples.len(); i += sources.len() {
             [image.samples[i], image.samples[i + 1], image.samples[i + 2]] = rgb_of_ycbcr(
@@ -364,18 +268,8 @@ impl<S: Sample> Channels<S> {
             palette: null,
             definitions: null,
         };
-<<<<<<< HEAD
-        for let part of &boxes {
-            let content = part.content;
-            let short = |at: i32| ByteOrder::MostFirst.number(&content, at, 2) as i32;
-||||||| 4f03a3b80e4
-        for let part of boxes {
-            let content = part.content;
-            let short = |at: i32| ByteOrder::MostFirst.number(&content, at, 2) as i32;
-=======
         for let part of boxes {
             let mut content = part.reader();
->>>>>>> origin/main
             if part.is(b"pclr") {
                 channels.palette = Option::Some(read_palette::<S>(&mut content)?);
             }
@@ -450,27 +344,9 @@ impl<S: Sample> Channels<S> {
 }
 
 /// The columns of the palette in a "Palette box".
-<<<<<<< HEAD
-fn read_palette<S: Sample>(content: &ByteSlice) -> Result<List<List<S>>, ImageError> {
-    if content.len() < 3 {
-        return malformed();
-    }
-    let entries = ByteOrder::MostFirst.number(&content, 0, 2) as i32;
-    let count = content[2] as i32;
-    let mut at = 3 + count;
-||||||| 4f03a3b80e4
-fn read_palette<S: Sample>(content: &ByteSlice) -> Result<List<List<S>>, ImageError> {
-    if content.len() < 3 {
-        return malformed();
-    }
-    let entries = ByteOrder::MostFirst.number(content, 0, 2) as i32;
-    let count = content[2] as i32;
-    let mut at = 3 + count;
-=======
 fn read_palette<S: Sample>(content: &mut Reader) -> Result<List<List<S>>, ImageError> {
     let entries = content.number(2)?;
     let count = content.number(1)?;
->>>>>>> origin/main
     // "NE" is "1 to 1024", and "NPC" "1 to 255".
     if !(1 <= entries <= 1024) || count == 0 {
         return malformed();
@@ -484,14 +360,8 @@ fn read_palette<S: Sample>(content: &mut Reader) -> Result<List<List<S>>, ImageE
                 return unsupported("a JPEG 2000 of a palette that is signed or of more than 16 bits");
             }
             let most = (1 as i64 << depth as i64) - 1;
-<<<<<<< HEAD
-            let value = ByteOrder::MostFirst.number(&content, at, size);
-||||||| 4f03a3b80e4
-            let value = ByteOrder::MostFirst.number(content, at, size);
-=======
             // "each Cji value is padded with zeros to a multiple of 8 bits".
             let value = content.long(depth.div_ceil(8))?;
->>>>>>> origin/main
             if value > most {
                 return malformed();
             }

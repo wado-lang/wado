@@ -22,7 +22,7 @@ internal fn read_lossless(chunk: &ByteSlice, budget: &mut Budget) -> Result<Imag
     }
     let area = Area::of(width as i64, height as i64)?;
     budget.canvas(area, Color::Rgb)?;
-    let pixels = read_stream(&mut bits, width, height, budget)?;
+    let pixels = read_stream(&mut bits, width, height, &mut budget)?;
     // "The alpha_is_used bit is a hint only and SHOULD NOT impact decoding."
     let has_alpha = is_alpha_used || pixels.into_iter().any(&|pixel| pixel >> 24 != 255);
     let color = Color::of(false, has_alpha);
@@ -48,13 +48,7 @@ internal fn read_alpha(chunk: &ByteSlice, width: i32, height: i32, budget: &mut 
         0 => chunk.slice(1, chunk.len()).to_list() as ByteList,
         // "the transparency information must be extracted from the green channel
         // of the ARGB quadruplet".
-<<<<<<< HEAD
-        1 => read_stream(&mut LowBits::from(&chunk, 1), width, height, most)?
-||||||| 4f03a3b80e4
-        1 => read_stream(&mut LowBits::from(chunk, 1), width, height, most)?
-=======
-        1 => read_stream(&mut LowBits::from(chunk, 1), width, height, budget)?
->>>>>>> origin/main
+        1 => read_stream(&mut LowBits::from(&chunk, 1), width, height, &mut budget)?
             .into_iter()
             .map(|pixel| (pixel >> 8 & 0xFF) as u8)
             .collect() as ByteList,
@@ -103,13 +97,7 @@ fn read_stream(bits: &mut LowBits, width: i32, height: i32, budget: &mut Budget)
         }
         transforms.push(transform);
     }
-<<<<<<< HEAD
-    let mut pixels = read_main(&mut bits, stored_width, height, most)?;
-||||||| 4f03a3b80e4
-    let mut pixels = read_main(bits, stored_width, height, most)?;
-=======
-    let mut pixels = read_main(bits, stored_width, height, budget)?;
->>>>>>> origin/main
+    let mut pixels = read_main(&mut bits, stored_width, height, &mut budget)?;
     // "The inverse transforms are applied in the reverse order that they are
     // read from the bitstream, that is, last one first."
     while let Some(transform) = transforms.pop() {
@@ -133,7 +121,7 @@ struct LowBits {
 
 impl LowBits {
     fn from(bytes: &ByteSlice, at: i32) -> LowBits {
-        return LowBits { bytes: bytes, at, held: 0, count: 0, is_broken: false };
+        return LowBits { bytes, at, held: 0, count: 0, is_broken: false };
     }
 
     /// `ReadBits(count)`, of at most 25 bits.
@@ -347,24 +335,10 @@ global DISTANCE_CODES: i32 = 40;
 /// How many samples a group of prefix codes counts as: about the bytes it takes.
 global GROUP_WEIGHT: i64 = 8192;
 
-<<<<<<< HEAD
-/// Read the pixels of an ARGB image, of which there may be `most` samples. "Meta
-/// prefix codes may be used only when the image is being used in the role of an
-/// ARGB image".
-fn read_main(bits: &mut LowBits, width: i32, height: i32, most: i64) -> Result<List<u32>, ImageError> {
-    let cache_bits = read_cache_bits(&mut bits).ok_or(ImageError::Malformed)?;
-||||||| 4f03a3b80e4
-/// Read the pixels of an ARGB image, of which there may be `most` samples. "Meta
-/// prefix codes may be used only when the image is being used in the role of an
-/// ARGB image".
-fn read_main(bits: &mut LowBits, width: i32, height: i32, most: i64) -> Result<List<u32>, ImageError> {
-    let cache_bits = read_cache_bits(bits).ok_or(ImageError::Malformed)?;
-=======
 /// Read the pixels of an ARGB image. "Meta prefix codes may be used only when the
 /// image is being used in the role of an ARGB image".
 fn read_main(bits: &mut LowBits, width: i32, height: i32, budget: &mut Budget) -> Result<List<u32>, ImageError> {
-    let cache_bits = read_cache_bits(bits).ok_or(ImageError::Malformed)?;
->>>>>>> origin/main
+    let cache_bits = read_cache_bits(&mut bits).ok_or(ImageError::Malformed)?;
     let mut group_bits = 0;
     let mut group_of: List<u32> = [];
     let mut group_count = 1;
@@ -383,15 +357,9 @@ fn read_main(bits: &mut LowBits, width: i32, height: i32, budget: &mut Budget) -
     let groups = group_count as i64 * GROUP_WEIGHT;
     budget.hold(groups)?;
     let coding = PixelCoding { cache_bits, group_bits, group_of, group_count };
-<<<<<<< HEAD
-    return read_pixels(&mut bits, width, height, coding).ok_or(ImageError::Malformed);
-||||||| 4f03a3b80e4
-    return read_pixels(bits, width, height, coding).ok_or(ImageError::Malformed);
-=======
-    let pixels = read_pixels(bits, width, height, coding).ok_or(ImageError::Malformed)?;
+    let pixels = read_pixels(&mut bits, width, height, coding).ok_or(ImageError::Malformed)?;
     budget.release(groups);
     return Result::Ok(pixels);
->>>>>>> origin/main
 }
 
 /// Read the pixels of an image in any other role.

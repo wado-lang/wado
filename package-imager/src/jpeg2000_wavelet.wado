@@ -221,16 +221,8 @@ internal fn rebuild<N: Coefficient>(
     down: LevelAxis,
     budget: &mut Budget,
 ) -> Result<(), ImageError> {
-<<<<<<< HEAD
-    rebuild_along::<N>(&mut values, 1, across, stride, down.length, most)?;
-    return rebuild_along::<N>(&mut values, stride, down, 1, across.length, most);
-||||||| 4f03a3b80e4
-    rebuild_along::<N>(values, 1, across, stride, down.length, most)?;
-    return rebuild_along::<N>(values, stride, down, 1, across.length, most);
-=======
-    rebuild_along::<N>(values, 1, across, stride, down.length, budget)?;
-    return rebuild_along::<N>(values, stride, down, 1, across.length, budget);
->>>>>>> origin/main
+    rebuild_along::<N>(&mut values, 1, across, stride, down.length, &mut budget)?;
+    return rebuild_along::<N>(&mut values, stride, down, 1, across.length, &mut budget);
 }
 
 /// "1D_SR", over `count` signals `apart` from each other, whose coefficients
@@ -254,7 +246,7 @@ fn rebuild_along<N: Coefficient>(
     // A place of the line is odd where the coefficient's is.
     let first = MARGIN + is_odd as i32;
     let last = first + length;
-    let mut line = Line::of(last + MARGIN, budget)?;
+    let mut line = Line::of(last + MARGIN, &mut budget)?;
     let lows = (length + 1 - is_odd as i32) / 2;
     for let mut top = 0; top < count; top += LANES {
         let signals = Signals { from: top * apart, step, apart, count: i32::min(LANES, count - top) };
@@ -267,7 +259,7 @@ fn rebuild_along<N: Coefficient>(
         N::synthesize(&mut line, first, last);
         signals.scatter(&line, &mut values, length, first);
     }
-    (move line).end(budget);
+    (move line).end(&mut budget);
     return Result::Ok(());
 }
 

@@ -67,13 +67,12 @@ impl Edge {
 
     /// The sample of the subblock at row `r` and column `c`.
     fn predicted(&self, mode: SubblockMode, r: i32, c: i32) -> i32 {
-        let e = &self.samples;
         return match mode {
             _::Dc => self.mean,
-            _::Tm => i32::clamp(e[3 - r] + e[5 + c] - e[4], 0, 255),
+            _::Tm => i32::clamp(self.samples[3 - r] + self.samples[5 + c] - self.samples[4], 0, 255),
             _::Ve => self.three(5 + c),
             _::He => if r == 3 { self.lowest() } else { self.three(3 - r) },
-            _::Ld => if r + c == 6 { e[11] + 3 * e[12] + 2 >> 2 } else { self.three(6 + r + c) },
+            _::Ld => if r + c == 6 { self.samples[11] + 3 * self.samples[12] + 2 >> 2 } else { self.three(6 + r + c) },
             _::Rd => self.three(4 - r + c),
             _::Vr => {
                 // Two rows to a column of slope.
@@ -109,7 +108,7 @@ impl Edge {
             _::Hu => {
                 let along = 2 * r + c;
                 if along > 5 {
-                    e[0];
+                    self.samples[0];
                 } else if along == 5 {
                     self.lowest();
                 } else if along % 2 == 0 {
@@ -198,7 +197,7 @@ impl Rebuilt {
     /// Predict the subblock of 4 by 4 at `at`. `beyond` are the four samples
     /// that follow those above it.
     internal fn predict_subblock(&mut self, at: i32, mode: SubblockMode, beyond: &List<i32>) {
-        let edge = self.edge(at, beyond);
+        let edge = self.edge(at, &beyond);
         for let row of 0..<4 {
             for let column of 0..<4 {
                 self.samples[at + row * self.stride + column] = edge.predicted(mode, row, column) as u8;
