@@ -216,16 +216,20 @@ theorem Kept.whole {data : ByteArray} {Pi Q : Nat} {st : St} {mem : Mem} (h : Ke
     Holds Pi data 0 data.size mem :=
   piece_zero.mp h.1
 
-theorem kept_supported {data : ByteArray} {a Pi mi Q : Nat} (st : St) (hdi : data.size - a ≤ mi) :
-    Supported (Kept data a Pi Q st) (blks Pi mi Q) := by
-  refine Supported.and (piece_supported data a Pi mi Q hdi) ?_
+/-- The fixed tables read only the table block. -/
+theorem fixedTabs_supported {Q : Nat} {S : List (Nat × Nat)} (st : St) (hQ : (Q, 5800) ∈ S) :
+    Supported (fun mem => st.fixed = true → FixedTabs st st Q mem) S := by
   intro mem mem' h hsz hS hfx
   obtain ⟨la0, wa0, wr, h1, h2, h3, hC1, hC2, hW1, hW2⟩ := h hfx
   refine ⟨la0, wa0, wr, h1, h2, h3, hC1, hC2, ?_, ?_⟩
-  · exact words_supported (by simp [blks]) (fun k v hk => by have := lit_dom hC1 k v hk; omega) mem mem' hW1 hsz hS
-  · refine words_supported (by simp [blks]) (fun k v hk => ?_) mem mem' hW2 hsz hS
+  · exact words_supported hQ (fun k v hk => by have := lit_dom hC1 k v hk; omega) mem mem' hW1 hsz hS
+  · refine words_supported hQ (fun k v hk => ?_) mem mem' hW2 hsz hS
     refine dist_dom (ts := litEnd (litLa la0) wa0 288) (.inl hC2) ?_ k v (by rw [(hC2.dist _).1]; exact hk)
     have := hC1.used_le 0; simp only [enoughOf, ↓reduceIte] at this; exact this
+
+theorem kept_supported {data : ByteArray} {a Pi mi Q : Nat} (st : St) (hdi : data.size - a ≤ mi) :
+    Supported (Kept data a Pi Q st) (blks Pi mi Q) :=
+  Supported.and (piece_supported data a Pi mi Q hdi) (fixedTabs_supported st (by simp [blks]))
 
 @[simp] theorem seekIn_moved (st : St) (data : ByteArray) (a pos b : Nat) :
     (seekIn st data a pos b).«$moved» = st.«$moved» := rfl
@@ -486,8 +490,32 @@ theorem Stop.recells {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {bl
   let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
   ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk.recells c, h5⟩
 
+/-- What is left of a block reads only the table block. -/
+theorem Cont.supported {Q : Nat} {S : List (Nat × Nat)} (st : St) (pos b : Nat) (blk : OB) (lb : Bool)
+    (k : Dec Unit) (hQ : (Q, 5800) ∈ S) : Supported (fun mem => Cont st Q mem pos b blk lb k) S := by
+  intro mem mem' h hsz hS
+  cases blk with
+  | None => exact h
+  | Stored => exact h
+  | Coded =>
+    obtain ⟨lt, dt, h1, h2, h3, h4, h5, h6, h7, h8, hW1, hW2, h9, h10⟩ := h
+    refine ⟨lt, dt, h1, h2, h3, h4, h5, h6, h7, h8, ?_, words_supported hQ (dist_dom h2 h4) mem mem' hW2 hsz hS,
+      h9, h10⟩
+    refine words_supported hQ (fun k v hk => ?_) mem mem' hW1 hsz hS
+    simp only [Tab.words, h3] at hk
+    have := lit_dom h1 k v hk
+    omega
+
+/-- A stop reads only the table block. -/
+theorem Stop.supported {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
+    {out : ByteArray} {S : List (Nat × Nat)} (hQ : (Q, 5800) ∈ S) :
+    Supported (Stop data a w run0 Q st blk lb out) S := fun mem mem' h hsz hS =>
+  let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
+  ⟨pos, b, k, h1, hB, fixedTabs_supported st hQ mem mem' hT hsz hS, h2, h3, h4,
+    Cont.supported st pos b blk lb k hQ mem mem' hk hsz hS, h5⟩
+
 /-- How the loop leaves: with an error `ErrOk` allows and the table block
-still the state's, at a `Stop` where the input ran out; or at the byte boundary
+still the state's, at a `Stop` within `max` where the input ran out; or at the byte boundary
 past the final block where the spec ends. Either way, with the output `out0`
 the loop started from, and more. -/
 def Done (data : ByteArray) (a Pi mi Q : Nat) (z : IS) (o : Output) (base s mx w : Nat) (pre : ByteArray)
@@ -495,7 +523,8 @@ def Done (data : ByteArray) (a Pi mi Q : Nat) (z : IS) (o : Output) (base s mx w
   | (1, (z', .Err e)), mem => ErrOk R s mx e ∧ ∃ st o' blk lb bytes out, z' = withB z st o' blk lb ∧
       st.codes = codesAt Q ∧ st.«$moved» = false ∧ o' = outWith o bytes (s + out.size) ∧
       OutG base s pre (blks Pi mi Q) E (Piece data a Pi) bytes out mem ∧
-      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb out mem) ∧ ∃ y, out = out0 ++ y
+      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb out mem ∧ s + out.size ≤ mx) ∧
+      ∃ y, out = out0 ++ y
   | (1, (z', .Ok)), mem => ∃ st pos b out bytes, R = .ok () ⟨pos, out⟩ ∧ s + out.size ≤ mx ∧ Base st data a Q ∧
       FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
       z' = withB z (seekIn st data a ((pos + 7) / 8 * 8) 0) (outWith o bytes (s + out.size)) .None true ∧
@@ -521,7 +550,7 @@ theorem done_err {data : ByteArray} {a Pi mi Q : Nat} {z : IS} {o : Output} {bas
     (hFr : ∀ m, Fr m → Piece data a Pi m)
     (st' : St) (hc : st'.codes = codesAt Q) (hm : st'.«$moved» = false) (bytes : Arr) (out : ByteArray) (blk : OB)
     (lb : Bool) (e : «core:deflate/DeflateError») (he : ErrOk R s mx e)
-    {mem : Mem} (hstop : e = .TruncatedDeflateData → Stop data a w run0 Q st' blk lb out mem)
+    {mem : Mem} (hstop : e = .TruncatedDeflateData → Stop data a w run0 Q st' blk lb out mem ∧ s + out.size ≤ mx)
     (hP : ∃ y, out = out0 ++ y) (h : OutG base s pre (blks Pi mi Q) E Fr bytes out mem) :
     Done data a Pi mi Q z o base s mx w pre E R run0 out0
       (1, (withB z st' (outWith o bytes (s + out.size)) blk lb, .Err e)) mem :=
@@ -735,12 +764,12 @@ theorem codes_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Z
       ((congrArg (·.«$moved») hk).trans hB.hm) bytes'' out''
       .Coded _ e (g.errOk (by rw [hspec]; exact he)) (fun h => ?_) (prefix_trans hP hpx) hO⟩
     -- The codes stop at a point `Rel` says the block's data resumes from.
-    obtain ⟨p2, b2, hf2, hlo2, hb2, hst, hRel⟩ := htr h
+    obtain ⟨hs2, p2, b2, hf2, hlo2, hb2, hst, hRel⟩ := htr h
     subst hst
     have hW := OutG.fr hO
     have hfx' := fun e m h1 h2 => fixedTabs_seekIn data a p2 b2 (hfx e m h1 h2)
-    refine ⟨p2, b2, _, rfl, hB.of rfl rfl rfl rfl rfl, fun e => hfx' e _ hW.2.1 hW.2.2, hf2, hlo2, hb2,
-      ⟨lt, dt, hlc, hdc, hlo, hts, cc.hlo, cc.hlb, cc.hdo, cc.hdb, hW.2.1, hW.2.2, hfx', rfl⟩, fun more => ?_⟩
+    refine ⟨⟨p2, b2, _, rfl, hB.of rfl rfl rfl rfl rfl, fun e => hfx' e _ hW.2.1 hW.2.2, hf2, hlo2, hb2,
+      ⟨lt, dt, hlc, hdc, hlo, hts, cc.hlo, cc.hlb, cc.hdo, cc.hdb, hW.2.1, hW.2.2, hfx', rfl⟩, fun more => ?_⟩, hs2⟩
     rw [hres, after_afterB g.hfin, Dec.bind_run, Dec.bind_run, hRel.2.1 more]
 
 /-- A fixed block's codes stage and the pass's tail, from the tables
@@ -883,6 +912,7 @@ theorem copy_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Zl
     refine ⟨_, _, rfl, done_err (fun _ h => h.1) _ (by exact hB.hc) (by exact hB.hm) bytes' _ _ _ _
       (hfail _ h3 (.inl rfl)) (fun _ => ?_) (prefix_trans hP ⟨_, rfl⟩) hO'⟩
     -- The copy stops within the block, with the rest of its bytes still to come.
+    refine ⟨?_, by simp only [ByteArray.size_append, ByteArray.size_extract]; omega⟩
     refine ⟨q * 8 + here * 8, 0, _, rfl, hB.of rfl rfl rfl rfl rfl,
       fun e => fixedTabs_seekIn data a _ 0 ((OutG.fr hO').2 e), ⟨hs31, by omega, by omega, by omega⟩, by omega,
       by omega, ⟨len - here, i32_sub _ _ (by omega), by omega, by omega, rfl, rfl⟩, fun more => ?_⟩
@@ -975,12 +1005,12 @@ theorem at_step (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib
       · simp only [h1, ↓reduceIte] at hspec ⊢
         simp only [pure_bind, openedN]
         exact fun _ h => ⟨_, _, rfl, done_err hK _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _
-          (hfail _ hspec fun _ => rfl) (fun _ => hS0 _ h) hP h⟩
+          (hfail _ hspec fun _ => rfl) (fun _ => ⟨hS0 _ h, hs⟩) hP h⟩
       by_cases h2 : lsb data (q * 8 + 16) 16 ≠ len ^^^ 65535
       · simp only [h1, h2, ne_eq, not_false_eq_true, ↓reduceIte] at hspec ⊢
         simp only [pure_bind, openedN]
         exact fun _ h => ⟨_, _, rfl, done_err hK _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _
-          (hfail _ hspec nofun) (fun _ => hS0 _ h) hP h⟩
+          (hfail _ hspec nofun) (fun _ => ⟨hS0 _ h, hs⟩) hP h⟩
       have hhead : Zlib.Extend.storedHead ⟨data, w⟩ ⟨pos + 3, out⟩ = .ok len ⟨q * 8 + 32, out⟩ := by
         have := storedHead_run data w (pos + 3) out (by omega) (by rw [← hq, ← hlen]; exact h2)
         rwa [← hq, ← hlen] at this
@@ -1036,8 +1066,8 @@ theorem at_step (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib
         rotate_left
         · -- The tables were cut short: the arrays keep their sizes, and `fixed` is off.
           have hS := hsh h
-          refine stop_header hf hlo hb h0 rfl
-            ⟨hc.trans hB.hc, hm.trans hB.hm, hS.he.trans hB.he, ⟨hS.ha.hl, hS.ha.hw⟩⟩ fun e => ?_
+          refine ⟨stop_header hf hlo hb h0 rfl
+            ⟨hc.trans hB.hc, hm.trans hB.hm, hS.he.trans hB.he, ⟨hS.ha.hl, hS.ha.hw⟩⟩ fun e => ?_, hs⟩
           have := e.symm.trans hS.hfx
           simp at this
         simp only [blockOf, Zlib.Resume.body, Dec.bind_run, hRs]; exact errOk_err he
@@ -1045,12 +1075,12 @@ theorem at_step (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib
         show (Int32.ofNat 3 == 2) = false by decide, Bool.false_eq_true, ↓reduceIte, pure_bind, openedN]
       exact fun _ h => ⟨_, _, rfl, done_err hK _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _ (g.errOk (by
         rw [show blockOf 3 ⟨data, w⟩ ⟨pos + 3, out⟩ = .error .reservedBlockType ⟨pos + 3, out⟩ from
-          Dec.throw_run _ _ _]; exact errOk_err nofun)) (fun _ => hS0 _ h) hP h⟩
+          Dec.throw_run _ _ _]; exact errOk_err nofun)) (fun _ => ⟨hS0 _ h, hs⟩) hP h⟩
   · simp only [hp, ↓reduceIte, pure_bind, openedN]
     obtain ⟨f, rfl⟩ : ∃ f, n = f + 1 := ⟨n - 1, by omega⟩
     obtain ⟨e, _, he⟩ := blocks_short data w pos f out (by omega)
     exact fun _ h => ⟨_, _, rfl, done_err hK _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _
-      (by rw [← hR, he]; exact errOk_err fun _ => rfl) (fun _ => hS0 _ h) hP h⟩
+      (by rw [← hR, he]; exact errOk_err fun _ => rfl) (fun _ => ⟨hS0 _ h, hs⟩) hP h⟩
 
 /-- A state already holding tables at offset 0 is what `setTabs` makes of them. -/
 theorem setTabs_self {st : St} {la wr : Array UInt16} (hl : st.lens = { repr := la, used := Int32.ofNat 320 })
