@@ -212,6 +212,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-grog/` — a Protocol Buffers compiler in Wado: a `.proto` becomes Wado declarations, and the runtime library encodes them.
 - `package-imager/` — decodes PNG, JPEG, WebP, TIFF, BMP, JPEG 2000 and Netpbm images, and encodes PNG.
 - `package-jade/` — a JSON Schema 2020-12 validator in Wado.
+- `package-jwt/` — JSON Web Tokens over JWS Compact, signed and verified by keys that name their own algorithm.
 - `package-marl/` — a CommonMark subset in Wado.
 - `package-mcp/` — a server framework for the Model Context Protocol: one variant declares the tools, served over stdio or HTTP.
 - `package-re/` — linear-time regular expressions in ECMA-262's syntax.
