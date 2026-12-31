@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798686327787,
+  "lastUpdate": 1798688145241,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107725,6 +107725,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/258a6d6378614504f3c0f34d469d89220208aadf"
         },
         "date": 1798686327205,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0f97c93cc61b83882575a937273162c684f16abb",
+          "message": "Merge pull request #3430 from wado-lang/gfx/funny-einstein-d5sohu\n\ndocs(spec): programs may rely on circular imports between modules",
+          "timestamp": "2026-12-31T02:16:34Z",
+          "tree_id": "e7697d1799959aed09bb740e63abe8901001f204",
+          "url": "https://github.com/wado-lang/wado/commit/0f97c93cc61b83882575a937273162c684f16abb"
+        },
+        "date": 1798688144464,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
