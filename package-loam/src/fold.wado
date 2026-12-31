@@ -88,8 +88,8 @@ pub fn fold<Op>(
 fn elements_agree(op: &ComputedOp, operands: &List<Known>) -> bool {
     let element = operands[0].element();
     return match op {
-        Binary(_::Power) => element.is_float(),
-        Binary(_) | Compare(_) => op.facts().computes.unwrap().admits(element) && operands[1].element() == element,
+        Binary(_) | Compare(_) => op.facts().computes.unwrap().admits(element)
+            && (op matches { Binary(_::Power) } || operands[1].element() == element),
         _::Select => element == ElementKind::Bool && operands[1].element() == operands[2].element(),
         _ => true,
     };

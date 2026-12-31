@@ -218,10 +218,13 @@ test "an operator given too few operands stops the build rather than trapping" {
     assert refused(source) == "Y = Add: is given no operand 1, which it needs";
 }
 
-test "an operand named among a list of any length stops the build where it is absent" {
+test "an operand left out of a list of any length stops the build" {
     let refused = |node: String| refused(`g (float[2] X) => (float[4] Y) { ${node} }`);
     assert refused(`Y = Concat<axis = 0>(X, "")`) == "Y = Concat: is given no operand 1, which it needs";
     assert refused(`Y = Max(X, "", X)`) == "Y = Max: is given no operand 1, which it needs";
+    let body = "body = b (float x) => (float y) { y = Identity(x) }";
+    assert refused(`Y = Scan<num_scan_inputs = 1, ${body}>("")`) == "Y = Scan: is given no operand 0, which it needs";
+    assert refused(`Y = com.microsoft.QLinearConcat<axis = 0>(X, X, X, X, "")`) == "Y = com.microsoft.QLinearConcat: is given no operand 4, which it needs";
 }
 
 test "a node the build folds, given too few operands, stops the build rather than trapping" {

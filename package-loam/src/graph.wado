@@ -620,12 +620,6 @@ impl Node {
         return read;
     }
 
-    /// How many operands the node gives before the first it leaves absent,
-    /// which ONNX writes as an empty name.
-    pub fn leading_operands(&self) -> i32 {
-        return self.inputs.position(&|input| input == "").unwrap_or(self.inputs.len());
-    }
-
     /// Whether the node was given operand `index`. ONNX writes an absent
     /// optional operand as an empty name, or omits it.
     pub fn has_operand(&self, index: i32) -> bool {

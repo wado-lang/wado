@@ -37,10 +37,10 @@ operator the specifications define. The second holds each operator's form at
 each opset version it changed in, written as Wado values of the types in
 `src/operator_form.wado`. A form holds its attributes with their kinds and
 defaults, how many operands and outputs it takes, and which operands a node may
-leave out. The third holds a struct
-for each operator, whose fields are its operands, attributes and outputs by
-their documented names. A function's body reads its node as that struct, so the
-documentation alone says which place an operand has. The task reads ONNX's
+leave out. The third holds a struct for each operator, whose fields are its
+operands, attributes and outputs by their documented names. A function's body
+reads its node as that struct, so the documentation alone says which place an
+operand has. The task reads ONNX's
 `docs/Changelog.md` and `docs/Changelog-ml.md`, and onnxruntime's
 `docs/ContribOperators.md`, which it fetches at the commit it pins.
 `tools/onnx_schema.wado` writes the first two files, and

@@ -1,13 +1,18 @@
 //! The core operations stage 0 writes each ONNX node in, which every analysis
 //! after it reads. See The Core IR in `docs/design.md`.
 //!
-//! What an operation is lives in one row of `ComputedOp::facts`. What computes
-//! something from it is a `match` over every operation, so the build of Loam
-//! stops at each until a new one is decided: `infer.wado` its shape, `fold.wado`
-//! its value, `rows.wado` its rows, `emit/ops.wado` its call. An operation no
-//! backend has yet is a method of `Graph` in `runtime/hlo.wado`, which each
-//! backend then implements. `decompose.wado` writes the ONNX operator in it, and
-//! its `is_core` lists the operator.
+//! A new operation is stated and computed in these places, and the build of Loam
+//! stops at each until it is:
+//!
+//! - `ComputedOp::facts` holds a row of what the analyses read of it.
+//! - `infer.wado` gives its shape, `fold.wado` its value where the build knows
+//!   its operands, `rows.wado` whether it keeps the rows of a batch apart, and
+//!   `emit/ops.wado` its call.
+//! - A method of `Graph` in `runtime/hlo.wado`, where none computes it yet, is
+//!   implemented by each backend.
+//!
+//! An ONNX operator that becomes core operations is listed in `is_core` of
+//! `decompose.wado` and written there. Loam refuses one that is not listed.
 
 use { Named, TEXT_DTYPE } from "./element.wado";
 use { Applied, Form, Graph, Known, Located, MapKey, Node, Origin, TextTensor } from "./graph.wado";
@@ -1019,8 +1024,9 @@ pub struct OpFacts {
     /// elements, as a range reads its bounds and an attention its sequence
     /// lengths.
     pub known_operands: KnownOperands,
-    /// What its operands compute in, one element alike. `None` where they
-    /// differ, or where it moves elements and computes from none.
+    /// What the operands it computes from hold, one element alike: a scatter's
+    /// indices are not among them. `None` where they differ, or where it moves
+    /// elements and computes from none.
     pub computes: Option<Computes>,
     pub padding: PaddingRead,
 }
@@ -1181,7 +1187,8 @@ impl ComputedOp {
             Reshape(_) | Carry(_) => row(_::Regrouped, none, null, _::Apart),
             Transpose(_) | Concat(_) | Slice(_) => row(_::Own, none, null, _::Apart),
             Part(run) => row(_::Own, none, null, PaddingRead::Cut(run.axis)),
-            Scatter(_) => row(_::Own, none, null, _::Written),
+            Scatter(null) => row(_::Own, none, Option::Some(Computes::Anything), _::Written),
+            Scatter(_) => row(_::Own, none, numbers, _::Written),
             Reduce({ reducer: _::Mean, .. }) => row(_::Own, none, floats, _::Apart),
             Reduce(_) | ArgSort(_) => row(_::Own, none, numbers, _::Apart),
             Running({ fold: _::LogSumExp, .. }) => row(_::Own, none, floats, _::Apart),

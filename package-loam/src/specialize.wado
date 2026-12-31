@@ -216,13 +216,14 @@ pub fn take_arg_max(
 ) -> Result<(), OptionConflict> {
     let [at, _] = output_with_axis("arg_max", &graph, &checked, &output, axis)?;
     let element = checked.elements[output];
-    if !element.is_float() {
+    let ranked = ComputedOp::ArgMax(Ranking { axis, keep: true });
+    if !ranked.facts().computes.unwrap().admits(element) {
         return conflict("arg_max", `${output} is ${element}, and ArgMax ranks a float`);
     }
     let scores = renamed_output("arg_max", &graph, &output, "its elements", "scores")?;
     rename_computed(&mut graph, &output, scores);
     graph.nodes.push(CoreNode {
-        op: RunOp::Computed(ComputedOp::ArgMax(Ranking { axis, keep: true })),
+        op: RunOp::Computed(ranked),
         operands: [scores],
         results: [output],
         origin: Origin { name: output, op: _::ArgMax },

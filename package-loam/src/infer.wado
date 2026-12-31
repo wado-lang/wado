@@ -1282,7 +1282,13 @@ fn typed_results(
     let origin = operation.origin;
     let operand = |index: i32| scope.shapes[operation.operands[index]];
     let element = |index: i32| scope.elements.get(operation.operands[index]);
-    let computed = || shared_element(&origin, &operation.operands, &scope.elements, op.facts().computes.unwrap());
+    let computed_from = |operands: List<String>| shared_element(
+        &origin,
+        &operands,
+        &scope.elements,
+        op.facts().computes.unwrap(),
+    );
+    let computed = || computed_from(operation.operands);
     let broadcast = |a: &Shape, b: &Shape, scope: &mut Checked| at_node(
         &origin,
         a.elementwise(&b, origin.op.name(), &mut scope.owed, &mut scope.axes),
@@ -1420,7 +1426,7 @@ fn typed_results(
                 element(0),
             ]);
         },
-        Scatter(by) => {
+        Scatter(_) => {
             index_operand(&operation, 1, &scope.elements)?;
             let [data, indices, updates] = [
                 operand(0),
@@ -1436,9 +1442,7 @@ fn typed_results(
             for let [i, axis] of written.into_iter().enumerate() {
                 agree_at(&origin, &axis, &updates.axes[i], &mut scope.owed, &mut scope.axes)?;
             }
-            let combined = [operation.operands[0], operation.operands[2]] as List<String>;
-            let computes = if by matches { Some(_) } { Computes::Numbers } else { Computes::Anything };
-            Result::Ok([data, shared_element(&origin, &combined, &scope.elements, computes)?]);
+            Result::Ok([data, computed_from([operation.operands[0], operation.operands[2]])?]);
         },
         Running(_) => Result::Ok([
             operand(0),
