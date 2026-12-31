@@ -190,6 +190,106 @@ impl OperatorCase for LayerNormalizationFrontCase {
     }
 }
 
+use LayerNormalizationMeanGraph from "../LayerNormalizationMean.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LayerNormalizationMeanCase {
+}
+
+impl OperatorCase for LayerNormalizationMeanCase {
+    fn oracle() -> String {
+        return #include_str("../LayerNormalizationMean.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = LayerNormalizationMeanGraph::Model::new(LayerNormalizationMeanGraph::Params::embedded(
+            &mut backend,
+        ));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LayerNormalizationMeanGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LayerNormalizationMeanGraph::Params::embedded(&mut cpu);
+        let output = LayerNormalizationMeanGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LayerNormalizationInverseDeviationGraph from "../LayerNormalizationInverseDeviation.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LayerNormalizationInverseDeviationCase {
+}
+
+impl OperatorCase for LayerNormalizationInverseDeviationCase {
+    fn oracle() -> String {
+        return #include_str("../LayerNormalizationInverseDeviation.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = LayerNormalizationInverseDeviationGraph::Model::new(
+            LayerNormalizationInverseDeviationGraph::Params::embedded(&mut backend),
+        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LayerNormalizationInverseDeviationGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LayerNormalizationInverseDeviationGraph::Params::embedded(&mut cpu);
+        let output = LayerNormalizationInverseDeviationGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use RMSNormalizationFrontGraph from "../RMSNormalizationFront.onnx"
     with {
         type: "onnx",

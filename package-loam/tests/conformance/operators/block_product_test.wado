@@ -30,6 +30,7 @@ test "MatMulNBitsMlp gates one projection by another" {
 test "MatMulNBitsQLoRAMlp gates adapted projections" {
     agrees_on_cpu::<cases::NBitsQLoRAMlpCase>();
     agrees_on_cpu::<cases::NBitsQLoRAMlpAloneCase>();
+    agrees_on_cpu::<cases::NBitsQLoRAMlpSumCase>();
 }
 
 test "MatMulNBitsQkv projects one normalized input three ways" {
@@ -41,7 +42,9 @@ test "MatMulNBitsQkv projects one normalized input three ways" {
 
 test "MatMulNBitsQLoRAQkv adapts each of the three" {
     agrees_on_cpu::<cases::NBitsQLoRAQkvCase>();
+    agrees_on_cpu::<cases::NBitsQLoRAQkvKeyCase>();
     agrees_on_cpu::<cases::NBitsQLoRAQkvValueCase>();
+    agrees_on_cpu::<cases::NBitsQLoRAQkvSumCase>();
 }
 
 test "MoEGroupRouter picks experts of the groups that sum the most" {

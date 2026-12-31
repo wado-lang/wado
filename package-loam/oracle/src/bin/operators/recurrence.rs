@@ -394,6 +394,10 @@ fn attending(add: &mut impl FnMut(&str, Spec)) {
         extended(op, 2, "BLHC", &operands(2, Some(2), true), &both, 0),
     );
     add(
+        "AttnLSTMBidirectionalLastH",
+        extended(op, 2, "BLHC", &operands(2, Some(2), true), &both, 1),
+    );
+    add(
         "AttnLSTMReverseLastC",
         extended(
             op,
