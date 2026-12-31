@@ -1935,9 +1935,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The inherent impls that may answer `method_name` on `receiver` while
-    /// its arguments hold variables a pending call is still to answer: those
-    /// whose target meets the receiver ([`Self::open_target_binding`]) and
-    /// whose bounds may hold. Each comes with what its target binds there.
+    /// its arguments hold variables: those whose target meets the receiver
+    /// ([`Self::open_target_binding`]) and whose bounds may hold. Each
+    /// comes with what its target binds there.
     pub(super) fn open_inherent_candidates(
         &self,
         receiver: TypeId,

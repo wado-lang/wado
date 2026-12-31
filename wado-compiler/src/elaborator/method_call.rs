@@ -510,7 +510,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
 
         // A call that cannot choose its impl yet waits for the receiver to
-        // settle, typed by the trait's declaration meanwhile. It waits only
+        // settle, typed by a declaration meanwhile. It waits only
         // where its dispatch is recorded, for the sweep to rewrite, and where
         // no trait is named, which a qualified call would have to keep to.
         let can_wait = call_id.is_some() && required_trait.is_none();
