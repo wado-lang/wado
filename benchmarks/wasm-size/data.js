@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798694540000,
+  "lastUpdate": 1798699527819,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107945,6 +107945,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c6cd80ca4651fb7220b8c7ea55f8ffab0cb6126e"
         },
         "date": 1798694539317,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5c8715f533b429a324543d4344c985664aba2efc",
+          "message": "Merge pull request #3435 from wado-lang/loam-op-facts\n\nrefactor(loam): a core operation cannot be added with a fact about it left unsaid",
+          "timestamp": "2026-12-31T05:45:00Z",
+          "tree_id": "acd1c3baa1ace0a489f8fad9310eb1db8fe65e32",
+          "url": "https://github.com/wado-lang/wado/commit/5c8715f533b429a324543d4344c985664aba2efc"
+        },
+        "date": 1798699526818,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
