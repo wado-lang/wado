@@ -2,7 +2,9 @@
 //! of TIFF 6.0, which is that of Exif too.
 
 use { ImageError } from "./error.wado";
-use { Image, Sample } from "./image.wado";
+use { Image } from "./image.wado";
+use { Raster, finished } from "./raster.wado";
+use { Sample } from "./sample.wado";
 use { Directory, tiff_order } from "./tiff_directory.wado";
 
 global ORIENTATION: i32 = 274;
@@ -53,14 +55,19 @@ impl Orientation {
         return Orientation::read(&directory).unwrap_or(Orientation::upright());
     }
 
-    /// `image`, whose pixels are as the file stores them, as it is to be shown.
-    internal fn shown<S: Sample>(&self, image: Image<S>) -> Image<S> {
+    /// The image of `stored`, whose pixels are as the file stores them, as it is to
+    /// be shown.
+    internal fn shown<S: Sample>(&self, stored: Raster<S>) -> Image {
         if !self.is_transposed && !self.from_right && !self.from_bottom {
-            return image;
+            return finished(move stored);
         }
-        let [width, height] = if self.is_transposed { [image.height, image.width] } else { [image.width, image.height] };
-        let mut turned = Image::<S>::new(width, height, image.color);
-        let channels = image.color.channels();
+        let [width, height] = if self.is_transposed {
+            [stored.height, stored.width];
+        } else {
+            [stored.width, stored.height];
+        };
+        let mut turned = Raster::<S>::new(width, height, stored.color);
+        let channels = stored.color.channels();
         // How far apart two pixels are shown that the file stores in a row.
         let right = if self.from_right { -channels } else { channels };
         let down = if self.from_bottom { -channels * width } else { channels * width };
@@ -70,16 +77,16 @@ impl Orientation {
             if self.from_bottom { height - 1 } else { 0 },
         );
         let mut from = 0;
-        for let row of 0..<image.height {
+        for let row of 0..<stored.height {
             let mut to = first + row * across;
-            for let _ of 0..<image.width {
+            for let _ of 0..<stored.width {
                 for let i of 0..<channels {
-                    turned.samples[to + i] = image.samples[from + i];
+                    turned.samples[to + i] = stored.samples[from + i];
                 }
                 from += channels;
                 to += along;
             }
         }
-        return turned;
+        return finished(move turned);
     }
 }

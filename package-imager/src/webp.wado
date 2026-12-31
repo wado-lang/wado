@@ -6,14 +6,15 @@ use { ImageError, unsupported } from "./error.wado";
 use { Image } from "./image.wado";
 use { Area } from "./numbers.wado";
 use { Orientation } from "./orientation.wado";
+use { Raster } from "./raster.wado";
 use { ByteOrder, Reader } from "./reader.wado";
 use { read_alpha, read_lossless } from "./webp_lossless.wado";
 use { read_lossy } from "./webp_lossy.wado";
 
 /// The image of `file`, which begins as a WebP file does.
-internal fn read_webp(file: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
-    let image = stored_image(&file, &mut budget)?;
-    return Result::Ok(orientation_of(&file).shown(move image));
+internal fn read_webp(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
+    let raster = stored_raster(&file, &mut budget)?;
+    return Result::Ok(orientation_of(&file).shown(move raster));
 }
 
 /// The chunks of a file, which follow "RIFF", the size of the file and "WEBP".
@@ -55,8 +56,8 @@ fn orientation_of(file: &ByteSlice) -> Orientation {
     return Orientation::upright();
 }
 
-/// The image of `file`, its pixels as the file stores them.
-fn stored_image(file: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
+/// The pixels of `file` as it stores them.
+fn stored_raster(file: &ByteSlice, budget: &mut Budget) -> Result<Raster<u8>, ImageError> {
     let mut alpha: Option<ByteSlice> = null;
     let mut chunks = Chunks::of(&file)?;
     loop {
@@ -66,7 +67,7 @@ fn stored_image(file: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, Imag
             let Some(coded) = alpha else {
                 return Result::Ok(image);
             };
-            let canvas = budget.canvas(Area::of(image.width as i64, image.height as i64)?, Color::Rgba)?;
+            let canvas = budget.canvas::<u8>(Area::of(image.width as i64, image.height as i64)?, Color::Rgba)?;
             let alphas = read_alpha(&coded, image.width, image.height, &mut budget)?;
             return Result::Ok(with_alpha(&image, &alphas, canvas));
         }
@@ -87,11 +88,11 @@ global ANIMATED: u8 = 0x02;
 
 /// `image`, which is opaque, over `canvas` with the opacity `alphas` gives each
 /// pixel.
-fn with_alpha(image: &Image<u8>, alphas: &ByteList, canvas: Canvas) -> Image<u8> {
+fn with_alpha(image: &Raster<u8>, alphas: &ByteList, canvas: Canvas) -> Raster<u8> {
     let mut samples = List::<u8>::with_capacity(alphas.len() * 4);
     for let i of 0..<alphas.len() {
         samples.extend_from_slice(image.samples.slice(i * 3, i * 3 + 3));
         samples.push(alphas[i]);
     }
-    return Image::<u8>::of_samples(canvas, move samples);
+    return Raster::<u8>::of_samples(canvas, move samples);
 }

@@ -1,27 +1,27 @@
 //! An image is turned as its file says that it is to be shown.
 
 use { crc32, crc32_init } from "core:deflate";
-use { Color, Image, decode, encode_png } from "../src/lib.wado";
+use { Color, Image, Samples, decode, encode_png } from "../src/lib.wado";
 use { hex } from "./hex.wado";
-use { joined, segment, tiff, webp } from "./parts.wado";
+use { ByteImage, joined, segment, tiff, webp } from "./parts.wado";
 
 /// An image of 3 by 2 pixels, `abc` above `def`, each with an opacity of its own.
-fn letters() -> Image<u8> {
-    let mut image = Image::<u8>::new(3, 2, Color::GrayAlpha);
+fn letters() -> ByteImage {
+    let mut samples: List<u8> = [];
     for let i of 0..<6 {
-        image.samples[i * 2] = b'a' + i as u8;
-        image.samples[i * 2 + 1] = i as u8;
+        samples.push(b'a' + i as u8);
+        samples.push(i as u8);
     }
-    return image;
+    return ByteImage { width: 3, height: 2, color: Color::GrayAlpha, samples };
 }
 
 /// The rows of `image`, a letter for each pixel, whose opacity is to be its own.
-fn shown(image: &Image<u8>) -> List<String> {
+fn shown(image: &ByteImage) -> List<String> {
     let mut rows: List<String> = [];
     for let y of 0..<image.height {
         let mut row = "";
         for let x of 0..<image.width {
-            let at = image.index_of(x, y);
+            let at = (y * image.width + x) * 2;
             assert image.samples[at] - b'a' == image.samples[at + 1];
             row.push(image.samples[at] as char);
         }
@@ -80,11 +80,11 @@ fn part(file: &ByteList, from: i32, to: i32) -> ByteList {
 }
 
 test "the Exif of a PNG turns it, whichever byte of a number is first" {
-    let file = encode_png(&letters());
+    let file = encode_png(&letters().image());
     for let [i, rows] of turned().into_iter().enumerate() {
         let orientation = (i + 1) as u16;
-        assert shown(&decode::<u8>(&png_with(&file, &exif(orientation))).unwrap()) == rows, `${orientation}`;
-        assert shown(&decode::<u8>(&png_with(&file, &exif_least_first(orientation))).unwrap()) == rows, `${orientation}`;
+        assert shown(&ByteImage::of(&png_with(&file, &exif(orientation)))) == rows, `${orientation}`;
+        assert shown(&ByteImage::of(&png_with(&file, &exif_least_first(orientation)))) == rows, `${orientation}`;
     }
 }
 
@@ -97,23 +97,26 @@ test "the orientation of a TIFF turns it" {
         [274, orientation],
     ]);
     for let [i, rows] of turned().into_iter().enumerate() {
-        assert shown(&decode::<u8>(&of(i + 1)).unwrap()) == rows, `${i + 1}`;
+        assert shown(&ByteImage::of(&of(i + 1))) == rows, `${i + 1}`;
     }
     for let unknown of [0, 9] as List<i32> {
-        assert shown(&decode::<u8>(&of(unknown)).unwrap()) == turned()[0];
+        assert shown(&ByteImage::of(&of(unknown))) == turned()[0];
     }
 }
 
 test "samples of 16 bits turn as those of 8 do" {
-    let file = png_with(&encode_png(&letters().convert::<u16>()), &exif(6));
-    assert shown(&decode::<u16>(&file).unwrap().convert::<u8>()) == ["da", "eb", "fc"] as List<String>;
+    let image = letters().image();
+    let deep = Image { ..image, samples: Samples::U16(image.samples.to_u16()) };
+    let file = png_with(&encode_png(&deep), &exif(6));
+    assert decode(&file).unwrap().samples matches { U16(_) };
+    assert shown(&ByteImage::of(&file)) == ["da", "eb", "fc"] as List<String>;
 }
 
 test "Exif that is damaged, or of no known orientation, turns nothing" {
-    let file = encode_png(&letters());
+    let file = encode_png(&letters().image());
     let whole = exif(6);
     for let length of 0..<whole.len() - 6 {
-        let image = decode::<u8>(&png_with(&file, &part(&whole, 0, length))).unwrap();
+        let image = ByteImage::of(&png_with(&file, &part(&whole, 0, length)));
         assert shown(&image) == turned()[0], `${length}`;
     }
     let mut far = whole;
@@ -127,16 +130,20 @@ test "Exif that is damaged, or of no known orientation, turns nothing" {
         far,
         other_mark,
     ] as List<ByteList> {
-        assert shown(&decode::<u8>(&png_with(&file, &data)).unwrap()) == turned()[0];
+        assert shown(&ByteImage::of(&png_with(&file, &data))) == turned()[0];
     }
 }
 
 /// Whether `found` is `image` in orientation 6, "turned [...] 90 degrees
 /// clockwise".
-fn is_clockwise(found: &Image<u8>, image: &Image<u8>) -> bool {
+fn is_clockwise(found: &Image, image: &Image) -> bool {
     if found.width != image.height || found.height != image.width || found.color != image.color {
         return false;
     }
+    let [theirs, stored] = [
+        found.samples.to_u8(),
+        image.samples.to_u8(),
+    ];
     for let y of 0..<image.height {
         for let x of 0..<image.width {
             let [from, to] = [
@@ -144,7 +151,7 @@ fn is_clockwise(found: &Image<u8>, image: &Image<u8>) -> bool {
                 found.index_of(image.height - 1 - y, x),
             ];
             for let i of 0..<image.color.channels() {
-                if found.samples[to + i] != image.samples[from + i] {
+                if theirs[to + i] != stored[from + i] {
                     return false;
                 }
             }
@@ -159,12 +166,12 @@ test "the Exif of a JPEG turns it, and XMP in the same kind of segment does not"
     let later = segment(0xE1, &joined([b"Exif\x00\x00", exif(3)]));
     for let text of [#include_str("./images/gradient-420.jpeg.hex"), #include_str("./images/gradient-gray.jpeg.hex")] as List<String> {
         let file = hex(&text);
-        let image = decode::<u8>(&file).unwrap();
+        let image = decode(&file).unwrap();
         let rest = part(&file, 2, file.len());
-        assert is_clockwise(&decode::<u8>(&joined([b"\xff\xd8", xmp, stated, later, rest])).unwrap(), &image);
-        assert decode::<u8>(&joined([b"\xff\xd8", xmp, rest])).unwrap() == image;
+        assert is_clockwise(&decode(&joined([b"\xff\xd8", xmp, stated, later, rest])).unwrap(), &image);
+        assert decode(&joined([b"\xff\xd8", xmp, rest])).unwrap() == image;
         // A segment that ends within its name.
-        assert decode::<u8>(&joined([b"\xff\xd8", segment(0xE1, &b"Exif\x00"), rest])).unwrap() == image;
+        assert decode(&joined([b"\xff\xd8", segment(0xE1, &b"Exif\x00"), rest])).unwrap() == image;
     }
 }
 
@@ -174,15 +181,15 @@ test "the Exif of a WebP turns it, before its image or after" {
         [b"VP8L", #include_str("./images/waves-lossless.webp.hex")],
     ] as List<[ByteList, String]> {
         let file = hex(&text);
-        let image = decode::<u8>(&file).unwrap();
+        let image = decode(&file).unwrap();
         let size = file[16] as i32 | file[17] as i32 << 8;
         let extended: [ByteList, ByteList] = [b"VP8X", b"\x08\x00\x00\x00\x24\x00\x00\x22\x00\x00"];
         let coded = [kind, part(&file, 20, 20 + size)];
         let stated: [ByteList, ByteList] = [b"EXIF", exif(6)];
-        assert is_clockwise(&decode::<u8>(&webp([extended, coded, stated])).unwrap(), &image);
-        assert is_clockwise(&decode::<u8>(&webp([extended, stated, coded])).unwrap(), &image);
+        assert is_clockwise(&decode(&webp([extended, coded, stated])).unwrap(), &image);
+        assert is_clockwise(&decode(&webp([extended, stated, coded])).unwrap(), &image);
         // What is cut short after the image is not of it.
         let cut = webp([extended, coded, stated]);
-        assert decode::<u8>(&part(&cut, 0, cut.len() - 1)).unwrap() == image;
+        assert decode(&part(&cut, 0, cut.len() - 1)).unwrap() == image;
     }
 }

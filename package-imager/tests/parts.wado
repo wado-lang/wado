@@ -1,4 +1,31 @@
-//! What the tests put a file together from.
+//! What the tests put a file together from, and what they see an image as.
+
+use { Color, Image, Samples, decode } from "../src/lib.wado";
+
+/// An image in samples of 8 bits.
+pub struct ByteImage {
+    pub width: i32,
+    pub height: i32,
+    pub color: Color,
+    pub samples: List<u8>,
+}
+
+impl ByteImage {
+    /// The image `file` holds.
+    internal fn of(file: &ByteList) -> ByteImage {
+        let Image { width, height, color, samples } = decode(&file).unwrap();
+        return ByteImage { width, height, color, samples: samples.to_u8() };
+    }
+
+    internal fn image(&self) -> Image {
+        return Image {
+            width: self.width,
+            height: self.height,
+            color: self.color,
+            samples: Samples::U8(self.samples),
+        };
+    }
+}
 
 internal fn joined(parts: List<ByteList>) -> ByteList {
     let mut bytes: ByteList = [];

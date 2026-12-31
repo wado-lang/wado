@@ -38,6 +38,13 @@ impl Area {
     }
 }
 
+/// The largest number of `depth` bits.
+internal fn most_of(depth: i32) -> i64
+    contract 0 < depth < 63
+{
+    return (1 as i64 << depth as i64) - 1;
+}
+
 /// The number at place `index` of a row at `row`, whose numbers of `depth` bits,
 /// at most 8, fill each byte from its highest bit.
 internal fn packed_number(bytes: &ByteSlice, row: i32, index: i32, depth: i32) -> i32 {

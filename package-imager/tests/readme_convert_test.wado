@@ -5,7 +5,7 @@ use { decode, encode_png } from "wado-lang:imager";
 /// Write the image in the file `from`, of any format, to the file `to` as a PNG.
 fn convert(from: String, to: String) -> Result<(), String> with Preopens {
     let file = fs::read(from).map_err(&|e| `${e}`)?;
-    let image = decode::<u8>(&file).map_err(&|e| `${from}: ${e}`)?;
+    let image = decode(&file).map_err(&|e| `${from}: ${e}`)?;
     return fs::write(to, &encode_png(&image)).map_err(&|e| `${e}`);
 }
 

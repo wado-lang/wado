@@ -1,148 +1,24 @@
-//! An image in memory, and its samples.
+//! An image in memory.
 
-use { Canvas } from "./budget.wado";
 use { Color } from "./color.wado";
-
-/// What an image stores a sample as: `u8` or `u16`.
-pub trait Sample with () {
-    /// The sample of full intensity, or of full opacity.
-    fn most() -> i64;
-
-    /// `value`, of `0..=most()`, as a sample.
-    fn of(value: i64) -> Self;
-
-    fn value(&self) -> i64;
-
-    /// Samples of 8 bits, each as the nearest of `Self`.
-    fn of_bytes(samples: List<u8>) -> List<Self>;
-}
-
-impl Sample for u8 {
-    fn of_bytes(samples: List<u8>) -> List<u8> {
-        return samples;
-    }
-
-    fn most() -> i64 {
-        return 255;
-    }
-
-    fn of(value: i64) -> u8 {
-        return value as u8;
-    }
-
-    fn value(&self) -> i64 {
-        return self as i64;
-    }
-}
-
-impl Sample for u16 {
-    fn of_bytes(samples: List<u8>) -> List<u16> {
-        return samples.into_iter().map(|sample| sample as u16 * 257).collect();
-    }
-
-    fn most() -> i64 {
-        return 65535;
-    }
-
-    fn of(value: i64) -> u16 {
-        return value as u16;
-    }
-
-    fn value(&self) -> i64 {
-        return self as i64;
-    }
-}
-
-/// How many bytes an image stores a sample in.
-internal fn sample_bytes<S: Sample>() -> i32 {
-    return if S::most() == 255 { 1 } else { 2 };
-}
-
-/// `value`, of `0..=most`, as a sample. The PNG specification gives the most
-/// accurate scaling as "output = floor((input * MAXOUTSAMPLE / MAXINSAMPLE) +
-/// 0.5)", and the other formats leave theirs open.
-internal fn to_sample<S: Sample>(value: i64, most: i64) -> S
-    contract 0 <= value <= most && most > 0
-{
-    return S::of((value * 2 * S::most() + most) / (most * 2));
-}
+use { Samples } from "./sample.wado";
 
 /// An image: rows from the top, each pixel from the left, and the samples of a
 /// pixel together. The colors are not multiplied by the opacity.
-pub struct Image<S> {
+pub struct Image {
     pub width: i32,
     pub height: i32,
+    /// What the samples of a pixel are.
     pub color: Color,
-    pub samples: List<S>,
+    /// Those of every pixel, `width * height * color.channels()` in all.
+    pub samples: Samples,
 }
 
-impl<S: Sample> Image<S> {
-    /// An image with every sample 0.
-    pub fn new(width: i32, height: i32, color: Color) -> Image<S>
-        contract width > 0 && height > 0
-        contract width as i64 * height as i64 <= (i32::MAX / color.channels()) as i64
-    {
-        return Image::<S> {
-            width,
-            height,
-            color,
-            samples: List::<S>::filled(width * height * color.channels(), S::of(0)),
-        };
-    }
-
+impl Image {
     /// Where the samples of the pixel at `x` and `y` start.
     pub fn index_of(&self, x: i32, y: i32) -> i32
         contract 0 <= x < self.width && 0 <= y < self.height
     {
         return (y * self.width + x) * self.color.channels();
     }
-
-    /// The image in samples of another depth, each the nearest.
-    pub fn convert<T: Sample>(&self) -> Image<T> {
-        let mut samples = List::<T>::with_capacity(self.samples.len());
-        for let sample of &self.samples {
-            samples.push(to_sample::<T>(sample.value(), S::most()));
-        }
-        return Image::<T> { width: self.width, height: self.height, color: self.color, samples };
-    }
-
-    /// The image over `canvas` with every sample 0.
-    internal fn over(canvas: Canvas) -> Image<S> {
-        let area = canvas.area();
-        return Image::<S>::new(area.width(), area.height(), canvas.color());
-    }
-
-    /// The image over `canvas` of `samples`.
-    internal fn of_samples(canvas: Canvas, samples: List<S>) -> Image<S>
-        contract samples.len() == canvas.area().pixels() * canvas.color().channels()
-    {
-        let area = canvas.area();
-        return Image::<S> {
-            width: area.width(),
-            height: area.height(),
-            color: canvas.color(),
-            samples: move samples,
-        };
-    }
-
-    /// Divide the colors by the opacity they are multiplied by. The color of a
-    /// pixel that is fully transparent is lost, and 0.
-    internal fn unmultiply(&mut self) {
-        assert self.color.has_alpha();
-        let channels = self.color.channels();
-        for let mut pixel = 0; pixel < self.samples.len(); pixel += channels {
-            let alpha = self.samples[pixel + channels - 1].value();
-            for let i of pixel..<pixel + channels - 1 {
-                let value = self.samples[i].value();
-                self.samples[i] = if alpha == 0 { S::of(0) } else { to_sample::<S>(i64::min(value, alpha), alpha) };
-            }
-        }
-    }
-}
-
-/// The image a decoder of 8-bit samples made, in the samples the caller asked
-/// for.
-internal fn given<S: Sample>(image: Image<u8>) -> Image<S> {
-    let Image { width, height, color, samples } = move image;
-    return Image::<S> { width, height, color, samples: S::of_bytes(move samples) };
 }
