@@ -252,48 +252,6 @@ impl Device {
             Device::WebGpu => "webgpu",
         }
     }
-
-<<<<<<< HEAD
-    /// How far the device's specification lets it sit from what `node` computes
-    /// over the inputs the cases feed, `largest` the greatest magnitude among
-    /// them, where that is past the conformance tests' `TOLERANCE`.
-    fn admitted(self, node: &Node, largest: f32) -> Option<f32> {
-        match self {
-            // StableHLO bounds no error, so XLA is held to `TOLERANCE`.
-            Device::Pjrt => None,
-            Device::WebGpu => wgsl_admits(node, largest),
-||||||| 37321a17f25
-    /// The attribute giving each of its tests longer than `wado test` does. A
-    /// software driver compiles each shader on the processors that compile the
-    /// other tests' modules.
-    fn time_limit(self) -> &'static str {
-        match self {
-            Device::Pjrt => "",
-            Device::WebGpu => "#[timeout(seconds = 60)]\n",
-        }
-    }
-
-    /// How far the device's specification lets it sit from what `node` computes
-    /// over the inputs the cases feed, `largest` the greatest magnitude among
-    /// them, where that is past the conformance tests' `TOLERANCE`.
-    fn admitted(self, node: &Node, largest: f32) -> Option<f32> {
-        match self {
-            // StableHLO bounds no error, so XLA is held to `TOLERANCE`.
-            Device::Pjrt => None,
-            Device::WebGpu => wgsl_admits(node, largest),
-        }
-    }
-=======
-    /// The attribute giving each of its tests longer than `wado test` does. A
-    /// software driver compiles each shader on the processors that compile the
-    /// other tests' modules.
-    fn time_limit(self) -> &'static str {
-        match self {
-            Device::Pjrt => "",
-            Device::WebGpu => "#[timeout(seconds = 60)]\n",
->>>>>>> origin/main
-        }
-    }
 }
 
 /// An operator's definition, computing case `c`'s output from the tensors
@@ -4244,13 +4202,7 @@ use cases from \"./cases/{kind}.wado\";
     for (name, _) in family.cases.iter().filter(|(_, c)| c.settled_on(device)) {
         write!(
             out,
-<<<<<<< HEAD
-            "\n{TIME_LIMIT}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
-||||||| 37321a17f25
-            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
-=======
-            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
->>>>>>> origin/main
+            "\n{TIME_LIMIT}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
         )
         .expect("a String takes any write");
     }
