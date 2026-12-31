@@ -368,6 +368,7 @@ fn fused(add: &mut impl FnMut(&str, Spec)) {
         ("NBitsMlpSum", &[Norm, Skip], 1),
         ("NBitsQLoRAMlp", &[Norm, Skip, Adapter], 0),
         ("NBitsQLoRAMlpAlone", &[Bias, Adapter], 0),
+        ("NBitsQLoRAMlpSum", &[Norm, Skip, Adapter], 1),
     ] {
         let op = if has.contains(&Adapter) {
             "MatMulNBitsQLoRAMlp"
@@ -385,7 +386,9 @@ fn fused(add: &mut impl FnMut(&str, Spec)) {
         ("NBitsQkvValue", &[Norm, Skip], 2),
         ("NBitsQkvSum", &[Norm, Skip], 3),
         ("NBitsQLoRAQkv", &[Norm, Adapter], 0),
+        ("NBitsQLoRAQkvKey", &[Norm, Bias, Adapter], 1),
         ("NBitsQLoRAQkvValue", &[Norm, Skip, Bias, Adapter], 2),
+        ("NBitsQLoRAQkvSum", &[Norm, Skip, Adapter], 3),
     ] {
         let op = if has.contains(&Adapter) {
             "MatMulNBitsQLoRAQkv"

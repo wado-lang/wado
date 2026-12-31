@@ -1935,10 +1935,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The inherent impls that may answer `method_name` on `receiver` while
-    /// its arguments hold variables a pending call is still to answer: those
-    /// whose target meets the receiver ([`Self::open_target_binding`]) and
-    /// whose bounds may hold. Each comes with what its target binds there.
-    fn open_inherent_candidates(
+    /// its arguments hold variables: those whose target meets the receiver
+    /// ([`Self::open_target_binding`]) and whose bounds may hold. Each
+    /// comes with what its target binds there.
+    pub(super) fn open_inherent_candidates(
         &self,
         receiver: TypeId,
         method_name: &str,
@@ -1967,6 +1967,79 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 )
             })
             .collect()
+    }
+
+    /// Whether `slots` holds every parameter of impl block `block`.
+    pub(super) fn fills_every_slot(&self, block: DefId, slots: &TypeArgMap) -> bool {
+        self.unfilled_slots(block, slots).is_empty()
+    }
+
+    /// The parameters of impl block `block` that `slots` leaves out.
+    fn unfilled_slots(&self, block: DefId, slots: &TypeArgMap) -> Vec<(TypeParamId, String)> {
+        self.impl_param_slots(block)
+            .slots
+            .into_iter()
+            .map(|(name, index)| {
+                let slot = TypeParamId {
+                    owner: block,
+                    index,
+                };
+                (slot, name)
+            })
+            .filter(|(slot, _)| !slots.contains_key(slot))
+            .collect()
+    }
+
+    /// `method_name` of the inherent block `block` on the open `receiver`,
+    /// which `owner` reaches it at and which settles the block's parameters in
+    /// `slots`. Each other one is a variable, but a pack, whose arity no
+    /// variable stands for: `None` where the signature names it.
+    pub(super) fn inherent_method_at_vars(
+        &mut self,
+        block: DefId,
+        receiver: TypeId,
+        method_name: &str,
+        owner: MethodOwner,
+        mut slots: TypeArgMap,
+    ) -> Option<MethodInfo> {
+        let args = self.open_receiver_args(receiver)?;
+        let packs: Vec<TypeParamId> = {
+            let table = self.tysys.type_table.borrow();
+            (table.impl_target_args(block).iter())
+                .flat_map(|&arg| table.packs(arg))
+                .collect()
+        };
+        let (open_packs, open): (Vec<_>, Vec<_>) = self
+            .unfilled_slots(block, &slots)
+            .into_iter()
+            .partition(|(slot, _)| packs.contains(slot));
+        for (slot, name) in open {
+            slots.insert(slot, self.mint_infer_var_named(&name));
+        }
+        let fill = self
+            .tysys
+            .header_fill(block, ImplAsk::Positions(&args), slots);
+        // The signature spells the type inherited from as the block's target
+        // does, `Bag<i32>` where the receiver is an open `Bag<T>`.
+        let owner = match owner {
+            MethodOwner::InheritedFrom(_) => {
+                let mut table = self.tysys.type_table.borrow_mut();
+                let target = table.impl_target_whole(block);
+                MethodOwner::InheritedFrom(table.substitute_type_params(target, fill.slots()))
+            }
+            MethodOwner::Receiver | MethodOwner::Referent(_) | MethodOwner::Ancestor(_) => owner,
+        };
+        let info = self
+            .tysys
+            .inherent_method_info_at(&ImplBlockRef(block), method_name, &fill)?;
+        let names_open_pack = {
+            let table = self.tysys.type_table.borrow();
+            (info.param_types.iter())
+                .chain([&info.return_type])
+                .flat_map(|&ty| table.packs(ty))
+                .any(|pack| open_packs.iter().any(|&(slot, _)| slot == pack))
+        };
+        (!names_open_pack).then_some(MethodInfo { owner, ..info })
     }
 
     /// The type arguments of `receiver`, a declaration's instance.
@@ -2621,34 +2694,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.select_trait_match(found_traits, method_name, receiver_type_id, span, probe)
     }
 
-    /// `lookup`, with an undecided selection reported at `span`, for a site
-    /// that cannot wait for the receiver or a closure argument to settle it.
-    pub(super) fn decide_now(
-        &mut self,
-        lookup: TraitLookup,
-        receiver: TypeId,
-        method_name: &str,
-        span: Span,
-    ) -> TraitLookup {
-        match lookup {
-            TraitLookup::Undecided(_) => {
-                self.report_undecided_selection(receiver, method_name, span);
-            }
-            TraitLookup::AwaitsClosureRow { .. } => {
-                let _ = self.emit(TypeError::CannotInferType {
-                    message: format!(
-                        "which `{method_name}` this calls depends on what its closure argument performs, which this call cannot wait for; pin the trait's arguments"
-                    ),
-                    span,
-                });
-            }
-            TraitLookup::Found(_) | TraitLookup::Missing | TraitLookup::Reported => {
-                return lookup;
-            }
-        }
-        TraitLookup::Reported
-    }
-
     /// Whether `lookup` leaves undecided a choice among reference blankets'
     /// `&self` methods of one trait, which answer only where the referent has
     /// no method of the name.
@@ -2659,7 +2704,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> bool {
         let live = match lookup {
             TraitLookup::Undecided(live) | TraitLookup::AwaitsClosureRow { live, .. } => live,
-            TraitLookup::Found(_) | TraitLookup::Missing | TraitLookup::Reported => return false,
+            TraitLookup::Found(_) | TraitLookup::Missing => return false,
         };
         let env = &self.tysys.trait_env;
         let headers: Option<Vec<&ImplHeader>> = live
@@ -2679,34 +2724,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && self
                 .trait_method_of(&decl, method_name)
                 .is_some_and(|(sig, _)| sig.self_kind == ast::SelfKind::Ref)
-    }
-
-    /// The trait's declaration a call waiting on `lookup` is typed by, with
-    /// `Self` as `declared_self`, where `lookup` leaves the impl undecided and
-    /// the call `can_wait`; otherwise `lookup`, decided now.
-    pub(super) fn wait_or_decide(
-        &mut self,
-        lookup: TraitLookup,
-        can_wait: bool,
-        declared_self: TypeId,
-        receiver: TypeId,
-        method_name: &str,
-        span: Span,
-    ) -> Result<(FqTraitName, MethodInfo), TraitLookup> {
-        let (live, agreed): (&[Option<DefId>], &[Option<TypeId>]) = match &lookup {
-            TraitLookup::Undecided(live) => (live, &[]),
-            TraitLookup::AwaitsClosureRow { live, trait_args } => (live, trait_args),
-            TraitLookup::Found(_) | TraitLookup::Missing | TraitLookup::Reported => {
-                return Err(lookup);
-            }
-        };
-        if can_wait
-            && let Some(declared) =
-                self.trait_declared_info(live, agreed, declared_self, method_name)
-        {
-            return Ok(declared);
-        }
-        Err(self.decide_now(lookup, receiver, method_name, span))
     }
 
     /// Report that `receiver` must settle further before a call of
@@ -3341,7 +3358,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// What the order says about this call (`docs/wep-2026-09-01-trait-resolution.md`).
     /// `None` only where the lowering cannot say the receiver, and no impl can
     /// be written for such a shape either — which `select_trait_match` asserts.
-    fn order_for_call(
+    pub(super) fn order_for_call(
         &self,
         type_key: &ImplTargetKey,
         receiver_type_id: Option<TypeId>,
@@ -4548,14 +4565,25 @@ impl TypeSystem {
         method_name: &str,
         receiver_type_args: Option<&[TypeId]>,
     ) -> Option<MethodInfo> {
-        let header = impl_header(&self.trait_env, impl_ref);
-        let method_header = header.methods.iter().find(|m| m.name == method_name)?;
-        let sig = self.signatures.method_sig(method_header.def)?;
         let receiver_type_args = receiver_type_args.unwrap_or(&[]);
         let slots = self.impl_slots(ctx, impl_ref.0, receiver_type_args);
         let ask = ImplAsk::Positions(receiver_type_args);
         let fill = self.header_fill(impl_ref.0, ask, slots);
-        let instantiated = sig.received_in_block(&self.type_table, &fill);
+        self.inherent_method_info_at(impl_ref, method_name, &fill)
+    }
+
+    /// `method_name` as the inherent block `impl_ref` declares it, with the
+    /// block's header at `fill`.
+    fn inherent_method_info_at(
+        &self,
+        impl_ref: &ImplBlockRef,
+        method_name: &str,
+        fill: &HeaderFill,
+    ) -> Option<MethodInfo> {
+        let header = impl_header(&self.trait_env, impl_ref);
+        let method_header = header.methods.iter().find(|m| m.name == method_name)?;
+        let sig = self.signatures.method_sig(method_header.def)?;
+        let instantiated = sig.received_in_block(&self.type_table, fill);
         Some(MethodInfo {
             impl_type_bindings: impl_slot_bindings(
                 &self.type_table.borrow(),

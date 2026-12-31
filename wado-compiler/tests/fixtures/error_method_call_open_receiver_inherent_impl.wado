@@ -1,0 +1,153 @@
+// The impl a call resolves to settles none of the variables its receiver's
+// type holds, an inherent one included.
+struct Bag<T> {
+    items: List<T>,
+}
+
+impl<T> Bag<T> {
+    fn new() -> Bag<T> {
+        return Bag { items: [] };
+    }
+
+    fn add(&mut self, item: T) {
+        self.items.push(item);
+    }
+}
+
+impl Bag<i32> {
+    fn only(&self) -> i32 {
+        return 1;
+    }
+
+    fn kind(&self) -> i32 {
+        return 1;
+    }
+
+    fn name(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl Bag<String> {
+    fn kind(&self) -> i32 {
+        return 2;
+    }
+}
+
+trait Name with () {
+    fn name(&self) -> String;
+}
+
+impl Name for Bag<String> {
+    fn name(&self) -> String {
+        return "bag";
+    }
+}
+
+fn nothing_settles_it() {
+    let bag = Bag::new();
+    let _n = bag.only();
+}
+
+fn settled_to_another_instance() {
+    let mut bag = Bag::new();
+    let _n = bag.only();
+    bag.add("x");
+}
+
+// No one declaration types a call that several may answer, so it does not wait.
+fn two_inherent_impls() {
+    let mut bag = Bag::new();
+    let _k = bag.kind();
+    bag.add("x");
+}
+
+fn an_inherent_and_a_trait_impl() {
+    let mut bag = Bag::new();
+    let _n = bag.name();
+    bag.add("x");
+}
+
+// A trait's declaration types these calls, and the receiver settles to an
+// instance only the base's own methods answer. The call was read with the
+// trait's receiver mode, defaults and reach, which those methods do not share.
+type Pouch<T> = Bag<T>;
+
+impl<T> Bag<T> {
+    fn grow(&self, by: i32 = 5) -> i32 {
+        return by;
+    }
+
+    fn size() -> i32 {
+        return 9;
+    }
+}
+
+trait Tally with () {
+    fn grow(&self, by: i32 = 1) -> i32;
+    fn size(&self) -> i32;
+}
+
+impl Tally for Pouch<i32> {
+    fn grow(&self, by: i32) -> i32 {
+        return by;
+    }
+
+    fn size(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl Tally for Pouch<String> {
+    fn grow(&self, by: i32) -> i32 {
+        return by;
+    }
+
+    fn size(&self) -> i32 {
+        return 1;
+    }
+}
+
+fn fill(_pouch: &Pouch<bool>) {}
+
+fn another_declaration_answers() {
+    let pouch = Pouch::new();
+    let _g = pouch.grow();
+    let _s = pouch.size();
+    fill(&pouch);
+}
+
+impl<..T> Bag<[..T]> {
+    fn first_row(&self) -> [..T] {
+        return self.items[0];
+    }
+}
+
+// No variable stands for how many elements a pack has.
+fn a_signature_naming_a_pack() {
+    let mut bag = Bag::new();
+    let _r = bag.first_row();
+    bag.add([1, "x"]);
+}
+
+export fn run() {
+    a_signature_naming_a_pack();
+    another_declaration_answers();
+    nothing_settles_it();
+    settled_to_another_instance();
+    two_inherent_impls();
+    an_inherent_and_a_trait_impl();
+}
+
+__DATA__
+{
+    "compile_error": ":49:14: analysis error: cannot infer `Bag<T>` far enough to choose which `only` this calls; annotate it",
+    "compile_errors_contains": [
+        ":54:14: analysis error: no method 'only' found on type 'Bag<String>'",
+        ":61:14: analysis error: cannot infer `Bag<T>` far enough to choose which `kind` this calls; annotate it",
+        ":67:14: analysis error: cannot infer `Bag<T>` far enough to choose which `name` this calls; annotate it",
+        ":115:14: analysis error: the receiver settles to `Pouch<bool>` only after this call, and another declaration answers `grow` there; annotate it",
+        ":116:14: analysis error: the receiver settles to `Pouch<bool>` only after this call, and another declaration answers `size` there; annotate it",
+        ":129:14: analysis error: cannot infer `Bag<T>` far enough to choose which `first_row` this calls; annotate it"
+    ]
+}

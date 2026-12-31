@@ -4372,6 +4372,56 @@ impl OperatorCase for DecoderMultiHeadPresentCase {
     }
 }
 
+use DecoderMultiHeadPresentKeyGraph from "../DecoderMultiHeadPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct DecoderMultiHeadPresentKeyCase {
+}
+
+impl OperatorCase for DecoderMultiHeadPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../DecoderMultiHeadPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = DecoderMultiHeadPresentKeyGraph::Model::new(DecoderMultiHeadPresentKeyGraph::Params::embedded(
+            &mut backend,
+        ));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(DecoderMultiHeadPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = DecoderMultiHeadPresentKeyGraph::Params::embedded(&mut cpu);
+        let output = DecoderMultiHeadPresentKeyGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use DecoderMultiHeadMaskedGraph from "../DecoderMultiHeadMasked.onnx"
     with {
         type: "onnx",
