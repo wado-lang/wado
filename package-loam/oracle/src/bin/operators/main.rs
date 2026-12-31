@@ -252,16 +252,6 @@ impl Device {
             Device::WebGpu => "webgpu",
         }
     }
-
-    /// The attribute giving each of its tests longer than `wado test` does. A
-    /// software driver compiles each shader on the processors that compile the
-    /// other tests' modules.
-    fn time_limit(self) -> &'static str {
-        match self {
-            Device::Pjrt => "",
-            Device::WebGpu => "#[timeout(seconds = 60)]\n",
-        }
-    }
 }
 
 /// An operator's definition, computing case `c`'s output from the tensors
@@ -4101,6 +4091,11 @@ fn untested_by(tests: &str, family: &Family) -> Vec<String> {
 
 const GENERATED: &str = "#![generated(by = \"loam-oracle-operators\")]\n";
 
+/// The attribute giving each of a device's tests longer than `wado test` does. A
+/// device compiles a case's program inside the test, on the processors that
+/// compile the other tests' modules.
+const TIME_LIMIT: &str = "#[timeout(seconds = 60)]\n";
+
 /// The module of `family`: each case as an `OperatorCase`. Every model is a
 /// `use` of one module, so a test file compiles Loam's runtime once for them
 /// all.
@@ -4195,7 +4190,6 @@ fn held_as(ty: i32) -> &'static str {
 fn device_tests(device: Device, family: &Family) -> String {
     let device_name = device.name();
     let kind = family.name;
-    let limit = device.time_limit();
     let mut out = format!(
         "{GENERATED}//! Each case of the family the device's specification settles, against onnxruntime:
 //!
@@ -4208,7 +4202,7 @@ use cases from \"./cases/{kind}.wado\";
     for (name, _) in family.cases.iter().filter(|(_, c)| c.settled_on(device)) {
         write!(
             out,
-            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
+            "\n{TIME_LIMIT}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
         )
         .expect("a String takes any write");
     }
