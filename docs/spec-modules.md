@@ -964,8 +964,8 @@ impl Folder {
     pub fn size(&self) -> i32 {
         let mut total = 0;
         for let entry of &self.entries {
-            total += match entry {
-                File(size) => *size,
+            total += match &entry {
+                File(size) => size,
                 Folder(folder) => folder.size(),
             };
         }

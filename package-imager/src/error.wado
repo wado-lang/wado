@@ -16,11 +16,11 @@ pub variant ImageError {
 
 impl Display for ImageError {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             _::UnknownFormat => f.write_str("the file is of no known image format"),
             _::Malformed => f.write_str("the image file is damaged"),
             _::TooLarge => f.write_str("the image is too large"),
-            Unsupported(kind) => f.write_str(`the image is ${*kind}, which is not supported`),
+            Unsupported(kind) => f.write_str(`the image is ${kind}, which is not supported`),
         }
     }
 }
