@@ -1652,12 +1652,17 @@ fn case_key<affine D: Deserializer>(d: &mut D, va: &mut D::VariantAccess) -> Res
     return Result::Ok(CaseKey::Name(name));
 }
 
-fn unknown_case_error(key: &CaseKey) -> DeserializeError {
+/// `known` holds the wire names of the cases there are.
+fn unknown_case_error(key: &CaseKey, known: [..String]) -> DeserializeError {
+    let mut names: List<String> = [];
+    for let name of known {
+        names.push(name);
+    }
     return DeserializeError {
         kind: DeserializeErrorKind::UnknownVariant,
         message: match key {
             CaseKey::Disc(_) => "unknown variant discriminant",
-            CaseKey::Name(_) => "unknown variant",
+            CaseKey::Name(name) => `unknown variant: ${name}; expected ${names.join(", ")}`,
         },
         offset: -1,
     };
@@ -1786,7 +1791,7 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Deserialize> Deserialize for 
                 return Result::Ok(case.construct(payload));
             }
         }
-        return Result::Err(unknown_case_error(&key));
+        return Result::Err(unknown_case_error(&key, [for let case of members { wire_name(&case, policy) }]));
     }
 }
 
@@ -1810,7 +1815,7 @@ impl<E: ReflectEnum<Members = [..M]>, ..M> Deserialize for E {
                 return Result::Ok(case.make());
             }
         }
-        return Result::Err(unknown_case_error(&key));
+        return Result::Err(unknown_case_error(&key, [for let case of members { wire_name(&case, policy) }]));
     }
 }
 
