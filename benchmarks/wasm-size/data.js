@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798728023788,
+  "lastUpdate": 1798731187163,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108517,6 +108517,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/bb92b2cf6fd94fac3d4a3a8e34b01392b8834145"
         },
         "date": 1798728023221,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7ccc152163b6b63dd10e4bdc853bb38f90f5c964",
+          "message": "Merge pull request #3449 from wado-lang/loam-every-output\n\nchore(loam): test the eight outputs no case had read",
+          "timestamp": "2026-12-31T14:20:26Z",
+          "tree_id": "320a4ed09f4ce20570a8c61eab114b3935387c7c",
+          "url": "https://github.com/wado-lang/wado/commit/7ccc152163b6b63dd10e4bdc853bb38f90f5c964"
+        },
+        "date": 1798731185992,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
