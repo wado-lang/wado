@@ -10,7 +10,6 @@ use crate::compiler_item::CompilerItem;
 use crate::compiler_trace;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
     FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_type_bridge,
@@ -18,7 +17,7 @@ use crate::name::{
 };
 use crate::nir::builtin_type_args;
 use crate::nir_package::NirPackage;
-use crate::reflect_marker::{bridge_callee, is_marker_bridge};
+use crate::reflect_marker::{bridge_callee, is_marker_bridge, tag_subject};
 use crate::tir::{
     ContextInstall, ResolvedType, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, TypeId,
 };
@@ -510,10 +509,8 @@ impl TirRefVisitor for Callees<'_> {
                 type_args,
                 args,
             } => {
-                if func.is_intrinsic(Intrinsic::VariantTag) {
-                    self.tags_read
-                        .extend(type_head(self.type_table, args[0].expr.type_id));
-                }
+                let subject = tag_subject(self.type_table, func, args);
+                (self.tags_read).extend(subject.and_then(|ty| type_head(self.type_table, ty)));
                 self.push(&func.module_source, &func.name, func.template.as_ref());
                 // `lower` rewrites the marker into a call of its bridge.
                 if let Some(bridge) = bridge_callee(self.type_table, func, type_args) {

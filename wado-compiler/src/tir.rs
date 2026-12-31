@@ -3388,7 +3388,7 @@ impl DeclarationShape {
 }
 
 /// What a bodyless declaration stated, by parameter position, and what that
-/// implies for the questions its readers ask. Link snapshots it because
+/// implies for the questions its readers ask. Reify records it because
 /// monomorphization drops the generic declarations.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuiltinDeclaration {
@@ -3620,31 +3620,25 @@ impl<'a> From<&'a FunctionRef> for DeclarationLookup<'a> {
     }
 }
 
-/// One value per body-less declaration, found from a call to it.
-#[derive(Debug, Clone)]
-pub struct DeclarationTable<V>(IndexMap<ModuleSource, IndexMap<String, V>>);
+/// What one module's body-less declarations state, by name.
+pub type ModuleDeclarations = IndexMap<String, BuiltinDeclaration>;
 
-impl<V> Default for DeclarationTable<V> {
-    fn default() -> Self {
-        Self(IndexMap::default())
-    }
-}
+/// What each body-less declaration stated about storage, resolved from a call.
+/// Both the lowering plan and the NIR optimizer read them.
+#[derive(Debug, Clone, Default)]
+pub struct BuiltinDeclarations(IndexMap<ModuleSource, Arc<ModuleDeclarations>>);
 
-impl<V> DeclarationTable<V> {
-    /// A table over `declarations`, keyed by module and declared name.
-    pub fn new(declarations: IndexMap<(ModuleSource, String), V>) -> Self {
-        let mut by_module: IndexMap<ModuleSource, IndexMap<String, V>> = IndexMap::default();
-        for ((module, name), value) in declarations {
-            by_module.entry(module).or_default().insert(name, value);
-        }
-        Self(by_module)
+impl BuiltinDeclarations {
+    /// The declarations of each of `modules`.
+    pub fn new(modules: impl IntoIterator<Item = (ModuleSource, Arc<ModuleDeclarations>)>) -> Self {
+        Self(modules.into_iter().collect())
     }
 
-    /// The value for the declaration `call` resolves to, or `None` where there
+    /// What the declaration `call` resolves to states, or `None` where there
     /// is none. Keyed by the generic name a monomorphized instance came from,
-    /// which is the name the declaration was snapshot under. It allocates
+    /// which is the name the declaration was recorded under. It allocates
     /// nothing, since every call a pass visits asks.
-    pub fn get<'a>(&self, call: impl Into<DeclarationLookup<'a>>) -> Option<&V> {
+    pub fn get<'a>(&self, call: impl Into<DeclarationLookup<'a>>) -> Option<&BuiltinDeclaration> {
         let call = call.into();
         let module = self.0.get(call.module_source)?;
         call.generic_name
@@ -3652,26 +3646,6 @@ impl<V> DeclarationTable<V> {
             .or_else(|| module.get(call.name))
     }
 
-    /// The same declarations, each mapped to `f` of its value.
-    pub fn map<W>(&self, mut f: impl FnMut(&V) -> W) -> DeclarationTable<W> {
-        DeclarationTable(
-            self.0
-                .iter()
-                .map(|(module, names)| {
-                    let names = names.iter().map(|(n, v)| (n.clone(), f(v))).collect();
-                    (module.clone(), names)
-                })
-                .collect(),
-        )
-    }
-}
-
-/// What each body-less declaration stated about storage, resolved from a call.
-/// Link snapshots these before monomorphization drops the generic declarations,
-/// and both the lowering plan and the NIR optimizer read them.
-pub type BuiltinDeclarations = DeclarationTable<BuiltinDeclaration>;
-
-impl DeclarationTable<BuiltinDeclaration> {
     /// Whether `call` names a body-less declaration whose storage implies a
     /// return convention — the calls that answer from a declaration rather
     /// than from the fixpoint.
@@ -3863,6 +3837,43 @@ impl TirFunction {
         self.immediates
             .iter()
             .map(move |name| self.param_position(name))
+    }
+
+    /// What a body-less declaration states about a call.
+    ///
+    /// Only one stating `#[storage]` and `#[side_effect]` answers, so a reader
+    /// finding none knows nothing here says what the call does: a CM import's
+    /// raw call states its facts instead.
+    pub fn declaration(&self, type_table: &TypeTable) -> Option<BuiltinDeclaration> {
+        if self.body.is_some() {
+            return None;
+        }
+        let Some(facts) = self.declared_by_position() else {
+            assert!(
+                self.immediates.is_empty(),
+                "`{}` states `#[immediate]` without `#[storage]` and `#[side_effect]`",
+                self.name
+            );
+            return None;
+        };
+        // A call re-homes a method's key to the impl block's module, so only a
+        // free function is found again under the module declaring it.
+        assert!(
+            self.method_info.is_none(),
+            "`{}` is a method with a bodyless attribute; key the table by `DefId` first",
+            self.name
+        );
+        let params: Vec<ParamShape<'_>> = self
+            .params
+            .iter()
+            .map(|p| ParamShape::of(&p.name, p.type_id, type_table))
+            .collect();
+        let shape = DeclarationShape::new(
+            &params,
+            ReturnShape::of(self.return_type, type_table),
+            self.immediates_by_position().collect(),
+        );
+        Some(BuiltinDeclaration::new(facts, shape))
     }
 
     /// This declaration's `#[storage]` and `#[side_effect]` by parameter
@@ -4699,6 +4710,8 @@ pub struct TirModule {
     pub data_section: Option<String>,
     /// `#![wasm_module("name")]` — items in this module compile to a separate Wasm core module.
     pub wasm_module: Option<String>,
+    /// What the module's body-less declarations state.
+    pub declarations: Arc<ModuleDeclarations>,
 }
 
 impl TirModule {
@@ -4720,6 +4733,7 @@ impl TirModule {
             globals: Vec::new(),
             data_section: None,
             wasm_module: None,
+            declarations: Arc::default(),
         }
     }
 
@@ -4744,6 +4758,7 @@ impl TirModule {
             globals: Vec::new(),
             data_section: None,
             wasm_module: None,
+            declarations: Arc::default(),
         }
     }
 

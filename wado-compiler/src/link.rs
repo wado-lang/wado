@@ -5,71 +5,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::builtin_facts::{ParamShape, ReturnShape};
 use crate::flat_package::FlatPackage;
 use crate::hashmap::IndexMap;
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::package::Package;
-use crate::tir::{BuiltinDeclaration, BuiltinDeclarations, DeclarationShape, TirFunction};
+use crate::tir::{BuiltinDeclarations, TirFunction};
 use crate::type_table::TypeTable;
 use crate::wir_build::component_plan;
-
-/// Snapshot what a body-less declaration states about a call, before
-/// monomorphization drops the generic declarations the plan phase would read.
-///
-/// Only a declaration stating `#[storage]` and `#[side_effect]` is snapshot, so
-/// a reader finding none knows nothing here says what the call does: a CM
-/// import's raw call states its facts instead. Each is keyed by its module so
-/// two of a name stay apart.
-fn record_declaration(
-    func: &TirFunction,
-    module_source: &ModuleSource,
-    type_table: &TypeTable,
-    out: &mut IndexMap<(ModuleSource, String), BuiltinDeclaration>,
-) {
-    if func.body.is_some() {
-        return;
-    }
-    let Some(facts) = func.declared_by_position() else {
-        assert!(
-            func.immediates.is_empty(),
-            "`{}` states `#[immediate]` without `#[storage]` and `#[side_effect]`",
-            func.name
-        );
-        return;
-    };
-    // A call re-homes a method's key to the impl block's module, so only a free
-    // function is found again under the module declaring it.
-    assert!(
-        func.method_info.is_none(),
-        "`{}` is a method with a bodyless attribute; key the snapshot by `DefId` first",
-        func.name
-    );
-    let params: Vec<ParamShape<'_>> = func
-        .params
-        .iter()
-        .map(|p| ParamShape::of(&p.name, p.type_id, type_table))
-        .collect();
-    let shape = DeclarationShape::new(
-        &params,
-        ReturnShape::of(func.return_type, type_table),
-        func.immediates_by_position().collect(),
-    );
-    out.insert(
-        (module_source.clone(), declaration_key(func)),
-        BuiltinDeclaration::new(facts, shape),
-    );
-}
-
-/// The name a call resolves a declaration by: the generic one where the call is
-/// a monomorphized instance, which is what link snapshots before
-/// monomorphization drops the declaration it came from.
-fn declaration_key(func: &TirFunction) -> String {
-    func.monomorph_info
-        .as_ref()
-        .map_or_else(|| func.name.clone(), |m| m.generic_name.clone())
-}
 
 /// Link a `Package` into a `FlatPackage`.
 ///
@@ -105,8 +48,7 @@ pub fn link(package: Package) -> FlatPackage {
     let mut globals = Vec::new();
     let mut tests = Vec::new();
     let mut wasm_module_sources: IndexMap<ModuleSource, String> = IndexMap::default();
-    let mut builtin_declarations: IndexMap<(ModuleSource, String), BuiltinDeclaration> =
-        IndexMap::default();
+    let mut declarations = Vec::new();
 
     for (_ms, tir_mod) in package.tir_modules {
         let ms: ModuleSource = tir_mod.module_source.clone();
@@ -115,12 +57,6 @@ pub fn link(package: Package) -> FlatPackage {
         // Functions: set module_source on each function
         for func_rc in tir_mod.functions {
             func_rc.borrow_mut().module_source = ms.clone();
-            record_declaration(
-                &func_rc.borrow(),
-                &ms,
-                &type_table.borrow(),
-                &mut builtin_declarations,
-            );
             functions.push(func_rc);
         }
 
@@ -136,6 +72,9 @@ pub fn link(package: Package) -> FlatPackage {
 
         if let Some(wm) = tir_mod.wasm_module {
             wasm_module_sources.insert(ms.clone(), wm);
+        }
+        if !tir_mod.declarations.is_empty() {
+            declarations.push((ms, tir_mod.declarations));
         }
     }
 
@@ -156,7 +95,7 @@ pub fn link(package: Package) -> FlatPackage {
         globals,
         tests,
         wasm_module_sources,
-        builtin_declarations: BuiltinDeclarations::new(builtin_declarations),
+        builtin_declarations: BuiltinDeclarations::new(declarations),
         module_name: package.module_name,
         cm_interface_registry: package.cm_interface_registry,
         world_registry: package.world_registry,

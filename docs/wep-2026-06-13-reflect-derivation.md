@@ -399,12 +399,15 @@ members sharing a mangled member type share one index-dispatched bridge:
 The grouping exists only per instantiation, and the two call sites are
 indistinguishable, so a generic bridge could not be selected.
 
-A generic struct becomes its own monomorphized declaration, so its bridges are
-minted off the declaration list. A generic variant never does (WEP 2026-02-09),
-so its instantiations are the `GenericInstance` types naming it, read off the
-type table. Its tag read is minted per instantiation too (`$variant_tag$V`): no
-shared declaration exists to host one, and the base variant type has no GC
-layout, so the receiver must be the instance.
+Only a type whose bridge some monomorphized body names gets any. A program holds
+far more instances of `Option` and `Result` than it reflects on.
+
+A generic struct becomes its own monomorphized declaration, which its bridges
+are minted off. A generic variant never does (WEP 2026-02-09), so its
+instantiation is the type the marker names. Its tag read is minted per
+instantiation too (`$variant_tag$V`): no shared declaration exists to host one,
+and the base variant type has no GC layout, so the receiver must be the
+instance.
 
 ## Wire naming
 
