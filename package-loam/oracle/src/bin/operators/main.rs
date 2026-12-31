@@ -4096,6 +4096,11 @@ fn untested_by(tests: &str, family: &Family) -> Vec<String> {
 
 const GENERATED: &str = "#![generated(by = \"loam-oracle-operators\")]\n";
 
+/// The attribute giving each of a device's tests longer than `wado test` does. A
+/// device compiles a case's program inside the test, on the processors that
+/// compile the other tests' modules.
+const TIME_LIMIT: &str = "#[timeout(seconds = 60)]\n";
+
 /// The module of `family`: each case as an `OperatorCase`. Every model is a
 /// `use` of one module, so a test file compiles Loam's runtime once for them
 /// all.
@@ -4202,7 +4207,13 @@ use cases from \"./cases/{kind}.wado\";
     for (name, _) in family.cases.iter().filter(|(_, c)| c.settled_on(device)) {
         write!(
             out,
+<<<<<<< HEAD
             "\n{DEVICE_TIME_LIMIT}\ntest \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
+||||||| 9a91cf207
+            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
+=======
+            "\n{TIME_LIMIT}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
+>>>>>>> origin/main
         )
         .expect("a String takes any write");
     }

@@ -1,5 +1,185 @@
 # Changelog
 
+## [v0.0.59](https://github.com/wado-lang/wado/compare/v0.0.58...v0.0.59) - 2026-12-31
+
+- feat(loam): compile region pooling and deformable convolution by @gfx in https://github.com/wado-lang/wado/pull/3264
+- fix(compiler): keep one request's effect handlers from answering another by @gfx in https://github.com/wado-lang/wado/pull/3263
+- fix(compiler): tell a type past the instance limit from a recursion that never ends by @gfx in https://github.com/wado-lang/wado/pull/3266
+- feat(loam): transform signals and weigh their windows by @gfx in https://github.com/wado-lang/wado/pull/3267
+- feat(loam): compile Einsum, Det and the classifier losses by @gfx in https://github.com/wado-lang/wado/pull/3270
+- perf(emi): spend no nightly time on generated sources by @gfx in https://github.com/wado-lang/wado/pull/3269
+- refactor(deflate): one stream decoder, proved equal to the spec for every format by @gfx in https://github.com/wado-lang/wado/pull/3272
+- docs(spec): a pin to an unmarked parameter narrows an affine associated type by @gfx in https://github.com/wado-lang/wado/pull/3271
+- feat(lsp): rename every name a program gives, aliases, namespaces and labels included by @gfx in https://github.com/wado-lang/wado/pull/3273
+- feat!: a closure copies what it reads and is lent what it writes, and `fn mut` is gone by @gfx in https://github.com/wado-lang/wado/pull/3265
+- perf: run the whole test suite within 16 GiB by @gfx in https://github.com/wado-lang/wado/pull/3276
+- perf(loam): the shape-semantics tests run three times faster by @gfx in https://github.com/wado-lang/wado/pull/3274
+- feat(loam): compile the default domain's attention operators by @gfx in https://github.com/wado-lang/wado/pull/3279
+- refactor(compiler): answer every trait question while typing with one solver by @gfx in https://github.com/wado-lang/wado/pull/3277
+- feat(loam): compile ONNX models quantized to 8 bits by @gfx in https://github.com/wado-lang/wado/pull/3281
+- fix(compiler)!: take #[ambient] effects as bare names, so a rename reaches every one by @gfx in https://github.com/wado-lang/wado/pull/3278
+- feat(loam): compile the Gelu family and SkipLayerNormalization of onnxruntime by @gfx in https://github.com/wado-lang/wado/pull/3282
+- feat(loam): compile the products and convolutions onnxruntime fuses by @gfx in https://github.com/wado-lang/wado/pull/3284
+- feat(loam): compile onnxruntime's elementwise operators over bytes by @gfx in https://github.com/wado-lang/wado/pull/3286
+- feat(loam): compile onnxruntime's products and convolutions of bytes by @gfx in https://github.com/wado-lang/wado/pull/3287
+- feat(loam): compile onnxruntime's pools, means and softmax over bytes by @gfx in https://github.com/wado-lang/wado/pull/3288
+- feat(loam): compile onnxruntime's gates and gated norms by @gfx in https://github.com/wado-lang/wado/pull/3290
+- feat(loam): compile onnxruntime's hyper-connections and rotary embedding by @gfx in https://github.com/wado-lang/wado/pull/3291
+- feat(loam): compile onnxruntime's samplers, its Pad, GatherND and CDist by @gfx in https://github.com/wado-lang/wado/pull/3292
+- fix(compiler): a panic's message reaches stderr whatever handlers are installed by @gfx in https://github.com/wado-lang/wado/pull/3275
+- feat(loam): add EmbedLayerNormalization, WordConvEmbedding, MaxpoolWithMask and Inverse by @gfx in https://github.com/wado-lang/wado/pull/3293
+- feat(loam): compile the attentions onnxruntime fuses a transformer into by @gfx in https://github.com/wado-lang/wado/pull/3295
+- perf(test): a full mise run test-wado takes 41 minutes, down from 48 by @gfx in https://github.com/wado-lang/wado/pull/3285
+- feat(loam): compile onnxruntime's fused activations, dropouts and group normalizations by @gfx in https://github.com/wado-lang/wado/pull/3296
+- feat!: a dropped `Result` warns, and any type can ask for the same with `#[must_use]` by @gfx in https://github.com/wado-lang/wado/pull/3283
+- feat(loam): compile onnxruntime's low-rank mixes, NhwcConv and integer reductions by @gfx in https://github.com/wado-lang/wado/pull/3298
+- feat(compiler)!: a loop over `&xs` lends each element without copying it by @gfx in https://github.com/wado-lang/wado/pull/3289
+- feat(loam): add ten operators over token ids and cublasLt's layouts by @gfx in https://github.com/wado-lang/wado/pull/3299
+- chore(lean): name the deflate oracle for the oracles to come, and keep task names out of WEPs by @gfx in https://github.com/wado-lang/wado/pull/3302
+- feat(re)!: tokenize text with a regular expression in one for-of loop by @gfx in https://github.com/wado-lang/wado/pull/3301
+- fix(loam): stop CI failing on runners with AVX-512 by @gfx in https://github.com/wado-lang/wado/pull/3304
+- perf(compiler): check a snapshot's modules once, not in every compile by @gfx in https://github.com/wado-lang/wado/pull/3280
+- feat(loam): compile the operators a quantized decoder layer fuses into by @gfx in https://github.com/wado-lang/wado/pull/3303
+- feat(loam): attend, convolve and route experts over packed requests by @gfx in https://github.com/wado-lang/wado/pull/3306
+- fix(compiler): report an ambiguous subscript instead of silently running one of its impls by @gfx in https://github.com/wado-lang/wado/pull/3300
+- feat(loam): build models that keep their weights packed, as GGUF blocks are by @gfx in https://github.com/wado-lang/wado/pull/3307
+- feat(loam): compile recurrent models, RNN, GRU, LSTM and Scan, on every backend by @gfx in https://github.com/wado-lang/wado/pull/3310
+- feat(loam): compile linear attention, the recurrent layers of Qwen3-Next, on every backend by @gfx in https://github.com/wado-lang/wado/pull/3311
+- fix(compiler): keep the elements of nested walks over one tuple apart by @gfx in https://github.com/wado-lang/wado/pull/3294
+- feat(lean): the oracle checks InflateStream fed in random pieces, and update translates to Lean by @gfx in https://github.com/wado-lang/wado/pull/3308
+- feat(stdlib)!: name debugging output `debug_println` and make text logs unforgeable by @gfx in https://github.com/wado-lang/wado/pull/3297
+- perf(compiler): compile a small test file in 8% fewer instructions by @gfx in https://github.com/wado-lang/wado/pull/3313
+- feat(lean): a piece of InflateStream's input fills the bit buffer as the whole input does by @gfx in https://github.com/wado-lang/wado/pull/3314
+- perf(gale)!: generating a parser takes 8.7% less fuel by @gfx in https://github.com/wado-lang/wado/pull/3309
+- perf(compiler): compile small programs with asserts in 7-8% fewer instructions, into 19-29% smaller Wasm by @gfx in https://github.com/wado-lang/wado/pull/3305
+- perf(cli): run every package test in 9 GiB instead of 13, so a 16 GB machine finishes them by @gfx in https://github.com/wado-lang/wado/pull/3318
+- perf(re): finding emails and URIs in text runs 2x faster by @gfx in https://github.com/wado-lang/wado/pull/3315
+- perf(compiler): compile a small test file in 15% fewer instructions by @gfx in https://github.com/wado-lang/wado/pull/3316
+- fix(compiler): run the impl the trait solver selects at every instance by @gfx in https://github.com/wado-lang/wado/pull/3317
+- perf(loam): run the test suite in 20 minutes instead of 22, in 1 GiB less memory by @gfx in https://github.com/wado-lang/wado/pull/3319
+- feat(loam): compile TopK and onnxruntime's sparse attentions, as Phi-3-small uses, on every backend by @gfx in https://github.com/wado-lang/wado/pull/3312
+- feat(loam): build a graph that batches requests continuously, on onnxruntime's paged attentions by @gfx in https://github.com/wado-lang/wado/pull/3320
+- feat(loam): build a scikit-learn pipeline that ends in a linear model, on every backend by @gfx in https://github.com/wado-lang/wado/pull/3322
+- feat(loam): build the tree ensembles and support vector machines scikit-learn exports, on every backend by @gfx in https://github.com/wado-lang/wado/pull/3324
+- feat(loam): compile models whose output length depends on the data, such as detectors by @gfx in https://github.com/wado-lang/wado/pull/3326
+- chore(hooks): stop a code review from reading a branch that conflicts with main by @gfx in https://github.com/wado-lang/wado/pull/3328
+- feat(lean): need_bits reads the whole input's bits from any piece InflateStream::update is given by @gfx in https://github.com/wado-lang/wado/pull/3321
+- perf(re): search up to 2x faster with short lookbehinds and one-byte lookaheads by @gfx in https://github.com/wado-lang/wado/pull/3325
+- fix(effects): stop a request from being answered by another request's handler by @gfx in https://github.com/wado-lang/wado/pull/3330
+- feat(loam): build a text pipeline whole, from raw strings to scores by @gfx in https://github.com/wado-lang/wado/pull/3327
+- perf(compiler): compile small Wado files in a third less time by @gfx in https://github.com/wado-lang/wado/pull/3329
+- feat(loam): build a graph that holds sequences of tensors or optionals by @gfx in https://github.com/wado-lang/wado/pull/3331
+- fix(jco): clear the three known vulnerabilities in the jco toolchain by @gfx in https://github.com/wado-lang/wado/pull/3333
+- feat(loam): build a scikit-learn classifier exported with its default options by @gfx in https://github.com/wado-lang/wado/pull/3334
+- perf(lower): compile closure-heavy programs up to 47% faster, with identical output by @gfx in https://github.com/wado-lang/wado/pull/3335
+- refactor(compiler): find declarations by identity after name resolution by @gfx in https://github.com/wado-lang/wado/pull/3323
+- feat(loam): compile a model whose attention runs its own graphs (FlexAttention) by @gfx in https://github.com/wado-lang/wado/pull/3336
+- feat(loam): compile a model that holds its own loop (Loop) by @gfx in https://github.com/wado-lang/wado/pull/3337
+- fix(EMI): optimized code sees a rarely taken call's writes, and drops a moved list without trapping by @gfx in https://github.com/wado-lang/wado/pull/3332
+- refactor(compiler): name every `core:builtin` function by a typed enum by @gfx in https://github.com/wado-lang/wado/pull/3339
+- refactor(re): no search can read a lookaround answer nobody worked out by @gfx in https://github.com/wado-lang/wado/pull/3340
+- perf(optimizer): calls to an effect handler take 28% less time by @gfx in https://github.com/wado-lang/wado/pull/3338
+- feat(loam): build a GPT-2 that generates its text by GreedySearch or BeamSearch by @gfx in https://github.com/wado-lang/wado/pull/3341
+- feat(lean): InflateStream's decoder reads codes and stored blocks from any piece of its input as from the whole by @gfx in https://github.com/wado-lang/wado/pull/3345
+- perf(optimize): compiling a large test takes 3% fewer instructions by @gfx in https://github.com/wado-lang/wado/pull/3346
+- feat(loam): build a graph whose shapes a value gives at run time (Reshape, TopK, Pad, …) by @gfx in https://github.com/wado-lang/wado/pull/3347
+- refactor(compiler): find the trait methods the compiler calls by declaration by @gfx in https://github.com/wado-lang/wado/pull/3349
+- feat(loam): build a model that computes over uint8, uint16, int16 or uint32 by @gfx in https://github.com/wado-lang/wado/pull/3350
+- feat(lean): InflateStream decodes a compressed block's literals, lengths and distances from each piece of its input as the spec does by @gfx in https://github.com/wado-lang/wado/pull/3352
+- perf(re): searches with four to six lookarounds run 18 times faster or more by @gfx in https://github.com/wado-lang/wado/pull/3351
+- fix(loam): keep each row's own past when a batch of uneven lengths goes on from its cache by @gfx in https://github.com/wado-lang/wado/pull/3353
+- refactor!: hold no reference in the standard library or any package; CBOR serializes up to 17% cheaper by @gfx in https://github.com/wado-lang/wado/pull/3344
+- feat(lean): InflateStream reads a dynamic block's codes from each piece of its input as the spec does by @gfx in https://github.com/wado-lang/wado/pull/3355
+- feat(loam): build a model that holds strings, such as an exported tokenizer or classifier by @gfx in https://github.com/wado-lang/wado/pull/3354
+- feat(loam): build a T5 or a Whisper that runs its own beam search by @gfx in https://github.com/wado-lang/wado/pull/3357
+- feat(lean): InflateStream decodes a member's blocks from each piece of its input as the spec does by @gfx in https://github.com/wado-lang/wado/pull/3358
+- feat(loam): build a model that takes its image as a BMP, PNG or Netpbm file by @gfx in https://github.com/wado-lang/wado/pull/3359
+- refactor(compiler): build the trait solver and the effect declarations once per compile by @gfx in https://github.com/wado-lang/wado/pull/3348
+- feat(loam): run a model that takes a JPEG by @gfx in https://github.com/wado-lang/wado/pull/3360
+- perf(kiln): build a generator once per wado test run, 285 s → 121 s over four packages by @gfx in https://github.com/wado-lang/wado/pull/3356
+- feat(lean): the spec decodes a raw stream the same whatever input follows it by @gfx in https://github.com/wado-lang/wado/pull/3361
+- feat(loam): run a model that takes a WebP or a TIFF by @gfx in https://github.com/wado-lang/wado/pull/3362
+- feat(lean): the spec's run on more input goes on from where a step on less ended by @gfx in https://github.com/wado-lang/wado/pull/3363
+- feat(loam): decode a JPEG 2000 with ImageDecoder, the last format ONNX lists for it by @gfx in https://github.com/wado-lang/wado/pull/3364
+- refactor(re): the DFA reads a text by one loop for each direction, not five in all by @gfx in https://github.com/wado-lang/wado/pull/3366
+- refactor(compiler): find handler methods and dispatchers by declaration by @gfx in https://github.com/wado-lang/wado/pull/3365
+- refactor(lean): one definition of the spec's symbol and block body by @gfx in https://github.com/wado-lang/wado/pull/3367
+- docs(skills): have pull requests state why the user decided by @gfx in https://github.com/wado-lang/wado/pull/3370
+- chore: let agents start sessions and use sed, awk, perl and python by @gfx in https://github.com/wado-lang/wado/pull/3369
+- fix(lean): the nightly proofs of inflate_table build again by @gfx in https://github.com/wado-lang/wado/pull/3368
+- feat(loam): build a fused decoder whose key-value cache is one shared buffer, as onnxruntime exports it by @gfx in https://github.com/wado-lang/wado/pull/3371
+- feat(loam): build language models whose key-value cache is quantized, sliding or shared by @gfx in https://github.com/wado-lang/wado/pull/3374
+- feat(lean): prove core:deflate and the spec fail a distance code for the same reason by @gfx in https://github.com/wado-lang/wado/pull/3376
+- fix(EMI): breaking out of a returned block with a branching value no longer crashes the compiler by @gfx in https://github.com/wado-lang/wado/pull/3375
+- fix(ci): make the release PR mergeable at any time, up from 15% of it by @gfx in https://github.com/wado-lang/wado/pull/3377
+- feat(loam): build mixture-of-experts models of every integer width, activation and routing by @gfx in https://github.com/wado-lang/wado/pull/3380
+- feat(lean): prove core:deflate's block decoder reports a cut-short stream as short input by @gfx in https://github.com/wado-lang/wado/pull/3382
+- perf(compiler): compile Loam's heaviest operator tests up to 45% faster by @gfx in https://github.com/wado-lang/wado/pull/3372
+- refactor(re): all three engines tell an empty iteration by one rule by @gfx in https://github.com/wado-lang/wado/pull/3378
+- feat(lean): prove inflate_codes stops on short input where the spec resumes by @gfx in https://github.com/wado-lang/wado/pull/3385
+- feat(imager): read PNG, JPEG, WebP, TIFF, BMP, JPEG 2000 and Netpbm images from any Wado program, untrusted files included by @gfx in https://github.com/wado-lang/wado/pull/3379
+- feat(ci): resolve conflicts in regenerated files without a person, 18 of the last 46 by @gfx in https://github.com/wado-lang/wado/pull/3383
+- feat(lean): prove decode_blocks stops on short input where the spec resumes by @gfx in https://github.com/wado-lang/wado/pull/3388
+- feat(loam): say which ONNX node stops a run over strings, maps or images by @gfx in https://github.com/wado-lang/wado/pull/3384
+- perf(compiler): compile a small file with 13% less work by @gfx in https://github.com/wado-lang/wado/pull/3373
+- feat(lean): prove a compressed-block stop keeps its Huffman tables, through decode_body by @gfx in https://github.com/wado-lang/wado/pull/3391
+- refactor(compiler): identify struct fields by declaration, not by name by @gfx in https://github.com/wado-lang/wado/pull/3381
+- feat(packages)!: wado.toml names every package a package's code reads by @gfx in https://github.com/wado-lang/wado/pull/3389
+- refactor(lean): let a stop on short input name any spec run it resumes by @gfx in https://github.com/wado-lang/wado/pull/3392
+- perf(ci): stop testing on main what the merge queue has passed, saving 150+ runner minutes a merge by @gfx in https://github.com/wado-lang/wado/pull/3390
+- feat(lean): prove decode_blocks resumes where short input stopped it by @gfx in https://github.com/wado-lang/wado/pull/3394
+- feat(loam): build models that draw random numbers, repeatable by a seed by @gfx in https://github.com/wado-lang/wado/pull/3386
+- feat(lean): prove the spec decodes the same with output past its window dropped by @gfx in https://github.com/wado-lang/wado/pull/3395
+- feat(loam): build models with sparse weights or 8-bit float weights by @gfx in https://github.com/wado-lang/wado/pull/3387
+- feat(lean): prove a resumed stream's checksum and output extend what came before by @gfx in https://github.com/wado-lang/wado/pull/3396
+- perf(imager): decode JPEG and lossy WebP four to five times as fast by @gfx in https://github.com/wado-lang/wado/pull/3393
+- feat(lean): prove decode_body resumes from any stop in a member by @gfx in https://github.com/wado-lang/wado/pull/3397
+- fix(loam): a damaged or unsupported image no longer stops a model Loam generated by @gfx in https://github.com/wado-lang/wado/pull/3398
+- feat(lean): prove a raw stream resumes across a piece boundary by @gfx in https://github.com/wado-lang/wado/pull/3399
+- perf(cli): cut a cold test-wado run from 48 to 41 minutes by @gfx in https://github.com/wado-lang/wado/pull/3400
+- feat(lean): prove decode_piece decodes each raw piece on from where the last one stopped by @gfx in https://github.com/wado-lang/wado/pull/3404
+- refactor(compiler): identify a struct field in the IR by its index alone by @gfx in https://github.com/wado-lang/wado/pull/3401
+- feat(loam)!: a model answers input it cannot compute with an error, not a trap by @gfx in https://github.com/wado-lang/wado/pull/3403
+- fix(release): keep a push after the release merge from cancelling the release by @gfx in https://github.com/wado-lang/wado/pull/3405
+- perf(ci): a pull request that changes only packages skips the compiler's test suites by @gfx in https://github.com/wado-lang/wado/pull/3402
+- perf(compiler): compile a small test file that uses core:json with 55% fewer instructions by @gfx in https://github.com/wado-lang/wado/pull/3406
+- perf(imager): decode JPEG 2000 1.6 to 2.1 times faster by @gfx in https://github.com/wado-lang/wado/pull/3407
+- fix!: Unidiff reads four forms of `git` and `diff` output it got wrong by @gfx in https://github.com/wado-lang/wado/pull/3408
+- refactor(loam): read an operator's operands and attributes by their documented names by @gfx in https://github.com/wado-lang/wado/pull/3409
+- refactor(compiler): find `panic` and `unreachable` by declaration, not by name by @gfx in https://github.com/wado-lang/wado/pull/3410
+- perf(compiler): compile tests over a package that uses `#include_str` 21% faster by @gfx in https://github.com/wado-lang/wado/pull/3411
+- feat(lean): prove keep_window keeps the window the decoder still needs by @gfx in https://github.com/wado-lang/wado/pull/3414
+- perf(compiler): compile Loam's algebra, tree and layout tests in 14% less CPU time by @gfx in https://github.com/wado-lang/wado/pull/3413
+- fix(compiler): let one program use Headers, Trailers and Fields constructors together by @gfx in https://github.com/wado-lang/wado/pull/3412
+- refactor(imager): a decoder can no longer forget to check a file's lengths or its image's size by @gfx in https://github.com/wado-lang/wado/pull/3415
+- feat(cli): a service under `wado serve` can tell where a request came from by @gfx in https://github.com/wado-lang/wado/pull/3416
+- feat(lean): prove core:deflate's InflateStream decodes a raw stream as the spec does, however its input is split by @gfx in https://github.com/wado-lang/wado/pull/3417
+- refactor(loam)!: read every operator's operands and attributes by their documented names by @gfx in https://github.com/wado-lang/wado/pull/3419
+- feat(lean): prove streaming inflate under update's default max_output by @gfx in https://github.com/wado-lang/wado/pull/3421
+- fix(compiler)!: keep the prelude out of scope under `#![no_prelude]` by @gfx in https://github.com/wado-lang/wado/pull/3418
+- perf(cloudflare-worker): http_bin's homepage takes 2.3 ms of CPU, down from 11.5 ms by @gfx in https://github.com/wado-lang/wado/pull/3420
+- feat(lean): prove update decodes a zlib stream paused in its body or trailer by @gfx in https://github.com/wado-lang/wado/pull/3422
+- fix(loam): load GPT-2 on WebGPU again instead of running out of memory by @gfx in https://github.com/wado-lang/wado/pull/3424
+- refactor(loam): one file per part of the module the emitter writes, not 3,700 lines in one by @gfx in https://github.com/wado-lang/wado/pull/3427
+- perf(compiler): compile a small test file with 21% fewer instructions by @gfx in https://github.com/wado-lang/wado/pull/3423
+- feat(compiler)!: no value changes through a stored reference by @gfx in https://github.com/wado-lang/wado/pull/3428
+- refactor(loam): read and change one rule of the longest functions without the rest by @gfx in https://github.com/wado-lang/wado/pull/3429
+- feat(skein): let AI clients search and read Bluesky through an MCP server in Wado by @gfx in https://github.com/wado-lang/wado/pull/3425
+- docs(spec): programs may rely on circular imports between modules by @gfx in https://github.com/wado-lang/wado/pull/3430
+- fix(compiler): code the compiler writes into a module works whatever names the module declares by @gfx in https://github.com/wado-lang/wado/pull/3426
+- docs(wep): say what each surviving mutant asks for, and settle both 2026-12-30 proposals by @gfx in https://github.com/wado-lang/wado/pull/3433
+- fix(loam): keep a bad input from taking down an inference server by @gfx in https://github.com/wado-lang/wado/pull/3431
+- perf(compiler): compile a small test file with 10.8% fewer instructions at -O0 by @gfx in https://github.com/wado-lang/wado/pull/3432
+- refactor(loam): a core operation cannot be added with a fact about it left unsaid by @gfx in https://github.com/wado-lang/wado/pull/3435
+- feat(imager)!: decoded images come out upright and in their file's own depth by @gfx in https://github.com/wado-lang/wado/pull/3434
+- refactor(imager): each image format alone says which files are its own by @gfx in https://github.com/wado-lang/wado/pull/3439
+- feat(mcp): write an MCP server in Wado by declaring its tools as one variant by @gfx in https://github.com/wado-lang/wado/pull/3437
+- feat(lean): prove InflateStream::update reads a zlib header split across calls by @gfx in https://github.com/wado-lang/wado/pull/3440
+- feat!: drop the 83% of constant-folding remarks that gave a program's author nothing to act on by @gfx in https://github.com/wado-lang/wado/pull/3436
+- chore(loam): one tolerance for every operator, instead of more than 20 to maintain by @gfx in https://github.com/wado-lang/wado/pull/3441
+- feat(lean): prove InflateStream::update decodes a zlib stream fed in pieces as zlibAt does by @gfx in https://github.com/wado-lang/wado/pull/3443
+- feat(lean): prove a gzip member resumed in its body or trailer decodes on as the spec does, CRC-32 and ISIZE checked by @gfx in https://github.com/wado-lang/wado/pull/3447
+
 ## [v0.0.58](https://github.com/wado-lang/wado/compare/v0.0.57...v0.0.58) - 2026-12-26
 
 - fix(optimize): restore JSON serialization speed without a profile by @gfx in https://github.com/wado-lang/wado/pull/3223

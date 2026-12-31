@@ -76,3 +76,80 @@ test "blankets for the receiver" {
     let sink = Sink {};
     assert sink.accept(bare.echo(true)) == 2;
 }
+
+struct Point {
+    x: i32,
+}
+
+type Named = Point;
+
+impl Point {
+    fn name(&self) -> i32 {
+        return self.x;
+    }
+}
+
+trait Label with () {
+    fn name(&self) -> bool;
+}
+
+impl Label for Named {
+    fn name(&self) -> bool {
+        return true;
+    }
+}
+
+// Regression: synthesis read the base's inherent method, and the check of
+// synthesis against elaboration panicked.
+test "a newtype's own trait impl before its base's inherent method" {
+    let named = Point { x: 7 } as Named;
+    assert Sink {}.accept(named.name()) == 2;
+}
+
+trait Dup with () {
+    fn dup(&self) -> Self;
+}
+
+impl Dup for Point {
+    fn dup(&self) -> Self {
+        return Point { x: self.x };
+    }
+}
+
+impl Accept<Point> for Sink {
+    fn accept(&self, _a: Point) -> i32 {
+        return 3;
+    }
+}
+
+impl Accept<Named> for Sink {
+    fn accept(&self, _a: Named) -> i32 {
+        return 4;
+    }
+}
+
+// Regression: synthesis read `Self` as the base the impl is written for.
+test "a trait method a newtype inherits returns the newtype" {
+    let named = Point { x: 7 } as Named;
+    assert Sink {}.accept(named.dup()) == 4;
+    assert Sink {}.accept((named as Point).dup()) == 3;
+}
+
+enum Side {
+    Left,
+    Right,
+}
+
+impl Side {
+    fn is_left(&self) -> bool {
+        return self matches { _::Left };
+    }
+}
+
+// Regression: synthesis named no method on these receivers.
+test "a receiver that is an enum or a primitive" {
+    let side = Side::Left;
+    let c = 'a';
+    assert Sink {}.accept(side.is_left()) == 2;
+    assert Sink {}.accept(c.is_ascii_uppercase()) == 2;
+}
