@@ -215,6 +215,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-marl/` — a CommonMark subset in Wado.
 - `package-re/` — linear-time regular expressions in ECMA-262's syntax.
 - `package-rill/` — fine-grained reactivity: signals, and the DOM bound to them, on `package-web`.
+- `package-skein/` — an MCP server that reads public Bluesky posts and profiles, for `wado serve` or a Cloudflare Worker.
 - `package-loam/` — a tensor compiler in Wado: an ONNX graph becomes Wado source, shapes checked at build time.
 - `package-wado/` — the Wado language as a package: `Wado.g4`, the grammar of Wado's whole syntax, and the parser Gale builds from it; the seed of a self-hosted compiler.
 - `package-wadopoet/` — builders for generated Wado source, and the reserved vocabulary a minted name must avoid.
