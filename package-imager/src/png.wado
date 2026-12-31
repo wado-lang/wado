@@ -12,7 +12,7 @@ internal global PNG_SIGNATURE: ByteList = b"\x89PNG\r\n\x1a\n";
 
 /// The image of a file that begins with `PNG_SIGNATURE`.
 internal fn read_png<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
-    let chunks = Chunks::of(bytes)?;
+    let chunks = Chunks::of(&bytes)?;
     let header = PngHeader::of(&chunks.header)?;
     let transparency = Transparency::of(&chunks, &header)?;
     let is_gray = header.color matches { _::Gray | _::GrayAlpha };
@@ -26,7 +26,7 @@ internal fn read_png<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Resul
     if held > i32::MAX as i64 {
         return Result::Err(ImageError::TooLarge);
     }
-    let Ok(inflated) = decode(&chunks.image, Format::Zlib, held as i32) else {
+    let Ok(inflated) = decode(chunks.image, Format::Zlib, held as i32) else {
         return malformed();
     };
     let mut lines = inflated.output;
@@ -40,7 +40,7 @@ internal fn read_png<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Resul
         for let row of 0..<pass.height {
             reconstruct(&mut lines, at, stride, header.pixel_bytes(), row == 0).ok_or(ImageError::Malformed)?;
             let line = lines.as_byte_slice().slice(at + 1, at + 1 + stride);
-            draw(&mut image, &header, &chunks.palette, &transparency, pass, row, &line).ok_or(ImageError::Malformed)?;
+            draw(&mut image, &header, &chunks.palette, &transparency, &pass, row, &line).ok_or(ImageError::Malformed)?;
             at += 1 + stride;
         }
     }
@@ -65,7 +65,7 @@ impl Chunks {
     fn of(bytes: &ByteSlice) -> Result<Chunks, ImageError> {
         let none = bytes.slice(0, 0);
         let mut chunks = Chunks { header: none, palette: none, transparency: null, image: [] };
-        let mut file = Reader::of(bytes, ByteOrder::MostFirst);
+        let mut file = Reader::of(&bytes, ByteOrder::MostFirst);
         file.take(PNG_SIGNATURE.len() as i64)?;
         let mut is_first = true;
         loop {
@@ -130,7 +130,7 @@ struct PngHeader {
 
 impl PngHeader {
     fn of(data: &ByteSlice) -> Result<PngHeader, ImageError> {
-        let mut fields = Reader::of(data, ByteOrder::MostFirst);
+        let mut fields = Reader::of(&data, ByteOrder::MostFirst);
         let [width, height] = [
             fields.long(4)?,
             fields.long(4)?,
@@ -187,18 +187,18 @@ impl PngHeader {
     /// The reduced images the file holds, in order.
     fn passes(&self) -> List<Pass> {
         if !self.is_interlaced {
-            return [Pass::of(self, 0, 0, 1, 1)];
+            return [Pass::of(&self, 0, 0, 1, 1)];
         }
         // Where the pattern of interlace method 1 first has each number, and how
         // far apart it repeats.
         return [
-            Pass::of(self, 0, 0, 8, 8),
-            Pass::of(self, 4, 0, 8, 8),
-            Pass::of(self, 0, 4, 4, 8),
-            Pass::of(self, 2, 0, 4, 4),
-            Pass::of(self, 0, 2, 2, 4),
-            Pass::of(self, 1, 0, 2, 2),
-            Pass::of(self, 0, 1, 1, 2),
+            Pass::of(&self, 0, 0, 8, 8),
+            Pass::of(&self, 4, 0, 8, 8),
+            Pass::of(&self, 0, 4, 4, 8),
+            Pass::of(&self, 2, 0, 4, 4),
+            Pass::of(&self, 0, 2, 2, 4),
+            Pass::of(&self, 1, 0, 2, 2),
+            Pass::of(&self, 0, 1, 1, 2),
         ];
     }
 }
@@ -340,14 +340,14 @@ fn draw<S: Sample>(
     for let i of 0..<pass.width {
         let to = image.index_of(pass.x + i * pass.across, y);
         if header.color == ColorType::Indexed {
-            let place = packed_number(line, 0, i, header.depth);
+            let place = packed_number(&line, 0, i, header.depth);
             if place * 3 >= palette.len() {
                 return null;
             }
             for let channel of 0..<3 {
                 image.samples[to + channel] = to_sample::<S>(palette[place * 3 + channel] as i64, 255);
             }
-            if let Palette(alphas) = transparency {
+            if let Palette(alphas) = &transparency {
                 image.samples[to + 3] = to_sample::<S>(alphas.get(place).unwrap_or(255) as i64, 255);
             }
             continue;
@@ -358,12 +358,12 @@ fn draw<S: Sample>(
         for let channel of 0..<channels {
             let place = i * channels + channel;
             let number = if header.depth == 16 {
-                ByteOrder::MostFirst.number(line, place * 2, 2);
+                ByteOrder::MostFirst.number(&line, place * 2, 2);
             } else {
-                packed_number(line, 0, place, header.depth) as i64;
+                packed_number(&line, 0, place, header.depth) as i64;
             };
             image.samples[to + channel] = to_sample::<S>(number, most);
-            if let Key(key) = transparency && key[channel] != number {
+            if let Key(key) = &transparency && key[channel] != number {
                 is_key = false;
             }
         }
@@ -447,6 +447,6 @@ fn push_chunk(file: &mut ByteList, kind: ByteList, data: &ByteList) {
     file.push_be(data.len() as u32);
     let start = file.len();
     file.extend(&kind);
-    file.extend(data);
+    file.extend(&data);
     file.push_be(crc32(crc32_init(), file.slice(start, file.len()), 0, file.len() - start));
 }

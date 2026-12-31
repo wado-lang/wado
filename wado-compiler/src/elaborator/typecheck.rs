@@ -4,9 +4,10 @@
 //! [`TypeMismatchPayload`], then [`Elaborator::typecheck`] emitting the
 //! diagnostic.
 
-use crate::ast::{AstId, Expr, UnaryOp};
+use crate::ast::{AstId, Expr};
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
+use crate::name::RefKind;
 use crate::tir::{
     EffectRef, ResolvedType, RowFlow, StructDef, TupleSlot, TypeId, TypeParamId, is_open_row,
     row_fits,
@@ -913,7 +914,7 @@ fn unwrap_ref(type_id: TypeId, type_table: &TypeTable) -> (TypeId, bool) {
 pub(crate) struct TypeMismatchPayload {
     pub(crate) expected: String,
     pub(crate) found: String,
-    pub(crate) dereference: Dereference,
+    pub(crate) hint: LendHint,
 }
 
 impl TypeMismatchPayload {
@@ -922,55 +923,34 @@ impl TypeMismatchPayload {
         TypeError::TypeMismatch {
             expected: self.expected,
             found: self.found,
-            dereference: self.dereference,
+            hint: self.hint,
             span,
         }
     }
 }
 
-/// What a mismatch says about a reference one level too deep. Only
-/// [`TypeSystem::dereference`] admits it, from the two types, so a site holding
-/// only their names can never claim it.
+/// What a mismatch says about the mark of a lend. Only [`TypeSystem::hint`]
+/// admits one, from the two types, so a site holding only their names can never
+/// claim it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Dereference {
-    /// No hint: `*r` would not fit, or the site does not hold the types.
+pub enum LendHint {
+    /// Neither mark would make it fit, or the site does not hold the types.
     None,
-    /// `*r` fits: write it.
-    Star,
-    /// The value is written `&e`, and `e` fits: remove the `&`.
-    RemoveBorrow,
-}
-
-impl Dereference {
-    /// No hint: the site does not hold the types the answer needs.
-    pub(crate) const UNKNOWN: Self = Self::None;
-}
-
-impl TypeMismatchPayload {
-    /// The mismatch of a value that `borrows` (is written `&e`): what `*` would
-    /// read is `e` itself, so the hint is to remove the `&`.
-    pub(crate) fn of_value(mut self, borrows: bool) -> Self {
-        if borrows && self.dereference == Dereference::Star {
-            self.dereference = Dereference::RemoveBorrow;
-        }
-        self
-    }
-}
-
-/// Whether `value` is written `&e` or `&mut e`.
-pub(super) fn borrows(value: &Expr) -> bool {
-    matches!(value, Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef))
+    /// The value fits without the mark it is written with.
+    Unmark,
+    /// The value fits once it is lent this way.
+    Mark(RefKind),
 }
 
 impl TypeSystem {
     /// What a mismatch of a `found` where an `expected` is due reports.
     pub(crate) fn mismatch_payload(&self, expected: TypeId, found: TypeId) -> TypeMismatchPayload {
-        let dereference = self.dereference(found, expected);
+        let hint = self.hint(found, expected);
         let (expected, found) = self.type_table.borrow().names_for_mismatch(expected, found);
         TypeMismatchPayload {
             expected,
             found,
-            dereference,
+            hint,
         }
     }
 
@@ -979,32 +959,20 @@ impl TypeSystem {
         self.mismatch_payload(expected, found).at(span)
     }
 
-    /// Whether `*r`, for an `r` of type `found`, is admitted where `expected`
-    /// is due.
-    fn dereference(&self, found: TypeId, expected: TypeId) -> Dereference {
-        let fits = self.dereferenced(found).is_some_and(|value| {
-            check_assignable(value, expected, &self.type_table.borrow())
-                == TypeCheckResult::Compatible
-        });
-        if fits {
-            Dereference::Star
-        } else {
-            Dereference::None
+    /// The mark whose change makes a `found` fit where `expected` is due.
+    fn hint(&self, found: TypeId, expected: TypeId) -> LendHint {
+        let table = self.type_table.borrow();
+        let fits =
+            |value, place| check_assignable(value, place, &table) == TypeCheckResult::Compatible;
+        if table
+            .referent(found)
+            .is_some_and(|value| fits(value, expected))
+        {
+            return LendHint::Unmark;
         }
-    }
-
-    /// The type `*r` has for an `r` of type `reference`: what a `&mut` refers
-    /// to, or what a `&` refers to as a holder of the `&` sees it; `None`
-    /// where `*` does not apply.
-    pub(crate) fn dereferenced(&self, reference: TypeId) -> Option<TypeId> {
-        let outer = {
-            let tt = self.type_table.borrow();
-            tt.get(tt.representation_head(reference)).clone()
-        };
-        match outer {
-            ResolvedType::MutRef(referent) => Some(referent),
-            ResolvedType::Ref(referent) => Some(self.shared_view(referent)),
-            _ => None,
+        match table.ref_kind(expected).zip(table.referent(expected)) {
+            Some((kind, place)) if fits(found, place) => LendHint::Mark(kind),
+            _ => LendHint::None,
         }
     }
 }
@@ -1060,10 +1028,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// [`Self::typecheck`] on `value` meeting its slot, recording the rebuild
     /// an `Option<!>` it holds needs there.
     pub(super) fn typecheck_value(&mut self, value: &Expr, actual: TypeId, expected: TypeId) {
-        let (span, borrows) = (value.span(), borrows(value));
-        self.typecheck_worded(actual, expected, span, SlotFrame::Own, move |payload| {
-            payload.of_value(borrows).at(span)
-        });
+        self.typecheck(actual, expected, value.span());
         self.record_widening(value.id(), actual, expected);
     }
 

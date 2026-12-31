@@ -43,7 +43,7 @@ fn scan_scalar(s: &String, from: i32, len: i32) -> i32 {
 // the high bit of each lane, which is the non-ASCII test itself.
 
 fn delimiters(c: &u8x16, quote: &u8x16, escape: &u8x16) -> i32 {
-    return c.eq(quote).bitmask() | c.eq(escape).bitmask() | c.bitmask();
+    return c.eq(&quote).bitmask() | c.eq(&escape).bitmask() | c.bitmask();
 }
 
 // `scan_scalar` over vectors gathered a byte at a time from the String.
@@ -60,7 +60,7 @@ fn scan_gathered(s: &String, from: i32, len: i32) -> i32 {
         }
         i += 16;
     }
-    return scan_scalar(s, i, len);
+    return scan_scalar(&s, i, len);
 }
 
 // `scan_scalar` over an already-packed `Array<u8x16>`: one `array.get` per
@@ -128,7 +128,7 @@ fn sum_bytes_packed(chunks: &Array<u8x16>, len: i32) -> i32 {
     let mut total = 0;
     let mut i = 0;
     while i < len {
-        total += byte_at_packed(chunks, i) as i32;
+        total += byte_at_packed(&chunks, i) as i32;
         i += 1;
     }
     return total;
@@ -152,15 +152,15 @@ fn count_runs(len: i32, scan: fn(i32) -> i32) -> i32 {
 }
 
 fn count_runs_scalar(s: &String, len: i32) -> i32 {
-    return count_runs(len, |from| scan_scalar(s, from, len));
+    return count_runs(len, |from| scan_scalar(&s, from, len));
 }
 
 fn count_runs_gathered(s: &String, len: i32) -> i32 {
-    return count_runs(len, |from| scan_gathered(s, from, len));
+    return count_runs(len, |from| scan_gathered(&s, from, len));
 }
 
 fn count_runs_packed(chunks: &Array<u8x16>, len: i32) -> i32 {
-    return count_runs(len, |from| scan_packed(chunks, from, len));
+    return count_runs(len, |from| scan_packed(&chunks, from, len));
 }
 
 fn make_input(total: i32, run_len: i32) -> String {

@@ -136,8 +136,8 @@ impl Forest {
             // Each half then writes its own over the copy that holds its place.
             self.comparisons.push(halves);
             self.comparisons.push(halves);
-            self.search(next, set, start, middle);
-            self.search(next + 1, set, middle, end);
+            self.search(next, &set, start, middle);
+            self.search(next + 1, &set, middle, end);
         }
     }
 
@@ -154,11 +154,11 @@ impl Forest {
 
     /// `depths` holds the ones known so far, and `passed` nodes lead to `place`.
     fn below(&self, place: &Place, depths: &mut List<Option<i32>>, passed: i32) -> Result<i32, String> {
-        let at = match place {
+        let at = match &place {
             Leaf(leaf) => {
-                return if 0 <= *leaf < self.leaves { Result::Ok(0) } else { Result::Err(`a tree has no leaf ${*leaf}`) };
+                return if 0 <= leaf < self.leaves { Result::Ok(0) } else { Result::Err(`a tree has no leaf ${leaf}`) };
             },
-            Branch(at) => *at,
+            Branch(at) => at,
         };
         if !(0 <= at < self.comparisons.len()) {
             return Result::Err(`a tree has no node ${at}`);
@@ -170,8 +170,8 @@ impl Forest {
             return Result::Err("a tree leads back to a node it has passed");
         }
         let c = self.comparisons[at];
-        let yes = self.below(&c.yes, depths, passed + 1)?;
-        let no = self.below(&c.no, depths, passed + 1)?;
+        let yes = self.below(&c.yes, &mut depths, passed + 1)?;
+        let no = self.below(&c.no, &mut depths, passed + 1)?;
         depths[at] = Option::Some(1 + i32::max(yes, no));
         return Result::Ok(1 + i32::max(yes, no));
     }
@@ -201,15 +201,15 @@ impl Forest {
 
         // A leaf comes after every comparison, and leads to itself.
         let count = self.comparisons.len();
-        let placed = |place: &Place| match place {
-            Branch(at) => *at as i64,
-            Leaf(leaf) => (count + *leaf) as i64,
+        let placed = |place: &Place| match &place {
+            Branch(at) => at as i64,
+            Leaf(leaf) => (count + leaf) as i64,
         };
         let ends: List<i64> = (count..<count + self.leaves).into_iter().map(|at| at as i64).collect();
         let to = |place: &fn(&Comparison) -> i64| -> List<i64> {
             let mut row: List<i64> = [];
             for let c of &self.comparisons {
-                row.push(place(c));
+                row.push(place(&c));
             }
             row.extend(&ends);
             return row;
@@ -273,7 +273,7 @@ impl Forest {
                 ], []);
                 if let Some(table) = missing {
                     next = body.node(_::Where, [
-                        nan_in(body, &value),
+                        nan_in(&mut body, &value),
                         body.binary(_::Gather, &table, &at),
                         next,
                     ], []);
@@ -328,9 +328,9 @@ impl Votes {
             return Result::Err(`${decomposed.node.site()}: a leaf votes for target ${vote.target} of ${self.targets}`);
         }
         let votes = if self.targets > 1 && self.vote_once() {
-            self.lone(body, at, none);
+            self.lone(&mut body, &at, none);
         } else {
-            self.tabled(body, at, aggregate, none);
+            self.tabled(&mut body, &at, aggregate, none);
         };
         let y = body.reduced_away(reducer, &votes, [1]);
         return Result::Ok(match aggregate {
@@ -368,14 +368,14 @@ impl Votes {
         }
         let of_leaf = |inner: &mut FunctionBody, table: String| inner.binary(
             _::Unsqueeze,
-            &inner.binary(_::Gather, &table, at),
+            &inner.binary(_::Gather, &table, &at),
             &inner.ints([-1]),
         );
         let each = body.ints((0..<self.targets).into_iter().collect());
-        let is_for = body.binary(_::Equal, &of_leaf(body, body.ints(targets)), &each);
+        let is_for = body.binary(_::Equal, &of_leaf(&mut body, body.ints(targets)), &each);
         return body.node(_::Where, [
             is_for,
-            of_leaf(body, body.floats(weights)),
+            of_leaf(&mut body, body.floats(weights)),
             body.constant(none),
         ], []);
     }
@@ -393,7 +393,7 @@ impl Votes {
             };
         }
         let weights = body.shaped(&body.floats(table), [body.ints([self.leaves as i64, self.targets])]);
-        return body.binary(_::Gather, &weights, at);
+        return body.binary(_::Gather, &weights, &at);
     }
 }
 
@@ -427,16 +427,16 @@ internal fn tree_ensemble(
         y,
     } = op;
     let site = decomposed.node.site();
-    let modes = match Numbers::of(decomposed, &nodes_modes)?.0 {
+    let modes = match Numbers::of(&decomposed, &nodes_modes)?.0 {
         Ints(v) => v,
         Floats(_) => {
             return Result::Err(`${site}: nodes_modes holds floats`);
         },
     };
     let count = modes.len();
-    let splits = floats_of(decomposed, &nodes_splits)?;
+    let splits = floats_of(&decomposed, &nodes_splits)?;
     let tracks = tracks_of(nodes_missing_value_tracks_true, count);
-    alike(decomposed, "nodes", [
+    alike(&decomposed, "nodes", [
         count,
         splits.len(),
         nodes_featureids.len(),
@@ -446,7 +446,7 @@ internal fn tree_ensemble(
         nodes_falseleafs.len(),
         tracks.len(),
     ])?;
-    let mut sets = memberships(decomposed, membership_values)?;
+    let mut sets = memberships(&decomposed, membership_values)?;
     let mut branches: List<Branch> = [];
     for let i of 0..<count {
         let split = splits[i];
@@ -475,10 +475,10 @@ internal fn tree_ensemble(
             tracks: tracks[i] != 0,
         });
     }
-    let targets = targets_of(decomposed, n_targets)?;
+    let targets = targets_of(&decomposed, n_targets)?;
     let leaves = leaf_targetids.len();
-    let weights = floats_of(decomposed, &leaf_weights)?;
-    alike(decomposed, "leaf", [leaves, weights.len()])?;
+    let weights = floats_of(&decomposed, &leaf_weights)?;
+    alike(&decomposed, "leaf", [leaves, weights.len()])?;
     let aggregate: Aggregate = match aggregate_function {
         0 => _::Average,
         1 => _::Sum,
@@ -488,7 +488,7 @@ internal fn tree_ensemble(
             return Result::Err(`${site}: aggregate_function ${other} is not in [0, 3]`);
         },
     };
-    let transform = Transform::numbered(decomposed, post_transform)?;
+    let transform = Transform::numbered(&decomposed, post_transform)?;
     let roots = tree_roots.into_iter().map(|at| Place::Branch(at as i32)).collect::<List<Place>>();
     let votes = Votes {
         given: (0..<leaves)
@@ -501,9 +501,9 @@ internal fn tree_ensemble(
     };
 
     body.computes_in(ElementKind::F32);
-    let at = Forest::of(branches, leaves, roots).descended(decomposed, body, x)?;
-    let scores = votes.counted(decomposed, body, &at, aggregate)?;
-    body.output_like(&transform.applied(body, &scores), &x, &y);
+    let at = Forest::of(branches, leaves, roots).descended(&mut decomposed, &mut body, x)?;
+    let scores = votes.counted(&decomposed, &mut body, &at, aggregate)?;
+    body.output_like(&transform.applied(&mut body, &scores), &x, &y);
     return Result::Ok(());
 }
 
@@ -541,7 +541,7 @@ fn memberships(decomposed: &Decomposed, membership_values: Option<Attr>) -> Resu
     };
     let mut sets: List<List<f32>> = [];
     let mut own: List<f32> = [];
-    for let value of floats_of(decomposed, &a)? {
+    for let value of floats_of(&decomposed, &a)? {
         if value.is_nan() {
             sets.push(own);
             own = [];
@@ -592,12 +592,12 @@ fn listed_forest(
     let ids = decomposed.needed("nodes_nodeids", nodes.nodeids)?;
     let modes = decomposed.needed("nodes_modes", nodes.modes)?;
     let features = decomposed.needed("nodes_featureids", nodes.featureids)?;
-    let values = floats_given(decomposed, nodes.values, &nodes.values_as_tensor)?;
+    let values = floats_given(&decomposed, nodes.values, &nodes.values_as_tensor)?;
     let yes = decomposed.needed("nodes_truenodeids", nodes.truenodeids)?;
     let no = decomposed.needed("nodes_falsenodeids", nodes.falsenodeids)?;
     let count = ids.len();
     let tracks = tracks_of(nodes.tracks_true, count);
-    alike(decomposed, "nodes", [
+    alike(&decomposed, "nodes", [
         count,
         trees.len(),
         modes.len(),
@@ -667,8 +667,8 @@ fn listed_forest(
     let voters = decomposed.needed(`${voted.stem}_treeids`, voted.treeids)?;
     let voting = decomposed.needed(`${voted.stem}_nodeids`, voted.nodeids)?;
     let chosen = decomposed.needed(`${voted.stem}_ids`, voted.ids)?;
-    let weights = floats_given(decomposed, voted.weights, &voted.weights_as_tensor)?;
-    alike(decomposed, voted.stem, [
+    let weights = floats_given(&decomposed, voted.weights, &voted.weights_as_tensor)?;
+    alike(&decomposed, voted.stem, [
         voters.len(),
         voting.len(),
         chosen.len(),
@@ -735,7 +735,7 @@ internal fn tree_ensemble_regressor(
         target_weights_as_tensor,
         y,
     } = op;
-    let targets = targets_of(decomposed, n_targets)?;
+    let targets = targets_of(&decomposed, n_targets)?;
     let nodes = ListedNodes {
         treeids,
         nodeids,
@@ -755,8 +755,8 @@ internal fn tree_ensemble_regressor(
         weights: target_weights,
         weights_as_tensor: target_weights_as_tensor,
     };
-    let [forest, votes] = listed_forest(decomposed, nodes, voted, targets)?;
-    let base = floats_given(decomposed, base_values, &base_values_as_tensor)?;
+    let [forest, votes] = listed_forest(&decomposed, nodes, voted, targets)?;
+    let base = floats_given(&decomposed, base_values, &base_values_as_tensor)?;
     let aggregate: Aggregate = match aggregate_function {
         "AVERAGE" => _::Average,
         "SUM" => _::Sum,
@@ -768,11 +768,11 @@ internal fn tree_ensemble_regressor(
             );
         },
     };
-    let transform = Transform::of(decomposed, post_transform)?;
+    let transform = Transform::of(&decomposed, post_transform)?;
     body.computes_in(ElementKind::F32);
-    let at = forest.descended(decomposed, body, x)?;
-    let scores = based(decomposed, body, votes.counted(decomposed, body, &at, aggregate)?, base, targets)?;
-    body.output_as(transform.applied(body, &scores), &y);
+    let at = forest.descended(&mut decomposed, &mut body, x)?;
+    let scores = based(&decomposed, &mut body, votes.counted(&decomposed, &mut body, &at, aggregate)?, base, targets)?;
+    body.output_as(transform.applied(&mut body, &scores), &y);
     return Result::Ok(());
 }
 
@@ -815,7 +815,7 @@ internal fn tree_ensemble_classifier(
         y,
         z,
     } = op;
-    let labels = Labels::of(decomposed, classlabels_strings, "classlabels_int64s", classlabels_int64s)?;
+    let labels = Labels::of(&decomposed, classlabels_strings, "classlabels_int64s", classlabels_int64s)?;
     let targets = labels.len() as i64;
     let nodes = ListedNodes {
         treeids,
@@ -836,19 +836,19 @@ internal fn tree_ensemble_classifier(
         weights: class_weights,
         weights_as_tensor: class_weights_as_tensor,
     };
-    let [forest, votes] = listed_forest(decomposed, nodes, listed, targets)?;
-    let base = floats_given(decomposed, base_values, &base_values_as_tensor)?;
-    let transform = Transform::of(decomposed, post_transform)?;
+    let [forest, votes] = listed_forest(&decomposed, nodes, listed, targets)?;
+    let base = floats_given(&decomposed, base_values, &base_values_as_tensor)?;
+    let transform = Transform::of(&decomposed, post_transform)?;
     body.computes_in(ElementKind::F32);
-    let at = forest.descended(decomposed, body, x)?;
+    let at = forest.descended(&mut decomposed, &mut body, x)?;
     let voted = |target: i64| !votes.given.is_empty() && votes.given.into_iter().all(&|vote| vote.target == target);
     let [is_first, is_second] = [
         voted(0),
         voted(1),
     ];
     if targets != 2 || base.len() > 1 || !(is_first || is_second) {
-        let scores = based(decomposed, body, votes.counted(decomposed, body, &at, _::Sum)?, base, targets)?;
-        classified(body, labels, &highest(body, &scores), transform.applied(body, &scores), [y, z]);
+        let scores = based(&decomposed, &mut body, votes.counted(&decomposed, &mut body, &at, _::Sum)?, base, targets)?;
+        classified(&mut body, labels, &highest(&mut body, &scores), transform.applied(&mut body, &scores), [y, z]);
         return Result::Ok(());
     }
 
@@ -857,16 +857,16 @@ internal fn tree_ensemble_classifier(
         given: votes.given.into_iter().map(|vote| Vote { ..vote, target: 0 }).collect(),
         targets: 1,
     };
-    let own = based(decomposed, body, shared.counted(decomposed, body, &at, _::Sum)?, base, 1)?;
+    let own = based(&decomposed, &mut body, shared.counted(&decomposed, &mut body, &at, _::Sum)?, base, 1)?;
     let is_signed = votes.given.into_iter().any(&|vote| vote.weight < 0.0);
-    let best = above(body, &own, if is_signed { 0.0 } else { 0.5 });
+    let best = above(&mut body, &own, if is_signed { 0.0 } else { 0.5 });
     let scores = if is_first {
-        transform.of_two(decomposed, body, &own, if is_signed { _::OfZero } else { _::OfOne })?;
+        transform.of_two(&decomposed, &mut body, &own, if is_signed { _::OfZero } else { _::OfOne })?;
     } else {
         // Votes for the second label by its own index leave the first at 0.
         let first = body.binary(_::Mul, &own, &body.constant(0.0));
-        transform.applied(body, &body.node(_::Concat, [first, own], [int_holder("axis", 1)]));
+        transform.applied(&mut body, &body.node(_::Concat, [first, own], [int_holder("axis", 1)]));
     };
-    classified(body, labels, &best, scores, [y, z]);
+    classified(&mut body, labels, &best, scores, [y, z]);
     return Result::Ok(());
 }

@@ -106,7 +106,7 @@ internal fn eof_anchored_rules(atn: &Atn, eof: i32) -> List<bool> {
     while changed {
         changed = false;
         for let r of 0..<anchored.len() {
-            if anchored[r] && ends_without_eof(atn, r, eof, &anchored) {
+            if anchored[r] && ends_without_eof(&atn, r, eof, &anchored) {
                 anchored[r] = false;
                 changed = true;
             }
@@ -193,7 +193,7 @@ fn push_u24(bytes: &mut ByteList, v: i32)
 fn push_u16_biased(bytes: &mut ByteList, v: i32)
     contract v >= -1
 {
-    push_u16(bytes, v + 1);
+    push_u16(&mut bytes, v + 1);
 }
 
 /// `label`/`follow` counterpart to `push_u16_biased`; `push_u24` catches
@@ -201,7 +201,7 @@ fn push_u16_biased(bytes: &mut ByteList, v: i32)
 fn push_u24_biased(bytes: &mut ByteList, v: i32)
     contract v >= -1
 {
-    push_u24(bytes, v + 1);
+    push_u24(&mut bytes, v + 1);
 }
 
 /// Serialize the ATN into the packed, column-oriented (SoA) byte blob the
@@ -269,10 +269,10 @@ internal fn atn_blob_bytes(atn: &Atn) -> ByteList {
     push_u16(&mut bytes, nstates);
     push_u16(&mut bytes, atn.num_tokens);
     for let s of &atn.rule_start {
-        push_u16(&mut bytes, *s);
+        push_u16(&mut bytes, s);
     }
     for let d of &atn.decision_state {
-        push_u16(&mut bytes, *d);
+        push_u16(&mut bytes, d);
     }
     bytes.extend_from_slice(state_kind.as_slice());
     bytes.extend_from_slice(state_tr_count.as_slice());
@@ -284,8 +284,8 @@ internal fn atn_blob_bytes(atn: &Atn) -> ByteList {
     push_u16(&mut bytes, atn.sets.len());
     for let set of &atn.sets {
         push_u16(&mut bytes, set.len());
-        for let k of set {
-            push_u16(&mut bytes, *k);
+        for let k of &set {
+            push_u16(&mut bytes, k);
         }
     }
     return bytes;

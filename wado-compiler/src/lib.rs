@@ -41,6 +41,7 @@ pub mod doc;
 pub mod effect_check;
 pub mod elaborator;
 pub(crate) mod escape;
+mod exclusive_lends;
 pub mod flat_package;
 pub mod float_literal_pattern;
 pub mod format_spec;
@@ -52,6 +53,8 @@ pub mod intrinsic;
 pub mod kiln;
 pub mod layered;
 pub mod lean;
+mod lend_order;
+mod lend_positions;
 pub mod lexer;
 pub mod link;
 pub mod loader;
@@ -88,7 +91,6 @@ mod reflect_marker;
 pub mod remarks;
 pub mod remote;
 pub mod resolve;
-mod scoped_places;
 pub mod self_by_value;
 pub mod self_comparison;
 pub mod semantics;
@@ -2769,6 +2771,7 @@ fn build_after_load<H: CompilerHost>(
     // After monomorphize (which needs distinct Newtype/Flags types for trait dispatch)
     // and before lower/optimize/codegen (which expect Newtypes → base type; Flags → u32).
     flat.erase_newtypes_and_flags(param_roles);
+    lend_order::order_lends(&mut flat);
     projection::expand_projections(&mut flat, logger)?;
     // A cell is still a `Shared<T>` here, which Lean translates apart from a
     // `&mut`; every later phase holds it as the `&mut T` it is stored as.

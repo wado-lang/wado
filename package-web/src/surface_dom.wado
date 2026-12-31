@@ -119,11 +119,11 @@ enum Direction {
 }
 
 fn surface_walker(walker: TreeWalker) -> &mut SurfaceWalker {
-    yield walker.backing::<SurfaceWalker>().expect("a tree walker of a SurfaceDom backs the handle");
+    yield &mut walker.backing::<SurfaceWalker>();
 }
 
 fn surface_iterator(iterator: NodeIterator) -> &mut SurfaceIterator {
-    yield iterator.backing::<SurfaceIterator>().expect("a node iterator of a SurfaceDom backs the handle");
+    yield &mut iterator.backing::<SurfaceIterator>();
 }
 
 // The Fullscreen standard rejects with a `TypeError` where fullscreen is not
@@ -134,17 +134,17 @@ fn fullscreen_unsupported() -> Rejection {
 }
 
 fn surface_rejection(rejection: Rejection) -> &mut SurfaceRejection {
-    yield rejection.backing::<SurfaceRejection>().expect("a rejection of a SurfaceDom backs the handle");
+    yield &mut rejection.backing::<SurfaceRejection>();
 }
 
 fn surface_event(event: Event) -> &mut SurfaceEvent {
-    yield event.backing::<SurfaceEvent>().expect("an event of a SurfaceDom backs the handle");
+    yield &mut event.backing::<SurfaceEvent>();
 }
 
 // Every event target is a node here, the window included.
 
 fn surface_node(target: EventTarget) -> &mut SurfaceNode {
-    yield target.backing::<SurfaceNode>().expect("a node of a SurfaceDom backs the handle");
+    yield &mut target.backing::<SurfaceNode>();
 }
 
 fn detached(content: Content, document: Option<Document>) -> SurfaceNode {
@@ -291,10 +291,10 @@ fn remove_children(parent: Node) {
 
 fn text_of(node: Node, out: &mut String) {
     if let Text(text) = surface_node(node).content {
-        out.push_str(&text);
+        out.push_str(text);
     }
     for let child of children(node) {
-        text_of(child, out);
+        text_of(child, &mut out);
     }
 }
 
@@ -484,20 +484,20 @@ fn serialize_children(parent: Node, out: &mut String) {
             _::Doctype => out.push_str("<!DOCTYPE html>"),
             Text(text) => {
                 if raw_text {
-                    out.push_str(&text);
+                    out.push_str(text);
                 } else {
-                    escape(&text, false, out);
+                    escape(&text, false, &mut out);
                 }
             },
             Element(name) => {
                 out.push_str(`<${name}`);
                 for let [key, value] of surface_node(child).attributes.entries() {
                     out.push_str(` ${key}="`);
-                    escape(&value, true, out);
+                    escape(&value, true, &mut out);
                     out.push('"');
                 }
                 out.push('>');
-                serialize_children(child, out);
+                serialize_children(child, &mut out);
                 if !is_void(&name) {
                     out.push_str(`</${name}>`);
                 }
@@ -529,13 +529,13 @@ fn is_valid_attribute_local_name(name: &String) -> bool {
 }
 
 fn is_void(local_name: &String) -> bool {
-    return *local_name matches { "area" | "base" | "basefont" | "bgsound" | "br" | "col" | "embed" | "frame" | "hr" | "img" | "input" | "keygen" | "link" | "meta" | "param" | "source" | "track" | "wbr" };
+    return local_name matches { "area" | "base" | "basefont" | "bgsound" | "br" | "col" | "embed" | "frame" | "hr" | "img" | "input" | "keygen" | "link" | "meta" | "param" | "source" | "track" | "wbr" };
 }
 
 // Scripting is disabled where no browser runs, so `noscript` is escaped.
 
 fn is_raw_text(local_name: &String) -> bool {
-    return *local_name matches { "style" | "script" | "xmp" | "iframe" | "noembed" | "noframes" | "plaintext" };
+    return local_name matches { "style" | "script" | "xmp" | "iframe" | "noembed" | "noframes" | "plaintext" };
 }
 
 // The Infra standard's "split on ASCII whitespace".
@@ -682,7 +682,7 @@ impl SurfaceDom {
         }
         surface_node(target).listeners = kept;
         for let mut callback of callbacks {
-            with &mut *self do {
+            with &mut self do {
                 callback(event);
             };
         }
@@ -771,7 +771,7 @@ impl SurfaceDom {
         traverser.active = true;
         let mut filter = traverser.filter;
         let mut result = NodeFilter::FILTER_SKIP;
-        with &mut *self do {
+        with &mut self do {
             result = filter(node);
         };
         traverser.active = false;
@@ -779,7 +779,7 @@ impl SurfaceDom {
     }
 
     fn accepts(&mut self, traverser: &mut Traverser, node: Node) -> bool {
-        return self.filter(traverser, node) == NodeFilter::FILTER_ACCEPT;
+        return self.filter(&mut traverser, node) == NodeFilter::FILTER_ACCEPT;
     }
 
     fn walk_to_parent(&mut self, walker: &mut SurfaceWalker) -> Option<Node> {
@@ -980,7 +980,7 @@ impl Dom for SurfaceDom {
 
 impl Window for SurfaceDom {
     fn document(&mut self, this: &Window) -> Document {
-        self.own(*this);
+        self.own(this);
         resume self.document;
     }
 
@@ -1003,12 +1003,12 @@ impl EventTarget for SurfaceDom {
             ],
             null => [false, false],
         };
-        self.own(*this).listeners.push(Listener { type, capture, once, callback });
+        self.own(this).listeners.push(Listener { type, capture, once, callback });
         resume ();
     }
 
     fn dispatch_event(&mut self, this: &EventTarget, event: Event) -> bool {
-        let target = *this;
+        let target = this;
         self.own(target);
         let path = self.event_path(target);
         surface_event(event).target = Option::Some(target);
@@ -1043,27 +1043,27 @@ impl Event for SurfaceDom {
     }
 
     fn bubbles(&mut self, this: &Event) -> bool {
-        resume surface_event(*this).bubbles;
+        resume surface_event(this).bubbles;
     }
 
     fn cancelable(&mut self, this: &Event) -> bool {
-        resume surface_event(*this).cancelable;
+        resume surface_event(this).cancelable;
     }
 
     fn composed(&mut self, this: &Event) -> bool {
-        resume surface_event(*this).composed;
+        resume surface_event(this).composed;
     }
 
     fn composed_path(&mut self, this: &Event) -> List<EventTarget> {
-        resume surface_event(*this).path;
+        resume surface_event(this).path;
     }
 
     fn type(&mut self, this: &Event) -> String {
-        resume surface_event(*this).type;
+        resume surface_event(this).type;
     }
 
     fn target(&mut self, this: &Event) -> Option<EventTarget> {
-        resume surface_event(*this).target;
+        resume surface_event(this).target;
     }
 
     ..trap
@@ -1076,13 +1076,13 @@ impl Document for SurfaceDom {
         local_name: String,
         options: Option<StringOrElementCreationOptions>,
     ) -> Element {
-        self.own(*this);
+        self.own(this);
         assert is_valid_element_local_name(&local_name), "InvalidCharacterError: not a valid element name";
         resume self.new_element(local_name.to_ascii_lowercase());
     }
 
     fn create_text_node(&mut self, this: &Document, data: String) -> Text {
-        self.own(*this);
+        self.own(this);
         resume self.new_text(data);
     }
 
@@ -1093,7 +1093,7 @@ impl Document for SurfaceDom {
         what_to_show: u32,
         filter: NodeFilter,
     ) -> NodeIterator {
-        self.own(*this);
+        self.own(this);
         let iterator = NodeIterator::backed_by(SurfaceIterator {
             traverser: self.traverser(root, what_to_show, filter),
             reference: NodePointer { node: root, before: true },
@@ -1104,7 +1104,7 @@ impl Document for SurfaceDom {
     }
 
     fn create_tree_walker(&mut self, this: &Document, root: Node, what_to_show: u32, filter: NodeFilter) -> TreeWalker {
-        self.own(*this);
+        self.own(this);
         resume TreeWalker::backed_by(SurfaceWalker {
             traverser: self.traverser(root, what_to_show, filter),
             current: root,
@@ -1112,12 +1112,12 @@ impl Document for SurfaceDom {
     }
 
     fn document_element(&mut self, this: &Document) -> Option<Element> {
-        self.own(*this);
+        self.own(this);
         resume element_of(child_named(self.document, "html"));
     }
 
     fn body(&mut self, this: &Document) -> Option<HtmlElement> {
-        self.own(*this);
+        self.own(this);
         resume match self.html_child("body") {
             Some(body: HtmlElement) => Option::Some(body),
             _ => null,
@@ -1125,7 +1125,7 @@ impl Document for SurfaceDom {
     }
 
     fn get_element_by_id(&mut self, this: &Document, element_id: String) -> Option<Element> {
-        self.own(*this);
+        self.own(this);
         resume element_of(first_inclusive_descendant_where(
             self.document,
             |n| !element_id.is_empty() && n.attributes.get("id") == Option::Some(element_id),
@@ -1133,12 +1133,12 @@ impl Document for SurfaceDom {
     }
 
     fn title(&mut self, this: &Document) -> String {
-        self.own(*this);
+        self.own(this);
         let mut text = "";
         if let Some(title) = self.title_element() {
             for let child of children(title) {
                 if let Text(data) = surface_node(child).content {
-                    text.push_str(&data);
+                    text.push_str(data);
                 }
             }
         }
@@ -1146,7 +1146,7 @@ impl Document for SurfaceDom {
     }
 
     fn set_title(&mut self, this: &Document, value: String) {
-        self.own(*this);
+        self.own(this);
         let mut title = self.title_element();
         if title == null && let Some(head) = self.html_child("head") {
             let made = self.new_element("title");
@@ -1162,19 +1162,19 @@ impl Document for SurfaceDom {
     // Nothing loads the document: it is whole from the start.
 
     fn ready_state(&mut self, this: &Document) -> DocumentReadyState {
-        self.own(*this);
+        self.own(this);
         resume DocumentReadyState::Complete;
     }
 
     // Nothing shows it either.
 
     fn visibility_state(&mut self, this: &Document) -> DocumentVisibilityState {
-        self.own(*this);
+        self.own(this);
         resume DocumentVisibilityState::Hidden;
     }
 
     fn exit_fullscreen(&mut self, this: &Document) -> Result<(), Rejection> {
-        self.own(*this);
+        self.own(this);
         resume Result::Err(fullscreen_unsupported());
     }
 
@@ -1183,49 +1183,49 @@ impl Document for SurfaceDom {
 
 impl TreeWalker for SurfaceDom {
     fn root(&mut self, this: &TreeWalker) -> Node {
-        resume surface_walker(*this).traverser.root;
+        resume surface_walker(this).traverser.root;
     }
 
     fn what_to_show(&mut self, this: &TreeWalker) -> u32 {
-        resume surface_walker(*this).traverser.what_to_show;
+        resume surface_walker(this).traverser.what_to_show;
     }
 
     fn current_node(&mut self, this: &TreeWalker) -> Node {
-        resume surface_walker(*this).current;
+        resume surface_walker(this).current;
     }
 
     fn set_current_node(&mut self, this: &TreeWalker, value: Node) {
         self.own(value);
-        surface_walker(*this).current = value;
+        surface_walker(this).current = value;
         resume ();
     }
 
     fn parent_node(&mut self, this: &TreeWalker) -> Option<Node> {
-        resume self.walk_to_parent(&mut surface_walker(*this));
+        resume self.walk_to_parent(&mut surface_walker(this));
     }
 
     fn first_child(&mut self, this: &TreeWalker) -> Option<Node> {
-        resume self.walk_to_child(&mut surface_walker(*this), Direction::Next);
+        resume self.walk_to_child(&mut surface_walker(this), Direction::Next);
     }
 
     fn last_child(&mut self, this: &TreeWalker) -> Option<Node> {
-        resume self.walk_to_child(&mut surface_walker(*this), Direction::Previous);
+        resume self.walk_to_child(&mut surface_walker(this), Direction::Previous);
     }
 
     fn previous_sibling(&mut self, this: &TreeWalker) -> Option<Node> {
-        resume self.walk_to_sibling(&mut surface_walker(*this), Direction::Previous);
+        resume self.walk_to_sibling(&mut surface_walker(this), Direction::Previous);
     }
 
     fn next_sibling(&mut self, this: &TreeWalker) -> Option<Node> {
-        resume self.walk_to_sibling(&mut surface_walker(*this), Direction::Next);
+        resume self.walk_to_sibling(&mut surface_walker(this), Direction::Next);
     }
 
     fn previous_node(&mut self, this: &TreeWalker) -> Option<Node> {
-        resume self.walk_to_previous(&mut surface_walker(*this));
+        resume self.walk_to_previous(&mut surface_walker(this));
     }
 
     fn next_node(&mut self, this: &TreeWalker) -> Option<Node> {
-        resume self.walk_to_next(&mut surface_walker(*this));
+        resume self.walk_to_next(&mut surface_walker(this));
     }
 
     ..trap
@@ -1233,27 +1233,27 @@ impl TreeWalker for SurfaceDom {
 
 impl NodeIterator for SurfaceDom {
     fn root(&mut self, this: &NodeIterator) -> Node {
-        resume surface_iterator(*this).traverser.root;
+        resume surface_iterator(this).traverser.root;
     }
 
     fn reference_node(&mut self, this: &NodeIterator) -> Node {
-        resume surface_iterator(*this).reference.node;
+        resume surface_iterator(this).reference.node;
     }
 
     fn pointer_before_reference_node(&mut self, this: &NodeIterator) -> bool {
-        resume surface_iterator(*this).reference.before;
+        resume surface_iterator(this).reference.before;
     }
 
     fn what_to_show(&mut self, this: &NodeIterator) -> u32 {
-        resume surface_iterator(*this).traverser.what_to_show;
+        resume surface_iterator(this).traverser.what_to_show;
     }
 
     fn next_node(&mut self, this: &NodeIterator) -> Option<Node> {
-        resume self.iterate(&mut surface_iterator(*this), Direction::Next);
+        resume self.iterate(&mut surface_iterator(this), Direction::Next);
     }
 
     fn previous_node(&mut self, this: &NodeIterator) -> Option<Node> {
-        resume self.iterate(&mut surface_iterator(*this), Direction::Previous);
+        resume self.iterate(&mut surface_iterator(this), Direction::Previous);
     }
 
     // The DOM standard keeps `detach` and has it do nothing.
@@ -1267,11 +1267,11 @@ impl NodeIterator for SurfaceDom {
 
 impl Rejection for SurfaceDom {
     fn name(&mut self, this: &Rejection) -> String {
-        resume surface_rejection(*this).name;
+        resume surface_rejection(this).name;
     }
 
     fn message(&mut self, this: &Rejection) -> String {
-        resume surface_rejection(*this).message;
+        resume surface_rejection(this).message;
     }
 
     ..trap
@@ -1279,11 +1279,11 @@ impl Rejection for SurfaceDom {
 
 impl Node for SurfaceDom {
     fn node_type(&mut self, this: &Node) -> u16 {
-        resume node_type(&mut self.own(*this));
+        resume node_type(&mut self.own(this));
     }
 
     fn node_name(&mut self, this: &Node) -> String {
-        resume match self.own(*this).content {
+        resume match self.own(this).content {
             Element(name) => name.to_ascii_uppercase(),
             Text(_) => "#text",
             _::Document => "#document",
@@ -1293,98 +1293,98 @@ impl Node for SurfaceDom {
     }
 
     fn parent_node(&mut self, this: &Node) -> Option<Node> {
-        resume self.own(*this).parent;
+        resume self.own(this).parent;
     }
 
     fn parent_element(&mut self, this: &Node) -> Option<Element> {
-        resume element_of(self.own(*this).parent);
+        resume element_of(self.own(this).parent);
     }
 
     fn has_child_nodes(&mut self, this: &Node) -> bool {
-        resume self.own(*this).first_child != null;
+        resume self.own(this).first_child != null;
     }
 
     fn first_child(&mut self, this: &Node) -> Option<Node> {
-        resume self.own(*this).first_child;
+        resume self.own(this).first_child;
     }
 
     fn last_child(&mut self, this: &Node) -> Option<Node> {
-        resume self.own(*this).last_child;
+        resume self.own(this).last_child;
     }
 
     fn previous_sibling(&mut self, this: &Node) -> Option<Node> {
-        resume self.own(*this).previous_sibling;
+        resume self.own(this).previous_sibling;
     }
 
     fn next_sibling(&mut self, this: &Node) -> Option<Node> {
-        resume self.own(*this).next_sibling;
+        resume self.own(this).next_sibling;
     }
 
     fn text_content(&mut self, this: &Node) -> Option<String> {
-        if self.own(*this).content matches { _::Document | _::Doctype } {
+        if self.own(this).content matches { _::Document | _::Doctype } {
             resume null;
         } else {
             let mut text = "";
-            text_of(*this, &mut text);
+            text_of(this, &mut text);
             resume Option::Some(text);
         }
     }
 
     fn set_text_content(&mut self, this: &Node, value: Option<String>) {
         let text = value.unwrap_or("");
-        match self.own(*this).content {
+        match self.own(this).content {
             _::Document | _::Window | _::Doctype => {
             },
-            Text(_) => self.own(*this).content = Content::Text(text),
-            Element(_) => self.replace_all_text(*this, text),
+            Text(_) => self.own(this).content = Content::Text(text),
+            Element(_) => self.replace_all_text(this, text),
         }
         resume ();
     }
 
     fn contains(&mut self, this: &Node, other: Option<Node>) -> bool {
-        self.own(*this);
+        self.own(this);
         let Some(other) = other else {
             resume false;
         };
         self.own(other);
-        resume is_inclusive_ancestor(*this, other);
+        resume is_inclusive_ancestor(this, other);
     }
 
     fn append_child(&mut self, this: &Node, node: Node) -> Node {
-        self.own(*this);
+        self.own(this);
         self.own(node);
-        pre_insert(*this, node, null);
+        pre_insert(this, node, null);
         resume node;
     }
 
     fn insert_before(&mut self, this: &Node, node: Node, child: Option<Node>) -> Node {
-        self.own(*this);
+        self.own(this);
         self.own(node);
         if let Some(reference) = child {
             self.own(reference);
         }
-        pre_insert(*this, node, child);
+        pre_insert(this, node, child);
         resume node;
     }
 
     fn remove_child(&mut self, this: &Node, child: Node) -> Node {
-        self.own(*this);
-        assert self.own(child).parent == Option::Some(*this), "NotFoundError: the node to remove is a child";
+        self.own(this);
+        assert self.own(child).parent == Option::Some(this), "NotFoundError: the node to remove is a child";
         detach(child);
         resume child;
     }
 
     fn replace_child(&mut self, this: &Node, node: Node, child: Node) -> Node {
-        self.own(*this);
+        self.own(this);
         self.own(node);
         self.own(child);
-        assert_insertable(*this, node, Option::Some(child), true);
+        assert_insertable(this, node, Option::Some(child), true);
         let mut next = surface_node(child).next_sibling;
         if next == Option::Some(node) {
             next = surface_node(node).next_sibling;
         }
         detach(child);
-        insert(*this, node, next);
+        insert(this, node, next);
         resume child;
     }
 
@@ -1393,14 +1393,14 @@ impl Node for SurfaceDom {
 
 impl CharacterData for SurfaceDom {
     fn data(&mut self, this: &CharacterData) -> String {
-        let Text(data) = self.own(*this).content else {
+        let Text(data) = self.own(this).content else {
             unreachable();
         };
         resume data;
     }
 
     fn set_data(&mut self, this: &CharacterData, value: String) {
-        self.own(*this).content = Content::Text(value);
+        self.own(this).content = Content::Text(value);
         resume ();
     }
 
@@ -1417,124 +1417,124 @@ impl Text for SurfaceDom {
 
 impl Element for SurfaceDom {
     fn local_name(&mut self, this: &Element) -> String {
-        resume self.local_name_of(*this);
+        resume self.local_name_of(this);
     }
 
     fn tag_name(&mut self, this: &Element) -> String {
-        resume self.local_name_of(*this).to_ascii_uppercase();
+        resume self.local_name_of(this).to_ascii_uppercase();
     }
 
     fn id(&mut self, this: &Element) -> String {
-        resume self.own(*this).attributes.get("id").unwrap_or("");
+        resume self.own(this).attributes.get("id").unwrap_or("");
     }
 
     fn set_id(&mut self, this: &Element, value: String) {
-        self.own(*this).attributes["id"] = value;
+        self.own(this).attributes["id"] = value;
         resume ();
     }
 
     fn get_attribute(&mut self, this: &Element, qualified_name: String) -> Option<String> {
-        resume self.own(*this).attributes.get(qualified_name.to_ascii_lowercase());
+        resume self.own(this).attributes.get(qualified_name.to_ascii_lowercase());
     }
 
     fn set_attribute(&mut self, this: &Element, qualified_name: String, value: String) {
         assert is_valid_attribute_local_name(&qualified_name), "InvalidCharacterError: not a valid attribute name";
-        write_attribute(&mut self.own(*this), qualified_name.to_ascii_lowercase(), Option::Some(value));
+        write_attribute(&mut self.own(this), qualified_name.to_ascii_lowercase(), Option::Some(value));
         resume ();
     }
 
     fn get_attribute_names(&mut self, this: &Element) -> List<String> {
-        resume self.own(*this).attributes.keys().collect();
+        resume self.own(this).attributes.keys().collect();
     }
 
     fn has_attribute(&mut self, this: &Element, qualified_name: String) -> bool {
-        resume self.own(*this).attributes.contains_key(qualified_name.to_ascii_lowercase());
+        resume self.own(this).attributes.contains_key(qualified_name.to_ascii_lowercase());
     }
 
     fn remove_attribute(&mut self, this: &Element, qualified_name: String) {
-        write_attribute(&mut self.own(*this), qualified_name.to_ascii_lowercase(), null);
+        write_attribute(&mut self.own(this), qualified_name.to_ascii_lowercase(), null);
         resume ();
     }
 
     fn get_html(&mut self, this: &Element, options: Option<GetHtmlOptions>) -> String {
-        self.own(*this);
+        self.own(this);
         let mut html = "";
-        serialize_children(*this, &mut html);
+        serialize_children(this, &mut html);
         resume html;
     }
 
     // Nothing is laid out, so there is nowhere to scroll.
 
     fn scroll_into_view(&mut self, this: &Element, arg: Option<BoolOrScrollIntoViewOptions>) -> Result<(), Rejection> {
-        self.own(*this);
+        self.own(this);
         resume Result::Ok(());
     }
 
     fn request_fullscreen(&mut self, this: &Element, options: Option<FullscreenOptions>) -> Result<(), Rejection> {
-        self.own(*this);
+        self.own(this);
         resume Result::Err(fullscreen_unsupported());
     }
 
     fn aria_controls_elements(&mut self, this: &Element) -> Option<List<Element>> {
-        resume self.referenced_elements(*this, "aria-controls");
+        resume self.referenced_elements(this, "aria-controls");
     }
 
     fn set_aria_controls_elements(&mut self, this: &Element, value: Option<List<Element>>) {
-        self.set_referenced_elements(*this, "aria-controls", value);
+        self.set_referenced_elements(this, "aria-controls", value);
         resume ();
     }
 
     fn aria_described_by_elements(&mut self, this: &Element) -> Option<List<Element>> {
-        resume self.referenced_elements(*this, "aria-describedby");
+        resume self.referenced_elements(this, "aria-describedby");
     }
 
     fn set_aria_described_by_elements(&mut self, this: &Element, value: Option<List<Element>>) {
-        self.set_referenced_elements(*this, "aria-describedby", value);
+        self.set_referenced_elements(this, "aria-describedby", value);
         resume ();
     }
 
     fn aria_details_elements(&mut self, this: &Element) -> Option<List<Element>> {
-        resume self.referenced_elements(*this, "aria-details");
+        resume self.referenced_elements(this, "aria-details");
     }
 
     fn set_aria_details_elements(&mut self, this: &Element, value: Option<List<Element>>) {
-        self.set_referenced_elements(*this, "aria-details", value);
+        self.set_referenced_elements(this, "aria-details", value);
         resume ();
     }
 
     fn aria_error_message_elements(&mut self, this: &Element) -> Option<List<Element>> {
-        resume self.referenced_elements(*this, "aria-errormessage");
+        resume self.referenced_elements(this, "aria-errormessage");
     }
 
     fn set_aria_error_message_elements(&mut self, this: &Element, value: Option<List<Element>>) {
-        self.set_referenced_elements(*this, "aria-errormessage", value);
+        self.set_referenced_elements(this, "aria-errormessage", value);
         resume ();
     }
 
     fn aria_flow_to_elements(&mut self, this: &Element) -> Option<List<Element>> {
-        resume self.referenced_elements(*this, "aria-flowto");
+        resume self.referenced_elements(this, "aria-flowto");
     }
 
     fn set_aria_flow_to_elements(&mut self, this: &Element, value: Option<List<Element>>) {
-        self.set_referenced_elements(*this, "aria-flowto", value);
+        self.set_referenced_elements(this, "aria-flowto", value);
         resume ();
     }
 
     fn aria_labelled_by_elements(&mut self, this: &Element) -> Option<List<Element>> {
-        resume self.referenced_elements(*this, "aria-labelledby");
+        resume self.referenced_elements(this, "aria-labelledby");
     }
 
     fn set_aria_labelled_by_elements(&mut self, this: &Element, value: Option<List<Element>>) {
-        self.set_referenced_elements(*this, "aria-labelledby", value);
+        self.set_referenced_elements(this, "aria-labelledby", value);
         resume ();
     }
 
     fn aria_owns_elements(&mut self, this: &Element) -> Option<List<Element>> {
-        resume self.referenced_elements(*this, "aria-owns");
+        resume self.referenced_elements(this, "aria-owns");
     }
 
     fn set_aria_owns_elements(&mut self, this: &Element, value: Option<List<Element>>) {
-        self.set_referenced_elements(*this, "aria-owns", value);
+        self.set_referenced_elements(this, "aria-owns", value);
         resume ();
     }
 
@@ -1543,7 +1543,7 @@ impl Element for SurfaceDom {
 
 impl HtmlElement for SurfaceDom {
     fn hidden(&mut self, this: &HtmlElement) -> Option<BoolOrF64OrString> {
-        let state = match self.own(*this).attributes.get("hidden") {
+        let state = match self.own(this).attributes.get("hidden") {
             Some(value) && value.to_ascii_lowercase() == "until-found" => BoolOrF64OrString::AsString("until-found"),
             Some(_) => BoolOrF64OrString::AsBool(true),
             null => BoolOrF64OrString::AsBool(false),
@@ -1558,7 +1558,7 @@ impl HtmlElement for SurfaceDom {
             Some(AsF64(n)) && n == 0.0 || n.is_nan() => null,
             _ => Option::Some(""),
         };
-        write_attribute(&mut self.own(*this), "hidden", written);
+        write_attribute(&mut self.own(this), "hidden", written);
         resume ();
     }
 
@@ -1567,11 +1567,11 @@ impl HtmlElement for SurfaceDom {
 
 impl HtmlInputElement for SurfaceDom {
     fn value(&mut self, this: &HtmlInputElement) -> String {
-        resume self.own(*this).value;
+        resume self.own(this).value;
     }
 
     fn set_value(&mut self, this: &HtmlInputElement, value: String) {
-        self.own(*this).value = value;
+        self.own(this).value = value;
         resume ();
     }
 

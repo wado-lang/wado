@@ -1,5 +1,4 @@
-// A case holds its payload past the expression that builds it, so a returned
-// case cannot hold a scoped `&mut`.
+// A case holds a value, so a returned one cannot hold what a `&mut` lends.
 
 fn held(xs: &mut List<i32>) -> Option<&mut i32> {
     return Some(&mut xs[0]);
@@ -13,5 +12,5 @@ test "unreachable" {
 __DATA__
 {
     "test": {},
-    "compile_error": "a returned value cannot hold a `&mut i32`"
+    "compile_error": ":3:44: analysis error: a `&mut` is no type of its own"
 }

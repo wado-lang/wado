@@ -56,8 +56,8 @@ let data: ByteList = b"wado wado wado wado";
 // One call for every format; level and strategy default.
 let gz = compress(&data, Format::Gzip);
 let smallest = compress(&data, Format::Zlib, BEST_COMPRESSION);
-assert decompress(&gz, Format::Gzip) matches { Ok(round) && round == data };
-assert decompress(&smallest, Format::Zlib) matches { Ok(round) && round == data };
+assert decompress(gz, Format::Gzip) matches { Ok(round) && round == data };
+assert decompress(smallest, Format::Zlib) matches { Ok(round) && round == data };
 
 // A media type names a format.
 assert Format::from_str("application/gzip") matches { Ok(_::Gzip) };
@@ -66,8 +66,8 @@ assert Format::from_str("application/gzip") matches { Ok(_::Gzip) };
 let tail: ByteList = b"tail";
 let mut framed = compress(&data, Format::Raw);
 framed.extend(&tail);
-assert decode(&framed, Format::Raw) matches { Ok(d) && d.output == data && d.rest == tail.as_byte_slice() };
-assert decompress(&framed, Format::Raw) matches { Err(_::TrailingData) };
+assert decode(framed, Format::Raw) matches { Ok(d) && d.output == data && d.rest == tail.as_byte_slice() };
+assert decompress(framed, Format::Raw) matches { Err(_::TrailingData) };
 ```
 
 ## Globals

@@ -99,8 +99,7 @@ fn half(n: i32) -> i32
 
 A clause writes only the values it creates. A build may skip the clause, so a
 write reaching anything else would make what the call computes depend on the
-build. Writing a parameter, a global, or anything through a reference is a
-compile error. So is taking `&mut` of one, giving one away with `move`, and
+build. Writing a parameter, a global or a shared cell is a compile error. So is taking `&mut` of one, giving one away with `move`, and
 calling a method that takes `&mut self` on one. A value the clause binds is its
 own only if it holds no `&mut`, resource, or function value, since a copy of one
 shares what that points to.

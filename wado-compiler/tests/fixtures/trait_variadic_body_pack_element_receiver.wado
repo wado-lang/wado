@@ -10,10 +10,10 @@ trait Shrink with () {
 
 impl Shrink for i32 {
     fn shrink(&self) -> List<i32> {
-        if *self == 0 {
+        if self == 0 {
             return [];
         }
-        return [*self / 2];
+        return [self / 2];
     }
 }
 
@@ -22,7 +22,7 @@ impl<..T: Shrink> Shrink for [..T] {
         let mut out = List::<[..T]>::with_capacity(4);
         for let [i, element] of self.enumerate() {
             for let candidate of element.shrink() {
-                let mut replaced = *self;
+                let mut replaced = self;
                 replaced[i] = candidate;
                 out.push(replaced);
             }

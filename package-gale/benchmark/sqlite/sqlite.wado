@@ -16,7 +16,7 @@ use sqlite from "../../tests/grammars/SQLite.g4"
 global INPUT: String = #include_str("wado-lang:benchmark-sqlite-parse/queries.sql");
 
 fn parse_input() {
-    let result = sqlite::parse(&INPUT);
+    let result = sqlite::parse(INPUT);
     if !result.ok() {
         panic(`sqlite: ${result.diagnostics[0].message}`);
     }

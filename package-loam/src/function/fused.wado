@@ -29,7 +29,7 @@ internal fn fused_mat_mul(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { a, b, alpha, trans_a, trans_b, trans_batch_a, trans_batch_b, y } = op;
-    let product = matrix_product(decomposed, body, [
+    let product = matrix_product(&mut decomposed, &mut body, [
         { given: a, matrix: trans_a != 0, batches: trans_batch_a != 0 },
         { given: b, matrix: trans_b != 0, batches: trans_batch_b != 0 },
     ], alpha)?;
@@ -45,7 +45,7 @@ internal fn transpose_mat_mul(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { a, b, alpha, trans_a, trans_b, y } = op;
-    let product = matrix_product(decomposed, body, [
+    let product = matrix_product(&mut decomposed, &mut body, [
         { given: a, matrix: trans_a != 0 },
         { given: b, matrix: trans_b != 0 },
     ], alpha)?;
@@ -61,7 +61,7 @@ internal fn sparse_to_dense_mat_mul(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { a, b, alpha, trans_a, trans_b, y } = op;
-    let product = matrix_product(decomposed, body, [
+    let product = matrix_product(&mut decomposed, &mut body, [
         { given: a, matrix: trans_a != 0 },
         { given: b, matrix: trans_b != 0 },
     ], alpha)?;
@@ -91,13 +91,13 @@ internal fn fused_mat_mul_activation(
         trans_batch_b,
         y,
     } = op;
-    unused(decomposed, "activation_axis", activation_axis matches { Some(_) })?;
-    unused(decomposed, "activation_gamma", activation_gamma matches { Some(_) })?;
-    let product = matrix_product(decomposed, body, [
+    unused(&decomposed, "activation_axis", activation_axis matches { Some(_) })?;
+    unused(&decomposed, "activation_gamma", activation_gamma matches { Some(_) })?;
+    let product = matrix_product(&mut decomposed, &mut body, [
         { given: a, matrix: trans_a != 0, batches: trans_batch_a != 0 },
         { given: b, matrix: trans_b != 0, batches: trans_batch_b != 0 },
     ], alpha)?;
-    let through = activated(decomposed, body, &product, &activation, [activation_alpha, activation_beta])?;
+    let through = activated(&decomposed, &mut body, &product, &activation, [activation_alpha, activation_beta])?;
     body.output_like(&through, &a, &y);
     return Result::Ok(());
 }
@@ -140,9 +140,9 @@ fn matrix_product(
     alpha: f32,
 ) -> Result<String, String> {
     let [a, b] = sides;
-    body.computes_widened(decomposed, a.given);
-    let left = a.rearranged(decomposed, body)?;
-    let right = b.rearranged(decomposed, body)?;
+    body.computes_widened(&decomposed, a.given);
+    let left = a.rearranged(&decomposed, &mut body)?;
+    let right = b.rearranged(&decomposed, &mut body)?;
     let y = if body.computes_integers() {
         // Of `SparseToDenseMatMul` alone, whose first operand is a matrix.
         decomposed.ranked(a.given, 2)?;
@@ -150,11 +150,11 @@ fn matrix_product(
         let summed = if a.matrix { 0 } else { 1 };
         let along = if b.matrix { rank - 1 } else { i32::max(rank - 2, 0) };
         decomposed.fitted([b.given, along], [a.given, summed], _::Equal)?;
-        summed_products(body, &left, &right, [2, rank]);
+        summed_products(&mut body, &left, &right, [2, rank]);
     } else {
         body.binary(_::MatMul, &left, &right);
     };
-    return if alpha == 1.0 { Result::Ok(y) } else { scaled(decomposed, body, y, ["alpha", alpha]) };
+    return if alpha == 1.0 { Result::Ok(y) } else { scaled(&decomposed, &mut body, y, ["alpha", alpha]) };
 }
 
 /// `FusedGemm`, "the same as Gemm besides it includes attributes activation".
@@ -178,11 +178,11 @@ internal fn fused_gemm(
         trans_b,
         y,
     } = op;
-    unused(decomposed, "activation_gamma", activation_gamma matches { Some(_) })?;
-    body.computes_widened(decomposed, a);
-    let product = unfused(body, _::Gemm, [body.cast(a), b], &c, gemm_attrs([alpha, beta], [trans_a, trans_b]));
+    unused(&decomposed, "activation_gamma", activation_gamma matches { Some(_) })?;
+    body.computes_widened(&decomposed, a);
+    let product = unfused(&mut body, _::Gemm, [body.cast(a), b], &c, gemm_attrs([alpha, beta], [trans_a, trans_b]));
     let name = activation.unwrap_or("");
-    let through = activated(decomposed, body, &product, &name, [activation_alpha, activation_beta])?;
+    let through = activated(&decomposed, &mut body, &product, &name, [activation_alpha, activation_beta])?;
     body.output_like(&through, &a, &y);
     return Result::Ok(());
 }
@@ -235,8 +235,8 @@ internal fn fused_conv(
     } = op;
     let window = Sliding { auto_pad: auto_pad.unwrap_or("NOTSET"), dilations, kernel_shape, pads, strides };
     return FusedConvolution { x, w, b, added: z, activation, parameters, attrs: window.grouped(group.unwrap_or(1)) }.written(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         &y,
     );
 }
@@ -273,7 +273,7 @@ internal fn nhwc_fused_conv(
         parameters,
         attrs: window.grouped(group.unwrap_or(1)),
         last: true,
-    }.written(decomposed, body, &y);
+    }.written(&mut decomposed, &mut body, &y);
 }
 
 /// `NhwcConv`, read as `NhwcFusedConv` without what it fuses, by its name: its
@@ -287,8 +287,8 @@ internal fn nhwc_conv(
     let { x, w, b, auto_pad, dilations, group, kernel_shape, pads, strides, y } = op;
     let window = Sliding { auto_pad: auto_pad.unwrap_or("NOTSET"), dilations, kernel_shape, pads, strides };
     return FusedConvolution { x, w, b, attrs: window.grouped(group.unwrap_or(1)), last: true }.written(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         &y,
     );
 }
@@ -310,13 +310,13 @@ struct FusedConvolution {
 
 impl FusedConvolution {
     fn written(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, y: &Option<String>) -> Result<(), String> {
-        let rank = spatial_axes(decomposed, self.x)? + 2;
+        let rank = spatial_axes(&decomposed, self.x)? + 2;
         body.computes_in(ElementKind::F32);
         let mut x = body.cast(self.x);
         if self.last {
             x = body.moved(&x, rank, rank - 1, 1);
         }
-        let mut sum = unfused(body, _::Conv, [x, self.w], &self.b, self.attrs);
+        let mut sum = unfused(&mut body, _::Conv, [x, self.w], &self.b, self.attrs);
         if self.last {
             sum = body.moved(&sum, rank, 1, rank - 1);
         }
@@ -325,11 +325,11 @@ impl FusedConvolution {
         }
         let given = self.parameters.unwrap_or([]);
         let at = |i: i32| if i < given.len() { Option::Some(given[i]) } else { null };
-        let through = activated(decomposed, body, &sum, &self.activation.unwrap_or(""), [
+        let through = activated(&decomposed, &mut body, &sum, &self.activation.unwrap_or(""), [
             at(0),
             at(1),
         ])?;
-        body.output_like(&through, &self.x, y);
+        body.output_like(&through, &self.x, &y);
         return Result::Ok(());
     }
 }
@@ -345,7 +345,7 @@ fn unfused(
 ) -> String {
     let mut operands = [factors.0, body.cast(factors.1)] as List<String>;
     if let Some(third) = added {
-        operands.push(body.cast(*third));
+        operands.push(body.cast(third));
     }
     return body.node(op, operands, attrs);
 }
@@ -366,7 +366,7 @@ internal fn gemm_float8(
         }
     }
     body.computes_in(ElementKind::F32);
-    let product = unfused(body, _::Gemm, [body.cast(a), b], &c, gemm_attrs([alpha, beta], [trans_a, trans_b]));
+    let product = unfused(&mut body, _::Gemm, [body.cast(a), b], &c, gemm_attrs([alpha, beta], [trans_a, trans_b]));
     // "Activation function, RELU or GELU or NONE (default)."
     let through = match activation {
         "NONE" => product,
@@ -396,10 +396,10 @@ fn activated(
     name: &String,
     parameters: [Option<f32>, Option<f32>],
 ) -> Result<String, String> {
-    if *name == "" {
-        return Result::Ok(*x);
+    if name == "" {
+        return Result::Ok(x);
     }
-    return named_activation(body, x, name, parameters).ok_or(
-        `${decomposed.node.site()}: activation ${*name} is not one Loam computes`,
+    return named_activation(&mut body, &x, &name, parameters).ok_or(
+        `${decomposed.node.site()}: activation ${name} is not one Loam computes`,
     );
 }

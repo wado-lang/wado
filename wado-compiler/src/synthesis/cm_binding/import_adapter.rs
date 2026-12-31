@@ -23,7 +23,7 @@ use crate::synthesis::common::{
     convert, deref_expr, expr_stmt, handle_in_memory, i32_const, if_stmt, is_affine_resource,
     let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, option_none,
     option_some, return_stmt, rt_call, split_packed_ptr_len, struct_literal, synth_param,
-    synth_span, unreachable_call,
+    synth_span,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
@@ -33,9 +33,9 @@ use super::lower::{
     synthesize_lower_wasi_type_to_memory,
 };
 use super::types::{
-    CmStdlibNames, LiftContext, LowerContext, binary_add, cm_held_type_to_type_id, cm_layout_i32,
-    cm_param_store_plan, cm_type_to_type_id, cm_val_type_from_type_id, cm_val_type_to_type_id,
-    flat_load_op, flat_store_op, flatten_param_type, needs_flat_result_lifting,
+    CmStdlibNames, LiftContext, LowerContext, binary_add, cm_layout_i32, cm_param_store_plan,
+    cm_type_to_type_id, cm_val_type_from_type_id, cm_val_type_to_type_id, flat_load_op,
+    flat_store_op, flatten_param_type, needs_flat_result_lifting,
 };
 use crate::ast::Visibility;
 use crate::cm_abi::{CmValType, layout_tuple_with_registry};
@@ -886,10 +886,7 @@ impl<'a> AdapterBuilder<'a> {
     /// The Wado type of a parameter that is an affine resource, owned or
     /// borrowed: the adapter takes the resource's object, not its handle.
     fn affine_resource_param(&self, ty: &Type) -> Option<TypeId> {
-        let held = {
-            let mut tt = self.lower_ctx.type_table.borrow_mut();
-            cm_held_type_to_type_id(ty, &mut tt, self.lower_ctx.cm_interface_registry)
-        };
+        let held = self.cm_type_id(ty);
         is_affine_resource(&self.lower_ctx.type_table.borrow(), held).then_some(held)
     }
 
@@ -1206,38 +1203,24 @@ impl<'a> AdapterBuilder<'a> {
     fn list_view_type(&self, elem: &Type) -> TypeId {
         let mut tt = self.lower_ctx.type_table.borrow_mut();
         let registry = self.lower_ctx.cm_interface_registry;
-        let elem = cm_held_type_to_type_id(elem, &mut tt, registry);
+        let elem = cm_type_to_type_id(elem, &mut tt, registry);
         tt.make_list_view(elem)
     }
 
-    /// `&ListView<T>`: the (ptr, len) of the block it views, after a check that
-    /// it has not dropped.
+    /// `&ListView<T>`: the (ptr, len) of the block it views.
     fn emit_list_view(&mut self, plan: &ParamPlan<'a>, elem: &Type) {
         let view_type = self.list_view_type(elem);
-        let field = |this: &Self, field: ListViewField, ty: TypeId| {
-            let view = deref_expr(this.param_ref(plan), view_type, synth_span());
-            let tt = this.lower_ctx.type_table.borrow();
-            field_access(view, field.index(), ty, synth_span(), &tt)
-        };
-        let cell = self
-            .lower_ctx
-            .type_table
-            .borrow_mut()
-            .make_mut_ref(TypeTable::BOOL);
-        let released = deref_expr(
-            field(self, ListViewField::Released, cell),
-            TypeTable::BOOL,
-            synth_span(),
-        );
-        let trap = block(vec![expr_stmt(unreachable_call(
-            TypeTable::UNIT,
-            synth_span(),
-        ))]);
-        self.body_stmts.push(if_stmt(released, trap, None));
-        self.flat_args
-            .push(field(self, ListViewField::Ptr, TypeTable::I32));
-        self.flat_args
-            .push(field(self, ListViewField::Len, TypeTable::I32));
+        for field in [ListViewField::Ptr, ListViewField::Len] {
+            let view = deref_expr(self.param_ref(plan), view_type, synth_span());
+            let flat = field_access(
+                view,
+                field.index(),
+                TypeTable::I32,
+                synth_span(),
+                &self.lower_ctx.type_table.borrow(),
+            );
+            self.flat_args.push(flat);
+        }
     }
 
     /// Call the packing helper on `plan`'s param (→ packed i64) and split it
@@ -1271,7 +1254,7 @@ impl<'a> AdapterBuilder<'a> {
 
         let elem_type_id = {
             let mut tt = self.lower_ctx.type_table.borrow_mut();
-            cm_held_type_to_type_id(elem_type, &mut tt, registry)
+            cm_type_to_type_id(elem_type, &mut tt, registry)
         };
 
         let len_name = minted_name(param_name, "len");

@@ -5,19 +5,19 @@ test "normalize_tree collapses whitespace" {
         (json
           (value 42))
     ";
-    assert normalize_tree(&input) == "(json (value 42))";
+    assert normalize_tree(input) == "(json (value 42))";
 }
 
 test "normalize_tree preserves quoted strings" {
     let input = "
         (pair \"hello  world\" : (value 1))
     ";
-    assert normalize_tree(&input) == "(pair \"hello  world\" : (value 1))";
+    assert normalize_tree(input) == "(pair \"hello  world\" : (value 1))";
 }
 
 test "normalize_tree single line passthrough" {
     let input = "(a (b x) + (b y))";
-    assert normalize_tree(&input) == "(a (b x) + (b y))";
+    assert normalize_tree(input) == "(a (b x) + (b y))";
 }
 
 test "strip_skip_markers leaves a deleted terminal bare" {

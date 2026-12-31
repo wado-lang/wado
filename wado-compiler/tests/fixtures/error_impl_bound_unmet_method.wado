@@ -1,7 +1,7 @@
 // A method whose impl block has a bound the receiver's arguments do not meet
 // reports that bound, with why the argument misses it, not an absent method.
 // A newtype reaches its base's block at the arguments the base reads, which
-// `Pairs` re-shapes, and a reference reaches the blocks for `&Wrap<T>`.
+// `Pairs` re-shapes, and a lent name reaches the blocks its type does.
 
 trait Tag with () {
     fn tag(&self) -> i32;
@@ -37,7 +37,7 @@ trait Shown with () {
     fn shown(&self) -> String;
 }
 
-impl<T: Tag> Shown for &Wrap<T> {
+impl<T: Tag> Shown for Wrap<T> {
     fn shown(&self) -> String {
         return "shown";
     }
@@ -60,12 +60,15 @@ test {
     let b = s.get();
     let mut p = [] as Pairs<NoOrd>;
     p.sort();
-    let r = &w;
+    shown_lent(&w);
+}
+
+fn shown_lent(r: &Wrap<String>) {
     let c = r.shown();
 }
 
 __DATA__
 {
-    "compile_error": ":55:13: analysis error: type 'String' does not implement trait 'Tag' required by bound on 'T'; 56:13: type 'String' does not implement trait 'Tag' required by bound on 'T'; 58:5: type 'NoOrd' does not implement trait 'Ord' required by bound on 'T'\n  note: `NoOrd` does not implement `Ord` because field `f` of type `fn() -> ()` does not implement `Ord`; 60:13: type 'String' does not implement trait 'Tag' required by bound on 'T'; 62:5: type '[NoOrd, i32]' does not implement trait 'Ord' required by bound on 'T'; 64:13: type 'String' does not implement trait 'Tag' required by bound on 'T'",
+    "compile_error": ":55:13: analysis error: type 'String' does not implement trait 'Tag' required by bound on 'T'; 56:13: type 'String' does not implement trait 'Tag' required by bound on 'T'; 58:5: type 'NoOrd' does not implement trait 'Ord' required by bound on 'T'\n  note: `NoOrd` does not implement `Ord` because field `f` of type `fn() -> ()` does not implement `Ord`; 60:13: type 'String' does not implement trait 'Tag' required by bound on 'T'; 62:5: type '[NoOrd, i32]' does not implement trait 'Ord' required by bound on 'T'; 67:13: type 'String' does not implement trait 'Tag' required by bound on 'T'",
     "compile_errors_not_contains": ["no method"]
 }

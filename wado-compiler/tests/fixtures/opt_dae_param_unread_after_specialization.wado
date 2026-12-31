@@ -16,9 +16,9 @@
 fn tag<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
     let mut out = "";
     for let h of ReflectTemplate::<T>::members() {
-        out.push_str(&h.lit(&t));
+        out.push_str(h.lit(&t));
     }
-    out.push_str(&ReflectTemplate::<T>::tail(&t));
+    out.push_str(ReflectTemplate::<T>::tail(&t));
     return out;
 }
 
@@ -26,7 +26,7 @@ fn tag<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
 fn show<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
     let mut out = "";
     for let h of ReflectTemplate::<T>::members() {
-        out.push_str(&`${h.get(&t)}`);
+        out.push_str(`${h.get(&t)}`);
     }
     return out;
 }

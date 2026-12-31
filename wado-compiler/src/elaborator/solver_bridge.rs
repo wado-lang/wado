@@ -1060,68 +1060,6 @@ fn lower_header(
     })
 }
 
-/// A type standing for a lowered head, for what the compiler reads off a type
-/// rather than off an impl. `None` for a head that is no type (a trait), or
-/// whose type is minted after the program is built (a body-local struct).
-fn representative(
-    tysys: &TypeSystem,
-    table: &TypeTable,
-    tuple: Option<DefId>,
-    key: &DeclKey,
-) -> Option<ResolvedType> {
-    match key {
-        // The tuple declaration registers no type of its own.
-        DeclKey::Def(def) if Some(*def) == tuple => Some(ResolvedType::Tuple(Vec::new())),
-        DeclKey::Def(def) => {
-            let defs = tysys.resolutions.defs();
-            match defs.kind(*def) {
-                DefKind::Struct
-                | DefKind::Enum
-                | DefKind::Flags
-                | DefKind::Variant
-                | DefKind::Newtype
-                | DefKind::BuiltinType
-                | DefKind::Resource => table
-                    .type_of_symbol(&defs.ast_id(*def))
-                    .map(|id| table.get(id).clone()),
-                DefKind::Function
-                | DefKind::Effect
-                | DefKind::Trait
-                | DefKind::Impl
-                | DefKind::Method
-                | DefKind::ReservedMethod
-                | DefKind::Constant
-                | DefKind::World
-                | DefKind::Global
-                | DefKind::Variable
-                | DefKind::Field
-                | DefKind::EnumCase
-                | DefKind::VariantCase
-                | DefKind::FlagsMember => None,
-            }
-        }
-        DeclKey::Builtin(name) => {
-            if let Some(id) = TypeTable::primitive_by_name(name) {
-                return Some(table.get(id).clone());
-            }
-            match name.as_str() {
-                ARRAY_TYPE_NAME => Some(ResolvedType::BuiltinArray(TypeTable::UNIT)),
-                _ => None,
-            }
-        }
-        DeclKey::FnShape => Some(ResolvedType::Function {
-            params: Vec::new(),
-            return_type: TypeTable::UNIT,
-            effects: Vec::new(),
-        }),
-        DeclKey::AnonymousStruct
-        | DeclKey::TemplateShape
-        | DeclKey::HoleByRef
-        | DeclKey::UndeclaredEffect
-        | DeclKey::EffectParam(_) => None,
-    }
-}
-
 /// The newtype declarations with their base types. A `flags` type sits in the
 /// same table and is not one.
 fn newtype_decls<'a>(
@@ -1298,8 +1236,6 @@ impl SolverBridge {
         };
         let first = ImplId(beneath.map_or(0, |beneath| beneath.program.next_impl_id().0));
         bridge.state_declarations(tysys, &own, &table, shapes, first);
-        let heads: Vec<TypeDeclId> = bridge.lowering.own_heads().collect();
-        bridge.state_ref_facts(tysys, &table, &heads);
         bridge
     }
 
@@ -1322,8 +1258,6 @@ impl SolverBridge {
                 CompilerItem::Hash,
                 CompilerItem::Inspect,
                 CompilerItem::Ord,
-                CompilerItem::Ref,
-                CompilerItem::RefMut,
                 CompilerItem::Resource,
             ]);
         for item in stated {
@@ -1397,9 +1331,7 @@ impl SolverBridge {
         let data = local.restricted_to(&pending);
         let table = tysys.type_table.borrow();
         let named_from = self.program.next_impl_id();
-        let stated = self.state_declarations(tysys, &data, &table, Vec::new(), named_from);
-        self.state_ref_facts(tysys, &table, &stated);
-        for head in stated {
+        for head in self.state_declarations(tysys, &data, &table, Vec::new(), named_from) {
             self.lowering.unstated.shift_remove(&head);
         }
     }
@@ -1787,14 +1719,8 @@ impl SolverBridge {
             let id = lowering.trait_decl(inspect);
             program.traits.entry(id).or_default().holds_for_all = true;
         }
-        // A reference is itself the thing a `Ref` bound asks for, and copies
-        // whatever it points to. It is no `RefMut`: as a referent it is
-        // replaced on assign, so a `&mut` to one is a box (WEP 2026-06-13).
-        let holds_of_a_reference: Vec<DefId> = [CompilerItem::Ref, CompilerItem::Copyable]
-            .into_iter()
-            .filter_map(|item| tysys.compiler_trait_def(item))
-            .collect();
-        let ref_mut = tysys.compiler_trait_def(CompilerItem::RefMut);
+        // A reference copies whatever it points to.
+        let copyable = tysys.compiler_trait_def(CompilerItem::Copyable);
         for (&trait_, header) in headers {
             let id = lowering.trait_decl(trait_);
             let own = tysys.trait_env.trait_type_params(trait_);
@@ -1805,11 +1731,9 @@ impl SolverBridge {
                     assoc_bounds[&lowering.assoc(id, &assoc.name)].push(ParamBound::bare(copyable));
                 }
             }
-            let on_ref = if holds_of_a_reference.contains(&trait_) {
+            let on_ref = if copyable == Some(trait_) {
                 RefRule::Always
-            } else if ref_mut == Some(trait_)
-                || tysys.ref_denies_bound(tysys.on_bound_of(trait_), trait_)
-            {
+            } else if tysys.ref_denies_bound(tysys.on_bound_of(trait_), trait_) {
                 RefRule::Never
             } else {
                 RefRule::Inherits
@@ -2316,54 +2240,6 @@ impl SolverBridge {
                     CompilerItem::AffineResource
                 },
             );
-        }
-    }
-
-    /// The `Ref` / `RefMut` identities of `heads`: what `is_ref_identity` and
-    /// `is_ref_mut_identity` read off a type, stated as facts. Each head is
-    /// asked through a type standing for it, so the two paths share the one
-    /// predicate; a head standing for no type (a trait, a head whose type is
-    /// minted later) states nothing.
-    fn state_ref_facts(&mut self, tysys: &TypeSystem, table: &TypeTable, heads: &[TypeDeclId]) {
-        let lowering = &self.lowering;
-        let trait_of = |item| {
-            tysys
-                .compiler_trait_def(item)
-                .and_then(|def| lowering.known_trait(def))
-        };
-        let (Some(ref_), Some(ref_mut)) =
-            (trait_of(CompilerItem::Ref), trait_of(CompilerItem::RefMut))
-        else {
-            return;
-        };
-        for &head in heads {
-            let key = lowering.decl_key(head);
-            let (is_ref, is_ref_mut) = match key {
-                DeclKey::Def(_)
-                | DeclKey::Builtin(_)
-                | DeclKey::FnShape
-                | DeclKey::UndeclaredEffect
-                | DeclKey::EffectParam(_) => {
-                    let Some(shape) = representative(tysys, table, lowering.tuple, key) else {
-                        continue;
-                    };
-                    (
-                        tysys.is_ref_identity(&shape),
-                        tysys.is_ref_mut_identity(&shape),
-                    )
-                }
-                // A literal's shape is a struct, which both predicates read as
-                // `Struct { .. }`; none is minted when the program is built.
-                // A template shape is a struct too.
-                DeclKey::AnonymousStruct | DeclKey::TemplateShape => (true, true),
-                // No type of the program is one, so no bound asks.
-                DeclKey::HoleByRef => continue,
-            };
-            for (holds, trait_) in [(is_ref, ref_), (is_ref_mut, ref_mut)] {
-                if holds {
-                    self.program.facts.insert((head, trait_), Fact::default());
-                }
-            }
         }
     }
 

@@ -14,7 +14,7 @@ fn holds(c: &Class, x: i32) -> bool {
 #[inline("never")]
 fn folded(c: &Class, fold: bool) -> Class {
     if !fold {
-        return *c;
+        return c;
     }
     let mut out: List<Range> = [];
     for let r of &c.ranges { out.push(Range { lo: r.lo - 1, hi: r.hi + 1 }); }
@@ -23,9 +23,9 @@ fn folded(c: &Class, fold: bool) -> Class {
 
 #[inline("never")]
 fn count(c: &Class, xs: &List<i32>, fold: bool) -> i32 {
-    let f = folded(c, fold);
+    let f = folded(&c, fold);
     let mut n = 0;
-    for let x of xs { if holds(&f, *x) { n += 1; } }
+    for let x of &xs { if holds(&f, x) { n += 1; } }
     return n;
 }
 

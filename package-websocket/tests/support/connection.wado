@@ -8,7 +8,7 @@ internal fn bytes(text: String) -> ByteList {
 
 /// Pushes `input`, and takes every event it completes.
 internal fn receive(connection: &mut Connection, input: &ByteList) -> List<Event> {
-    connection.push(input);
+    connection.push(&input);
     let mut events: List<Event> = [];
     while let Some(event) = connection.next() {
         events.push(event);

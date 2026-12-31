@@ -45,16 +45,16 @@ fn show<G: Back, V: Shown<G>>(v: &V) -> String {
 }
 
 fn plain_on<G: Back>(v: &G::T) -> String {
-    return show::<G, G::T>(v);
+    return show::<G, G::T>(&v);
 }
 
 fn family_on<G: Back>(v: &G::Of<f32>) -> String {
-    return show::<G, G::Of<f32>>(v);
+    return show::<G, G::Of<f32>>(&v);
 }
 
 // `E` is the caller's own parameter too.
 fn family_at<G: Back, E>(v: &G::Of<E>) -> String {
-    return Shown::<G>::shown(v);
+    return Shown::<G>::shown(&v);
 }
 
 // The receiver names `G` itself, so the call names no trait arguments.

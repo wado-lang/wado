@@ -84,9 +84,9 @@ fn item_at_self<T: Picks<T, Item = i32>>(t: T) -> i32 {
     return t.item();
 }
 
-// A default the solver cannot state, `&Self`, is left as the impl leaves it.
-
-trait Viewed<R = &Self> with () {
+// A default the solver cannot state, a list of `Self`, is left as the impl
+// leaves it.
+trait Viewed<R = List<Self>> with () {
     type Item;
 
     fn viewed(&self) -> Self::Item;

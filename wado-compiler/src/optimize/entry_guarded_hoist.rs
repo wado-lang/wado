@@ -355,8 +355,8 @@ fn element_read(body: &Body, e: ExprId, reads: ElementReads) -> Option<Slot> {
 }
 
 /// Whether anything in the loop may store into an array of `array_key`. A
-/// reference `array_get_ref_mut` hands out is to a `RefMut` element, mutated
-/// in place, so a write through it changes the element and never the slot.
+/// reference `array_get_ref_mut` hands out is to an element mutated in place, so
+/// a write through it changes the element and never the slot.
 fn slot_may_change(
     body: &Body,
     effects: &HeapEffects,

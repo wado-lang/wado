@@ -89,7 +89,7 @@ export fn run() with (Environment, Preopens, Stdout, Stderr, Exit) {
 
 fn lines_of(path: String) -> List<String> with Preopens {
     let mut lines: List<String> = [];
-    for let line of fs::read_to_string(&path).unwrap().lines() {
+    for let line of fs::read_to_string(path).unwrap().lines() {
         if !line.is_empty() {
             lines.push(line.to_string());
         }
@@ -109,12 +109,12 @@ pub fn every_target() -> List<String> {
 /// the packages it reaches.
 pub fn select(changed: &List<String>, affected: &List<String>) -> List<String> {
     for let file of changed {
-        if !starts_with_any(file, &CONFINED) {
+        if !starts_with_any(&file, &CONFINED) {
             return every_target();
         }
     }
     for let package of affected {
-        if TOOLCHAIN_PACKAGES.contains(package) {
+        if TOOLCHAIN_PACKAGES.contains(&package) {
             return every_target();
         }
     }
@@ -122,7 +122,7 @@ pub fn select(changed: &List<String>, affected: &List<String>) -> List<String> {
     for let target of &TARGETS {
         let runs = match &target.runs {
             _::Always => true,
-            Reaching(prefixes) => reaches(changed, prefixes) || reaches(affected, prefixes),
+            Reaching(prefixes) => reaches(&changed, &prefixes) || reaches(&affected, &prefixes),
             _::Everything => false,
         };
         if runs {
@@ -134,7 +134,7 @@ pub fn select(changed: &List<String>, affected: &List<String>) -> List<String> {
 
 fn reaches(paths: &List<String>, prefixes: &List<String>) -> bool {
     for let path of paths {
-        if starts_with_any(&`${path}/`, prefixes) {
+        if starts_with_any(&`${path}/`, &prefixes) {
             return true;
         }
     }

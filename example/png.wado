@@ -51,7 +51,7 @@ fn push_chunk(out: &mut ByteList, kind: ByteList, data: &ByteList) {
     out.push_be(data.len() as u32);
     let start = out.len();
     out.extend(&kind);
-    out.extend(data);
+    out.extend(&data);
     out.push_be(crc32(crc32_init(), out.slice(start, out.len()), 0, out.len() - start));
 }
 
@@ -98,7 +98,7 @@ fn best_filtered_row(img: &Image, y: i32) -> ByteList {
         row.push(kind as u8);
         let mut cost = 0;
         for let i of 0..<img.width * 3 {
-            let r = filtered(img, y, i, kind);
+            let r = filtered(&img, y, i, kind);
             row.push(r);
             cost += if r < 128 { r as i32 } else { 256 - r as i32 };
         }
@@ -119,7 +119,7 @@ pub fn encode(img: &Image) -> ByteList {
 
     let mut scanlines = ByteList::with_capacity((img.width * 3 + 1) * img.height);
     for let y of 0..<img.height {
-        scanlines.extend(&best_filtered_row(img, y));
+        scanlines.extend(&best_filtered_row(&img, y));
     }
 
     let mut out = PNG_SIGNATURE;
@@ -162,9 +162,9 @@ pub fn show(img: &Image, png: &ByteList, view: View, columns: i32) with (Stdout,
     assert columns > 0;
     let resolved = if view matches { _::Auto } { detect() } else { view };
     match resolved {
-        _::Kitty => print(kitty_escape(png)),
-        _::Iterm => print(iterm_escape(png)),
-        _::Ansi => print(ansi_blocks(img, columns)),
+        _::Kitty => print(kitty_escape(&png)),
+        _::Iterm => print(iterm_escape(&png)),
+        _::Ansi => print(ansi_blocks(&img, columns)),
         _ => {
         },
     }
@@ -173,7 +173,7 @@ pub fn show(img: &Image, png: &ByteList, view: View, columns: i32) with (Stdout,
 /// The Kitty graphics protocol: transmit-and-display (`a=T`) a PNG
 /// (`f=100`), base64 in chunks of at most 4096 bytes, `m=1` on all but the last.
 fn kitty_escape(png: &ByteList) -> String {
-    let payload = base64::encode(png);
+    let payload = base64::encode(&png);
     let mut out = String::with_capacity(payload.len() + payload.len() / 4096 * 16 + 32);
     let mut pos = 0;
     while pos < payload.len() {
@@ -190,7 +190,7 @@ fn kitty_escape(png: &ByteList) -> String {
 /// The iTerm2 inline image protocol (OSC 1337), which WezTerm and VS Code
 /// also read.
 fn iterm_escape(png: &ByteList) -> String {
-    return `\u{1b}]1337;File=inline=1;size=${png.len()};preserveAspectRatio=1:${base64::encode(png)}\u{7}\n`;
+    return `\u{1b}]1337;File=inline=1;size=${png.len()};preserveAspectRatio=1:${base64::encode(&png)}\u{7}\n`;
 }
 
 /// The mean of channel `c` over the box `[x0, x1) × [y0, y1)`.
@@ -219,8 +219,8 @@ fn ansi_blocks(img: &Image, columns: i32) -> String {
             let mid = i32::max(top + 1, (row * 2 + 1) * img.height / (rows * 2));
             let bottom = i32::max(mid + 1, (row + 1) * 2 * img.height / (rows * 2));
             let bottom = i32::min(bottom, img.height);
-            let fg = `${box_mean(img, x0, x1, top, mid, 0)};${box_mean(img, x0, x1, top, mid, 1)};${box_mean(
-                img,
+            let fg = `${box_mean(&img, x0, x1, top, mid, 0)};${box_mean(&img, x0, x1, top, mid, 1)};${box_mean(
+                &img,
                 x0,
                 x1,
                 top,
@@ -228,8 +228,8 @@ fn ansi_blocks(img: &Image, columns: i32) -> String {
                 2,
             )}`;
             let bg = if mid < bottom {
-                `${box_mean(img, x0, x1, mid, bottom, 0)};${box_mean(img, x0, x1, mid, bottom, 1)};${box_mean(
-                    img,
+                `${box_mean(&img, x0, x1, mid, bottom, 0)};${box_mean(&img, x0, x1, mid, bottom, 1)};${box_mean(
+                    &img,
                     x0,
                     x1,
                     mid,
@@ -261,7 +261,7 @@ test "encode writes a well-formed PNG" {
     for let i of 41..<41 + idat_len {
         idat.push(png[i]);
     }
-    assert decompress(&idat, Format::Zlib) matches { Ok(raw) && raw.len() == 2 * (1 + 2 * 3) };
+    assert decompress(idat, Format::Zlib) matches { Ok(raw) && raw.len() == 2 * (1 + 2 * 3) };
 }
 
 test "the paeth predictor picks the nearest neighbour" {

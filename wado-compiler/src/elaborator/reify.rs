@@ -14,6 +14,7 @@ use crate::call_args::CallArgs;
 use crate::const_eval::{format_float_repr, truncate_int};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
+use crate::lend_order::{disturbs_place, settle_place};
 use crate::lower::cast::lower_cast;
 use crate::lower::contract_checks::is_contract_clause;
 use crate::lower::plan::value_copy::place::{is_place, is_source_place};
@@ -2935,16 +2936,9 @@ impl<'a> Reify<'a> {
                     }
                 }
 
-                // The boxing pass (`lower::plan::boxing`) reads
-                // `TirFunction::address_taken_locals` to retag a referenced
-                // local's declaration to its box type, so that a write through
-                // the reference (`*slot = other_fn`) reaches the original
-                // slot. Unrecorded, the local stays unboxed and `&mut local`
-                // boxes a throwaway copy.
-                if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef)
-                    && let TirExprKind::Local { index, .. } = &inner.kind
-                {
-                    ctx.address_taken_locals.insert(*index);
+                if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef) {
+                    let type_table = self.tysys.type_table.borrow();
+                    return reference_to(op, inner, recorded_type, span, &type_table, ctx);
                 }
                 TirExpr::new(
                     TirExprKind::Unary {
@@ -3053,7 +3047,8 @@ impl<'a> Reify<'a> {
                     span,
                     &self.tysys.type_table.borrow(),
                 );
-                self.read_as_part(read, recorded_type)
+                let part = self.read_as_part(read, recorded_type);
+                deref_to_held(part, &self.tysys.type_table.borrow())
             }
             ast::Expr::WithHandler(with_expr) => {
                 self.reify_with_handler(with_expr, ctx, recorded_type)
@@ -5516,21 +5511,6 @@ impl<'a> Reify<'a> {
         hoist_block(literal, base_binding)
     }
 
-    /// `write` in a `Block` that first runs `prelude`, what its place reads
-    /// once. With none the flat write is returned unchanged, so pure targets
-    /// (`x += 1`, `g += 1`) keep their WIR shape.
-    fn wrap_write(mut prelude: Vec<TirStmt>, write: TirExpr, span: Span) -> TirExpr {
-        if prelude.is_empty() {
-            return write;
-        }
-        prelude.push(TirStmt::new(TirStmtKind::Expr(write), span));
-        TirExpr::new(
-            TirExprKind::Block(TirBlock::new(prelude, span)),
-            TypeTable::UNIT,
-            span,
-        )
-    }
-
     /// The combined value `read OP rhs`, through the operator's trait method
     /// where annotate dispatched one (`u128 /= u128` → `Div::div`).
     fn build_compound_combined(
@@ -5850,14 +5830,19 @@ impl<'a> Reify<'a> {
         if let ast::Expr::Index(index_expr) = &compound.target
             && let Some(dispatch) = self.ann_index_assign_dispatch(index_expr.id)
         {
-            let recv = self.reify_expr(&index_expr.expr, ctx, None);
-            let index = self.reify_expr(&index_expr.index, ctx, None);
+            let mut recv = self.reify_expr(&index_expr.expr, ctx, None);
+            let mut index = self.reify_expr(&index_expr.index, ctx, None);
+            let mut read = self.build_index_trait_read(&recv, &index, index_expr, span, ctx);
+            let mut rhs = self.reify_expr(&compound.value, ctx, Some(read.type_id));
             let mut prelude = Vec::new();
+            if self.runs_ahead(&rhs, &read) {
+                self.settle_ahead(ctx, &mut recv, &mut prelude);
+                index = self.hoist_once(ctx, index, "ca", &mut prelude);
+                rhs = self.hoist_once(ctx, rhs, "ca", &mut prelude);
+            }
             let recv = self.lay_out_base(ctx, recv, "ca", &mut prelude);
             let index = self.hoist_once(ctx, index, "ca", &mut prelude);
-
-            let read = self.build_index_trait_read(&recv, &index, index_expr, span, ctx);
-            let rhs = self.reify_expr(&compound.value, ctx, Some(read.type_id));
+            read = self.build_index_trait_read(&recv, &index, index_expr, span, ctx);
             let combined = self.build_compound_combined(read, rhs, op, compound);
 
             let receiver = self.adjust_operator_receiver(recv, &dispatch, ctx);
@@ -5866,18 +5851,40 @@ impl<'a> Reify<'a> {
                 index: Box::new(index),
                 dispatch: Box::new(dispatch),
             };
-            return Self::wrap_write(prelude, place.write(combined, span), span);
+            return hoist_block(place.write(combined, span), prelude);
         }
 
         // Any other place is spelled twice, read and written, so what it
         // reads once is bound ahead and both spellings read the binding.
         let mut place = self.reify_expr(&compound.target, ctx, None);
+        let mut rhs = self.reify_expr(&compound.value, ctx, Some(place.type_id));
         let mut prelude = Vec::new();
+        if self.runs_ahead(&rhs, &place) {
+            self.settle_ahead(ctx, &mut place, &mut prelude);
+            rhs = self.hoist_once(ctx, rhs, "ca", &mut prelude);
+        }
         self.lay_out(ctx, &mut place, hoist_place, "ca", &mut prelude);
-        let rhs = self.reify_expr(&compound.value, ctx, Some(place.type_id));
         let combined = self.build_compound_combined(place.clone(), rhs, op, compound);
-        let write = WritePlace::Place(place).write(combined, span);
-        Self::wrap_write(prelude, write, span)
+        hoist_block(WritePlace::Place(place).write(combined, span), prelude)
+    }
+
+    /// Whether the value of `place OP= rhs` is evaluated ahead of the place,
+    /// which the operator is lent once it is: elsewhere the order shows nowhere.
+    fn runs_ahead(&self, rhs: &TirExpr, place: &TirExpr) -> bool {
+        rhs.type_id != TypeTable::NEVER
+            && disturbs_place(rhs, place, &self.tysys.type_table.borrow())
+    }
+
+    /// Bind the values `place` is found by onto `stmts`.
+    fn settle_ahead(
+        &self,
+        ctx: &mut FunctionContext,
+        place: &mut TirExpr,
+        stmts: &mut Vec<TirStmt>,
+    ) {
+        settle_place(&self.tysys.type_table.borrow(), place, &mut |part| {
+            *part = self.hoist_once(ctx, part.take(), "ca", stmts);
+        });
     }
 
     /// Reify the `?` postfix operator into the `Match` its operand type calls
@@ -6333,8 +6340,9 @@ impl<'a> Reify<'a> {
         recorded_type: TypeId,
         reify: impl FnOnce(&mut Self, TypeId) -> TirExpr,
     ) -> TirExpr {
-        let lends = self.tysys.call_lends(
+        let lends = self.tysys.lends(
             expr,
+            |id| self.ann_lent_name(id),
             |id| self.ann_method_dispatch(id)?.method_def,
             |id| self.ann_static_method_dispatch(id)?.method_def,
         );
@@ -6507,7 +6515,6 @@ impl<'a> Reify<'a> {
             name: name.clone(),
             source,
             type_id,
-            through_ref: false,
         };
         let mut preamble = Vec::new();
         let captures = entries
@@ -8468,7 +8475,8 @@ impl<'a> Reify<'a> {
         //    the parent's `AstIdSpace` + counter, see
         //    `parse_interpolation_expr`.)
         if let Some(var_ref) = ctx.lookup_or_capture(&ident.name) {
-            return var_ref_expr(var_ref, &ident.name, ident.span);
+            let held = var_ref_expr(var_ref, &ident.name, ident.span);
+            return deref_to_held(held, &self.tysys.type_table.borrow());
         }
 
         // 2. Current-module global.
@@ -10983,7 +10991,6 @@ fn ast_unary_op_to_tir(op: ast::UnaryOp) -> TirUnaryOp {
         ast::UnaryOp::BitNot => TirUnaryOp::BitNot,
         ast::UnaryOp::Ref => TirUnaryOp::Ref,
         ast::UnaryOp::MutRef => TirUnaryOp::MutRef,
-        ast::UnaryOp::Deref => TirUnaryOp::Deref,
         ast::UnaryOp::Vouched => panic!("`vouched` is reified as its operand"),
         ast::UnaryOp::Move => panic!("`move` is reified as a move, not an operator"),
     }
@@ -11205,6 +11212,49 @@ fn alternatives_holding(
         }
         _ => vec![(pattern.clone(), Vec::new())],
     }
+}
+
+/// The `&` or `&mut` of `place`. A block an assert capture put around a place
+/// it only notes the reach of ends in the reference instead: outside the block,
+/// the place would be a value the block made, dropped once the reference is
+/// used.
+fn reference_to(
+    op: TirUnaryOp,
+    mut place: TirExpr,
+    type_id: TypeId,
+    span: Span,
+    type_table: &TypeTable,
+    ctx: &mut FunctionContext,
+) -> TirExpr {
+    if let TirExprKind::Block(block) = &mut place.kind
+        && let Some(TirStmt {
+            kind: TirStmtKind::Expr(tail),
+            ..
+        }) = block.stmts.last_mut()
+        && !tail.marks().taken
+        && is_source_place(tail, type_table)
+    {
+        let inner = std::mem::replace(tail, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span));
+        *tail = reference_to(op, inner, type_id, span, type_table, ctx);
+        place.type_id = type_id;
+        return place;
+    }
+    // The boxing pass (`lower::plan::boxing`) reads
+    // `TirFunction::address_taken_locals` to retag a referenced local's
+    // declaration to its box type, so that a write through the reference
+    // reaches the original slot. Unrecorded, the local stays unboxed and
+    // `&mut local` boxes a throwaway copy.
+    if let TirExprKind::Local { index, .. } = &place.kind {
+        ctx.address_taken_locals.insert(*index);
+    }
+    TirExpr::new(
+        TirExprKind::Unary {
+            op,
+            expr: Box::new(place),
+        },
+        type_id,
+        span,
+    )
 }
 
 /// `read`, of a local reify bound ahead of its use, marked taken: the use

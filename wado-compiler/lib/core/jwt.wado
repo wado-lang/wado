@@ -27,7 +27,7 @@ test {
     let token = sign(&`{"sub":"joe","exp":1300819380}`, &key);
 
     // Verification hands back the payload bytes; claims are yours to read.
-    let Ok(payload) = verify(&token, &key) else {
+    let Ok(payload) = verify(token, &key) else {
         panic("the token this key just signed must verify");
     };
     let Ok(claims) = from_bytes::<RegisteredClaims, ByteList>(payload) else {
@@ -80,7 +80,7 @@ pub enum JwtError {
 
 impl Display for JwtError {
     fn fmt(&self, f: &mut Formatter) {
-        let message: String = match *self {
+        let message: String = match self {
             _::Malformed => "malformed token",
             _::AlgMismatch => "algorithm does not match the key",
             _::CriticalHeader => "unsupported critical header",
@@ -88,7 +88,7 @@ impl Display for JwtError {
             _::Expired => "token has expired",
             _::NotYetValid => "token is not yet valid",
         };
-        f.write_str(&message);
+        f.write_str(message);
     }
 }
 
@@ -145,7 +145,7 @@ pub enum Crit {
 
 impl Deserialize for Crit {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Crit, DeserializeError> {
-        let _ = IgnoredAny::deserialize(d)?;
+        let _ = IgnoredAny::deserialize(&mut d)?;
         return Result::Ok(Crit::Present);
     }
 }
@@ -162,10 +162,10 @@ impl Deserialize for Header;
 /// Sign `payload` into a compact JWS: `base64url(header).base64url(payload).base64url(signature)`.
 pub fn sign<K: JwsSigner, P: AsByteSlice>(payload: &P, key: &K) -> String {
     let mut header_json = `{"alg":`;
-    write_escaped_string(&mut header_json, &key.alg());
+    write_escaped_string(&mut header_json, key.alg());
     header_json.push_str(`,"typ":"JWT"}`);
     let header = encode_url(&header_json);
-    let signing_input = `${header}.${encode_url(payload)}`;
+    let signing_input = `${header}.${encode_url(&payload)}`;
     let bytes: ByteList = signing_input.bytes().collect();
     return `${signing_input}.${encode_url(&key.sign(&bytes))}`;
 }
@@ -181,9 +181,9 @@ pub fn verify<K: JwsVerifier, S: AsStrSlice>(token: S, key: &K) -> Result<ByteLi
     if parts.len() != 3 {
         return Result::Err(JwtError::Malformed);
     }
-    let header_bytes = decode_segment(&parts[0])?;
-    let payload = decode_segment(&parts[1])?;
-    let signature = decode_segment(&parts[2])?;
+    let header_bytes = decode_segment(parts[0])?;
+    let payload = decode_segment(parts[1])?;
+    let signature = decode_segment(parts[2])?;
 
     let signing_input: ByteList = `${parts[0]}.${parts[1]}`.bytes().collect();
     if !key.verify(&signing_input, &signature) {
@@ -225,13 +225,13 @@ impl JwsAlgorithm for Hs256Key {
 
 impl JwsSigner for Hs256Key {
     fn sign(&self, signing_input: &ByteList) -> ByteList {
-        return hmac_sha256(&self.secret, signing_input);
+        return hmac_sha256(&self.secret, &signing_input);
     }
 }
 
 impl JwsVerifier for Hs256Key {
     fn verify(&self, signing_input: &ByteList, signature: &ByteList) -> bool {
-        return eq_constant_time(&hmac_sha256(&self.secret, signing_input), signature);
+        return eq_constant_time(&hmac_sha256(&self.secret, &signing_input), &signature);
     }
 }
 

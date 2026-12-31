@@ -79,7 +79,7 @@ impl Document {
     /// JSON cannot hold, such as NaN, or one whose `Serialize` writes a key
     /// twice.
     pub fn of<T: Serialize>(value: &T) -> Result<Document, SerializeError> {
-        let text = to_bytes(value)?;
+        let text = to_bytes(&value)?;
         // Serializing nested as deep as the value does, so reading it back
         // needs no depth bound of its own.
         return match Document::parse(text, i32::MAX) {
@@ -173,7 +173,7 @@ impl Eq for Document {
 
 impl Serialize for Document {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return self.root().serialize(s);
+        return self.root().serialize(&mut s);
     }
 }
 
@@ -311,22 +311,22 @@ impl Serialize for Node {
         return match self.kind() {
             _::Null => s.serialize_null(),
             _::Bool => s.serialize_bool(self.as_bool().unwrap()),
-            _::Number => self.as_number().unwrap().serialize(s),
+            _::Number => self.as_number().unwrap().serialize(&mut s),
             _::String => s.serialize_string(self.as_str().unwrap()),
             _::Array => {
                 let mut seq = s.begin_seq(self.len())?;
                 for let item of self.items() {
-                    seq.element(s, &item)?;
+                    seq.element(&mut s, &item)?;
                 }
-                seq.end(s);
+                seq.end(&mut s);
             },
             _::Object => {
                 let mut map = s.begin_map(self.len())?;
                 for let [k, v] of self.entries() {
-                    map.key(s, &k)?;
-                    map.value(s, &v)?;
+                    map.key(&mut s, &k)?;
+                    map.value(&mut s, &v)?;
                 }
-                map.end(s);
+                map.end(&mut s);
             },
         };
     }
@@ -497,8 +497,8 @@ impl Reader {
     /// Whether `key` repeats a key the object at `at` has read so far. Once it
     /// has read `LINEAR_KEY_CHECK` of them, `seen` holds them all.
     fn repeats(&self, at: i32, seen: &mut Option<HashSet<String>>, key: &String) -> bool {
-        if let Some(set) = seen {
-            return !set.insert(*key);
+        if let Some(set) = &mut seen {
+            return !set.insert(key);
         }
         let object = Node { tree: self.tree, at };
         if object.get(key) matches { Some(_) } {
@@ -509,8 +509,8 @@ impl Reader {
             for let [k, _] of object.entries() {
                 set.insert(k.to_string());
             }
-            set.insert(*key);
-            *seen = Option::Some(set);
+            set.insert(key);
+            seen = Option::Some(set);
         }
         return false;
     }

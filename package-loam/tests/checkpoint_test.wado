@@ -112,7 +112,7 @@ fn loaded_values(loaded: Result<HostWeight, LoadError>) -> Result<List<f32>, Loa
 
 /// `e`'s elements in the file `m` of `given`.
 fn payload<U: Element>(given: &HashMap<String, ByteList>, e: &Expected) -> Result<List<f32>, LoadError> {
-    return loaded_values(read_headers(given, ["m"])?.payload::<U, HashMap<String, ByteList>>(given, "m", e));
+    return loaded_values(read_headers(&given, ["m"])?.payload::<U, HashMap<String, ByteList>>(&given, "m", &e));
 }
 
 test "a payload comes back as the elements written under its name" {
@@ -123,7 +123,7 @@ test "a payload comes back as the elements written under its name" {
 
 test "the header is read from its prefix alone" {
     let bytes = two_tensors();
-    let end = declared_header_end(&bytes).unwrap();
+    let end = declared_header_end(bytes).unwrap();
     let checkpoint = header_of(prefix(bytes, end)).unwrap();
     let [start, stop] = checkpoint.range(&w()).unwrap();
     assert stop - start == 24;
@@ -187,7 +187,7 @@ test "a header longer than the file is refused" {
 
 test "a header no module can address is refused from its length alone" {
     let bytes: ByteList = b"\xff\xff\xff\xff\x00\x00\x00\x00";
-    let e = declared_header_end(&bytes).unwrap_err();
+    let e = declared_header_end(bytes).unwrap_err();
     assert `${e}` == "the header is 4294967295 bytes, past what a module can address";
 }
 

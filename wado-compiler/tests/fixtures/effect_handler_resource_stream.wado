@@ -25,7 +25,6 @@ impl Stream<u8> for MockStream {
         resume Stream::<u8>::new()
     }
     fn drop(&mut self, this: &Stream<u8>) {
-        let _ = this;
         self.drops += 1;
         resume ()
     }
@@ -34,14 +33,12 @@ impl Stream<u8> for MockStream {
 
 impl StreamWritable<u8> for MockStream {
     fn write_raw_all(&mut self, this: &StreamWritable<u8>, data: Slice<u8>) -> CopyResult {
-        let _ = this;
         for let b of data {
             self.log.push(b);
         }
         resume CopyResult::Completed
     }
     fn drop(&mut self, this: &StreamWritable<u8>) {
-        let _ = this;
         self.drops += 1;
         resume ()
     }

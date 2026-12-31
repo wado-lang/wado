@@ -446,7 +446,7 @@ impl Parser {
             num_str.push(vouched char::from_u32(self.bytes[i] as u32));
         }
 
-        if let Ok(n) = f64::from_str(&num_str) {
+        if let Ok(n) = f64::from_str(num_str) {
             return Option::<JsonValue>::Some(JsonValue::Number(n));
         }
         self.pos = start;
@@ -1273,7 +1273,7 @@ fn format_number(n: f64) -> String {
 }
 
 pub fn stringify(value: &JsonValue) -> String {
-    return match *value {
+    return match value {
         _::Null => "null",
         Bool(b) => if b { "true" } else { "false" },
         Number(n) => format_number(n),
@@ -1285,7 +1285,7 @@ pub fn stringify(value: &JsonValue) -> String {
                 if i > 0 {
                     result.push(',');
                 }
-                result.push_str(&stringify(&items[i]));
+                result.push_str(stringify(&items[i]));
             }
             result.push(']');
             result;
@@ -1299,9 +1299,9 @@ pub fn stringify(value: &JsonValue) -> String {
                     result.push(',');
                 }
                 let [key, val] = entries[i];
-                result.push_str(&escape_json_string(&key));
+                result.push_str(escape_json_string(&key));
                 result.push(':');
-                result.push_str(&stringify(&val));
+                result.push_str(stringify(&val));
             }
             result.push('}');
             result;
@@ -1319,7 +1319,7 @@ fn make_indent(level: i32, size: i32) -> String {
 }
 
 fn stringify_at_level(value: &JsonValue, level: i32, indent_size: i32) -> String {
-    return match *value {
+    return match value {
         _::Null => "null",
         Bool(b) => if b { "true" } else { "false" },
         Number(n) => format_number(n),
@@ -1331,14 +1331,14 @@ fn stringify_at_level(value: &JsonValue, level: i32, indent_size: i32) -> String
                 let mut result = String::with_capacity(64);
                 result.push_str("[\n");
                 for let mut i = 0; i < items.len(); i += 1 {
-                    result.push_str(&make_indent(level + 1, indent_size));
-                    result.push_str(&stringify_at_level(&items[i], level + 1, indent_size));
+                    result.push_str(make_indent(level + 1, indent_size));
+                    result.push_str(stringify_at_level(&items[i], level + 1, indent_size));
                     if i < items.len() - 1 {
                         result.push(',');
                     }
                     result.push('\n');
                 }
-                result.push_str(&make_indent(level, indent_size));
+                result.push_str(make_indent(level, indent_size));
                 result.push(']');
                 result;
             }
@@ -1352,16 +1352,16 @@ fn stringify_at_level(value: &JsonValue, level: i32, indent_size: i32) -> String
                 result.push_str("{\n");
                 for let mut i = 0; i < entries.len(); i += 1 {
                     let [key, val] = entries[i];
-                    result.push_str(&make_indent(level + 1, indent_size));
-                    result.push_str(&escape_json_string(&key));
+                    result.push_str(make_indent(level + 1, indent_size));
+                    result.push_str(escape_json_string(&key));
                     result.push_str(": ");
-                    result.push_str(&stringify_at_level(&val, level + 1, indent_size));
+                    result.push_str(stringify_at_level(&val, level + 1, indent_size));
                     if i < entries.len() - 1 {
                         result.push(',');
                     }
                     result.push('\n');
                 }
-                result.push_str(&make_indent(level, indent_size));
+                result.push_str(make_indent(level, indent_size));
                 result.push('}');
                 result;
             }
@@ -1370,7 +1370,7 @@ fn stringify_at_level(value: &JsonValue, level: i32, indent_size: i32) -> String
 }
 
 fn stringify_pretty(value: &JsonValue) -> String {
-    return stringify_at_level(value, 0, 2);
+    return stringify_at_level(&value, 0, 2);
 }
 
 test "stringify-null" {

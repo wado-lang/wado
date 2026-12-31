@@ -22,7 +22,7 @@ export fn run() with Stdout {
     let text = json::to_string(&w).unwrap();
     println(text);
 
-    let back = json::from_string::<Weights>(&text).unwrap();
+    let back = json::from_string::<Weights>(text).unwrap();
     assert back.scale.to_bits() == 0x3C00;
     assert back.bias.to_bits() == 0x4049;
     assert back.name == "layer0";

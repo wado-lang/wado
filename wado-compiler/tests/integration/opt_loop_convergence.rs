@@ -21,7 +21,7 @@ fn lookup(xs: &List<i32>, key: i32) -> Result<i32, String> {
 
 #[inline("never")]
 fn describe(xs: &List<i32>, key: i32) -> String {
-    let found = lookup(xs, key);
+    let found = lookup(&xs, key);
     match found {
         Ok(i) => { return `at ${i}`; }
         Err(e) => { return e; }

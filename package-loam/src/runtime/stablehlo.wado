@@ -25,7 +25,7 @@ use { Data, Recorded, RecordedNode, Region, Repeat, carried_starts } from "./rec
 /// composite has no StableHLO operation: `Recorder::decomposing` records one as
 /// the operations it is made of.
 pub fn module_of(recorded: &Recorded, halved: &HashSet<i32>) -> String {
-    let mut w = Writer { recorded: *recorded, halved: *halved, text: "", names: HashMap::new() };
+    let mut w = Writer { recorded: recorded, halved: halved, text: "", names: HashMap::new() };
     w.module();
     return w.text;
 }
@@ -33,25 +33,25 @@ pub fn module_of(recorded: &Recorded, halved: &HashSet<i32>) -> String {
 /// `data`'s elements, little-endian, a bool one byte: as `dense<"0x…">` reads
 /// them, and as PJRT's buffers hold them.
 pub fn le_bytes(data: &Data) -> ByteList {
-    return match data {
-        F32(values) => elements_bytes(values),
-        F16(values) => elements_bytes(values),
-        BF16(values) => elements_bytes(values),
-        U8(values) => elements_bytes(values),
-        I8(values) => elements_bytes(values),
-        U16(values) => elements_bytes(values),
-        I16(values) => elements_bytes(values),
-        U32(values) => elements_bytes(values),
-        I64(values) => elements_bytes(values),
-        I32(values) => elements_bytes(values),
-        Bool(values) => elements_bytes(values),
+    return match &data {
+        F32(values) => elements_bytes(&values),
+        F16(values) => elements_bytes(&values),
+        BF16(values) => elements_bytes(&values),
+        U8(values) => elements_bytes(&values),
+        I8(values) => elements_bytes(&values),
+        U16(values) => elements_bytes(&values),
+        I16(values) => elements_bytes(&values),
+        U32(values) => elements_bytes(&values),
+        I64(values) => elements_bytes(&values),
+        I32(values) => elements_bytes(&values),
+        Bool(values) => elements_bytes(&values),
     };
 }
 
 fn elements_bytes<E: Element>(values: &List<E>) -> ByteList {
     let mut bytes: ByteList = [];
     let width = E::kind().width();
-    for let v of values {
+    for let v of &values {
         match width {
             1 => bytes.push(v.bits() as u8),
             2 => bytes.push_le(v.bits() as u16),
@@ -71,7 +71,7 @@ pub fn in_place(recorded: &Recorded) -> List<[i32, i32]> {
     let mut looped = HashSet::<i32>::new();
     for let node of &recorded.nodes {
         if let Repeat(repeat) = &node.op {
-            let start_of = carried_starts(node);
+            let start_of = carried_starts(&node);
             for let [k, carried] of repeat.carried.into_iter().enumerate() {
                 starts[carried] = start_of[k];
             }
@@ -89,9 +89,9 @@ pub fn in_place(recorded: &Recorded) -> List<[i32, i32]> {
         let Parameter(parameter) = recorded.nodes[source].op else {
             continue;
         };
-        let updated = relabeled_from(recorded, &looped, present);
+        let updated = relabeled_from(&recorded, &looped, present);
         for let [result, id] of recorded.body.results.into_iter().enumerate() {
-            if relabeled_from(recorded, &looped, id) == updated {
+            if relabeled_from(&recorded, &looped, id) == updated {
                 pairs.push([parameter, result]);
             }
         }
@@ -106,7 +106,7 @@ fn relabeled_from(recorded: &Recorded, looped: &HashSet<i32>, id: i32) -> i32 {
     let node = recorded.nodes[id];
     let relabels = looped.contains(id)
         || node.op matches { _::Reshape } && recorded.nodes[node.operands[0]].extents == node.extents;
-    return if relabels { relabeled_from(recorded, looped, node.operands[0]) } else { id };
+    return if relabels { relabeled_from(&recorded, &looped, node.operands[0]) } else { id };
 }
 
 /// Node `id`'s value. The letter lets a value derived from it add a suffix,
@@ -142,8 +142,8 @@ fn accumulator(kind: ElementKind) -> ElementKind {
 
 fn type_of(kind: ElementKind, extents: &List<i32>) -> String {
     let mut text = "tensor<";
-    for let e of extents {
-        text.push_str(`${*e}x`);
+    for let e of &extents {
+        text.push_str(`${e}x`);
     }
     text.push_str(element_name(kind));
     text.push_str(">");
@@ -156,7 +156,7 @@ fn numbers(values: &List<i32>) -> String {
 }
 
 fn dense_array(values: &List<i32>) -> String {
-    return if values.is_empty() { "array<i64>" } else { `array<i64: ${numbers(values)}>` };
+    return if values.is_empty() { "array<i64>" } else { `array<i64: ${numbers(&values)}>` };
 }
 
 /// A list of `[low, high]` padding pairs as an attribute.
@@ -291,7 +291,7 @@ impl Writer {
     /// `op` over the node's operands. `regions` and `attributes` each open with
     /// a space where the operation has any.
     fn line(&mut self, id: i32, node: &RecordedNode, op: String, regions: String, attributes: String) {
-        self.lined(id, node, op, self.operand_list(&node.operands), self.types_of(&node.operands), regions, attributes);
+        self.lined(id, &node, op, self.operand_list(&node.operands), self.types_of(&node.operands), regions, attributes);
     }
 
     fn lined(
@@ -317,15 +317,15 @@ impl Writer {
         }
         for let id of 0..<self.recorded.nodes.len() {
             if let Parameter(at) = &self.recorded.nodes[id].op {
-                let name = `%a${*at}`;
+                let name = `%a${at}`;
                 let ty = self.type_at(id);
-                if self.halved.contains(*at) {
+                if self.halved.contains(at) {
                     let half = in_half(&ty);
-                    parameters[*at] = `${name}: ${half}`;
+                    parameters[at] = `${name}: ${half}`;
                     widened.push_str(`${name}w = "stablehlo.convert"(${name}) : (${half}) -> ${ty}\n`);
                     self.names[id] = `${name}w`;
                 } else {
-                    parameters[*at] = match aliases.get(*at) {
+                    parameters[at] = match aliases.get(at) {
                         Some(result) => `${name}: ${ty} {tf.aliasing_output = ${result} : i32}`,
                         null => `${name}: ${ty}`,
                     };
@@ -333,17 +333,19 @@ impl Writer {
                 }
             }
         }
-        let results = self.types_of(&self.recorded.body.results);
+        let body = self.recorded.body;
+        let results = self.types_of(&body.results);
         self.text.push_str(`module {\nfunc.func public @main(${parameters.join(", ")}) -> (${results}) {\n`);
         self.text.push_str(widened);
-        self.region(&self.recorded.body);
-        self.ended("func.return", &self.recorded.body);
+        self.region(&body);
+        self.ended("func.return", &body);
         self.text.push_str("}\n}\n");
     }
 
     fn region(&mut self, region: &Region) {
         for let id of region.nodes {
-            self.node(id, &self.recorded.nodes[id]);
+            let node = self.recorded.nodes[id];
+            self.node(id, &node);
         }
     }
 
@@ -357,64 +359,70 @@ impl Writer {
         match &node.op {
             Parameter(_) => {
             },
-            Constant(data) => self.constant(id, node, data),
-            Iota(dimension) => self.line(id, node, "stablehlo.iota", "", ` {iota_dimension = ${*dimension} : i64}`),
-            _::Convert => self.line(id, node, "stablehlo.convert", "", ""),
-            _::BitCast => self.line(id, node, "stablehlo.bitcast_convert", "", ""),
-            Unary(op) => self.computed(id, node, unary_name(*op)),
-            Binary(op) => self.computed(id, node, binary_name(*op)),
+            Constant(data) => self.constant(id, &node, &data),
+            Iota(dimension) => self.line(id, &node, "stablehlo.iota", "", ` {iota_dimension = ${dimension} : i64}`),
+            _::Convert => self.line(id, &node, "stablehlo.convert", "", ""),
+            _::BitCast => self.line(id, &node, "stablehlo.bitcast_convert", "", ""),
+            Unary(op) => self.computed(id, &node, unary_name(op)),
+            Binary(op) => self.computed(id, &node, binary_name(op)),
             Compare(direction) => {
                 let kind = self.recorded.nodes[node.operands[0]].kind;
-                self.line(id, node, "stablehlo.compare", "", comparison_attributes(direction_name(*direction), kind));
+                self.line(id, &node, "stablehlo.compare", "", comparison_attributes(direction_name(direction), kind));
             },
-            _::Select => self.line(id, node, "stablehlo.select", "", ""),
+            _::Select => self.line(id, &node, "stablehlo.select", "", ""),
             BroadcastInDim(dims) => {
-                self.line(id, node, "stablehlo.broadcast_in_dim", "", ` {broadcast_dimensions = ${dense_array(dims)}}`);
+                self.line(
+                    id,
+                    &node,
+                    "stablehlo.broadcast_in_dim",
+                    "",
+                    ` {broadcast_dimensions = ${dense_array(&dims)}}`,
+                );
             },
-            _::Reshape => self.line(id, node, "stablehlo.reshape", "", ""),
+            _::Reshape => self.line(id, &node, "stablehlo.reshape", "", ""),
             Transpose(perm) => {
-                self.line(id, node, "stablehlo.transpose", "", ` {permutation = ${dense_array(perm)}}`);
+                self.line(id, &node, "stablehlo.transpose", "", ` {permutation = ${dense_array(&perm)}}`);
             },
             Slice([start, limit, strides]) => {
                 self.line(
                     id,
-                    node,
+                    &node,
                     "stablehlo.slice",
                     "",
-                    ` {start_indices = ${dense_array(start)}, limit_indices = ${dense_array(limit)}, strides = ${dense_array(
-                        strides,
+                    ` {start_indices = ${dense_array(&start)}, limit_indices = ${dense_array(&limit)}, strides = ${dense_array(
+                        &strides,
                     )}}`,
                 );
             },
             Concatenate(dimension) => {
-                self.line(id, node, "stablehlo.concatenate", "", ` {dimension = ${*dimension} : i64}`);
+                self.line(id, &node, "stablehlo.concatenate", "", ` {dimension = ${dimension} : i64}`);
             },
             Reduce([fold, dims]) => {
-                self.folded(id, node, "stablehlo.reduce", *fold, ` {dimensions = ${dense_array(dims)}}`);
+                self.folded(id, &node, "stablehlo.reduce", fold, ` {dimensions = ${dense_array(&dims)}}`);
             },
-            DotGeneral(dims) => self.summed(id, node, "stablehlo.dot_general", "", "", "", dot_attributes(dims)),
-            Gather(dims) => self.gathered(id, node, dims),
-            Scatter([fold, dims]) => self.scattered(id, node, *fold, dims),
-            Running(along) => self.running(id, node, along),
-            ArgSort(sorting) => self.arg_sort(id, node, sorting),
+            DotGeneral(dims) => self.summed(id, &node, "stablehlo.dot_general", "", "", "", dot_attributes(&dims)),
+            Gather(dims) => self.gathered(id, &node, &dims),
+            Scatter([fold, dims]) => self.scattered(id, &node, fold, &dims),
+            Running(along) => self.running(id, &node, &along),
+            ArgSort(sorting) => self.arg_sort(id, &node, &sorting),
             Convolution(conv) => {
                 self.summed(
                     id,
-                    node,
+                    &node,
                     "stablehlo.convolution",
                     "",
                     "",
                     "",
-                    convolution_attributes(conv, node.extents.len() - 2),
+                    convolution_attributes(&conv, node.extents.len() - 2),
                 );
             },
             ReduceWindow([fold, window]) => {
-                self.folded(id, node, "stablehlo.reduce_window", *fold, window_attributes(window));
+                self.folded(id, &node, "stablehlo.reduce_window", fold, window_attributes(&window));
             },
-            Reverse(dims) => self.line(id, node, "stablehlo.reverse", "", ` {dimensions = ${dense_array(dims)}}`),
-            ArgMax(axis) => self.arg_max(id, node, *axis),
-            Case([first, second]) => self.branched(id, node, first, second),
-            Repeat(repeat) => self.repeated(id, node, repeat),
+            Reverse(dims) => self.line(id, &node, "stablehlo.reverse", "", ` {dimensions = ${dense_array(&dims)}}`),
+            ArgMax(axis) => self.arg_max(id, &node, axis),
+            Case([first, second]) => self.branched(id, &node, &first, &second),
+            Repeat(repeat) => self.repeated(id, &node, &repeat),
             _::Carried => {
             },
             _::Yield => {
@@ -429,7 +437,7 @@ impl Writer {
     }
 
     fn constant(&mut self, id: i32, node: &RecordedNode, data: &Data) {
-        let bytes = le_bytes(data);
+        let bytes = le_bytes(&data);
         let mut hex = "\"0x";
         for let b of bytes {
             hex.push_str(`${b:02x}`);
@@ -444,7 +452,7 @@ impl Writer {
         let raw = type_of(ElementKind::Bool, &node.extents).replace("i1>", "i8>");
         let bytes_name = `${node_name(id)}b`;
         self.scalar(bytes_name, hex, raw);
-        self.lined(id, node, "stablehlo.convert", bytes_name, raw, "", "");
+        self.lined(id, &node, "stablehlo.convert", bytes_name, raw, "", "");
     }
 
     /// `op` over the node's operands, elementwise. A half one goes through f32.
@@ -453,9 +461,9 @@ impl Writer {
     /// f16 steps from one whose every operation rounds once.
     fn computed(&mut self, id: i32, node: &RecordedNode, op: String) {
         if node.kind matches { _::BF16 | _::F16 } {
-            self.summed(id, node, op, "", "", "", "");
+            self.summed(id, &node, op, "", "", "", "");
         } else {
-            self.line(id, node, op, "", "");
+            self.line(id, &node, op, "", "");
         }
     }
 
@@ -478,7 +486,7 @@ impl Writer {
         if node.kind == into {
             self.lined(
                 id,
-                node,
+                &node,
                 op,
                 `${self.operand_list(&node.operands)}${more}`,
                 `${self.types_of(&node.operands)}${more_types}`,
@@ -503,7 +511,7 @@ impl Writer {
         self.text.push_str(
             `${n}s = "${op}"(${names.join(", ")}${more})${regions}${attributes} : (${types.join(", ")}${more_types}) -> ${wide}\n`,
         );
-        self.lined(id, node, "stablehlo.convert", `${n}s`, wide, "", "");
+        self.lined(id, &node, "stablehlo.convert", `${n}s`, wide, "", "");
     }
 
     /// Node `id` in `into` under `name`, and the type it has there.
@@ -516,7 +524,7 @@ impl Writer {
     /// `op` folding the operand by `fold`, from its identity.
     fn folded(&mut self, id: i32, node: &RecordedNode, op: String, fold: Fold, attributes: String) {
         let region = fold_region(node_name(id), fold, accumulator(node.kind));
-        self.folded_from(id, node, op, fold.identity(), region, attributes);
+        self.folded_from(id, &node, op, fold.identity(), region, attributes);
     }
 
     /// Operation `op` folding by `region` from `init`.
@@ -526,7 +534,7 @@ impl Writer {
         let n = node_name(id);
         let value = if into matches { _::F32 } { `0x${init.to_bits():08X}` } else { `${node.kind.saturated(init)}` };
         self.scalar(`${n}i`, value, scalar);
-        self.summed(id, node, op, `, ${n}i`, `, ${scalar}`, region, attributes);
+        self.summed(id, &node, op, `, ${n}i`, `, ${scalar}`, region, attributes);
     }
 
     /// A `reduce_window` whose window at each position is the elements `along`
@@ -555,7 +563,7 @@ impl Writer {
         };
         self.folded_from(
             id,
-            node,
+            &node,
             "stablehlo.reduce_window",
             along.fold.identity(),
             region,
@@ -567,34 +575,34 @@ impl Writer {
     /// widening the weight first holds all of it in f32 while the program runs,
     /// and a gather does not fold into the widening as a product does.
     fn gathered(&mut self, id: i32, node: &RecordedNode, dims: &GatherDims) {
-        let attributes = gather_attributes(dims);
+        let attributes = gather_attributes(&dims);
         let source = node.operands[0];
-        if let Parameter(at) = &self.recorded.nodes[source].op && self.halved.contains(*at) {
+        if let Parameter(at) = &self.recorded.nodes[source].op && self.halved.contains(at) {
             let n = node_name(id);
             let wide = type_of(node.kind, &node.extents);
             let half = in_half(&wide);
             let indices = node.operands[1];
             self.text.push_str(
-                `${n}h = "stablehlo.gather"(%a${*at}, ${self.name(indices)})${attributes} : (${in_half(&self.type_at(
+                `${n}h = "stablehlo.gather"(%a${at}, ${self.name(indices)})${attributes} : (${in_half(&self.type_at(
                     source,
                 ))}, ${self.type_at(indices)}) -> ${half}\n`,
             );
             self.text.push_str(`${n} = "stablehlo.convert"(${n}h) : (${half}) -> ${wide}\n`);
             return;
         }
-        self.line(id, node, "stablehlo.gather", "", attributes);
+        self.line(id, &node, "stablehlo.gather", "", attributes);
     }
 
     fn scattered(&mut self, id: i32, node: &RecordedNode, fold: Option<Fold>, dims: &ScatterDims) {
         if let Some(fold) = fold {
             let body = fold_region(node_name(id), fold, accumulator(node.kind));
-            self.summed(id, node, "stablehlo.scatter", "", "", body, scatter_attributes(dims));
+            self.summed(id, &node, "stablehlo.scatter", "", "", body, scatter_attributes(&dims));
             return;
         }
         let scalar = type_of(node.kind, &[]);
         let n = node_name(id);
         let body = ` ({\n^bb0(${n}a: ${scalar}, ${n}b: ${scalar}):\n"stablehlo.return"(${n}b) : (${scalar}) -> ()\n})`;
-        self.line(id, node, "stablehlo.scatter", body, scatter_attributes(dims));
+        self.line(id, &node, "stablehlo.scatter", body, scatter_attributes(&dims));
     }
 
     /// A stable sort of each value together with its index, by the values alone.
@@ -615,7 +623,7 @@ impl Writer {
         self.text.push_str(
             `}) {dimension = ${sorting.axis} : i64, is_stable = true} : (${values}, ${indices}) -> (${values}, ${indices})\n`,
         );
-        self.lined(id, node, "stablehlo.reshape", `${n}r#1`, indices, "", "");
+        self.lined(id, &node, "stablehlo.reshape", `${n}r#1`, indices, "", "");
     }
 
     /// A reduce over each value and its index, where the greater value wins,
@@ -661,7 +669,7 @@ impl Writer {
         self.text.push_str(
             `}) {dimensions = array<i64: ${axis}>} : (${values}, ${indices}, ${f}, ${i}) -> (${best_value}, ${best_index})\n`,
         );
-        self.lined(id, node, "stablehlo.reshape", `${n}r#1`, best_index, "", "");
+        self.lined(id, &node, "stablehlo.reshape", `${n}r#1`, best_index, "", "");
     }
 
     fn branched(&mut self, id: i32, node: &RecordedNode, first: &Region, second: &Region) {
@@ -673,11 +681,11 @@ impl Writer {
             condition = `${n}p`;
         }
         self.text.push_str(`${n}:${first.results.len()} = "stablehlo.if"(${condition}) ({\n`);
-        self.region(first);
-        self.ended("stablehlo.return", first);
+        self.region(&first);
+        self.ended("stablehlo.return", &first);
         self.text.push_str("}, {\n");
-        self.region(second);
-        self.ended("stablehlo.return", second);
+        self.region(&second);
+        self.ended("stablehlo.return", &second);
         self.text.push_str(`}) : (tensor<i1>) -> (${self.types_of(&first.results)})\n`);
         for let [k, result] of first.results.into_iter().enumerate() {
             self.names[result] = `${n}#${k}`;
@@ -705,7 +713,7 @@ impl Writer {
         };
         self.scalar(`${n}z`, "0", i);
         let mut operands = [`${n}z`] as List<String>;
-        for let start of carried_starts(node) {
+        for let start of carried_starts(&node) {
             operands.push(self.name(start));
         }
         self.text.push_str(`${n}:${types.len()} = "stablehlo.while"(${operands.join(", ")}) ({\n`);

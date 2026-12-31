@@ -1,7 +1,7 @@
 // A blanket `From` impl over two parameters is an orphan, reported as one
 // rather than reached by `?`.
 trait Show with () { fn show(&self) -> String; }
-impl Show for i64 { fn show(&self) -> String { return `i64 ${*self}`; } }
+impl Show for i64 { fn show(&self) -> String { return `i64 ${self}`; } }
 trait Mk with () { fn mk(s: String) -> Self; }
 struct Failure { reason: String }
 impl Mk for Failure { fn mk(s: String) -> Failure { return Failure { reason: s }; } }

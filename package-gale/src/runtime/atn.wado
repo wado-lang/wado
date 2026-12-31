@@ -56,53 +56,53 @@ internal struct AtnSim {
 fn atn_take(bytes: &ByteList, pos: &mut i32, width: i32) -> i32 {
     let mut value = 0;
     for let mut i = 0; i < width; i += 1 {
-        value |= vouched bytes[*pos + i] as i32 << 8 * i;
+        value |= vouched bytes[pos + i] as i32 << 8 * i;
     }
-    *pos += width;
+    pos += width;
     return value;
 }
 
 fn atn_take_list(bytes: &ByteList, pos: &mut i32, count: i32, width: i32, bias: i32) -> List<i32> {
     let mut out: List<i32> = List::with_capacity(count);
     for let mut i = 0; i < count; i += 1 {
-        out.push(atn_take(bytes, pos, width) - bias);
+        out.push(atn_take(&bytes, &mut pos, width) - bias);
     }
     return out;
 }
 
 internal fn atn_decode(bytes: &ByteList) -> AtnSim {
     let mut p = 0;
-    let nrules = atn_take(bytes, &mut p, 2);
-    let ndec = atn_take(bytes, &mut p, 2);
-    let nstates = atn_take(bytes, &mut p, 2);
-    let num_tokens = atn_take(bytes, &mut p, 2);
+    let nrules = atn_take(&bytes, &mut p, 2);
+    let ndec = atn_take(&bytes, &mut p, 2);
+    let nstates = atn_take(&bytes, &mut p, 2);
+    let num_tokens = atn_take(&bytes, &mut p, 2);
 
-    let rule_start = atn_take_list(bytes, &mut p, nrules, 2, 0);
-    let decision_state = atn_take_list(bytes, &mut p, ndec, 2, 0);
+    let rule_start = atn_take_list(&bytes, &mut p, nrules, 2, 0);
+    let decision_state = atn_take_list(&bytes, &mut p, ndec, 2, 0);
 
-    let state_kind = atn_take_list(bytes, &mut p, nstates, 1, 0);
-    let state_tr_count = atn_take_list(bytes, &mut p, nstates, 2, 0);
+    let state_kind = atn_take_list(&bytes, &mut p, nstates, 1, 0);
+    let state_tr_count = atn_take_list(&bytes, &mut p, nstates, 2, 0);
     let mut state_tr_start: List<i32> = List::with_capacity(nstates);
     let mut ntrans_total = 0;
     for let count of &state_tr_count {
         state_tr_start.push(ntrans_total);
-        ntrans_total += *count;
+        ntrans_total += count;
     }
 
-    let tr_kind = atn_take_list(bytes, &mut p, ntrans_total, 1, 0);
-    let tr_target = atn_take_list(bytes, &mut p, ntrans_total, 2, 1);
-    let tr_label = atn_take_list(bytes, &mut p, ntrans_total, 3, 1);
-    let tr_follow = atn_take_list(bytes, &mut p, ntrans_total, 3, 1);
-    let tr_prec = atn_take_list(bytes, &mut p, ntrans_total, 2, 0);
+    let tr_kind = atn_take_list(&bytes, &mut p, ntrans_total, 1, 0);
+    let tr_target = atn_take_list(&bytes, &mut p, ntrans_total, 2, 1);
+    let tr_label = atn_take_list(&bytes, &mut p, ntrans_total, 3, 1);
+    let tr_follow = atn_take_list(&bytes, &mut p, ntrans_total, 3, 1);
+    let tr_prec = atn_take_list(&bytes, &mut p, ntrans_total, 2, 0);
 
-    let nsets = atn_take(bytes, &mut p, 2);
+    let nsets = atn_take(&bytes, &mut p, 2);
     let mut set_members: List<List<i32>> = List::with_capacity(nsets);
     let mut kinds = 0;
     for let mut i = 0; i < nsets; i += 1 {
-        let count = atn_take(bytes, &mut p, 2);
-        let members = atn_take_list(bytes, &mut p, count, 2, 0);
+        let count = atn_take(&bytes, &mut p, 2);
+        let members = atn_take_list(&bytes, &mut p, count, 2, 0);
         for let t of &members {
-            kinds = i32::max(kinds, *t + 1);
+            kinds = i32::max(kinds, t + 1);
         }
         set_members.push(members);
     }
@@ -110,7 +110,7 @@ internal fn atn_decode(bytes: &ByteList) -> AtnSim {
     let mut set_bits = List::<i64>::filled(nsets * set_words, 0);
     for let mut i = 0; i < nsets; i += 1 {
         for let t of &set_members[i] {
-            set_bits[i * set_words + *t / 64] |= 1 as i64 << (*t % 64) as i64;
+            set_bits[i * set_words + t / 64] |= 1 as i64 << (t % 64) as i64;
         }
     }
 

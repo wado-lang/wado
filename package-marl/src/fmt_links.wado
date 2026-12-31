@@ -19,7 +19,7 @@ internal fn new_ref_table() -> RefTable {
 /// spelling; the table key is normalized internally. The first definition
 /// for a given normalized label wins, per CommonMark.
 internal fn ref_table_insert(table: &mut RefTable, def: LinkReferenceDef) {
-    let key = normalize_label(&def.label);
+    let key = normalize_label(def.label);
     if !table.defs.contains_key(key) {
         table.defs[key] = def;
     }
@@ -68,18 +68,18 @@ pub fn parse_dest_and_title<S: AsStrSlice>(raw: S) -> Option<[String, String]> {
 /// `(...)`) must follow a blank. Stops where they end, so an inline link finds
 /// its `)` after the title rather than inside it.
 internal fn scan_dest_and_title(cur: &StrCursor, start: i32) -> Option<DestAndTitle> {
-    let mut p = skip_blanks(cur, start);
-    let Some([url, after_dest]) = scan_dest(cur, p) else {
+    let mut p = skip_blanks(&cur, start);
+    let Some([url, after_dest]) = scan_dest(&cur, p) else {
         return null;
     };
-    p = skip_blanks(cur, after_dest);
+    p = skip_blanks(&cur, after_dest);
     let mut title = "";
     if p > after_dest && cur.at(p) matches { Some('"' | '\'' | '(') } {
-        let Some([t, after_title]) = scan_title(cur, p) else {
+        let Some([t, after_title]) = scan_title(&cur, p) else {
             return null;
         };
         title = t;
-        p = skip_blanks(cur, after_title);
+        p = skip_blanks(&cur, after_title);
     }
     return Option::Some(DestAndTitle { url, title, end: p });
 }
@@ -131,7 +131,7 @@ fn scan_dest(cur: &StrCursor, start: i32) -> Option<[String, i32]> {
             if c matches { '<' | '\n' } {
                 return null;
             }
-            p = step(cur, p);
+            p = step(&cur, p);
         }
         return null;
     }
@@ -146,7 +146,7 @@ fn scan_dest(cur: &StrCursor, start: i32) -> Option<[String, i32]> {
             }
             depth -= 1;
         }
-        p = step(cur, p);
+        p = step(&cur, p);
     }
     if depth != 0 {
         return null;
@@ -167,7 +167,7 @@ fn scan_title(cur: &StrCursor, start: i32) -> Option<[String, i32]> {
         if open == '(' && c == '(' {
             return null;
         }
-        p = step(cur, p);
+        p = step(&cur, p);
     }
     return null;
 }

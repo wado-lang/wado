@@ -1,10 +1,9 @@
-//! The `stale_reference` lint: a use of a copy after a write to what it copied.
-//! A `&` of a type replaced on assignment is a copy of the value, and a closure
-//! copies the variables it reads, so either sees the old value. A slice shares
-//! its source's storage, and what it reads after a write there is unspecified.
-//! It runs on the monomorphized functions, so a generic body is checked per
-//! instance, with the type argument the instance made a copy of. See
-//! `docs/wep-2026-11-27-writable-references.md`.
+//! The `stale_reference` lint: a use of a closure or a slice after a write to
+//! what it was made from. A closure copies the variables it reads, so it sees
+//! the old value. A slice shares its source's storage, and what it reads after a
+//! write there is unspecified. It runs on the monomorphized functions, so a
+//! generic body is checked per instance. See
+//! `docs/wep-2026-12-22-second-class-references.md`.
 
 use crate::Lints;
 use crate::ast::{AstVisitor, Attribute, Expr, attrs_allow, inner_attrs_allow, lint, walk_expr};
@@ -20,7 +19,7 @@ use crate::tir::{
     CallArg, FunctionRef, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
     TirUnaryOp, TypeId,
 };
-use crate::tir_place::{Step, local_index, past_deref, step};
+use crate::tir_place::{Step, local_index, step};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -194,16 +193,15 @@ fn one_extends_other<T: PartialEq>(a: &[T], b: &[T]) -> bool {
     a.starts_with(b) || b.starts_with(a)
 }
 
-/// How the source spells the place `expr` names: a field read through a
-/// reference without the `*`.
+/// How the source spells the place `expr` names. A lent name is the place.
 fn spelling(expr: &TirExpr, type_table: &TypeTable) -> String {
     match (step(expr), &expr.kind) {
         (None, TirExprKind::Local { name, .. }) => name.clone(),
         (Some((Step::Field, base)), TirExprKind::FieldAccess { field_index, .. }) => {
             let name = type_table.field_name(base.type_id, *field_index);
-            format!("{}.{name}", spelling(past_deref(base), type_table))
+            format!("{}.{name}", spelling(base, type_table))
         }
-        (Some((Step::Deref, reference)), _) => format!("*{}", spelling(reference, type_table)),
+        (Some((Step::Deref, reference)), _) => spelling(reference, type_table),
         _ => unreachable!("`Place::of` named the place"),
     }
 }
@@ -224,13 +222,10 @@ enum Effect {
 /// What made a copy that a later write leaves behind.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Copier {
-    /// A `&` of a type replaced on assignment. Any other write reaches the
-    /// place it names.
-    Reference,
-    /// A closure, of a variable it reads. Every write leaves it behind.
+    /// A closure, of a variable it reads.
     Closure,
-    /// A slice, or an iterator, of the sequence whose storage it shares. Every
-    /// write leaves what it reads unspecified.
+    /// A slice, or an iterator, of the sequence whose storage it shares. A write
+    /// leaves what it reads unspecified.
     Slice,
 }
 
@@ -274,28 +269,25 @@ impl StaleRead {
                 format!(" in `{}::<{}>`", info.generic_name, args.join(", "))
             })
             .unwrap_or_default();
-        let (write, copier) = match self.taken.copier {
-            Copier::Reference => (
-                "assignment",
-                format!("a `&` of `{}`", type_table.name(self.taken.copied)),
+        let Self {
+            holder,
+            taken: Taken { spelled, .. },
+            written: Span { line, column, .. },
+            ..
+        } = self;
+        match self.taken.copier {
+            Copier::Closure => format!(
+                "{holder} holds a copy of `{spelled}` from before the write at \
+                 {line}:{column}, since a closure that only reads a variable copies \
+                 the value{instance}; `#[allow(stale_reference)]` waives this",
             ),
-            Copier::Closure => ("write", "a closure that only reads a variable".to_string()),
-            Copier::Slice => {
-                return format!(
-                    "{} shares the storage of `{}`, written at {}:{}, so what it \
-                     reads is unspecified{instance}; take it after the write, or \
-                     copy its elements before; `#[allow(stale_reference)]` waives \
-                     this",
-                    self.holder, self.taken.spelled, self.written.line, self.written.column,
-                );
-            }
-        };
-        format!(
-            "{} holds a copy of `{}` from before the {write} at {}:{}, \
-             since {copier} copies the value{instance}; \
-             `#[allow(stale_reference)]` waives this",
-            self.holder, self.taken.spelled, self.written.line, self.written.column,
-        )
+            Copier::Slice => format!(
+                "{holder} shares the storage of `{spelled}`, written at \
+                 {line}:{column}, so what it reads is unspecified{instance}; take \
+                 it after the write, or copy its elements before; \
+                 `#[allow(stale_reference)]` waives this",
+            ),
+        }
     }
 }
 
@@ -335,22 +327,11 @@ impl Walk<'_> {
         if !self.is_source_local(holder) {
             return;
         }
-        match &value.kind {
-            TirExprKind::Unary {
-                op: TirUnaryOp::Ref,
-                expr: inner,
-            } if self.type_table.ref_is_copy(value.type_id) => {
-                let taken = self.taken(Copier::Reference, inner);
-                self.held.copies.insert(holder, taken.into_iter().collect());
-            }
-            _ => {
-                if let Some(captured) = self.captured(value) {
-                    self.held.copies.insert(holder, captured.copies);
-                    self.held.lent.insert(holder, captured.lent);
-                } else if let Some(taken) = sliced {
-                    self.held.copies.insert(holder, vec![taken]);
-                }
-            }
+        if let Some(captured) = self.captured(value) {
+            self.held.copies.insert(holder, captured.copies);
+            self.held.lent.insert(holder, captured.lent);
+        } else if let Some(taken) = sliced {
+            self.held.copies.insert(holder, vec![taken]);
         }
     }
 
@@ -516,7 +497,7 @@ impl Walk<'_> {
         }
     }
 
-    /// Mark the closures and the slices a write in `target` leaves behind.
+    /// Mark the copies a write in `target` leaves behind.
     fn write(&mut self, target: &TirExpr, span: Span) {
         let mut target = target;
         loop {
@@ -535,7 +516,7 @@ impl Walk<'_> {
     fn write_place(&mut self, written: &Place, span: Span) {
         let Held { copies, stale, .. } = &mut self.held;
         for (&holder, taken) in copies {
-            for taken in taken.iter().filter(|t| t.copier != Copier::Reference) {
+            for taken in taken.iter() {
                 if matches!(written.effect_on(&taken.place), Effect::Replaces) {
                     stale.entry(holder).or_insert_with(|| (taken.clone(), span));
                 }

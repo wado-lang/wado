@@ -29,7 +29,7 @@ impl Bump for List<i32> {
 
 impl Bump for Wrap {
     fn bump(&mut self) {
-        match self {
+        match &mut self {
             Wrap::Some(xs) => xs.push(999),
             Wrap::None => {},
         }
@@ -46,7 +46,7 @@ fn get_wrap(h: &Holder) -> Wrap {
 
 fn via_reflect<T: ReflectStruct<FieldTypes = [..F]>, ..F: Bump>(t: &T) {
     for let f of ReflectStruct::<T>::members() {
-        f.get(t).bump();
+        f.get(&t).bump();
     }
 }
 

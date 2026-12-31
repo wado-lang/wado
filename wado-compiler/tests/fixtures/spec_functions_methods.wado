@@ -1,4 +1,4 @@
-// Methods: receivers, static methods, `Self`, calls through references, and
+// Methods: receivers, static methods, `Self`, calls on a lent receiver, and
 // several impl blocks for one type.
 
 struct Point {
@@ -47,13 +47,15 @@ test "Self and chained calls" {
     assert Point::origin().moved(1, 2).moved(3, 4).doubled_sum() == 20;
 }
 
-test "a call through a reference" {
+fn scale_twice(p: &mut Point) {
+    p.scale(2);                    // `p` is lent on
+    p.scale(2);
+}
+
+test "a call is lent its receiver" {
     let mut p = Point::new(1, 2);
-    let r = &p;
-    assert r.sum() == 3;           // `&self` through `&Point`
-    let m = &mut p;
-    m.scale(2);                    // `&mut self` through `&mut Point`
-    assert p.sum() == 6;
+    scale_twice(&mut p);
+    assert p.sum() == 12;
 }
 
 variant Shape {
@@ -67,7 +69,7 @@ impl Shape {
     }
 
     fn same_kind(&self, other: &Self) -> bool {
-        return match [*self, *other] {
+        return match [self, other] {
             [Circle(_), Circle(_)] => true,
             [Square(_), Square(_)] => true,
             _ => false,

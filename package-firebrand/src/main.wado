@@ -16,7 +16,7 @@ global USAGE: String = "usage: firebrand [--exact] [--limit N] [--all] [--cache 
 
 fn read_decls(path: &String) -> Result<List<Decl>, String> with Preopens {
     let source = fs::read_to_string(path).map_err(&|e| `${e}`)?;
-    return source_decls(path, &source);
+    return source_decls(&path, &source);
 }
 
 /// One hit: where it is, the owner it belongs to, its signature, and the first
@@ -26,7 +26,7 @@ fn render(d: &Decl) -> String {
     if !d.owner.is_empty() {
         line.push_str(`[${d.owner}] `);
     }
-    line.push_str(&d.head);
+    line.push_str(d.head);
     if let Some([first, _]) = d.doc.split_once("\n") {
         line.push_str(`  // ${first}`);
     } else if !d.doc.is_empty() {
@@ -50,7 +50,7 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process) {
         } else if argv[i] == "--limit" {
             i += 1;
             assert i < argv.len(), "--limit takes a number";
-            limit = i32::from_str(&argv[i]).expect("--limit takes a number");
+            limit = i32::from_str(argv[i]).expect("--limit takes a number");
         } else if argv[i] == "--cache" {
             i += 1;
             assert i < argv.len(), "--cache takes a path";
@@ -85,7 +85,7 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process) {
     let mut cache = load(&cache_path);
     let mut decls: List<Decl> = [];
     for let f of &files {
-        match cache.decls(f, read_decls) {
+        match cache.decls(&f, read_decls) {
             Ok(ds) => decls.extend(&ds.into_iter().filter(|d| all || !d.test).collect()),
             Err(e) => eprintln(`skipped ${f}: ${e}`),
         }

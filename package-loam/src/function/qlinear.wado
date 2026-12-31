@@ -29,10 +29,10 @@ internal fn q_linear_add(
     body.computes_in(ElementKind::F32);
     let sum = body.binary(
         _::Add,
-        &dequantized(decomposed, body, &ScaledCodes { codes: a, scale: a_scale, zero_point: a_zero_point })?,
-        &dequantized(decomposed, body, &ScaledCodes { codes: b, scale: b_scale, zero_point: b_zero_point })?,
+        &dequantized(&mut decomposed, &mut body, &ScaledCodes { codes: a, scale: a_scale, zero_point: a_zero_point })?,
+        &dequantized(&mut decomposed, &mut body, &ScaledCodes { codes: b, scale: b_scale, zero_point: b_zero_point })?,
     );
-    body.output_as(quantized_like(decomposed, body, &sum, &Scaling { scale, zero_point }, &a)?, &c);
+    body.output_as(quantized_like(&mut decomposed, &mut body, &sum, &Scaling { scale, zero_point }, &a)?, &c);
     return Result::Ok(());
 }
 
@@ -46,8 +46,8 @@ internal fn q_linear_mul(
     let { a, a_scale, a_zero_point, b, b_scale, b_zero_point, c_scale: scale, c_zero_point: zero_point, c } = op;
     body.computes_in(ElementKind::F32);
     let product = scaled_product(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         &ScaledCodes { codes: a, scale: a_scale, zero_point: a_zero_point },
         &ScaledCodes { codes: b, scale: b_scale, zero_point: b_zero_point },
         &Scaling { scale, zero_point },
@@ -64,9 +64,13 @@ internal fn q_linear_sigmoid(
 ) -> Result<(), String> {
     let { x, x_scale, x_zero_point, y_scale: scale, y_zero_point: zero_point, y } = op;
     body.computes_in(ElementKind::F32);
-    let reals = dequantized(decomposed, body, &ScaledCodes { codes: x, scale: x_scale, zero_point: x_zero_point })?;
+    let reals = dequantized(&mut decomposed, &mut body, &ScaledCodes {
+        codes: x,
+        scale: x_scale,
+        zero_point: x_zero_point,
+    })?;
     let squashed = body.unary(_::Sigmoid, &reals);
-    body.output_as(quantized_like(decomposed, body, &squashed, &Scaling { scale, zero_point }, &x)?, &y);
+    body.output_as(quantized_like(&mut decomposed, &mut body, &squashed, &Scaling { scale, zero_point }, &x)?, &y);
     return Result::Ok(());
 }
 
@@ -79,9 +83,13 @@ internal fn q_linear_leaky_relu(
 ) -> Result<(), String> {
     let { x, x_scale, x_zero_point, y_scale: scale, y_zero_point: zero_point, alpha, y } = op;
     body.computes_in(ElementKind::F32);
-    let reals = dequantized(decomposed, body, &ScaledCodes { codes: x, scale: x_scale, zero_point: x_zero_point })?;
+    let reals = dequantized(&mut decomposed, &mut body, &ScaledCodes {
+        codes: x,
+        scale: x_scale,
+        zero_point: x_zero_point,
+    })?;
     let bent = body.leaky_relu(&reals, alpha);
-    body.output_as(quantized_like(decomposed, body, &bent, &Scaling { scale, zero_point }, &x)?, &y);
+    body.output_as(quantized_like(&mut decomposed, &mut body, &bent, &Scaling { scale, zero_point }, &x)?, &y);
     return Result::Ok(());
 }
 
@@ -96,7 +104,11 @@ internal fn q_linear_softmax(
     let { x, x_scale, x_zero_point, y_scale: scale, y_zero_point, axis: given, opset, y } = op;
     let into = Scaling { scale, zero_point: Option::Some(y_zero_point) };
     body.computes_in(ElementKind::F32);
-    let reals = dequantized(decomposed, body, &ScaledCodes { codes: x, scale: x_scale, zero_point: x_zero_point })?;
+    let reals = dequantized(&mut decomposed, &mut body, &ScaledCodes {
+        codes: x,
+        scale: x_scale,
+        zero_point: x_zero_point,
+    })?;
     let rank = decomposed.extents_of(x)?.len();
     let axis = decomposed.axis_of(given, rank)?;
     let chances = if opset < 13 {
@@ -105,7 +117,7 @@ internal fn q_linear_softmax(
         let last = body.softmax_from(&body.moved(&reals, rank, axis, rank - 1), rank - 1, rank);
         body.moved(&last, rank, rank - 1, axis);
     };
-    body.output_as(quantized_like(decomposed, body, &chances, &into, &x)?, &y);
+    body.output_as(quantized_like(&mut decomposed, &mut body, &chances, &into, &x)?, &y);
     return Result::Ok(());
 }
 
@@ -139,12 +151,12 @@ internal fn q_linear_average_pool(
         strides,
     };
     return pooled(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         &ScaledCodes { codes: x, scale: x_scale, zero_point: x_zero_point },
         &Scaling { scale, zero_point },
         channels_last != 0,
-        &|decomposed, body, reals| window_means(decomposed, body, reals, &window, count_include_pad != 0),
+        &|decomposed, body, reals| window_means(&mut decomposed, &mut body, &reals, &window, count_include_pad != 0),
         &y,
     );
 }
@@ -158,12 +170,12 @@ internal fn q_linear_global_average_pool(
 ) -> Result<(), String> {
     let { x, x_scale, x_zero_point, y_scale: scale, y_zero_point, channels_last, y } = op;
     return pooled(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         &ScaledCodes { codes: x, scale: x_scale, zero_point: Option::Some(x_zero_point) },
         &Scaling { scale, zero_point: Option::Some(y_zero_point) },
         channels_last != 0,
-        &|_, body, reals| Result::Ok(body.binary(_::ReduceMean, reals, &body.axes_from(2, reals))),
+        &|_, body, reals| Result::Ok(body.binary(_::ReduceMean, &reals, &body.axes_from(2, &reals))),
         &y,
     );
 }
@@ -179,13 +191,13 @@ fn pooled(
     means: &fn(&mut Decomposed, &mut FunctionBody, &String) -> Result<String, String>,
     y: &Option<String>,
 ) -> Result<(), String> {
-    let spatial = spatial_axes(decomposed, x.codes)?;
+    let spatial = spatial_axes(&decomposed, x.codes)?;
     body.computes_in(ElementKind::F32);
-    let given = dequantized(decomposed, body, x)?;
+    let given = dequantized(&mut decomposed, &mut body, &x)?;
     let second = if last { body.moved(&given, spatial + 2, spatial + 1, 1) } else { given };
-    let averaged = means(decomposed, body, &second)?;
+    let averaged = means(&mut decomposed, &mut body, &second)?;
     let placed = if last { body.moved(&averaged, spatial + 2, 1, spatial + 1) } else { averaged };
-    body.output_as(quantized_like(decomposed, body, &placed, into, &x.codes)?, y);
+    body.output_as(quantized_like(&mut decomposed, &mut body, &placed, &into, &x.codes)?, &y);
     return Result::Ok(());
 }
 
@@ -208,9 +220,9 @@ internal fn q_linear_reduce_mean(
     } = op;
     body.computes_in(ElementKind::F32);
     let of = ScaledCodes { codes: data, scale: data_scale, zero_point: data_zero_point };
-    let reals = dequantized(decomposed, body, &of)?;
+    let reals = dequantized(&mut decomposed, &mut body, &of)?;
     let means = body.node(_::ReduceMean, [reals, body.ints(axes)], [int_holder("keepdims", keepdims)]);
-    body.output_as(quantized_like(decomposed, body, &means, &Scaling { scale, zero_point }, &data)?, &reduced);
+    body.output_as(quantized_like(&mut decomposed, &mut body, &means, &Scaling { scale, zero_point }, &data)?, &reduced);
     return Result::Ok(());
 }
 
@@ -230,7 +242,7 @@ internal fn q_linear_concat(
     body.computes_in(ElementKind::F32);
     let mut reals: List<String> = [];
     for let at of (0..<inputs.len()).into_iter().step_by(3) {
-        reals.push(dequantized(decomposed, body, &ScaledCodes {
+        reals.push(dequantized(&mut decomposed, &mut body, &ScaledCodes {
             codes: inputs[at],
             scale: inputs[at + 1],
             zero_point: if inputs[at + 2] == "" { null } else { Option::Some(inputs[at + 2]) },
@@ -240,7 +252,7 @@ internal fn q_linear_concat(
     let joined = body.node(_::Concat, reals, [int_holder("axis", axis as i64)]);
     // The output's element is its zero point's own.
     let into = Scaling { scale, zero_point: Option::Some(y_zero_point) };
-    body.output_as(quantized_like(decomposed, body, &joined, &into, &y_zero_point)?, &y);
+    body.output_as(quantized_like(&mut decomposed, &mut body, &joined, &into, &y_zero_point)?, &y);
     return Result::Ok(());
 }
 
@@ -256,10 +268,10 @@ internal fn q_linear_where(
     let of_y = ScaledCodes { codes: y, scale: y_scale, zero_point: Option::Some(y_zero_point) };
     let chosen = body.node(_::Where, [
         condition,
-        dequantized(decomposed, body, &of_x)?,
-        dequantized(decomposed, body, &of_y)?,
+        dequantized(&mut decomposed, &mut body, &of_x)?,
+        dequantized(&mut decomposed, &mut body, &of_y)?,
     ], []);
     let into = Scaling { scale, zero_point: Option::Some(z_zero_point) };
-    body.output_as(quantized_like(decomposed, body, &chosen, &into, &x)?, &z);
+    body.output_as(quantized_like(&mut decomposed, &mut body, &chosen, &into, &x)?, &z);
     return Result::Ok(());
 }

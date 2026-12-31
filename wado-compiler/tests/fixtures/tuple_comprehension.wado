@@ -7,13 +7,13 @@ trait Doubled with () {
 
 impl Doubled for i32 {
     fn doubled(&self) -> i32 {
-        return *self * 2;
+        return self * 2;
     }
 }
 
 impl Doubled for String {
     fn doubled(&self) -> String {
-        return `${*self}${*self}`;
+        return `${self}${self}`;
     }
 }
 
@@ -23,7 +23,7 @@ trait DoubleAll with () {
 
 impl<..T: Doubled> DoubleAll for [..T] {
     fn double_all(&self) -> [..T] {
-        return [for let v of *self { v.doubled() }];
+        return [for let v of self { v.doubled() }];
     }
 }
 
@@ -36,7 +36,7 @@ trait Labels with () {
 
 impl<..T: Display> Labels for [..T] {
     fn labels(&self) -> String {
-        let rendered = [for let v of *self { `${v}` }];
+        let rendered = [for let v of self { `${v}` }];
         let mut parts: List<String> = [];
         for let s of rendered {
             parts.push(s);
@@ -45,7 +45,7 @@ impl<..T: Display> Labels for [..T] {
     }
 
     fn indexed_labels(&self) -> String {
-        let rendered = [for let [i, v] of (*self).enumerate() { `${i}=${v}` }];
+        let rendered = [for let [i, v] of self.enumerate() { `${i}=${v}` }];
         let mut parts: List<String> = [];
         for let s of rendered {
             parts.push(s);

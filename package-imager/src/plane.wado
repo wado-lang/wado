@@ -102,18 +102,19 @@ impl PlaneRows {
 
     /// Make the row at `y`, a sample for each pixel.
     fn make(&mut self, y: i32) {
-        let plane = &self.plane;
-        let [near, beside] = plane.down.sources(y);
-        let [near, beside] = [plane.start + near * plane.stride, plane.start + beside * plane.stride];
-        let is_whole = plane.across.factor == plane.across.most;
-        if is_whole && near == beside {
-            self.row.copy_from(0, &plane.samples, near, self.width);
+        let [near, beside] = self.plane.down.sources(y);
+        let [near, beside] = [
+            self.plane.start + near * self.plane.stride, self.plane.start + beside * self.plane.stride,
+        ];
+        let across = self.plane.across;
+        if across.factor == across.most && near == beside {
+            self.row.copy_from(0, &self.plane.samples, near, self.width);
             return;
         }
-        let length = plane.across.length;
+        let length = across.length;
         for let mut x = 0; x < length; x += 16 {
-            let a = plane.samples.load_at::<i8x16>(near + x);
-            let b = plane.samples.load_at::<i8x16>(beside + x);
+            let a = self.plane.samples.load_at::<i8x16>(near + x);
+            let b = self.plane.samples.load_at::<i8x16>(beside + x);
             let low = i16x8::extend_low_i8x16_u(a) * i16x8::splat(3) + i16x8::extend_low_i8x16_u(b);
             let high = i16x8::extend_high_i8x16_u(a) * i16x8::splat(3) + i16x8::extend_high_i8x16_u(b);
             self.blended.store_at(2 + x * 2, low);
@@ -125,12 +126,12 @@ impl PlaneRows {
         ];
         self.blended.store_at(0, first);
         self.blended.store_at(length * 2 + 2, last);
-        if plane.across.is_half() {
-            self.interpolate(plane.half_at(0, y), plane.half_at(1, y));
+        if across.is_half() {
+            self.interpolate(self.plane.half_at(0, y), self.plane.half_at(1, y));
         } else {
-            let half = plane.half_at(0, y);
+            let half = self.plane.half_at(0, y);
             for let x of 0..<self.width {
-                let sixteenths = 4 * self.blended.load_at::<i16>(2 + plane.across.sources(x).0 * 2) as i32;
+                let sixteenths = 4 * self.blended.load_at::<i16>(2 + across.sources(x).0 * 2) as i32;
                 self.row[x] = (sixteenths + half >> 4) as u8;
             }
         }

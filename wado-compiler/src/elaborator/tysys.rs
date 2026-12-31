@@ -229,21 +229,21 @@ impl TypeSystem {
         }
     }
 
-    /// How the call `expr` lends its result, where it calls a projection.
-    /// `methods` and `statics` answer the declaration a dispatch recorded.
-    pub(crate) fn call_lends(
+    /// How `expr` lends the place it names, where it calls a projection or is
+    /// a name that was lent one. `names` answers how a name was lent, and
+    /// `methods` and `statics` the declaration a dispatch recorded.
+    pub(crate) fn lends(
         &self,
         expr: &Expr,
+        names: impl FnOnce(AstId) -> Option<RefKind>,
         methods: impl FnOnce(AstId) -> Option<DefId>,
         statics: impl FnOnce(AstId) -> Option<DefId>,
     ) -> Option<RefKind> {
         let callee = match expr {
+            Expr::Ident(ident) => return names(ident.id),
             Expr::MethodCall(call) => methods(call.id),
             Expr::StaticMethodCall(call) => statics(call.id),
-            Expr::Call(call) => statics(call.id).or_else(|| match &call.callee {
-                Expr::Ident(ident) => self.resolutions.declared_if_walked(ident.id),
-                _ => None,
-            }),
+            Expr::Call(call) => statics(call.id),
             _ => None,
         }?;
         self.callee_lends(callee)
@@ -251,7 +251,9 @@ impl TypeSystem {
 
     /// How a call of `callee` lends its result, where it is a projection.
     pub(super) fn callee_lends(&self, callee: DefId) -> Option<RefKind> {
-        self.callee_decl(callee)?.lends
+        self.builtin_registry
+            .lends(callee)
+            .or_else(|| self.callee_decl(callee)?.lends)
     }
 
     /// The method declaration `callee` is called by: an impl's, or a trait's.

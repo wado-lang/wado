@@ -10,7 +10,7 @@ use { nan_in } from "./elementwise.wado";
 /// Operand `index`, rows of features, as floats: "of shape [N,C] or [C]. In the
 /// latter case, it will be treated as [1,C]".
 internal fn rows<O: Operand>(decomposed: &Decomposed, body: &mut FunctionBody, index: O) -> Result<String, String> {
-    return Result::Ok(body.cast(decomposed.batched(body, index, 2)?));
+    return Result::Ok(body.cast(decomposed.batched(&mut body, index, 2)?));
 }
 
 /// The numbers an attribute lists.
@@ -24,11 +24,11 @@ impl Numbers {
     internal fn of(decomposed: &Decomposed, a: &Attr) -> Result<[Numbers, ElementKind], String> {
         return match &a.tensor {
             Some({ elements: Ints(v), .. }) => Result::Ok([
-                Numbers::Ints(*v),
+                Numbers::Ints(v),
                 a.tensor.unwrap().element(),
             ]),
             Some({ elements: Floats(v), .. }) => Result::Ok([
-                Numbers::Floats(*v),
+                Numbers::Floats(v),
                 a.tensor.unwrap().element(),
             ]),
             _ => Result::Err(`${decomposed.node.site()}: ${a.name} holds neither integers nor floats`),
@@ -36,7 +36,7 @@ impl Numbers {
     }
 
     internal fn len(&self) -> i32 {
-        return match self {
+        return match &self {
             Ints(v) => v.len(),
             Floats(v) => v.len(),
         };
@@ -44,8 +44,8 @@ impl Numbers {
 
     /// The floats that the attribute `name` lists.
     internal fn floats(&self, decomposed: &Decomposed, name: String) -> Result<List<f32>, String> {
-        return match self {
-            Floats(v) => Result::Ok(*v),
+        return match &self {
+            Floats(v) => Result::Ok(v),
             Ints(_) => Result::Err(`${decomposed.node.site()}: ${name} holds integers rather than floats`),
         };
     }
@@ -60,16 +60,16 @@ impl Numbers {
 
     /// The ones at `sources`, in that order.
     internal fn chosen(&self, sources: &List<i32>) -> Numbers {
-        return match self {
+        return match &self {
             Ints(v) => Numbers::Ints(sources.into_iter().map(|at| v[at]).collect()),
             Floats(v) => Numbers::Floats(sources.into_iter().map(|at| v[at]).collect()),
         };
     }
 
     internal fn list(&self, body: &mut FunctionBody) -> String {
-        return match self {
-            Ints(v) => body.ints(*v),
-            Floats(v) => body.floats(*v),
+        return match &self {
+            Ints(v) => body.ints(v),
+            Floats(v) => body.floats(v),
         };
     }
 
@@ -79,7 +79,7 @@ impl Numbers {
         if self.len() != 1 {
             return Result::Err(`${decomposed.node.site()}: ${name} holds ${self.len()} values rather than one`);
         }
-        return Result::Ok(body.binary(_::Squeeze, &self.list(body), &body.ints([0])));
+        return Result::Ok(body.binary(_::Squeeze, &self.list(&mut body), &body.ints([0])));
     }
 
     /// The ones of the attribute `name`, one for all the features of `x` or one
@@ -92,10 +92,10 @@ impl Numbers {
         name: String,
     ) -> Result<String, String> {
         if self.len() <= 1 {
-            return self.scalar(decomposed, body, name);
+            return self.scalar(&decomposed, &mut body, name);
         }
-        decomposed.extent_is([*x, decomposed.last_axis(*x)?], &Poly::constant(self.len() as i64))?;
-        return Result::Ok(self.list(body));
+        decomposed.extent_is([x, decomposed.last_axis(x)?], &Poly::constant(self.len() as i64))?;
+        return Result::Ok(self.list(&mut body));
     }
 }
 
@@ -107,7 +107,7 @@ internal fn floats_given(
     tensor: &Option<Attr>,
 ) -> Result<List<f32>, String> {
     return if let Some(a) = tensor {
-        floats_of(decomposed, a);
+        floats_of(&decomposed, &a);
     } else {
         Result::Ok(listed.unwrap_or([]));
     };
@@ -115,7 +115,7 @@ internal fn floats_given(
 
 /// The floats that `a`, a tensor, holds.
 internal fn floats_of(decomposed: &Decomposed, a: &Attr) -> Result<List<f32>, String> {
-    return Numbers::of(decomposed, a)?.0.floats(decomposed, a.name);
+    return Numbers::of(&decomposed, &a)?.0.floats(&decomposed, a.name);
 }
 
 /// The labels a node lists, by one of two attributes.
@@ -139,7 +139,7 @@ impl Labels {
     }
 
     internal fn len(&self) -> i32 {
-        return match self {
+        return match &self {
             Integers(v) => v.len(),
             Texts(v) => v.len(),
         };
@@ -147,9 +147,9 @@ impl Labels {
 
     /// The ones at `places`, each less than `len`.
     fn chosen(&self, body: &mut FunctionBody, places: &String) -> String {
-        return match self {
-            Integers(v) => body.binary(_::Gather, &body.ints(*v), places),
-            Texts(v) => body.spelled(places, v, ""),
+        return match &self {
+            Integers(v) => body.binary(_::Gather, &body.ints(v), &places),
+            Texts(v) => body.spelled(&places, &v, ""),
         };
     }
 }
@@ -169,20 +169,20 @@ impl Lookup {
         let mut nan: Option<i32> = null;
         let mut sources: List<i32> = [];
         let compared = |a: i32, b: i32| -> Ordering {
-            return match keys {
+            return match &keys {
                 Ints(v) => v[a].cmp(&v[b]),
                 Floats(v) => v[a].cmp(&v[b]),
             };
         };
         for let at of 0..<keys.len() {
-            if keys matches { Floats(v) && v[at].is_nan() } {
+            if &keys matches { Floats(v) && v[at].is_nan() } {
                 nan = Option::Some(at);
             } else {
                 sources.push(at);
             }
         }
         // A stable sort leaves the last of equal keys last.
-        sources.sort_by(&|a, b| compared(*a, *b));
+        sources.sort_by(&|a, b| compared(a, b));
         let mut distinct: List<i32> = [];
         for let [i, at] of sources.into_iter().enumerate() {
             if i + 1 == sources.len() || compared(at, sources[i + 1]) != Ordering::Equal {
@@ -205,7 +205,7 @@ impl Lookup {
         let mut step = self.sources.len() / 2;
         while step > 0 {
             let next = body.binary(_::Add, &at, &body.whole(step as i64));
-            let is_past = body.binary(_::LessOrEqual, &body.binary(_::Gather, sorted, &next), x);
+            let is_past = body.binary(_::LessOrEqual, &body.binary(_::Gather, &sorted, &next), &x);
             at = body.node(_::Where, [is_past, next, at], []);
             step /= 2;
         }
@@ -223,19 +223,19 @@ internal fn mapped(
     x: &String,
     default: &String,
 ) -> Result<String, String> {
-    let order = Lookup::of(keys);
-    let mut y = *default;
+    let order = Lookup::of(&keys);
+    let mut y = default;
     if !order.sources.is_empty() {
-        let table = values.chosen(&order.sources).list(body);
-        let sorted = keys.chosen(&order.sources).list(body);
-        let at = order.searched(body, &sorted, x);
-        let is_found = body.binary(_::Equal, &body.binary(_::Gather, &sorted, &at), x);
-        y = body.node(_::Where, [is_found, body.binary(_::Gather, &table, &at), *default], []);
+        let table = values.chosen(&order.sources).list(&mut body);
+        let sorted = keys.chosen(&order.sources).list(&mut body);
+        let at = order.searched(&mut body, &sorted, &x);
+        let is_found = body.binary(_::Equal, &body.binary(_::Gather, &sorted, &at), &x);
+        y = body.node(_::Where, [is_found, body.binary(_::Gather, &table, &at), default], []);
     }
     // "Float keys with value 'NaN' match any input 'NaN' value".
     if let Some(source) = order.nan {
-        let own = values.chosen(&[source]).scalar(decomposed, body, "values")?;
-        y = body.node(_::Where, [nan_in(body, x), own, y], []);
+        let own = values.chosen(&[source]).scalar(&decomposed, &mut body, "values")?;
+        y = body.node(_::Where, [nan_in(&mut body, &x), own, y], []);
     }
     return Result::Ok(y);
 }
@@ -283,15 +283,15 @@ impl Transform {
     internal fn applied(&self, body: &mut FunctionBody, scores: &String) -> String {
         let softmax = |inner: &mut FunctionBody, x: String| inner.node(_::Softmax, [x], [int_holder("axis", -1)]);
         return match self {
-            _::None => *scores,
-            _::Logistic => body.unary(_::Sigmoid, scores),
-            _::Softmax => softmax(body, *scores),
+            _::None => scores,
+            _::Logistic => body.unary(_::Sigmoid, &scores),
+            _::Softmax => softmax(&mut body, scores),
             _::SoftmaxZero => {
-                let is_zero = body.binary(_::Equal, scores, &body.constant(0.0));
-                let barred = body.node(_::Where, [is_zero, body.constant(f32::NEG_INFINITY), *scores], []);
-                body.node(_::Where, [is_zero, *scores, softmax(body, barred)], []);
+                let is_zero = body.binary(_::Equal, &scores, &body.constant(0.0));
+                let barred = body.node(_::Where, [is_zero, body.constant(f32::NEG_INFINITY), scores], []);
+                body.node(_::Where, [is_zero, scores, softmax(&mut body, barred)], []);
             },
-            _::Probit => probit(body, scores),
+            _::Probit => probit(&mut body, &scores),
         };
     }
 
@@ -306,17 +306,17 @@ impl Transform {
         own: &String,
         rest: Rest,
     ) -> Result<String, String> {
-        let negated = body.unary(_::Neg, own);
+        let negated = body.unary(_::Neg, &own);
         let [first, second] = match self {
             _::None | _::Softmax | _::SoftmaxZero => [
                 match rest {
                     _::OfOne => body.binary(_::Add, &negated, &body.constant(1.0)),
                     _::OfZero => negated,
-                }, *own,
+                }, own,
             ],
             _::Logistic => [
                 body.unary(_::Sigmoid, &negated),
-                body.unary(_::Sigmoid, own),
+                body.unary(_::Sigmoid, &own),
             ],
             _::Probit => {
                 return Result::Err(
@@ -341,7 +341,7 @@ internal enum Rest {
 /// is written as `-w / (sqrt(v^2 - w) + v)`.
 fn probit(body: &mut FunctionBody, p: &String) -> String {
     let a: f32 = 0.147;
-    let x = body.binary(_::Sub, &body.binary(_::Add, p, p), &body.constant(1.0));
+    let x = body.binary(_::Sub, &body.binary(_::Add, &p, &p), &body.constant(1.0));
     let log = body.log1p(&body.unary(_::Neg, &body.binary(_::Mul, &x, &x)));
     let half = body.binary(_::Mul, &log, &body.constant(0.5));
     let v = body.binary(_::Add, &half, &body.constant(2.0 / (f32::PI * a)));
@@ -358,7 +358,7 @@ fn probit(body: &mut FunctionBody, p: &String) -> String {
 
 /// The index of the first of the highest `scores` of each example.
 internal fn highest(body: &mut FunctionBody, scores: &String) -> String {
-    return body.node(_::ArgMax, [*scores], [
+    return body.node(_::ArgMax, [scores], [
         int_holder("axis", 1),
         int_holder("keepdims", 0),
     ]);
@@ -367,7 +367,7 @@ internal fn highest(body: &mut FunctionBody, scores: &String) -> String {
 /// 1 for each example whose only score, `own`, is above `limit`, and 0 for any
 /// other.
 internal fn above(body: &mut FunctionBody, own: &String, limit: f32) -> String {
-    let is_above = body.binary(_::Greater, own, &body.constant(limit));
+    let is_above = body.binary(_::Greater, &own, &body.constant(limit));
     return body.cast_to(body.binary(_::Squeeze, &is_above, &body.ints([1])), ElementKind::I64);
 }
 
@@ -382,5 +382,5 @@ internal fn classified(
 ) {
     let [y, z] = outputs;
     body.kept_as(&scores, &z);
-    body.output_as(labels.chosen(body, best), &y);
+    body.output_as(labels.chosen(&mut body, &best), &y);
 }

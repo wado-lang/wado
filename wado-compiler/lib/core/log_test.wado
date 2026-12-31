@@ -52,20 +52,18 @@ fn text_event(level: Level, message: String, fields: Value) -> Event {
 
 test "captures message, level, and caller location" {
     let mut sink = CaptureSink {};
+    let expected_line = #line + 2;
     with Log => &mut sink do {
-        let expected_line = #line + 1;
         error(`hello`);
-        assert sink.events.len() == 1;
-        let e = sink.events[0];
-        assert e.message == "hello";
-        assert e.meta.level matches { _::Error };
-        assert e.meta.line == expected_line;
-        assert e.meta.file.contains("log_test.wado");
-
         error(`heads up`, { code: 1 });
-        assert sink.events.len() == 2;
-        assert sink.events[1].fields matches { Object(_) };
     };
+    assert sink.events.len() == 2;
+    let e = sink.events[0];
+    assert e.message == "hello";
+    assert e.meta.level matches { _::Error };
+    assert e.meta.line == expected_line;
+    assert e.meta.file.contains("log_test.wado");
+    assert sink.events[1].fields matches { Object(_) };
 }
 
 test "fields that will not serialize reach the sink as the reason" {
@@ -95,16 +93,14 @@ test "generic field accepts any Serialize value, preserving the data model" {
     let mut sink = CaptureSink {};
     with Log => &mut sink do {
         error(`with fields`, { user: "alice", n: 42 });
-        let e = sink.events[0];
-        if let Object(map) = e.fields {
-            assert map.len() == 2;
-            assert map.get("user") matches { Some(String(_)) };
-            // Real to_value preserves Int (a JSON round-trip would give Float).
-            assert map.get("n") matches { Some(Int(42)) };
-        } else {
-            panic("expected Object fields");
-        }
     };
+    let Object(map) = sink.events[0].fields else {
+        panic("expected Object fields");
+    };
+    assert map.len() == 2;
+    assert map.get("user") matches { Some(String(_)) };
+    // Real to_value preserves Int (a JSON round-trip would give Float).
+    assert map.get("n") matches { Some(Int(42)) };
 }
 
 test "an event with no fields carries an empty object" {
@@ -600,7 +596,7 @@ struct Echo {
 impl Log for Echo {
     fn event(&mut self, ignored: Event) with Log {
         self.count += 1;
-        with Log => move self do {
+        with Log => &mut self do {
             error(`again`);
         };
         resume ();

@@ -10,7 +10,11 @@ struct Point {
 struct Slot {}
 
 affine struct Handle {
-    to: &mut Slot,
+    to: Slot,
+}
+
+impl Drop for Handle {
+    fn drop(self) {}
 }
 
 fn equal_steps<..F: Ord>(t: [..F]) -> i32 {
@@ -27,7 +31,7 @@ fn equal_steps<..F: Ord>(t: [..F]) -> i32 {
 fn shown<..F: Inspect, ..G: Inspect + Default>(a: [..F], b: [..G]) -> String {
     let mut out = "";
     for let v of [..a, 7, ..b] {
-        out.push_str(&`${v:?};`);
+        out.push_str(`${v:?};`);
     }
     return out;
 }
@@ -49,6 +53,5 @@ test "a second pack" {
 }
 
 test "an affine position" {
-    let mut slot = Slot {};
-    assert counted([1, "a"], Handle { to: &mut slot }) == 3;
+    assert counted([1, "a"], Handle { to: Slot {} }) == 3;
 }

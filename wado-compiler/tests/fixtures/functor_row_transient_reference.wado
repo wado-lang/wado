@@ -16,7 +16,7 @@ fn read_point(p: &Point) -> i32 {
 
 #[inline("never")]
 fn apply(f: fn(&Point) -> i32, p: &Point) -> i32 {
-    return f(p);
+    return f(&p);
 }
 
 export fn run() {
@@ -34,7 +34,7 @@ __DATA__
     "wir_not_expect:O2": ["//Point\" {"],
     "wir_contrast": {"O2": [
         {
-            "#[inline(\"never\")]\nfn read_point(p: &Point) -> i32 {": "global mut KEPT: List<&Point> = [];\n\n#[inline(\"never\")]\nfn read_point(p: &Point) -> i32 {\n    KEPT.push(p);"
+            "#[inline(\"never\")]\nfn read_point(p: &Point) -> i32 {": "global mut KEPT: List<Point> = [];\n\n#[inline(\"never\")]\nfn read_point(p: &Point) -> i32 {\n    KEPT.push(p);"
         }
     ]}
 }

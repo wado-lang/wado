@@ -28,10 +28,10 @@ impl Handler for Counter {
 }
 
 fn walk<H: Handler>(h: &mut H, c: &Choice) {
-    match c {
+    match &c {
         A(a) => {
             for let child of &a.children {
-                walk(h, child);
+                walk(&mut h, &child);
             }
         },
         B(b) => h.on_value(b.value),
@@ -40,7 +40,7 @@ fn walk<H: Handler>(h: &mut H, c: &Choice) {
 
 pub fn count(c: &Choice) -> i32 {
     let mut counter = Counter { total: 0 };
-    walk(&mut counter, c);
+    walk(&mut counter, &c);
     return counter.total;
 }
 

@@ -16,21 +16,21 @@ pub variant Extent {
 impl Extent {
     /// The length a `dim_param` names.
     pub fn symbol(name: &String) -> Extent {
-        return Extent::Symbolic(Poly::symbol(name));
+        return Extent::Symbolic(Poly::symbol(&name));
     }
 
     /// The length a `dim_param` names: the polynomial it spells where it is
     /// arithmetic over names (`spelled_poly`), else one symbol of its own.
     pub fn param(text: &String) -> Extent {
-        if let Some(p) = spelled_poly(text, &HashMap::<String, i32>::new()) && let Some(e) = Extent::of(p) {
+        if let Some(p) = spelled_poly(&text, &HashMap::<String, i32>::new()) && let Some(e) = Extent::of(p) {
             return e;
         }
-        return Extent::symbol(text);
+        return Extent::symbol(&text);
     }
 
     /// The symbol the length is, where it is one symbol and nothing more.
     pub fn lone_symbol(&self) -> Option<String> {
-        let Symbolic(p) = *self else {
+        let Symbolic(p) = self else {
             return null;
         };
         let read = p.symbols();
@@ -53,9 +53,9 @@ impl Extent {
 
     /// The length as a polynomial.
     pub fn poly(&self) -> Poly {
-        return match self {
-            Static(n) => Poly::constant(*n as i64),
-            Symbolic(p) => *p,
+        return match &self {
+            Static(n) => Poly::constant(n as i64),
+            Symbolic(p) => p,
         };
     }
 
@@ -79,7 +79,7 @@ impl Extent {
 
     /// Whether the length reads a symbol the run derives.
     pub fn is_derived(&self) -> bool {
-        return self matches { Symbolic(p) && p.is_derived() };
+        return &self matches { Symbolic(p) && p.is_derived() };
     }
 
     /// Whether the length reads one the host counts, which no caller's `dims`
@@ -115,7 +115,7 @@ pub struct Solved {
 /// `read` holds is solved already.
 pub fn solved(extents: &List<Extent>, read: &HashSet<String>) -> List<Solved> {
     let mut found: List<Solved> = [];
-    let mut known = *read;
+    let mut known = read;
     for let alone of [true, false] {
         let mut more = true;
         while more {
@@ -153,9 +153,9 @@ pub fn spelled_poly(text: &String, fixed: &HashMap<String, i32>) -> Option<Poly>
     }
     let mut sum = Poly::constant(0);
     let mut sign = 1 as i64;
-    let mut product = operand(&words[0], fixed)?;
+    let mut product = operand(&words[0], &fixed)?;
     for let i of (1..<words.len()).into_iter().step_by(2) {
-        let next = operand(&words[i + 1], fixed)?;
+        let next = operand(&words[i + 1], &fixed)?;
         let op = words[i];
         if op == "*" {
             product = product.try_mul(&next)?;
@@ -186,17 +186,17 @@ fn operand(word: &String, fixed: &HashMap<String, i32>) -> Option<Poly> {
     if !(first.is_ascii_alphabetic() || first == '_') || !chars.all(&|c| c.is_ascii_alphanumeric() || c == '_') {
         return null;
     }
-    if let Some(value) = fixed.get(*word) {
+    if let Some(value) = fixed.get(word) {
         return Option::Some(Poly::constant(value as i64));
     }
-    return Option::Some(Poly::symbol(word));
+    return Option::Some(Poly::symbol(&word));
 }
 
 impl Display for Extent {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             Static(n) => f.write_str(`${n}`),
-            Symbolic(p) => p.fmt(f),
+            Symbolic(p) => p.fmt(&mut f),
         }
     }
 }

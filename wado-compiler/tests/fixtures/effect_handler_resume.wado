@@ -8,9 +8,7 @@
 // - resume with a non-unit value (`i32`)
 // - mutable handler state via `&mut self`
 // - multiple resume sites in a single handler invocation chain
-// - field access on the handled local survives the `&mut` aliasing in
-//   the surrounding `with` clause (regression covered by
-//   `effect_handler_mut_self_alias.wado`)
+// - the handled local holds the final state once the `with` block ends
 
 use { println, Stdout } from "core:cli";
 
@@ -34,9 +32,10 @@ export fn run() with Stdout {
     with Counter => &mut c do {
         let a = Counter::next();
         let b = Counter::next();
-        println(`${a}+${b}=${a + b}, final=${c.value}`);
+        println(`${a}+${b}=${a + b}`);
     }
+    println(`final=${c.value}`);
 }
 
 __DATA__
-{"stdout_contains": ["1+2=3, final=2"]}
+{"stdout_contains": ["1+2=3", "final=2"]}

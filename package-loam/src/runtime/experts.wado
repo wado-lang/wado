@@ -126,20 +126,20 @@ pub fn mixture_of_experts<affine G: Graph, E: Float, In, T, X, S, N, P, Blocks, 
 ) -> G::Tensor<E, In> with _
     contract 0 < experts.k
 {
-    let extents = g.extents_of(x);
+    let extents = g.extents_of(&x);
     let hidden = extents[extents.len() - 1];
-    let logits = g.extents_of(router);
+    let logits = g.extents_of(&router);
     let [tokens, pool] = [logits[0], logits[1]];
     assert experts.k <= pool, "a token picks among the experts";
     assert tokens * hidden == element_count(&extents), "the router holds a row for each token";
-    let rows: G::Tensor<f32, [Picked, Hidden]> = g.convert(&g.reshape::<E, In, [Picked, Hidden]>(x, [tokens, hidden]));
+    let rows: G::Tensor<f32, [Picked, Hidden]> = g.convert(&g.reshape::<E, In, [Picked, Hidden]>(&x, [tokens, hidden]));
     let ffn = [
-        projection_of::<G, E, S, N, P, Blocks, Z>(g, up),
-        projection_of::<G, E, S, H, P2, Blocks2, Z2>(g, down),
+        projection_of::<G, E, S, N, P, Blocks, Z>(&mut g, &up),
+        projection_of::<G, E, S, H, P2, Blocks2, Z2>(&mut g, &down),
     ];
-    let routing = routed::<G, E, T, X>(g, router, experts);
-    let held = held_experts(g, &routing, &rows, g.extents_of(&up.weight.packed)[0], pool, experts);
-    let result = g.expert_mixture::<E>(&rows, &routing, &held, &ffn, experts);
+    let routing = routed::<G, E, T, X>(&mut g, &router, &experts);
+    let held = held_experts(&mut g, &routing, &rows, g.extents_of(&up.weight.packed)[0], pool, &experts);
+    let result = g.expert_mixture::<E>(&rows, &routing, &held, &ffn, &experts);
     return g.reshape(&g.convert::<f32, E, [Picked, Hidden]>(&result), extents);
 }
 
@@ -154,10 +154,10 @@ pub fn decomposed_mixture<affine G: Graph, E: Float>(
     ffn: &[Projection<G, E>, Projection<G, E>],
     experts: &Experts,
 ) -> G::Tensor<f32, [Picked, Hidden]> with _ {
-    if runs_by_picks(g, rows, routing, experts) {
-        return by_picks(g, ffn, held, rows, &routing.picks, &routing.weights, experts);
+    if runs_by_picks(&g, &rows, &routing, &experts) {
+        return by_picks(&mut g, &ffn, &held, &rows, &routing.picks, &routing.weights, &experts);
     }
-    return by_experts(g, ffn, held, rows, &routing.gates, experts);
+    return by_experts(&mut g, &ffn, &held, &rows, &routing.gates, &experts);
 }
 
 /// Whether the tokens of `rows` pick fewer experts than there are, as a step's
@@ -169,7 +169,7 @@ pub fn runs_by_picks<affine G: Graph>(
     routing: &Routing<G>,
     experts: &Experts,
 ) -> bool with _ {
-    return runs_picks(g.extents_of(rows)[0] * experts.k, g.extents_of(&routing.gates)[1]);
+    return runs_picks(g.extents_of(&rows)[0] * experts.k, g.extents_of(&routing.gates)[1]);
 }
 
 /// Whether a mixture runs its `picks` one by one, rather than each of the
@@ -199,7 +199,7 @@ pub struct Held<affine G: Graph> {
 impl<affine G: Graph> Held<G> {
     /// The slot that holds the expert `expert`.
     fn slot_of(&self, g: &mut G, expert: &G::Tensor<i64, [One]>) -> G::Tensor<i64, [One]> with _ {
-        return g.reshape(&rows_at::<G, i64, Pool, One, One>(g, &self.slots, expert), [1]);
+        return g.reshape(&rows_at::<G, i64, Pool, One, One>(&mut g, &self.slots, &expert), [1]);
     }
 }
 
@@ -222,11 +222,11 @@ fn held_experts<affine G: Graph>(
         return Held {
             slots: order,
             order: Option::Some(order),
-            count: Option::Some(scalar(g, pool as i64)),
+            count: Option::Some(scalar(&mut g, pool as i64)),
         };
     }
     assert pool < slots, "shared pools hold one layer's experts and more";
-    let picked = runs_by_picks(g, rows, routing, experts);
+    let picked = runs_by_picks(&g, &rows, &routing, &experts);
     let mut answers: List<[ElementKind, List<i32>]> = [
         [ElementKind::I64, column],
     ];
@@ -238,19 +238,19 @@ fn held_experts<affine G: Graph>(
         experts.step,
         &[
             Any::I64(g.relabeled::<i64, [Tokens, ExpertPicks], Untyped>(&routing.picks)),
-            Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(rows)),
+            Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(&rows)),
             Any::F32(g.relabeled::<f32, [Tokens, ExpertPicks], Untyped>(&routing.weights)),
         ],
         &answers,
     );
-    let held = typed::<G, i64, [Pool, One]>(g, &fetched[0]);
+    let held = typed::<G, i64, [Pool, One]>(&g, &fetched[0]);
     if picked {
         return Held { slots: held, order: null, count: null };
     }
     return Held {
         slots: held,
-        order: Option::Some(typed::<G, i64, [Pool, One]>(g, &fetched[1])),
-        count: Option::Some(typed::<G, i64, []>(g, &fetched[2])),
+        order: Option::Some(typed::<G, i64, [Pool, One]>(&g, &fetched[1])),
+        count: Option::Some(typed::<G, i64, []>(&g, &fetched[2])),
     };
 }
 
@@ -264,34 +264,34 @@ fn by_picks<affine G: Graph, E: Float>(
     weights: &G::Tensor<f32, [Tokens, ExpertPicks]>,
     experts: &Experts,
 ) -> G::Tensor<f32, [Picked, Hidden]> with _ {
-    let plane = g.extents_of(rows);
+    let plane = g.extents_of(&rows);
     let count = plane[0] * experts.k;
     let mut column = |t: G::Tensor<i64, [Tokens, ExpertPicks]>| -> G::Tensor<i64, [ExpertPicks, One]> {
         return g.reshape(&t, [count, 1]);
     };
-    let experts_picked = column(*picks);
+    let experts_picked = column(picks);
     let owners = column(g.iota([plane[0], experts.k], 0));
-    let picked_weights: G::Tensor<f32, [ExpertPicks, One]> = g.reshape(weights, [count, 1]);
+    let picked_weights: G::Tensor<f32, [ExpertPicks, One]> = g.reshape(&weights, [count, 1]);
     let token_rows: G::Tensor<i64, [Picked, Hidden]> = g.iota(plane, 0);
-    let zero = full::<G, f32, [Picked, Hidden]>(g, 0.0, plane);
-    return summed(g, &scalar(g, count as i64), &zero, &mut |run| {
+    let zero = full::<G, f32, [Picked, Hidden]>(&mut g, 0.0, plane);
+    return summed(&mut g, &scalar(&mut g, count as i64), &zero, &mut |g, run| {
         let mut of = |t: &G::Tensor<i64, [ExpertPicks, One]>| -> G::Tensor<i64, [One]> {
-            return g.reshape(&rows_at::<G, i64, ExpertPicks, One, One>(g, t, run), [1]);
+            return g.reshape(&rows_at::<G, i64, ExpertPicks, One, One>(&mut g, &t, &run), [1]);
         };
         let [expert, token] = [
             of(&experts_picked),
             of(&owners),
         ];
         let row: G::Tensor<f32, [Picked, Hidden]> = g.relabeled(
-            &rows_at::<G, f32, Picked, Hidden, One>(g, rows, &token),
+            &rows_at::<G, f32, Picked, Hidden, One>(&mut g, &rows, &token),
         );
         let out: G::Tensor<f32, [Picked, Hidden]> = g.broadcast_in_dim(
-            &expert_output(g, ffn, &held.slot_of(g, &expert), &row, experts),
+            &expert_output(&mut g, &ffn, &held.slot_of(&mut g, &expert), &row, &experts),
             plane,
             [0, 1],
         );
         let weight: G::Tensor<f32, [Picked, Hidden]> = g.broadcast_in_dim(
-            &rows_at::<G, f32, ExpertPicks, One, One>(g, &picked_weights, run),
+            &rows_at::<G, f32, ExpertPicks, One, One>(&mut g, &picked_weights, &run),
             plane,
             [0, 1],
         );
@@ -300,7 +300,7 @@ fn by_picks<affine G: Graph, E: Float>(
             plane,
             [0],
         ));
-        return weighed(g, &out, &g.select(&mine, &weight, &zero), &zero);
+        return weighed(&mut g, &out, &g.select(&mine, &weight, &zero), &zero);
     });
 }
 
@@ -313,22 +313,22 @@ fn by_experts<affine G: Graph, E: Float>(
     gates: &G::Tensor<f32, [Picked, Pool]>,
     experts: &Experts,
 ) -> G::Tensor<f32, [Picked, Hidden]> with _ {
-    let plane = g.extents_of(rows);
-    let columns: G::Tensor<f32, [Pool, Picked]> = g.transpose(gates, [1, 0]);
-    let zero = full::<G, f32, [Picked, Hidden]>(g, 0.0, plane);
+    let plane = g.extents_of(&rows);
+    let columns: G::Tensor<f32, [Pool, Picked]> = g.transpose(&gates, [1, 0]);
+    let zero = full::<G, f32, [Picked, Hidden]>(&mut g, 0.0, plane);
     let [Some(count), Some(order)] = [held.count, held.order] else {
         panic("a mixture run by experts holds their order");
     };
-    return summed(g, &count, &zero, &mut |run| {
-        let expert: G::Tensor<i64, [One]> = g.reshape(&rows_at::<G, i64, Pool, One, One>(g, &order, run), [1]);
-        let out = expert_output(g, ffn, &held.slot_of(g, &expert), rows, experts);
-        let column = rows_at::<G, f32, Pool, Picked, One>(g, &columns, &expert);
+    return summed(&mut g, &count, &zero, &mut |g, run| {
+        let expert: G::Tensor<i64, [One]> = g.reshape(&rows_at::<G, i64, Pool, One, One>(&mut g, &order, &run), [1]);
+        let out = expert_output(&mut g, &ffn, &held.slot_of(&mut g, &expert), &rows, &experts);
+        let column = rows_at::<G, f32, Pool, Picked, One>(&mut g, &columns, &expert);
         let weight: G::Tensor<f32, [Picked, Hidden]> = g.broadcast_in_dim(
             &g.reshape::<f32, [One, Picked], [Picked]>(&column, [plane[0]]),
             plane,
             [0],
         );
-        return weighed(g, &out, &weight, &zero);
+        return weighed(&mut g, &out, &weight, &zero);
     });
 }
 
@@ -341,7 +341,7 @@ fn weighed<affine G: Graph>(
     weight: &G::Tensor<f32, [Picked, Hidden]>,
     zero: &G::Tensor<f32, [Picked, Hidden]>,
 ) -> G::Tensor<f32, [Picked, Hidden]> with _ {
-    return g.select(&g.compare(Comparison::Gt, weight, zero), &g.binary(Binary::Multiply, out, weight), zero);
+    return g.select(&g.compare(Comparison::Gt, &weight, &zero), &g.binary(Binary::Multiply, &out, &weight), &zero);
 }
 
 /// The sum over `runs` runs of what `added` gives for each, from `zero`.
@@ -349,20 +349,19 @@ fn summed<affine G: Graph>(
     g: &mut G,
     runs: &G::Tensor<i64, []>,
     zero: &G::Tensor<f32, [Picked, Hidden]>,
-    added: &mut fn(&G::Tensor<i64, [One]>) -> G::Tensor<f32, [Picked, Hidden]> with _,
+    added: &mut fn(&mut G, &G::Tensor<i64, [One]>) -> G::Tensor<f32, [Picked, Hidden]> with _,
 ) -> G::Tensor<f32, [Picked, Hidden]> with _ {
     let last = g.repeated(
-        runs,
-        &([Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(zero))] as List<Any<G>>),
-        &mut |at, state| {
-            let total = typed::<G, f32, [Picked, Hidden]>(g, &state[0]);
-            let run: G::Tensor<i64, [One]> = g.reshape(at, [1]);
-            return [
-                Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(&g.binary(Binary::Add, &total, &added(&run)))),
-            ];
+        &runs,
+        &([Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(&zero))] as List<Any<G>>),
+        &mut |g, at, state| {
+            let total = typed::<G, f32, [Picked, Hidden]>(&g, &state[0]);
+            let run: G::Tensor<i64, [One]> = g.reshape(&at, [1]);
+            let more = added(&mut g, &run);
+            return [Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(&g.binary(Binary::Add, &total, &more)))];
         },
     );
-    return typed::<G, f32, [Picked, Hidden]>(g, &last[0]);
+    return typed::<G, f32, [Picked, Hidden]>(&g, &last[0]);
 }
 
 /// The routing `router`'s logits give.
@@ -371,7 +370,7 @@ fn routed<affine G: Graph, E: Float, T, X>(
     router: &G::Tensor<E, [T, X]>,
     experts: &Experts,
 ) -> Routing<G> with _ {
-    let logits: G::Tensor<f32, [Picked, Pool]> = g.convert(&g.relabeled::<E, [T, X], [Picked, Pool]>(router));
+    let logits: G::Tensor<f32, [Picked, Pool]> = g.convert(&g.relabeled::<E, [T, X], [Picked, Pool]>(&router));
     return g.routing(&logits, experts.k, experts.normalized);
 }
 
@@ -382,17 +381,17 @@ pub fn decomposed_routing<affine G: Graph>(
     k: i32,
     normalized: bool,
 ) -> Routing<G> with _ {
-    let extents = g.extents_of(logits);
+    let extents = g.extents_of(&logits);
     let positions: G::Tensor<i64, [Picked, Pool]> = g.iota(extents, 1);
-    let none = full::<G, f32, [Picked, Pool]>(g, 0.0, extents);
-    let mut left = *logits;
-    let mut chosen = full::<G, bool, [Picked, Pool]>(g, false, extents);
+    let none = full::<G, f32, [Picked, Pool]>(&mut g, 0.0, extents);
+    let mut left = logits;
+    let mut chosen = full::<G, bool, [Picked, Pool]>(&mut g, false, extents);
     let mut hits: List<G::Tensor<bool, [Picked, Pool]>> = [];
     let mut picks: Option<G::Tensor<i64, [Tokens, ExpertPicks]>> = null;
-    let blocked = full::<G, f32, [Picked, Pool]>(g, f32::NEG_INFINITY, extents);
-    let unblocked = full::<G, f32, [Picked, Pool]>(g, 1.0, extents);
-    let all_chosen = full::<G, bool, [Picked, Pool]>(g, true, extents);
-    let row_blocked = full::<G, f32, [Picked, Pool]>(g, f32::NEG_INFINITY, [extents[0], 1]);
+    let blocked = full::<G, f32, [Picked, Pool]>(&mut g, f32::NEG_INFINITY, extents);
+    let unblocked = full::<G, f32, [Picked, Pool]>(&mut g, 1.0, extents);
+    let all_chosen = full::<G, bool, [Picked, Pool]>(&mut g, true, extents);
+    let row_blocked = full::<G, f32, [Picked, Pool]>(&mut g, f32::NEG_INFINITY, [extents[0], 1]);
     for let _ of 0..<k {
         // Where every expert left has a logit of -inf, the first of them, so
         // that no expert is picked twice.
@@ -410,12 +409,12 @@ pub fn decomposed_routing<affine G: Graph>(
         left = g.select(&hit, &blocked, &left);
         let column = g.relabeled::<i64, [Picked, Pool], [Tokens, ExpertPicks]>(&at);
         picks = Option::Some(match &picks {
-            Some(p) => g.concatenate(p, &column, 1),
+            Some(p) => g.concatenate(&p, &column, 1),
             null => column,
         });
         hits.push(hit);
     }
-    let mut gates = g.select(&chosen, &softmax::<G, f32, [Picked, Pool]>(g, logits, 1), &none);
+    let mut gates = g.select(&chosen, &softmax::<G, f32, [Picked, Pool]>(&mut g, &logits, 1), &none);
     if normalized {
         let total: G::Tensor<f32, [Picked]> = g.reduce(&gates, Fold::Sum, [1]);
         gates = g.binary(Binary::Divide, &gates, &g.broadcast_in_dim(&total, extents, [0]));
@@ -427,7 +426,7 @@ pub fn decomposed_routing<affine G: Graph>(
             [extents[0], 1],
         );
         weights = Option::Some(match &weights {
-            Some(w) => g.concatenate(w, &weight, 1),
+            Some(w) => g.concatenate(&w, &weight, 1),
             null => weight,
         });
     }
@@ -481,8 +480,8 @@ fn expert_output<affine G: Graph, E: Float>(
     rows: &G::Tensor<f32, [Picked, Hidden]>,
     experts: &Experts,
 ) -> G::Tensor<f32, [Picked, Hidden]> with _ {
-    let gated = swiglu(g, &projected::<G, E, Hidden>(g, &ffn.0, at, rows, &experts.quantized), experts);
-    return g.relabeled(&projected::<G, E, Inner>(g, &ffn.1, at, &gated, &experts.quantized));
+    let gated = swiglu(&mut g, &projected::<G, E, Hidden>(&mut g, &ffn.0, &at, &rows, &experts.quantized), &experts);
+    return g.relabeled(&projected::<G, E, Inner>(&mut g, &ffn.1, &at, &gated, &experts.quantized));
 }
 
 /// `rows` times the transpose of the weight of `p` in the slot `at`, plus its
@@ -496,28 +495,28 @@ fn projected<affine G: Graph, E: Float, C>(
 ) -> G::Tensor<f32, [Picked, Width]> with _ {
     let shape = p.shape;
     let packed: G::Tensor<u8, [Width, Flat, Pair]> = g.reshape(
-        &rows_at::<G, u8, ExpertSlots, Flat, One>(g, &p.packed, at),
+        &rows_at::<G, u8, ExpertSlots, Flat, One>(&mut g, &p.packed, &at),
         [shape.rows, shape.blocks, shape.blob],
     );
     let scales: G::Tensor<f32, [Width, Flat]> = g.reshape(
-        &g.convert::<E, f32, [One, Flat]>(&rows_at::<G, E, ExpertSlots, Flat, One>(g, &p.scales, at)),
+        &g.convert::<E, f32, [One, Flat]>(&rows_at::<G, E, ExpertSlots, Flat, One>(&mut g, &p.scales, &at)),
         [shape.rows, shape.blocks],
     );
     let zero_points: Option<G::Tensor<u8, [Width, Pair]>> = match &p.zero_points {
-        Some(z) => Option::Some(g.reshape(&rows_at::<G, u8, ExpertSlots, Flat, One>(g, z, at), [
+        Some(z) => Option::Some(g.reshape(&rows_at::<G, u8, ExpertSlots, Flat, One>(&mut g, &z, &at), [
             shape.rows, shape.zero_bytes,
         ])),
         null => null,
     };
     let product = g.quantized_product::<f32, [Picked, C], Width, Flat, Pair, Pair, [Picked, Width]>(
-        rows,
+        &rows,
         &QuantizedWeight { packed, scales, zero_points },
-        quantized,
+        &quantized,
     );
     return match &p.bias {
         Some(b) => {
             let extents = g.extents_of(&product);
-            let bias = g.convert::<E, f32, [One, Flat]>(&rows_at::<G, E, ExpertSlots, Flat, One>(g, b, at));
+            let bias = g.convert::<E, f32, [One, Flat]>(&rows_at::<G, E, ExpertSlots, Flat, One>(&mut g, &b, &at));
             g.binary(Binary::Add, &product, &g.broadcast_in_dim(&bias, extents, [0, 1]));
         },
         null => product,
@@ -531,9 +530,9 @@ fn swiglu<affine G: Graph>(
     h: &G::Tensor<f32, [Picked, Width]>,
     experts: &Experts,
 ) -> G::Tensor<f32, [Picked, Inner]> with _ {
-    let extents = g.extents_of(h);
+    let extents = g.extents_of(&h);
     let [rows, inner] = [extents[0], extents[1] / 2];
-    let pairs: G::Tensor<f32, [Picked, Inner, Pair]> = g.reshape(h, [rows, inner, 2]);
+    let pairs: G::Tensor<f32, [Picked, Inner, Pair]> = g.reshape(&h, [rows, inner, 2]);
     let mut half = |offset: i32| -> G::Tensor<f32, [Picked, Inner]> {
         return g.reshape(
             &g.slice::<f32, [Picked, Inner, Pair], [Picked, Inner, One]>(&pairs, [0, 0, offset], [
@@ -543,7 +542,7 @@ fn swiglu<affine G: Graph>(
         );
     };
     let plane: List<i32> = [rows, inner];
-    let mut constant = |value: f32| full::<G, f32, [Picked, Inner]>(g, value, plane);
+    let mut constant = |value: f32| full::<G, f32, [Picked, Inner]>(&mut g, value, plane);
     let gate = g.binary(Binary::Minimum, &half(0), &constant(experts.limit));
     let up = g.binary(
         Binary::Maximum,

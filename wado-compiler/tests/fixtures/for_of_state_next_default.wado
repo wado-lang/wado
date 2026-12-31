@@ -6,7 +6,11 @@ struct Start {
 }
 
 affine struct Countdown {
-    from: &mut Start,
+    from: Start,
+}
+
+impl Drop for Countdown {
+    fn drop(self) {}
 }
 
 struct Ticks {
@@ -33,8 +37,7 @@ impl ForOf for Countdown {
 }
 
 test {
-    let mut from = Start { n: 3 };
-    let c = Countdown { from: &mut from };
+    let c = Countdown { from: Start { n: 3 } };
     let mut seen: List<i32> = [];
     for let t of move c {
         seen.push(t);

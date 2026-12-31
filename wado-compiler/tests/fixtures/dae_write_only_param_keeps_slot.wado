@@ -17,12 +17,10 @@ impl<T> Future<T> for Counter<T> {
     }
 
     fn read(&mut self, this: &Future<T>) -> Option<T> {
-        let _ = this;
         resume self.stored;
     }
 
     fn drop(&mut self, this: &Future<T>) {
-        let _ = this;
         self.drops += 1;
         resume ();
     }
@@ -32,13 +30,12 @@ impl<T> Future<T> for Counter<T> {
 
 impl<T> FutureWritable<T> for Counter<T> {
     fn write(&mut self, this: &FutureWritable<T>, value: T) -> FutureWrite<T> {
-        let _ = this;
         self.stored = Option::Some(value);
         resume FutureWrite { rest: null, result: FutureWriteResult::Completed };
     }
 
     fn drop(&mut self, this: &FutureWritable<T>) {
-        while builtin::black_box(false) {  } let _ = this;
+        while builtin::black_box(false) {  } let _ = self.drops;
         while builtin::black_box(false) {  } resume ();
     }
 

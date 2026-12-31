@@ -57,7 +57,7 @@ impl f16 {
 
     /// Reinterprets the bits of this f16 as a u16.
     pub fn to_bits(&self) -> u16 {
-        return builtin::u16_reinterpret_f16(*self);
+        return builtin::u16_reinterpret_f16(self);
     }
 
     /// Creates an f16 from its bit representation.
@@ -112,32 +112,32 @@ impl f16 {
 
     /// IEEE 754's `==`, on the values widened to f32.
     pub fn ieee754_eq(&self, other: f16) -> bool {
-        return f32::from(*self).ieee754_eq(f32::from(other));
+        return f32::from(self).ieee754_eq(f32::from(other));
     }
 
     /// IEEE 754's `!=`, on the values widened to f32.
     pub fn ieee754_ne(&self, other: f16) -> bool {
-        return f32::from(*self).ieee754_ne(f32::from(other));
+        return f32::from(self).ieee754_ne(f32::from(other));
     }
 
     /// IEEE 754's `<`, on the values widened to f32.
     pub fn ieee754_lt(&self, other: f16) -> bool {
-        return f32::from(*self).ieee754_lt(f32::from(other));
+        return f32::from(self).ieee754_lt(f32::from(other));
     }
 
     /// IEEE 754's `<=`, on the values widened to f32.
     pub fn ieee754_le(&self, other: f16) -> bool {
-        return f32::from(*self).ieee754_le(f32::from(other));
+        return f32::from(self).ieee754_le(f32::from(other));
     }
 
     /// IEEE 754's `>`, on the values widened to f32.
     pub fn ieee754_gt(&self, other: f16) -> bool {
-        return f32::from(*self).ieee754_gt(f32::from(other));
+        return f32::from(self).ieee754_gt(f32::from(other));
     }
 
     /// IEEE 754's `>=`, on the values widened to f32.
     pub fn ieee754_ge(&self, other: f16) -> bool {
-        return f32::from(*self).ieee754_ge(f32::from(other));
+        return f32::from(self).ieee754_ge(f32::from(other));
     }
 }
 
@@ -190,7 +190,7 @@ impl bf16 {
 
     /// Reinterprets the bits of this bf16 as a u16.
     pub fn to_bits(&self) -> u16 {
-        return builtin::u16_reinterpret_bf16(*self);
+        return builtin::u16_reinterpret_bf16(self);
     }
 
     /// Creates a bf16 from its bit representation.
@@ -222,32 +222,32 @@ impl bf16 {
 
     /// IEEE 754's `==`, on the values widened to f32.
     pub fn ieee754_eq(&self, other: bf16) -> bool {
-        return f32::from(*self).ieee754_eq(f32::from(other));
+        return f32::from(self).ieee754_eq(f32::from(other));
     }
 
     /// IEEE 754's `!=`, on the values widened to f32.
     pub fn ieee754_ne(&self, other: bf16) -> bool {
-        return f32::from(*self).ieee754_ne(f32::from(other));
+        return f32::from(self).ieee754_ne(f32::from(other));
     }
 
     /// IEEE 754's `<`, on the values widened to f32.
     pub fn ieee754_lt(&self, other: bf16) -> bool {
-        return f32::from(*self).ieee754_lt(f32::from(other));
+        return f32::from(self).ieee754_lt(f32::from(other));
     }
 
     /// IEEE 754's `<=`, on the values widened to f32.
     pub fn ieee754_le(&self, other: bf16) -> bool {
-        return f32::from(*self).ieee754_le(f32::from(other));
+        return f32::from(self).ieee754_le(f32::from(other));
     }
 
     /// IEEE 754's `>`, on the values widened to f32.
     pub fn ieee754_gt(&self, other: bf16) -> bool {
-        return f32::from(*self).ieee754_gt(f32::from(other));
+        return f32::from(self).ieee754_gt(f32::from(other));
     }
 
     /// IEEE 754's `>=`, on the values widened to f32.
     pub fn ieee754_ge(&self, other: bf16) -> bool {
-        return f32::from(*self).ieee754_ge(f32::from(other));
+        return f32::from(self).ieee754_ge(f32::from(other));
     }
 }
 
@@ -382,25 +382,25 @@ impl TryFrom<f64> for bf16 {
 
 impl Eq for f16 {
     pub fn eq(&self, other: &Self) -> bool {
-        return f32::from(*self) == f32::from(*other);
+        return f32::from(self) == f32::from(other);
     }
 }
 
 impl Eq for bf16 {
     pub fn eq(&self, other: &Self) -> bool {
-        return f32::from(*self) == f32::from(*other);
+        return f32::from(self) == f32::from(other);
     }
 }
 
 impl Ord for f16 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        return f32::from(*self).cmp(&f32::from(*other));
+        return f32::from(self).cmp(&f32::from(other));
     }
 }
 
 impl Ord for bf16 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        return f32::from(*self).cmp(&f32::from(*other));
+        return f32::from(self).cmp(&f32::from(other));
     }
 }
 
@@ -408,13 +408,13 @@ impl Ord for bf16 {
 
 impl Hash for f16 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        f32::from(*self).hash(h);
+        f32::from(self).hash(&mut h);
     }
 }
 
 impl Hash for bf16 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        f32::from(*self).hash(h);
+        f32::from(self).hash(&mut h);
     }
 }
 
@@ -432,24 +432,24 @@ impl Default for bf16 {
 
 impl Display for f16 {
     pub fn fmt(&self, f: &mut Formatter) {
-        f32::from(*self).fmt(f);
+        f32::from(self).fmt(&mut f);
     }
 }
 
 impl Display for bf16 {
     pub fn fmt(&self, f: &mut Formatter) {
-        f32::from(*self).fmt(f);
+        f32::from(self).fmt(&mut f);
     }
 }
 
 impl Inspect for f16 {
     pub fn inspect(&self, f: &mut Formatter) {
-        f32::from(*self).fmt_lower_exp(f);
+        f32::from(self).fmt_lower_exp(&mut f);
     }
 }
 
 impl Inspect for bf16 {
     pub fn inspect(&self, f: &mut Formatter) {
-        f32::from(*self).fmt_lower_exp(f);
+        f32::from(self).fmt_lower_exp(&mut f);
     }
 }

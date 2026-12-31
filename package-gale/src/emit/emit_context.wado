@@ -49,13 +49,13 @@ global TOKENS_FIELD: String = "kinds";
 
 /// The helper in `fns` testing membership of `canonical`, defined if new.
 fn intern_kind_set(fns: &mut CodeWriter, canonical: &List<i32>, vocabulary: &TokenVocabulary) -> String {
-    return fns.intern_fn(`${*canonical:?}`, "_kind_set_", &mut |w, name| {
+    return fns.intern_fn(`${canonical:?}`, "_kind_set_", &mut |w, name| {
         let mut f = FnSpec::new(name);
         f.add_param({ name: "k", type: "TokenKind" });
         f.set_return_type("bool");
         f.set_prunable();
-        f.emit(w, &mut |w| w.line(
-            `return k matches { ${constant_patterns(&vocabulary.token_names_of(canonical))} };`,
+        f.emit(&mut w, &mut |w| w.line(
+            `return k matches { ${constant_patterns(&vocabulary.token_names_of(&canonical))} };`,
         ));
         w.blank();
     });
@@ -214,7 +214,7 @@ impl EmitCursor {
 
     /// The alternative's shared local for a label, where it has one.
     pub fn shared_label<S: AsStrSlice>(&self, is_token: bool, base: S) -> Option<AltBinding> {
-        return self.alt_bindings.into_iter().find(&|b| b.reach matches { _::Shared } && b.binds(is_token, &base));
+        return self.alt_bindings.into_iter().find(&|b| b.reach matches { _::Shared } && b.binds(is_token, base));
     }
 
     /// The rendered expected-token set the action about to be emitted would see.
@@ -260,9 +260,9 @@ impl EmitCursor {
     pub fn note_ref(&mut self, name: &String) {
         let n = self.ref_frames.len();
         if n == 0 {
-            self.root_refs.insert(*name);
+            self.root_refs.insert(name);
         } else {
-            self.ref_frames[n - 1].insert(*name);
+            self.ref_frames[n - 1].insert(name);
         }
     }
 
@@ -273,7 +273,7 @@ impl EmitCursor {
 
     /// The text of `cond`, the fn it calls recorded as `note_ref` records one.
     pub fn take_cond(&mut self, cond: GateCond) -> String {
-        return cond.text_noting(&mut |name| self.note_ref(name));
+        return cond.text_noting(&mut |name| self.note_ref(&name));
     }
 
     pub fn next_scan_id(&mut self) -> i32 {
@@ -412,7 +412,7 @@ impl EmitContext {
     /// The declaration side of `ParserPlan::rule_reads_follow`, answered off the
     /// same set so a rule cannot declare what its callers do not pass.
     pub fn current_rule_reads_follow(&self) -> bool {
-        return self.plan.rule_reads_follow(&self.current_rule().name);
+        return self.plan.rule_reads_follow(self.current_rule().name);
     }
 
     /// Whether the functions the current rule's body is emitted into, beside a
@@ -432,7 +432,7 @@ impl EmitContext {
 
     /// Whether an `EOF` the grammar writes may follow the current rule.
     pub fn current_rule_precedes_eof_token(&self) -> bool {
-        return self.follow.precedes_eof_token(&self.current_rule().name);
+        return self.follow.precedes_eof_token(self.current_rule().name);
     }
 
     /// Whether a call to the rule `name` can reach a decision the simulator
@@ -459,10 +459,10 @@ impl EmitContext {
         let Some(exit) = exits[site] else {
             return true;
         };
-        if sets_overlap(&exit.kinds, kinds) {
+        if sets_overlap(&exit.kinds, &kinds) {
             return true;
         }
-        return exit.reaches_end && self.follow.caller_may_continue_on(&self.rules[exit.rule].name, kinds);
+        return exit.reaches_end && self.follow.caller_may_continue_on(self.rules[exit.rule].name, &kinds);
     }
 
     /// Where an alternative of the rule being emitted renders its predicates.
@@ -476,12 +476,12 @@ impl EmitContext {
 
     /// `predicate_render::gate_condition_for` at the alternative being emitted.
     pub fn gate_condition(&self, a: &AltAction, handle: &String = &PARSER_HANDLE) -> Option<GateCond> {
-        return gate_condition_for(a, &self.settings, &self.actions, &self.predicate_site(), handle);
+        return gate_condition_for(&a, &self.settings, &self.actions, &self.predicate_site(), &handle);
     }
 
     /// `predicate_render::actions_have_gate` for an alternative of the rule being emitted.
     pub fn alt_has_gate(&self, actions: &List<AltAction>) -> bool {
-        return actions_have_gate(actions, &self.settings, &self.actions, &self.predicate_site());
+        return actions_have_gate(&actions, &self.settings, &self.actions, &self.predicate_site());
     }
 
     /// Whether `rule` gets a value channel emitted: action execution is on and the
@@ -490,7 +490,7 @@ impl EmitContext {
     /// local, return type, and `$v` substitution.
     pub fn rule_emits_vals(&self, rule: &RuleAttrs) -> bool {
         return self.settings.emit_actions
-            && (rule_returns_vals(rule) || !self.plan.rule_captures(&rule.name).is_empty());
+            && (rule_returns_vals(&rule) || !self.plan.rule_captures(rule.name).is_empty());
     }
 
     /// `rule_emits_vals` for the rule being emitted.
@@ -501,12 +501,12 @@ impl EmitContext {
     /// Whether the rule being emitted captures `field`'s token range / builder
     /// row — the gate on emitting the capture and on resolving a reference.
     pub fn captures_span<S: AsStrSlice>(&self, field: S) -> bool {
-        return self.plan.rule_captures(&self.current_rule().name).spans.contains_str(field);
+        return self.plan.rule_captures(self.current_rule().name).spans.contains_str(field);
     }
 
     /// Whether the rule being emitted captures `field`'s node.
     pub fn captures_node<S: AsStrSlice>(&self, field: S) -> bool {
-        return self.plan.rule_captures(&self.current_rule().name).nodes.contains_str(field);
+        return self.plan.rule_captures(self.current_rule().name).nodes.contains_str(field);
     }
 
     /// Make rule `idx` the one being emitted, ahead of every alternative: its
@@ -552,7 +552,7 @@ impl EmitContext {
         let Some(target) = self.rule_named(name).forwards_to else {
             return null;
         };
-        if self.plan.rule_reads_follow(&target) || self.plan.rule_takes_min_prec_arg(&target) {
+        if self.plan.rule_reads_follow(target) || self.plan.rule_takes_min_prec_arg(target) {
             return null;
         }
         return Option::Some(target);
@@ -566,25 +566,18 @@ impl EmitContext {
     /// The scan gate as a place: the parameter's target inside a scan
     /// function, the parser's field anywhere else.
     pub fn scan_gate_place(&self) -> String {
-        if self.cursor.in_scan_fn() {
-            return `*${SCAN_GATE_HANDLE}`;
-        }
-        return self.scan_gate_path();
-    }
-
-    fn scan_gate_path(&self) -> String {
         return self.state_path(SCAN_GATE_HANDLE, SCAN_GATE_FIELD);
     }
 
     /// `place.field` of the scan gate.
     pub fn scan_gate_member<S: AsStrSlice>(&self, field: S) -> String {
-        return `${self.scan_gate_path()}.${field}`;
+        return `${self.scan_gate_place()}.${field}`;
     }
 
     /// A condition rendered against the parameter (`scan_gate_condition`),
     /// pointed at the gate as this code reaches it.
     pub fn scan_gate_cond<S: AsStrSlice>(&self, cond: S) -> String {
-        return cond.replace(`${SCAN_GATE_HANDLE}.`, `${self.scan_gate_path()}.`);
+        return cond.replace(`${SCAN_GATE_HANDLE}.`, `${self.scan_gate_place()}.`);
     }
 
     /// The caller stack pushed and predicted with, as this code reaches it. A
@@ -641,17 +634,14 @@ impl EmitContext {
         return `${PARSER_HANDLE}.${field}`;
     }
 
-    /// Parser state a scan refers to, as an argument: the scan's reference
-    /// passed on, or a fresh `&mut` of the parser's field.
+    /// Parser state a scan refers to, as an argument.
     fn state_arg<S: AsStrSlice, S1: AsStrSlice>(&self, handle: S, field: S1) -> String {
-        let path = self.state_path(handle, field);
-        return if self.cursor.in_scan_fn() { path } else { `&mut ${path}` };
+        return `&mut ${self.state_path(handle, field)}`;
     }
 
     /// `state_arg` for a callee that only reads the state.
     fn state_read_arg<S: AsStrSlice, S1: AsStrSlice>(&self, handle: S, field: S1) -> String {
-        let path = self.state_path(handle, field);
-        return if self.cursor.in_scan_fn() { path } else { `&${path}` };
+        return `&${self.state_path(handle, field)}`;
     }
 
     /// The trailing arguments of a scan call for the parser state it refers to:
@@ -725,7 +715,7 @@ impl EmitContext {
         if tokens.len() == 1 {
             return `${expr} == ${self.vocabulary.token_name(tokens[0])}`;
         }
-        return `${self.kind_set_fn(tokens)}(${expr})`;
+        return `${self.kind_set_fn(&tokens)}(${expr})`;
     }
 
     /// Render the negation of a token-set membership check —
@@ -737,7 +727,7 @@ impl EmitContext {
         if tokens.len() == 1 {
             return `${expr} != ${self.vocabulary.token_name(tokens[0])}`;
         }
-        return `!${self.kind_set_fn(tokens)}(${expr})`;
+        return `!${self.kind_set_fn(&tokens)}(${expr})`;
     }
 
     /// The helper testing membership of `tokens`, one per set whatever the
@@ -745,7 +735,7 @@ impl EmitContext {
     fn kind_set_fn(&mut self, tokens: &List<i32>) -> String
         contract !self.kind_set_fns_taken, "a kind-set helper defined after take_kind_set_fns is never placed"
     {
-        let canonical = self.vocabulary.canonical_ids(tokens);
+        let canonical = self.vocabulary.canonical_ids(&tokens);
         let helper = intern_kind_set(&mut self.kind_set_fns, &canonical, &self.vocabulary);
         return self.cursor.noted(helper);
     }
@@ -762,19 +752,19 @@ impl EmitContext {
     /// `first_set`. Its own entry point because a guard has one reading of an
     /// absent first set — nothing excludes it — where callers differ.
     pub fn first_check_str(&mut self, first_set: &List<i32>) -> String {
-        return self.admits_first_check_str(&admits_or_everything(first_set));
+        return self.admits_first_check_str(&admits_or_everything(&first_set));
     }
 
     /// Render what an `Admits` admits, as a condition on `expr`.
     pub fn admits_check_str<S: AsStrSlice>(&mut self, admits: &Admits, expr: S) -> String {
-        return match admits {
+        return match &admits {
             Everything(_) | _::Untestable => "true",
-            Kinds(kinds) => self.kind_check_str(kinds, expr),
+            Kinds(kinds) => self.kind_check_str(&kinds, expr),
         };
     }
 
     /// Sugar for `admits_check_str` against `p.peek_kind()`.
     pub fn admits_first_check_str(&mut self, admits: &Admits) -> String {
-        return self.admits_check_str(admits, "p.peek_kind()");
+        return self.admits_check_str(&admits, "p.peek_kind()");
     }
 }

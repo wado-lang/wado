@@ -19,47 +19,47 @@ type Count = i32;
 impl Meters {
     #[inline("never")]
     fn raw(&self) -> f64 {
-        return *self as f64;
+        return self as f64;
     }
 
     #[inline("never")]
     fn add(&self, other: &Meters) -> Meters {
-        return ((*self as f64) + (*other as f64)) as Meters;
+        return ((self as f64) + (other as f64)) as Meters;
     }
 }
 
 impl Count {
     #[inline("never")]
     fn raw(&self) -> i32 {
-        return *self as i32;
+        return self as i32;
     }
 
     #[inline("never")]
     fn inc(&self) -> Count {
-        return ((*self as i32) + 1) as Count;
+        return ((self as i32) + 1) as Count;
     }
 
     #[inline("never")]
     fn add_raw(&self, n: i32) -> Count {
-        return ((*self as i32) + n) as Count;
+        return ((self as i32) + n) as Count;
     }
 }
 
 // Two newtype params of same underlying type but different newtypes
 #[inline("never")]
 fn speed(dist: &Meters, time: &Seconds) -> f64 {
-    return (*dist as f64) / (*time as f64);
+    return (dist as f64) / (time as f64);
 }
 
 // Newtype in conditional
 #[inline("never")]
 fn abs_meters(m: &Meters) -> Meters {
-    let v = *m as f64;
+    let v = m as f64;
     if v < 0.0 {
         let neg = -v;
         return neg as Meters;
     }
-    return *m;
+    return m;
 }
 
 // Newtype in loop

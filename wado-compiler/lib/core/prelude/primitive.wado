@@ -56,7 +56,7 @@ impl () {
 
 impl bool {
     fn fmt_into(&self, f: &mut Formatter) {
-        let text: String = if *self { "true" } else { "false" };
+        let text: String = if self { "true" } else { "false" };
         f.pad(text);
     }
 
@@ -139,14 +139,14 @@ impl char {
 
     pub fn to_string(&self) -> String {
         let mut buf = String::with_capacity(4);
-        buf.push(*self);
+        buf.push(self);
         return buf;
     }
 
     /// Returns true if the character is ASCII whitespace, as POSIX `isspace()`
     /// has it: SP, HT, LF, VT, FF, CR.
     pub fn is_ascii_whitespace(&self) -> bool {
-        return match *self {
+        return match self {
             ' ' | '\t' | '\n' | '\r' => true,
             '\u{0B}' | '\u{0C}' => true,  // VT, FF
             _ => false,
@@ -159,7 +159,7 @@ impl char {
         if self.is_ascii_whitespace() {
             return true;
         }
-        return match *self {
+        return match self {
             '\u{85}' => true,  // NEXT LINE
             '\u{A0}' => true,  // NO-BREAK SPACE
             '\u{1680}' => true,  // OGHAM SPACE MARK
@@ -188,25 +188,25 @@ impl char {
         // Branchless: `c - 'a'` wraps for `c < 'a'`, so a single unsigned
         // compare covers both bounds — no short-circuit `&&` control-flow
         // diamond (fewer Wasm instructions in `to_ascii_*` and their callers).
-        return *self as u32 - b'a' < 26;
+        return self as u32 - b'a' < 26;
     }
 
     /// Returns true if the character is an ASCII uppercase letter: A-Z.
     pub fn is_ascii_uppercase(&self) -> bool {
-        return *self as u32 - b'A' < 26;
+        return self as u32 - b'A' < 26;
     }
 
     /// Converts an ASCII uppercase letter to lowercase. Non-ASCII and
     /// non-uppercase characters are returned unchanged.
     pub fn to_ascii_lowercase(&self) -> char {
-        let c = *self as u32;
+        let c = self as u32;
         return vouched char::from_u32(c | self.is_ascii_uppercase() as u32 * (b'A' ^ b'a'));
     }
 
     /// Converts an ASCII lowercase letter to uppercase. Non-ASCII and
     /// non-lowercase characters are returned unchanged.
     pub fn to_ascii_uppercase(&self) -> char {
-        let c = *self as u32;
+        let c = self as u32;
         return vouched char::from_u32(c ^ self.is_ascii_lowercase() as u32 * (b'A' ^ b'a'));
     }
 
@@ -217,7 +217,7 @@ impl char {
 
     /// Returns true if the character is an ASCII digit: 0-9.
     pub fn is_ascii_digit(&self) -> bool {
-        return *self as u32 - b'0' < 10;
+        return self as u32 - b'0' < 10;
     }
 
     /// Returns true if the character is an ASCII letter: a-z or A-Z.
@@ -232,7 +232,7 @@ impl char {
 
     /// Returns true if the character is a hexadecimal digit: 0-9, a-f, A-F.
     pub fn is_hexdigit(&self) -> bool {
-        let c = *self;
+        let c = self;
         return c.is_ascii_digit() || 'a' <= c <= 'f' || 'A' <= c <= 'F';
     }
 
@@ -240,7 +240,7 @@ impl char {
     pub fn hex_digit_value(&self) -> i32
         contract self.is_hexdigit()
     {
-        let c = *self;
+        let c = self;
         if c.is_ascii_digit() {
             return c as i32 - b'0';
         }
@@ -255,7 +255,7 @@ impl char {
 
     /// Returns the number of bytes this character needs in UTF-8 encoding.
     pub fn len_utf8(&self) -> i32 {
-        let cp = *self as i32;
+        let cp = self as i32;
         if cp < 0x80 {
             return 1;
         }
@@ -270,7 +270,7 @@ impl char {
 
     /// Encodes this character as UTF-8, returning the bytes.
     pub fn encode_utf8(&self) -> ByteList {
-        let cp = *self as i32;
+        let cp = self as i32;
         if cp < 0x80 {
             return [cp as u8] as ByteList;
         }
@@ -325,7 +325,7 @@ impl Display for ParseCharError {
             _::Empty => "cannot parse char from empty string",
             _::TooManyChars => "too many characters in string",
         };
-        f.write_str(&message);
+        f.write_str(message);
     }
 }
 
@@ -388,17 +388,17 @@ impl Display for () {
 
 impl Display for bool {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Display for char {
     pub fn fmt(&self, f: &mut Formatter) {
         if f.width <= 0 {
-            f.write_char(*self);
+            f.write_char(self);
         } else {
             let mut s = String::with_capacity(4);
-            s.push(*self);
+            s.push(self);
             f.pad(s);
         }
     }
@@ -412,14 +412,14 @@ impl Inspect for () {
 
 impl Inspect for bool {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Inspect for char {
     pub fn inspect(&self, f: &mut Formatter) {
         f.write_char('\'');
-        let c = *self;
+        let c = self;
         if c == '\'' {
             f.write_char('\\');
             f.write_char('\'');
@@ -452,13 +452,13 @@ impl Eq for () {
 
 impl Eq for char {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
 impl Eq for bool {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
@@ -470,10 +470,10 @@ impl Ord for () {
 
 impl Ord for char {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -482,8 +482,8 @@ impl Ord for char {
 
 impl Ord for bool {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        let a = *self as i32;
-        let b = *other as i32;
+        let a = self as i32;
+        let b = other as i32;
         if a < b {
             return Ordering::Less;
         }
@@ -502,13 +502,13 @@ impl Hash for () {
 
 impl Hash for char {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(*self as u64);
+        h.write_u64(self as u64);
     }
 }
 
 impl Hash for bool {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(*self as u64);
+        h.write_u64(self as u64);
     }
 }
 

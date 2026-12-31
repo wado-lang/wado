@@ -22,19 +22,19 @@ fn source_written(src: &mut List<Elem>) -> i32 {
 
 #[inline("never")]
 fn part_written(e: &Elem) -> i32 {
-    let mut w = Wrap { inner: *e, n: 1 };
+    let mut w = Wrap { inner: e, n: 1 };
     w.inner.ranges.push(Range { lo: 0, hi: 10 });
     return width(&w.inner);
 }
 
 #[inline("never")]
 fn returned(e: &Elem) -> Wrap {
-    return Wrap { inner: *e, n: 1 };
+    return Wrap { inner: e, n: 1 };
 }
 
 #[inline("never")]
 fn stored_into_param(e: &Elem, out: &mut List<Elem>) {
-    out.push(*e);
+    out.push(e);
 }
 
 #[inline("never")]

@@ -40,15 +40,15 @@ impl<affine Bk: Backend> Generator for Model<Bk> {
     }
 
     fn step(&mut self, ids: &List<i32>) -> i32 with (_, Preopens, MonotonicClock) {
-        return self.continued(ids, 1).0[0];
+        return self.continued(&ids, 1).0[0];
     }
 
     fn encode(text: &String) -> List<i32> {
-        return Tokenizer::encode(text);
+        return Tokenizer::encode(&text);
     }
 
     fn decode(ids: &List<i32>) -> String {
-        return Tokenizer::decode(ids);
+        return Tokenizer::decode(&ids);
     }
 }
 
@@ -59,5 +59,5 @@ export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Web
     };
     gpu.spread_experts();
     let mut model = Model::load(move gpu, WEBGPU_BUDGET).unwrap();
-    timed_by("gpt-oss-20b", &mut model, |m, ids| m.continued(ids, STEPS).0);
+    timed_by("gpt-oss-20b", &mut model, |m, ids| m.continued(&ids, STEPS).0);
 }

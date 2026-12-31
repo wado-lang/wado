@@ -1298,7 +1298,7 @@ fn test_check_reports_no_lint_in_a_dependency() {
     std::fs::write(
         greet.join("t.wado"),
         "pub trait Doubled with () { fn doubled(&self) -> i32; }\n\
-         impl Doubled for i32 { fn doubled(&self) -> i32 { return *self * 2; } }\n",
+         impl Doubled for i32 { fn doubled(&self) -> i32 { return self * 2; } }\n",
     )
     .unwrap();
     let app = tmp.path().join("app");
@@ -2591,7 +2591,7 @@ fn test_run_process_read_opens_a_path_to_the_child() {
     std::fs::write(tool.path().join("data.txt"), "from the tool").unwrap();
     std::fs::write(
         work.path().join("main.wado"),
-        "use { args, print, Stdout, Environment } from \"core:cli\";\nuse { cmd, Process } from \"core:process\";\n\nexport fn run() with (Stdout, Environment, Process) {\n    let path = args()[0];\n    print(String::from_utf8_lossy(&cmd`cat ${path}`.read().unwrap()));\n}\n",
+        "use { args, print, Stdout, Environment } from \"core:cli\";\nuse { cmd, Process } from \"core:process\";\n\nexport fn run() with (Stdout, Environment, Process) {\n    let path = args()[0];\n    print(String::from_utf8_lossy(cmd`cat ${path}`.read().unwrap()));\n}\n",
     )
     .unwrap();
     let data = tool.path().join("data.txt");

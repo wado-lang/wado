@@ -15,12 +15,12 @@ struct Reader {
 
 impl Reader {
     fn optional<M: Message + Default>(&mut self, slot: &mut Option<M>) -> Result<bool, String> {
-        if *slot matches { null } {
-            *slot = Option::Some(M::default());
+        if slot matches { null } {
+            slot = Option::Some(M::default());
         }
-        if let Some(m) = slot {
+        if let Some(m) = &mut slot {
             self.depth += 1;
-            m.merge(self)?;
+            m.merge(&mut self)?;
             self.depth -= 1;
         }
         return Result::Ok(true);
@@ -61,9 +61,9 @@ struct Holder {
 // whether the callee replaced the slot or not.
 fn hand_back(slot: &mut Option<List<i32>>, replace: bool) -> Option<List<i32>> {
     if replace {
-        *slot = Option::Some([1]);
+        slot = Option::Some([1]);
     }
-    return *slot;
+    return slot;
 }
 
 fn result_independent_of_place(replace: bool) with Stdout {

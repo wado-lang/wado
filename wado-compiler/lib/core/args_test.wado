@@ -611,8 +611,8 @@ struct Skipper {
 impl Deserialize for Skipper {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Skipper, DeserializeError> {
         let mut s = d.begin_struct("Skipper", 0).unwrap();
-        s.skip(d).unwrap();
-        s.end(d).unwrap();
+        s.skip(&mut d).unwrap();
+        s.end(&mut d).unwrap();
         return Result::Ok(Skipper {});
     }
 }
@@ -623,7 +623,7 @@ struct UnitProbe {
 impl Deserialize for UnitProbe {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<UnitProbe, DeserializeError> {
         let mut v = d.begin_variant("UnitProbe", 1).unwrap();
-        return Result::Err(v.is_unit(d).unwrap_err());
+        return Result::Err(v.is_unit(&mut d).unwrap_err());
     }
 }
 
@@ -641,7 +641,7 @@ struct Tolerant {
 
 impl Deserialize for Tolerant {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Tolerant, DeserializeError> {
-        return Result::Ok(Tolerant { n: i32::deserialize(d).unwrap_or(0) });
+        return Result::Ok(Tolerant { n: i32::deserialize(&mut d).unwrap_or(0) });
     }
 }
 

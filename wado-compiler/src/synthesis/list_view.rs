@@ -1,8 +1,8 @@
 //! Expands [`TirExprKind::ListViewOf`], a call argument converted to the
 //! `&ListView<T>` parameter it meets, into `&ListArg::<T>::lowered(&value)`,
 //! and builds the function that converts so for a dependency calling a handler.
-//! Both run before drop elaboration, so the view is a temporary that drops where
-//! its statement ends, freeing any block the conversion copied.
+//! `lowered` is a projection, so the view drops where the call it is lent to
+//! ends, freeing any block the conversion copied.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -11,7 +11,7 @@ use crate::compiler_item::CompilerItem;
 use crate::elaborator::trait_env::TraitEnv;
 use crate::module_source::ModuleSource;
 use crate::synthesis::common::{
-    block, entry_call, local_ref, locals_from_params, ref_expr, return_stmt, synth_span,
+    block, deref_expr, entry_call, local_ref, locals_from_params, ref_expr, return_stmt, synth_span,
 };
 use crate::synthesis::traits::trait_call_on_type;
 use crate::tir::{FunctionKind, TirExpr, TirExprKind, TirFunction, TirModule, TypeId};
@@ -84,7 +84,7 @@ fn list_view_ref(
         answering,
         CompilerItem::ListArg,
         &[element],
-        view,
+        view_ref,
         vec![],
         false,
         trait_env,
@@ -92,7 +92,7 @@ fn list_view_ref(
         tt,
         span,
     );
-    ref_expr(lowered, view_ref, span)
+    ref_expr(deref_expr(lowered, view, span), view_ref, span)
 }
 
 /// A function calling `callee` with a `List<T>` for each `&ListView<T>` it

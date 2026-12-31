@@ -10,12 +10,12 @@
 
 #[inline(always)]
 fn bump(counter: &mut i32) {
-    *counter += 1;
+    counter += 1;
 }
 
 #[inline(never)]
 fn sqrt_bound_after(limit: i32, counter: &mut i32) -> i32 {
-    bump(counter);
+    bump(&mut counter);
     let mut p = 2;
     let mut last_sq = 0;
     while p * p <= limit {

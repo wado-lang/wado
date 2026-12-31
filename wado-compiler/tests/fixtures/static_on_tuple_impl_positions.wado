@@ -58,13 +58,13 @@ test "a parameter nested in an element" {
 
 struct Pair<A, B> { a: A, b: B }
 
-impl<T: N> Tr for &Pair<List<T>, i32> {
+impl<T: N> Tr for Pair<List<T>, i32> {
     fn j() -> i32 { return 40 + T::n(); }
 }
 
-test "a parameter nested behind a reference" {
-    assert Tr::<Self = &Pair<List<String>, i32>>::j() == 42;
-    assert Tr::<Self = &Pair<List<String>, i32>>::k() == 4;
+test "a parameter nested in a struct's argument" {
+    assert Tr::<Self = Pair<List<String>, i32>>::j() == 42;
+    assert Tr::<Self = Pair<List<String>, i32>>::k() == 4;
 }
 
 trait Size with () { fn size(&self) -> i32; }

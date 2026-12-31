@@ -16,8 +16,8 @@ impl Drop for Tok {
 fn split<affine T>(from: &mut Array<T>, used: i32, at: i32) -> Array<T> {
     let n = used - at;
     let mut moved: Array<T> = builtin::array_new(n);
-    builtin::array_move(&mut moved, 0, from, at, n);
-    builtin::array_release(from, at, n);
+    builtin::array_move(&mut moved, 0, &from, at, n);
+    builtin::array_release(&mut from, at, n);
     return move moved;
 }
 

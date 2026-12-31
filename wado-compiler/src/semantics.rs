@@ -736,6 +736,17 @@ impl Semantics {
         self.facts_at(ModuleSemantics::METHOD_DISPATCH, id)
     }
 
+    /// Whether an argument of the call at `id` settled a type parameter of the
+    /// callee to a reference.
+    pub(crate) fn binds_reference(&self, id: AstId) -> bool {
+        let calls = self.facts_at(ModuleSemantics::GENERIC_INSTANTIATIONS, id);
+        let methods = self.method_dispatches_at(id);
+        calls
+            .flat_map(|made| &made.type_args)
+            .chain(methods.flat_map(|dispatch| &dispatch.method_type_args))
+            .any(|&arg| self.types.is_reference(arg))
+    }
+
     /// The parameter types the callee of the call at `id` takes, one list per
     /// walk that resolved it, with this call's type arguments substituted.
     /// A list may lead with the receiver where the call spells it as an
@@ -779,7 +790,7 @@ impl Semantics {
         source_place::names_storage(
             expr,
             |base| self.names_elsewhere(base),
-            |call| self.call_lends(call).is_some(),
+            |root| self.lends(root).is_some(),
         )
     }
 
@@ -790,10 +801,11 @@ impl Semantics {
             .any(|ty| self.types.names_elsewhere(ty))
     }
 
-    /// How the call `expr` lends its result, where it calls a projection.
-    fn call_lends(&self, expr: &Expr) -> Option<RefKind> {
-        self.state.as_ref()?.tysys.call_lends(
+    /// How `expr` lends the place it names.
+    pub(crate) fn lends(&self, expr: &Expr) -> Option<RefKind> {
+        self.state.as_ref()?.tysys.lends(
             expr,
+            |id| self.fact_at(ModuleSemantics::LENT_NAMES, id).copied(),
             |id| self.method_dispatch_at(id)?.method_def,
             |id| {
                 self.fact_at(ModuleSemantics::STATIC_METHOD_DISPATCH, id)?
@@ -877,7 +889,6 @@ impl Semantics {
         let mut indexes = false;
         let mut at = place;
         while let Some((step, base)) = source_place::step(at)
-            && step != Step::Deref
             && !self.names_elsewhere(base)
         {
             indexes |= step == Step::Index;
@@ -1000,13 +1011,6 @@ impl Semantics {
     /// for the stable public view onto each entry.
     pub fn iter_coercions(&self) -> impl Iterator<Item = AstId> + '_ {
         self.iter_live(ModuleSemantics::COERCIONS).map(|(id, _)| id)
-    }
-
-    /// Whether the `for let v of &mut xs` at `id` walks `xs` by index, lending
-    /// each element to its turn.
-    pub(crate) fn walks_by_index(&self, id: AstId) -> bool {
-        self.fact_at(ModuleSemantics::FOR_OF_INDEX_WALKS, id)
-            .is_some()
     }
 
     /// WEP 2026-05-26: stable public view onto the recorded

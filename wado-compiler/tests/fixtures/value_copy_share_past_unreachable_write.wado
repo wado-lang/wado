@@ -1,15 +1,14 @@
 // A binding shares its source past a write that cannot change its value. Each
 // function below writes somewhere the binding's own storage is not: a temporary
 // the binding only produced, storage of a type that holds none of the binding's,
-// and nothing at all where a literal holding a reference to it goes to a callee
-// that keeps none.
+// and nothing at all where it is lent to a callee.
 
 struct Log {
     lines: List<String>,
 }
 
 fn view_of(s: &StrSlice) -> StrSlice {
-    return *s;
+    return s;
 }
 
 fn into_temporary(content: StrSlice) -> i32 {
@@ -24,18 +23,13 @@ fn through_reference(log: &mut Log, content: StrSlice) -> i32 {
     return view.len();
 }
 
-struct Pair {
-    a: &List<i32>,
-    b: i32,
+fn first(xs: &List<i32>, more: i32) -> i32 {
+    return xs[0] + more;
 }
 
-fn first(p: Pair) -> i32 {
-    return p.a[0] + p.b;
-}
-
-fn in_literal(xs: List<i32>) -> i32 {
+fn lent_on(xs: List<i32>) -> i32 {
     let shared = xs;
-    let n = first(Pair { a: &shared, b: 1 });
+    let n = first(&shared, 1);
     return n + shared.len();
 }
 
@@ -45,7 +39,7 @@ export fn run() {
     let mut log = Log { lines: [] };
     assert through_reference(&mut log, s) == 5;
     assert log.lines.len() == 1;
-    assert in_literal([4, 5]) == 7;
+    assert lent_on([4, 5]) == 7;
 }
 
 __DATA__

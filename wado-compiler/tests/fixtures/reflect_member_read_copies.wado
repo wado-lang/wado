@@ -26,7 +26,7 @@ impl Bump for List<i32> {
 
 fn via_field<T: ReflectStruct<FieldTypes = [..F]>, ..F: Bump>(t: &T) {
     for let f of ReflectStruct::<T>::members() {
-        let mut v = f.get(t);
+        let mut v = f.get(&t);
         v.bump();
     }
 }
@@ -40,8 +40,8 @@ fn via_hole<T: ReflectTemplate<Holes = [..V]>, ..V: Bump>(t: T) {
 
 fn via_case<T: ReflectVariant<CasePayloads = [..P]>, ..P: Bump>(w: &T) {
     for let c of ReflectVariant::<T>::members() {
-        if c.holds(w) {
-            let mut v = c.extract(w);
+        if c.holds(&w) {
+            let mut v = c.extract(&w);
             v.bump();
         }
     }

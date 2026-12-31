@@ -5,13 +5,13 @@
 use { debug_println } from "core:cli";
 
 fn bump(n: &mut i32) {
-    *n = builtin::black_box(*n + 1);
+    n = builtin::black_box(n + 1);
 }
 
 #[inline(never)]
 fn lent_to_each(xs: &mut List<i32>) {
-    for let v of &mut *xs {
-        *v += 2;
+    for let v of &mut xs {
+        v += 2;
     }
     for let i of 0..<xs.len() {
         bump(&mut xs[i]);

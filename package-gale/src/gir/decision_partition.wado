@@ -36,13 +36,13 @@ internal fn is_decision_fallback(b: &DecisionBranch) -> bool {
 internal fn fallback_last(branches: &List<DecisionBranch>) -> List<DecisionBranch> {
     let mut out: List<DecisionBranch> = [];
     let mut fallback_alts: List<i32> = [];
-    for let b of branches {
-        if is_decision_fallback(b) {
+    for let b of &branches {
+        if is_decision_fallback(&b) {
             for let a of &b.alts {
-                fallback_alts.push(*a);
+                fallback_alts.push(a);
             }
         } else {
-            out.push(*b);
+            out.push(b);
         }
     }
     if !fallback_alts.is_empty() {
@@ -55,8 +55,8 @@ internal fn fallback_last(branches: &List<DecisionBranch>) -> List<DecisionBranc
 /// lookahead test admits.
 fn group_first_union(group: &List<i32>, classes: &List<AltClass>) -> List<i32> {
     let mut union_first: List<i32> = [];
-    for let idx of group {
-        dedup_append_arr(&mut union_first, &alt_class_first_set(&classes[*idx]));
+    for let idx of &group {
+        dedup_append_arr(&mut union_first, &alt_class_first_set(&classes[idx]));
     }
     return union_first;
 }
@@ -64,23 +64,23 @@ fn group_first_union(group: &List<i32>, classes: &List<AltClass>) -> List<i32> {
 /// The union over every alternative a partition covers — the expected set a
 /// no-viable-alternative report names.
 internal fn classes_union(classes: &List<AltClass>) -> List<i32> {
-    return group_first_union(&identity_slots(classes.len()), classes);
+    return group_first_union(&identity_slots(classes.len()), &classes);
 }
 
 /// What a branch admits: everything if any of its alternatives is open-ended,
 /// otherwise the union of their first sets.
 internal fn group_branch_admits(group: &List<i32>, classes: &List<AltClass>) -> Admits {
     if group.into_iter().any(&|slot: i32| alt_class_is_open_ended(&classes[slot])) {
-        return Admits::Everything(group_first_union(group, classes));
+        return Admits::Everything(group_first_union(&group, &classes));
     }
-    return admits_or_untestable(&group_first_union(group, classes));
+    return admits_or_untestable(&group_first_union(&group, &classes));
 }
 
 /// The whole decision over a classified alternative list. Gates are the
 /// caller's to add: the classification does not carry them.
 fn class_decision_branches(classes: &List<AltClass>) -> List<DecisionBranch> {
     let mut branches: List<DecisionBranch> = [];
-    for let b of &decision_partition(classes) {
+    for let b of &decision_partition(&classes) {
         branches.push(DecisionBranch { test: b.admits, gate: "", alts: b.alts });
     }
     return fallback_last(&branches);
@@ -96,7 +96,7 @@ internal struct AltBranch {
 /// set of alternatives a lookahead token selects.
 internal fn decision_partition(classes: &List<AltClass>) -> List<AltBranch> {
     let mut out: List<AltBranch> = [];
-    for let group of &compute_overlap_groups_of(classes) {
+    for let group of &compute_overlap_groups_of(&classes) {
         // Tokens outside its first set select an open-ended or unresolved empty
         // alternative too, so no token split can leave it out.
         let whole = group.len() == 1
@@ -104,11 +104,11 @@ internal fn decision_partition(classes: &List<AltClass>) -> List<AltBranch> {
                 .into_iter()
                 .any(&|slot: i32| alt_class_is_open_ended(&classes[slot]) || alt_class_is_nullable(&classes[slot]));
         if whole {
-            out.push(AltBranch { alts: *group, admits: group_branch_admits(group, classes) });
+            out.push(AltBranch { alts: group, admits: group_branch_admits(&group, &classes) });
             continue;
         }
-        for let b of &split_by_token(group, classes) {
-            out.push(*b);
+        for let b of &split_by_token(&group, &classes) {
+            out.push(b);
         }
     }
     return out;
@@ -119,24 +119,24 @@ internal fn decision_partition(classes: &List<AltClass>) -> List<AltBranch> {
 fn split_by_token(group: &List<i32>, classes: &List<AltClass>) -> List<AltBranch> {
     let mut alt_sets: List<List<i32>> = [];
     let mut token_sets: List<List<i32>> = [];
-    for let token of &group_first_union(group, classes) {
+    for let token of &group_first_union(&group, &classes) {
         let mut selected: List<i32> = [];
-        for let slot of group {
-            if alt_class_first_set(&classes[*slot]).contains(token) {
-                selected.push(*slot);
+        for let slot of &group {
+            if alt_class_first_set(&classes[slot]).contains(&token) {
+                selected.push(slot);
             }
         }
         let mut found = false;
         for let mut i = 0; i < alt_sets.len(); i += 1 {
             if alt_sets[i] == selected {
-                token_sets[i].push(*token);
+                token_sets[i].push(token);
                 found = true;
                 break;
             }
         }
         if !found {
             alt_sets.push(selected);
-            token_sets.push([*token]);
+            token_sets.push([token]);
         }
     }
     let mut out: List<AltBranch> = [];
@@ -172,8 +172,8 @@ internal fn compute_overlap_groups_of(classes: &List<AltClass>) -> List<List<i32
         [identity_slots(n)];
     } else {
         let mut first_sets: List<List<i32>> = [];
-        for let c of classes {
-            first_sets.push(alt_class_first_set(c));
+        for let c of &classes {
+            first_sets.push(alt_class_first_set(&c));
         }
         compute_overlap_groups(&first_sets);
     };

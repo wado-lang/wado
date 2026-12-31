@@ -1,9 +1,10 @@
-// `(*f)()` calls what `f()` calls, so a closure making it writes `f`.
+// Calling a closure lent by `&mut` may write what it is lent, so a closure
+// making that call writes `f`.
 
 fn apply(f: &fn()) { f(); }
 
 fn run(f: &mut fn()) {
-    let call = || (*f)();
+    let call = || f();
     apply(&call);
 }
 

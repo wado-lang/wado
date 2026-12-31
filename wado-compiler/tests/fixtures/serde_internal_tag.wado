@@ -77,11 +77,11 @@ test "a list of cases round-trips through each format" {
         PreTokenizer::ByteLevel(ByteLevel {}),
     ];
     let text = json::to_string(&all).unwrap();
-    assert json::from_string::<List<PreTokenizer>>(&text).unwrap() == all;
+    assert json::from_string::<List<PreTokenizer>>(text).unwrap() == all;
     let bytes = cbor::to_bytes(&all).unwrap();
     assert cbor::from_bytes::<List<PreTokenizer>>(bytes).unwrap() == all;
     let v = value::to_value(&all).unwrap();
     assert value::from_value::<List<PreTokenizer>>(&v).unwrap() == all;
-    let parsed = json::from_string::<Value>(&text).unwrap();
+    let parsed = json::from_string::<Value>(text).unwrap();
     assert value::from_value::<List<PreTokenizer>>(&parsed).unwrap() == all;
 }

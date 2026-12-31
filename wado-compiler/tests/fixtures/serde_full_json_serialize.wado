@@ -37,35 +37,29 @@ affine trait Serializer with () {
     fn begin_struct(&mut self, name: &String, fields: i32) -> Result<Self::StructSerializer, SerializeError>;
 }
 
-// JSON serializer implementation
+// JSON serializer implementation. Every serializer holds a copy of the writer,
+// and the copies share the buffer's cell.
 struct JsonWriter {
-    buf: String,
+    buf: Shared<String>,
 }
 
 impl JsonWriter {
     fn write(&mut self, s: &String) {
-        self.buf.push_str(s);
+        self.buf.value.push_str(s);
     }
 }
 
-// `w: &mut JsonWriter` so writes from sub-serializers flow back to the
-// outer instance. A value-typed `w: JsonWriter` field would deep-copy
-// on construction, and the previous `self.w = ser.w` save-back trick
-// (still in older revisions of this fixture) doesn't recover what
-// happens between `let mut ser = ... { w: self.w }` and the
-// re-assignment because the `String` inside the copy is itself a
-// fresh allocation.
-affine struct JsonSerializer {
-    w: &mut JsonWriter,
+struct JsonSerializer {
+    w: JsonWriter,
 }
 
-affine struct JsonSeqSerializer {
-    w: &mut JsonWriter,
+struct JsonSeqSerializer {
+    w: JsonWriter,
     count: i32,
 }
 
-affine struct JsonStructSerializer {
-    w: &mut JsonWriter,
+struct JsonStructSerializer {
+    w: JsonWriter,
     count: i32,
 }
 
@@ -93,7 +87,7 @@ impl Serializer for JsonSerializer {
     }
 
     fn serialize_string(&mut self, v: &String) -> Result<(), SerializeError> {
-        self.w.write(&`"${*v}"`);
+        self.w.write(&`"${v}"`);
         return Result::<(), SerializeError>::Ok(());
     }
 
@@ -141,7 +135,7 @@ impl SerializeStruct for JsonStructSerializer {
         if self.count > 0 {
             self.w.write(&",");
         }
-        self.w.write(&`"${*name}":`);
+        self.w.write(&`"${name}":`);
         let mut ser = JsonSerializer { w: self.w };
         value.serialize::<JsonSerializer>(&mut ser);
         self.count += 1;
@@ -157,33 +151,33 @@ impl SerializeStruct for JsonStructSerializer {
 // Primitive Serialize impls
 impl Serialize for i32 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i32(*self);
+        return s.serialize_i32(self);
     }
 }
 
 impl Serialize for f64 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_f64(*self);
+        return s.serialize_f64(self);
     }
 }
 
 impl Serialize for bool {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_bool(*self);
+        return s.serialize_bool(self);
     }
 }
 
 impl Serialize for String {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_string(self);
+        return s.serialize_string(&self);
     }
 }
 
 // Option<T: Serialize>
 impl<T: Serialize> Serialize for Option<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        if let Some(v) = self {
-            return v.serialize::<S>(s);
+        if let Some(v) = &self {
+            return v.serialize::<S>(&mut s);
         }
         return s.serialize_null();
     }
@@ -194,8 +188,8 @@ impl<T: Serialize> Serialize for List<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len());
         if let Ok(mut seq) = move seq {
-            for let item of self {
-                seq.element::<T>(item);
+            for let item of &self {
+                seq.element::<T>(&item);
             }
             return seq.end();
         }
@@ -246,10 +240,10 @@ impl Serialize for User {
 
 // Helper: serialize to JSON string
 fn to_json<T: Serialize>(value: &T) -> String {
-    let mut writer = JsonWriter { buf: "" };
-    let mut ser = JsonSerializer { w: &mut writer };
+    let writer = JsonWriter { buf: Shared::new("") };
+    let mut ser = JsonSerializer { w: writer };
     value.serialize::<JsonSerializer>(&mut ser);
-    return writer.buf;
+    return writer.buf.value;
 }
 
 export fn run() with Stdout {

@@ -25,8 +25,8 @@ pub struct RowRefusal {
 impl Display for RowRefusal {
     fn fmt(&self, f: &mut Formatter) {
         match &self.node {
-            Some([output, op]) => f.write_str(`refused at ${*output} = ${*op}: ${self.why}`),
-            null => f.write_str(&self.why),
+            Some([output, op]) => f.write_str(`refused at ${output} = ${op}: ${self.why}`),
+            null => f.write_str(self.why),
         }
     }
 }
@@ -56,7 +56,7 @@ impl RowScope {
     /// The plan of region `i` of the operation computing `output`: none where
     /// no row holds lengths of its own.
     pub fn region(&self, output: &String, i: i32) -> RowScope {
-        return match self.regions.get(*output) {
+        return match self.regions.get(output) {
             Some(plans) => plans[i],
             null => RowScope {},
         };
@@ -66,9 +66,9 @@ impl RowScope {
     /// the rows ahead unless they fold.
     fn lowers(&mut self, output: &String, lowering: RowLowering, lifted: &mut HashSet<String>) {
         if !lowering matches { Folded(_) } {
-            lifted.insert(*output);
+            lifted.insert(output);
         }
-        self.lowered[*output] = lowering;
+        self.lowered[output] = lowering;
     }
 }
 
@@ -110,10 +110,10 @@ pub fn judged_rows(
     let Some(axis) = rows else {
         return Result::Ok(null);
     };
-    let judge = Judge { rows: axis.name, counting: axis.extent.poly().symbols(), padded: *padded, grown: *grown };
+    let judge = Judge { rows: axis.name, counting: axis.extent.poly().symbols(), padded: padded, grown: grown };
     let mut lifted = HashSet::<String>::new();
     let mut scope = RowScope {};
-    judge.scope(graph, checked, &mut lifted, &mut scope, null, &[])?;
+    judge.scope(&graph, &checked, &mut lifted, &mut scope, null, &[])?;
     for let vi of &graph.outputs {
         if lifted.contains(vi.name) {
             return Result::Err(RowRefusal { why: `the pass returns ${vi.name}, which each row's lengths computed` });
@@ -132,7 +132,7 @@ pub fn graph_operands(operation: &CoreNode) -> List<i32> {
 /// The tensors among `operation`'s operands that each row's lengths computed.
 fn lifted_operands(operation: &CoreNode, lifted: &HashSet<String>) -> List<String> {
     let operands = operation.operands;
-    return graph_operands(operation)
+    return graph_operands(&operation)
         .into_iter()
         .filter(|i| i < operands.len())
         .map(|i| operands[i])
@@ -149,7 +149,7 @@ pub fn folded_rows(shape: &Shape, out: &Shape, rows: &String) -> Option<Shape> {
     let mut axes: List<Axis> = [];
     let mut at = -1;
     for let [p, axis] of out.axes.into_iter().enumerate() {
-        if axis.name == *rows {
+        if axis.name == rows {
             at = p;
         }
         if p < offset {
@@ -191,7 +191,7 @@ struct Judge {
 /// The refusal at `operation`, where `why` gives one.
 fn refused_at(operation: &CoreNode, why: Option<String>) -> Result<(), RowRefusal> {
     if let Some(w) = why {
-        return Result::Err(RowRefusal { node: Option::Some(named_at(operation)), why: w });
+        return Result::Err(RowRefusal { node: Option::Some(named_at(&operation)), why: w });
     }
     return Result::Ok(());
 }
@@ -203,16 +203,16 @@ fn named_at(operation: &CoreNode) -> [String, String] {
 
 /// Why a node cannot read `tensor`: each row's lengths computed it.
 fn lifted_read(lifted: &HashSet<String>, tensor: &String) -> Option<String> {
-    if lifted.contains(*tensor) {
-        return Option::Some(`it reads ${*tensor}, which each row's lengths computed`);
+    if lifted.contains(tensor) {
+        return Option::Some(`it reads ${tensor}, which each row's lengths computed`);
     }
     return null;
 }
 
 /// Why a node cannot read `tensor` as a tensor: `Judge::literals` found it.
 fn literal_read(literals: &HashSet<String>, tensor: &String) -> Option<String> {
-    if literals.contains(*tensor) {
-        return Option::Some(`it reads ${*tensor}, folded from a valid length, which takes one for every row`);
+    if literals.contains(tensor) {
+        return Option::Some(`it reads ${tensor}, folded from a valid length, which takes one for every row`);
     }
     return null;
 }
@@ -231,15 +231,15 @@ impl Judge {
         around: Option<[String, String]>,
         enclosing: &HashSet<String>,
     ) -> Result<(), RowRefusal> {
-        let literals = self.literals(checked, enclosing);
+        let literals = self.literals(&checked, &enclosing);
         for let operation of &graph.nodes {
             let operands = operation.operands;
-            for let i of graph_operands(operation) {
+            for let i of graph_operands(&operation) {
                 if operation.has_operand(i) {
-                    refused_at(operation, literal_read(&literals, &operands[i]))?;
+                    refused_at(&operation, literal_read(&literals, &operands[i]))?;
                 }
             }
-            match lowering_of(operation, checked) {
+            match lowering_of(&operation, &checked) {
                 _::Alias => {
                     if lifted.contains(operands[0]) {
                         lifted.insert(operation.results[0]);
@@ -247,24 +247,24 @@ impl Judge {
                 },
                 Branch(_) | Loop(_) => {
                     for let tensor of operands {
-                        refused_at(operation, lifted_read(lifted, &tensor))?;
+                        refused_at(&operation, lifted_read(&lifted, &tensor))?;
                     }
                     let mut planned: List<RowScope> = [];
-                    for let [i, region] of regions(operation, checked).into_iter().enumerate() {
-                        let mut inner = *lifted;
+                    for let [i, region] of regions(&operation, &checked).into_iter().enumerate() {
+                        let mut inner = lifted;
                         let mut region_plan = RowScope {};
                         self.scope(
                             &region.graph,
                             &region.checked,
                             &mut inner,
                             &mut region_plan,
-                            Option::Some(named_at(operation)),
+                            Option::Some(named_at(&operation)),
                             &literals,
                         )?;
                         for let vi of &region.graph.outputs {
                             if inner.contains(vi.name) {
                                 return refused_at(
-                                    operation,
+                                    &operation,
                                     Option::Some(
                                         `its ${operation.op.region_attrs()[i]} yields ${vi.name}, which each row's lengths computed`,
                                     ),
@@ -275,8 +275,8 @@ impl Judge {
                     }
                     plan.regions[operation.results[0]] = planned;
                 },
-                Computed(op) => refused_at(operation, self.computed(operation, &op, checked, lifted, plan))?,
-                Attention(_) => refused_at(operation, self.attention(operation, checked, lifted))?,
+                Computed(op) => refused_at(&operation, self.computed(&operation, &op, &checked, &mut lifted, &mut plan))?,
+                Attention(_) => refused_at(&operation, self.attention(&operation, &checked, &lifted))?,
                 _::Cut => unreachable(),
             }
         }
@@ -303,7 +303,7 @@ impl Judge {
 
     /// Why an operation taking one `p` for every row cannot take it.
     fn scalar(&self, p: &Poly, why: String) -> Option<String> {
-        if self.reads(p) {
+        if self.reads(&p) {
             return Option::Some(why);
         }
         return null;
@@ -312,7 +312,7 @@ impl Judge {
     /// Where `p` reads a valid length, the axis of `shape` the rows run along,
     /// or why it reads one over no such axis.
     fn rows_axis(&self, shape: &Shape, p: &Poly) -> Result<Option<i32>, String> {
-        if !self.reads(p) {
+        if !self.reads(&p) {
             return Result::Ok(null);
         }
         let Some(at) = shape.axes.position(&|a| a.name == self.rows) else {
@@ -323,10 +323,10 @@ impl Judge {
 
     /// Why `p` cannot be read along `shape`, each row its own.
     fn along(&self, p: &Poly, shape: &Shape) -> Option<String> {
-        if let Err(why) = self.rows_axis(shape, p) {
+        if let Err(why) = self.rows_axis(&shape, &p) {
             return Option::Some(why);
         }
-        return self.value(p);
+        return self.value(&p);
     }
 
     /// Why a tensor of `shape` cannot be masked past each row's valid length
@@ -336,17 +336,17 @@ impl Judge {
         if !self.reads(&extent) {
             return null;
         }
-        return self.along(&extent, shape);
+        return self.along(&extent, &shape);
     }
 
     /// Why an attention of query axes `query` cannot take `p` as each row's.
     fn operand(&self, p: &Poly, query: &Shape) -> Option<String> {
-        return match self.rows_axis(query, p) {
+        return match self.rows_axis(&query, &p) {
             Err(why) => Option::Some(why),
             Ok(Some(at)) && at != 0 => Option::Some(
                 "it attends with each row's lengths, and its query's rows are not its first axis",
             ),
-            Ok(Some(_)) => self.value(p),
+            Ok(Some(_)) => self.value(&p),
             Ok(null) => null,
         };
     }
@@ -355,7 +355,7 @@ impl Judge {
     /// cannot in the scopes around it, `enclosing`, included: a folded tensor
     /// one of whose elements reads a valid length takes one for every row.
     fn literals(&self, checked: &Checked, enclosing: &HashSet<String>) -> HashSet<String> {
-        let mut found = *enclosing;
+        let mut found = enclosing;
         for let [name, known] of checked.known.entries() {
             if checked.shapes.contains_key(name)
                 && known.elements matches { Symbolic(v) && v.into_iter().any(&|p| self.reads(&p)) } {
@@ -367,15 +367,15 @@ impl Judge {
 
     /// Why `operation`, an attention, refuses each row its own lengths.
     fn attention(&self, operation: &CoreNode, checked: &Checked, lifted: &HashSet<String>) -> Option<String> {
-        let read = lifted_operands(operation, lifted);
+        let read = lifted_operands(&operation, &lifted);
         if !read.is_empty() {
-            return lifted_read(lifted, &read[0]);
+            return lifted_read(&lifted, &read[0]);
         }
         let shapes = checked.shapes;
         let q = shapes[operation.operands[0]];
         let operands = AttentionOperands::of(&operation.operands);
         if let Some([key_past, _]) = &operands.past
-            && let Some(why) = self.operand(&shapes[*key_past].axes[2].extent.poly(), &q) {
+            && let Some(why) = self.operand(&shapes[key_past].axes[2].extent.poly(), &q) {
             return Option::Some(why);
         }
         // Lengths it is given bound each row's keys; otherwise the positions
@@ -383,7 +383,7 @@ impl Judge {
         if operands.sequence_lengths != null {
             return null;
         }
-        return self.operand(&shapes[named_present(operation).unwrap()].axes[2].extent.poly(), &q);
+        return self.operand(&shapes[named_present(&operation).unwrap()].axes[2].extent.poly(), &q);
     }
 
     /// Why `operation`, which computes `op`, refuses each row its own lengths.
@@ -405,13 +405,13 @@ impl Judge {
             if !self.reads(&start) && !self.reads(&delta) {
                 return null;
             }
-            plan.lowers(&output, RowLowering::Range, lifted);
+            plan.lowers(&output, RowLowering::Range, &mut lifted);
             if let Some(why) = self.value(&start) {
                 return Option::Some(why);
             }
             return self.value(&delta);
         }
-        let read = lifted_operands(operation, lifted);
+        let read = lifted_operands(&operation, &lifted);
         let facts = op.facts();
         if facts.elementwise {
             // An elementwise operation keeps the rows apart, and folds them
@@ -420,31 +420,31 @@ impl Judge {
                 return null;
             }
             if !out.axes.into_iter().any(&|a| a.name == self.rows) {
-                plan.lowers(&output, RowLowering::Lifted(read), lifted);
+                plan.lowers(&output, RowLowering::Lifted(read), &mut lifted);
                 return null;
             }
             for let tensor of &read {
-                if folded_rows(&shapes[*tensor], &out, &self.rows) matches { null } {
+                if folded_rows(&shapes[tensor], &out, &self.rows) matches { null } {
                     return Option::Some(
-                        `it meets the rows of ${self.rows} with ${*tensor}, which holds more than one element ahead of them`,
+                        `it meets the rows of ${self.rows} with ${tensor}, which holds more than one element ahead of them`,
                     );
                 }
             }
-            plan.lowers(&output, RowLowering::Folded(read), lifted);
+            plan.lowers(&output, RowLowering::Folded(read), &mut lifted);
             return null;
         }
         if !read.is_empty() {
-            if !keeps_lifted(operation, &read) {
-                return lifted_read(lifted, &read[0]);
+            if !keeps_lifted(&operation, &read) {
+                return lifted_read(&lifted, &read[0]);
             }
-            plan.lowers(&output, RowLowering::Lifted(read), lifted);
+            plan.lowers(&output, RowLowering::Lifted(read), &mut lifted);
             if let Some(axis) = facts.gather_axis {
                 return self.gathered(&shapes[operation.operands[0]], axis);
             }
             return null;
         }
         let x = || shapes[operation.operands[0]];
-        return match op {
+        return match &op {
             PackedGather(_) => self.gathered(&x(), 0),
             PackedMatMul(_) => {
                 let left = x();
@@ -464,8 +464,8 @@ impl Judge {
             },
             ArgMax(r) => self.first_masked(&x(), &[r.axis]),
             ArgSort(sorting) => self.first_masked(&x(), &[sorting.axis]),
-            Concat(axis) => self.joined(operation, *axis, checked),
-            Gather(axis) => self.gathered(&x(), *axis),
+            Concat(axis) => self.joined(&operation, axis, &checked),
+            Gather(axis) => self.gathered(&x(), axis),
             Scatter(_) => {
                 let x = x();
                 let why = "it writes along a valid length, which takes one for every row";
@@ -480,8 +480,8 @@ impl Judge {
             } else {
                 self.crossing(&x(), &[along.axis]);
             },
-            Slice(cuts) => self.sliced(&x(), &out, cuts),
-            MatMul(right) => self.multiplied(operation, *right, &out, checked),
+            Slice(cuts) => self.sliced(&x(), &out, &cuts),
+            MatMul(right) => self.multiplied(&operation, right, &out, &checked),
             Conv(_) | Pool(_) => null,
             Gemm(g) => self.contracted(&x(), g.contracted_a(), &shapes[operation.operands[1]], g.contracted_b()),
             Fill(_) | Part(_) | Reshape(_) | Carry(_) | _::Expand | Transpose(_) => null,
@@ -502,8 +502,8 @@ impl Judge {
     /// Why a slice of `x` into `out` by `cuts` cannot start each row's cut at
     /// its own length.
     fn sliced(&self, x: &Shape, out: &Shape, cuts: &List<Cut>) -> Option<String> {
-        let mut x = *x;
-        for let cut of *cuts {
+        let mut x = x;
+        for let cut of cuts {
             if !self.reads(&cut.start) || cut.extent.poly().as_constant() == Option::Some(0) {
                 continue;
             }
@@ -542,18 +542,18 @@ impl Judge {
             return self.contracted(&left, last, &right, right_matrix.contracted(right.rank()));
         }
         let batch = out.rank() - 2;
-        return self.contracted(&left.under_batch(out), batch + 1, &right.under_batch(out), batch);
+        return self.contracted(&left.under_batch(&out), batch + 1, &right.under_batch(&out), batch);
     }
 
     /// Why an operation combining the elements of a tensor of `shape` along each
     /// of `axes` cannot leave out what lies past each row's valid length.
     fn first_masked(&self, shape: &Shape, axes: &List<i32>) -> Option<String> {
-        for let axis of *axes {
-            if let Some(why) = self.masked(shape, axis) {
+        for let axis of axes {
+            if let Some(why) = self.masked(&shape, axis) {
                 return Option::Some(why);
             }
         }
-        return self.crossing(shape, axes);
+        return self.crossing(&shape, &axes);
     }
 
     /// Why an operation cannot combine a tensor of `shape` along `axes`: it
@@ -571,10 +571,10 @@ impl Judge {
     /// Why a product contracting `left`'s axis `l` with `right`'s `r` cannot
     /// mask both past each row's valid length.
     fn contracted(&self, left: &Shape, l: i32, right: &Shape, r: i32) -> Option<String> {
-        if let Some(why) = self.first_masked(left, &[l]) {
+        if let Some(why) = self.first_masked(&left, &[l]) {
             return Option::Some(why);
         }
-        return self.first_masked(right, &[r]);
+        return self.first_masked(&right, &[r]);
     }
 
     /// Why a `Concat` cannot join its operands, each written after the valid

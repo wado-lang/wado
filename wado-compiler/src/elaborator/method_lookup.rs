@@ -19,7 +19,7 @@ use crate::module_source::ModuleSource;
 use crate::name::{
     ARRAY_TYPE_NAME, LocalMethodName, RefKind, TUPLE_TYPE_NAME, display_generic_name,
 };
-use crate::source_place::{self, Step, Write, reachable_subscripts};
+use crate::source_place::{self, Write, reachable_subscripts};
 use crate::tir::{
     EffectRows, FunctionRef, MonomorphInfo, ProjectionAnswer, ResolvedType, SlotProjections,
     StructDef, TraitRef, TypeArgMap, TypeId, TypeParamId, impl_args_in_slot_order,
@@ -101,7 +101,7 @@ enum OwedBounds {
 /// The values [`TypeSystem::is_replace_on_assign_place_type`] answers for, which
 /// a refused `&mut` pattern binding names.
 pub(super) const REPLACE_ON_ASSIGN_TYPE: &str =
-    "a replace-on-assign type (primitive, enum, flags, fn, reference, extern handle)";
+    "a replace-on-assign type (primitive, enum, flags, fn, extern handle)";
 
 /// Lightweight reference to an impl block: its identity, resolving to the
 /// block's digested [`ImplHeader`] via [`impl_header`]. Dispatch cannot reach
@@ -2329,8 +2329,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The name whose storage the place `expr` writes: `x`, `x.f`, `x[i]`,
-    /// `*x`, and any nesting of those. `None` past a reference step.
+    /// and any nesting of those. `None` past a reference step, or where
+    /// the name was lent the place.
     fn place_root<'e>(&self, expr: &'e ast::Expr) -> Option<&'e str> {
+        if self.lends(expr).is_some() {
+            return None;
+        }
         if let Some(ty) = self.sem.types.expression_types.get(&expr.id()).copied()
             && self.tysys.type_table.borrow().names_elsewhere(ty)
         {
@@ -2350,7 +2354,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// cell holds is no variable's.
     pub(super) fn record_write(&self, place: &ast::Expr, ctx: &mut FunctionContext) {
         if !self.place_crosses_cell(place)
-            && let ast::Expr::Ident(root) = source_place::base_through(place, |_| true)
+            && let ast::Expr::Ident(root) = source_place::innermost(place)
         {
             ctx.record_written(&root.name);
         }
@@ -2386,46 +2390,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         immutable.then(|| root.to_string())
     }
 
-    /// Whether the place `expr` reaches its storage through an immutable
-    /// reference (`&T`): a field/index/deref chain any crossed step of which
-    /// has recorded type `&T`. A `&mut T` step does not end the walk, since a
-    /// `&` further out grants reading alone to everything behind it. Works on
-    /// the source AST plus recorded `expression_types` because annotate-time
-    /// receiver TIR is a placeholder without structure. What a subscript hands
-    /// out is no such step: [`Self::refuse_lost_writes`] judges the write into
-    /// it. A field or subscript step auto-derefs every reference layer of its
-    /// base, so any `&` among them refuses; an explicit `*` crosses only the
-    /// outermost, and a deeper `*` judges the next.
+    /// Whether the place `expr` was lent by `&`, or a part of one that was. A
+    /// step whose recorded type is a `&T` refuses the same way, whatever it
+    /// was reached through. Works on the source AST plus recorded
+    /// `expression_types` because annotate-time receiver TIR is a placeholder
+    /// without structure. What a subscript hands out is no such step:
+    /// [`Self::refuse_lost_writes`] judges the write into it.
     pub(super) fn place_roots_at_immutable_ref(&self, expr: &ast::Expr) -> bool {
-        let (inner, explicit_deref) = match source_place::step(expr) {
-            Some((step, inner)) => (inner, step == Step::Deref),
-            None => return self.call_lends(expr) == Some(RefKind::ImmutableReference),
+        let Some((_, inner)) = source_place::step(expr) else {
+            return self.lends(expr) == Some(RefKind::ImmutableReference);
         };
         let Some(inner_type) = self.sem.types.expression_types.get(&inner.id()).copied() else {
             return false;
         };
-        let crosses_shared = if explicit_deref {
-            let tt = self.tysys.type_table.borrow();
-            matches!(
-                tt.get(tt.representation_head(inner_type)),
-                ResolvedType::Ref(_)
-            )
-        } else {
-            self.tysys.reference_mutability(inner_type) == Some(false)
-        };
         // What a cell holds is written whatever reached the cell, so the walk
         // ends at one.
-        crosses_shared
-            || (!self.crosses_cell(inner_type, explicit_deref)
-                && self.place_roots_at_immutable_ref(inner))
+        self.tysys.reference_mutability(inner_type) == Some(false)
+            || (!self.crosses_cell(inner_type) && self.place_roots_at_immutable_ref(inner))
     }
 
-    /// How the resolved call `expr` lends its result, where it calls a
-    /// projection.
-    pub(super) fn call_lends(&self, expr: &ast::Expr) -> Option<RefKind> {
+    /// How `expr`, already resolved, lends the place it names.
+    pub(super) fn lends(&self, expr: &ast::Expr) -> Option<RefKind> {
         let types = &self.sem.types;
-        self.tysys.call_lends(
+        self.tysys.lends(
             expr,
+            |id| types.lent_names.get(&id).copied(),
             |id| types.method_dispatch.get(&id)?.method_def,
             |id| types.static_method_dispatch.get(&id)?.method_def,
         )
@@ -2434,24 +2423,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether the place `expr` reaches its storage through a cell, which no
     /// binding's `mut` governs.
     pub(super) fn place_crosses_cell(&self, expr: &ast::Expr) -> bool {
-        let (inner, explicit_deref) = match source_place::step(expr) {
-            Some((step, inner)) => (inner, step == Step::Deref),
-            None => return false,
-        };
-        self.sem
-            .types
-            .expression_types
-            .get(&inner.id())
-            .is_some_and(|&ty| self.crosses_cell(ty, explicit_deref))
-            || self.place_crosses_cell(inner)
+        source_place::place_bases(expr).any(|inner| {
+            let types = &self.sem.types.expression_types;
+            types
+                .get(&inner.id())
+                .is_some_and(|&ty| self.crosses_cell(ty))
+        })
     }
 
     /// Whether a step out of a base of type `ty` reaches the `value` of a
-    /// cell: a field step crosses every reference on the way, and an explicit
-    /// `*` reaches the cell itself.
-    pub(super) fn crosses_cell(&self, ty: TypeId, explicit_deref: bool) -> bool {
+    /// cell.
+    pub(super) fn crosses_cell(&self, ty: TypeId) -> bool {
         let table = self.tysys.type_table.borrow();
-        !explicit_deref && table.is_cell(table.peel_refs(ty))
+        table.is_cell(table.peel_refs(ty))
     }
 
     /// Point `name` at another type, keeping the bounds it carries. A name

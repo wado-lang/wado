@@ -321,21 +321,21 @@ impl PjrtBackend {
 
     /// The slot of `value`, sent to the device for this pass if it is on the host.
     fn on_device(&mut self, value: &Any<PjrtBackend>) -> i32 with PjrtHost {
-        let host = match value {
+        let host = match &value {
             F32(Device(d)) | F16(Device(d)) | BF16(Device(d)) | U8(Device(d)) | I8(Device(d)) | U16(Device(d)) | I16(Device(d)) | U32(Device(d)) | I64(Device(d)) | I32(Device(d)) | Bool(Device(d)) => {
-                return self.slot_of(d);
+                return self.slot_of(&d);
             },
-            F32(Host(t)) => self.sent(t),
-            F16(Host(t)) => self.sent(t),
-            BF16(Host(t)) => self.sent(t),
-            U8(Host(t)) => self.sent(t),
-            I8(Host(t)) => self.sent(t),
-            U16(Host(t)) => self.sent(t),
-            I16(Host(t)) => self.sent(t),
-            U32(Host(t)) => self.sent(t),
-            I64(Host(t)) => self.sent(t),
-            I32(Host(t)) => self.sent(t),
-            Bool(Host(t)) => self.sent(t),
+            F32(Host(t)) => self.sent(&t),
+            F16(Host(t)) => self.sent(&t),
+            BF16(Host(t)) => self.sent(&t),
+            U8(Host(t)) => self.sent(&t),
+            I8(Host(t)) => self.sent(&t),
+            U16(Host(t)) => self.sent(&t),
+            I16(Host(t)) => self.sent(&t),
+            U32(Host(t)) => self.sent(&t),
+            I64(Host(t)) => self.sent(&t),
+            I32(Host(t)) => self.sent(&t),
+            Bool(Host(t)) => self.sent(&t),
         };
         self.pass.push(host);
         return host;
@@ -353,15 +353,15 @@ impl PjrtBackend {
     fn buffer_at(&self, slot: i32) -> &Buffer {
         match &self.buffers[self.current(slot)] {
             Some(buffer) => {
-                yield buffer;
+                yield &buffer;
             },
             null => unreachable(),
         }
     }
 
     fn host<E: Element, Axes>(&mut self, t: &Located<E, Axes>) -> Tensor<E, Axes> with PjrtHost {
-        return match t {
-            Host(h) => *h,
+        return match &t {
+            Host(h) => h,
             // A weight compiled for a topology is its shape: zeros, as each
             // program's results are there.
             Device(d) && self.topology matches { Some(_) } => Tensor {
@@ -370,7 +370,7 @@ impl PjrtBackend {
             },
             Device(d) => {
                 self.reads += 1;
-                let bytes = done(self.buffer_at(self.slot_of(d)).to_host());
+                let bytes = done(self.buffer_at(self.slot_of(&d)).to_host());
                 Tensor { data: if d.halved { widened(bytes) } else { elements_of(bytes) }, extents: d.extents };
             },
         };
@@ -378,7 +378,7 @@ impl PjrtBackend {
 
     /// `t` as `CpuBackend` computes on it.
     fn on_cpu<E: Element, Axes>(&mut self, t: &Located<E, Axes>) -> CpuTensor<E, Axes> with PjrtHost {
-        return CpuTensor::Value(self.host(t));
+        return CpuTensor::Value(self.host(&t));
     }
 }
 
@@ -391,25 +391,25 @@ impl Holds for PjrtBackend {
     type Tensor<E: Element, Axes> = Located<E, Axes>;
 
     fn upload<E: Element, Axes>(&mut self, t: &Tensor<E, Axes>) -> Located<E, Axes> {
-        return Located::Host(*t);
+        return Located::Host(t);
     }
 
     fn keep<E: Element, Axes>(&mut self, t: &Tensor<E, Axes>) -> Located<E, Axes> with PjrtHost {
         if self.topology matches { Some(_) } {
-            return Located::Host(*t);
+            return Located::Host(t);
         }
-        return Located::Device(self.device_buffer(self.sent(t), t.extents, false));
+        return Located::Device(self.device_buffer(self.sent(&t), t.extents, false));
     }
 
     fn extents_of<E: Element, Axes>(&self, t: &Located<E, Axes>) -> List<i32> {
-        return match t {
+        return match &t {
             Host(h) => h.extents,
             Device(d) => d.extents,
         };
     }
 
     fn download<E: Element, Axes>(&mut self, t: &Located<E, Axes>) -> Tensor<E, Axes> with PjrtHost {
-        return self.host(t);
+        return self.host(&t);
     }
 
     fn begin(&mut self) {
@@ -429,8 +429,8 @@ impl Holds for PjrtBackend {
     }
 
     fn retain<E: Element, Axes>(&mut self, t: &Located<E, Axes>) {
-        if let Device(d) = t {
-            let mut at = self.slot_of(d);
+        if let Device(d) = &t {
+            let mut at = self.slot_of(&d);
             self.retaining.insert(at);
             while let Some(next) = self.moved.get(at) {
                 at = next;
@@ -510,7 +510,7 @@ impl Backend for PjrtBackend {
         if self.topology matches { Some(_) } {
             let mut zeros: List<Any<PjrtBackend>> = [];
             for let r of program.returned {
-                zeros.push(uploaded_any(self, &zeros_on_host(r.kind, r.extents)));
+                zeros.push(uploaded_any(&mut self, &zeros_on_host(r.kind, r.extents)));
             }
             return zeros;
         }
@@ -534,9 +534,9 @@ impl Backend for PjrtBackend {
                 kept.push(parameter as i64);
             }
         }
-        let mut held: List<&Buffer> = [];
+        let mut held: List<Borrow<Buffer>> = [];
         for let slot of currents {
-            held.push(&self.buffer_at(slot));
+            held.push(Borrow::of(&self.buffer_at(slot)));
         }
         let results = done(self.executables[program.at].execute(held, kept));
         let mut values: List<Any<PjrtBackend>> = [];
@@ -576,14 +576,19 @@ impl Backend for PjrtBackend {
         let F32(Device(d)) | F16(Device(d)) | BF16(Device(d)) | U8(Device(d)) | I8(Device(d)) | U16(Device(d)) | I16(Device(d)) | U32(Device(d)) | I64(Device(d)) | I32(Device(d)) | Bool(Device(d)) = pool else {
             unreachable();
         };
-        let kind = kind_of(pool);
+        let kind = kind_of(&pool);
         let at = self.compiled_once(`slot ${kind:?} ${d.extents:?}`, &|| slot_pass(kind, d.extents));
-        let held = self.slot_of(d);
+        let held = self.slot_of(&d);
         let mut one = d.extents;
         one[0] = 1;
         let given = done(PjrtHost::upload(element_type(kind), buffer_extents(&one), &row.bytes()));
         let index = done(PjrtHost::upload(ElementType::Int64, [1], le_bytes(&data_of(&([slot as i64] as List<i64>)))));
-        let updated = done(self.executables[at].execute([&self.buffer_at(held), &given, &index], [])).pop().unwrap();
+        let read: List<Borrow<Buffer>> = [
+            Borrow::of(&self.buffer_at(held)),
+            Borrow::of(&given),
+            Borrow::of(&index),
+        ];
+        let updated = done(self.executables[at].execute(read, [])).pop().unwrap();
         self.buffers[held] = Option::Some(move updated);
     }
 }
@@ -645,9 +650,9 @@ fn slot_of<E: Element>(extents: List<i32>) -> Recorded {
 
 impl Graph for PjrtBackend {
     fn relabeled<E: Element, In, Out>(&self, t: &Located<E, In>) -> Located<E, Out> {
-        return match t {
+        return match &t {
             Host(h) => Located::Host(Tensor { data: h.data, extents: h.extents }),
-            Device(d) => Located::Device(*d),
+            Device(d) => Located::Device(d),
         };
     }
 
@@ -656,15 +661,15 @@ impl Graph for PjrtBackend {
     }
 
     fn convert<A: Element, B: Element, Axes>(&mut self, x: &Located<A, Axes>) -> Located<B, Axes> with PjrtHost {
-        return hosted(self.cpu.convert(&self.on_cpu(x)));
+        return hosted(self.cpu.convert(&self.on_cpu(&x)));
     }
 
     fn bit_cast<A: Element, B: Element, Axes>(&mut self, x: &Located<A, Axes>) -> Located<B, Axes> with PjrtHost {
-        return hosted(self.cpu.bit_cast(&self.on_cpu(x)));
+        return hosted(self.cpu.bit_cast(&self.on_cpu(&x)));
     }
 
     fn unary<E: Float, Axes>(&mut self, op: Unary, x: &Located<E, Axes>) -> Located<E, Axes> with PjrtHost {
-        return hosted(self.cpu.unary(op, &self.on_cpu(x)));
+        return hosted(self.cpu.unary(op, &self.on_cpu(&x)));
     }
 
     fn binary<E: Element, Axes>(
@@ -673,7 +678,7 @@ impl Graph for PjrtBackend {
         a: &Located<E, Axes>,
         b: &Located<E, Axes>,
     ) -> Located<E, Axes> with PjrtHost {
-        return hosted(self.cpu.binary(op, &self.on_cpu(a), &self.on_cpu(b)));
+        return hosted(self.cpu.binary(op, &self.on_cpu(&a), &self.on_cpu(&b)));
     }
 
     fn compare<E: Element, Axes>(
@@ -682,7 +687,7 @@ impl Graph for PjrtBackend {
         a: &Located<E, Axes>,
         b: &Located<E, Axes>,
     ) -> Located<bool, Axes> with PjrtHost {
-        return hosted(self.cpu.compare(direction, &self.on_cpu(a), &self.on_cpu(b)));
+        return hosted(self.cpu.compare(direction, &self.on_cpu(&a), &self.on_cpu(&b)));
     }
 
     fn select<E: Element, Axes>(
@@ -691,7 +696,7 @@ impl Graph for PjrtBackend {
         on_true: &Located<E, Axes>,
         on_false: &Located<E, Axes>,
     ) -> Located<E, Axes> with PjrtHost {
-        return hosted(self.cpu.select(&self.on_cpu(pred), &self.on_cpu(on_true), &self.on_cpu(on_false)));
+        return hosted(self.cpu.select(&self.on_cpu(&pred), &self.on_cpu(&on_true), &self.on_cpu(&on_false)));
     }
 
     fn broadcast_in_dim<E: Element, In, Out>(
@@ -700,15 +705,15 @@ impl Graph for PjrtBackend {
         extents: List<i32>,
         dims: List<i32>,
     ) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.broadcast_in_dim(&self.on_cpu(x), extents, dims));
+        return hosted(self.cpu.broadcast_in_dim(&self.on_cpu(&x), extents, dims));
     }
 
     fn reshape<E: Element, In, Out>(&mut self, x: &Located<E, In>, extents: List<i32>) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.reshape(&self.on_cpu(x), extents));
+        return hosted(self.cpu.reshape(&self.on_cpu(&x), extents));
     }
 
     fn transpose<E: Element, In, Out>(&mut self, x: &Located<E, In>, perm: List<i32>) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.transpose(&self.on_cpu(x), perm));
+        return hosted(self.cpu.transpose(&self.on_cpu(&x), perm));
     }
 
     fn slice<E: Element, In, Out>(
@@ -718,7 +723,7 @@ impl Graph for PjrtBackend {
         limit: List<i32>,
         strides: List<i32>,
     ) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.slice(&self.on_cpu(x), start, limit, strides));
+        return hosted(self.cpu.slice(&self.on_cpu(&x), start, limit, strides));
     }
 
     fn concatenate<E: Element, A, B, Out>(
@@ -727,7 +732,7 @@ impl Graph for PjrtBackend {
         b: &Located<E, B>,
         dimension: i32,
     ) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.concatenate(&self.on_cpu(a), &self.on_cpu(b), dimension));
+        return hosted(self.cpu.concatenate(&self.on_cpu(&a), &self.on_cpu(&b), dimension));
     }
 
     fn reduce<E: Element, In, Out>(
@@ -736,7 +741,7 @@ impl Graph for PjrtBackend {
         fold: Fold,
         dims: List<i32>,
     ) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.reduce(&self.on_cpu(x), fold, dims));
+        return hosted(self.cpu.reduce(&self.on_cpu(&x), fold, dims));
     }
 
     fn dot_general<E: Float, A, B, Out>(
@@ -745,7 +750,7 @@ impl Graph for PjrtBackend {
         rhs: &Located<E, B>,
         dims: &DotDims,
     ) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.dot_general(&self.on_cpu(lhs), &self.on_cpu(rhs), dims));
+        return hosted(self.cpu.dot_general(&self.on_cpu(&lhs), &self.on_cpu(&rhs), &dims));
     }
 
     fn gather<E: Element, D, I, Out>(
@@ -754,7 +759,7 @@ impl Graph for PjrtBackend {
         indices: &Located<i64, I>,
         dims: &GatherDims,
     ) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.gather(&self.on_cpu(operand), &self.on_cpu(indices), dims));
+        return hosted(self.cpu.gather(&self.on_cpu(&operand), &self.on_cpu(&indices), &dims));
     }
 
     fn scatter<E: Element, D, I, U>(
@@ -766,7 +771,7 @@ impl Graph for PjrtBackend {
         dims: &ScatterDims,
     ) -> Located<E, D> with PjrtHost {
         return hosted(
-            self.cpu.scatter(&self.on_cpu(operand), &self.on_cpu(indices), &self.on_cpu(updates), fold, dims),
+            self.cpu.scatter(&self.on_cpu(&operand), &self.on_cpu(&indices), &self.on_cpu(&updates), fold, &dims),
         );
     }
 
@@ -775,7 +780,7 @@ impl Graph for PjrtBackend {
         x: &Located<E, Axes>,
         along: &Accumulation,
     ) -> Located<E, Axes> with PjrtHost {
-        return hosted(self.cpu.running(&self.on_cpu(x), along));
+        return hosted(self.cpu.running(&self.on_cpu(&x), &along));
     }
 
     fn arg_sort<E: Element, Axes>(
@@ -783,7 +788,7 @@ impl Graph for PjrtBackend {
         x: &Located<E, Axes>,
         sorting: &Sorting,
     ) -> Located<i64, Axes> with PjrtHost {
-        return hosted(self.cpu.arg_sort(&self.on_cpu(x), sorting));
+        return hosted(self.cpu.arg_sort(&self.on_cpu(&x), &sorting));
     }
 
     fn convolution<E: Float, In, K, Out>(
@@ -792,7 +797,7 @@ impl Graph for PjrtBackend {
         kernel: &Located<E, K>,
         conv: &Convolution,
     ) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.convolution(&self.on_cpu(x), &self.on_cpu(kernel), conv));
+        return hosted(self.cpu.convolution(&self.on_cpu(&x), &self.on_cpu(&kernel), &conv));
     }
 
     fn reduce_window<E: Float, In, Out>(
@@ -801,23 +806,23 @@ impl Graph for PjrtBackend {
         fold: Fold,
         window: &WindowReduce,
     ) -> Located<E, Out> with PjrtHost {
-        return hosted(self.cpu.reduce_window(&self.on_cpu(x), fold, window));
+        return hosted(self.cpu.reduce_window(&self.on_cpu(&x), fold, &window));
     }
 
     fn reverse<E: Element, Axes>(&mut self, x: &Located<E, Axes>, dims: List<i32>) -> Located<E, Axes> with PjrtHost {
-        return hosted(self.cpu.reverse(&self.on_cpu(x), dims));
+        return hosted(self.cpu.reverse(&self.on_cpu(&x), dims));
     }
 
     fn conditional<Axes, T>(
         &mut self,
         pred: &Located<bool, Axes>,
-        then: &mut fn() -> T with _,
-        otherwise: &mut fn() -> T with _,
+        branch: &mut fn(&mut PjrtBackend, bool) -> T with _,
     ) -> T with (_, PjrtHost) {
-        return self.cpu.conditional(&self.on_cpu(pred), then, otherwise);
+        let taken = self.cpu.conditional(&self.on_cpu(&pred), &mut |_, taken| taken);
+        return branch(&mut self, taken);
     }
 
     fn arg_max<E: Float, Axes>(&mut self, x: &Located<E, Axes>, axis: i32) -> Located<i64, Axes> with PjrtHost {
-        return hosted(self.cpu.arg_max(&self.on_cpu(x), axis));
+        return hosted(self.cpu.arg_max(&self.on_cpu(&x), axis));
     }
 }

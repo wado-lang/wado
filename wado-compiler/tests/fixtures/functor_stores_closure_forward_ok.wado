@@ -9,12 +9,12 @@ fn step(p: &mut Parser) {
 }
 
 fn drive(p: &mut Parser, f: fn(&mut Parser)) {
-    f(p);
+    f(&mut p);
 }
 
 export fn run() {
     let mut par = Parser { pos: 0 };
-    drive(&mut par, |p: &mut Parser| step(p));
+    drive(&mut par, |p: &mut Parser| step(&mut p));
     assert par.pos == 1;
 }
 

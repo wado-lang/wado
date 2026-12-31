@@ -169,7 +169,7 @@ internal fn canonicalize_for_analysis(grammar: &mut Grammar) -> TokenKinds {
     // Before `splice_suffixed_alternations` copies a fragment's arms into its callers.
     drop_fragment_actions(&mut grammar.lexer_rules);
     // Before `collect_literal_tokens`, which must not see an aliased text.
-    alias_parser_literals(grammar);
+    alias_parser_literals(&mut grammar);
     // Fill in `field_name` / `type_name` caches on every name-bearing IR
     // node before any codegen pass touches the grammar. Production IR built
     // through `RuleRefElement::with_options` etc. already has these set —
@@ -178,28 +178,28 @@ internal fn canonicalize_for_analysis(grammar: &mut Grammar) -> TokenKinds {
     // Fold `( | X)` / `(X | )` empty-alt groups onto the Optional path
     // before any structural pass (lowering, ATN build) sees them, so both
     // the emitter and `build_atn_with` agree on the canonical repeat shape.
-    canonicalize_empty_alt_groups(grammar);
-    splice_suffixed_alternations(grammar);
+    canonicalize_empty_alt_groups(&mut grammar);
+    splice_suffixed_alternations(&mut grammar);
     // Canonicalization is done; everything downstream may assume its shape.
-    assert_canonical_shape(grammar);
+    assert_canonical_shape(&grammar);
     // Number every surface `RuleRef` call site so `build_atn_with`'s
     // `call_site_returns` correspondence (read by codegen to push exact ATN
     // return states) is keyed consistently. Runs after canonicalization (the
     // numbered shape is the post-canonicalization one) and before lowering.
-    assign_atn_call_sites(grammar);
-    assign_atn_leaf_sites(grammar);
+    assign_atn_call_sites(&mut grammar);
+    assign_atn_leaf_sites(&mut grammar);
     // Must run after `assign_atn_call_sites` (its `Repeat` / `Group` rebuild
     // would otherwise reset the freshly stamped decision-site ids).
-    assign_atn_decisions(grammar);
-    assign_action_ids(grammar);
-    translate_attr_types(grammar);
-    normalize_caches(grammar);
+    assign_atn_decisions(&mut grammar);
+    assign_action_ids(&mut grammar);
+    translate_attr_types(&mut grammar);
+    normalize_caches(&mut grammar);
     // Stamp each terminal element with its canonical token kind id
     // (`token_slot_order` position, == the emitted `TokenKind::*` value) so FIRST-set
     // analysis can carry the integer instead of the `TokenKind::*` name. Inert until
     // the analysis reads `kind_id`; names are recovered from the table at emit.
-    let token_kinds = TokenKinds::build(grammar);
-    resolve_kind_ids(grammar, &token_kinds);
+    let token_kinds = TokenKinds::build(&grammar);
+    resolve_kind_ids(&mut grammar, &token_kinds);
     return token_kinds;
 }
 
@@ -227,24 +227,24 @@ internal fn install_action_context(
     let mut settings = options;
     settings.action_language = grammar.action_language;
     settings.grammar_name = grammar.name;
-    wire_superclasses(grammar, &mut settings, diagnostics);
+    wire_superclasses(&mut grammar, &mut settings, &mut diagnostics);
     // A wired parser base's bodies are Wado once the rewrite has run, so they
     // execute even under a host language java2wado carves out.
-    settings.emit_actions = should_emit_actions(grammar) || settings.has_parser_superclass();
+    settings.emit_actions = should_emit_actions(&grammar) || settings.has_parser_superclass();
     // Ahead of staging: a body resolves its bare names and `this.` calls against
     // these, so what it can resolve is exactly what reaches the struct — a block
     // the translation refuses declares nothing, and the refusal is the
     // diagnostic rather than an unknown field in the output.
-    let lexer_members = collect_members(grammar, &settings, diagnostics, /*lexer=*/ true);
-    let parser_members = collect_members(grammar, &settings, diagnostics, /*lexer=*/ false);
+    let lexer_members = collect_members(&grammar, &settings, &mut diagnostics, /*lexer=*/ true);
+    let parser_members = collect_members(&grammar, &settings, &mut diagnostics, /*lexer=*/ false);
     settings.action_members = member_names(&parser_members);
     // After the members, never before: which fields a scan can simulate is the
     // action bodies' answer narrowed by what the block actually declares, and
     // only one of those is known here. The bodies are the translator's, so both
     // action languages name a member the one way the generated struct does.
-    let gate_bodies = translate_gate_bodies(grammar, &settings);
+    let gate_bodies = translate_gate_bodies(&grammar, &settings);
     let declared = settings.action_members.fields;
-    settings.scan_gate_fields = scan_gate_fields(grammar, &gate_bodies)
+    settings.scan_gate_fields = scan_gate_fields(&grammar, &gate_bodies)
         .into_iter()
         .filter(|f| declared.contains(&f))
         .collect();
@@ -283,7 +283,7 @@ fn lower_context(
 fn emit_context(lowered: &LoweredGrammar, lctx: LowerContext, atn: &Atn) -> EmitContext {
     let LowerContext { analysis, settings, follow, tables, diagnostics, marks, decisions, .. } = lctx;
     let mut analysis = analysis;
-    let plan = plan_parser(lowered, &mut analysis, &settings, &marks, atn);
+    let plan = plan_parser(&lowered, &mut analysis, &settings, &marks, &atn);
     let rules = lowered.parser_rules.into_iter().map(|r| rule_header(&r)).collect();
     return EmitContext::new(
         rules,
@@ -322,11 +322,11 @@ impl EmitInputs {
     /// `gale dump --lexer`.
     pub fn settle_lexer(&self, grammar: &Grammar) -> LexerDecisions {
         return settle_lexer(
-            grammar,
+            &grammar,
             &self.lit_tokens,
             atn_class_indices(&self.latn),
             &self.lexer_members,
-            &self.lctx.settings.superclass_name,
+            self.lctx.settings.superclass_name,
             &self.lctx.settings.superclass_ops,
             &self.mode_use,
             self.tokens,
@@ -338,8 +338,8 @@ impl EmitInputs {
 fn atn_class_indices(latn: &LatnResult) -> HashMap<String, i32> {
     let mut atn_class = HashMap::<String, i32>::new();
     for let name of &latn.atn_class_rules {
-        if let Some(idx) = latn.rule_index.get(*name) {
-            atn_class[*name] = idx;
+        if let Some(idx) = latn.rule_index.get(name) {
+            atn_class[name] = idx;
         }
     }
     return atn_class;
@@ -348,35 +348,35 @@ fn atn_class_indices(latn: &LatnResult) -> HashMap<String, i32> {
 /// `generate`'s prologue: canonicalize, wire the actions, stage the lexer
 /// bodies, and lower.
 internal fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitInputs {
-    let token_kinds = canonicalize_for_analysis(grammar);
+    let token_kinds = canonicalize_for_analysis(&mut grammar);
     let lit_tokens = token_kinds.lit_tokens;
     let mut diagnostics = Diagnostics {};
     let ActionContext { settings, lexer_members, parser_members } = install_action_context(
-        grammar,
+        &mut grammar,
         options,
         &mut diagnostics,
     );
     // Read off the `.g4` bodies, which staging is about to translate away.
-    let mode_use = lexer_mode_attr_use(grammar);
+    let mode_use = lexer_mode_attr_use(&grammar);
     // Stage the lexer bodies into Wado on exactly the grammars whose lexer
     // bodies `gen_lexer` emits (`LexerDecisions.emits_actions`), so the
     // emitters splice ready text:
     // they hold no `Diagnostics`, so a failure reaching one could only panic.
-    if lexer_grammar_executes_actions(grammar) || settings.has_superclass() {
+    if lexer_grammar_executes_actions(&grammar) || settings.has_superclass() {
         // The call rewrite already turned a body under a wired base into Wado,
         // so it stages through the identity translator whatever the grammar
         // declares — the carve-out `action_language_is_emittable` names.
-        let lang = if action_language_is_emittable(grammar) { grammar.action_language } else { ActionLanguage::Wado };
-        let msgs = stage_lexer_bodies(grammar, &lang, &member_names(&lexer_members));
+        let lang = if action_language_is_emittable(&grammar) { grammar.action_language } else { ActionLanguage::Wado };
+        let msgs = stage_lexer_bodies(&mut grammar, &lang, &member_names(&lexer_members));
         for let msg of &msgs {
-            diagnostics.warn(&DiagnosticOwner::host("lexer action"), DiagnosticKind::UnsupportedAction, *msg);
+            diagnostics.warn(&DiagnosticOwner::host("lexer action"), DiagnosticKind::UnsupportedAction, msg);
         }
     }
     // Lexer ATN: built when a lexer rule's non-greedy body recurses into
     // itself (the nested-comment class static lexing cannot decide).
-    let needs_latn = grammar_needs_latn(grammar);
+    let needs_latn = grammar_needs_latn(&grammar);
     let latn = if needs_latn {
-        build_latn(grammar);
+        build_latn(&grammar);
     } else {
         LatnResult {
             atn: empty_atn(),
@@ -386,25 +386,25 @@ internal fn lower_for_emit(grammar: &mut Grammar, options: GenSettings) -> EmitI
     };
     // Ahead of lowering, so the snapshot in `LoweredGrammar.diagnostics` that
     // `gale dump` renders holds them.
-    warn_lexer_rules(grammar, &settings, &latn.atn_class_rules, &mut diagnostics);
+    warn_lexer_rules(&grammar, &settings, &latn.atn_class_rules, &mut diagnostics);
     let tokens = token_kinds.table;
-    let mut lctx = lower_context(grammar, token_kinds, settings, diagnostics);
+    let mut lctx = lower_context(&grammar, token_kinds, settings, diagnostics);
     // Lowered up front, so CST emission reads `AltBody.fields` and `GroupShape`,
     // and the analysis caches and interned tables pass on to the parser emit.
-    let lowered = lower(grammar, &mut lctx);
+    let lowered = lower(&grammar, &mut lctx);
     return EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, tokens, lit_tokens, mode_use };
 }
 
 internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> GeneratedOutput {
     let inputs = lower_for_emit(
-        grammar,
+        &mut grammar,
         GenSettings {
             prediction: options.prediction,
             trace: options.trace,
             fragment_entries: options.fragment_entries,
         },
     );
-    let lexer = inputs.settle_lexer(grammar);
+    let lexer = inputs.settle_lexer(&grammar);
     let EmitInputs { lowered, lctx, lexer_members, parser_members, latn, needs_latn, .. } = inputs;
     // Pre-size the output buffer from the grammar's rule count so the
     // bulk of `String::push_str` calls in `CodeWriter::line` don't
@@ -415,7 +415,7 @@ internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> Genera
     let mut w = CodeWriter::with_capacity(estimated_size);
     // Every grammar reads its recovery sets off the ATN; only the simulator's
     // grammars also embed it.
-    let atn = build_atn_with(grammar, &lowered, lexer.tokens.kinds.len());
+    let atn = build_atn_with(&grammar, &lowered, lexer.tokens.kinds.len());
     let mut ctx = emit_context(&lowered, lctx, &atn);
     let emit_follow = ctx.plan.emit_follow;
     let emit_highlight = options.highlight_query matches { Some(_) };
@@ -426,7 +426,7 @@ internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> Genera
         &lexer,
         &lexer_members,
         has_members,
-        &ctx.settings.superclass_name,
+        ctx.settings.superclass_name,
         &ctx.settings.superclass_ops,
     );
     gen_node_kinds(&mut w, &lowered.parser_rules);
@@ -434,10 +434,10 @@ internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> Genera
     gen_parser(&mut w, &lowered, &parser_members, &mut ctx);
     gen_string_tree_helper(&mut w, &lexer.tokens);
     if let Some(query) = &options.highlight_query {
-        gen_highlight(&mut w, &lowered, &lexer.tokens, query, &ctx.settings, &mut ctx.diagnostics);
+        gen_highlight(&mut w, &lowered, &lexer.tokens, &query, &ctx.settings, &mut ctx.diagnostics);
     }
     for let name of ctx.cursor.take_root_refs().iter_value() {
-        w.note(&name);
+        w.note(name);
     }
     w.append(&ctx.take_kind_set_fns());
     w.prune();
@@ -491,9 +491,9 @@ internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> Genera
     let head_text = head.to_string();
     let rt_text = rt.code.to_string();
     let mut source = String::with_capacity(head_text.len() + rt_text.len() + body.len());
-    source.push_str(&head_text);
-    source.push_str(&rt_text);
-    source.push_str(&body);
+    source.push_str(head_text);
+    source.push_str(rt_text);
+    source.push_str(body);
     // Read the full diagnostic set from `ctx`, not `lowered.diagnostics`:
     // the latter is a lowering-time snapshot, and the emit walk's
     // `warn_unhandled_actions` safety net pushes to `ctx` afterwards.
@@ -504,35 +504,35 @@ internal fn generate(grammar: &mut Grammar, options: &GenerateOptions) -> Genera
 /// with a diagnostic naming what Gale cannot represent.
 fn wire_superclasses(grammar: &mut Grammar, settings: &mut GenSettings, diagnostics: &mut Diagnostics) {
     let mut lexer_refused = false;
-    if let Some(sc) = lexer_superclass_name(grammar) {
-        let ops = collect_lexer_super_ops(grammar);
+    if let Some(sc) = lexer_superclass_name(&grammar) {
+        let ops = collect_lexer_super_ops(&grammar);
         let refusal = lexer_super_refusal(&ops);
         if refusal.is_empty() {
             // Wired even with no ops: a base may override only a hook.
             settings.superclass_name = sc;
             settings.superclass_ops = ops;
             // Must follow op collection, which scans the original `this.` sites.
-            rewrite_lexer_superclass_calls(grammar, &sc);
+            rewrite_lexer_superclass_calls(&mut grammar, sc);
         } else {
-            warn_superclass_refused(diagnostics, &sc, &refusal);
+            warn_superclass_refused(&mut diagnostics, sc, refusal);
             lexer_refused = true;
         }
     }
     // A refusal already reported the cause; anything `this` left over has not.
-    if !lexer_refused && lexer_bodies_name_unwired_base(grammar) {
+    if !lexer_refused && lexer_bodies_name_unwired_base(&grammar) {
         diagnostics.warn(
             &DiagnosticOwner::host("superClass"),
             DiagnosticKind::UnsupportedAction,
             "a lexer action or predicate names 'this' with nothing to receive it; only a `this.m()` call under a lexer superClass lowers to a base operation, and a combined grammar's superClass is the parser's",
         );
     }
-    wire_parser_superclass(grammar, settings, diagnostics);
+    wire_parser_superclass(&mut grammar, &mut settings, &mut diagnostics);
 }
 
 fn wire_parser_superclass(grammar: &mut Grammar, settings: &mut GenSettings, diagnostics: &mut Diagnostics) {
-    if let Some(sc) = parser_superclass_name(grammar) {
+    if let Some(sc) = parser_superclass_name(&grammar) {
         settings.parser_superclass_declared = true;
-        let ops = collect_parser_super_ops(grammar);
+        let ops = collect_parser_super_ops(&grammar);
         // The parser interface declares no lifecycle hook, so a base nothing
         // calls has no operation to wire.
         if ops.is_empty() {
@@ -540,19 +540,19 @@ fn wire_parser_superclass(grammar: &mut Grammar, settings: &mut GenSettings, dia
         }
         let refusal = parser_super_refusal(&ops);
         if !refusal.is_empty() {
-            warn_superclass_refused(diagnostics, &sc, &refusal);
-        } else if !parser_bodies_execute(grammar, &sc) {
+            warn_superclass_refused(&mut diagnostics, sc, refusal);
+        } else if !parser_bodies_execute(&grammar, sc) {
             // Wiring would demand a handler for operations no emitted body
             // calls, so refuse and say which translator is missing.
             warn_superclass_refused(
-                diagnostics,
-                &sc,
+                &mut diagnostics,
+                sc,
                 "is called from a body carrying host code the grammar's action language has no translator for",
             );
         } else {
             settings.parser_superclass_name = sc;
             settings.parser_superclass_ops = ops;
-            rewrite_parser_superclass_calls(grammar, &sc);
+            rewrite_parser_superclass_calls(&mut grammar, sc);
         }
     }
 }
@@ -566,7 +566,7 @@ fn wire_parser_superclass(grammar: &mut Grammar, settings: &mut GenSettings, dia
 /// (`UnsupportedAction`, warn-and-emit) rather than costing every other body the
 /// base.
 fn parser_bodies_execute<S: AsStrSlice>(grammar: &Grammar, base: S) -> bool {
-    return parser_action_language_is_emittable(grammar) || parser_bodies_are_base_calls(grammar, base);
+    return parser_action_language_is_emittable(&grammar) || parser_bodies_are_base_calls(&grammar, base);
 }
 
 fn warn_superclass_refused<S: AsStrSlice, S1: AsStrSlice>(diagnostics: &mut Diagnostics, base: S, refusal: S1) {
@@ -584,9 +584,9 @@ fn warn_lexer_rules(
     atn_class_rules: &List<String>,
     diagnostics: &mut Diagnostics,
 ) {
-    warn_unhandled_lexer_actions(grammar, settings, diagnostics);
-    warn_case_mixed_ranges(grammar, diagnostics);
-    warn_atn_class_lexer_predicates(grammar, atn_class_rules, diagnostics);
+    warn_unhandled_lexer_actions(&grammar, &settings, &mut diagnostics);
+    warn_case_mixed_ranges(&grammar, &mut diagnostics);
+    warn_atn_class_lexer_predicates(&grammar, &atn_class_rules, &mut diagnostics);
 }
 
 fn warn_case_mixed_ranges(grammar: &Grammar, diagnostics: &mut Diagnostics) {
@@ -595,7 +595,7 @@ fn warn_case_mixed_ranges(grammar: &Grammar, diagnostics: &mut Diagnostics) {
             continue;
         }
         for let r of &rule.written_ranges {
-            if !is_case_mixed(r) {
+            if !is_case_mixed(&r) {
                 continue;
             }
             diagnostics.warn(
@@ -619,11 +619,11 @@ fn warn_unhandled_lexer_actions(grammar: &Grammar, settings: &GenSettings, diagn
     if !settings.emit_actions && !settings.has_superclass() {
         return;
     }
-    let grammar_executes = lexer_grammar_executes_actions(grammar);
+    let grammar_executes = lexer_grammar_executes_actions(&grammar);
     let run = lexer_grammar_run_action_ids(&grammar.lexer_rules, grammar_executes);
     for let rule of &grammar.lexer_rules {
-        let executes = lexer_rule_executes_actions(grammar_executes, rule);
-        let reason = unhandled_lexer_action_reason(grammar_executes, rule);
+        let executes = lexer_rule_executes_actions(grammar_executes, &rule);
+        let reason = unhandled_lexer_action_reason(grammar_executes, &rule);
         for let mut ai = 0; ai < rule.body.len(); ai += 1 {
             // Every alt's top-level actions run for an executing rule (the
             // winning alt is picked at replay); a nested action runs only where
@@ -636,13 +636,13 @@ fn warn_unhandled_lexer_actions(grammar: &Grammar, settings: &GenSettings, diagn
                 &mut ids,
             );
             for let id of &ids {
-                if run.contains(id) {
+                if run.contains(&id) {
                     continue;
                 }
                 diagnostics.warn(
-                    &DiagnosticOwner { site: DiagnosticSite::LexerAction(*id) },
+                    &DiagnosticOwner { site: DiagnosticSite::LexerAction(id) },
                     DiagnosticKind::UnsupportedAction,
-                    `action ${*id} in lexer rule '${rule.name}' is not yet executed (${reason})`,
+                    `action ${id} in lexer rule '${rule.name}' is not yet executed (${reason})`,
                 );
             }
         }
@@ -668,19 +668,19 @@ fn warn_atn_class_lexer_predicates(grammar: &Grammar, atn_class_rules: &List<Str
     // One predicate, one report: an ATN-class rule referencing another reaches
     // the same ids under a different rule name, which the diagnostic dedup misses.
     let mut reported: List<i32> = [];
-    for let name of atn_class_rules {
+    for let name of &atn_class_rules {
         if let Some(rule) = find_lexer_rule(&grammar.lexer_rules, name) {
             let mut ids: List<i32> = [];
             collect_lexer_predicate_ids(&rule, &grammar.lexer_rules, &mut ids);
             for let id of &ids {
-                if reported.contains(id) {
+                if reported.contains(&id) {
                     continue;
                 }
-                reported.push(*id);
+                reported.push(id);
                 diagnostics.warn(
-                    &DiagnosticOwner { site: DiagnosticSite::LexerAction(*id) },
+                    &DiagnosticOwner { site: DiagnosticSite::LexerAction(id) },
                     DiagnosticKind::UnsupportedAction,
-                    `predicate ${*id} in lexer rule '${*name}' is not evaluated: the rule matches through the lexer ATN, which has no predicate transition`,
+                    `predicate ${id} in lexer rule '${name}' is not evaluated: the rule matches through the lexer ATN, which has no predicate transition`,
                 );
             }
         }
@@ -706,10 +706,10 @@ fn explore_used(
     if decisions.is_empty() {
         return [];
     }
-    let mut explorer = SllExplorer::new(atn, eof, guarded, groups, anchoring);
+    let mut explorer = SllExplorer::new(&atn, eof, guarded, &groups, anchoring);
     let mut roots: List<[i32, i32]> = [];
     for let d of &decisions {
-        roots.push([*d, forest.add(&explorer.explore(*d))]);
+        roots.push([d, forest.add(&explorer.explore(d))]);
     }
     return roots;
 }
@@ -721,18 +721,18 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
     let groups = ctx.plan.atn_groups;
     let mut forest = SllForest::new(atn.num_tokens, !groups.is_empty());
     let anchoring = ctx.plan.anchors_entries();
-    let starts = explore_used(atn, eof, false, sll_decide_fn_name, used, &groups, anchoring, &mut forest);
-    let gated_starts = explore_used(atn, eof, true, sll_gated_fn_name, used, &groups, anchoring, &mut forest);
+    let starts = explore_used(&atn, eof, false, sll_decide_fn_name, &used, &groups, anchoring, &mut forest);
+    let gated_starts = explore_used(&atn, eof, true, sll_gated_fn_name, &used, &groups, anchoring, &mut forest);
     for let [d, start] of starts {
-        gen_sll_decide_fn(w, d, start, &forest, &ctx.plan.follow_gates(d), &ctx.vocabulary);
+        gen_sll_decide_fn(&mut w, d, start, &forest, &ctx.plan.follow_gates(d), &ctx.vocabulary);
     }
     for let [d, start] of gated_starts {
-        gen_sll_gated_fn(w, d, start, &forest, &ctx.vocabulary);
+        gen_sll_gated_fn(&mut w, d, start, &forest, &ctx.vocabulary);
     }
-    gen_sll_shared_fns(w, &forest, &ctx.vocabulary);
+    gen_sll_shared_fns(&mut w, &forest, &ctx.vocabulary);
     if !groups.is_empty() {
         let closers = groups.closers.into_iter().map(|c| `${c}`).collect().join(", ");
-        GlobalSpec::new("ATN_GROUP_CLOSERS", "Array<i32>", `[${closers}]`).emit(w);
+        GlobalSpec::new("ATN_GROUP_CLOSERS", "Array<i32>", `[${closers}]`).emit(&mut w);
         w.blank();
     }
     let lr_decisions: List<i32> = (0..<atn.decision_state.len())
@@ -740,22 +740,22 @@ fn gen_atn_decide_fns(w: &mut CodeWriter, ctx: &EmitContext, atn: &Atn, used: &H
         .filter(|d| used.contains(lr_decide_fn_name(d)))
         .collect();
     if !lr_decisions.is_empty() {
-        let sim = lr_sim(atn);
+        let sim = lr_sim(&atn);
         for let d of lr_decisions {
-            gen_lr_decide_fn(w, d, &lr_table(&sim, d, atn.num_tokens, eof), &ctx.vocabulary, ctx.plan.emit_follow);
+            gen_lr_decide_fn(&mut w, d, &lr_table(&sim, d, atn.num_tokens, eof), &ctx.vocabulary, ctx.plan.emit_follow);
         }
     }
     if ctx.settings.prediction.verifies() {
         let rules: List<i32> = atn.decision_state.into_iter().map(|s| atn.states[s].rule).collect();
         assert rules.into_iter().all(&|r| r >= 0), "every decision lies in a parser rule";
-        gen_atn_verified_fn(w, &rules);
+        gen_atn_verified_fn(&mut w, &rules);
     }
 }
 
 /// Emit the decoded `ATN_SIM` global: the serialized whole-grammar ATN the
 /// inlined runtime decodes once, at construction, into the module-level sim.
 fn gen_atn_data_global(w: &mut CodeWriter, atn: &Atn, lr_tables: bool) {
-    emit_atn_blob_global(w, atn, "ATN_SIM", lr_tables);
+    emit_atn_blob_global(&mut w, &atn, "ATN_SIM", lr_tables);
     w.blank();
 }
 
@@ -773,10 +773,10 @@ fn gen_scan_gate_type(w: &mut CodeWriter, settings: &GenSettings, members: &Memb
         // seed is `p.scan_gate.f = p.f;`, so a `long` member declared here as an
         // `i32` is a type error in the generated parser rather than anything
         // this side would notice.
-        let [ty, init] = member_field(members, f);
-        gate.add_field({ name: *f, type: ty, default: Option::Some(init) });
+        let [ty, init] = member_field(&members, f);
+        gate.add_field({ name: f, type: ty, default: Option::Some(init) });
     }
-    gate.emit(w);
+    gate.emit(&mut w);
     w.blank();
 }
 
@@ -784,7 +784,7 @@ fn gen_scan_gate_type(w: &mut CodeWriter, settings: &GenSettings, members: &Memb
 /// the members block declares, so the miss below cannot be reached from here.
 fn member_field<S: AsStrSlice>(members: &MemberDecls, name: S) -> [String, String] {
     for let mf of &members.fields {
-        if name.eq_str(&mf.name) {
+        if name.eq_str(mf.name) {
             return [mf.ty, mf.init];
         }
     }
@@ -795,21 +795,21 @@ fn member_field<S: AsStrSlice>(members: &MemberDecls, name: S) -> [String, Strin
 /// blob format and decoder as the parser ATN; only the atom semantics differ
 /// (char ranges vs token kinds).
 fn gen_latn_data_global(w: &mut CodeWriter, atn: &Atn) {
-    emit_atn_blob_global(w, atn, "LATN_SIM", false);
+    emit_atn_blob_global(&mut w, &atn, "LATN_SIM", false);
     w.blank();
 }
 
 /// Emit `global <sim_name>: AtnSim = atn_decode(&b"...");`. The blob is a call
 /// argument rather than a global of its own, a GC root, so it dies once decoded.
 fn emit_atn_blob_global<S: AsStrSlice>(w: &mut CodeWriter, atn: &Atn, sim_name: S, lr_tables: bool) {
-    let bytes = atn_blob_bytes(atn);
+    let bytes = atn_blob_bytes(&atn);
     let mut body = String::with_capacity(bytes.len() * 4);
     for let b of &bytes {
-        push_hex_byte(&mut body, *b);
+        push_hex_byte(&mut body, b);
     }
     let decode = `atn_decode(&b"${body}")`;
     let init = if lr_tables { `atn_with_lr_tables(${decode})` } else { decode };
-    GlobalSpec::new(sim_name, "AtnSim", init).emit(w);
+    GlobalSpec::new(sim_name, "AtnSim", init).emit(&mut w);
 }
 
 /// Append the `\xNN` byte escape (lowercase, zero-padded to two digits) for
@@ -849,43 +849,43 @@ struct HoistedUse {
 /// `tree` and `tools` always, each other one only when the parser calls it.
 fn gen_runtime(f: &RuntimeFeatures) -> InlinedRuntime {
     let mut rt = InlinedRuntime { imports: [], code: CodeWriter::new() };
-    gen_runtime_fragment(&mut rt, &#include_str("./runtime/lex.wado"));
-    gen_runtime_fragment(&mut rt, &#include_str("./runtime/diag.wado"));
-    gen_runtime_fragment(&mut rt, &#include_str("./runtime/tree.wado"));
-    gen_runtime_fragment(&mut rt, &#include_str("./runtime/tools.wado"));
+    gen_runtime_fragment(&mut rt, #include_str("./runtime/lex.wado"));
+    gen_runtime_fragment(&mut rt, #include_str("./runtime/diag.wado"));
+    gen_runtime_fragment(&mut rt, #include_str("./runtime/tree.wado"));
+    gen_runtime_fragment(&mut rt, #include_str("./runtime/tools.wado"));
     if f.lexer_view {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/superclass.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/superclass.wado"));
     }
     if f.emit_follow || f.lr_frames || f.latn {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/intern.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/intern.wado"));
     }
     if f.emit_follow {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/follow.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/follow.wado"));
     }
     if f.scan_memo {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/scan_memo.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/scan_memo.wado"));
     }
     if f.lr_frames {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/lr_frame.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/lr_frame.wado"));
     }
     if f.atn_decode {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/atn.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/atn.wado"));
     }
     if f.atn_predict {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/atn_predict.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/atn_predict.wado"));
     }
     if f.atn_groups {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/atn_group.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/atn_group.wado"));
     }
     if f.atn_lr {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/atn_lr.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/atn_lr.wado"));
     }
     if f.latn {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/latn.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/latn.wado"));
     }
     if f.highlight {
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/highlight.wado"));
-        gen_runtime_fragment(&mut rt, &#include_str("./runtime/highlight_walk.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/highlight.wado"));
+        gen_runtime_fragment(&mut rt, #include_str("./runtime/highlight_walk.wado"));
     }
     return rt;
 }
@@ -909,12 +909,12 @@ fn gen_runtime_fragment<S: AsStrSlice>(rt: &mut InlinedRuntime, src: S) {
         }
         after_attr = false;
         if !in_use && !line.trim_start().starts_with("use ") {
-            rt.code.raw(&line);
+            rt.code.raw(line);
             rt.code.raw("\n");
             continue;
         }
         in_use = true;
-        block.push_str(&line);
+        block.push_str(line);
         block.push('\n');
         if line.contains(";") {
             if !block.contains("from \"./") {
@@ -982,7 +982,7 @@ fn gen_grammar_metadata(w: &mut CodeWriter, grammar: &LoweredGrammar) {
     }
     for let act of &grammar.named_actions {
         if let Some(scope) = &act.scope {
-            w.line(`//   @${*scope}::${act.name}`);
+            w.line(`//   @${scope}::${act.name}`);
         } else {
             w.line(`//   @${act.name}`);
         }
@@ -991,7 +991,7 @@ fn gen_grammar_metadata(w: &mut CodeWriter, grammar: &LoweredGrammar) {
 }
 
 fn format_option_value(v: &OptionValue) -> String {
-    return match *v {
+    return match v {
         Ident(s) => s,
         Qualified(parts) => parts.join("."),
         Str(s) => `"${s}"`,

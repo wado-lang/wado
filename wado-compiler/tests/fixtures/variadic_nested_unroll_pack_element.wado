@@ -16,7 +16,7 @@ impl<S: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F> Rebuild for
         let members = ReflectStruct::<S>::members();
         let mut out = List::<S>::with_capacity(4);
         for let [i, field] of members.enumerate() {
-            let fields = [for let f of members { f.get(self) }];
+            let fields = [for let f of members { f.get(&self) }];
             out.push(ReflectStruct::<S>::from_fields(fields));
         }
         return out;
@@ -34,7 +34,7 @@ impl<S: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F: Default> Ze
         let members = ReflectStruct::<S>::members();
         let mut out = List::<S>::with_capacity(4);
         for let [i, field] of members.enumerate() {
-            let mut fields = [for let f of members { f.get(self) }];
+            let mut fields = [for let f of members { f.get(&self) }];
             fields[i] = F::default();
             out.push(ReflectStruct::<S>::from_fields(fields));
         }

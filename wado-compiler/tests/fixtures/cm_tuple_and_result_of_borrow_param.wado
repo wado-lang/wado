@@ -1,5 +1,5 @@
 // A `borrow<t>` held by a tuple and by a result. Both are containers, so the
-// element is the `&Resource` of the call site rather than the `i32` handle a
+// element is the `Borrow<Resource>` of the call site rather than the `i32` handle a
 // bare borrow lowers to, and the borrow wraps the resource, not its `own`.
 
 #[cm("wasi:demo/gfx@0.1.0#item")]
@@ -14,17 +14,17 @@ interface Api {
     fn get_item() -> Item;
     #[cm("wasi:demo/gfx@0.1.0#label")]
     #[cm_params("entry")]
-    fn label(entry: [&Item, u32]);
+    fn label(entry: [Borrow<Item>, u32]);
     #[cm("wasi:demo/gfx@0.1.0#settle")]
     #[cm_params("outcome")]
-    fn settle(outcome: Result<&Item, u32>);
+    fn settle(outcome: Result<Borrow<Item>, u32>);
 }
 
 export fn run() with (Api, Item) {
     let a = Api::get_item();
-    Api::label([&a, 7]);
-    Api::settle(Result::<&Item, u32>::Ok(&a));
-    Api::settle(Result::<&Item, u32>::Err(1));
+    Api::label([Borrow::of(&a), 7]);
+    Api::settle(Result::<Borrow<Item>, u32>::Ok(Borrow::of(&a)));
+    Api::settle(Result::<Borrow<Item>, u32>::Err(1));
 }
 
 __DATA__

@@ -43,7 +43,7 @@ impl<G: Back> Make<G> for i32 {
 
 impl<G: Back> Shown<G> for i32 {
     fn shown(&self) -> String {
-        return `${*self} on ${G::name()}`;
+        return `${self} on ${G::name()}`;
     }
 }
 
@@ -72,11 +72,11 @@ impl<G: Back> Relayed<G> for i32 {
     type Next = i32;
 
     fn next(&self) -> i32 {
-        return *self;
+        return self;
     }
 
     fn relayed(&self) -> String {
-        return `${*self} relayed on ${G::name()}`;
+        return `${self} relayed on ${G::name()}`;
     }
 }
 
@@ -147,7 +147,7 @@ fn named<G: Back, V: Named<G>>(v: &V) -> String {
 }
 
 fn via<G: Back>(v: &i32) -> String {
-    return Shown::<G>::shown(v);
+    return Shown::<G>::shown(&v);
 }
 
 fn make<G: Back, V: Make<G>>() -> String {

@@ -22,7 +22,7 @@ use { ByteList } from "core:prelude/bytes.wado";
 use { String } from "core:prelude/string.wado";
 use { Future, Stream } from "core:prelude/async.wado";
 use { Array } from "core:prelude/array.wado";
-use { AnyBits, Ref } from "core:prelude/traits.wado";
+use { AnyBits } from "core:prelude/traits.wado";
 
 /// Completes the current task with a `result<>`, flattened to its one
 /// discriminant: 0 for Ok. Any other result delivers through its own canon.
@@ -61,11 +61,11 @@ pub fn i32_eqz(a: i32) -> i32;
 #[side_effect(none)]
 pub fn select<T>(cond: bool, if_true: T, if_false: T) -> T;
 
-/// Whether `a` and `b` are the same reference: `ref.eq`, which for a resource
-/// asks for one box.
+/// Whether `a` and `b` are the same place: `ref.eq`, which for a resource asks
+/// for one box.
 #[storage(none)]
 #[side_effect(none)]
-internal fn ref_eq<T: Ref>(a: T, b: T) -> bool;
+internal fn ref_eq<affine T>(a: &T, b: &T) -> bool;
 
 /// Whether a `T` is replaced on assignment rather than written in place. A
 /// scoped `&mut` of a type parameter stores back only where it is: an
@@ -195,9 +195,7 @@ pub fn array_get_value<T>(arr: &Array<T>, idx: i32) -> T;
 #[side_effect(trap, outside = [arr], at = [idx], unset = arr)]
 pub fn array_take<affine T>(arr: &mut Array<T>, idx: i32) -> T;
 
-/// Returns a reference to the element at `idx`. A `Ref` element is aliased in
-/// place; a scalar yields a read-only boxed snapshot (the `&T` read model), so
-/// this is sound to read for every `T` — hence no `Ref` bound.
+/// Lends the element at `idx`, to read alone: a scalar one is a boxed snapshot.
 #[storage(part_of_args)]
 #[side_effect(trap, outside = [arr], at = [idx], unset = arr)]
 pub fn array_get_ref<affine T>(arr: &Array<T>, idx: i32) -> &T;

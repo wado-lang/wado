@@ -136,11 +136,11 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::wri
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(54)
 
-type "functype//core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/V<./newtype_over_assoc_type_names_cases.wado/Shapes>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "./newtype_over_assoc_type_names_cases.wado//Shape", ref "core:prelude/format.wado//Formatter");  // TypeId(55)
+type "functype//core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/W<./newtype_over_assoc_type_names_cases.wado/Shapes>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "./newtype_over_assoc_type_names_cases.wado//Shape", ref "core:prelude/format.wado//Formatter");  // TypeId(55)
 
 type "functype//core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/Shape^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "./newtype_over_assoc_type_names_cases.wado//Shape", ref "core:prelude/format.wado//Formatter");  // TypeId(56)
 
-type "functype//core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/W<./newtype_over_assoc_type_names_cases.wado/Shapes>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "./newtype_over_assoc_type_names_cases.wado//Shape", ref "core:prelude/format.wado//Formatter");  // TypeId(57)
+type "functype//core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/V<./newtype_over_assoc_type_names_cases.wado/Shapes>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "./newtype_over_assoc_type_names_cases.wado//Shape", ref "core:prelude/format.wado//Formatter");  // TypeId(57)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(58)
 
@@ -577,7 +577,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -628,16 +628,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_7: i32;
+    let $load_8: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
     }
-    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
+    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
+    self.used = self.used + c;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(self, close) {
@@ -736,34 +737,34 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
-fn "core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/V<./newtype_over_assoc_type_names_cases.wado/Shapes>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
-    "core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/Shape^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f);
+fn "core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/W<./newtype_over_assoc_type_names_cases.wado/Shapes>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
+    "core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/V<./newtype_over_assoc_type_names_cases.wado/Shapes>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 97, 115, 32), used: 4 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(86), used: 1 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(87), used: 1 });
 }
 
 fn "core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/Shape^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_64_case_name_67: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_65_case_name_70: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_64_case_name_67 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Circle"), used: 6 };
-    $sroa_$sroa_$tuple_0_1_65_case_name_70 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Square"), used: 6 };
+    let $sroa_$sroa_$tuple_0_0_56_case_name_59: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_57_case_name_62: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_56_case_name_59 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Circle"), used: 6 };
+    $sroa_$sroa_$tuple_0_1_57_case_name_62 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Square"), used: 6 };
     if self.discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_64_case_name_67);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_56_case_name_59);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"("./newtype_over_assoc_type_names_cases.wado/$case_ref$./newtype_over_assoc_type_names_cases.wado/Shape$i32$sroa[v.value]"(self, 0).value, f);
     }
     if self.discriminant == 1 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_65_case_name_70);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_57_case_name_62);
     }
 }
 
-fn "core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/W<./newtype_over_assoc_type_names_cases.wado/Shapes>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
-    "core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/V<./newtype_over_assoc_type_names_cases.wado/Shapes>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f);
+fn "core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/V<./newtype_over_assoc_type_names_cases.wado/Shapes>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
+    "core:prelude/traits.wado/./newtype_over_assoc_type_names_cases.wado/Shape^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 97, 115, 32), used: 4 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(87), used: 1 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(86), used: 1 });
 }
 
 export fn "./newtype_over_assoc_type_names_cases.wado/$cm_export__$test_0_a_bare_case" as "$test_0_a_bare_case"

@@ -277,22 +277,22 @@ test "a closure lent beside an element keeps its own locals" {
     assert c.n == 2;
 }
 
-// The container is reached before the key runs, so a key rebinding the
-// reference it is reached through writes the one it named.
-test "a value or a key rebinding the container writes the one it named" {
-    let mut a = Counter { n: 1 };
-    let mut b = Counter { n: 5 };
-    let mut p = &mut a;
-    p[0].n = rebound: {
-        p = &mut b;
+// The container is reached once the key and the value have run, so either
+// rebinding the cell it is reached through writes the one it leaves there.
+test "a value or a key rebinding the container writes the new one" {
+    let a = Shared::new(Counter { n: 1 });
+    let b = Shared::new(Counter { n: 5 });
+    let mut p = a;
+    p.value[0].n = rebound: {
+        p = b;
         7
     };
-    assert a.n == 7;
-    assert b.n == 5;
-    p = &mut a;
-    p[rebound: { p = &mut b; 0 }].n += 1;
-    assert a.n == 8;
-    assert b.n == 5;
+    assert a.value.n == 1;
+    assert b.value.n == 7;
+    p = a;
+    p.value[rebound: { p = b; 0 }].n += 1;
+    assert a.value.n == 1;
+    assert b.value.n == 8;
 }
 
 struct Slot {
@@ -347,7 +347,7 @@ impl IndexMut<i32> for Pens {
 }
 
 fn replace(slot: &mut Shared<Pen>) {
-    *slot = Shared::new(Pen { tally: Tally { n: 5 } });
+    slot = Shared::new(Pen { tally: Tally { n: 5 } });
 }
 
 fn swap_in(pens: &mut Pens) -> i32 {
@@ -355,19 +355,19 @@ fn swap_in(pens: &mut Pens) -> i32 {
     return 6;
 }
 
+// The value replaces the element, so the write lands behind the new one.
 test "a write behind a cell element, and one replacing it" {
     let pen = Shared::new(Pen { tally: Tally { n: 0 } });
     let mut pens = Pens { pen };
-    let tally = &mut pens[0].value.tally;
-    tally.bump();
+    pens[0].value.tally.bump();
     assert pen.value.tally.n == 1;
     replace(&mut pens[0]);
     assert pens.pen.value.tally.n == 5;
     assert pen.value.tally.n == 1;
     pens.pen = pen;
     pens[0].value.tally.n = swap_in(&mut pens);
-    assert pen.value.tally.n == 6;
-    assert pens.pen.value.tally.n == 100;
+    assert pen.value.tally.n == 1;
+    assert pens.pen.value.tally.n == 6;
 }
 
 // Through bounds, the impl a subscript dispatches to is the one its key admits.

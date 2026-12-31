@@ -12,10 +12,10 @@ fn bump(n: i32) -> i32 {
 }
 
 fn probe(a: &Option<i32>, b: &Option<i32>) -> i32 {
-    assert *a matches { Some(v) && v > 0 };
-    assert *b matches { Some(v) && v > 1 };
-    let first = if let Some(v) = *a { v } else { 0 };
-    let second = if let Some(v) = *b { v } else { 0 };
+    assert a matches { Some(v) && v > 0 };
+    assert b matches { Some(v) && v > 1 };
+    let first = if let Some(v) = a { v } else { 0 };
+    let second = if let Some(v) = b { v } else { 0 };
     let inc = |v: i32| v + 1;
     return first + second + inc(1);
 }

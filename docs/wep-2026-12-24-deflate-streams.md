@@ -179,9 +179,9 @@ impl InflateStream {
 ```
 
 `Inflated` counts the input it took, where `decode` returns the `rest` as a view.
-A view an affine value's method returns
-[may refer into that value](./spec-affine.md#references-into-affine-values), so
-the caller could not read `rest` once it called `next_stream`.
+A view shares its source's storage, and what it reads after a write to the
+source is unspecified, so a caller could not rely on `rest` once it wrote the
+input again.
 
 A caller may hand `update` all the input it has, though the stream ends early in
 it. The stream copies its input in pieces that start small and double, so a call

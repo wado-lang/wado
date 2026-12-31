@@ -54,10 +54,10 @@ fn push_trivia(out: &mut List<Row>, source: &String, start: i32, end: i32, line_
 /// language.
 internal fn definitions(path: &String, source: &String) -> List<Definition> {
     if path.ends_with(".rs") {
-        return read(&rust_rows(source), source);
+        return read(&rust_rows(&source), &source);
     }
     if path.ends_with(".wado") {
-        return read(&wado_rows(source), source);
+        return read(&wado_rows(&source), &source);
     }
     return [];
 }
@@ -69,8 +69,8 @@ fn rust_rows(source: &String) -> List<Row> {
     if !result.diagnostics.is_empty() {
         return out;
     }
-    result.walk(
-        &mut |kind, start, end| {
+    result.walk(&mut |event| out.push(match event {
+        Open([kind, start, end]) => {
             let role = if kind == RustKind::item || kind == RustKind::associatedItem || kind == RustKind::externalItem {
                 Role::Definition;
             } else if kind == RustKind::outerAttribute {
@@ -78,30 +78,30 @@ fn rust_rows(source: &String) -> List<Row> {
             } else {
                 Role::Other;
             };
-            out.push(Row::Open([role, start, end]));
+            Row::Open([role, start, end]);
         },
-        &mut || out.push(Row::Close),
-        &mut |t, _, start, end| {
+        _::Close => Row::Close,
+        Token([t, _, start, end]) => {
             for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
                 let kind = toks.trivia_kind_at(j);
                 let line_comment = kind == RustToken::LINE_COMMENT || kind == RustToken::OUTER_LINE_DOC;
-                push_trivia(&mut out, source, toks.trivia_start_at(j), toks.trivia_end_at(j), line_comment);
+                push_trivia(&mut out, &source, toks.trivia_start_at(j), toks.trivia_end_at(j), line_comment);
             }
-            out.push(Row::Token([start, end]));
+            Row::Token([start, end]);
         },
-    );
+    }));
     return out;
 }
 
 fn wado_rows(source: &String) -> List<Row> {
-    let result = parse(*source);
+    let result = parse(source);
     let toks = result.tokens;
     let mut out: List<Row> = [];
     if !result.diagnostics.is_empty() {
         return out;
     }
-    result.walk(
-        &mut |kind, start, end| {
+    result.walk(&mut |event| out.push(match event {
+        Open([kind, start, end]) => {
             let role = if kind == WadoKind::item
                 || kind == WadoKind::implMember
                 || kind == WadoKind::traitMember
@@ -112,17 +112,17 @@ fn wado_rows(source: &String) -> List<Row> {
             } else {
                 Role::Other;
             };
-            out.push(Row::Open([role, start, end]));
+            Row::Open([role, start, end]);
         },
-        &mut || out.push(Row::Close),
-        &mut |t, _, start, end| {
+        _::Close => Row::Close,
+        Token([t, _, start, end]) => {
             for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
                 let line_comment = toks.trivia_kind_at(j) == WadoToken::LINE_COMMENT;
-                push_trivia(&mut out, source, toks.trivia_start_at(j), toks.trivia_end_at(j), line_comment);
+                push_trivia(&mut out, &source, toks.trivia_start_at(j), toks.trivia_end_at(j), line_comment);
             }
-            out.push(Row::Token([start, end]));
+            Row::Token([start, end]);
         },
-    );
+    }));
     return out;
 }
 
@@ -138,8 +138,8 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
     // token of each one's head ends.
     let mut heads: List<[i32, i32]> = [];
     let mut comments = -1;
-    for let row of rows {
-        let [role, start, end] = match *row {
+    for let row of &rows {
+        let [role, start, end] = match row {
             _::Open(node) => node,
             _::Token([start, end]) => [Role::Other, start, end],
             _::Close => {
@@ -165,18 +165,18 @@ fn read(rows: &List<Row>, source: &String) -> List<Definition> {
                 heads.push([parent, start]);
             }
         }
-        if *row matches { _::Token(_) } {
+        if row matches { _::Token(_) } {
             let text = source.as_str_slice().slice(start, end);
             if text == "{" || text == ";" || text == "=" {
                 heads = [];
             }
             for let head of &mut heads {
-                let [k, last] = *head;
+                let [k, last] = head;
                 if start > last {
                     out[k].head.push(' ');
                 }
                 out[k].head.push_str(text);
-                *head = [k, end];
+                head = [k, end];
             }
             if comments >= 0 {
                 for let k of awaiting {

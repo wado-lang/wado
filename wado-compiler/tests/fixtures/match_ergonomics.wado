@@ -1,6 +1,6 @@
-// Match ergonomics: a `&T` / `&mut T` scrutinee matches against the inner
-// type and its bindings carry the reference, and a `mut` binding is a copy the
-// scrutinee never sees.
+// A `&` or `&mut` scrutinee matches by the type of the place it lends, and
+// lends its bindings the parts. A `mut` binding is a copy the scrutinee never
+// sees.
 
 enum Color {
     Red,
@@ -22,52 +22,56 @@ struct Point {
     y: i32,
 }
 
-test "if let over a reference binds references" {
-    let opt: Option<i32> = Option::<i32>::Some(42);
-    let ro = &opt;
-    let mut got = 0;
-    if let Some(x) = ro {
-        got = *x;
+fn payload_or_zero(ro: &Option<i32>) -> i32 {
+    if let Some(x) = &ro {
+        return x;
     }
-    assert got == 42;
+    return 0;
+}
 
-    let none_opt: Option<i32> = null;
-    let rn = &none_opt;
-    let mut saw_none = false;
+fn is_none(rn: &Option<i32>) -> bool {
     if let null = rn {
-        saw_none = true;
+        return true;
     }
-    assert saw_none;
-
-    assert ro matches { Some(_) };
-    assert !(rn matches { Some(_) });
+    return false;
 }
 
-test "match over a reference" {
-    // Enum patterns bind nothing, so a `&enum` matches directly.
-    let c = Color::Red;
-    let rc = &c;
-    assert match rc { _::Red => "red", _::Green => "green", _::Blue => "blue" } == "red";
+fn is_some(ro: &Option<i32>) -> bool {
+    return ro matches { Some(_) };
+}
 
-    // `&Option<T>` binds `x` as `&i32`.
-    let opt: Option<i32> = Option::<i32>::Some(42);
-    let ro = &opt;
-    assert match ro { Some(x) => *x, null => 0 } == 42;
+test "if let over a lent name lends its payload" {
+    assert payload_or_zero(&Option::<i32>::Some(42)) == 42;
+    assert is_none(&null);
+    assert is_some(&Option::<i32>::Some(42));
+    assert !is_some(&null);
+}
 
-    // `&i32` with guards.
-    let x = 50;
-    let rx = &x;
-    assert match rx {
-        _ && *rx > 100 => "large",
-        _ && *rx > 10 => "medium",
+// Enum patterns bind nothing, so a lent enum matches with no marker.
+fn color_name(rc: &Color) -> String {
+    return match rc { _::Red => "red", _::Green => "green", _::Blue => "blue" };
+}
+
+fn matched_or_zero(ro: &Option<i32>) -> i32 {
+    return match &ro { Some(x) => x, null => 0 };
+}
+
+fn size_name(rx: &i32) -> String {
+    return match rx {
+        _ && rx > 100 => "large",
+        _ && rx > 10 => "medium",
         _ => "small",
-    } == "medium";
+    };
 }
 
-// A `&mut` scrutinee gives its bindings `&mut`, and one onto a non-scalar
-// writes through. A scalar binding is refused on both the `let` and the
-// `match` path — Wasm GC has no interior pointer to one, so it would reference
-// a copy (see `compile_errors.rs`).
+test "match over a lent name" {
+    assert color_name(&Color::Red) == "red";
+    assert matched_or_zero(&Option::<i32>::Some(42)) == 42;
+    assert size_name(&50) == "medium";
+}
+
+// A `&mut` scrutinee lends its bindings by `&mut`, so a write to one lands in
+// the scrutinee.
 
 test "a &mut scrutinee writes through in if let" {
     let mut opt = Option::<Hits>::Some(Hits { hits: [1] });
@@ -94,23 +98,26 @@ test "a &mut scrutinee writes through in match" {
     }
 }
 
-test "a let destructure of a reference binds references" {
-    let p = Point { x: 10, y: 20 };
-    let { x, y } = &p;
-    assert *x == 10;
-    assert *y == 20;
+fn point_sum(p: &Point) -> i32 {
+    let { x, y } = p;
+    return x + y;
+}
 
-    let t = [10, 20];
-    let [a, b] = &t;
-    assert *a == 10;
-    assert *b == 20;
+fn pair_sum(t: &[i32, i32]) -> i32 {
+    let [a, b] = t;
+    return a + b;
+}
+
+test "a let destructures a lent name" {
+    assert point_sum(&Point { x: 10, y: 20 }) == 30;
+    assert pair_sum(&[10, 20]) == 30;
 }
 
 test "the destructured value stays writable through its own name" {
     let mut p = Point { x: 10, y: 20 };
-    let { x, y } = &p;
-    assert *x == 10;
-    assert *y == 20;
+    let { x, y } = p;
+    assert x == 10;
+    assert y == 20;
     p.x = 100;
     assert p.x == 100;
 }
@@ -142,7 +149,7 @@ test "a mut binding copies: an i32" {
 test "a mut binding copies: a String and a List" {
     let opt_str = Option::<String>::Some("hello");
     if let Some(mut s) = opt_str {
-        s.push_str(&" world");
+        s.push_str(" world");
         assert s == "hello world";
     }
     if let Some(orig) = opt_str {

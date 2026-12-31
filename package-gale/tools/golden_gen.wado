@@ -31,7 +31,7 @@ fn job(base: String, names: &List<String>) -> Option<[String, List<String>]> {
     let path = `${GRAMMARS}/${base}.g4`;
     if let Some(stem) = base.strip_suffix("Parser") {
         let lexer = `${stem}Lexer.g4`;
-        if names.contains_str(&lexer) {
+        if names.contains_str(lexer) {
             return Some([
                 stem.to_string(),
                 [`${GRAMMARS}/${lexer}`, path],
@@ -63,7 +63,7 @@ fn gen(grammars: List<String>) -> [String, String] with Preopens {
     let mut text = TextSink {};
     let mut lines = "";
     for let e of &captured.events {
-        lines.push_str(`${text.render(e)}\n`);
+        lines.push_str(`${text.render(&e)}\n`);
     }
     return [source, `${lines}${err}`];
 }
@@ -75,7 +75,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
         exit(2);
     }
     let out = argv[0];
-    fs::create_dir_all(&out).unwrap();
+    fs::create_dir_all(out).unwrap();
 
     let mut names: List<String> = [];
     for let entry of fs::read_dir(GRAMMARS).unwrap() {

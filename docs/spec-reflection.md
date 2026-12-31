@@ -393,7 +393,7 @@ struct Pair<T> {
 fn values<T: ReflectStruct<FieldTypes = [..F]>, ..F: Inspect>(v: &T) -> String {
     let mut out = "";
     for let f of ReflectStruct::<T>::members() {
-        out.push_str(`${f.get(v):?};`);
+        out.push_str(`${f.get(&v):?};`);
     }
     return out;
 }
@@ -559,7 +559,7 @@ trait Doubled with () {
 
 impl<N: ReflectNewtype<Base = B>, B: Add<Output = B>> Doubled for N {
     fn doubled(&self) -> N {
-        let base = *self as B;
+        let base = self as B;
         return (base + base) as N;
     }
 }
@@ -620,18 +620,18 @@ trait Show with () {
 }
 
 impl Show for i32 {
-    fn show(&self) -> String { return `${*self}`; }
+    fn show(&self) -> String { return `${self}`; }
 }
 
 impl Show for String {
-    fn show(&self) -> String { return *self; }
+    fn show(&self) -> String { return self; }
 }
 
 impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Show> Show for T {
     fn show(&self) -> String {
         let mut out = `${Reflect::<T>::decl_name()}(`;
         for let f of ReflectStruct::<T>::members() {
-            out.push_str(`${f.name()}=${f.get(self).show()};`);
+            out.push_str(`${f.name()}=${f.get(&self).show()};`);
         }
         return `${out})`;
     }
@@ -662,7 +662,7 @@ and a flags bit carry no payload, so their derivation binds `Members` instead:
 impl<T: ReflectEnum<Members = [..M]>, ..M> CaseName for T {
     fn case_name(&self) -> String {
         for let c of ReflectEnum::<T>::members() {
-            if c.holds(self) {
+            if c.holds(&self) {
                 return c.name();
             }
         }
@@ -704,7 +704,7 @@ the subject becomes known, and the error names the type that fails:
 fn total<T: ReflectStruct<FieldTypes = [..F]>, ..F: Weight>(v: &T) -> i32 {
     let mut n = 0;
     for let f of ReflectStruct::<T>::members() {
-        n += f.get(v).weight();
+        n += f.get(&v).weight();
     }
     return n;
 }
@@ -782,7 +782,7 @@ nor the pack, since both follow from the argument:
 fn set_members<L: ReflectFlags<Members = [..M]>, ..M>(v: &L) -> String {
     let mut out = "";
     for let b of ReflectFlags::<L>::members() {
-        if b.is_set(v) {
+        if b.is_set(&v) {
             out.push_str(b.name());
         }
     }
@@ -862,7 +862,7 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Inspect> Dump for T {
             if f.is_secret() {
                 out.push_str(`${f.name()}=*** `);
             } else {
-                out.push_str(`${f.name()}=${f.get(self):?} `);
+                out.push_str(`${f.name()}=${f.get(&self):?} `);
             }
         }
         return out;

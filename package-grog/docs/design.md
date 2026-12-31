@@ -26,11 +26,10 @@ the price. Kiln tells a generator the spec it was invoked under
 ## The Decoder Reads Any Input
 
 The decoder's `Reader<B>` reads any `B: Input`: a `ByteSlice` for `decode`,
-which copies nothing, or a `&LinearArray<u8>` for the readers over a
-`LinearBuffer`. So `merge_field` takes the reader's input as a type parameter.
-A decode of a `ByteList` copied into linear memory first would not do: its
-reader refers into a local array, and a generic message could keep that
-reference, so the compiler refuses it.
+which copies nothing, or the `LinearBuffer` that `each` and `delimited` own. So
+`merge_field` takes the reader's input as a type parameter, an `affine` one
+since a buffer has no copy. A reader over a buffer is one for the whole input,
+set over the next bytes for each value it reads.
 
 ## The Length Prefix Is a Size Pass
 

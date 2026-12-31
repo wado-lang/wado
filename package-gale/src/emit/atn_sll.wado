@@ -114,9 +114,9 @@ internal variant SllNode {
 impl SllNode {
     /// The nodes this one may go on to.
     fn successors(&self) -> List<i32> {
-        return match self {
+        return match &self {
             Branch(edges) => edges.into_iter().map(|e| e.to).collect(),
-            Anchored(to) => [*to],
+            Anchored(to) => [to],
             Alt(_) | _::Ask => [],
         };
     }
@@ -196,7 +196,7 @@ fn config_of(key: i64) -> SllConfig {
 fn relabeled(configs: List<i64>) -> [List<i64>, i32] {
     let mut label = List::<i32>::filled(SLL_BOTTOMS, 0);
     for let key of &configs {
-        label[bottom_of(*key / ALT_BITS)] = 1;
+        label[bottom_of(key / ALT_BITS)] = 1;
     }
     let mut k = 0;
     let mut moved = false;
@@ -251,7 +251,7 @@ impl KeySet {
 
     fn clear(&mut self) {
         if self.stamp == i32::MAX {
-            *self = KeySet::with_bits(self.bits);
+            self = KeySet::with_bits(self.bits);
             return;
         }
         self.stamp += 1;
@@ -284,7 +284,7 @@ impl KeySet {
                 wider.insert(self.keys[i]);
             }
         }
-        *self = wider;
+        self = wider;
     }
 }
 
@@ -407,9 +407,9 @@ impl SllExplorer {
         }
         tr_start.push(tr_kind.len());
         return SllExplorer {
-            atn: *atn,
+            atn: atn,
             eof,
-            follows: rule_follows(atn),
+            follows: rule_follows(&atn),
             consuming,
             stop_rule,
             tr_start,
@@ -419,7 +419,7 @@ impl SllExplorer {
             tr_prec,
             tr_label,
             guarded,
-            groups: *groups,
+            groups: groups,
             anchoring,
             chain_ret: [-1],
             chain_rpr: [0],
@@ -492,7 +492,7 @@ impl SllExplorer {
             if c.stack < SLL_BOTTOMS {
                 let escaped = if c.stack == SLL_NO_CALLER { 1 + step } else { c.stack };
                 for let f of &self.follows[rule] {
-                    work.push(place_key(*f, 0, escaped) * ALT_BITS + alt);
+                    work.push(place_key(f, 0, escaped) * ALT_BITS + alt);
                 }
                 work.push(place_key(SLL_END, 0, escaped) * ALT_BITS + alt);
             } else {
@@ -555,16 +555,16 @@ impl SllExplorer {
     fn closure(&mut self, seeds: &List<i64>, step: i32) -> Option<List<i64>> {
         let mut keys: List<i64> = [];
         let mut runs: List<i32> = [];
-        for let s of seeds {
-            let place = *s / ALT_BITS;
+        for let s of &seeds {
+            let place = s / ALT_BITS;
             let Some(memo) = self.place_closure(place, step) else {
                 return null;
             };
             runs.push(keys.len());
             let shift = frame_shift(place);
-            let alt = *s % ALT_BITS;
+            let alt = s % ALT_BITS;
             for let p of &self.closures[memo] {
-                keys.push((*p / ALT_BITS + shift) * ALT_BITS + (alt | *p % ALT_BITS));
+                keys.push((p / ALT_BITS + shift) * ALT_BITS + (alt | p % ALT_BITS));
             }
         }
         return Option::Some(merge_runs(keys, runs));
@@ -574,8 +574,8 @@ impl SllExplorer {
     /// stops at the first configuration it keeps, so it costs far less than
     /// the closure; `false` once the budget runs out.
     fn reaches_any(&mut self, seeds: &List<i64>, step: i32) -> bool {
-        for let s of seeds {
-            let place = *s / ALT_BITS;
+        for let s of &seeds {
+            let place = s / ALT_BITS;
             let memo = SllExplorer::closure_key(place, step);
             let reached = if self.closures.contains_key(memo) {
                 self.closures[memo].len();
@@ -657,8 +657,8 @@ impl SllExplorer {
         let mut slot_of = List::<i32>::filled(self.atn.num_tokens, -1);
         let mut by_slot: List<List<i64>> = [];
         let mut any: List<[i64, i32]> = [];
-        for let key of configs {
-            let c = config_of(*key);
+        for let key of &configs {
+            let c = config_of(key);
             if c.state == SLL_END {
                 continue;
             }
@@ -668,7 +668,7 @@ impl SllExplorer {
                     self.add_move(&mut slot_of, &mut by_slot, t.label, next);
                 } else if t.kind == ATN_TR_SET {
                     for let k of &self.atn.sets[t.label] {
-                        self.add_move(&mut slot_of, &mut by_slot, *k, next);
+                        self.add_move(&mut slot_of, &mut by_slot, k, next);
                     }
                 } else if t.kind == ATN_TR_WILDCARD {
                     any.push([next, -1]);
@@ -704,8 +704,8 @@ impl SllExplorer {
         let closers = self.groups.closers;
         let mut moved = List::<List<i64>>::filled(closers.len(), []);
         let mut refused = List::<bool>::filled(closers.len(), false);
-        for let key of configs {
-            let c = config_of(*key);
+        for let key of &configs {
+            let c = config_of(key);
             if c.state == SLL_END || !self.consuming[c.state] {
                 continue;
             }
@@ -715,7 +715,7 @@ impl SllExplorer {
                     if let Some(exit) = self.groups.exits.get(c.state) {
                         for let s of &exit.states {
                             moved[t.label].push(
-                                place_key(*s, c.pr, c.stack) * ALT_BITS + (c.alt as i64 | SKIPPED as i64),
+                                place_key(s, c.pr, c.stack) * ALT_BITS + (c.alt as i64 | SKIPPED as i64),
                             );
                         }
                     } else {
@@ -799,14 +799,14 @@ impl SllExplorer {
         }
         let mut lowest = alt_of(configs[0]);
         let mut alone = true;
-        for let key of configs {
-            let alt = alt_of(*key);
+        for let key of &configs {
+            let alt = alt_of(key);
             if alt != lowest {
                 alone = false;
                 lowest = i32::min(lowest, alt);
             }
         }
-        if !alone && !SllExplorer::lowest_alt_covers_rest(configs, lowest) {
+        if !alone && !SllExplorer::lowest_alt_covers_rest(&configs, lowest) {
             return null;
         }
         if configs.into_iter().any(&|k| alt_of(k) == lowest && is_guarded(k)) {
@@ -861,10 +861,10 @@ impl SllExplorer {
             let mut alone = true;
             let mut escapes = false;
             for let key of &moved {
-                if bottom_of(*key / ALT_BITS) != SLL_NO_CALLER {
+                if bottom_of(key / ALT_BITS) != SLL_NO_CALLER {
                     escapes = true;
-                } else if inside < 0 || inside == alt_of(*key) {
-                    inside = alt_of(*key);
+                } else if inside < 0 || inside == alt_of(key) {
+                    inside = alt_of(key);
                 } else {
                     alone = false;
                 }
@@ -931,12 +931,12 @@ impl SllExplorer {
             if groups.into_iter().any(&|g| g.0 == token) {
                 continue;
             }
-            if let Some(to) = self.node_after(b, moved, d) {
+            if let Some(to) = self.node_after(&mut b, moved, d) {
                 add_edge(&mut edges, token, to, false);
             }
         }
         for let [open, moved] of groups {
-            if let Some(to) = self.node_after(b, moved, d) {
+            if let Some(to) = self.node_after(&mut b, moved, d) {
                 add_edge(&mut edges, open, to, true);
             }
         }
@@ -1061,10 +1061,10 @@ impl DfaBuild {
 
 /// `node` going on to `target(to)` in place of each node `to` it goes on to.
 fn redirected_node(node: &SllNode, target: &fn(i32) -> i32) -> SllNode {
-    return match node {
-        Branch(edges) => SllNode::Branch(redirected(edges, target)),
-        Anchored(to) => SllNode::Anchored(target(*to)),
-        Alt(_) | _::Ask => *node,
+    return match &node {
+        Branch(edges) => SllNode::Branch(redirected(&edges, &target)),
+        Anchored(to) => SllNode::Anchored(target(to)),
+        Alt(_) | _::Ask => node,
     };
 }
 
@@ -1087,10 +1087,10 @@ fn rule_follows(atn: &Atn) -> List<List<i32>> {
 /// the order of their least tokens, so that a branch has one spelling.
 fn redirected(edges: &List<SllEdge>, target: &fn(i32) -> i32) -> List<SllEdge> {
     let mut led: List<SllEdge> = [];
-    for let e of edges {
+    for let e of &edges {
         let to = target(e.to);
         for let t of &e.tokens {
-            add_edge(&mut led, *t, to, e.group);
+            add_edge(&mut led, t, to, e.group);
         }
     }
     for let e of &mut led {
@@ -1131,8 +1131,8 @@ fn prune_asking(nodes: List<SllNode>) -> List<SllNode> {
     }
     let mut node_of_alt = HashMap::<i32, i32>::new();
     for let n of 0..<nodes.len() {
-        if let Alt(a) = &nodes[n] && !node_of_alt.contains_key(*a) {
-            node_of_alt[*a] = n;
+        if let Alt(a) = &nodes[n] && !node_of_alt.contains_key(a) {
+            node_of_alt[a] = n;
         }
     }
     let mut out = nodes;
@@ -1141,21 +1141,21 @@ fn prune_asking(nodes: List<SllNode>) -> List<SllNode> {
             out[n] = SllNode::Ask;
         } else if let Branch(edges) = &nodes[n] {
             let mut kept: List<SllEdge> = [];
-            for let e of edges {
+            for let e of &edges {
                 if decides[e.to] {
                     let to = if let Alt(a) = &nodes[e.to] {
-                        node_of_alt[*a];
+                        node_of_alt[a];
                     } else {
                         e.to;
                     };
                     for let t of &e.tokens {
-                        add_edge(&mut kept, *t, to, e.group);
+                        add_edge(&mut kept, t, to, e.group);
                     }
                 }
             }
             out[n] = SllNode::Branch(kept);
-        } else if let Anchored(to) = &nodes[n] && let Alt(a) = &nodes[*to] {
-            out[n] = SllNode::Anchored(node_of_alt[*a]);
+        } else if let Anchored(to) = &nodes[n] && let Alt(a) = &nodes[to] {
+            out[n] = SllNode::Anchored(node_of_alt[a]);
         }
     }
     return out;
@@ -1190,7 +1190,7 @@ impl SllForest {
 
     /// The arguments a function this forest emits takes, reading from `pos`.
     fn args<S: AsStrSlice>(&self, pos: S) -> String {
-        return if self.grouped { `tokens, ends, ${pos}` } else { `tokens, ${pos}` };
+        return if self.grouped { `&tokens, &ends, ${pos}` } else { `&tokens, ${pos}` };
     }
 
     fn add_params(&self, f: &mut FnSpec) {
@@ -1216,13 +1216,13 @@ impl SllForest {
         let [loop_of, loops] = loops_of(&dfa.nodes);
         let looped = loop_of.into_iter().map(|l| l >= 0).collect();
         for let n of &order {
-            if looped[*n] {
-                node_of[*n] = self.nodes.len();
+            if looped[n] {
+                node_of[n] = self.nodes.len();
                 self.nodes.push(SllNode::Ask);
                 // One more than its readers, so it is `shared`: read through
                 // its loop's function, never inlined.
                 self.readers.push(1);
-                self.loop_of.push(self.loops + loop_of[*n]);
+                self.loop_of.push(self.loops + loop_of[n]);
             }
         }
         self.loops += loops;
@@ -1252,14 +1252,14 @@ impl SllForest {
     /// closer stands, which only a function taking the position can, so it
     /// counts as two.
     fn count_readers(&mut self, node: &SllNode) {
-        match node {
+        match &node {
             Branch(edges) => {
-                for let e of edges {
+                for let e of &edges {
                     self.readers[e.to] += if e.group { 2 } else { 1 };
                 }
             },
             Anchored(to) => {
-                self.readers[*to] += 1;
+                self.readers[to] += 1;
             },
             Alt(_) | _::Ask => {
             },
@@ -1423,7 +1423,7 @@ fn atn_picker_name(picker: AtnPicker) -> String {
 }
 
 fn atn_picker_code(picker: &AtnPicker) -> i32 {
-    return ReflectEnum::<AtnPicker>::discriminant(picker);
+    return ReflectEnum::<AtnPicker>::discriminant(&picker);
 }
 
 /// The call `atn_verified(decision, …, answer)` that checks `answer`, the pick
@@ -1459,21 +1459,21 @@ internal fn gen_sll_decide_fn(
         f.add_param({ name: FOLLOW_PARAM, type: "i64" });
     }
     f.set_return_type("i32");
-    f.emit(w, &mut |w| {
-        gen_sll_node(w, forest, start, 0, -1, vocabulary);
+    f.emit(&mut w, &mut |w| {
+        gen_sll_node(&mut w, &forest, start, 0, -1, &vocabulary);
         if !gates.is_empty() {
             w.begin("if pos < tokens.len()");
             w.begin("match tokens[pos]");
-            for let g of gates {
+            for let g of &gates {
                 w.begin(`${constant_patterns(&vocabulary.token_names_of(&g.tokens))} =>`);
-                w.line(`if !${follow_admits_call("tokens", "pos")} { return ${g.alt}; }`);
+                w.line(`if !${follow_admits_call("&tokens", "pos")} { return ${g.alt}; }`);
                 w.end_with(",");
             }
             w.line("_ => {},");
             w.end_with(";");
             w.end();
         }
-        w.line(`return atn_predict_once(&ATN_SIM, ${decision}, atn, tokens, pos, TokenKind::EOF, min_prec);`);
+        w.line(`return atn_predict_once(&ATN_SIM, ${decision}, &mut atn, &tokens, pos, TokenKind::EOF, min_prec);`);
     });
     w.blank();
 }
@@ -1489,8 +1489,8 @@ internal fn gen_sll_gated_fn(
 ) {
     let mut f = FnSpec::new(sll_gated_fn_name(decision));
     forest.add_params(&mut f);
-    f.set_return_type("i32").emit(w, &mut |w| {
-        gen_sll_node(w, forest, start, 0, -1, vocabulary);
+    f.set_return_type("i32").emit(&mut w, &mut |w| {
+        gen_sll_node(&mut w, &forest, start, 0, -1, &vocabulary);
         w.line("return -1;");
     });
     w.blank();
@@ -1504,8 +1504,8 @@ internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, vocabular
         if forest.shared(n) && forest.loop_of[n] < 0 {
             let mut f = FnSpec::new(sll_node_fn_name(n));
             forest.add_params(&mut f);
-            f.set_return_type("i32").emit(w, &mut |w| {
-                gen_sll_body(w, forest, n, 0, -1, vocabulary);
+            f.set_return_type("i32").emit(&mut w, &mut |w| {
+                gen_sll_body(&mut w, &forest, n, 0, -1, &vocabulary);
                 w.line("return -1;");
             });
             w.blank();
@@ -1515,14 +1515,14 @@ internal fn gen_sll_shared_fns(w: &mut CodeWriter, forest: &SllForest, vocabular
         let mut f = FnSpec::new(sll_loop_fn_name(l));
         forest.add_params(&mut f);
         f.add_param({ name: "at_node", type: "i32" });
-        f.set_return_type("i32").emit(w, &mut |w| {
+        f.set_return_type("i32").emit(&mut w, &mut |w| {
             w.line("let mut pos = pos;");
             w.line("let mut at_node = at_node;");
             w.begin("loop");
             for let n of 0..<forest.nodes.len() {
                 if forest.loop_of[n] == l {
                     w.begin(`if at_node == ${n}`);
-                    gen_sll_body(w, forest, n, 0, l, vocabulary);
+                    gen_sll_body(&mut w, &forest, n, 0, l, &vocabulary);
                     w.line("return -1;");
                     w.end();
                 }
@@ -1599,13 +1599,13 @@ internal fn gen_verify_mismatch_type(w: &mut CodeWriter) {
     ] {
         s.add_field({ name, type, vis: Vis::Pub });
     }
-    s.emit(w);
+    s.emit(&mut w);
     w.blank();
     ImplSpec::new_trait("Display", VERIFY_MISMATCH).emit(
-        w,
+        &mut w,
         &mut |w| {
             formatter("fmt").emit(
-                w,
+                &mut w,
                 &mut |w| {
                     w.line(
                         "f.write_str(`decision ${self.decision} in ${self.rule} at token ${self.token}: ${self.picker} picks ${self.picked}, the simulator ${self.simulated}`);",
@@ -1617,9 +1617,9 @@ internal fn gen_verify_mismatch_type(w: &mut CodeWriter) {
     w.blank();
     // `unwrap` panics with `${e:?}`, so the parse stays out of it.
     ImplSpec::new_trait("Inspect", VERIFY_MISMATCH).emit(
-        w,
+        &mut w,
         &mut |w| {
-            formatter("inspect").emit(w, &mut |w| w.line("f.write_str(`${self}`);"));
+            formatter("inspect").emit(&mut w, &mut |w| w.line("f.write_str(`${self}`);"));
         },
     );
     w.blank();
@@ -1640,18 +1640,18 @@ internal fn gen_verify_mismatch_type(w: &mut CodeWriter) {
 /// at how to fail, and the static path's differs from it without being wrong.
 internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) {
     let rules = decision_rules.into_iter().map(|r| `${r}`).collect().join(", ");
-    GlobalSpec::new("ATN_DECISION_RULES", "List<i32>", `[${rules}]`).emit(w);
+    GlobalSpec::new("ATN_DECISION_RULES", "List<i32>", `[${rules}]`).emit(&mut w);
     // The decision, the token, the picker's code, its pick and the simulator's.
     let record = "[i32, i32, i32, i32, i32]";
     let mismatch = `Option<${record}>`;
-    GlobalSpec::new("ATN_MISMATCH", mismatch, "null").set_mut().emit(w);
+    GlobalSpec::new("ATN_MISMATCH", mismatch, "null").set_mut().emit(&mut w);
     w.blank();
     FnSpec::new(VERIFY_MISMATCH_OF)
         .add_param({ name: "record", type: record })
         .add_param({ name: "parse", type: "ParseResult" })
         .set_return_type(VERIFY_MISMATCH)
         .emit(
-            w,
+            &mut w,
             &mut |w| {
                 w.line("let [decision, token, picker, picked, simulated] = record;");
                 w.begin("let by = match picker");
@@ -1666,7 +1666,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
             },
         );
     w.blank();
-    FnSpec::new(ATN_VERIFY_BEGIN).set_return_type(mismatch).emit(w, &mut |w| {
+    FnSpec::new(ATN_VERIFY_BEGIN).set_return_type(mismatch).emit(&mut w, &mut |w| {
         w.line("let outer = ATN_MISMATCH;");
         w.line("ATN_MISMATCH = null;");
         w.line("return outer;");
@@ -1676,7 +1676,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .add_param({ name: "diagnostics", type: "&List<Diagnostic>" })
         .add_param({ name: "outer", type: mismatch })
         .set_return_type(mismatch)
-        .emit(w, &mut |w| {
+        .emit(&mut w, &mut |w| {
             w.line("let found = if diagnostics.is_empty() { ATN_MISMATCH } else { null };");
             w.line("ATN_MISMATCH = outer;");
             w.line("return found;");
@@ -1692,9 +1692,9 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .add_param({ name: "alt", type: "i32" })
         .set_return_type("i32")
         .emit(
-            w,
+            &mut w,
             &mut |w| {
-                let walk = "atn_predict_walk(&ATN_SIM, decision, atn, tokens, pos, TokenKind::EOF, min_prec, &ATN_NO_PREDS.met, &ATN_NO_PREDS.own, &mut atn_unasked)";
+                let walk = "atn_predict_walk(&ATN_SIM, decision, &atn, &tokens, pos, TokenKind::EOF, min_prec)";
                 w.line(`return ${ATN_VERIFIED_AGAINST}(decision, picker, pos, ${walk}, alt);`);
             },
         );
@@ -1706,7 +1706,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .add_param({ name: "verdict", type: "[i32, bool]" })
         .add_param({ name: "alt", type: "i32" })
         .set_return_type("i32")
-        .emit(w, &mut |w| {
+        .emit(&mut w, &mut |w| {
             w.line("let [simulated, viable] = verdict;");
             w.begin("if viable");
             w.line(`${ATN_SHADOW}(decision, picker, pos, alt, simulated);`);
@@ -1721,7 +1721,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .add_param({ name: "alt", type: "i32" })
         .set_return_type("i32")
         .emit(
-            w,
+            &mut w,
             &mut |w| {
                 w.begin("if alt < 0");
                 w.line("return alt;");
@@ -1739,7 +1739,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .add_param({ name: "alt", type: "i32" })
         .add_param({ name: "simulated", type: "i32" })
         .emit(
-            w,
+            &mut w,
             &mut |w| {
                 w.begin("if alt != simulated && ATN_MISMATCH matches { null }");
                 w.line("ATN_MISMATCH = Some([decision, pos, picker, alt, simulated]);");
@@ -1752,9 +1752,9 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
 /// The kinds among `0..kinds` that no edge of `edges` names.
 fn asking_tokens(edges: &List<SllEdge>, kinds: i32) -> List<i32> {
     let mut named = List::<bool>::filled(kinds, false);
-    for let e of edges {
+    for let e of &edges {
         for let t of &e.tokens {
-            named[*t] = true;
+            named[t] = true;
         }
     }
     return (0..<kinds).into_iter().filter(|k| !named[k]).collect();
@@ -1771,14 +1771,14 @@ fn gen_sll_node(
     vocabulary: &TokenVocabulary,
 ) {
     match &forest.nodes[node] {
-        Alt(a) => w.line(`return ${*a};`),
+        Alt(a) => w.line(`return ${a};`),
         _::Ask => {
         },
         Branch(_) | Anchored(_) => {
             if forest.shared(node) {
-                gen_sll_call(w, forest, node, token_pos(depth), within);
+                gen_sll_call(&mut w, &forest, node, token_pos(depth), within);
             } else {
-                gen_sll_body(w, forest, node, depth, within, vocabulary);
+                gen_sll_body(&mut w, &forest, node, depth, within, &vocabulary);
             }
         },
     }
@@ -1795,11 +1795,11 @@ fn gen_sll_body(
 ) {
     if let Anchored(to) = &forest.nodes[node] {
         w.begin(`if ${ATN_ANCHORED}`);
-        gen_sll_node(w, forest, *to, depth, within, vocabulary);
+        gen_sll_node(&mut w, &forest, to, depth, within, &vocabulary);
         w.end();
         return;
     }
-    gen_sll_branch(w, forest, node, depth, within, vocabulary);
+    gen_sll_branch(&mut w, &forest, node, depth, within, &vocabulary);
 }
 
 /// The read of shared node `node` from `pos`, and the return of the
@@ -1861,8 +1861,8 @@ fn gen_sll_branch(
         w.begin(`${constant_patterns(&vocabulary.token_names_of(&g.tokens))} =>`);
         w.begin(`if ends[${at}] >= 0`);
         match &forest.nodes[g.to] {
-            Alt(a) => w.line(`return ${*a};`),
-            _ => gen_sll_call(w, forest, g.to, `ends[${at}] + 1`, within),
+            Alt(a) => w.line(`return ${a};`),
+            _ => gen_sll_call(&mut w, &forest, g.to, `ends[${at}] + 1`, within),
         }
         w.end();
         w.end_with(",");
@@ -1870,7 +1870,7 @@ fn gen_sll_branch(
     for let mut i = 0; i < edges.len(); i += 1 {
         if i != fallback {
             w.begin(`${constant_patterns(&vocabulary.token_names_of(&edges[i].tokens))} =>`);
-            gen_sll_node(w, forest, edges[i].to, depth + 1, within, vocabulary);
+            gen_sll_node(&mut w, &forest, edges[i].to, depth + 1, within, &vocabulary);
             w.end_with(",");
         }
     }
@@ -1881,7 +1881,7 @@ fn gen_sll_branch(
             w.line(`${constant_patterns(&vocabulary.token_names_of(&asking))} => {},`);
         }
         w.begin("_ =>");
-        gen_sll_node(w, forest, edges[fallback].to, depth + 1, within, vocabulary);
+        gen_sll_node(&mut w, &forest, edges[fallback].to, depth + 1, within, &vocabulary);
         w.end_with(",");
     }
     w.end_with(";");

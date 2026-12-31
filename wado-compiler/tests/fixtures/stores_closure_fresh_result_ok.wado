@@ -13,13 +13,13 @@ fn fresh(n: &Node) -> Owned {
 }
 
 fn apply(f: fn(&Node), n: &Node) {
-    f(n);
+    f(&n);
 }
 
 export fn run() {
     let node = Node { v: 7 };
     apply(|q: &Node| {
-        let _ = fresh(q);
+        let _ = fresh(&q);
     }, &node);
     assert node.v == 7;
 }

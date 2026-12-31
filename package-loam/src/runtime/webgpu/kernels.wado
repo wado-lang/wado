@@ -222,7 +222,7 @@ impl AttentionLayout {
     /// What the positions set of the append, the attention and the join: the
     /// leading parameters of each, and its workgroups.
     fn dispatches(&self, reads: &AttentionReads, options: &Attention) -> [List<List<u32>>, List<[i32, i32, i32]>] {
-        let AttentionLayout { batch, queries, heads, kv_heads, depth, half, furthest, .. } = *self;
+        let AttentionLayout { batch, queries, heads, kv_heads, depth, half, furthest, .. } = self;
         let appended = 2 * batch * kv_heads * queries * depth;
         let groups = self.rows() * self.parts(furthest);
         let [append_x, append_y] = grid(appended);
@@ -240,7 +240,7 @@ impl AttentionLayout {
         attend.push(options.scale.to_bits());
         attend.push(options.softcap.to_bits());
         push_signed(&mut attend, options.window);
-        attend.push(attention_flags(options));
+        attend.push(attention_flags(&options));
         attend.push(options.hidden.unwrap_or(0.0).to_bits());
         for let row of 0..<batch {
             push_all(&mut attend, &[reads.past.valid[row], reads.reaches[row]]);
@@ -281,16 +281,16 @@ impl WebGpuBackend {
         if count > self.max_binding {
             return null;
         }
-        let Some(bound) = self.bindable(operands) else {
+        let Some(bound) = self.bindable(&operands) else {
             return null;
         };
-        let out = self.new_tensor(extents, rounds_to_f16(op));
+        let out = self.new_tensor(extents, rounds_to_f16(&op));
         let [x, y] = grid(count);
         let mut params = element_params(count, x, &extents);
         for let o of bound.views {
             push_view(&mut params, o.offset, &stretched(&o, &extents));
         }
-        let key = ShaderKey::Elementwise([*op, bound.bindings, extents.len()]);
+        let key = ShaderKey::Elementwise([op, bound.bindings, extents.len()]);
         let mut spans = bound.spans;
         spans.push(fresh(&out));
         self.dispatch(key, spans, params, [x, y, 1]);
@@ -315,11 +315,11 @@ impl WebGpuBackend {
         if rows * row == 0 || rows * row > self.max_binding {
             return null;
         }
-        let Some(bound) = self.bindable(operands) else {
+        let Some(bound) = self.bindable(&operands) else {
             return null;
         };
         let out_extents = row_extents(&extents, row_axes, reduced);
-        let out = self.new_tensor(out_extents, rounds_to_f16(op));
+        let out = self.new_tensor(out_extents, rounds_to_f16(&op));
         let serial = row <= SERIAL_ROW;
         let [x, y] = if serial { grid(rows) } else { spread(rows) };
         let mut params: List<u32> = [rows as u32, (if serial { x * LANES } else { x }) as u32, row as u32];
@@ -327,7 +327,7 @@ impl WebGpuBackend {
         for let o of bound.views {
             push_view(&mut params, o.offset, &stretched(&o, &extents));
         }
-        let key = ShaderKey::Rows([*op, bound.bindings, rank, row_axes, reduced, serial]);
+        let key = ShaderKey::Rows([op, bound.bindings, rank, row_axes, reduced, serial]);
         let mut spans = bound.spans;
         spans.push(fresh(&out));
         self.dispatch(key, spans, params, [x, y, 1]);
@@ -343,7 +343,7 @@ impl WebGpuBackend {
     ) -> Placed<f32, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder)
         contract !op.folds_rows()
     {
-        return self.grouped(operands, broadcast_all(operands), op, false);
+        return self.grouped(&operands, broadcast_all(&operands), &op, false);
     }
 
     /// `op` over `operands` at each element of `extents`, or row by row of its
@@ -357,13 +357,13 @@ impl WebGpuBackend {
         reduced: bool,
     ) -> Placed<f32, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         if op.folds_rows() {
-            return self.rows_over::<Axes, Axes>(operands, extents, op, 1, reduced);
+            return self.rows_over::<Axes, Axes>(&operands, extents, &op, 1, reduced);
         }
-        if let Some(out) = self.elementwise(operands, extents, op) {
+        if let Some(out) = self.elementwise(&operands, extents, &op) {
             return Placed::Device(out);
         }
-        let held = self.held(operands);
-        return Placed::Host(fused(&self.cpu_reads::<Axes>(&held, operands), op, extents));
+        let held = self.held(&operands);
+        return Placed::Host(fused(&self.cpu_reads::<Axes>(&held, &operands), &op, extents));
     }
 
     /// `op` over `operands` row by row of `extents`, a row being its last
@@ -377,13 +377,13 @@ impl WebGpuBackend {
         row_axes: i32,
         reduced: bool,
     ) -> Placed<f32, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        if let Some(out) = self.row_kernel(operands, extents, op, row_axes, reduced) {
+        if let Some(out) = self.row_kernel(&operands, extents, &op, row_axes, reduced) {
             return Placed::Device(out);
         }
-        let held = self.held(operands);
+        let held = self.held(&operands);
         return Placed::Host(fused_rows::<In, Out>(
-            &self.cpu_reads::<In>(&held, operands),
-            op,
+            &self.cpu_reads::<In>(&held, &operands),
+            &op,
             row_axes,
             reduced,
             extents,
@@ -396,7 +396,7 @@ impl WebGpuBackend {
         operands: &List<DeviceTensor>,
     ) -> List<List<f32>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let mut held: List<List<f32>> = [];
-        for let o of *operands {
+        for let o of operands {
             held.push(self.read_back(&o));
         }
         return held;
@@ -416,7 +416,7 @@ impl WebGpuBackend {
         computed: DeviceTensor,
         then: &Option<Epilogue<PlacedRead<Axes>>>,
     ) -> Placed<f32, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let Some(e) = *then else {
+        let Some(e) = then else {
             return Placed::Device(computed);
         };
         let mut operands = [computed] as List<DeviceTensor>;
@@ -436,7 +436,7 @@ impl WebGpuBackend {
         b: &Placed<f32, B>,
         then: &Option<Epilogue<PlacedRead<Out>>>,
     ) -> Placed<f32, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        return self.product_kernel(a, b, then, false).unwrap();
+        return self.product_kernel(&a, &b, &then, false).unwrap();
     }
 
     /// [`Self::product`], or where `paired`, the products by the two matrices `b`
@@ -453,8 +453,8 @@ impl WebGpuBackend {
         then: &Option<Epilogue<PlacedRead<Out>>>,
         paired: bool,
     ) -> Option<Placed<f32, Out>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let av = self.device_view(a);
-        let bv = self.device_view(b);
+        let av = self.device_view(&a);
+        let bv = self.device_view(&b);
         let lhs = if av.extents.len() == 1 { as_row(&av) } else { av };
         let rhs = if bv.extents.len() == 1 { as_column(&bv) } else { bv };
         let ra = lhs.extents.len();
@@ -482,7 +482,7 @@ impl WebGpuBackend {
             && rows.div_ceil(TILE) <= MAX_GROUPS
             && cols.div_ceil(per_group) <= MAX_GROUPS
             && self.binds_words(&[count, rows, written]);
-        let epilogue: List<DeviceTensor> = match then {
+        let epilogue: List<DeviceTensor> = match &then {
             Some(e) => e.operands.into_iter().map(|o| o.view).collect(),
             null => [],
         };
@@ -491,7 +491,7 @@ impl WebGpuBackend {
             return null;
         }
         let Some(chunk) = chunk else {
-            return Option::Some(self.product_on_cpu(a, b, then));
+            return Option::Some(self.product_on_cpu(&a, &b, &then));
         };
         let mut matrices = batch;
         matrices.push(rows);
@@ -518,7 +518,7 @@ impl WebGpuBackend {
         let last_start = (inner.div_ceil(i32::max(chunk, 1)) - 1) * chunk;
         let pending = if last_start > 0 { Option::Some(contiguous(PENDING, 0, matrices)) } else { null };
         if !self.binds(&chunk_operands(0, pending)) || !self.binds(&chunk_operands(last_start, pending)) {
-            return if paired { null } else { Option::Some(self.product_on_cpu(a, b, then)) };
+            return if paired { null } else { Option::Some(self.product_on_cpu(&a, &b, &then)) };
         }
         // Each chunk of the inner axis continues the sums the one before left,
         // tile by tile as one dispatch would add them, and the last applies
@@ -531,7 +531,7 @@ impl WebGpuBackend {
             let Some(bound) = self.bindable(&chunk_operands(start, partial)) else {
                 unreachable();
             };
-            let op = match then {
+            let op = match &then {
                 Some(e) && last => e.op,
                 _ => operand(0),
             };
@@ -590,7 +590,7 @@ impl WebGpuBackend {
     ) -> Option<Placed<f32, Out>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let prologue: List<DeviceTensor> = a.operands.into_iter().map(|o| o.view).collect();
         let space = broadcast_all(&prologue);
-        let bv = self.device_view(b);
+        let bv = self.device_view(&b);
         let ra = space.len();
         assert ra >= 2 && bv.extents.len() == 2, "a prologue computes a matrix product's left matrices";
         let [rows, inner, cols] = [space[ra - 2], space[ra - 1], bv.extents[1]];
@@ -623,7 +623,7 @@ impl WebGpuBackend {
             return null;
         }
         let mut operands = [lhs, bv] as List<DeviceTensor>;
-        if let Some(e) = then {
+        if let Some(e) = &then {
             for let o of e.operands {
                 operands.push(o.view);
             }
@@ -651,7 +651,7 @@ impl WebGpuBackend {
             let o = bound.views[i];
             push_view(&mut params, o.offset, &stretched(&o, &space));
         }
-        let op = match then {
+        let op = match &then {
             Some(e) => e.op,
             null => operand(0),
         };
@@ -684,8 +684,8 @@ impl WebGpuBackend {
         let rb = rhs.extents.len();
         let mut chunk = lhs.extents[ra - 1];
         loop {
-            if self.span_of(&sliced(lhs, ra - 1, 0, chunk)) matches { Some(_) }
-                && self.span_of(&sliced(rhs, rb - 2, 0, chunk)) matches { Some(_) } {
+            if self.span_of(&sliced(&lhs, ra - 1, 0, chunk)) matches { Some(_) }
+                && self.span_of(&sliced(&rhs, rb - 2, 0, chunk)) matches { Some(_) } {
                 return Option::Some(chunk);
             }
             if chunk <= TILE {
@@ -701,9 +701,9 @@ impl WebGpuBackend {
         b: &Placed<f32, B>,
         then: &Option<Epilogue<PlacedRead<Out>>>,
     ) -> Placed<f32, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let product = matmul_broadcast::<A, B, Out>(&self.host(a), &self.host(b), &null);
+        let product = matmul_broadcast::<A, B, Out>(&self.host(&a), &self.host(&b), &null);
         let computed = self.placed(&product, false);
-        return self.finished(computed, then);
+        return self.finished(computed, &then);
     }
 
     /// A gather of `data` along `axis` by `indices`, a negative one counting
@@ -736,7 +736,7 @@ impl WebGpuBackend {
             }
             strides.extend(&data.strides[axis + 1..<data.strides.len()].to_list());
             return Option::Some(DeviceTensor {
-                ..*data,
+                ..data,
                 offset: data.offset + words[0] as i32 * data.strides[axis],
                 extents,
                 strides,
@@ -751,12 +751,12 @@ impl WebGpuBackend {
         // Halving the indices ends at one row, so the gather runs on the
         // device exactly where one row of the data and of the output binds.
         let row_binds = |view: DeviceTensor| self.span_of(&sliced(&view, axis, 0, 1)) matches { Some(_) };
-        if words.len() > self.max_binding || !row_binds(*data) || !row_binds(contiguous(PENDING, 0, flat)) {
+        if words.len() > self.max_binding || !row_binds(data) || !row_binds(contiguous(PENDING, 0, flat)) {
             return null;
         }
         let index_slot = self.written(words.len(), &|i| words[i], false);
-        let out = self.new_tensor(flat, holds_f16(data));
-        self.gathered_part(data, &words, index_slot, axis, &out, 0, words.len());
+        let out = self.new_tensor(flat, holds_f16(&data));
+        self.gathered_part(&data, &words, index_slot, axis, &out, 0, words.len());
         return Option::Some(row_major_view(&out, extents));
     }
 
@@ -772,24 +772,24 @@ impl WebGpuBackend {
     ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let mut flat = data.extents;
         flat[axis] = element_count(&indices.extents);
-        let source = self.span_of(data)?;
+        let source = self.span_of(&data)?;
         self.span_of(&contiguous(PENDING, 0, flat))?;
-        let whole = self.materialized(indices);
+        let whole = self.materialized(&indices);
         let by = self.span_of(&whole)?;
         let total = element_count(&flat);
-        let out = self.new_tensor(flat, holds_f16(data));
+        let out = self.new_tensor(flat, holds_f16(&data));
         let target = self.span_of(&out)?;
         let [x, y] = grid(total);
         let mut params = element_params(total, x, &flat);
         let mut across = data.strides;
         across[axis] = 0;
-        push_view(&mut params, rebased(data, &source), &across);
+        push_view(&mut params, rebased(&data, &source), &across);
         push_signed(&mut params, data.strides[axis]);
         params.push(rebased(&whole, &by) as u32);
         push_view(&mut params, 0, &out.strides);
         params.push((data.extents[axis] - 1) as u32);
         self.dispatch(ShaderKey::Gather([flat.len(), axis, true]), [source, by, target], params, [x, y, 1]);
-        return Option::Some(row_major_view(&out, *extents));
+        return Option::Some(row_major_view(&out, extents));
     }
 
     /// Writes `out`'s rows `lo..<hi` along `axis`, the data's rows `words`
@@ -805,7 +805,7 @@ impl WebGpuBackend {
         lo: i32,
         hi: i32,
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let part = sliced(out, axis, lo, hi - lo);
+        let part = sliced(&out, axis, lo, hi - lo);
         let count = element_count(&part.extents);
         if count == 0 {
             return;
@@ -816,13 +816,13 @@ impl WebGpuBackend {
             least = i32::min(least, words[i] as i32);
             most = i32::max(most, words[i] as i32);
         }
-        let picked = sliced(data, axis, least, most - least + 1);
+        let picked = sliced(&data, axis, least, most - least + 1);
         if let Some(source) = self.span_of(&picked) && let Some(target) = self.span_of(&part) {
             let [x, y] = grid(count);
             let mut params = element_params(count, x, &part.extents);
             let mut across = data.strides;
             across[axis] = 0;
-            push_view(&mut params, rebased(data, &source), &across);
+            push_view(&mut params, rebased(&data, &source), &across);
             push_signed(&mut params, data.strides[axis]);
             params.push(lo as u32);
             push_view(&mut params, rebased(&part, &target), &part.strides);
@@ -838,8 +838,8 @@ impl WebGpuBackend {
         // `gathered` checked that one row binds.
         assert hi - lo > 1;
         let mid = lo + (hi - lo) / 2;
-        self.gathered_part(data, words, index_slot, axis, out, lo, mid);
-        self.gathered_part(data, words, index_slot, axis, out, mid, hi);
+        self.gathered_part(&data, &words, index_slot, axis, &out, lo, mid);
+        self.gathered_part(&data, &words, index_slot, axis, &out, mid, hi);
     }
 
     /// `t` folded along `axes` by the row kernel, those axes kept at extent 1.
@@ -849,9 +849,9 @@ impl WebGpuBackend {
         axes: &List<i32>,
         op: &Expr,
     ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let perm = moved_last(t.extents.len(), axes);
-        let moved = permuted(t, &perm);
-        let out = self.row_kernel(&([moved] as List<DeviceTensor>), moved.extents, op, axes.len(), true)?;
+        let perm = moved_last(t.extents.len(), &axes);
+        let moved = permuted(&t, &perm);
+        let out = self.row_kernel(&([moved] as List<DeviceTensor>), moved.extents, &op, axes.len(), true)?;
         return Option::Some(permuted(&out, &inverse(&perm)));
     }
 
@@ -876,14 +876,14 @@ impl WebGpuBackend {
             .into_iter()
             .all(&|row| reads.reaches[row] <= reads.past.valid[row] + reads.q.extents[1])
     {
-        let laid = self.attention_layout(reads, options)?;
+        let laid = self.attention_layout(&reads, &options)?;
         let AttentionLayout { batch, queries, heads, depth, half, part, chunks, .. } = laid;
         let [total, cache_words, part_words] = [
             laid.past + queries,
             2 * laid.values_at(),
             laid.part_words() as i32,
         ];
-        let [heads_of, grids] = laid.dispatches(reads, options);
+        let [heads_of, grids] = laid.dispatches(&reads, &options);
         let views = reads.views();
         let appending = self.appendable(&reads.past, &laid);
         if appending matches { Some(_) } {
@@ -1075,11 +1075,11 @@ impl WebGpuBackend {
         extents[axis] = cache.capacity;
         let strides = row_major(&extents);
         let values = element_count(&extents);
-        if !reads_as(t, 0, &strides) && !reads_as(t, values, &strides) {
+        if !reads_as(&t, 0, &strides) && !reads_as(&t, values, &strides) {
             return null;
         }
         extents[axis] = extent;
-        return Option::Some(DeviceTensor { ..*t, extents, strides });
+        return Option::Some(DeviceTensor { ..t, extents, strides });
     }
 
     /// `Graph::arg_max`: one workgroup per part of a lane, then one per
@@ -1090,18 +1090,18 @@ impl WebGpuBackend {
         t: &Placed<E, Axes>,
         axis: i32,
     ) -> Placed<i64, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let view = self.device_view(t);
+        let view = self.device_view(&t);
         let rank = view.extents.len();
         let moved = permuted(&view, &moved_last(rank, &([axis] as List<i32>)));
         let lane = view.extents[axis];
         // An empty axis breaks the contract the CPU kernel states.
         if lane == 0 {
-            return Placed::Host(arg_max(&self.host(t), axis));
+            return Placed::Host(arg_max(&self.host(&t), axis));
         }
         let lanes = element_count(&view.extents) / lane;
         let operands = [moved] as List<DeviceTensor>;
         if lane > 1 << 24 || lanes > self.max_binding || !self.binds(&operands) {
-            return Placed::Host(arg_max(&self.host(t), axis));
+            return Placed::Host(arg_max(&self.host(&t), axis));
         }
         let out = self.allocated(lanes, false);
         let written = Span { slot: out, first: 0, count: lanes };
@@ -1155,7 +1155,7 @@ impl WebGpuBackend {
     ) -> Option<[DeviceTensor, DeviceTensor, DeviceTensor]> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let [rows, n] = [logits.extents[0], logits.extents[1]];
         assert 1 <= k && k <= n, "a row picks among its experts";
-        let operands = [*logits] as List<DeviceTensor>;
+        let operands = [logits] as List<DeviceTensor>;
         if n > ROUTED_EXPERTS || !self.binds_words(&[rows, n + 2 * k]) || !self.binds(&operands) {
             return null;
         }
@@ -1205,7 +1205,7 @@ impl WebGpuBackend {
         let n = packed[0];
         assert !paired || n % 2 == 0, "a pair's weights hold two products' rows";
         let product = [m, if paired { n / 2 } else { n }] as List<i32>;
-        let mut all = *operands;
+        let mut all = operands;
         let mut slotted: List<bool> = (0..<operands.len()).into_iter().map(|i| picked && i > 0).collect();
         for let o of &then.operands {
             let in_slots = o.view.extents.len() == product.len() + 1;
@@ -1302,14 +1302,14 @@ impl WebGpuBackend {
     ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let [rows, width] = [operands[0].extents[0], operands[0].extents[1] * (8 / bits)];
         let count = operands[1].extents[0] * width;
-        if count > self.max_binding || !self.binds(operands) {
+        if count > self.max_binding || !self.binds(&operands) {
             return null;
         }
         let out = self.new_tensor([operands[1].extents[0], width], half matches { Some(_::F16) });
         let [x, y] = grid(count);
         let zero_points = operands.len() > 3;
         self.dispatch_bound(
-            operands,
+            &operands,
             fresh(&out),
             [count as u32, (x * LANES) as u32, width as u32, rows as u32],
             |bindings| ShaderKey::QuantizedGather([bindings, bits, block, zero_points, half]),
@@ -1336,7 +1336,7 @@ impl WebGpuBackend {
             operand(1),
         ];
         if let Some(b) = &pool.bias {
-            let view = slots_view(b, [1, rows / 2]);
+            let view = slots_view(&b, [1, rows / 2]);
             let gates = DeviceTensor {
                 ..view,
                 strides: [view.strides[0], 0, 2 * b.strides[1]],
@@ -1356,13 +1356,13 @@ impl WebGpuBackend {
             .binary(BinaryOp::Mul, &sigmoid)
             .binary(BinaryOp::Mul, &up.binary(BinaryOp::Add, &constant(experts.beta)));
         return self.quantized_product_kernel(
-            &pool.operands(input),
+            &pool.operands(&input),
             experts.quantized.bits,
             experts.quantized.block,
             null,
             &Epilogue { operands: reads, op },
             true,
-            Option::Some(*at),
+            Option::Some(at),
         );
     }
 
@@ -1381,7 +1381,7 @@ impl WebGpuBackend {
         let mut reads: List<PlacedRead<Untyped>> = [];
         let mut out = operand(0);
         if let Some(b) = &pool.bias {
-            let view = slots_view(b, [1, pool.shape.rows]);
+            let view = slots_view(&b, [1, pool.shape.rows]);
             reads.push(PlacedRead::<Untyped> {
                 view: DeviceTensor {
                     ..view,
@@ -1390,17 +1390,17 @@ impl WebGpuBackend {
             });
             out = out.binary(BinaryOp::Add, &operand(reads.len()));
         }
-        reads.push(PlacedRead::<Untyped> { view: *weights });
+        reads.push(PlacedRead::<Untyped> { view: weights });
         let w = operand(reads.len());
         let weighed = w.binary(BinaryOp::Gt, &constant(0.0)).select(&out.binary(BinaryOp::Mul, &w), &constant(0.0));
         return self.quantized_product_kernel(
-            &pool.operands(inner),
+            &pool.operands(&inner),
             quantized.bits,
             quantized.block,
             null,
             &Epilogue { operands: reads, op: weighed },
             false,
-            Option::Some(*at),
+            Option::Some(at),
         );
     }
 }
@@ -1437,12 +1437,12 @@ impl ExpertPool {
     fn operands(&self, input: &DeviceTensor) -> List<DeviceTensor> {
         let s = self.shape;
         let mut operands: List<DeviceTensor> = [
-            *input,
+            input,
             slots_view(&self.packed, [s.rows, s.blocks, s.blob]),
             slots_view(&self.scales, [s.rows, s.blocks]),
         ];
         if let Some(z) = &self.zero_points {
-            operands.push(slots_view(z, [s.rows, s.zero_bytes]));
+            operands.push(slots_view(&z, [s.rows, s.zero_bytes]));
         }
         return operands;
     }

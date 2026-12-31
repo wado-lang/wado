@@ -59,7 +59,7 @@ enum Writer {
 
 impl Writer {
     fn is_git(&self) -> bool {
-        return *self != Writer::Diff && *self != Writer::DiffTree;
+        return self != Writer::Diff && self != Writer::DiffTree;
     }
 }
 
@@ -105,9 +105,9 @@ impl Hunk {
 fn header(writer: Writer, name: &String) -> String {
     let spaced = name.contains(" ");
     return if writer.is_git() {
-        `${quoted(name, false)}${if spaced { "\t" } else { "" }}`;
+        `${quoted(&name, false)}${if spaced { "\t" } else { "" }}`;
     } else {
-        `${quoted(name, spaced)}\t2026-12-28 11:07:22.695521212 +0900`;
+        `${quoted(&name, spaced)}\t2026-12-28 11:07:22.695521212 +0900`;
     };
 }
 
@@ -130,7 +130,7 @@ fn quoted(name: &String, always: bool) -> String {
             _ => `\\${b:03o}`,
         });
     }
-    return if always || text != *name { `"${text}"` } else { text };
+    return if always || text != name { `"${text}"` } else { text };
 }
 
 /// One side of a hunk header. A side of no lines names the line before it.
@@ -153,7 +153,7 @@ fn ranges(hunk: &Hunk) -> HunkRanges {
 fn write_hunk(out: &mut List<[String, DiffLine]>, hunk: &Hunk) {
     let old = range(hunk.old, hunk.count(Side::Removed));
     let new = range(hunk.new, hunk.count(Side::Added));
-    out.push([`@@ -${old} +${new} @@ fn f() {`, DiffLine::Hunk(ranges(hunk))]);
+    out.push([`@@ -${old} +${new} @@ fn f() {`, DiffLine::Hunk(ranges(&hunk))]);
     for let i of 0..<hunk.lines.len() {
         let line = hunk.lines[i];
         out.push(match line.side {
@@ -212,7 +212,7 @@ fn written(change: &Change) -> List<[String, DiffLine]> {
 // --- the claim ---
 
 fn holds(change: &Change) {
-    let lines = written(change);
+    let lines = written(&change);
     let mut diff = "";
     for let [text, _] of lines {
         diff.push_str(`${text}\n`);
@@ -307,7 +307,7 @@ fn any_change(c: &mut Choices, size: Size) -> Change {
         let mut at = [1, 1];
         let count = if fate == Fate::Changed { c.pick(size.hunks + 1) } else { 1 };
         for let _ of 0..<count {
-            let next = any_hunk(c, fate, at, size.lines);
+            let next = any_hunk(&mut c, fate, at, size.lines);
             at = [
                 at.0 + next.count(Side::Removed) + 1,
                 at.1 + next.count(Side::Added) + 1,
@@ -325,11 +325,11 @@ fn any_change(c: &mut Choices, size: Size) -> Change {
 
 #[timeout(seconds = 60)]
 test "every small change comes back" {
-    let inputs = exhaustive(&|c| holds(&any_change(c, Size { parts: 1, hunks: 1, lines: 2 })));
+    let inputs = exhaustive(&|c| holds(&any_change(&mut c, Size { parts: 1, hunks: 1, lines: 2 })));
     assert inputs > 10_000;
 }
 
 #[timeout(seconds = 60)]
 test "larger changes come back" {
-    random(2_000, &|c| holds(&any_change(c, Size { parts: 3, hunks: 3, lines: 6 })));
+    random(2_000, &|c| holds(&any_change(&mut c, Size { parts: 3, hunks: 3, lines: 6 })));
 }

@@ -38,7 +38,7 @@ impl Spend {
     }
 
     fn charge(&mut self, part: &String, dollars: f64) {
-        self.parts[*part] = self.parts.get(*part).unwrap_or(0.0) + dollars;
+        self.parts[part] = self.parts.get(part).unwrap_or(0.0) + dollars;
     }
 }
 
@@ -47,22 +47,22 @@ impl Spend {
 pub fn spends(model: &String, reviewed: &Reviewed) -> Option<List<Spend>> {
     let mut out: List<Spend> = [];
     for let s of &reviewed.searches {
-        out.push(spend(model, &`search ${s.focus}`, s)?);
+        out.push(spend(&model, &`search ${s.focus}`, &s)?);
     }
     // A record written before the searches holds a single reviewer.
     if reviewed.searches.is_empty() {
-        out.push(spend(model, &"review", reviewed)?);
+        out.push(spend(&model, &"review", &reviewed)?);
     } else if reviewed.turns > 0 {
-        out.push(spend(model, &"triage", reviewed)?);
+        out.push(spend(&model, &"triage", &reviewed)?);
     }
     return Some(out);
 }
 
 fn spend(model: &String, name: &String, r: &Reviewed) -> Option<Spend> {
-    let mut s = Spend { reviewer: *name, turns: r.turns, parts: HashMap::<String, f64>::new() };
+    let mut s = Spend { reviewer: name, turns: r.turns, parts: HashMap::<String, f64>::new() };
     if r.requests.is_empty() {
         if let Some(usage) = &r.usage {
-            let c = charges_of(model, usage)?;
+            let c = charges_of(&model, &usage)?;
             s.charge(&"output", c.output);
             s.charge(&"unattributed writes", c.input + c.write);
             s.charge(&"unattributed reads", c.read);
@@ -75,7 +75,7 @@ fn spend(model: &String, name: &String, r: &Reviewed) -> Option<Spend> {
     let mut dollars: List<f64> = [];
     let mut earlier = 0.0;
     for let [j, req] of r.requests.into_iter().enumerate() {
-        let c = charges(model, &req.usage)?;
+        let c = charges(&model, &req.usage)?;
         s.charge(&"output", c.output);
         if j == 0 {
             s.charge(&"prompt", c.read);
@@ -126,11 +126,11 @@ fn charge_turn(s: &mut Spend, calls: &List<Call>, turn: i32, dollars: f64) {
 /// its parts, the dearest first.
 pub fn spend_report(steps: &List<Spend>) -> String {
     let mut all = 0.0;
-    for let s of steps {
+    for let s of &steps {
         all += s.total();
     }
     let mut out = `spend: $${all:.4}`;
-    for let s of steps {
+    for let s of &steps {
         let mut parts: List<[String, f64]> = [];
         for let [part, dollars] of s.parts.entries() {
             parts.push([part, dollars]);

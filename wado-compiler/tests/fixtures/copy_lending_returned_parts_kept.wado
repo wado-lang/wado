@@ -21,14 +21,14 @@ fn suffix(src: &List<Elem>, from: i32) -> List<Elem> {
 
 #[inline("never")]
 fn part_written(src: &List<Elem>) -> i32 {
-    let mut rest = suffix(src, 0);
+    let mut rest = suffix(&src, 0);
     rest[0].ranges[0].hi = 100;
     return width(&rest[0]);
 }
 
 #[inline("never")]
 fn grown_then_part_written(src: &List<Elem>) -> i32 {
-    let mut rest = suffix(src, 0);
+    let mut rest = suffix(&src, 0);
     rest.push(Elem { name: "z", ranges: [] });
     rest[0].ranges.push(Range { lo: 0, hi: 10 });
     return width(&rest[0]);
@@ -36,24 +36,24 @@ fn grown_then_part_written(src: &List<Elem>) -> i32 {
 
 #[inline("never")]
 fn source_written(src: &mut List<Elem>) -> i32 {
-    let rest = suffix(src, 0);
+    let rest = suffix(&src, 0);
     src[0].ranges[0].hi = 100;
     return width(&rest[0]);
 }
 
 #[inline("never")]
 fn handed_on(src: &List<Elem>) -> List<Elem> {
-    return suffix(src, 0);
+    return suffix(&src, 0);
 }
 
 #[inline("never")]
 fn stored_into_param(src: &List<Elem>, out: &mut List<List<Elem>>) {
-    out.push(suffix(src, 0));
+    out.push(suffix(&src, 0));
 }
 
 #[inline("never")]
 fn parts_stored_into_param(src: &List<Elem>, out: &mut List<Elem>) {
-    let rest = suffix(src, 0);
+    let rest = suffix(&src, 0);
     out.extend(&rest);
 }
 
@@ -67,8 +67,8 @@ impl Stash {
 
     #[inline("never")]
     fn keep_suffix_of(&mut self, src: &List<Elem>, tail: &List<Elem>) {
-        let mut rest = suffix(src, 0);
-        rest.extend(tail);
+        let mut rest = suffix(&src, 0);
+        rest.extend(&tail);
         self.keep_first(&rest);
     }
 }

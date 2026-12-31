@@ -92,7 +92,7 @@ impl Sampling {
     /// `ended` of each row's last token, then each row up to `held`, which a
     /// capacity adds, ended.
     pub fn ended_held(&self, tokens: &List<i64>, held: i32) -> List<bool> {
-        let mut ended = self.ended(tokens);
+        let mut ended = self.ended(&tokens);
         while ended.len() < held {
             ended.push(true);
         }
@@ -129,8 +129,8 @@ impl Sampling {
     /// tokens]`: what a pass over a prompt leaves to the program after it.
     pub fn first_tokens<F: Float, Axes>(&self, logits: &Tensor<F, Axes>, at: i64) -> List<i64> {
         let mut cpu = CpuBackend {};
-        let decoding = Decoding::new(&mut cpu, self, List::<bool>::filled(logits.extents[0], false), 1, [at]);
-        let uploaded = cpu.upload(logits);
+        let decoding = Decoding::new(&mut cpu, &self, List::<bool>::filled(logits.extents[0], false), 1, [at]);
+        let uploaded = cpu.upload(&logits);
         let rows = rows_of::<CpuBackend, F, Axes>(&mut cpu, &uploaded);
         let picks = picked(&mut cpu, &rows, &decoding, &scalar(&mut cpu, 0 as i64));
         return cpu.download(&picks).data;
@@ -166,10 +166,10 @@ impl<affine G: Graph> Decoding<G> {
         let rows = ended.len();
         let mut ends: List<G::Tensor<i64, []>> = [];
         for let end of sampling.ends {
-            ends.push(scalar(g, end));
+            ends.push(scalar(&mut g, end));
         }
         return Decoding {
-            steps: scalar(g, steps as i64),
+            steps: scalar(&mut g, steps as i64),
             position: g.upload(&Tensor::<i64, [Slots]> {
                 data: at,
                 extents: [at.len()],
@@ -182,9 +182,9 @@ impl<affine G: Graph> Decoding<G> {
                 data: ended,
                 extents: [rows],
             }),
-            temperature: scalar(g, sampling.temperature),
-            top_k: scalar(g, sampling.top_k as f32),
-            top_p: scalar(g, sampling.top_p),
+            temperature: scalar(&mut g, sampling.temperature),
+            top_k: scalar(&mut g, sampling.top_k as f32),
+            top_p: scalar(&mut g, sampling.top_p),
             draws: g.upload(&sampling.draws(&at, steps, held, rows)),
             ends,
             sampler: sampling.sampler(),
@@ -193,7 +193,7 @@ impl<affine G: Graph> Decoding<G> {
 
     /// What the first step takes of what the steps carry.
     pub fn carried(&self, g: &G) -> List<Any<G>> {
-        return carried_by(g, &self.tokens, &self.finished);
+        return carried_by(&g, &self.tokens, &self.finished);
     }
 
     /// The values as a program takes them, in the order `recorded` makes its
@@ -210,7 +210,7 @@ impl<affine G: Graph> Decoding<G> {
             Any::F32(g.relabeled::<f32, [Picks, Slots], Untyped>(&self.draws)),
         ];
         for let end of &self.ends {
-            all.push(Any::I64(g.relabeled::<i64, [], Untyped>(end)));
+            all.push(Any::I64(g.relabeled::<i64, [], Untyped>(&end)));
         }
         return all;
     }
@@ -240,7 +240,7 @@ impl Decoding<Recorder> {
             top_p: recorder.parameter::<f32, []>(next()),
             draws: recorder.parameter::<f32, [Picks, Slots]>(next()),
             ends: [],
-            sampler: *sampler,
+            sampler: sampler,
         };
         for let _ of 0..<sampler.ends {
             decoding.ends.push(recorder.parameter::<i64, []>(next()));
@@ -260,7 +260,7 @@ pub struct Stepped<affine G: Holds> {
 impl<affine G: Graph> Stepped<G> {
     /// What the next step takes of what the steps carry.
     pub fn carried(&self, g: &G) -> List<Any<G>> {
-        return carried_by(g, &self.tokens, &self.finished);
+        return carried_by(&g, &self.tokens, &self.finished);
     }
 }
 
@@ -270,8 +270,8 @@ fn carried_by<affine G: Graph>(
     finished: &G::Tensor<bool, [Slots]>,
 ) -> List<Any<G>> {
     return [
-        Any::I64(g.relabeled::<i64, [Slots, Picks], Untyped>(tokens)),
-        Any::Bool(g.relabeled::<bool, [Slots], Untyped>(finished)),
+        Any::I64(g.relabeled::<i64, [Slots, Picks], Untyped>(&tokens)),
+        Any::Bool(g.relabeled::<bool, [Slots], Untyped>(&finished)),
     ];
 }
 
@@ -285,21 +285,28 @@ pub fn stepped<affine G: Graph, F: Float, Axes>(
     finished: &G::Tensor<bool, [Slots]>,
     step: &G::Tensor<i64, []>,
 ) -> Stepped<G> with _ {
-    let rows = g.extents_of(logits)[0];
-    let mut token = picked(g, &rows_of::<G, F, Axes>(g, logits), decoding, step);
-    let mut ended = *finished;
+    let rows = g.extents_of(&logits)[0];
+    let mut token = picked(&mut g, &rows_of::<G, F, Axes>(&mut g, &logits), &decoding, &step);
+    let mut ended = finished;
     if !decoding.ends.is_empty() {
         let first: G::Tensor<i64, [Slots]> = g.broadcast_in_dim(&decoding.ends[0], [rows], []);
-        token = g.select(finished, &first, &token);
+        token = g.select(&finished, &first, &token);
     }
     for let end of &decoding.ends {
-        let matched = g.compare(Comparison::Eq, &token, &g.broadcast_in_dim(end, [rows], []));
-        ended = g.select(&matched, &full::<G, bool, [Slots]>(g, true, [rows]), &ended);
+        let matched = g.compare(Comparison::Eq, &token, &g.broadcast_in_dim(&end, [rows], []));
+        ended = g.select(&matched, &full::<G, bool, [Slots]>(&mut g, true, [rows]), &ended);
     }
     let column: G::Tensor<i64, [Slots, One]> = g.reshape(&token, [rows, 1]);
     return Stepped {
         token: column,
-        tokens: written_at::<G, i64, [Slots, Picks], [Slots, One]>(g, tokens, &column, 1, &shared(g, step), null),
+        tokens: written_at::<G, i64, [Slots, Picks], [Slots, One]>(
+            &mut g,
+            &tokens,
+            &column,
+            1,
+            &shared(&mut g, &step),
+            null,
+        ),
         finished: ended,
     };
 }
@@ -311,8 +318,8 @@ pub fn opened<affine G: Graph, Axes>(
     mask: &G::Tensor<i64, Axes>,
     at: &G::Tensor<i64, [Slots]>,
 ) -> G::Tensor<i64, Axes> with _ {
-    let ones = full::<G, i64, [Slots, One]>(g, 1, [g.extents_of(mask)[0], 1]);
-    return written_at::<G, i64, Axes, [Slots, One]>(g, mask, &ones, 1, at, Option::Some(0));
+    let ones = full::<G, i64, [Slots, One]>(&mut g, 1, [g.extents_of(&mask)[0], 1]);
+    return written_at::<G, i64, Axes, [Slots, One]>(&mut g, &mask, &ones, 1, &at, Option::Some(0));
 }
 
 /// A pass's `logits`, of `[rows, .., tokens]` with one element along the rest,
@@ -321,8 +328,8 @@ fn rows_of<affine G: Graph, F: Float, Axes>(
     g: &mut G,
     logits: &G::Tensor<F, Axes>,
 ) -> G::Tensor<f32, [Slots, Tokens]> with _ {
-    let extents = g.extents_of(logits);
-    let flat: G::Tensor<F, [Slots, Tokens]> = g.reshape(logits, [extents[0], extents[extents.len() - 1]]);
+    let extents = g.extents_of(&logits);
+    let flat: G::Tensor<F, [Slots, Tokens]> = g.reshape(&logits, [extents[0], extents[extents.len() - 1]]);
     return g.convert(&flat);
 }
 
@@ -334,36 +341,36 @@ fn picked<affine G: Graph>(
     decoding: &Decoding<G>,
     step: &G::Tensor<i64, []>,
 ) -> G::Tensor<i64, [Slots]> with _ {
-    let extents = g.extents_of(logits);
+    let extents = g.extents_of(&logits);
     let rows = [extents[0]] as List<i32>;
     if decoding.sampler.greedy {
-        let first: G::Tensor<i64, [Slots, Tokens]> = g.arg_max(logits, 1);
+        let first: G::Tensor<i64, [Slots, Tokens]> = g.arg_max(&logits, 1);
         return g.reshape(&first, rows);
     }
     // Less the row's greatest first, or a small temperature overflows an f32.
-    let greatest: G::Tensor<f32, [Slots]> = g.reduce(logits, Fold::Max, [1]);
-    let below = g.binary(Binary::Subtract, logits, &by_row(g, &greatest, &extents));
+    let greatest: G::Tensor<f32, [Slots]> = g.reduce(&logits, Fold::Max, [1]);
+    let below = g.binary(Binary::Subtract, &logits, &by_row(&mut g, &greatest, &extents));
     let scaled = g.binary(Binary::Divide, &below, &g.broadcast_in_dim(&decoding.temperature, extents, []));
-    let mut probabilities = softmax::<G, f32, [Slots, Tokens]>(g, &scaled, 1);
+    let mut probabilities = softmax::<G, f32, [Slots, Tokens]>(&mut g, &scaled, 1);
     if decoding.sampler.filters_top_k {
-        let ones = full::<G, f32, [Slots, Tokens]>(g, 1.0, extents);
+        let ones = full::<G, f32, [Slots, Tokens]>(&mut g, 1.0, extents);
         let wanted: G::Tensor<f32, [Slots]> = g.broadcast_in_dim(&decoding.top_k, rows, []);
-        probabilities = kept_from(g, &probabilities, &scaled, &ones, &wanted);
+        probabilities = kept_from(&mut g, &probabilities, &scaled, &ones, &wanted);
     }
     if decoding.sampler.filters_top_p {
         let wanted: G::Tensor<f32, [Slots]> = g.broadcast_in_dim(&decoding.top_p, rows, []);
-        probabilities = kept_from(g, &probabilities, &probabilities, &probabilities, &wanted);
+        probabilities = kept_from(&mut g, &probabilities, &probabilities, &probabilities, &wanted);
     }
     let draw = strided_gather::<G, f32, [Picks, Slots], [One, Slots]>(
-        g,
+        &mut g,
         &decoding.draws,
         0,
-        &shared(g, step),
+        &shared(&mut g, &step),
         null,
         1,
         1,
     );
-    return categorical(g, &probabilities, &g.reshape(&draw, rows));
+    return categorical(&mut g, &probabilities, &g.reshape(&draw, rows));
 }
 
 /// `probabilities`, summing to 1 over the elements of `x` that reach their row's
@@ -375,11 +382,11 @@ fn kept_from<affine G: Graph>(
     weights: &G::Tensor<f32, [Slots, Tokens]>,
     wanted: &G::Tensor<f32, [Slots]>,
 ) -> G::Tensor<f32, [Slots, Tokens]> with _ {
-    let extents = g.extents_of(x);
-    let kept = g.compare(Comparison::Ge, x, &by_row(g, &threshold(g, x, weights, wanted), &extents));
-    let held = g.binary(Binary::Multiply, probabilities, &g.convert::<bool, f32, [Slots, Tokens]>(&kept));
+    let extents = g.extents_of(&x);
+    let kept = g.compare(Comparison::Ge, &x, &by_row(&mut g, &threshold(&mut g, &x, &weights, &wanted), &extents));
+    let held = g.binary(Binary::Multiply, &probabilities, &g.convert::<bool, f32, [Slots, Tokens]>(&kept));
     let total: G::Tensor<f32, [Slots]> = g.reduce(&held, Fold::Sum, [1]);
-    return g.binary(Binary::Divide, &held, &by_row(g, &total, &extents));
+    return g.binary(Binary::Divide, &held, &by_row(&mut g, &total, &extents));
 }
 
 /// `x`, one value a row, at each element of a row of `extents`.
@@ -388,7 +395,7 @@ fn by_row<affine G: Graph>(
     x: &G::Tensor<f32, [Slots]>,
     extents: &List<i32>,
 ) -> G::Tensor<f32, [Slots, Tokens]> with _ {
-    return g.broadcast_in_dim(x, *extents, [0]);
+    return g.broadcast_in_dim(&x, extents, [0]);
 }
 
 /// Each row's sum of the `weights` of the elements of `x` that compare to its
@@ -400,9 +407,9 @@ fn sum_where<affine G: Graph>(
     limit: &G::Tensor<f32, [Slots]>,
     weights: &G::Tensor<f32, [Slots, Tokens]>,
 ) -> G::Tensor<f32, [Slots]> with _ {
-    let extents = g.extents_of(x);
-    let within = g.convert::<bool, f32, [Slots, Tokens]>(&g.compare(direction, x, &by_row(g, limit, &extents)));
-    return g.reduce(&g.binary(Binary::Multiply, &within, weights), Fold::Sum, [1]);
+    let extents = g.extents_of(&x);
+    let within = g.convert::<bool, f32, [Slots, Tokens]>(&g.compare(direction, &x, &by_row(&mut g, &limit, &extents)));
+    return g.reduce(&g.binary(Binary::Multiply, &within, &weights), Fold::Sum, [1]);
 }
 
 /// Each row's largest value at or below which the `weights` of the elements of
@@ -416,23 +423,23 @@ fn threshold<affine G: Graph>(
     weights: &G::Tensor<f32, [Slots, Tokens]>,
     wanted: &G::Tensor<f32, [Slots]>,
 ) -> G::Tensor<f32, [Slots]> with _ {
-    let rows = [g.extents_of(x)[0]] as List<i32>;
-    let half = full::<G, f32, [Slots]>(g, 0.5, rows);
-    let mut high: G::Tensor<f32, [Slots]> = g.reduce(x, Fold::Max, [1]);
-    let lowest: G::Tensor<f32, [Slots]> = g.reduce(&g.unary(Unary::Negate, x), Fold::Max, [1]);
-    let floor = g.binary(Binary::Subtract, &high, &full::<G, f32, [Slots]>(g, NEGLIGIBLE, rows));
+    let rows = [g.extents_of(&x)[0]] as List<i32>;
+    let half = full::<G, f32, [Slots]>(&mut g, 0.5, rows);
+    let mut high: G::Tensor<f32, [Slots]> = g.reduce(&x, Fold::Max, [1]);
+    let lowest: G::Tensor<f32, [Slots]> = g.reduce(&g.unary(Unary::Negate, &x), Fold::Max, [1]);
+    let floor = g.binary(Binary::Subtract, &high, &full::<G, f32, [Slots]>(&mut g, NEGLIGIBLE, rows));
     let mut low = g.binary(Binary::Maximum, &g.unary(Unary::Negate, &lowest), &floor);
     for let _ of 0..<BISECTIONS {
         let middle = g.binary(Binary::Multiply, &g.binary(Binary::Add, &low, &high), &half);
-        let held = sum_where(g, Comparison::Ge, x, &middle, weights);
-        let enough = g.compare(Comparison::Ge, &held, wanted);
+        let held = sum_where(&mut g, Comparison::Ge, &x, &middle, &weights);
+        let enough = g.compare(Comparison::Ge, &held, &wanted);
         low = g.select(&enough, &middle, &low);
         high = g.select(&enough, &high, &middle);
     }
     // The midpoint of two adjacent values rounds to one of them, so `high` may
     // be the answer and no halving tried it.
-    let at_high = sum_where(g, Comparison::Ge, x, &high, weights);
-    return g.select(&g.compare(Comparison::Ge, &at_high, wanted), &high, &low);
+    let at_high = sum_where(&mut g, Comparison::Ge, &x, &high, &weights);
+    return g.select(&g.compare(Comparison::Ge, &at_high, &wanted), &high, &low);
 }
 
 /// The index each row of `weights` lands `draw`, in `[0, 1)`, of the way along
@@ -443,27 +450,31 @@ fn categorical<affine G: Graph>(
     weights: &G::Tensor<f32, [Slots, Tokens]>,
     draw: &G::Tensor<f32, [Slots]>,
 ) -> G::Tensor<i64, [Slots]> with _ {
-    let extents = g.extents_of(weights);
+    let extents = g.extents_of(&weights);
     let rows = [extents[0]] as List<i32>;
     let vocabulary = extents[1];
     let positions: G::Tensor<f32, [Slots, Tokens]> = g.iota(extents, 1);
-    let total: G::Tensor<f32, [Slots]> = g.reduce(weights, Fold::Sum, [1]);
-    let target = g.binary(Binary::Multiply, draw, &total);
-    let mut at = full::<G, f32, [Slots]>(g, 0.0, rows);
+    let total: G::Tensor<f32, [Slots]> = g.reduce(&weights, Fold::Sum, [1]);
+    let target = g.binary(Binary::Multiply, &draw, &total);
+    let mut at = full::<G, f32, [Slots]>(&mut g, 0.0, rows);
     let mut bit = 1;
     while bit * 2 < vocabulary {
         bit *= 2;
     }
     while bit > 0 {
-        let further = g.binary(Binary::Add, &at, &full::<G, f32, [Slots]>(g, bit as f32, rows));
-        let sum = sum_where(g, Comparison::Lt, &positions, &further, weights);
+        let further = g.binary(Binary::Add, &at, &full::<G, f32, [Slots]>(&mut g, bit as f32, rows));
+        let sum = sum_where(&mut g, Comparison::Lt, &positions, &further, &weights);
         let fits = g.compare(Comparison::Le, &sum, &target);
         at = g.select(&fits, &further, &at);
         bit /= 2;
     }
     // A draw rounding up to the whole sum lands past the end.
-    let last = full::<G, f32, [Slots]>(g, (vocabulary - 1) as f32, rows);
-    let landed = g.compare(Comparison::Eq, &positions, &by_row(g, &g.binary(Binary::Minimum, &at, &last), &extents));
+    let last = full::<G, f32, [Slots]>(&mut g, (vocabulary - 1) as f32, rows);
+    let landed = g.compare(
+        Comparison::Eq,
+        &positions,
+        &by_row(&mut g, &g.binary(Binary::Minimum, &at, &last), &extents),
+    );
     // Ranked, as a conversion to i64 would leave the device.
     let index: G::Tensor<i64, [Slots, Tokens]> = g.arg_max(&g.convert::<bool, f32, [Slots, Tokens]>(&landed), 1);
     return g.reshape(&index, rows);
@@ -555,9 +566,6 @@ impl RequestSlots {
     }
 }
 
-// Each of the `rows` pasts, then an empty past for each row up to `held`, the
-// rows a capacity adds. Refused where one and `steps` do not fit the mask's
-
 /// Refused where one call of `decode` cannot take `steps`.
 pub fn expect_steps(steps: i32) -> Result<(), RunError> {
     expect_lengths(unmet(steps as i64 - 1, "decode takes at least one step"))?;
@@ -571,14 +579,16 @@ fn expect_fit(past: i64, steps: i32, total: i64) -> Result<(), RunError> {
     return expect_lengths(unmet(total - past - steps as i64, "a row's past and its steps must fit its positions"));
 }
 
+/// Each of the `rows` pasts, then an empty past for each row up to `held`, the
+/// rows a capacity adds. Refused where one and `steps` do not fit the mask's
 /// `total` positions.
 pub fn held_pasts(pasts: &List<i64>, rows: i32, total: i64, steps: i32, held: i32) -> Result<List<i64>, RunError> {
     assert pasts.len() == rows, "decode_rows takes a past for each row";
-    for let past of pasts {
-        refuse(unmet(*past, "a row's past must not be negative"));
-        expect_fit(*past, steps, total)?;
+    for let past of &pasts {
+        refuse(unmet(past, "a row's past must not be negative"));
+        expect_fit(past, steps, total)?;
     }
-    let mut all = *pasts;
+    let mut all = pasts;
     while all.len() < held {
         all.push(0);
     }

@@ -18,9 +18,9 @@ pub affine struct HostWeight {
 
 /// The bytes `kind` elements under `extents` take as a checkpoint stores them.
 pub fn stored_bytes(kind: ElementKind, extents: &List<i32>) -> i32
-    contract element_count(extents) <= i32::MAX / kind.width(), "a weight's bytes fit linear memory"
+    contract element_count(&extents) <= i32::MAX / kind.width(), "a weight's bytes fit linear memory"
 {
-    return element_count(extents) * kind.width();
+    return element_count(&extents) * kind.width();
 }
 
 impl HostWeight {
@@ -46,7 +46,7 @@ impl HostWeight {
 
     fn of_elements<E: Element>(data: &List<E>, extents: &List<i32>) -> HostWeight {
         let count = data.len();
-        let mut bytes = LinearArray::<u8>::filled(stored_bytes(E::kind(), extents), 0);
+        let mut bytes = LinearArray::<u8>::filled(stored_bytes(E::kind(), &extents), 0);
         let width = E::kind().width();
         for let i of 0..<count {
             let bits = data[i].bits();
@@ -58,7 +58,7 @@ impl HostWeight {
                 _ => unreachable(),
             }
         }
-        return HostWeight { kind: E::kind(), extents: *extents, bytes: move bytes };
+        return HostWeight { kind: E::kind(), extents: extents, bytes: move bytes };
     }
 
     /// The `E`s `bytes` stores under `extents`, as a module embeds a weight.

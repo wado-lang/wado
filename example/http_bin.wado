@@ -68,8 +68,8 @@ variant QueryValue {
 impl Serialize for QueryValue {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         return match self {
-            One(value) => value.serialize(s),
-            Many(values) => values.serialize(s),
+            One(value) => value.serialize(&mut s),
+            Many(values) => values.serialize(&mut s),
         };
     }
 }
@@ -197,10 +197,11 @@ fn query_args(url: &Url) -> HashMap<String, QueryValue> {
         for let [name, value] of parse_query(part).entries() {
             if name.ends_with("[]") {
                 args.update(name, QueryValue::Many([]), &|list| {
-                    let Many(values) = list else {
+                    if let Many(values) = &mut list {
+                        values.push(value);
+                    } else {
                         unreachable();
-                    };
-                    values.push(value);
+                    }
                 });
             } else {
                 args[name] = QueryValue::One(value);
@@ -267,8 +268,8 @@ fn decode_content(
     let mut decoded = body;
     for let coding of codings {
         decoded = match coding {
-            "gzip" | "x-gzip" => decompress(&decoded, Format::Gzip, max_size)?,
-            "deflate" => decompress(&decoded, Format::Zlib, max_size)?,
+            "gzip" | "x-gzip" => decompress(decoded, Format::Gzip, max_size)?,
+            "deflate" => decompress(decoded, Format::Zlib, max_size)?,
             _ => {
                 return Result::Err(BodyError::UnsupportedCoding(coding));
             },
@@ -281,7 +282,7 @@ fn parse_status_code(s: String) -> Option<u16> {
     if s.is_empty() {
         return null;
     }
-    if let Ok(f) = f64::from_str(&s) {
+    if let Ok(f) = f64::from_str(s) {
         let code = f as i32;
         if 100 <= code <= 599 && f == code as f64 {
             return Option::Some(code as u16);
@@ -295,8 +296,8 @@ fn build_request_json(method: Method, url: Url, headers: &Headers, body: Option<
         method: method_name(method),
         path: url.path,
         args: query_args(&url),
-        headers: headers_to_map(headers),
-        origin: get_header(headers, "x-forwarded-for"),
+        headers: headers_to_map(&headers),
+        origin: get_header(&headers, "x-forwarded-for"),
         url,
         body,
     });
@@ -304,7 +305,7 @@ fn build_request_json(method: Method, url: Url, headers: &Headers, body: Option<
 
 /// Serialize `value` to pretty UTF-8 JSON bytes with a trailing newline.
 fn json_line<T: Serialize>(value: &T) -> ByteList {
-    return json::to_bytes_pretty(value, Option::Some('\n')).unwrap().to_list() as ByteList;
+    return json::to_bytes_pretty(&value, Option::Some('\n')).unwrap().to_list() as ByteList;
 }
 
 fn json_error(msg: String) -> ByteList {
@@ -449,7 +450,7 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Mo
     let resp = if let Some(m) = ROUTER.match_request(&request) {
         (m.handler)(move request, m.params);
     } else {
-        let allowed = ROUTER.allowed_methods(&url.path);
+        let allowed = ROUTER.allowed_methods(url.path);
         if !allowed.is_empty() {
             RouteResponse {
                 status: 405,
@@ -594,7 +595,7 @@ test "an unknown origin is null in every reply" {
 test "a query of many distinct lists is read in one pass" {
     let mut query = "";
     for let i of 0..<20000 {
-        query.push_str(&`${i:x}[]&`);
+        query.push_str(`${i:x}[]&`);
     }
     // Reading the whole query again for each list would outlast the test's time limit.
     assert query_args(&Url::from_str(`http://a/get?${query}`).unwrap()).len() == 20000;

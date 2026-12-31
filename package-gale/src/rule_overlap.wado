@@ -46,12 +46,12 @@ internal fn overlap_groups_of(
     let mut classes = alt_classes(
         &non_lr_indices,
         &rule.alternatives,
-        rule_is_left_recursive(rule),
+        rule_is_left_recursive(&rule),
         &first_sets,
-        analysis,
+        &mut analysis,
     );
     let gated = non_lr_indices.into_iter().any(&|i| meets_gate(&rule.alternatives[i]));
-    let end_follow: List<i32> = if multi_alt && !gated { follow.exact_kinds(&rule.name) } else { [] };
+    let end_follow: List<i32> = if multi_alt && !gated { follow.exact_kinds(rule.name) } else { [] };
     admit_rule_follow_into_nullable(&mut classes, &mut first_sets, &end_follow);
     let groups = compute_overlap_groups_of(&classes);
     return RuleOverlap { non_lr_indices, first_sets, groups, end_follow };
@@ -66,7 +66,7 @@ fn admit_rule_follow_into_nullable(classes: &mut List<AltClass>, first_sets: &mu
     for let mut i = 0; i < classes.len(); i += 1 {
         if let Nullable(tokens) = classes[i] {
             let mut admitted = tokens;
-            dedup_append_arr(&mut admitted, follow);
+            dedup_append_arr(&mut admitted, &follow);
             first_sets[i] = admitted;
             classes[i] = AltClass::Selects(admitted);
         }
@@ -74,7 +74,7 @@ fn admit_rule_follow_into_nullable(classes: &mut List<AltClass>, first_sets: &mu
 }
 
 fn reaches_ambiguity(node: &PredictionNode) -> bool {
-    return match node {
+    return match &node {
         Ambiguous(_) => true,
         Consume(c) => reaches_ambiguity(&c.child),
         Dispatch(d) => d.branches.into_iter().any(&|b| reaches_ambiguity(&b.child)),
@@ -89,10 +89,10 @@ internal fn overlap_ambiguous(rule: &ParserRule, g: &RuleOverlap, analysis: &mut
         if group.len() > 1 {
             let tree = build_group_prediction_tree(
                 &rule.alternatives,
-                group,
+                &group,
                 &g.first_sets,
                 &g.non_lr_indices,
-                analysis,
+                &mut analysis,
                 &g.end_follow,
             );
             if reaches_ambiguity(&tree) {

@@ -194,10 +194,8 @@ test "arguments are evaluated left to right" {
 An argument meeting a `&ListView<T>` parameter converts to it from any type
 implementing `ListArg<T>`, both from `core:linear`. A `List<T>`, or a newtype
 over one such as `ByteList`, copies its elements into a block of the view's
-own. A `&LinearArray<T>` lends its own block. A reference converts by its own
-`ListArg<T>` implementation where it has one. Otherwise a `&mut` converts as the
-`&` it passes for, and a reference as what it points at. A list literal is a
-`List<T>` first. A `&ListView<T>` passes as it is.
+own. A `&LinearArray<T>` lends its own block. A list literal is a `List<T>`
+first. A `&ListView<T>` passes as it is.
 
 <!-- {"fixture":"list_view_arg.wado"} -->
 
@@ -225,8 +223,7 @@ test "a List, a ByteList, a LinearArray and a list literal convert" {
 ```
 
 The view a conversion makes is a temporary. It drops where the statement
-holding the call ends, freeing what it copied. A reference to it kept past then
-traps on its next read.
+holding the call ends, freeing what it copied.
 
 ### Scope
 
@@ -345,19 +342,21 @@ impl Point {
 }
 ```
 
-A `&self` or `&mut self` method takes a reference to its receiver. So the
-receiver may be a value, a `&T` or a `&mut T`:
+A `&self` or `&mut self` method is [lent](./spec-memory.md#lending) its receiver,
+and the call writes no marker:
 
 <!-- {"fixture":"spec_functions_methods.wado"} -->
 
 ```wado
-test "a call through a reference" {
+fn scale_twice(p: &mut Point) {
+    p.scale(2);                    // `p` is lent on
+    p.scale(2);
+}
+
+test "a call is lent its receiver" {
     let mut p = Point::new(1, 2);
-    let r = &p;
-    assert r.sum() == 3;           // `&self` through `&Point`
-    let m = &mut p;
-    m.scale(2);                    // `&mut self` through `&mut Point`
-    assert p.sum() == 6;
+    scale_twice(&mut p);
+    assert p.sum() == 12;
 }
 ```
 
@@ -372,16 +371,15 @@ c.bump();
 assert c.n == 1;
 ```
 
-A `&T` does not reach a `&mut self` method either, even when the binding behind
-it is mutable:
+What was lent by `&` does not reach a `&mut self` method either, even when the
+variable lent is mutable:
 
 <!-- {"fixture":"spec_functions_method_mut_through_ref.wado"} -->
 
 ```wado
-let mut c = Counter { n: 0 };
-let r = &c;
-r.bump();
-assert c.n == 1;
+fn poke(c: &Counter) {
+    c.bump();              // Error: `c` is lent by `&`
+}
 ```
 
 ### `Self`
@@ -887,7 +885,7 @@ fn compose(f: fn(i32) -> i32, g: fn(i32) -> i32) -> fn(i32) -> i32 {
 }
 fn apply_twice(f: &fn(i32) -> i32, x: i32) -> i32 { return f(f(x)); }
 fn each(xs: &List<i32>, f: &mut fn(i32)) {
-    for let x of xs { f(*x); }
+    for let x of &xs { f(x); }
 }
 
 test {
@@ -932,7 +930,7 @@ fn each(f: &mut fn(i32)) {
 }
 
 fn pure_caller(g: &mut fn(i32) with Stdout) {
-    each(g);                                     // ERROR: `each` takes no `Stdout`
+    each(&mut g);                                 // ERROR: `each` takes no `Stdout`
 }
 ```
 
@@ -1041,8 +1039,7 @@ assert count == 2;
 
 A write assigns the variable or a place in it, calls a `&mut self` method on it,
 or takes `&mut` of it. Handing on what a `&mut` lends is a write too: passing it
-where a `&mut` is expected, binding it by a `let` or a pattern, or looping over
-it. A variable of an [affine type](./spec-affine.md) has no copy, so a closure
+where a `&mut` is expected, binding it by a pattern, or looping over it. A variable of an [affine type](./spec-affine.md) has no copy, so a closure
 naming one is always lent it.
 
 A closure that is lent a variable cannot be kept. It is called, lent on, or
@@ -1151,15 +1148,9 @@ test {
 A function value carries no observable identity. It holds no state to observe,
 and two `fn` values cannot be compared.
 
-`&` and `&mut` apply to a function value as to any other value
-([Reference Types](./spec-memory.md#reference-types)). `&f` has type
-`&fn(...)`, and `&mut f` on a mutable binding has type `&mut fn(...)`.
-`&fn(...)` is not a synonym for `fn(...)`, so passing one where the other is
-expected is a type error. Through a `&mut fn(...)` parameter the callee may
-store another function (`*p = other_fn`), and the caller sees it.
-
-A `&fn(...)` or `&mut fn(...)` is callable directly: the call dereferences it,
-so `let r = &double; r(21)` needs no `*r`.
+A function value is [lent](./spec-memory.md#lending) as any other value is. A
+parameter `f: &fn(…)` is called as `f(…)`. Through a `&mut fn(…)` parameter the
+callee may store another function, `f = other`, and the caller sees it.
 
 A generic function taken as a value needs its type arguments pinned, in one of
 two ways:
@@ -1260,30 +1251,29 @@ test "a default names an earlier parameter" {
 }
 ```
 
-Where the named parameter is a `&mut`, the default takes `&mut` of the same
-place again, and the callee's writes still reach it:
+Where the named parameter is lent, the default is lent the same place, before
+the call:
 
 <!-- {"fixture":"spec_functions_default_args.wado"} -->
 
 ```wado
-fn put(o: &mut Option<i32>, v: i32 = peek(o) + 1) { *o = Option::Some(v); }
+fn put(o: &mut Option<i32>, v: i32 = peek(&o) + 1) { o = Option::Some(v); }
 
-test "a default takes `&mut` of a `&mut` parameter's place again" {
+test "a default is lent what a `&mut` parameter is" {
     let mut s = S { o: Option::Some(1) };
-    put(&mut s.o);                   // → put(&mut s.o, peek(&mut s.o) + 1)
+    put(&mut s.o);                   // → put(&mut s.o, peek(&s.o) + 1)
     assert s.o == Option::Some(2);
 }
 ```
 
-A default cannot name a parameter of an affine type, a `&mut` aside: the call
-takes that value, so nothing reads it ahead of the call. This holds for a type
+A default cannot name a parameter that takes an affine value: the call takes
+that value, so nothing reads it ahead of the call. This holds for a type
 parameter declared `affine T` too. A default that needs part of the value takes
-the parameter as a reference, or the caller passes the argument.
+the parameter by `&`, or the caller passes the argument.
 
 A default cannot lend a temporary of an affine type, such as
 `t: &Tok = &make()`: the temporary drops once the default's value is made,
-before the call reads the reference. A temporary of any other type lives as
-long as the reference does.
+before the call.
 
 A default may name a type parameter of the declaration that wrote it. It stands
 for the type argument the call site settled on, whether a turbofish spelled it,

@@ -32,6 +32,7 @@ pub const NO_PRELUDE: &str = "no_prelude";
 pub const OPTIMIZER_CALLEE: &str = "optimizer_callee";
 pub const PARAM: &str = "param";
 pub const SECRET: &str = "secret";
+pub const SHARED_STORAGE: &str = "shared_storage";
 /// See [WEP: Builtin Storage and Side-Effect Attributes](../../docs/wep-2026-10-04-builtin-storage-side-effect.md).
 pub const SIDE_EFFECT: &str = "side_effect";
 pub const STDLIB: &str = "stdlib";
@@ -488,6 +489,14 @@ pub const ATTRIBUTES: &[AttributeSchema] = &[
         args: AttrArgs::None,
         summary: "the field's value stays out of debug output",
         stdlib_only: false,
+        bodyless: None,
+    },
+    AttributeSchema {
+        name: SHARED_STORAGE,
+        targets: &[AttrTarget::StructField],
+        args: AttrArgs::None,
+        summary: "the field, written `&Array<T>`, shares the storage of the sequence it views",
+        stdlib_only: true,
         bodyless: None,
     },
     AttributeSchema {

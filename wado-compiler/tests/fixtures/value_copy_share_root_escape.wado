@@ -16,14 +16,14 @@ fn mutate_first(c: &mut Counter) {
 impl Counter {
     fn read_via_helper(&mut self) -> i32 {
         let row = self.rows[0];
-        mutate_first(self);
+        mutate_first(&mut self);
         return row.len();
     }
 
     fn read_via_alias(&mut self) -> i32 {
         let row = self.rows[0];
-        let x = move self;
-        x.rows[0].push(99);
+        let mut push = || self.rows[0].push(99);
+        push();
         return row.len();
     }
 }
@@ -34,7 +34,7 @@ test "share must copy when a callee mutates the source through the reference" {
     assert c.rows[0].len() == 4;
 }
 
-test "share must copy when the source is mutated through an aliased reference" {
+test "share must copy when the source is mutated through a closure lent it" {
     let mut c = Counter { rows: [[1, 2, 3]] };
     assert c.read_via_alias() == 3;
     assert c.rows[0].len() == 4;

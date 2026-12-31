@@ -10,9 +10,9 @@ struct B { p: i32, q: i32, r: i32 }
 #[inline("never")]
 fn mutate(ra: &mut A, rb: &mut B) -> i32 {
     // statement-position deref-assign (lower path): $deref_ref_{nir_idx}
-    *ra = A { x: 10, y: 20 };
+    ra = A { x: 10, y: 20 };
     // expression-position deref-assign (wir_build path): $deref_ref_{local_counter}
-    let u = (*rb = B { p: 1, q: 2, r: 3 });
+    let u = (rb = B { p: 1, q: 2, r: 3 });
     return ra.x + ra.y + rb.p + rb.q + rb.r
 }
 

@@ -59,7 +59,7 @@ impl Writer {
     #[inline(always)]
     fn write_indent(&mut self) {
         for let mut i = 0; i < self.indent_level; i += 1 {
-            self.buf.push_str(&"    ");
+            self.buf.push_str("    ");
         }
     }
 
@@ -75,7 +75,7 @@ impl Writer {
     pub fn begin(&mut self, opener: &String) {
         self.write_indent();
         self.buf.push_str(opener);
-        self.buf.push_str(&" {\n");
+        self.buf.push_str(" {\n");
         self.fresh_line = true;
         self.indent_level += 1;
     }
@@ -84,16 +84,16 @@ impl Writer {
     pub fn end(&mut self) {
         self.indent_level -= 1;
         self.write_indent();
-        self.buf.push_str(&"}\n");
+        self.buf.push_str("}\n");
         self.fresh_line = true;
     }
 }
 
 #[inline(never)]
 fn emit_body(w: &mut Writer, tag: &String) {
-    w.line(&`pos = saved_${*tag};`);
-    w.line(&`body_${*tag};`);
-    w.line(&`ok_${*tag} = true;`);
+    w.line(&`pos = saved_${tag};`);
+    w.line(&`body_${tag};`);
+    w.line(&`ok_${tag} = true;`);
 }
 
 // emit_alts's outer for-loop gets label $for_1 in this module's counter
@@ -112,7 +112,7 @@ fn emit_alts(w: &mut Writer, n: i32) {
         }
         w.begin(&`label_${id}:`);
         emit_decorations(&mut w.buf, 1, 0);
-        emit_body(w, &`${id}`);
+        emit_body(&mut w, &`${id}`);
         w.end();
     }
     for let mut i = 1; i < n; i += 1 {

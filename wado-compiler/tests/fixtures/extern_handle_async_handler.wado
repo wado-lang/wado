@@ -48,7 +48,7 @@ impl Node for Page {
 
 impl Rejection for Page {
     fn message(&mut self, this: &Rejection) -> String {
-        resume this.backing::<Reason>().unwrap().message;
+        resume this.backing::<Reason>().message;
     }
 }
 
@@ -59,7 +59,7 @@ test "a handled async operation is a call that has completed" {
         let Ok(loaded) = root.load("child").wait() else {
             panic("a named node loads");
         };
-        assert loaded.backing::<Tag>() matches { Some(tag) && tag.name == "child" };
+        assert loaded.backing::<Tag>().name == "child";
 
         let Err(refused) = root.load("").wait() else {
             panic("a node without a name does not load");

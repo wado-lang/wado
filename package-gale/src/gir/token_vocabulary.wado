@@ -23,7 +23,7 @@ impl TokenVocabulary {
     {
         let n = names.len();
         let mut by_rank: List<i32> = (0..<n).into_iter().collect();
-        by_rank.sort_by(&|a: &i32, b: &i32| names[*a].cmp(&names[*b]));
+        by_rank.sort_by(&|a: &i32, b: &i32| names[a].cmp(&names[b]));
         let mut rank = List::<i32>::filled(n, 0);
         for let pos of 0..<n {
             rank[by_rank[pos]] = pos;
@@ -60,8 +60,8 @@ impl TokenVocabulary {
     /// two `matches { ... }` checks over equal sets intern the same table.
     pub fn canonical_ids(&self, ids: &List<i32>) -> List<i32> {
         let mut ranks: List<u64> = [];
-        for let id of ids {
-            bits_set(&mut ranks, self.rank[*id]);
+        for let id of &ids {
+            bits_set(&mut ranks, self.rank[id]);
         }
         return bits_ids(&ranks).into_iter().map(|r| self.by_rank[r]).collect();
     }
@@ -75,15 +75,15 @@ impl TokenVocabulary {
         // EOF is type -1 upstream, so it renders `<EOF>` before every real kind.
         let mut ids: List<i32> = [];
         let mut names: List<String> = [];
-        for let id of kinds {
-            if *id == self.eof {
+        for let id of &kinds {
+            if id == self.eof {
                 names = ["<EOF>"];
-            } else if *id < self.display.len() {
-                push_unique(&mut ids, *id);
+            } else if id < self.display.len() {
+                push_unique(&mut ids, id);
             }
         }
         for let id of &ids.sorted() {
-            names.push(self.display[*id]);
+            names.push(self.display[id]);
         }
         // ANTLR4 never reaches a state whose expected set is empty, so nothing
         // here is not the set `{}` — it is codegen having no answer to give.

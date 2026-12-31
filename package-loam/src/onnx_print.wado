@@ -12,7 +12,7 @@ pub struct PrintError {
 
 impl Display for PrintError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.reason);
+        f.write_str(self.reason);
     }
 }
 
@@ -31,7 +31,7 @@ pub fn print(graph: &Graph<Node>) -> Result<String, PrintError> {
         let pairs: List<String> = imports.into_iter().map(|i| `"${i.0}" : ${i.1}`).collect();
         out.push_str(`<opset_import: [${pairs.join(", ")}]>\n`);
     }
-    out.push_str(&graph_text(graph, "")?);
+    out.push_str(graph_text(&graph, "")?);
     out.push_str("\n");
     return Result::Ok(out);
 }
@@ -43,14 +43,14 @@ fn graph_text(graph: &Graph<Node>, indent: String) -> Result<String, PrintError>
     out.push_str(`${name(&graph.name)?} (${value_infos(&graph.inputs)?}) => (${value_infos(&graph.outputs)?})\n`);
     let mut declared: List<String> = [];
     for let vi of &graph.initializers {
-        declared.push(initializer(vi)?);
+        declared.push(initializer(&vi)?);
     }
     for let [tensor, known] of graph.constants.entries() {
         declared.push(`${known_type(&known)} ${name(&tensor)?} = ${known_values(&tensor, &known)?}`);
     }
     out.push_str(`${indent}<${declared.join(", ")}>\n${indent}{\n`);
     for let node of &graph.nodes {
-        out.push_str(`${indent}    ${node_line(node, `${indent}    `)?}\n`);
+        out.push_str(`${indent}    ${node_line(&node, `${indent}    `)?}\n`);
     }
     out.push_str(`${indent}}`);
     return Result::Ok(out);
@@ -58,19 +58,19 @@ fn graph_text(graph: &Graph<Node>, indent: String) -> Result<String, PrintError>
 
 fn value_infos(list: &List<ValueInfo>) -> Result<String, PrintError> {
     let mut spelled: List<String> = [];
-    for let vi of *list {
+    for let vi of list {
         spelled.push(`${vi.form.typed(tensor_type(&vi.dtype, &vi.rank)?)} ${name(&vi.name)?}`);
     }
     return Result::Ok(spelled.join(", "));
 }
 
 fn tensor_type(dtype: &String, rank: &Rank) -> Result<String, PrintError> {
-    return match rank {
-        _::Scalar => Result::Ok(*dtype),
+    return match &rank {
+        _::Scalar => Result::Ok(dtype),
         _::Unranked => Result::Ok(`${dtype}[]`),
         Dims(dims) => {
             let mut spelled: List<String> = [];
-            for let d of *dims {
+            for let d of dims {
                 spelled.push(match d {
                     Static(n) => `${n}`,
                     Bound([_, n]) => `${n}`,
@@ -95,12 +95,12 @@ fn initializer(vi: &ValueInfo) -> Result<String, PrintError> {
     let element = payload_kind(&vi.dtype).unwrap();
     match element {
         _::F32 => {
-            for let v of List::<f32>::from_le_bytes(&data) {
+            for let v of List::<f32>::from_le_bytes(data) {
                 elements.push(float_text(&vi.name, v)?);
             }
         },
         _::F16 | _::BF16 => {
-            for let bits of List::<u16>::from_le_bytes(&data) {
+            for let bits of List::<u16>::from_le_bytes(data) {
                 elements.push(`${bits}`);
             }
         },
@@ -136,7 +136,7 @@ fn known_values(tensor: &String, known: &Known) -> Result<String, PrintError> {
     let mut elements: List<String> = [];
     match &known.elements {
         Ints(v) => {
-            for let x of *v {
+            for let x of v {
                 elements.push(`${x}`);
             }
         },
@@ -145,12 +145,12 @@ fn known_values(tensor: &String, known: &Known) -> Result<String, PrintError> {
         Symbolic(_) => unreachable(),
         Floats(v) => {
             let half = known.stored matches { _::Float16 | _::BFloat16 };
-            for let x of *v {
-                elements.push(if half { `${known.stored.narrowed(x)}` } else { float_text(tensor, x)? });
+            for let x of v {
+                elements.push(if half { `${known.stored.narrowed(x)}` } else { float_text(&tensor, x)? });
             }
         },
         Bools(v) => {
-            for let x of *v {
+            for let x of v {
                 elements.push(if x { "1" } else { "0" });
             }
         },
@@ -182,14 +182,14 @@ fn node_line(node: &Node, indent: String) -> Result<String, PrintError> {
     }
     let mut attrs: List<String> = [];
     for let a of node.attrs {
-        attrs.push(`${a.name} = ${attr_value(node, &a, &indent)?}`);
+        attrs.push(`${a.name} = ${attr_value(&node, &a, &indent)?}`);
     }
     let spelled_attrs = if attrs.is_empty() { "" } else { ` <${attrs.join(", ")}>` };
     return Result::Ok(`${outputs.join(", ")} = ${node.op}${spelled_attrs} (${inputs.join(", ")})`);
 }
 
 fn attr_value(node: &Node, a: &Attr, indent: &String) -> Result<String, PrintError> {
-    let refused = |reason: String| PrintError { reason: `${Refusal::of(node, reason)}` };
+    let refused = |reason: String| PrintError { reason: `${Refusal::of(&node, reason)}` };
     let quoted = |v: String| if v.contains("\"") {
         Result::Err(refused(`attribute ${a.name} holds a quote, which the grammar cannot spell`));
     } else {
@@ -203,14 +203,14 @@ fn attr_value(node: &Node, a: &Attr, indent: &String) -> Result<String, PrintErr
         return Result::Ok(`${static_type(TEXT_DTYPE, &held.extents)} {${elements.join(", ")}}`);
     }
     if let Some(known) = &a.tensor {
-        return Result::Ok(`${known_type(known)} ${known_values(&a.name, known)?}`);
+        return Result::Ok(`${known_type(&known)} ${known_values(&a.name, &known)?}`);
     }
     if let Some(graph) = &a.graph {
-        return graph_text(graph, `${*indent}    `);
+        return graph_text(&graph, `${indent}    `);
     }
     let mut values: List<String> = [];
     for let v of a.values {
-        assert a.is_string || is_number(&v) || is_float_word(&v);
+        assert a.is_string || is_number(&v) || is_float_word(v);
         values.push(if a.is_string { quoted(v)? } else { v });
     }
     if a.is_list {
@@ -224,8 +224,8 @@ fn attr_value(node: &Node, a: &Attr, indent: &String) -> Result<String, PrintErr
 
 /// A name as the grammar's `quotableId`: bare where it lexes as an `ID`.
 fn name(text: &String) -> Result<String, PrintError> {
-    if is_id(text) {
-        return Result::Ok(*text);
+    if is_id(&text) {
+        return Result::Ok(text);
     }
     if text.contains("\"") {
         return fail(`${text}: a name holding a quote has no text form`);

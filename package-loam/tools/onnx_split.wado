@@ -39,10 +39,10 @@ fn read_model(source: &String) -> Graph<Node> with (Stderr, Exit, Preopens) {
     // An external data file's location is relative to the model's directory.
     let dir = or_exit(fs::Path::parse(source), "").parent().unwrap();
     let mut files = HashMap::<String, ByteList>::new();
-    for let location of or_exit(external_locations(&bytes), `${*source}: `) {
-        files[location] = or_exit(fs::read(or_exit(dir.join(&location), "")), "");
+    for let location of or_exit(external_locations(bytes), `${source}: `) {
+        files[location] = or_exit(fs::read(or_exit(dir.join(location), "")), "");
     }
-    return or_exit(read_as_written(&bytes, &files), `${*source}: `);
+    return or_exit(read_as_written(bytes, &files), `${source}: `);
 }
 
 global USAGE: String = "usage: onnx_split [--max-shard-bytes <n> | --external-data] <model.onnx> <stem>
@@ -60,7 +60,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     let mut given = args();
     let mut max_shard_bytes: Option<i64> = null;
     if given.len() == 4 && given[0] == "--max-shard-bytes" {
-        let Ok(n) = i64::from_str(&given[1]) else {
+        let Ok(n) = i64::from_str(given[1]) else {
             usage();
         };
         if n <= 0 {
@@ -80,13 +80,13 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     }
     let [source, stem] = [given[0], given[1]];
     // A shard and an external data file are named after the stem's last segment.
-    let stem_path = or_exit(fs::Path::parse(&stem), "");
+    let stem_path = or_exit(fs::Path::parse(stem), "");
     let Some(base) = stem_path.file_name() else {
         usage();
     };
     if external {
         let location = `${base}.onnx_data`;
-        let [model, data] = or_exit(externalize(or_exit(fs::read(&source), ""), location), `${source}: `);
+        let [model, data] = or_exit(externalize(or_exit(fs::read(source), ""), location), `${source}: `);
         or_exit(fs::write(`${stem}.onnx`, &model), "");
         or_exit(fs::write(`${stem}.onnx_data`, &data), "");
         println(`${stem}.onnx and ${stem}.onnx_data: ${data.len()} bytes of weights`);
@@ -109,7 +109,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     let mut shards: List<[String, List<StoredTensor>]> = [];
     for let [i, shard] of filled.into_iter().enumerate() {
         let name = shard_name(&base, i, count);
-        or_exit(fs::write(or_exit(dir.join(&name), ""), &write_safetensors(&shard)), "");
+        or_exit(fs::write(or_exit(dir.join(name), ""), &write_safetensors(&shard)), "");
         shards.push([name, shard]);
     }
     or_exit(fs::write(`${stem}.safetensors.index.json`, &write_index(&shards)), "");

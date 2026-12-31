@@ -8,12 +8,12 @@ variant Tree<T> {
 }
 
 fn count(tree: &Tree<i32>) -> i32 {
-    return match tree {
+    return match &tree {
         Leaf(_) => 1,
         Branch(children) => {
             let mut total = 0;
-            for let child of children {
-                total += count(child);
+            for let child of &children {
+                total += count(&child);
             }
             total
         },

@@ -208,7 +208,7 @@ impl<K: Hash, V> HashMap<K, V> {
             if e == NO_ENTRY {
                 return -1 - s;
             }
-            if self.fps[e] == fp && self.log.keys[e] == *key {
+            if self.fps[e] == fp && self.log.keys[e] == key {
                 return s;
             }
             s = s + 1 & mask;
@@ -237,7 +237,7 @@ impl<K: Hash, V> HashMap<K, V> {
     /// The entry index of `key`, or -1 if the key is missing or its entry is
     /// dead.
     fn find_index(&self, key: &K) -> i32 {
-        return self.find_entry(self.fingerprint(key), |held| *held == *key);
+        return self.find_entry(self.fingerprint(&key), |held| held == key);
     }
 
     /// Points `key`'s slot at the entry the caller appends next, unless a live
@@ -247,8 +247,8 @@ impl<K: Hash, V> HashMap<K, V> {
         if (e + 1) * 2 > self.table.len() {
             self.rebuild_table(i32::max(MIN_SLOTS, self.table.len() * 2));
         }
-        let fp = self.fingerprint(key);
-        let s = self.find_slot(key, fp);
+        let fp = self.fingerprint(&key);
+        let s = self.find_slot(&key, fp);
         if s >= 0 {
             let old = self.table[s];
             if self.log.alive[old] {
@@ -480,7 +480,7 @@ impl<K: Eq, V: Eq> Eq for HashMap<K, V> {
 /// The entries alone, so a map hashes the same under any seed.
 impl<K: Hash, V: Hash> Hash for HashMap<K, V> {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        self.log.hash(h);
+        self.log.hash(&mut h);
     }
 }
 
@@ -494,7 +494,7 @@ impl<K: Ord, V: Ord> Ord for HashMap<K, V> {
 /// The entries alone; the seed is never rendered.
 impl<K: Inspect, V: Inspect> Inspect for HashMap<K, V> {
     fn inspect(&self, f: &mut Formatter) {
-        self.log.inspect_as(f, false);
+        self.log.inspect_as(&mut f, false);
     }
 }
 
@@ -518,7 +518,7 @@ impl<K: Hash, V> IndexMut<K> for HashMap<K, V> {
         let index = self.log.found(self.find_index(&key), &key);
         // Not `&mut self.log.values[index]`, which lends the array the log has
         // now: an insert during the use moves the values to another.
-        yield builtin::array_get_ref_mut(&mut self.log.values, index);
+        yield &mut builtin::array_get_ref_mut(&mut self.log.values, index);
     }
 }
 
@@ -633,7 +633,7 @@ impl HashSet<String> {
 
 impl<T: Inspect> Inspect for HashSet<T> {
     fn inspect(&self, f: &mut Formatter) {
-        self.inner.log.inspect_as(f, true);
+        self.inner.log.inspect_as(&mut f, true);
     }
 }
 
@@ -678,7 +678,7 @@ impl<T: Hash> Default for HashSet<T> {
 /// The entries alone, in insertion order.
 impl<K: Hash + Serialize, V: Serialize> Serialize for HashMap<K, V> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return self.log.serialize_map(s);
+        return self.log.serialize_map(&mut s);
     }
 }
 
@@ -688,8 +688,8 @@ impl<K: Hash + Deserialize + Inspect, V: Deserialize> Deserialize for HashMap<K,
         let on_duplicate = d.on_duplicate_field();
         let mut map = d.begin_map()?;
         let mut result = HashMap::<K, V>::new();
-        while let Some(key) = map.next_key::<K>(d)? {
-            let val = match map.next_value::<V>(d) {
+        while let Some(key) = map.next_key::<K>(&mut d)? {
+            let val = match map.next_value::<V>(&mut d) {
                 Ok(val) => val,
                 Err(e) => {
                     builtin::cold_path();
@@ -698,7 +698,7 @@ impl<K: Hash + Deserialize + Inspect, V: Deserialize> Deserialize for HashMap<K,
             };
             result.insert_decoded(on_duplicate, key, val)?;
         }
-        map.end(d)?;
+        map.end(&mut d)?;
         return Result::Ok(result);
     }
 }
@@ -724,7 +724,7 @@ impl<K: Hash + Inspect, V> HashMap<K, V> {
 /// The elements alone, in insertion order.
 impl<T: Hash + Serialize> Serialize for HashSet<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return self.inner.log.serialize_keys(s);
+        return self.inner.log.serialize_keys(&mut s);
     }
 }
 
@@ -738,7 +738,7 @@ impl<T: Hash + Deserialize + Inspect> Deserialize for HashSet<T> {
         // index an error names.
         let mut repeats = 0;
         loop {
-            let Some(element) = match seq.next_element::<T>(d) {
+            let Some(element) = match seq.next_element::<T>(&mut d) {
                 Ok(next) => next,
                 Err(e) => {
                     builtin::cold_path();
@@ -752,7 +752,7 @@ impl<T: Hash + Deserialize + Inspect> Deserialize for HashSet<T> {
                 repeats += 1;
             }
         }
-        seq.end(d)?;
+        seq.end(&mut d)?;
         return Result::Ok(result);
     }
 }

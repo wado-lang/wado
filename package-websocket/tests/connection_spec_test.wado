@@ -41,7 +41,7 @@ struct Seen {
 fn give(connection: &mut Connection, input: &Input, piece: i32) -> Seen {
     let mut events: List<Event> = [];
     let mut refused = false;
-    match *input {
+    match &input {
         Receive(frame) => {
             let bytes = client_bytes(&frame);
             for let at of (0..<bytes.len()).into_iter().step_by(piece) {
@@ -107,7 +107,7 @@ fn walk(path: &List<[String, Input]>, piece: i32) -> State {
     let mut connection = Connection::new(limits);
     let mut state = START;
     let mut names = "";
-    for let [name, input] of *path {
+    for let [name, input] of &path {
         names.push_str(` ${name}`);
         let [next, answer] = step(&state, &input);
         let seen = give(&mut connection, &input, piece);

@@ -41,7 +41,7 @@ test "compress then decompress, every format" {
     let data = make_wordy(5000);
     for let format of [Format::Raw, Format::Zlib, Format::Gzip] {
         for let level of 0..=9 {
-            assert decompress(&compress(&data, format, level), format) matches { Ok(out) && out == data };
+            assert decompress(compress(&data, format, level), format) matches { Ok(out) && out == data };
         }
     }
 }
@@ -52,13 +52,13 @@ test "decode returns the input after the stream" {
         let mut input = compress(&data, format);
         let stream_len = input.len();
         input.extend(&(b"next" as ByteList));
-        let Ok(decoded) = decode(&input, format) else {
+        let Ok(decoded) = decode(input, format) else {
             unreachable();
         };
         assert decoded.output == data;
         let next: ByteList = b"next";
         assert decoded.rest == next.as_byte_slice();
-        assert decompress(&input, format) matches { Err(DeflateError::TrailingData) };
+        assert decompress(input, format) matches { Err(DeflateError::TrailingData) };
         assert decode(input.as_byte_slice().slice(0, stream_len), format) matches { Ok(d) && d.rest.is_empty() };
     }
 }
@@ -66,7 +66,7 @@ test "decode returns the input after the stream" {
 test "decode chains through what one stream leaves" {
     let mut input = compress(&(b"one" as ByteList), Format::Zlib);
     input.extend(&compress(&(b"two" as ByteList), Format::Raw));
-    let Ok(first) = decode(&input, Format::Zlib) else {
+    let Ok(first) = decode(input, Format::Zlib) else {
         unreachable();
     };
     let Ok(second) = decode(first.rest, Format::Raw) else {
@@ -81,11 +81,11 @@ test "decode reports the gzip member's header" {
     let mut header = GzipHeader::new();
     header.set_name("a.txt");
     let gz = compress(&(b"abc" as ByteList), Format::Gzip, DEFAULT_COMPRESSION, Strategy::Default, &header);
-    let Ok(decoded) = decode(&gz, Format::Gzip) else {
+    let Ok(decoded) = decode(gz, Format::Gzip) else {
         unreachable();
     };
     assert decoded.header matches { Some(h) && h.name() == "a.txt" };
-    assert decode(&compress(&(b"abc" as ByteList), Format::Zlib), Format::Zlib) matches { Ok(d) && d.header matches { null } };
+    assert decode(compress(&(b"abc" as ByteList), Format::Zlib), Format::Zlib) matches { Ok(d) && d.header matches { null } };
 }
 
 // RFC 1952 section 2.2: a gzip file is a series of members. decode reads one,
@@ -94,17 +94,17 @@ test "decode reports the gzip member's header" {
 test "decompress concatenates gzip members, and refuses anything else after them" {
     let mut gz = compress(&(b"one" as ByteList), Format::Gzip);
     gz.extend(&compress(&(b"two" as ByteList), Format::Gzip));
-    assert decompress(&gz, Format::Gzip) matches { Ok(out) && out == b"onetwo" };
-    assert decode(&gz, Format::Gzip) matches { Ok(d) && d.output == b"one" && d.rest.len() > 0 };
+    assert decompress(gz, Format::Gzip) matches { Ok(out) && out == b"onetwo" };
+    assert decode(gz, Format::Gzip) matches { Ok(d) && d.output == b"one" && d.rest.len() > 0 };
     gz.push(0);
-    assert decompress(&gz, Format::Gzip) matches { Err(DeflateError::TrailingData) };
+    assert decompress(gz, Format::Gzip) matches { Err(DeflateError::TrailingData) };
 }
 
 test "decompress holds every member to one max_output" {
     let mut gz = compress(&make_repeated(65, 100), Format::Gzip);
     gz.extend(&compress(&make_repeated(66, 100), Format::Gzip));
-    assert decompress(&gz, Format::Gzip, 200) matches { Ok(out) && out.len() == 200 };
-    assert decompress(&gz, Format::Gzip, 199) matches { Err(DeflateError::OutputExceedsMax) };
+    assert decompress(gz, Format::Gzip, 200) matches { Ok(out) && out.len() == 200 };
+    assert decompress(gz, Format::Gzip, 199) matches { Err(DeflateError::OutputExceedsMax) };
 }
 
 fn make_pattern_data(size: i32) -> ByteList {
@@ -182,7 +182,7 @@ test "adler32 across block and group boundaries" {
     }
     let full = ByteList::filled(70001, 0xFF);
     for let bytes of [mixed, full] {
-        let linear = LinearArray::<u8>::of_bytes(&bytes, 0, bytes.len());
+        let linear = LinearArray::<u8>::of_bytes(bytes, 0, bytes.len());
         for let [offset, len] of [
             [0, 0],
             [0, 15],
@@ -246,13 +246,13 @@ test "crc32_combine refuses a negative length" {
 test "inflate zlib Hello" {
     let expected: ByteList = [72, 101, 108, 108, 111];
     let compressed: ByteList = [120, 156, 243, 72, 205, 201, 201, 7, 0, 5, 140, 1, 245];
-    let result = decompress(&compressed, Format::Zlib).unwrap();
+    let result = decompress(compressed, Format::Zlib).unwrap();
     assert result == expected;
 }
 
 test "inflate zlib 1000xA" {
     let compressed: ByteList = [120, 156, 115, 116, 28, 5, 163, 96, 20, 12, 119, 0, 0, 137, 12, 253, 233];
-    let result = decompress(&compressed, Format::Zlib).unwrap();
+    let result = decompress(compressed, Format::Zlib).unwrap();
     assert result.len() == 1000;
     for let mut i = 0; i < 1000; i += 1 {
         assert result[i] == 65;
@@ -264,7 +264,7 @@ test "inflate zlib Hello World x20" {
         120, 156, 243, 72, 205, 201, 201, 215, 81, 8, 207, 47, 202, 73, 81, 84, 240, 24, 229, 65, 121, 0, 245, 131, 90,
         181,
     ];
-    let result = decompress(&compressed, Format::Zlib).unwrap();
+    let result = decompress(compressed, Format::Zlib).unwrap();
     assert result.len() == 280;
     let expected_unit: ByteList = [72, 101, 108, 108, 111, 44, 32, 87, 111, 114, 108, 100, 33, 32];
     for let mut i = 0; i < 14; i += 1 {
@@ -286,7 +286,7 @@ test "inflate zlib bytes 0-255" {
         216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237,
         238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 173, 246, 127, 129,
     ];
-    let result = decompress(&compressed, Format::Zlib).unwrap();
+    let result = decompress(compressed, Format::Zlib).unwrap();
     assert result.len() == 256;
     for let mut i = 0; i < 256; i += 1 {
         assert result[i] == i as u8;
@@ -295,28 +295,28 @@ test "inflate zlib bytes 0-255" {
 
 test "inflate zlib empty" {
     let compressed: ByteList = [120, 156, 3, 0, 0, 0, 0, 1];
-    let result = decompress(&compressed, Format::Zlib).unwrap();
+    let result = decompress(compressed, Format::Zlib).unwrap();
     assert result.len() == 0;
 }
 
 test "stored block round-trip Hello" {
     let data: ByteList = [72, 101, 108, 108, 111];
     let compressed = compress(&data, Format::Zlib, NO_COMPRESSION);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
 test "Huffman round-trip Hello" {
     let data: ByteList = [72, 101, 108, 108, 111];
     let compressed = compress(&data, Format::Zlib);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
 test "Huffman round-trip empty" {
     let data: ByteList = [];
     let compressed = compress(&data, Format::Zlib);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed.len() == 0;
 }
 
@@ -324,14 +324,14 @@ test "Huffman round-trip repetitive data" {
     let data = make_repeated(65, 1000);
     let compressed = compress(&data, Format::Zlib);
     assert compressed.len() < data.len(), "repetitive data should compress";
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
 test "Huffman round-trip mixed data" {
     let data = make_pattern_data(500);
     let compressed = compress(&data, Format::Zlib);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
@@ -343,7 +343,7 @@ test "Huffman round-trip Hello World x20" {
     }
     let compressed = compress(&data, Format::Zlib);
     assert compressed.len() < data.len(), "repetitive text should compress";
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
@@ -355,28 +355,28 @@ test "compress_bound exceeds source length" {
 test "compression level 0 (stored) round-trip" {
     let data = make_pattern_data(1000);
     let compressed = compress(&data, Format::Zlib, NO_COMPRESSION);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
 test "compression level 1 (fastest) round-trip" {
     let data = make_pattern_data(1000);
     let compressed = compress(&data, Format::Zlib, BEST_SPEED);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
 test "compression level 6 (default) round-trip" {
     let data = make_pattern_data(1000);
     let compressed = compress(&data, Format::Zlib, DEFAULT_COMPRESSION);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
 test "compression level 9 (best) round-trip" {
     let data = make_pattern_data(1000);
     let compressed = compress(&data, Format::Zlib, BEST_COMPRESSION);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
@@ -392,8 +392,8 @@ test "stored block round-trip empty" {
     let data: ByteList = [];
     let compressed = compress(&data, Format::Raw, NO_COMPRESSION);
     assert compressed.len() == 5;
-    assert decompress(&compressed, Format::Raw).unwrap() == data;
-    assert decompress(&compress(&data, Format::Zlib, NO_COMPRESSION), Format::Zlib).unwrap() == data;
+    assert decompress(compressed, Format::Raw).unwrap() == data;
+    assert decompress(compress(&data, Format::Zlib, NO_COMPRESSION), Format::Zlib).unwrap() == data;
 }
 
 test "a match deep in the hash chain is still found" {
@@ -404,7 +404,7 @@ test "a match deep in the hash chain is still found" {
     let data = make_wordy(60000);
     let compressed = compress(&data, Format::Raw, 6);
     assert compressed.len() < 17000, "hash chain walk degraded";
-    assert decompress(&compressed, Format::Raw).unwrap() == data;
+    assert decompress(compressed, Format::Raw).unwrap() == data;
 }
 
 test "default strategy never loses to fixed or stored" {
@@ -422,33 +422,33 @@ test "default strategy never loses to fixed or stored" {
         make_incompressible(70000),
     ];
     for let data of &inputs {
-        let chosen = compress(data, Format::Raw, 6);
-        let fixed = compress(data, Format::Raw, 6, Strategy::Fixed);
-        let stored = compress(data, Format::Raw, 0);
+        let chosen = compress(&data, Format::Raw, 6);
+        let fixed = compress(&data, Format::Raw, 6, Strategy::Fixed);
+        let stored = compress(&data, Format::Raw, 0);
         assert chosen.len() <= fixed.len();
         assert chosen.len() <= stored.len();
-        assert decompress(&chosen, Format::Raw).unwrap() == *data;
+        assert decompress(chosen, Format::Raw).unwrap() == data;
     }
 }
 
 test "strategy Huffman-only round-trip" {
     let data = make_pattern_data(1000);
     let compressed = compress(&data, Format::Zlib, 6, Strategy::HuffmanOnly);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
 test "strategy RLE round-trip" {
     let data = make_repeated(65, 1000);
     let compressed = compress(&data, Format::Zlib, 6, Strategy::Rle);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
 }
 
 test "strategy fixed round-trip" {
     let data = make_pattern_data(1000);
     let compressed = compress(&data, Format::Zlib, 6, Strategy::Fixed);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed == data;
     assert deflate_huffman(&data) == compress(&data, Format::Raw, 6, Strategy::Fixed);
 }
@@ -457,22 +457,22 @@ test "raw deflate round-trip" {
     let data = b"Hello, raw deflate!";
     let compressed = compress(&data, Format::Raw);
     assert compressed[0] != 0x78, "raw should not have zlib header";
-    let decompressed = decompress(&compressed, Format::Raw).unwrap();
+    let decompressed = decompress(compressed, Format::Raw).unwrap();
     assert decompressed == data;
 }
 
 test "raw deflate levels" {
     let data = b"Hello, raw deflate!";
     let c1 = compress(&data, Format::Raw, BEST_SPEED);
-    assert decompress(&c1, Format::Raw).unwrap() == data;
+    assert decompress(c1, Format::Raw).unwrap() == data;
     let c9 = compress(&data, Format::Raw, BEST_COMPRESSION);
-    assert decompress(&c9, Format::Raw).unwrap() == data;
+    assert decompress(c9, Format::Raw).unwrap() == data;
 }
 
 test "raw deflate large data" {
     let data = make_pattern_data(2000);
     let compressed = compress(&data, Format::Raw);
-    let decompressed = decompress(&compressed, Format::Raw).unwrap();
+    let decompressed = decompress(compressed, Format::Raw).unwrap();
     assert decompressed == data;
 }
 
@@ -482,16 +482,16 @@ test "gzip round-trip" {
     assert compressed[0] == 0x1F, "gzip magic byte 1";
     assert compressed[1] == 0x8B, "gzip magic byte 2";
     assert compressed[2] == 8, "gzip method deflate";
-    let decompressed = decompress(&compressed, Format::Gzip).unwrap();
+    let decompressed = decompress(compressed, Format::Gzip).unwrap();
     assert decompressed == data;
 }
 
 test "gzip compression levels" {
     let data = b"Hello, gzip!";
     let c1 = compress(&data, Format::Gzip, BEST_SPEED);
-    assert decompress(&c1, Format::Gzip).unwrap() == data;
+    assert decompress(c1, Format::Gzip).unwrap() == data;
     let c9 = compress(&data, Format::Gzip, BEST_COMPRESSION);
-    assert decompress(&c9, Format::Gzip).unwrap() == data;
+    assert decompress(c9, Format::Gzip).unwrap() == data;
 }
 
 // RFC 1952 section 2.3.1.2: a compressor "may set all the other fields in the
@@ -508,7 +508,7 @@ test "gzip writes XFL as 0 at every level" {
 test "gzip large data" {
     let data = make_pattern_data(5000);
     let compressed = compress(&data, Format::Gzip);
-    let decompressed = decompress(&compressed, Format::Gzip).unwrap();
+    let decompressed = decompress(compressed, Format::Gzip).unwrap();
     assert decompressed == data;
 }
 
@@ -519,7 +519,7 @@ test "gzip multi-member" {
     multi.extend(&compress(&seg2, Format::Gzip));
     let mut expected = seg1;
     expected.extend(&seg2);
-    assert decompress(&multi, Format::Gzip).unwrap() == expected;
+    assert decompress(multi, Format::Gzip).unwrap() == expected;
 }
 
 test "gzip member cannot refer into the member before it" {
@@ -530,7 +530,7 @@ test "gzip member cannot refer into the member before it" {
     let crc = crc32(crc32_init(), &b"AAA", 0, 3);
     multi.push_le(crc);
     multi.extend(&b"\x03\x00\x00\x00");
-    assert decompress(&multi, Format::Gzip) matches { Err(_::InvalidDeflateData) };
+    assert decompress(multi, Format::Gzip) matches { Err(_::InvalidDeflateData) };
 }
 
 // RFC 7692 section 7.2.3, each payload with the 4 octets section 7.2.1 has the
@@ -540,25 +540,25 @@ test "DeflateStream flushes the messages of RFC 7692" {
     let hello: ByteList = b"Hello";
     let first: ByteList = b"\xf2\x48\xcd\xc9\xc9\x07\x00\x00\x00\xff\xff";
     let mut stream = DeflateStream::new(Format::Raw);
-    stream.update(&hello);
+    stream.update(hello);
     assert stream.flush() == first;
-    stream.update(&hello);
+    stream.update(hello);
     // The RFC's own second message, `f2 00 11 00 00`, copies all but the `H`.
     // This one is a copy of all 5 bytes at distance 5.
     assert stream.flush() == b"\x02\x13\x00\x00\x00\x00\xff\xff";
     assert stream.flush() == b"\x00\x00\x00\xff\xff";
     stream.reset();
-    stream.update(&hello);
+    stream.update(hello);
     assert stream.flush() == first;
 
     stream.reset();
-    stream.update(&(b"He" as ByteList));
+    stream.update(b"He" as ByteList);
     assert stream.flush() == b"\xf2\x48\x05\x00\x00\x00\xff\xff";
-    stream.update(&(b"llo" as ByteList));
+    stream.update(b"llo" as ByteList);
     assert stream.flush() == b"\xca\xc9\xc9\x07\x00\x00\x00\xff\xff";
 
     let mut storing = DeflateStream::new(Format::Raw, NO_COMPRESSION);
-    storing.update(&hello);
+    storing.update(hello);
     assert storing.flush() == b"\x00\x05\x00\xfa\xff\x48\x65\x6c\x6c\x6f\x00\x00\x00\xff\xff";
 }
 
@@ -606,7 +606,7 @@ test "a flushed DeflateStream keeps to its window" {
                 let mut out = flush_pieces(&mut stream, &data, 777);
                 out.extend(&stream.finish());
                 assert out[0] == (8 | window_bits - 8 << 4) as u8;
-                assert decompress(&out, Format::Zlib) matches { Ok(back) && back == data };
+                assert decompress(out, Format::Zlib) matches { Ok(back) && back == data };
             }
         }
     }
@@ -634,7 +634,7 @@ test "each flush lets a decoder read everything taken so far" {
         out.extend(&stream.flush());
         let mut ended = out;
         ended.extend(&deflate_stored(&[]));
-        assert decompress(&ended, Format::Raw).unwrap() == data[0..<at + 500].to_list() as ByteList;
+        assert decompress(ended, Format::Raw).unwrap() == data[0..<at + 500].to_list() as ByteList;
     }
 }
 
@@ -655,7 +655,7 @@ test "a DeflateStream takes input of any length without a flush" {
             }
             assert blocks > 0;
             out.extend(&stream.finish());
-            assert decompress(&out, Format::Gzip) matches { Ok(back) && back == data };
+            assert decompress(out, Format::Gzip) matches { Ok(back) && back == data };
         }
     }
 }
@@ -665,11 +665,11 @@ test "a DeflateStream reset forgets its window and what is pending" {
     let mut stream = DeflateStream::new(Format::Zlib, DEFAULT_COMPRESSION, Strategy::Default, 9);
     for let _ of 0..<5 {
         flush_pieces(&mut stream, &data, 700);
-        stream.update(&data);
+        stream.update(data);
         stream.reset();
-        let mut out = stream.update(&data);
+        let mut out = stream.update(data);
         out.extend(&stream.finish());
-        assert decompress(&out, Format::Zlib) matches { Ok(back) && back == data };
+        assert decompress(out, Format::Zlib) matches { Ok(back) && back == data };
         stream.reset();
     }
 }
@@ -693,13 +693,13 @@ test "DeflateStream params change the strategy inside a stream" {
     let mut expected = data;
     expected.extend(&data);
     expected.extend(&data);
-    assert decompress(&out, Format::Raw) matches { Ok(back) && back == expected };
+    assert decompress(out, Format::Raw) matches { Ok(back) && back == expected };
 }
 
 test "DeflateStream is_finished follows finish and reset" {
     let mut ds = DeflateStream::new(Format::Zlib);
     assert !ds.is_finished();
-    ds.update(&make_pattern_data(10));
+    ds.update(make_pattern_data(10));
     assert !ds.is_finished();
     let _ = ds.finish();
     assert ds.is_finished();
@@ -714,7 +714,7 @@ test "InflateStream reads the messages of RFC 7692" {
     let hello: ByteList = b"Hello";
     let mut stream = InflateStream::new(Format::Raw);
     let mut read = |payload: ByteList| {
-        let Ok(got) = stream.update(&payload) else {
+        let Ok(got) = stream.update(payload) else {
             unreachable();
         };
         assert got.consumed == payload.len() && stream.is_flushed();
@@ -734,7 +734,7 @@ test "InflateStream goes on after a final block where the caller asks" {
     let mut stream = InflateStream::new(Format::Raw);
     // Section 7.2.3.4: a block with BFINAL set, then the empty one's header.
     let payload: ByteList = b"\xf3\x48\xcd\xc9\xc9\x07\x00\x00\x00\x00\xff\xff";
-    let Ok(ended) = stream.update(&payload) else {
+    let Ok(ended) = stream.update(payload) else {
         unreachable();
     };
     assert ended.output == hello && ended.consumed == 7;
@@ -746,7 +746,7 @@ test "InflateStream goes on after a final block where the caller asks" {
     assert stream.is_flushed();
     // The window outlives the final block.
     let copied: ByteList = b"\xf2\x00\x11\x00\x00\x00\x00\xff\xff";
-    assert stream.update(&copied) matches { Ok(got) && got.output == hello };
+    assert stream.update(copied) matches { Ok(got) && got.output == hello };
 }
 
 // What `input`, fed in pieces of `piece` bytes, decompresses to by its final
@@ -779,7 +779,7 @@ test "InflateStream gives the same output however its input is split" {
     ] as List<[i32, Strategy]> {
         stream.params(level, strategy);
         for let message of [data, noise] {
-            input.extend(&stream.update(&message));
+            input.extend(&stream.update(message));
             input.extend(&stream.flush());
             expected.extend(&message);
         }
@@ -800,9 +800,9 @@ test "each flush reaches the reader whole, at every window" {
         for let mut round = 0; round < 6; round += 1 {
             for let size of [1, 100, 1500, 9000] as List<i32> {
                 let message = data[0..<size].to_list() as ByteList;
-                let mut payload = deflate.update(&message);
+                let mut payload = deflate.update(message);
                 payload.extend(&deflate.flush());
-                assert inflate.update(&payload) matches { Ok(got) && got.output == message };
+                assert inflate.update(payload) matches { Ok(got) && got.output == message };
                 assert inflate.is_flushed();
             }
         }
@@ -815,18 +815,18 @@ test "InflateStream refuses a distance past its window" {
     let first = flush_pieces(&mut deflate, &noise, 1000);
     let repeated = flush_pieces(&mut deflate, &noise, 1000);
     let mut wide = InflateStream::new(Format::Raw, 10);
-    assert wide.update(&first) matches { Ok(_) };
-    assert wide.update(&repeated) matches { Ok(got) && got.output == noise };
+    assert wide.update(first) matches { Ok(_) };
+    assert wide.update(repeated) matches { Ok(got) && got.output == noise };
     let mut narrow = InflateStream::new(Format::Raw, 9);
-    assert narrow.update(&first) matches { Ok(_) };
-    assert narrow.update(&repeated) matches { Err(_::InvalidDeflateData) };
+    assert narrow.update(first) matches { Ok(_) };
+    assert narrow.update(repeated) matches { Err(_::InvalidDeflateData) };
     assert narrow.is_failed() && !narrow.is_flushed();
     // `reset` forgets the failure, and the window with it.
     narrow.reset();
     assert !narrow.is_failed();
-    assert narrow.update(&first) matches { Ok(got) && got.output == noise };
+    assert narrow.update(first) matches { Ok(got) && got.output == noise };
     wide.reset();
-    assert wide.update(&repeated) matches { Err(_::InvalidDeflateData) };
+    assert wide.update(repeated) matches { Err(_::InvalidDeflateData) };
 }
 
 test "max_output bounds each update of an InflateStream" {
@@ -836,10 +836,10 @@ test "max_output bounds each update of an InflateStream" {
         let mut inflate = InflateStream::new(Format::Raw);
         for let _ of 0..<3 {
             let message = flush_pieces(&mut deflate, &data, data.len());
-            assert inflate.update(&message, data.len()) matches { Ok(got) && got.output == data };
+            assert inflate.update(message, data.len()) matches { Ok(got) && got.output == data };
         }
         let message = flush_pieces(&mut deflate, &data, data.len());
-        assert inflate.update(&message, data.len() - 1) matches { Err(_::OutputExceedsMax) };
+        assert inflate.update(message, data.len() - 1) matches { Err(_::OutputExceedsMax) };
         assert inflate.is_failed();
     }
 }
@@ -866,28 +866,28 @@ test "is_flushed tells a message from one cut short" {
 test "InflateStream reports malformed input where it reads it" {
     let mut stream = InflateStream::new(Format::Raw);
     let reserved: ByteList = [0x06];
-    assert stream.update(&reserved) matches { Err(_::InvalidDeflateData) };
+    assert stream.update(reserved) matches { Err(_::InvalidDeflateData) };
     stream.reset();
     let stored: ByteList = [0x00, 0x05, 0x00, 0x05];
-    assert stream.update(&stored) matches { Ok(got) && got.output.is_empty() };
+    assert stream.update(stored) matches { Ok(got) && got.output.is_empty() };
     let nlen: ByteList = [0x00];
-    assert stream.update(&nlen) matches { Err(_::InvalidDeflateData) };
+    assert stream.update(nlen) matches { Err(_::InvalidDeflateData) };
 }
 
 #[expect_trap]
 test "InflateStream refuses update after its stream ended" {
     let mut stream = InflateStream::new(Format::Raw);
     let empty = deflate_stored(&[]);
-    assert stream.update(&empty) matches { Ok(_) };
-    let _ = stream.update(&empty);
+    assert stream.update(empty) matches { Ok(_) };
+    let _ = stream.update(empty);
 }
 
 #[expect_trap]
 test "InflateStream refuses update after a failure" {
     let mut stream = InflateStream::new(Format::Raw);
     let reserved: ByteList = [0x06];
-    assert stream.update(&reserved) matches { Err(_) };
-    let _ = stream.update(&reserved);
+    assert stream.update(reserved) matches { Err(_) };
+    let _ = stream.update(reserved);
 }
 
 #[expect_trap]
@@ -911,12 +911,13 @@ test "fixed and dynamic blocks follow each other in any order" {
     let mut input: ByteList = [];
     let mut expected: ByteList = [];
     for let is_fixed of [true, true, false, false, true, false, true] as List<bool> {
-        input.extend(if is_fixed { &fixed_block } else { &dynamic_block });
+        let block = if is_fixed { fixed_block } else { dynamic_block };
+        input.extend(&block);
         expected.extend(&data);
     }
     // An empty final fixed block.
     input.extend(&b"\x03\x00");
-    assert decompress(&input, Format::Raw).unwrap() == expected;
+    assert decompress(input, Format::Raw).unwrap() == expected;
 
     for let piece of [1, 7] as List<i32> {
         let [out, taken] = inflate_pieces(&input, Format::Raw, piece);
@@ -934,9 +935,9 @@ test "an empty fixed block costs no table" {
         input.extend(&b"\x02\x08\x20\x80\x00");
     }
     input.extend(&b"\x03\x00");
-    assert decompress(&input, Format::Raw).unwrap().is_empty();
+    assert decompress(input, Format::Raw).unwrap().is_empty();
     let mut stream = InflateStream::new(Format::Raw);
-    assert stream.update(&input) matches { Ok(got) && got.output.is_empty() };
+    assert stream.update(input) matches { Ok(got) && got.output.is_empty() };
     assert stream.is_finished();
 }
 
@@ -1004,7 +1005,7 @@ test "InflateStream checks a container longer than its window" {
     let data = make_wordy(100000);
     for let format of [Format::Zlib, Format::Gzip] {
         let mut deflate = DeflateStream::new(format, BEST_SPEED, Strategy::Default, 9);
-        let mut stream = deflate.update(&data);
+        let mut stream = deflate.update(data);
         stream.extend(&deflate.finish());
         let mut inflate = InflateStream::new(format, 9);
         let mut out: ByteList = [];
@@ -1033,7 +1034,7 @@ test "InflateStream refuses the containers decompress does" {
     let zlib = compress(&make_wordy(300), Format::Zlib);
     let gzip = gzip_hello_world();
     let patched = |stream: &ByteList, at: i32, byte: u8| {
-        let mut out = *stream;
+        let mut out = stream;
         out[at] = byte;
         return out;
     };
@@ -1098,7 +1099,7 @@ test "InflateStream reads gzip members one after another" {
     let mut input = compress(&first, Format::Gzip);
     input.extend(&compress(&second, Format::Gzip));
     let mut inflate = InflateStream::new(Format::Gzip);
-    let one = inflate.update(&input).unwrap();
+    let one = inflate.update(input).unwrap();
     assert inflate.is_finished() && one.output == first;
     inflate.next_stream();
     let two = inflate.update(input[one.consumed..<input.len()] as ByteSlice).unwrap();
@@ -1148,10 +1149,10 @@ test "a match does not reach into the zlib stream or gzip member before" {
         ],
     ] as List<[Format, ByteList]> {
         let mut inflate = InflateStream::new(format);
-        assert inflate.update(&compress(&(b"abc" as ByteList), format)) matches { Ok(_) };
+        assert inflate.update(compress(&(b"abc" as ByteList), format)) matches { Ok(_) };
         inflate.next_stream();
-        assert inflate.update(&header) matches { Ok(_) };
-        assert inflate.update(&body) matches { Err(_::InvalidDeflateData) };
+        assert inflate.update(header) matches { Ok(_) };
+        assert inflate.update(body) matches { Err(_::InvalidDeflateData) };
     }
 }
 
@@ -1165,18 +1166,18 @@ test "an InflateStream of zlib keeps to the smaller window" {
     far.extend(&flush_pieces(&mut deflate, &noise, 1000));
     far.extend(&deflate.finish());
     let mut inflate = InflateStream::new(Format::Zlib, 10);
-    assert inflate.update(&far) matches { Ok(got) && got.output.len() == 2000 };
+    assert inflate.update(far) matches { Ok(got) && got.output.len() == 2000 };
     let mut narrow = InflateStream::new(Format::Zlib, 9);
-    assert narrow.update(&far) matches { Err(_::InvalidDeflateData) };
+    assert narrow.update(far) matches { Err(_::InvalidDeflateData) };
 
     // CINFO lowered to 2^9, with an FCHECK to match (RFC 1950 section 2.2).
     let mut lowered = far;
     lowered[0] = 0x18;
     lowered[1] = (31 - 0x1800 % 31) as u8;
     inflate.reset();
-    assert inflate.update(&lowered) matches { Err(_::InvalidDeflateData) };
+    assert inflate.update(lowered) matches { Err(_::InvalidDeflateData) };
     inflate.reset();
-    assert inflate.update(&far) matches { Ok(got) && got.output.len() == 2000 };
+    assert inflate.update(far) matches { Ok(got) && got.output.len() == 2000 };
 }
 
 test "InflateStream is flushed only inside the body of a container" {
@@ -1186,7 +1187,7 @@ test "InflateStream is flushed only inside the body of a container" {
         let mut inflate = InflateStream::new(format);
         assert !inflate.is_flushed();
         let message = flush_pieces(&mut deflate, &data, data.len());
-        assert inflate.update(&message) matches { Ok(got) && got.output == data };
+        assert inflate.update(message) matches { Ok(got) && got.output == data };
         assert inflate.is_flushed();
         let end = deflate.finish();
         assert inflate.update(end[0..<end.len() - 1] as ByteSlice) matches { Ok(_) };
@@ -1195,7 +1196,7 @@ test "InflateStream is flushed only inside the body of a container" {
         inflate.reset();
         assert inflate.update(message[0..<1] as ByteSlice) matches { Ok(_) };
         inflate.reset();
-        assert inflate.update(&message) matches { Ok(got) && got.output == data };
+        assert inflate.update(message) matches { Ok(got) && got.output == data };
     }
 }
 
@@ -1225,9 +1226,9 @@ test "every format stops once its output would pass max_output" {
     let data = make_pattern_data(4096);
     for let format of [Format::Raw, Format::Zlib, Format::Gzip] {
         let stream = compress(&data, format);
-        assert decompress(&stream, format, 4096) matches { Ok(out) && out == data };
-        assert decompress(&stream, format, 4095) matches { Err(DeflateError::OutputExceedsMax) };
-        assert decode(&stream, format, 4095) matches { Err(DeflateError::OutputExceedsMax) };
+        assert decompress(stream, format, 4096) matches { Ok(out) && out == data };
+        assert decompress(stream, format, 4095) matches { Err(DeflateError::OutputExceedsMax) };
+        assert decode(stream, format, 4095) matches { Err(DeflateError::OutputExceedsMax) };
     }
 }
 
@@ -1237,25 +1238,25 @@ test "every format stops once its output would pass max_output" {
 test "max_output holds stored, literal and match output alike" {
     let data = make_pattern_data(1000);
     let stored = deflate_stored(&data);
-    assert decompress(&stored, Format::Raw, 999) matches { Err(DeflateError::OutputExceedsMax) };
-    assert decompress(&stored, Format::Raw, 1000) matches { Ok(out) && out == data };
+    assert decompress(stored, Format::Raw, 999) matches { Err(DeflateError::OutputExceedsMax) };
+    assert decompress(stored, Format::Raw, 1000) matches { Ok(out) && out == data };
     let literals_then_match: ByteList = [0x73, 0x74, 0x02, 0x43, 0x00];  // "AB" + <5, 2>
-    assert decompress(&literals_then_match, Format::Raw, 1) matches { Err(DeflateError::OutputExceedsMax) };
-    assert decompress(&literals_then_match, Format::Raw, 6) matches { Err(DeflateError::OutputExceedsMax) };
-    assert decompress(&literals_then_match, Format::Raw, 7) matches { Ok(out) && out.len() == 7 };
+    assert decompress(literals_then_match, Format::Raw, 1) matches { Err(DeflateError::OutputExceedsMax) };
+    assert decompress(literals_then_match, Format::Raw, 6) matches { Err(DeflateError::OutputExceedsMax) };
+    assert decompress(literals_then_match, Format::Raw, 7) matches { Ok(out) && out.len() == 7 };
 }
 
 test "a zero max_output admits only an empty output" {
     let literals: ByteList = [0x73, 0x74, 0x02, 0x43, 0x00];
     let empty_fixed: ByteList = [0x03, 0x00];
-    assert decompress(&literals, Format::Raw, 0) matches { Err(DeflateError::OutputExceedsMax) };
-    assert decompress(&empty_fixed, Format::Raw, 0) matches { Ok(out) && out.len() == 0 };
+    assert decompress(literals, Format::Raw, 0) matches { Err(DeflateError::OutputExceedsMax) };
+    assert decompress(empty_fixed, Format::Raw, 0) matches { Ok(out) && out.len() == 0 };
 }
 
 #[expect_trap]
 test "a negative max_output is a caller's error" {
     let empty_fixed: ByteList = [0x03, 0x00];
-    let _ = decompress(&empty_fixed, Format::Raw, -1);
+    let _ = decompress(empty_fixed, Format::Raw, -1);
 }
 
 // RFC 1951 3.2.3: BTYPE=11 is reserved; a stream cut short never ends its block.
@@ -1263,15 +1264,15 @@ test "a negative max_output is a caller's error" {
 test "a malformed raw stream is reported" {
     let reserved: ByteList = [0x07];
     let truncated: ByteList = [0x01, 0x05, 0x00, 0xFA, 0xFF, 72];
-    assert decompress(&reserved, Format::Raw) matches { Err(DeflateError::InvalidDeflateData) };
-    assert decompress(&truncated, Format::Raw) matches { Err(DeflateError::TruncatedDeflateData) };
+    assert decompress(reserved, Format::Raw) matches { Err(DeflateError::InvalidDeflateData) };
+    assert decompress(truncated, Format::Raw) matches { Err(DeflateError::TruncatedDeflateData) };
 }
 
 test "round-trip large data (>32KB window boundary)" {
     // Regression: zlib decompression failed for data exceeding the 32KB LZ77 window
     let data = make_pattern_data(34054);
     let compressed = compress(&data, Format::Zlib);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed.len() == 34054, "decompressed size mismatch";
     assert decompressed == data;
 }
@@ -1279,19 +1280,19 @@ test "round-trip large data (>32KB window boundary)" {
 test "round-trip 100KB data" {
     let data = make_pattern_data(100000);
     let compressed = compress(&data, Format::Zlib);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed.len() == 100000, "decompressed size mismatch";
     assert decompressed == data;
 }
 
 test "zlib error on invalid data" {
     let bad: ByteList = [0, 0];
-    assert decompress(&bad, Format::Zlib) matches { Err(_) };
+    assert decompress(bad, Format::Zlib) matches { Err(_) };
 }
 
 test "gzip error on invalid data" {
     let bad: ByteList = [0, 0];
-    assert decompress(&bad, Format::Gzip) matches { Err(_) };
+    assert decompress(bad, Format::Gzip) matches { Err(_) };
 }
 
 // Returns a reference gzip member for "hello world", produced by a standard
@@ -1319,14 +1320,14 @@ fn gzip_hello_world() -> ByteList {
 
 test "inflate raw stored block (RFC 1951 3.2.4)" {
     let stream: ByteList = [0x01, 0x05, 0x00, 0xFA, 0xFF, 72, 101, 108, 108, 111];
-    assert decompress(&stream, Format::Raw).unwrap() == b"Hello";
+    assert decompress(stream, Format::Raw).unwrap() == b"Hello";
 }
 
 // RFC 1951 section 3.2.4: an empty final stored block (LEN=0, NLEN=0xFFFF).
 
 test "inflate raw empty stored block (RFC 1951 3.2.4)" {
     let stream: ByteList = [0x01, 0x00, 0x00, 0xFF, 0xFF];
-    assert decompress(&stream, Format::Raw).unwrap().len() == 0;
+    assert decompress(stream, Format::Raw).unwrap().len() == 0;
 }
 
 // RFC 1951 section 3.2.3: an overlapping back-reference. After the literals
@@ -1337,7 +1338,7 @@ test "inflate raw empty stored block (RFC 1951 3.2.4)" {
 test "inflate raw overlapping match (RFC 1951 3.2.3)" {
     let stream: ByteList = [0x73, 0x74, 0x02, 0x43, 0x00];
     let expected: ByteList = [65, 66, 65, 66, 65, 66, 65];  // "ABABABA"
-    assert decompress(&stream, Format::Raw).unwrap() == expected;
+    assert decompress(stream, Format::Raw).unwrap() == expected;
 }
 
 // RFC 1951 section 3.2.5: the maximum match length, 258, encoded with length
@@ -1345,7 +1346,7 @@ test "inflate raw overlapping match (RFC 1951 3.2.3)" {
 
 test "inflate raw max-length match (RFC 1951 3.2.5)" {
     let stream: ByteList = [139, 138, 26, 241, 0, 0];
-    let out = decompress(&stream, Format::Raw).unwrap();
+    let out = decompress(stream, Format::Raw).unwrap();
     assert out.len() == 259;
     for let mut i = 0; i < 259; i += 1 {
         assert out[i] == 90;  // 'Z'
@@ -1366,7 +1367,7 @@ test "inflate raw dynamic Huffman block (RFC 1951 3.2.7)" {
         63,
     ];
     let text = "In the beginning the Universe was created. This has made a lot of people very angry and been widely regarded as a bad move. Many races believe that it was created by some sort of god.";
-    let out = decompress(&stream, Format::Raw).unwrap();
+    let out = decompress(stream, Format::Raw).unwrap();
     assert out.len() == 183;
     assert out == text.bytes().collect();
 }
@@ -1379,8 +1380,8 @@ test "inflate raw dynamic Huffman block (RFC 1951 3.2.7)" {
 test "a distance before the start of the output is rejected" {
     let unpadded: ByteList = [0x03, 0x02];
     let padded: ByteList = [0x03, 0x02, 0, 0, 0, 0, 0, 0, 0, 0];
-    assert decompress(&unpadded, Format::Raw) matches { Err(DeflateError::InvalidDeflateData) };
-    assert decompress(&padded, Format::Raw) matches { Err(DeflateError::InvalidDeflateData) };
+    assert decompress(unpadded, Format::Raw) matches { Err(DeflateError::InvalidDeflateData) };
+    assert decompress(padded, Format::Raw) matches { Err(DeflateError::InvalidDeflateData) };
 }
 
 // The decoder switches from its fast loop to the byte-at-a-time path near the
@@ -1390,7 +1391,7 @@ test "a stream cut at any length is rejected" {
     let raw = compress(&make_wordy(2000), Format::Raw);
     for let mut n = 0; n < raw.len(); n += 1 {
         let cut = raw[0..<n].to_list() as ByteList;
-        assert decompress(&cut, Format::Raw) matches { Err(DeflateError::TruncatedDeflateData) };
+        assert decompress(cut, Format::Raw) matches { Err(DeflateError::TruncatedDeflateData) };
     }
 }
 
@@ -1398,9 +1399,9 @@ test "max_output holds at every limit" {
     let data = make_wordy(600);
     let raw = compress(&data, Format::Raw);
     for let mut limit = 0; limit < data.len(); limit += 1 {
-        assert decompress(&raw, Format::Raw, limit) matches { Err(DeflateError::OutputExceedsMax) };
+        assert decompress(raw, Format::Raw, limit) matches { Err(DeflateError::OutputExceedsMax) };
     }
-    assert decompress(&raw, Format::Raw, data.len()) matches { Ok(out) && out == data };
+    assert decompress(raw, Format::Raw, data.len()) matches { Ok(out) && out == data };
 }
 
 // The fast loop reads input ahead of the bits it decodes; the next member's
@@ -1414,7 +1415,7 @@ test "gzip members after a long member decode in place" {
     members.extend(&compress(&second, Format::Gzip));
     let mut expected = first;
     expected.extend(&second);
-    assert decompress(&members, Format::Gzip).unwrap() == expected;
+    assert decompress(members, Format::Gzip).unwrap() == expected;
 }
 
 // The malformed streams below are ones no encoder emits, so they are written
@@ -1453,7 +1454,7 @@ fn open_dynamic_block(w: &mut BitWriter, nlen: i32, ndist: i32, lengths: &List<i
 // The stream so far, its last byte zero-filled, then `padding` zero bytes.
 
 fn finish(w: &BitWriter, padding: i32) -> ByteList {
-    let mut flushed = *w;
+    let mut flushed = w;
     flushed.flush();
     let mut out = flushed.output;
     out.extend(&make_repeated(0, padding));
@@ -1461,7 +1462,7 @@ fn finish(w: &BitWriter, padding: i32) -> ByteList {
 }
 
 fn rejects(w: &BitWriter, padding: i32) -> bool {
-    return decompress(&finish(w, padding), Format::Raw) matches { Err(DeflateError::InvalidDeflateData) };
+    return decompress(finish(&w, padding), Format::Raw) matches { Err(DeflateError::InvalidDeflateData) };
 }
 
 // A code length code giving one bit each to two code length symbols, whose
@@ -1517,7 +1518,7 @@ fn literal_then_match(length_symbol: i32, extra: i32, padding: i32) -> Result<By
     w.write_bits(extra as u32, if length_symbol == 284 { 5 } else { 0 });
     huffman(&mut w, 0, 5);
     huffman(&mut w, 0, 7);
-    return decode(&finish(&w, padding), Format::Raw).map(&|d| d.output);
+    return decode(finish(&w, padding), Format::Raw).map(&|d| d.output);
 }
 
 test "length code 284 with extra bits 31 is rejected" {
@@ -1533,15 +1534,15 @@ test "length code 284 with extra bits 31 is rejected" {
 test "a stored block cut inside LEN or NLEN is rejected" {
     let cut_in_len: ByteList = [0x01, 0x05];
     let cut_in_nlen: ByteList = [0x01, 0x05, 0x00, 0xFA];
-    assert decompress(&cut_in_len, Format::Raw) matches { Err(DeflateError::TruncatedDeflateData) };
-    assert decompress(&cut_in_nlen, Format::Raw) matches { Err(DeflateError::TruncatedDeflateData) };
+    assert decompress(cut_in_len, Format::Raw) matches { Err(DeflateError::TruncatedDeflateData) };
+    assert decompress(cut_in_nlen, Format::Raw) matches { Err(DeflateError::TruncatedDeflateData) };
 }
 
 // RFC 1951 section 3.2.4: "NLEN is the one's complement of LEN".
 
 test "a stored block whose NLEN is not LEN's complement is rejected" {
     let stream: ByteList = [0x01, 0x05, 0x00, 0x05, 0x00, 72, 101, 108, 108, 111];
-    assert decompress(&stream, Format::Raw) matches { Err(DeflateError::InvalidDeflateData) };
+    assert decompress(stream, Format::Raw) matches { Err(DeflateError::InvalidDeflateData) };
 }
 
 // RFC 1951 section 3.2.7: HLIT counts at most 286 codes, though its five-bit
@@ -1568,7 +1569,7 @@ test "a dynamic block may count 32 distance codes" {
     }
     huffman(&mut w, 0, 1);
     huffman(&mut w, 1, 1);
-    assert decompress(&finish(&w, 0), Format::Raw) matches { Ok(out) && out == b"A" };
+    assert decompress(finish(&w, 0), Format::Raw) matches { Ok(out) && out == b"A" };
 }
 
 // Four one-bit codes cannot all be told apart.
@@ -1674,7 +1675,7 @@ test "a zlib match reaching past the window CINFO declares is rejected" {
         let mut stream: ByteList = [cmf, flg];
         stream.extend(&deflated);
         stream.push_be(adler32(adler32_init(), &data, 0, data.len()));
-        return decompress(&stream, Format::Zlib);
+        return decompress(stream, Format::Zlib);
     };
     assert in_window(0x18, 0x19) matches { Ok(out) && out == data };
     assert in_window(0x08, 0x1D) matches { Err(DeflateError::InvalidDeflateData) };
@@ -1694,28 +1695,28 @@ test "a block of literals may give every distance a zero length" {
     huffman(&mut w, 0, 1);
     huffman(&mut w, 1, 1);
     let expected: ByteList = [65, 65];
-    assert decompress(&finish(&w, 0), Format::Raw) matches { Ok(out) && out == expected };
+    assert decompress(finish(&w, 0), Format::Raw) matches { Ok(out) && out == expected };
 }
 
 // RFC 1950 section 2.2: FCHECK requires CMF*256+FLG to be a multiple of 31.
 
 test "inflate zlib rejects bad FCHECK (RFC 1950 2.2)" {
     let bad: ByteList = [0x78, 0x00, 0, 0, 0, 0];
-    assert decompress(&bad, Format::Zlib) matches { Err(DeflateError::InvalidHeader) };
+    assert decompress(bad, Format::Zlib) matches { Err(DeflateError::InvalidHeader) };
 }
 
 // RFC 1950 section 2.2: CM must be 8 (deflate). Here CM=9 with a valid FCHECK.
 
 test "inflate zlib rejects bad CM (RFC 1950 2.2)" {
     let bad: ByteList = [0x79, 0x18, 0, 0, 0, 0];
-    assert decompress(&bad, Format::Zlib) matches { Err(DeflateError::UnsupportedCompressionMethod) };
+    assert decompress(bad, Format::Zlib) matches { Err(DeflateError::UnsupportedCompressionMethod) };
 }
 
 // RFC 1950 section 2.2: FDICT set requests a preset dictionary (unsupported).
 
 test "inflate zlib rejects preset dictionary (RFC 1950 2.2)" {
     let bad: ByteList = [0x78, 0x20, 0, 0, 0, 0];
-    assert decompress(&bad, Format::Zlib) matches { Err(DeflateError::PresetDictionaryNotSupported) };
+    assert decompress(bad, Format::Zlib) matches { Err(DeflateError::PresetDictionaryNotSupported) };
 }
 
 // RFC 1950 section 2.2: CINFO above 7 is not allowed. CMF 0x88 is CM=8 with
@@ -1724,7 +1725,7 @@ test "inflate zlib rejects preset dictionary (RFC 1950 2.2)" {
 
 test "inflate zlib rejects CINFO above 7 (RFC 1950 2.2)" {
     let bad: ByteList = [0x88, 0x1C, 0x03, 0x00, 0, 0, 0, 1];
-    assert decompress(&bad, Format::Zlib) matches { Err(DeflateError::InvalidHeader) };
+    assert decompress(bad, Format::Zlib) matches { Err(DeflateError::InvalidHeader) };
 }
 
 // RFC 1950 section 2.2: ADLER32 follows the compressed data, so a byte between
@@ -1736,20 +1737,20 @@ test "inflate zlib reads the Adler-32 right after the compressed data (RFC 1950 
     let mut bad: ByteList = good[0..<good.len() - 4].to_list() as ByteList;
     bad.push(0xAA);
     bad.extend(&(good[good.len() - 4..<good.len()].to_list() as ByteList));
-    assert decompress(&bad, Format::Zlib) matches { Err(DeflateError::Adler32Mismatch) };
+    assert decompress(bad, Format::Zlib) matches { Err(DeflateError::Adler32Mismatch) };
 }
 
 test "inflate zlib rejects a cut Adler-32 (RFC 1950 2.2)" {
     let good = compress(&(b"abc" as ByteList), Format::Zlib);
     let cut: ByteList = good[0..<good.len() - 1].to_list() as ByteList;
-    assert decompress(&cut, Format::Zlib) matches { Err(DeflateError::TruncatedTrailer) };
+    assert decompress(cut, Format::Zlib) matches { Err(DeflateError::TruncatedTrailer) };
 }
 
 // A zlib stream shorter than header(2) + trailer(4) cannot be valid.
 
 test "inflate zlib rejects truncated stream (RFC 1950 2.2)" {
     let bad: ByteList = [0x78, 0x9C];
-    assert decompress(&bad, Format::Zlib) matches { Err(DeflateError::DataTooShort) };
+    assert decompress(bad, Format::Zlib) matches { Err(DeflateError::DataTooShort) };
 }
 
 // RFC 1951 section 3.2.3: BTYPE=11 is reserved. The DEFLATE body here is the
@@ -1759,7 +1760,7 @@ test "inflate zlib rejects truncated stream (RFC 1950 2.2)" {
 
 test "inflate zlib rejects reserved block type (RFC 1951 3.2.3)" {
     let bad: ByteList = [0x78, 0x01, 0x07, 0, 0, 0, 1];
-    assert decompress(&bad, Format::Zlib) matches { Err(DeflateError::InvalidDeflateData) };
+    assert decompress(bad, Format::Zlib) matches { Err(DeflateError::InvalidDeflateData) };
 }
 
 // A zlib stream whose DEFLATE body ends before its final block's end-of-block
@@ -1768,14 +1769,14 @@ test "inflate zlib rejects reserved block type (RFC 1951 3.2.3)" {
 
 test "inflate zlib rejects truncated deflate body (RFC 1951 3.2.3)" {
     let bad: ByteList = [0x78, 0x01, 0x63, 0xFF, 0xFF, 0xFF, 0xFF];
-    assert decompress(&bad, Format::Zlib) matches { Err(DeflateError::TruncatedDeflateData) };
+    assert decompress(bad, Format::Zlib) matches { Err(DeflateError::TruncatedDeflateData) };
 }
 
 // RFC 1952: a complete reference gzip member decodes to its original bytes.
 
 test "inflate gzip reference member (RFC 1952)" {
     let gz = gzip_hello_world();
-    assert decompress(&gz, Format::Gzip).unwrap() == b"hello world";
+    assert decompress(gz, Format::Gzip).unwrap() == b"hello world";
 }
 
 // RFC 1952 section 2.3.1.2: a decompressor must give an error indication if
@@ -1785,7 +1786,7 @@ test "inflate gzip rejects reserved FLG bits (RFC 1952 2.3.1.2)" {
     for let bit of 5..<8 {
         let mut gz = gzip_hello_world();
         gz[3] = gz[3] | (1 << bit) as u8;
-        assert decompress(&gz, Format::Gzip) matches { Err(DeflateError::InvalidHeader) };
+        assert decompress(gz, Format::Gzip) matches { Err(DeflateError::InvalidHeader) };
     }
 }
 
@@ -1794,7 +1795,7 @@ test "inflate gzip rejects reserved FLG bits (RFC 1952 2.3.1.2)" {
 test "inflate gzip rejects CRC mismatch (RFC 1952 2.3.1)" {
     let mut gz = gzip_hello_world();
     gz[23] ^= 0xFF;  // corrupt the first CRC32 byte
-    assert decompress(&gz, Format::Gzip) matches { Err(DeflateError::Crc32Mismatch) };
+    assert decompress(gz, Format::Gzip) matches { Err(DeflateError::Crc32Mismatch) };
 }
 
 // RFC 1952 section 2.3.1: the ISIZE trailer must equal the output length.
@@ -1802,7 +1803,7 @@ test "inflate gzip rejects CRC mismatch (RFC 1952 2.3.1)" {
 test "inflate gzip rejects ISIZE mismatch (RFC 1952 2.3.1)" {
     let mut gz = gzip_hello_world();
     gz[27] = 12;  // claim 12 output bytes instead of 11; CRC32 still valid
-    assert decompress(&gz, Format::Gzip) matches { Err(DeflateError::IsizeMismatch) };
+    assert decompress(gz, Format::Gzip) matches { Err(DeflateError::IsizeMismatch) };
 }
 
 // A gzip stream cut off inside its 8-byte trailer is truncated.
@@ -1813,7 +1814,7 @@ test "inflate gzip rejects truncated trailer (RFC 1952 2.3.1)" {
     for let mut i = 0; i < gz.len() - 4; i += 1 {
         cut.push(gz[i]);
     }
-    assert decompress(&cut, Format::Gzip) matches { Err(DeflateError::TruncatedTrailer) };
+    assert decompress(cut, Format::Gzip) matches { Err(DeflateError::TruncatedTrailer) };
 }
 
 fn header_of(member: &ByteList) -> GzipHeader {
@@ -1833,11 +1834,11 @@ test "gzip header preserves UTF-8 name and comment" {
     assert parsed.comment() == "コメント 😀", "FCOMMENT must round-trip as UTF-8";
 
     // The body still inflates correctly with non-ASCII header fields present.
-    assert decompress(&compressed, Format::Gzip).unwrap() == data;
+    assert decompress(compressed, Format::Gzip).unwrap() == data;
 }
 
 test "DeflateError renders its reason" {
-    assert `${decompress(&([1 as u8] as ByteList), Format::Zlib).unwrap_err()}` == "input is shorter than the smallest valid stream";
+    assert `${decompress([1 as u8] as ByteList, Format::Zlib).unwrap_err()}` == "input is shorter than the smallest valid stream";
 }
 
 test "every DeflateError renders a distinct reason" {
@@ -1859,7 +1860,7 @@ test "every DeflateError renders a distinct reason" {
 
 test "combined checksums match the whole at every split" {
     let data = make_incompressible(70000);
-    let linear = LinearArray::<u8>::of_bytes(&data, 0, data.len());
+    let linear = LinearArray::<u8>::of_bytes(data, 0, data.len());
     let whole_adler = adler32(adler32_init(), &linear, 0, data.len());
     let whole_crc = crc32(crc32_init(), &linear, 0, data.len());
     let splits: List<i32> = [0, 1, 2, 3, 100, 4096, 65520, 65521, 65522, 69000, 69998, 69999, 70000];
@@ -1887,7 +1888,7 @@ test "inflate zlib rejects an Adler-32 mismatch (RFC 1950 2.2)" {
     let mut stream = compress(&make_wordy(300), Format::Zlib);
     let last = stream.len() - 1;
     stream[last] ^= 1;
-    assert decompress(&stream, Format::Zlib) matches { Err(DeflateError::Adler32Mismatch) };
+    assert decompress(stream, Format::Zlib) matches { Err(DeflateError::Adler32Mismatch) };
 }
 
 // Past 32 KiB a match candidate can fall outside the window, and each level
@@ -1900,9 +1901,9 @@ test "every level and strategy round-trips input longer than the window" {
     for let mut level = 0; level <= 9; level += 1 {
         for let strategy of [Strategy::Default, Strategy::HuffmanOnly, Strategy::Rle, Strategy::Fixed] as List<Strategy> {
             let raw = compress(&data, Format::Raw, level, strategy);
-            assert decompress(&raw, Format::Raw) matches { Ok(out) && out == data };
+            assert decompress(raw, Format::Raw) matches { Ok(out) && out == data };
         }
-        assert decompress(&compress(&data, Format::Zlib, level), Format::Zlib) matches { Ok(out) && out == data };
+        assert decompress(compress(&data, Format::Zlib, level), Format::Zlib) matches { Ok(out) && out == data };
     }
 }
 
@@ -1921,7 +1922,7 @@ test "a Fibonacci-skewed distribution round-trips with codes limited to 15 bits"
         next = sum;
     }
     let raw = compress(&data, Format::Raw, DEFAULT_COMPRESSION, Strategy::HuffmanOnly);
-    assert decompress(&raw, Format::Raw) matches { Ok(out) && out == data };
+    assert decompress(raw, Format::Raw) matches { Ok(out) && out == data };
 }
 
 test "a default gzip header sets no optional field" {
@@ -1950,15 +1951,15 @@ test "every gzip header field round-trips" {
         assert parsed.time() == 1700000000 && parsed.os() == 3;
         assert parsed.extra() == extra;
         assert parsed.name() == "data.json" && parsed.comment() == "fixture";
-        assert decompress(&member, Format::Gzip) matches { Ok(out) && out == data };
+        assert decompress(member, Format::Gzip) matches { Ok(out) && out == data };
     }
 
     let mut stream = DeflateStream::new(Format::Gzip);
     stream.set_header(&header);
-    let mut streamed = stream.update(&data);
+    let mut streamed = stream.update(data);
     streamed.extend(&stream.finish());
     assert header_of(&streamed).name() == "data.json";
-    assert decompress(&streamed, Format::Gzip) matches { Ok(out) && out == data };
+    assert decompress(streamed, Format::Gzip) matches { Ok(out) && out == data };
 }
 
 // RFC 1952 section 2.3.1: ID1, ID2, CM and FLG open the member, and FEXTRA
@@ -1969,24 +1970,24 @@ test "a malformed gzip header is rejected" {
     let wrong_magic: ByteList = [0x1F, 0x8C, 8, 0, 0, 0, 0, 0, 0, 0xFF, 3, 0];
     let wrong_method: ByteList = [0x1F, 0x8B, 7, 0, 0, 0, 0, 0, 0, 0xFF, 3, 0];
     let cut_in_xlen: ByteList = [0x1F, 0x8B, 8, 4, 0, 0, 0, 0, 0, 0xFF, 5];
-    assert decompress(&too_short, Format::Gzip) matches { Err(DeflateError::DataTooShort) };
-    assert decompress(&wrong_magic, Format::Gzip) matches { Err(DeflateError::InvalidMagicNumber) };
-    assert decompress(&wrong_method, Format::Gzip) matches { Err(DeflateError::UnsupportedCompressionMethod) };
-    assert decompress(&cut_in_xlen, Format::Gzip) matches { Err(DeflateError::TruncatedExtraField) };
+    assert decompress(too_short, Format::Gzip) matches { Err(DeflateError::DataTooShort) };
+    assert decompress(wrong_magic, Format::Gzip) matches { Err(DeflateError::InvalidMagicNumber) };
+    assert decompress(wrong_method, Format::Gzip) matches { Err(DeflateError::UnsupportedCompressionMethod) };
+    assert decompress(cut_in_xlen, Format::Gzip) matches { Err(DeflateError::TruncatedExtraField) };
 }
 
 test "a gzip header running past the end of the input is rejected" {
     let unterminated_name: ByteList = [0x1F, 0x8B, 8, 8, 0, 0, 0, 0, 0, 0xFF, 0x61, 0x62];
     let extra_past_end: ByteList = [0x1F, 0x8B, 8, 4, 0, 0, 0, 0, 0, 0xFF, 9, 0, 1, 2];
     let crc_past_end: ByteList = [0x1F, 0x8B, 8, 2, 0, 0, 0, 0, 0, 0xFF, 0x12];
-    assert decompress(&unterminated_name, Format::Gzip) matches { Err(DeflateError::HeaderExtendsPastEnd) };
-    assert decompress(&extra_past_end, Format::Gzip) matches { Err(DeflateError::HeaderExtendsPastEnd) };
-    assert decompress(&crc_past_end, Format::Gzip) matches { Err(DeflateError::HeaderExtendsPastEnd) };
+    assert decompress(unterminated_name, Format::Gzip) matches { Err(DeflateError::HeaderExtendsPastEnd) };
+    assert decompress(extra_past_end, Format::Gzip) matches { Err(DeflateError::HeaderExtendsPastEnd) };
+    assert decompress(crc_past_end, Format::Gzip) matches { Err(DeflateError::HeaderExtendsPastEnd) };
 }
 
 test "a gzip header with no body after it is truncated data" {
     let header_only: ByteList = [0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 0xFF];
-    assert decompress(&header_only, Format::Gzip) matches { Err(DeflateError::TruncatedDeflateData) };
+    assert decompress(header_only, Format::Gzip) matches { Err(DeflateError::TruncatedDeflateData) };
 }
 
 test "bytes after the last gzip member are left to the caller" {
@@ -1995,16 +1996,16 @@ test "bytes after the last gzip member are left to the caller" {
     one_byte_more.push(0x1F);
     let mut zeros_after = compress(&data, Format::Gzip);
     zeros_after.extend(&([0, 0, 0] as ByteList));
-    assert decompress(&one_byte_more, Format::Gzip) matches { Err(DeflateError::TrailingData) };
-    assert decompress(&zeros_after, Format::Gzip) matches { Err(DeflateError::TrailingData) };
-    assert decode(&zeros_after, Format::Gzip) matches { Ok(d) && d.output == data && d.rest.len() == 3 };
+    assert decompress(one_byte_more, Format::Gzip) matches { Err(DeflateError::TrailingData) };
+    assert decompress(zeros_after, Format::Gzip) matches { Err(DeflateError::TrailingData) };
+    assert decode(zeros_after, Format::Gzip) matches { Ok(d) && d.output == data && d.rest.len() == 3 };
 }
 
 #[expect_trap]
 test "DeflateStream refuses update after finish" {
     let mut stream = DeflateStream::new(Format::Zlib);
     stream.finish();
-    stream.update(&make_pattern_data(1));
+    stream.update(make_pattern_data(1));
 }
 
 #[expect_trap]

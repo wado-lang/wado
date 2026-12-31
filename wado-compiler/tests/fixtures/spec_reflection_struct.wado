@@ -57,7 +57,7 @@ struct Pair<T> {
 fn values<T: ReflectStruct<FieldTypes = [..F]>, ..F: Inspect>(v: &T) -> String {
     let mut out = "";
     for let f of ReflectStruct::<T>::members() {
-        out.push_str(`${f.get(v):?};`);
+        out.push_str(`${f.get(&v):?};`);
     }
     return out;
 }

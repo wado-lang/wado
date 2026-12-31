@@ -36,7 +36,7 @@ pub fn source_files(roots: &List<String>, all: bool) -> Result<List<String>, Str
     for let p of String::try_from_utf8(listed).map_err(&|e| `${e}`)?.split("\u{0}") {
         let path = p.to_string();
         // The index still lists a file deleted from the work tree.
-        if is_source(&path) && (all || !is_test_path(&path)) && fs::exists(&path) {
+        if is_source(&path) && (all || !is_test_path(&path)) && fs::exists(path) {
             paths.push(path);
         }
     }

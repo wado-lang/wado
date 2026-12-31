@@ -62,7 +62,7 @@ UBUNTU_VULKAN_X64_SHA=${vulkan}
 }
 
 fn vulkan_archive(tag: &String) -> String {
-    return `llama-${*tag}-bin-ubuntu-vulkan-x64.tar.gz`;
+    return `llama-${tag}-bin-ubuntu-vulkan-x64.tar.gz`;
 }
 
 /// The body `url` answers with, through any redirects, which must end in 200.
@@ -119,7 +119,7 @@ fn done<affine T>(transfer: Future<Result<T, ErrorCode>>, what: String) with Fut
 
 fn hex(bytes: &ByteList) -> String {
     let mut out = String::with_capacity(2 * bytes.len());
-    for let b of bytes {
+    for let b of &bytes {
         out.push_str(`${b:02x}`);
     }
     return out;

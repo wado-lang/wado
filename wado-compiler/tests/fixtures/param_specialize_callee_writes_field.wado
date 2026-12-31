@@ -17,7 +17,7 @@ fn bump(c: &mut Counter) {
 fn step(c: &mut Counter, out: &mut String, n: i32) {
     let mut i = 0;
     while i < n {
-        bump(c);
+        bump(&mut c);
         i = i + 1;
     }
     let mut digits = 0;
@@ -29,7 +29,7 @@ fn step(c: &mut Counter, out: &mut String, n: i32) {
     if digits == 0 {
         digits = 1;
     }
-    out.push_str(&`${c.count}(${digits}) `);
+    out.push_str(`${c.count}(${digits}) `);
 }
 
 export fn run() with Stdout {

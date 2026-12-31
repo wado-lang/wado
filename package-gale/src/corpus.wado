@@ -21,12 +21,12 @@ pub fn collect_paths(
     flags: List<String>,
 ) -> List<String> with (Stderr, Preopens) {
     let mut paths: List<String> = [];
-    let has_extension = |path: &String| extensions.into_iter().any(&|e| path.ends_with(&e));
+    let has_extension = |path: &String| extensions.into_iter().any(&|e| path.ends_with(e));
     for let mut i = 0; i < argv.len(); i += 1 {
         if argv[i] == "--paths-from" {
             assert i + 1 < argv.len(), "--paths-from needs a file";
             i += 1;
-            match fs::read_to_string(&argv[i]) {
+            match fs::read_to_string(argv[i]) {
                 Ok(list) => {
                     for let line of list.lines() {
                         if !line.is_empty() {
@@ -42,7 +42,7 @@ pub fn collect_paths(
             }
         } else if has_extension(&argv[i]) {
             paths.push(argv[i]);
-        } else if !flags.contains_str(&argv[i]) {
+        } else if !flags.contains_str(argv[i]) {
             panic(`unknown argument: ${argv[i]}`);
         }
     }
@@ -70,23 +70,23 @@ pub struct CheckedFile {
 /// path and the source.
 pub fn check_corpus(paths: &List<String>, check: fn(&String, &String) -> CheckedFile) with (Stdout, Stderr, Preopens) {
     let mut bad = 0;
-    for let path of paths {
+    for let path of &paths {
         let source = match fs::read_to_string(path) {
             Ok(s) => s,
             Err(e) => {
                 eprintln(`error: ${e}`);
                 bad += 1;
-                println(`ng\t${*path}\t0\t0\tunreadable\t`);
+                println(`ng\t${path}\t0\t0\tunreadable\t`);
                 continue;
             },
         };
-        let c = check(path, &source);
+        let c = check(&path, &source);
         let suffix = if c.suffix.is_empty() { "" } else { `\t${c.suffix}` };
         if c.diagnostics == 0 {
-            println(`ok\t${*path}${suffix}`);
+            println(`ok\t${path}${suffix}`);
         } else {
             bad += 1;
-            println(`ng\t${*path}\t${c.diagnostics}\t${line_of(&source, c.at)}\t${c.message}\t${c.detail}${suffix}`);
+            println(`ng\t${path}\t${c.diagnostics}\t${line_of(source, c.at)}\t${c.message}\t${c.detail}${suffix}`);
         }
     }
     eprintln(`summary: ${paths.len()} files, ${bad} with diagnostics`);
@@ -136,7 +136,7 @@ fn read_baseline(path: &String) -> Option<HashMap<String, i32>> with (Stderr, Pr
 }
 
 fn write_baseline(path: &String, counts: &HashMap<String, i32>) -> bool with (Stderr, Preopens) {
-    let text = to_string_pretty(counts, Option::Some('\n')).expect("a map of strings to integers always serializes");
+    let text = to_string_pretty(&counts, Option::Some('\n')).expect("a map of strings to integers always serializes");
     if let Err(e) = fs::write(path, &text) {
         eprintln(`error: ${e}`);
         return false;
@@ -179,7 +179,7 @@ pub fn ratchet(
     let Some(baseline) = read_baseline(&baseline_path) else {
         return 1;
     };
-    let rows = grown(counts, &baseline);
+    let rows = grown(&counts, &baseline);
     if rows.len() > 0 {
         eprintln(`error: ${noun} added:`);
         for let row of &rows {
@@ -189,9 +189,9 @@ pub fn ratchet(
         eprintln(remedy);
         return 1;
     }
-    let left = total(counts);
+    let left = total(&counts);
     if update {
-        if !write_baseline(&baseline_path, counts) {
+        if !write_baseline(&baseline_path, &counts) {
             return 1;
         }
         println(`baseline: ${left} ${noun} in ${counts.len()} files`);

@@ -13,14 +13,14 @@ struct ErrorMessage {
 impl Serialize for ErrorMessage;
 
 fn stringify<T: Serialize>(value: &T) -> String {
-    return match to_string(value) {
+    return match to_string(&value) {
         Ok(s) => s,
         Err(_) => "null",
     };
 }
 
 fn ndjson<T: Serialize>(value: &T) -> String {
-    return stringify(value) + "\n";
+    return stringify(&value) + "\n";
 }
 
 fn response_body(ok: bool) -> String {

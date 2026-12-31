@@ -5,9 +5,9 @@
 use { println, Stdout } from "core:cli";
 
 fn bump_whole(r: &mut i32) {
-    match r {
+    match &mut r {
         k => {
-            *k += 1;
+            k += 1;
         },
     }
 }
@@ -15,12 +15,12 @@ fn bump_whole(r: &mut i32) {
 export fn run() with Stdout {
     let mut opt: Option<i32> = Option::Some(builtin::black_box(1));
     if let Some(n) = &mut opt {
-        *n += 1;
+        n += 1;
     }
     let mut c = builtin::black_box(3);
     match &mut c {
         k => {
-            *k += 1;
+            k += 1;
         },
     }
     bump_whole(&mut c);

@@ -11,14 +11,14 @@ pub struct Highlight {
 /// Shifts `captures` by `offset` bytes and appends them to `out`, so a region
 /// highlighted on its own lands where it sits in the whole page.
 pub fn push_shifted(out: &mut List<Highlight>, captures: &List<Highlight>, offset: i32) {
-    for let c of captures {
+    for let c of &captures {
         out.push(Highlight { start: c.start + offset, end: c.end + offset, class: c.class });
     }
 }
 
 fn push_escaped_upto(out: &mut String, source: &StrSlice, at: &mut i32, end: i32) {
-    let mut run = *at;
-    for let mut i = *at; i < end; i += 1 {
+    let mut run = at;
+    for let mut i = at; i < end; i += 1 {
         let b = vouched source.byte_at(i);
         if b matches { b'&' | b'<' | b'>' | b'"' } {
             out.push_str(vouched source.slice(run, i));
@@ -32,7 +32,7 @@ fn push_escaped_upto(out: &mut String, source: &StrSlice, at: &mut i32, end: i32
         }
     }
     out.push_str(vouched source.slice(run, end));
-    *at = end;
+    at = end;
 }
 
 /// Renders `source` as HTML: each capture becomes a `<span class="...">`, the
@@ -44,7 +44,7 @@ pub fn render_html(source: &String, captures: &List<Highlight>) -> String {
     let mut out = String::with_capacity(source.len() * 5);
     let mut at = 0;
     let mut open: Option<String> = null;
-    for let cap of captures {
+    for let cap of &captures {
         assert cap.start >= at, "captures overlap";
         let extends = cap.start == at && open matches { Some(class) && class == cap.class };
         if !extends {
@@ -53,7 +53,7 @@ pub fn render_html(source: &String, captures: &List<Highlight>) -> String {
             }
             push_escaped_upto(&mut out, &src, &mut at, cap.start);
             out.push_str("<span class=\"");
-            out.push_str(&cap.class);
+            out.push_str(cap.class);
             out.push_str("\">");
             open = Option::Some(cap.class);
         }

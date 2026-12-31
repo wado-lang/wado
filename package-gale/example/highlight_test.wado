@@ -28,7 +28,7 @@ global EXPECTED: String = `<span class="tag">&lt;style&gt;</span>
 `;
 
 test "the page highlights through all three grammars" {
-    let html = highlight_page(&PAGE);
+    let html = highlight_page(PAGE);
     assert html == EXPECTED;
 }
 
@@ -86,7 +86,7 @@ test "a half-written declaration keeps the classes its partial parse placed" {
     let half_written = highlight_page("<style>a { b: }</style>");
     assert half_written.contains(`<span class="property">b</span>`);
     assert half_written.contains(`<span class="punctuation delimiter">:</span>`);
-    assert plain_text(&half_written) == "<style>a { b: }</style>";
+    assert plain_text(half_written) == "<style>a { b: }</style>";
 }
 
 test "a closing tag ends its block from inside a comment or a string" {
@@ -110,7 +110,7 @@ test "an ordinary comment and string still take their classes" {
 
 test "highlighting is text-preserving" {
     // Spans stripped and entities unescaped, the output is the input back.
-    let restored = plain_text(&highlight_page(&PAGE));
+    let restored = plain_text(highlight_page(PAGE));
     assert restored == PAGE;
 }
 

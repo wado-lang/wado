@@ -64,7 +64,7 @@ struct PlainHighlight {
 
 impl RenderHook for PlainHighlight {
     fn highlight(&mut self, code: String, _lang: String) -> String {
-        resume escape_text_ref(&code);
+        resume escape_text_ref(code);
     }
 }
 
@@ -89,14 +89,14 @@ export fn render_highlighted(source: String) -> RenderResult with RenderHook {
 }
 
 fn render_document<S: AsStrSlice>(source: S) -> RenderResult with RenderHook {
-    let parsed = parse(&source);
+    let parsed = parse(source);
     let mut r = Renderer {
         refs: parsed.refs,
         slugger: Slugger::new(),
         headings: [],
     };
     let html = match &parsed.document {
-        Node::Document(children) => r.render_blocks(children),
+        Node::Document(children) => r.render_blocks(&children),
         _ => panic("marl-html: render expects a Document node"),
     };
     return RenderResult { html, headings: r.headings };
@@ -115,23 +115,23 @@ impl Renderer {
     /// no line.
     fn render_blocks(&mut self, nodes: &List<Node>) -> String with RenderHook {
         let mut parts: List<String> = [];
-        for let node of nodes {
-            push_nonempty(&mut parts, self.render_block(node));
+        for let node of &nodes {
+            push_nonempty(&mut parts, self.render_block(&node));
         }
         return parts.join("\n");
     }
 
     fn render_block(&mut self, node: &Node) -> String with RenderHook {
-        return match node {
-            Node::Heading(h) => self.render_heading(h),
+        return match &node {
+            Node::Heading(h) => self.render_heading(&h),
             Node::Paragraph(p) => `<p>${render_inline_seq(&p.children, &self.refs)}</p>`,
-            Node::BlockQuote(children) => `<blockquote>\n${self.render_blocks(children)}\n</blockquote>`,
-            Node::CodeBlock(cb) => render_code_block(cb),
-            Node::List(list) => self.render_list(list),
-            Node::Table(t) => render_table(t, &self.refs),
+            Node::BlockQuote(children) => `<blockquote>\n${self.render_blocks(&children)}\n</blockquote>`,
+            Node::CodeBlock(cb) => render_code_block(&cb),
+            Node::List(list) => self.render_list(&list),
+            Node::Table(t) => render_table(&t, &self.refs),
             Node::ThematicBreak => "<hr />",
             Node::Html(s) => escape_text_ref(s),
-            Node::Comment(text) => RenderHook::comment(*text),
+            Node::Comment(text) => RenderHook::comment(text),
             // Metadata, which a page does not show.
             Node::FrontMatter(_) | Node::LinkReferenceDef(_) => "",
             _ => panic("marl-html: unexpected node in block position"),
@@ -140,22 +140,22 @@ impl Renderer {
 
     fn render_heading(&mut self, h: &Heading) -> String with RenderHook {
         let text = heading_text(&h.children);
-        let id = self.slugger.slug(slugify(&text));
+        let id = self.slugger.slug(slugify(text));
         let inner = render_inline_seq(&h.children, &self.refs);
         self.headings.push(HeadingInfo { level: h.level as u8, id, text });
-        return `<h${h.level} id="${escape_attr_ref(&id)}">${inner}</h${h.level}>`;
+        return `<h${h.level} id="${escape_attr_ref(id)}">${inner}</h${h.level}>`;
     }
 
     // --- lists ---
 
     fn render_list(&mut self, list: &MdList) -> String with RenderHook {
-        let loose = list_is_loose(list);
+        let loose = list_is_loose(&list);
         let mut parts: List<String> = [];
         for let item of list.items {
             parts.push(self.render_item(&item, loose));
         }
         let inner = parts.join("\n");
-        let [open, close] = list_tags(list);
+        let [open, close] = list_tags(&list);
         return `${open}\n${inner}\n${close}`;
     }
 
@@ -184,16 +184,16 @@ impl Renderer {
     ) -> String with RenderHook {
         let mut parts: List<String> = [];
         let mut first = true;
-        for let child of children {
+        for let child of &children {
             let lead = if first { marker.to_string() } else { "" };
-            push_nonempty(&mut parts, self.render_item_child(child, loose, &lead));
+            push_nonempty(&mut parts, self.render_item_child(&child, loose, lead));
             first = false;
         }
         return parts.join("\n");
     }
 
     fn render_item_child<S: AsStrSlice>(&mut self, child: &Node, loose: bool, lead: S) -> String with RenderHook {
-        match child {
+        match &child {
             Node::Paragraph(p) => {
                 let inline = render_inline_seq(&p.children, &self.refs);
                 if loose {
@@ -202,7 +202,7 @@ impl Renderer {
                 return `${lead}${inline}`;
             },
             _ => {
-                return `${lead}${self.render_block(child)}`;
+                return `${lead}${self.render_block(&child)}`;
             },
         }
     }
@@ -216,22 +216,22 @@ fn push_nonempty(parts: &mut List<String>, html: String) {
 
 fn heading_text(children: &List<Node>) -> String {
     let mut out = String::new();
-    collect_heading_text(children, &mut out);
+    collect_heading_text(&children, &mut out);
     return out;
 }
 
 fn collect_heading_text(children: &List<Node>, out: &mut String) {
-    for let node of children {
-        match node {
-            Node::Text(s) => out.push_str(&unescape_backslashes(s)),
+    for let node of &children {
+        match &node {
+            Node::Text(s) => out.push_str(unescape_backslashes(s)),
             Node::Code(s) => out.push_str(s),
-            Node::Emphasis(em) => collect_heading_text(&em.children, out),
-            Node::Strong(ch) => collect_heading_text(ch, out),
-            Node::Strikethrough(ch) => collect_heading_text(ch, out),
-            Node::InlineLink(link) => collect_heading_text(&link.children, out),
-            Node::ReferenceLink(link) => collect_heading_text(&link.children, out),
-            Node::ShortcutLink(link) => collect_heading_text(&link.children, out),
-            Node::AutoLink(link) => out.push_str(&link.url),
+            Node::Emphasis(em) => collect_heading_text(&em.children, &mut out),
+            Node::Strong(ch) => collect_heading_text(&ch, &mut out),
+            Node::Strikethrough(ch) => collect_heading_text(&ch, &mut out),
+            Node::InlineLink(link) => collect_heading_text(&link.children, &mut out),
+            Node::ReferenceLink(link) => collect_heading_text(&link.children, &mut out),
+            Node::ShortcutLink(link) => collect_heading_text(&link.children, &mut out),
+            Node::AutoLink(link) => out.push_str(link.url),
             Node::Html(s) => out.push_str(s),
             _ => {
             },
@@ -243,10 +243,10 @@ fn render_code_block(cb: &CodeBlock) -> String with RenderHook {
     let mut out = String::new();
     out.push_str("<pre><code");
     if cb.tag.len() > 0 {
-        out.push_str(` class="language-${escape_attr_ref(&cb.tag)}"`);
+        out.push_str(` class="language-${escape_attr_ref(cb.tag)}"`);
     }
     out.push('>');
-    out.push_str(&RenderHook::highlight(cb.code, cb.tag));
+    out.push_str(RenderHook::highlight(cb.code, cb.tag));
     out.push_str("</code></pre>");
     return out;
 }
@@ -276,11 +276,11 @@ fn render_table(t: &MdTable, refs: &RefTable) -> String with RenderHook {
     let ncol = t.header.cells.len();
     let mut out = String::new();
     out.push_str("<table>\n<thead>\n<tr>\n");
-    render_cells("th", &t.header, ncol, &t.align, refs, &mut out);
+    render_cells("th", &t.header, ncol, &t.align, &refs, &mut out);
     out.push_str("</tr>\n</thead>\n<tbody>\n");
     for let row of t.rows {
         out.push_str("<tr>\n");
-        render_cells("td", &row, ncol, &t.align, refs, &mut out);
+        render_cells("td", &row, ncol, &t.align, &refs, &mut out);
         out.push_str("</tr>\n");
     }
     out.push_str("</tbody>\n</table>");
@@ -297,10 +297,10 @@ fn render_cells<S: AsStrSlice>(
 ) with RenderHook {
     for let c of 0..<ncol {
         let inner = match row.cells.get(c) {
-            Some(cell) => render_inline_seq(&cell, refs),
+            Some(cell) => render_inline_seq(&cell, &refs),
             null => "",
         };
-        let a = align_str(&align_at(align, c));
+        let a = align_str(&align_at(&align, c));
         if a.len() > 0 {
             out.push_str(`<${tag} align="${a}">${inner}</${tag}>`);
         } else {
@@ -330,42 +330,42 @@ fn align_str(a: &ColumnAlign) -> String {
 
 fn render_inline_seq(nodes: &List<Node>, refs: &RefTable) -> String with RenderHook {
     let mut out = String::new();
-    for let node of nodes {
-        render_inline_node(node, refs, &mut out);
+    for let node of &nodes {
+        render_inline_node(&node, &refs, &mut out);
     }
     return out;
 }
 
 fn render_inline_node(node: &Node, refs: &RefTable, out: &mut String) with RenderHook {
-    match node {
-        Node::Text(s) => out.push_str(&text_to_html(s)),
+    match &node {
+        Node::Text(s) => out.push_str(text_to_html(s)),
         Node::SoftBreak => out.push('\n'),
         Node::HardBreak => out.push_str("<br />\n"),
-        Node::Emphasis(em) => wrap_inline("em", &em.children, refs, out),
-        Node::Strong(children) => wrap_inline("strong", children, refs, out),
-        Node::Strikethrough(children) => wrap_inline("del", children, refs, out),
+        Node::Emphasis(em) => wrap_inline("em", &em.children, &refs, &mut out),
+        Node::Strong(children) => wrap_inline("strong", &children, &refs, &mut out),
+        Node::Strikethrough(children) => wrap_inline("del", &children, &refs, &mut out),
         Node::Code(s) => out.push_str(`<code>${escape_text_ref(s)}</code>`),
-        Node::InlineLink(link) => render_link(&link.url, &link.title, &link.children, refs, out),
-        Node::ReferenceLink(link) => render_reference_link(link, refs, out),
-        Node::ShortcutLink(link) => render_reference_link(link, refs, out),
-        Node::AutoLink(link) => render_autolink(&link.url, out),
-        Node::InlineImage(img) => render_image(&img.alt, &img.url, &img.title, out),
-        Node::ReferenceImage(img) => render_reference_image(img, refs, out),
-        Node::Html(s) => out.push_str(&escape_text_ref(s)),
-        Node::Comment(text) => out.push_str(&RenderHook::comment(*text)),
+        Node::InlineLink(link) => render_link(link.url, link.title, &link.children, &refs, &mut out),
+        Node::ReferenceLink(link) => render_reference_link(&link, &refs, &mut out),
+        Node::ShortcutLink(link) => render_reference_link(&link, &refs, &mut out),
+        Node::AutoLink(link) => render_autolink(link.url, &mut out),
+        Node::InlineImage(img) => render_image(img.alt, img.url, img.title, &mut out),
+        Node::ReferenceImage(img) => render_reference_image(&img, &refs, &mut out),
+        Node::Html(s) => out.push_str(escape_text_ref(s)),
+        Node::Comment(text) => out.push_str(RenderHook::comment(text)),
         _ => panic("marl-html: unexpected node in inline position"),
     }
 }
 
 fn wrap_inline<S: AsStrSlice>(tag: S, children: &List<Node>, refs: &RefTable, out: &mut String) with RenderHook {
-    out.push_str(`<${tag}>${render_inline_seq(children, refs)}</${tag}>`);
+    out.push_str(`<${tag}>${render_inline_seq(&children, &refs)}</${tag}>`);
 }
 
 /// HTML-escape text after resolving backslash escapes: the AST keeps the
 /// source spelling (`\*`) so the formatter round-trips it, but HTML output
 /// wants the escaped character itself (`*`).
 fn text_to_html<S: AsStrSlice>(s: S) -> String {
-    return escape_text_ref(&unescape_backslashes(s));
+    return escape_text_ref(unescape_backslashes(s));
 }
 
 fn unescape_backslashes<S: AsStrSlice>(s: S) -> String {
@@ -392,7 +392,7 @@ fn sanitize_url<S: AsStrSlice>(url: S) -> String {
     let mut scheme = String::new();
     for let c of url.chars() {
         if c == ':' {
-            return if scheme_is_safe(&scheme) { url.to_string() } else { "" };
+            return if scheme_is_safe(scheme) { url.to_string() } else { "" };
         }
         if c matches { '/' | '?' | '#' } {
             return url.to_string();
@@ -413,13 +413,13 @@ fn render_link<S: AsStrSlice, S1: AsStrSlice>(
     refs: &RefTable,
     out: &mut String,
 ) with RenderHook {
-    let href = escape_attr_ref(&sanitize_url(unescape_backslashes(url)));
-    out.push_str(`<a href="${href}"${title_attr(title)}>${render_inline_seq(children, refs)}</a>`);
+    let href = escape_attr_ref(sanitize_url(unescape_backslashes(url)));
+    out.push_str(`<a href="${href}"${title_attr(title)}>${render_inline_seq(&children, &refs)}</a>`);
 }
 
 fn render_reference_link(link: &ReferenceLinkNode, refs: &RefTable, out: &mut String) with RenderHook {
-    match ref_table_get(refs, &link.label) {
-        Some(def) => render_link(&def.url, &def.title, &link.children, refs, out),
+    match ref_table_get(&refs, link.label) {
+        Some(def) => render_link(def.url, def.title, &link.children, &refs, &mut out),
         // The parser emits a reference/shortcut link only for a label that
         // already resolves, so a miss here is an invariant violation.
         null => panic("marl-html: reference link label has no definition"),
@@ -427,18 +427,18 @@ fn render_reference_link(link: &ReferenceLinkNode, refs: &RefTable, out: &mut St
 }
 
 fn render_autolink<S: AsStrSlice>(url: S, out: &mut String) {
-    let href = escape_attr_ref(&sanitize_url(url));
+    let href = escape_attr_ref(sanitize_url(url));
     out.push_str(`<a href="${href}">${escape_text_ref(url)}</a>`);
 }
 
 fn render_image<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(alt: S, url: S1, title: S2, out: &mut String) {
-    let src = escape_attr_ref(&sanitize_url(unescape_backslashes(url)));
+    let src = escape_attr_ref(sanitize_url(unescape_backslashes(url)));
     out.push_str(`<img src="${src}" alt="${escape_attr_ref(alt)}"${title_attr(title)} />`);
 }
 
 fn render_reference_image(img: &ReferenceImageNode, refs: &RefTable, out: &mut String) {
-    match ref_table_get(refs, &img.label) {
-        Some(def) => render_image(&img.alt, &def.url, &def.title, out),
+    match ref_table_get(&refs, img.label) {
+        Some(def) => render_image(img.alt, def.url, def.title, &mut out),
         null => panic("marl-html: reference image label has no definition"),
     }
 }
@@ -447,5 +447,5 @@ fn title_attr<S: AsStrSlice>(title: S) -> String {
     if title.len() == 0 {
         return "";
     }
-    return ` title="${escape_attr_ref(&unescape_backslashes(title))}"`;
+    return ` title="${escape_attr_ref(unescape_backslashes(title))}"`;
 }

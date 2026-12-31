@@ -63,8 +63,8 @@ export(Command::run) fn run() with (Stderr, Environment, Preopens, Process, Clie
     let arguments = args();
     assert arguments.len() == 3, "usage: judge.wado <szz.json> <min-share> <out.json>";
     let mut credential = Credential::from_env().unwrap();
-    let census = from_string::<Census, String>(fs::read_to_string(&arguments[0]).unwrap()).unwrap();
-    let min_share = f64::from_str(&arguments[1]).unwrap();
+    let census = from_string::<Census, String>(fs::read_to_string(arguments[0]).unwrap()).unwrap();
+    let min_share = f64::from_str(arguments[1]).unwrap();
     let out_path = arguments[2];
     let judged = earlier_verdicts(&out_path);
 
@@ -88,7 +88,7 @@ export(Command::run) fn run() with (Stderr, Environment, Preopens, Process, Clie
         };
         // The prompt comes first: a verdict settles a pair only while its
         // diffs still fit.
-        let user = match prompt(r) {
+        let user = match prompt(&r) {
             Ok(user) => user,
             Err(e) => {
                 pair.error = Some(e);
@@ -108,10 +108,10 @@ export(Command::run) fn run() with (Stderr, Environment, Preopens, Process, Clie
         }
         out.pairs.push(pair);
         // Written after every pair, so a run that dies keeps what it paid for.
-        fs::write(&out_path, &to_bytes_pretty(&out).unwrap()).unwrap();
+        fs::write(out_path, &to_bytes_pretty(&out).unwrap()).unwrap();
         eprintln(`${out.pairs.len()} #${r.pr}`);
     }
-    fs::write(&out_path, &to_bytes_pretty(&out).unwrap()).unwrap();
+    fs::write(out_path, &to_bytes_pretty(&out).unwrap()).unwrap();
     eprintln(cost_summary(&[
         [CLAUDE_MODEL, spent],
     ]));

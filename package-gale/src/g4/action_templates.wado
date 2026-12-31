@@ -83,7 +83,7 @@ internal fn expand_action_templates<S: AsStrSlice>(text: S) -> ExpandOutcome {
                     if d == b'<' && is_template_start(&src, i) {
                         match eval_template(&src, i) {
                             Ok(expanded) => {
-                                out.push_str(&expanded.text);
+                                out.push_str(expanded.text);
                                 i = expanded.end;
                                 continue;
                             },
@@ -108,7 +108,7 @@ internal fn expand_action_templates<S: AsStrSlice>(text: S) -> ExpandOutcome {
             b'<' && is_template_start(&src, i) => {
                 match eval_template(&src, i) {
                     Ok(expanded) => {
-                        out.push_str(&expanded.text);
+                        out.push_str(expanded.text);
                         i = expanded.end;
                         continue;
                     },
@@ -152,14 +152,14 @@ struct Expanded {
 /// operators out of the template path without tracking regions.
 fn is_template_start(src: &StrSlice, lt: i32) -> bool {
     let n = src.len();
-    let end = name_end(src, lt + 1, n);
+    let end = name_end(&src, lt + 1, n);
     return end > lt + 1 && end < n && src.byte_at(end) == b'(';
 }
 
 /// Parse and expand one `<chain>` starting at the '<'.
 fn eval_template(src: &StrSlice, lt: i32) -> Result<Expanded, String> {
-    let chain = eval_chain(src, lt + 1)?;
-    let j = skip_ws(src, chain.end, src.len());
+    let chain = eval_chain(&src, lt + 1)?;
+    let j = skip_ws(&src, chain.end, src.len());
     if j >= src.len() || src.byte_at(j) != b'>' {
         return Result::Err(`template at offset ${lt}: expected '>' to close the reference`);
     }
@@ -169,12 +169,12 @@ fn eval_template(src: &StrSlice, lt: i32) -> Result<Expanded, String> {
 /// Parse and expand `call (':' call)*` starting at an identifier.
 fn eval_chain(src: &StrSlice, start: i32) -> Result<Expanded, String> {
     let n = src.len();
-    let mut current = eval_call(src, start, null)?;
+    let mut current = eval_call(&src, start, null)?;
     loop {
-        let j = skip_ws(src, current.end, n);
+        let j = skip_ws(&src, current.end, n);
         if j < n && src.byte_at(j) == b':' {
-            let k = skip_ws(src, j + 1, n);
-            current = eval_call(src, k, Option::Some(current.text))?;
+            let k = skip_ws(&src, j + 1, n);
+            current = eval_call(&src, k, Option::Some(current.text))?;
             continue;
         }
         return Result::Ok(Expanded { text: current.text, end: current.end });
@@ -184,7 +184,7 @@ fn eval_chain(src: &StrSlice, start: i32) -> Result<Expanded, String> {
 /// Parse `IDENT '(' args ')'` at `start` and expand it against the table.
 fn eval_call(src: &StrSlice, start: i32, receiver: Option<String>) -> Result<Expanded, String> {
     let n = src.len();
-    let mut j = name_end(src, start, n);
+    let mut j = name_end(&src, start, n);
     if j == start {
         return Result::Err(`template call at offset ${start}: expected a helper name`);
     }
@@ -194,14 +194,14 @@ fn eval_call(src: &StrSlice, start: i32, receiver: Option<String>) -> Result<Exp
     }
     j += 1;
     let mut args: List<String> = [];
-    j = skip_ws(src, j, n);
+    j = skip_ws(&src, j, n);
     if j < n && src.byte_at(j) != b')' {
         loop {
-            let arg = eval_arg(src, j)?;
+            let arg = eval_arg(&src, j)?;
             args.push(arg.text);
-            j = skip_ws(src, arg.end, n);
+            j = skip_ws(&src, arg.end, n);
             if j < n && src.byte_at(j) == b',' {
-                j = skip_ws(src, j + 1, n);
+                j = skip_ws(&src, j + 1, n);
                 continue;
             }
             break;
@@ -225,13 +225,13 @@ fn eval_arg(src: &StrSlice, start: i32) -> Result<Expanded, String> {
         while j < n {
             let d = src.byte_at(j);
             if d == b'\\' && j + 1 < n && src.byte_at(j + 1) matches { b'"' | b'\\' } {
-                j = copy_char(&mut text, src, j + 1);
+                j = copy_char(&mut text, &src, j + 1);
                 continue;
             }
             if d == b'"' {
                 return Result::Ok(Expanded { text, end: j + 1 });
             }
-            j = copy_char(&mut text, src, j);
+            j = copy_char(&mut text, &src, j);
         }
         return Result::Err(`template string argument at offset ${start} is unterminated`);
     }
@@ -244,9 +244,9 @@ fn eval_arg(src: &StrSlice, start: i32) -> Result<Expanded, String> {
         let mut depth = 1;
         while j < n {
             let d = src.byte_at(j);
-            if d == b'<' && is_template_start(src, j) {
-                let nested = eval_template(src, j)?;
-                text.push_str(&nested.text);
+            if d == b'<' && is_template_start(&src, j) {
+                let nested = eval_template(&src, j)?;
+                text.push_str(nested.text);
                 j = nested.end;
                 continue;
             }
@@ -258,15 +258,15 @@ fn eval_arg(src: &StrSlice, start: i32) -> Result<Expanded, String> {
                     break;
                 }
             }
-            j = copy_char(&mut text, src, j);
+            j = copy_char(&mut text, &src, j);
         }
         if j >= n {
             return Result::Err(`template block argument at offset ${start} is unterminated`);
         }
         return Result::Ok(Expanded { text, end: j + 1 });
     }
-    if name_end(src, start, n) > start {
-        return eval_chain(src, start);
+    if name_end(&src, start, n) > start {
+        return eval_chain(&src, start);
     }
     return Result::Err(`template argument at offset ${start}: expected a string, block, or helper call`);
 }
@@ -280,37 +280,37 @@ fn expand_helper<S: AsStrSlice>(name: S, recv: &Option<String>, args: &List<Stri
     // non-match falls through to the receiver-free table below.
     match name {
         "writeln" => {
-            return Result::Ok(`System.out.println(${chain_or_arg(recv, args, name)?});`);
+            return Result::Ok(`System.out.println(${chain_or_arg(&recv, &args, name)?});`);
         },
         "write" => {
-            return Result::Ok(`System.out.print(${chain_or_arg(recv, args, name)?});`);
+            return Result::Ok(`System.out.print(${chain_or_arg(&recv, &args, name)?});`);
         },
         "ToStringTree" => {
-            return Result::Ok(`${chain_or_arg(recv, args, name)?}.toStringTree(this)`);
+            return Result::Ok(`${chain_or_arg(&recv, &args, name)?}.toStringTree(this)`);
         },
         "Invoke_pred" => {
-            return Result::Ok(`this.pred(${require_receiver(recv, name)?})`);
+            return Result::Ok(`this.pred(${require_receiver(&recv, name)?})`);
         },
         "Assert" => {
-            return Result::Ok(`assert ${require_receiver(recv, name)?};`);
+            return Result::Ok(`assert ${require_receiver(&recv, name)?};`);
         },
         "Not" => {
-            return Result::Ok(`!(${require_receiver(recv, name)?})`);
+            return Result::Ok(`!(${require_receiver(&recv, name)?})`);
         },
         "Concat" => {
-            let r = require_receiver(recv, name)?;
-            require_args(args, 1, name)?;
+            let r = require_receiver(&recv, name)?;
+            require_args(&args, 1, name)?;
             return Result::Ok(`${r}${args[0]}`);
         },
         "SubContextLocal" => {
-            let r = require_receiver(recv, name)?;
-            require_args(args, 2, name)?;
+            let r = require_receiver(&recv, name)?;
+            require_args(&args, 2, name)?;
             return Result::Ok(`${r}.${args[0]}.${args[1]}`);
         },
         // Host-side scaffolding (see the group below); the receiver it
         // would walk is discarded with it.
         "WalkListener" => {
-            let _ = require_receiver(recv, name)?;
+            let _ = require_receiver(&recv, name)?;
             return Result::Ok("");
         },
         _ => {
@@ -348,7 +348,7 @@ fn expand_helper<S: AsStrSlice>(name: S, recv: &Option<String>, args: &List<Stri
         // `antlr4-compatibility.md` for what that rules out and why.
         "ImportRuleInvocationStack" => Result::Ok(""),
         "ImportListener" | "BasicListener" | "LRListener" | "LRWithLabelsListener" | "RuleGetterListener" | "TokenGetterListener" => {
-            require_args(args, 1, name)?;
+            require_args(&args, 1, name)?;
             Result::Ok("");
         },
         "Declare_pred" => Result::Ok("boolean pred(boolean v) {\n\tSystem.out.println(\"eval=\" + v);\n\treturn v;\n}"),
@@ -357,94 +357,94 @@ fn expand_helper<S: AsStrSlice>(name: S, recv: &Option<String>, args: &List<Stri
         "DeclareContextListGettersFunction" => Result::Ok("void foo() {\n\tSContext s = null;\n\ts.a();\n\ts.b();\n}"),
         // One argument.
         "PlusText" => {
-            require_args(args, 1, name)?;
+            require_args(&args, 1, name)?;
             Result::Ok(`"${args[0]}" + getText()`);
         },
         "TokenStartColumnEquals" => {
-            require_args(args, 1, name)?;
+            require_args(&args, 1, name)?;
             Result::Ok(`_tokenStartCharPositionInLine == ${args[0]}`);
         },
         // Compile-time check that the expression has a List type.
         "AssertIsList" => {
-            require_args(args, 1, name)?;
+            require_args(&args, 1, name)?;
             Result::Ok(`java.util.List<?> __assertIsList = ${args[0]};`);
         },
         "TextEquals" => {
-            require_args(args, 1, name)?;
+            require_args(&args, 1, name)?;
             Result::Ok(`getText().equals("${args[0]}")`);
         },
         "GetMember" => {
-            require_args(args, 1, name)?;
+            require_args(&args, 1, name)?;
             Result::Ok(`this.${args[0]}`);
         },
         "IntArg" => {
-            require_args(args, 1, name)?;
+            require_args(&args, 1, name)?;
             Result::Ok(`int ${args[0]}`);
         },
         "Production" | "Result" | "VarRef" => {
-            require_args(args, 1, name)?;
+            require_args(&args, 1, name)?;
             Result::Ok(args[0]);
         },
         // Two arguments.
         "Cast" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`((${args[0]})${args[1]})`);
         },
         "ContextRuleFunction" | "ParserToken" | "ContextMember" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`${args[0]}.${args[1]}`);
         },
         "ContextListFunction" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`${args[0]}.${args[1]}()`);
         },
         "LANotEquals" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`_input.LA(${args[0]}) != ${args[1]}`);
         },
         "LTEquals" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`_input.LT(${args[0]}).getText().equals(${args[1]})`);
         },
         "ValEquals" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`${args[0]} == ${args[1]}`);
         },
         "AssignLocal" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`${args[0]} = ${args[1]};`);
         },
         "InitIntVar" | "InitIntMember" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`int ${args[0]} = ${args[1]};`);
         },
         "InitBooleanMember" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`boolean ${args[0]} = ${args[1]};`);
         },
         "SetMember" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`this.${args[0]} = ${args[1]};`);
         },
         "AddMember" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`this.${args[0]} += ${args[1]};`);
         },
         "MemberEquals" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`this.${args[0]} == ${args[1]}`);
         },
         "Append" | "AppendStr" => {
-            require_args(args, 2, name)?;
+            require_args(&args, 2, name)?;
             Result::Ok(`${args[0]} + ${args[1]}`);
         },
         // Three arguments.
         "ModMemberEquals" => {
-            require_args(args, 3, name)?;
+            require_args(&args, 3, name)?;
             Result::Ok(`this.${args[0]} % ${args[1]} == ${args[2]}`);
         },
         "ModMemberNotEquals" => {
-            require_args(args, 3, name)?;
+            require_args(&args, 3, name)?;
             Result::Ok(`this.${args[0]} % ${args[1]} != ${args[2]}`);
         },
         _ => Result::Err(`unknown template helper '${name}'`),
@@ -452,11 +452,11 @@ fn expand_helper<S: AsStrSlice>(name: S, recv: &Option<String>, args: &List<Stri
 }
 
 fn chain_or_arg<S: AsStrSlice>(recv: &Option<String>, args: &List<String>, name: S) -> Result<String, String> {
-    if let Some(r) = recv {
+    if let Some(r) = &recv {
         if !args.is_empty() {
             return Result::Err(`template helper '${name}' takes a receiver or one argument, not both`);
         }
-        return Result::Ok(*r);
+        return Result::Ok(r);
     }
     if args.len() != 1 {
         return Result::Err(`template helper '${name}' expects exactly one argument`);
@@ -465,8 +465,8 @@ fn chain_or_arg<S: AsStrSlice>(recv: &Option<String>, args: &List<String>, name:
 }
 
 fn require_receiver<S: AsStrSlice>(recv: &Option<String>, name: S) -> Result<String, String> {
-    return match recv {
-        Some(r) => Result::Ok(*r),
+    return match &recv {
+        Some(r) => Result::Ok(r),
         null => Result::Err(`template helper '${name}' requires a chained receiver`),
     };
 }

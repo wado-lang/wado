@@ -18,9 +18,8 @@ test "a tuple impl argument applies to its own shape" {
     assert s.tup() == 1;
 }
 
-test "a reference impl argument applies to a reference receiver" {
-    let t = Tag { n: 9 };
-    let s = Slot { a: &t };
+test "a generic instance as impl argument applies to its own shape" {
+    let s = Slot { a: Option::Some(Tag { n: 9 }) };
     assert s.refr() == 2;
 }
 
@@ -30,9 +29,8 @@ test "a function-type impl argument applies to its own shape" {
     assert (s.a)(4) == 8;
 }
 
-test "a mut reference impl argument applies to a mut reference receiver" {
-    let mut t = Tag { n: 3 };
-    let s = MSlot { a: &mut t };
+test "a cell impl argument applies to its own shape" {
+    let s = MSlot { a: Shared::new(Tag { n: 3 }) };
     assert s.refm() == 4;
 }
 

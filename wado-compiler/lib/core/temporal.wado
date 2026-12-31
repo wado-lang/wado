@@ -150,13 +150,13 @@ impl Ord for ZonedDateTime;
 
 impl Display for Instant {
     fn fmt(&self, f: &mut Formatter) {
-        f.pad(format_instant(self.checked(), resolve_precision(f)));
+        f.pad(format_instant(self.checked(), resolve_precision(&f)));
     }
 }
 
 impl Display for ZonedDateTime {
     fn fmt(&self, f: &mut Formatter) {
-        f.pad(self.format(resolve_precision(f), true));
+        f.pad(self.format(resolve_precision(&f), true));
     }
 }
 
@@ -296,7 +296,7 @@ impl Instant {
 
     /// The span from `other` to this instant — `until` with the sign flipped.
     pub fn since(&self, other: &Instant, largest_unit: Unit = Unit::Second) -> Duration {
-        return self.until(other, largest_unit).negated();
+        return self.until(&other, largest_unit).negated();
     }
 
     /// Round to a multiple of `increment` units counted from the epoch, as if
@@ -374,7 +374,7 @@ impl Instant {
                 `core:temporal: Instant { seconds: ${self.seconds}, nanoseconds: ${self.nanoseconds} } is outside the range of 10^8 days either side of the epoch`,
             );
         }
-        return *self;
+        return self;
     }
 
     /// Whole days since the epoch and the nanosecond of that UTC day.
@@ -731,7 +731,7 @@ impl ZonedDateTime {
 
     /// The span from `other` to this value — `until` with the sign flipped.
     pub fn since(&self, other: &ZonedDateTime, largest_unit: Unit = Unit::Hour) -> Duration {
-        return self.until(other, largest_unit).negated();
+        return self.until(&other, largest_unit).negated();
     }
 
     /// Round the local wall clock to a multiple of `increment` units, measured
@@ -807,7 +807,7 @@ impl ZonedDateTime {
     fn checked(&self) -> ZonedDateTime {
         let _ = self.instant.checked();
         let _ = zone_offset_seconds(&self.time_zone);
-        return *self;
+        return self;
     }
 
     /// The zone's offset in seconds.
@@ -926,7 +926,7 @@ fn to_time_zone_identifier<S: AsStrSlice>(text: S) -> String {
 /// The zone an ISO string names, read as Temporal's `ParseTemporalTimeZoneString`
 /// reads one that is not an identifier itself.
 fn time_zone_from_iso_string(text: &StrSlice) -> Result<String, DeserializeError> {
-    let parsed = parse_any_iso_string(text)?;
+    let parsed = parse_any_iso_string(&text)?;
     if let Some(annotation) = parsed.zone {
         return time_zone_identifier(&annotation.as_str_slice());
     }
@@ -945,15 +945,15 @@ fn time_zone_from_iso_string(text: &StrSlice) -> Result<String, DeserializeError
 /// Temporal's `ParseTimeZoneIdentifier` followed by the canonicalization its
 /// callers apply: an offset becomes `±HH:MM`, and a name must be available.
 fn time_zone_identifier(text: &StrSlice) -> Result<String, DeserializeError> {
-    let first = byte_at(text, 0);
+    let first = byte_at(&text, 0);
     if first == b'+' || first == b'-' {
-        let [offset, end, _] = parse_utc_offset(text, 0, false)?;
+        let [offset, end, _] = parse_utc_offset(&text, 0, false)?;
         if end != text.len() {
             return Result::Err(DeserializeError::malformed("expected a ±HH:MM offset", end as i64));
         }
         return Result::Ok(format_offset_identifier(offset / 60_000_000_000));
     }
-    if !is_iana_name(text) {
+    if !is_iana_name(&text) {
         return Result::Err(DeserializeError::malformed("expected a time zone name or a ±HH:MM offset"));
     }
     if text.eq_ignore_ascii_case("UTC") {
@@ -1307,7 +1307,7 @@ impl TimeDuration {
         if self.sign() < 0 {
             return self.negated();
         }
-        return *self;
+        return self;
     }
 
     /// Temporal's `AddTimeDuration`.
@@ -1331,7 +1331,7 @@ impl TimeDuration {
         if !self.is_in_range() {
             panic("core:temporal: the time duration reaches 2^53 seconds");
         }
-        return *self;
+        return self;
     }
 }
 
@@ -1583,7 +1583,7 @@ impl Duration {
     /// Temporal's `toString` (and `toJSON`), e.g. `"P1Y2M3W4DT5H6M7.5S"`. A
     /// zero duration is `"PT0S"`; a negative one takes a leading `-`.
     pub fn to_iso8601(&self) -> String {
-        return duration_to_string(self, -1);
+        return duration_to_string(&self, -1);
     }
 
     /// Every component, largest first.
@@ -1646,7 +1646,7 @@ impl Duration {
         if !self.is_valid() {
             panic(`core:temporal: ${self:?} is not a valid duration`);
         }
-        return *self;
+        return self;
     }
 
     fn has_calendar_components(&self) -> bool {
@@ -1854,7 +1854,7 @@ fn power_of_two(exponent: i32) -> i128 {
 
 impl Display for Duration {
     fn fmt(&self, f: &mut Formatter) {
-        f.pad(duration_to_string(self, resolve_precision(f)));
+        f.pad(duration_to_string(&self, resolve_precision(&f)));
     }
 }
 
@@ -1907,7 +1907,7 @@ fn designated(component: f64, designator: String) -> String {
 impl Serialize for Duration {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
-        return s.serialize_string(&text);
+        return s.serialize_string(text);
     }
 }
 
@@ -1924,12 +1924,12 @@ fn parse_iso_duration(text: &StrSlice) -> Result<Duration, DeserializeError> {
     let end = text.len();
     let mut i = 0;
     let mut negative = false;
-    let first = byte_at(text, 0);
+    let first = byte_at(&text, 0);
     if first == b'+' || first == b'-' {
         negative = first == b'-';
         i = 1;
     }
-    if !byte_at(text, i).eq_ignore_ascii_case(&b'P') {
+    if !byte_at(&text, i).eq_ignore_ascii_case(&b'P') {
         return Result::Err(DeserializeError::malformed("expected 'P'", i as i64));
     }
     i += 1;
@@ -1937,9 +1937,9 @@ fn parse_iso_duration(text: &StrSlice) -> Result<Duration, DeserializeError> {
     let mut out = Duration {};
     let mut seen_component = false;
     let mut date_slot = 0;
-    while i < end && !byte_at(text, i).eq_ignore_ascii_case(&b'T') {
-        let [value, after] = read_duration_integer(text, i)?;
-        let slot = duration_date_slot(byte_at(text, after));
+    while i < end && !byte_at(&text, i).eq_ignore_ascii_case(&b'T') {
+        let [value, after] = read_duration_integer(&text, i)?;
+        let slot = duration_date_slot(byte_at(&text, after));
         if slot < 0 {
             return Result::Err(DeserializeError::malformed("expected 'Y', 'M', 'W', or 'D'", after as i64));
         }
@@ -1966,9 +1966,9 @@ fn parse_iso_duration(text: &StrSlice) -> Result<Duration, DeserializeError> {
                     i as i64,
                 ));
             }
-            let [value, after_number] = read_duration_integer(text, i)?;
-            let [fraction, after] = parse_time_fraction(text, after_number)?;
-            let slot = duration_time_slot(byte_at(text, after));
+            let [value, after_number] = read_duration_integer(&text, i)?;
+            let [fraction, after] = parse_time_fraction(&text, after_number)?;
+            let slot = duration_time_slot(byte_at(&text, after));
             if slot < 0 {
                 return Result::Err(DeserializeError::malformed("expected 'H', 'M', or 'S'", after as i64));
             }
@@ -2001,8 +2001,8 @@ fn parse_iso_duration(text: &StrSlice) -> Result<Duration, DeserializeError> {
 fn read_duration_integer(text: &StrSlice, i: i32) -> Result<[i64, i32], DeserializeError> {
     let mut j = i;
     let mut value: i64 = 0;
-    while byte_at(text, j).is_ascii_digit() {
-        let digit = (byte_at(text, j) - b'0') as i64;
+    while byte_at(&text, j).is_ascii_digit() {
+        let digit = (byte_at(&text, j) - b'0') as i64;
         if value > (i64::MAX - digit) / 10 {
             return Result::Err(DeserializeError::overflow("a duration component overflows", i as i64));
         }
@@ -2212,7 +2212,7 @@ fn calendar_date_add(date: &IsoDate, duration: &DateDuration) -> i64 {
 /// months that do not carry `one` past `two` (`ISODateSurpasses`, which tests
 /// the month-end before constraining it), then whole weeks and days.
 fn calendar_date_until(one: &IsoDate, two: &IsoDate, largest_unit: Unit) -> DateDuration {
-    let order = compare_iso_dates(one, two);
+    let order = compare_iso_dates(&one, &two);
     if order == 0 {
         return DateDuration {};
     }
@@ -2220,7 +2220,7 @@ fn calendar_date_until(one: &IsoDate, two: &IsoDate, largest_unit: Unit) -> Date
     let mut years: i64 = 0;
     if largest_unit matches { _::Year } {
         years = two.year - one.year;
-        if surpasses(sign, one.year + years, one.month, one.day, two) {
+        if surpasses(sign, one.year + years, one.month, one.day, &two) {
             years -= sign;
         }
     }
@@ -2229,7 +2229,7 @@ fn calendar_date_until(one: &IsoDate, two: &IsoDate, largest_unit: Unit) -> Date
     if largest_unit matches { _::Year | _::Month } {
         months = (two.year - start_year) * 12 + two.month - one.month;
         let total = one.month - 1 + months;
-        if months != 0 && surpasses(sign, start_year + total.div_floor(12), floor_mod(total, 12) + 1, one.day, two) {
+        if months != 0 && surpasses(sign, start_year + total.div_floor(12), floor_mod(total, 12) + 1, one.day, &two) {
             months -= sign;
         }
     }
@@ -2258,7 +2258,7 @@ fn compare_iso_dates(one: &IsoDate, two: &IsoDate) -> i32 {
 /// Temporal's `CompareSurpasses`: whether the unconstrained date lies beyond
 /// `target` in the direction of `sign`.
 fn surpasses(sign: i64, year: i64, month: i64, day: i64, target: &IsoDate) -> bool {
-    return sign * compare_iso_dates(&IsoDate { year: year, month: month, day: day }, target) as i64 > 0;
+    return sign * compare_iso_dates(&IsoDate { year: year, month: month, day: day }, &target) as i64 > 0;
 }
 
 /// Temporal's `DifferenceISODateTime` on two local readings, each an epoch day
@@ -2428,8 +2428,8 @@ fn index_of_byte(text: &StrSlice, byte: u8, from: i32) -> i32 {
 }
 
 fn read_two_digits(text: &StrSlice, i: i32) -> Result<i64, DeserializeError> {
-    let tens = byte_at(text, i);
-    let ones = byte_at(text, i + 1);
+    let tens = byte_at(&text, i);
+    let ones = byte_at(&text, i + 1);
     if !(tens.is_ascii_digit() && ones.is_ascii_digit()) {
         return Result::Err(DeserializeError::malformed("expected two digits", i as i64));
     }
@@ -2439,15 +2439,15 @@ fn read_two_digits(text: &StrSlice, i: i32) -> Result<i64, DeserializeError> {
 /// The grammar's `DateYear` at `i`: four digits, or a sign and six. `-000000`
 /// is the one expanded year ISO 8601 forbids.
 fn parse_iso_year(text: &StrSlice, i: i32) -> Result<[i64, i32], DeserializeError> {
-    let sign = byte_at(text, i);
+    let sign = byte_at(&text, i);
     if sign != b'+' && sign != b'-' {
-        let high = read_two_digits(text, i)?;
-        let low = read_two_digits(text, i + 2)?;
+        let high = read_two_digits(&text, i)?;
+        let low = read_two_digits(&text, i + 2)?;
         return Result::Ok([high * 100 + low, i + 4]);
     }
     let mut magnitude: i64 = 0;
     for let mut k = 0; k < 6; k += 2 {
-        magnitude = magnitude * 100 + read_two_digits(text, i + 1 + k)?;
+        magnitude = magnitude * 100 + read_two_digits(&text, i + 1 + k)?;
     }
     if sign == b'-' {
         if magnitude == 0 {
@@ -2460,18 +2460,18 @@ fn parse_iso_year(text: &StrSlice, i: i32) -> Result<[i64, i32], DeserializeErro
 
 /// The grammar's `DateSpec`, extended or basic, which must name a real date.
 fn parse_date(text: &StrSlice, start: i32, p: &mut ParsedIso) -> Result<i32, DeserializeError> {
-    let [year, after_year] = parse_iso_year(text, start)?;
-    let extended = byte_at(text, after_year) == b'-';
+    let [year, after_year] = parse_iso_year(&text, start)?;
+    let extended = byte_at(&text, after_year) == b'-';
     let mut i = if extended { after_year + 1 } else { after_year };
-    let month = read_two_digits(text, i)?;
+    let month = read_two_digits(&text, i)?;
     i += 2;
     if extended {
-        if byte_at(text, i) != b'-' {
+        if byte_at(&text, i) != b'-' {
             return Result::Err(DeserializeError::malformed("expected '-'", i as i64));
         }
         i += 1;
     }
-    let day = read_two_digits(text, i)?;
+    let day = read_two_digits(&text, i)?;
     if !is_valid_iso_date(year, month, day) {
         return Result::Err(DeserializeError::invalid_value("the date does not exist", start as i64));
     }
@@ -2483,9 +2483,9 @@ fn parse_date(text: &StrSlice, start: i32, p: &mut ParsedIso) -> Result<i32, Des
 
 /// The grammar's `DateSpecYearMonth`.
 fn parse_year_month_spec(text: &StrSlice, p: &mut ParsedIso) -> Result<i32, DeserializeError> {
-    let [year, after_year] = parse_iso_year(text, 0)?;
-    let i = if byte_at(text, after_year) == b'-' { after_year + 1 } else { after_year };
-    let month = read_two_digits(text, i)?;
+    let [year, after_year] = parse_iso_year(&text, 0)?;
+    let i = if byte_at(&text, after_year) == b'-' { after_year + 1 } else { after_year };
+    let month = read_two_digits(&text, i)?;
     if !(1 <= month <= 12) {
         return Result::Err(DeserializeError::invalid_value("month out of range", i as i64));
     }
@@ -2497,15 +2497,15 @@ fn parse_year_month_spec(text: &StrSlice, p: &mut ParsedIso) -> Result<i32, Dese
 /// The grammar's `DateSpecMonthDay`, which must name a day of a leap year.
 fn parse_month_day_spec(text: &StrSlice, p: &mut ParsedIso) -> Result<i32, DeserializeError> {
     let mut i = 0;
-    if byte_at(text, 0) == b'-' && byte_at(text, 1) == b'-' {
+    if byte_at(&text, 0) == b'-' && byte_at(&text, 1) == b'-' {
         i = 2;
     }
-    let month = read_two_digits(text, i)?;
+    let month = read_two_digits(&text, i)?;
     i += 2;
-    if byte_at(text, i) == b'-' {
+    if byte_at(&text, i) == b'-' {
         i += 1;
     }
-    let day = read_two_digits(text, i)?;
+    let day = read_two_digits(&text, i)?;
     // A leap year is the yardstick: 02-29 is a real month-day.
     if !is_valid_iso_date(1972, month, day) {
         return Result::Err(DeserializeError::invalid_value("the month-day does not exist", i as i64));
@@ -2519,7 +2519,7 @@ fn parse_month_day_spec(text: &StrSlice, p: &mut ParsedIso) -> Result<i32, Deser
 /// seconds and a fraction, all extended or all basic. A leap second reads as
 /// `:59`, as Temporal constrains it.
 fn parse_time(text: &StrSlice, start: i32, p: &mut ParsedIso) -> Result<i32, DeserializeError> {
-    let clock = read_clock(text, start, true)?;
+    let clock = read_clock(&text, start, true)?;
     if clock.hour > 23 || clock.minute > 59 || clock.second > 60 {
         return Result::Err(DeserializeError::invalid_value("the time does not exist", start as i64));
     }
@@ -2545,21 +2545,21 @@ struct ClockReading {
 /// seconds and a fraction, all extended or all basic: the shape a time and a
 /// UTC offset share.
 fn read_clock(text: &StrSlice, start: i32, seconds: bool) -> Result<ClockReading, DeserializeError> {
-    let mut clock = ClockReading { hour: read_two_digits(text, start)?, end: start + 2 };
-    let extended = byte_at(text, clock.end) == b':';
-    if !(extended || byte_at(text, clock.end).is_ascii_digit()) {
+    let mut clock = ClockReading { hour: read_two_digits(&text, start)?, end: start + 2 };
+    let extended = byte_at(&text, clock.end) == b':';
+    if !(extended || byte_at(&text, clock.end).is_ascii_digit()) {
         return Result::Ok(clock);
     }
     let mut i = if extended { clock.end + 1 } else { clock.end };
-    clock.minute = read_two_digits(text, i)?;
+    clock.minute = read_two_digits(&text, i)?;
     i += 2;
-    let more = if extended { byte_at(text, i) == b':' } else { byte_at(text, i).is_ascii_digit() };
+    let more = if extended { byte_at(&text, i) == b':' } else { byte_at(&text, i).is_ascii_digit() };
     if seconds && more {
         if extended {
             i += 1;
         }
-        clock.second = read_two_digits(text, i)?;
-        let [fraction, after] = parse_time_fraction(text, i + 2)?;
+        clock.second = read_two_digits(&text, i)?;
+        let [fraction, after] = parse_time_fraction(&text, i + 2)?;
         clock.fraction = fraction;
         clock.has_seconds = true;
         i = after;
@@ -2571,19 +2571,19 @@ fn read_clock(text: &StrSlice, start: i32, seconds: bool) -> Result<ClockReading
 /// The grammar's optional `TimeFraction` at `i`: a `.` or `,` and one to nine
 /// digits, as nanoseconds, with the index past it.
 fn parse_time_fraction(text: &StrSlice, i: i32) -> Result<[i64, i32], DeserializeError> {
-    let separator = byte_at(text, i);
+    let separator = byte_at(&text, i);
     if separator != b'.' && separator != b',' {
         return Result::Ok([0, i]);
     }
     let mut j = i + 1;
     let mut value: i64 = 0;
     let mut scale: i64 = NANOSECONDS_PER_SECOND;
-    while byte_at(text, j).is_ascii_digit() {
+    while byte_at(&text, j).is_ascii_digit() {
         if scale == 1 {
             return Result::Err(DeserializeError::malformed("more than nine fractional digits", j as i64));
         }
         scale /= 10;
-        value += (byte_at(text, j) - b'0') as i64 * scale;
+        value += (byte_at(&text, j) - b'0') as i64 * scale;
         j += 1;
     }
     if j == i + 1 {
@@ -2598,8 +2598,8 @@ fn parse_time_fraction(text: &StrSlice, i: i32) -> Result<[i64, i32], Deserializ
 /// basic. Answers the offset in nanoseconds, the index past it, and whether it
 /// carried seconds.
 fn parse_utc_offset(text: &StrSlice, start: i32, sub_minute: bool) -> Result<[i64, i32, bool], DeserializeError> {
-    let sign = byte_at(text, start);
-    let clock = read_clock(text, start + 1, sub_minute)?;
+    let sign = byte_at(&text, start);
+    let clock = read_clock(&text, start + 1, sub_minute)?;
     if clock.hour > 23 || clock.minute > 59 || clock.second > 59 {
         return Result::Err(DeserializeError::invalid_value("the UTC offset is out of range", start as i64));
     }
@@ -2609,7 +2609,7 @@ fn parse_utc_offset(text: &StrSlice, start: i32, sub_minute: bool) -> Result<[i6
 
 /// The grammar's optional `DateTimeUTCOffset` at `i`; `Z` only with `allow_z`.
 fn parse_offset_part(text: &StrSlice, i: i32, p: &mut ParsedIso, allow_z: bool) -> Result<i32, DeserializeError> {
-    let b = byte_at(text, i);
+    let b = byte_at(&text, i);
     if b == b'Z' || b == b'z' {
         if !allow_z {
             return Result::Err(DeserializeError::malformed(
@@ -2621,7 +2621,7 @@ fn parse_offset_part(text: &StrSlice, i: i32, p: &mut ParsedIso, allow_z: bool) 
         return Result::Ok(i + 1);
     }
     if b == b'+' || b == b'-' {
-        let [offset, end, has_seconds] = parse_utc_offset(text, i, true)?;
+        let [offset, end, has_seconds] = parse_utc_offset(&text, i, true)?;
         p.offset = Option::Some(offset);
         p.offset_has_seconds = has_seconds;
         return Result::Ok(end);
@@ -2638,11 +2638,11 @@ fn parse_date_time_prefix(
     require_time: bool,
     require_offset: bool,
 ) -> Result<i32, DeserializeError> {
-    let mut i = parse_date(text, 0, p)?;
-    let separator = byte_at(text, i);
-    if (separator == b'T' || separator == b't' || separator == b' ') && byte_at(text, i + 1).is_ascii_digit() {
-        i = parse_time(text, i + 1, p)?;
-        i = parse_offset_part(text, i, p, allow_z)?;
+    let mut i = parse_date(&text, 0, &mut p)?;
+    let separator = byte_at(&text, i);
+    if (separator == b'T' || separator == b't' || separator == b' ') && byte_at(&text, i + 1).is_ascii_digit() {
+        i = parse_time(&text, i + 1, &mut p)?;
+        i = parse_offset_part(&text, i, &mut p, allow_z)?;
     }
     if require_time && !p.has_time {
         return Result::Err(DeserializeError::malformed("expected a time", i as i64));
@@ -2660,12 +2660,12 @@ fn parse_date_time_prefix(
 fn parse_annotations(text: &StrSlice, start: i32, p: &mut ParsedIso) -> Result<(), DeserializeError> {
     let mut i = start;
     let mut any = false;
-    while byte_at(text, i) == b'[' {
-        let close = index_of_byte(text, b']', i + 1);
+    while byte_at(&text, i) == b'[' {
+        let close = index_of_byte(&text, b']', i + 1);
         if close < 0 {
             return Result::Err(DeserializeError::malformed("unterminated annotation", i as i64));
         }
-        let critical = byte_at(text, i + 1) == b'!';
+        let critical = byte_at(&text, i + 1) == b'!';
         let content = text.slice(if critical { i + 2 } else { i + 1 }, close);
         let equals = index_of_byte(&content, b'=', 0);
         if equals < 0 {
@@ -2704,11 +2704,11 @@ fn parse_annotations(text: &StrSlice, start: i32, p: &mut ParsedIso) -> Result<(
 /// The grammar's `TimeZoneIdentifier`: a minute-precision offset or an IANA
 /// name, available or not.
 fn is_time_zone_identifier(text: &StrSlice) -> bool {
-    let first = byte_at(text, 0);
+    let first = byte_at(&text, 0);
     if first == b'+' || first == b'-' {
-        return parse_utc_offset(text, 0, false) matches { Ok([_, end, _]) && end == text.len() };
+        return parse_utc_offset(&text, 0, false) matches { Ok([_, end, _]) && end == text.len() };
     }
-    return is_iana_name(text);
+    return is_iana_name(&text);
 }
 
 /// The grammar's `AnnotationKey`: a lowercase letter or `_`, then lowercase
@@ -2749,8 +2749,8 @@ fn is_annotation_value(value: &StrSlice) -> bool {
 /// Temporal's `TemporalInstantString`.
 fn parse_instant_string(text: &StrSlice) -> Result<ParsedIso, DeserializeError> {
     let mut p = ParsedIso {};
-    let i = parse_date_time_prefix(text, &mut p, true, true, true)?;
-    parse_annotations(text, i, &mut p)?;
+    let i = parse_date_time_prefix(&text, &mut p, true, true, true)?;
+    parse_annotations(&text, i, &mut p)?;
     return Result::Ok(p);
 }
 
@@ -2758,8 +2758,8 @@ fn parse_instant_string(text: &StrSlice) -> Result<ParsedIso, DeserializeError> 
 /// required.
 fn parse_zoned_string(text: &StrSlice) -> Result<ParsedIso, DeserializeError> {
     let mut p = ParsedIso {};
-    let i = parse_date_time_prefix(text, &mut p, true, false, false)?;
-    parse_annotations(text, i, &mut p)?;
+    let i = parse_date_time_prefix(&text, &mut p, true, false, false)?;
+    parse_annotations(&text, i, &mut p)?;
     if p.zone matches { null } {
         return Result::Err(DeserializeError::malformed("expected a time zone annotation", i as i64));
     }
@@ -2769,8 +2769,8 @@ fn parse_zoned_string(text: &StrSlice) -> Result<ParsedIso, DeserializeError> {
 /// Temporal's `TemporalDateTimeString[~Zoned]`, which takes no `Z`.
 fn parse_date_time_string(text: &StrSlice, require_time: bool) -> Result<ParsedIso, DeserializeError> {
     let mut p = ParsedIso {};
-    let i = parse_date_time_prefix(text, &mut p, false, require_time, false)?;
-    parse_annotations(text, i, &mut p)?;
+    let i = parse_date_time_prefix(&text, &mut p, false, require_time, false)?;
+    parse_annotations(&text, i, &mut p)?;
     return Result::Ok(p);
 }
 
@@ -2779,15 +2779,15 @@ fn parse_date_time_string(text: &StrSlice, require_time: bool) -> Result<ParsedI
 /// month-day or a year-month is refused as ambiguous.
 fn parse_time_string(text: &StrSlice) -> Result<ParsedIso, DeserializeError> {
     let mut p = ParsedIso {};
-    let designated = byte_at(text, 0) == b'T' || byte_at(text, 0) == b't';
+    let designated = byte_at(&text, 0) == b'T' || byte_at(&text, 0) == b't';
     if !designated {
-        if let Ok(parsed) = parse_date_time_string(text, true) {
+        if let Ok(parsed) = parse_date_time_string(&text, true) {
             return Result::Ok(parsed);
         }
     }
     let start = if designated { 1 } else { 0 };
-    let after_time = parse_time(text, start, &mut p)?;
-    let i = parse_offset_part(text, after_time, &mut p, false)?;
+    let after_time = parse_time(&text, start, &mut p)?;
+    let i = parse_offset_part(&text, after_time, &mut p, false)?;
     if !designated {
         let lead = text.slice(0, i);
         let mut scratch = ParsedIso {};
@@ -2797,51 +2797,51 @@ fn parse_time_string(text: &StrSlice) -> Result<ParsedIso, DeserializeError> {
             return Result::Err(DeserializeError::malformed("ambiguous without a T: it also reads as a date", 0));
         }
     }
-    parse_annotations(text, i, &mut p)?;
+    parse_annotations(&text, i, &mut p)?;
     return Result::Ok(p);
 }
 
 /// Temporal's `TemporalYearMonthString`.
 fn parse_year_month_string(text: &StrSlice) -> Result<ParsedIso, DeserializeError> {
     let mut p = ParsedIso {};
-    if let Ok(i) = parse_year_month_spec(text, &mut p) {
-        if parse_annotations(text, i, &mut p) matches { Ok(_) } {
+    if let Ok(i) = parse_year_month_spec(&text, &mut p) {
+        if parse_annotations(&text, i, &mut p) matches { Ok(_) } {
             return Result::Ok(p);
         }
     }
-    return parse_date_time_string(text, false);
+    return parse_date_time_string(&text, false);
 }
 
 /// Temporal's `TemporalMonthDayString`.
 fn parse_month_day_string(text: &StrSlice) -> Result<ParsedIso, DeserializeError> {
     let mut p = ParsedIso {};
-    if let Ok(i) = parse_month_day_spec(text, &mut p) {
-        if parse_annotations(text, i, &mut p) matches { Ok(_) } {
+    if let Ok(i) = parse_month_day_spec(&text, &mut p) {
+        if parse_annotations(&text, i, &mut p) matches { Ok(_) } {
             return Result::Ok(p);
         }
     }
-    return parse_date_time_string(text, false);
+    return parse_date_time_string(&text, false);
 }
 
 /// Every production `ParseTemporalTimeZoneString` tries on a string that is not
 /// a time zone identifier itself.
 fn parse_any_iso_string(text: &StrSlice) -> Result<ParsedIso, DeserializeError> {
-    if let Ok(p) = parse_zoned_string(text) {
+    if let Ok(p) = parse_zoned_string(&text) {
         return Result::Ok(p);
     }
-    if let Ok(p) = parse_instant_string(text) {
+    if let Ok(p) = parse_instant_string(&text) {
         return Result::Ok(p);
     }
-    if let Ok(p) = parse_date_time_string(text, false) {
+    if let Ok(p) = parse_date_time_string(&text, false) {
         return Result::Ok(p);
     }
-    if let Ok(p) = parse_time_string(text) {
+    if let Ok(p) = parse_time_string(&text) {
         return Result::Ok(p);
     }
-    if let Ok(p) = parse_month_day_string(text) {
+    if let Ok(p) = parse_month_day_string(&text) {
         return Result::Ok(p);
     }
-    return parse_year_month_string(text);
+    return parse_year_month_string(&text);
 }
 
 /// The calendar annotation, if any, must name ISO 8601, the only calendar here.
@@ -2911,7 +2911,7 @@ fn imf_month_name(month: i64) -> String {
 fn is_weekday_name(name: &StrSlice, long: bool) -> bool {
     for let mut day: i64 = 1; day <= 7; day += 1 {
         let candidate = if long { imf_long_weekday_name(day) } else { imf_weekday_name(day) };
-        if *name == candidate.as_str_slice() {
+        if name == candidate.as_str_slice() {
             return true;
         }
     }
@@ -2924,15 +2924,15 @@ fn parse_imf_fixdate(text: &StrSlice, comma: i32) -> Result<Instant, Deserialize
         return Result::Err(DeserializeError::malformed("expected a weekday name", 0));
     }
     let mut i = comma + 1;
-    i = expect_byte(text, i, b' ')?;
-    let day = read_two_digits(text, i)?;
-    i = expect_byte(text, i + 2, b' ')?;
-    let month = read_month_name(text, i)?;
-    i = expect_byte(text, i + 3, b' ')?;
-    let [year, _] = parse_iso_year(text, i)?;
-    i = expect_byte(text, i + 4, b' ')?;
-    let [second_of_day, after] = read_clock_time(text, i)?;
-    expect_gmt(text, after)?;
+    i = expect_byte(&text, i, b' ')?;
+    let day = read_two_digits(&text, i)?;
+    i = expect_byte(&text, i + 2, b' ')?;
+    let month = read_month_name(&text, i)?;
+    i = expect_byte(&text, i + 3, b' ')?;
+    let [year, _] = parse_iso_year(&text, i)?;
+    i = expect_byte(&text, i + 4, b' ')?;
+    let [second_of_day, after] = read_clock_time(&text, i)?;
+    expect_gmt(&text, after)?;
     return civil_instant(year, month, day, second_of_day, after);
 }
 
@@ -2945,17 +2945,17 @@ fn parse_rfc850_date(text: &StrSlice, comma: i32) -> Result<Instant, Deserialize
         return Result::Err(DeserializeError::malformed("expected a weekday name", 0));
     }
     let mut i = comma + 1;
-    i = expect_byte(text, i, b' ')?;
-    let day = read_two_digits(text, i)?;
+    i = expect_byte(&text, i, b' ')?;
+    let day = read_two_digits(&text, i)?;
     // Past the `-` that `parse_http_date` chose this form on.
     i += 3;
-    let month = read_month_name(text, i)?;
-    i = expect_byte(text, i + 3, b'-')?;
-    let two_digit_year = read_two_digits(text, i)?;
+    let month = read_month_name(&text, i)?;
+    i = expect_byte(&text, i + 3, b'-')?;
+    let two_digit_year = read_two_digits(&text, i)?;
     let year = if two_digit_year >= 70 { 1900 + two_digit_year } else { 2000 + two_digit_year };
-    i = expect_byte(text, i + 2, b' ')?;
-    let [second_of_day, after] = read_clock_time(text, i)?;
-    expect_gmt(text, after)?;
+    i = expect_byte(&text, i + 2, b' ')?;
+    let [second_of_day, after] = read_clock_time(&text, i)?;
+    expect_gmt(&text, after)?;
     return civil_instant(year, month, day, second_of_day, after);
 }
 
@@ -2965,25 +2965,25 @@ fn parse_asctime(text: &StrSlice) -> Result<Instant, DeserializeError> {
     if text.len() != 24 || !is_weekday_name(&text.slice(0, 3), false) {
         return Result::Err(DeserializeError::malformed("expected an HTTP-date"));
     }
-    expect_byte(text, 3, b' ')?;
-    let month = read_month_name(text, 4)?;
-    expect_byte(text, 7, b' ')?;
+    expect_byte(&text, 3, b' ')?;
+    let month = read_month_name(&text, 4)?;
+    expect_byte(&text, 7, b' ')?;
     let mut day: i64 = 0;
-    if byte_at(text, 8) == b' ' && byte_at(text, 9).is_ascii_digit() {
-        day = (byte_at(text, 9) - b'0') as i64;
+    if byte_at(&text, 8) == b' ' && byte_at(&text, 9).is_ascii_digit() {
+        day = (byte_at(&text, 9) - b'0') as i64;
     } else {
-        day = read_two_digits(text, 8)?;
+        day = read_two_digits(&text, 8)?;
     }
-    expect_byte(text, 10, b' ')?;
-    let [second_of_day, after] = read_clock_time(text, 11)?;
-    expect_byte(text, after, b' ')?;
-    let [year, _] = parse_iso_year(text, 20)?;
+    expect_byte(&text, 10, b' ')?;
+    let [second_of_day, after] = read_clock_time(&text, 11)?;
+    expect_byte(&text, after, b' ')?;
+    let [year, _] = parse_iso_year(&text, 20)?;
     return civil_instant(year, month, day, second_of_day, 0);
 }
 
 /// Require byte `byte` at index `i` of `text`, returning the next index.
 fn expect_byte(text: &StrSlice, i: i32, byte: u8) -> Result<i32, DeserializeError> {
-    if byte_at(text, i) != byte {
+    if byte_at(&text, i) != byte {
         return Result::Err(DeserializeError::malformed(`expected '${byte as char}'`, i as i64));
     }
     return Result::Ok(i + 1);
@@ -2992,11 +2992,11 @@ fn expect_byte(text: &StrSlice, i: i32, byte: u8) -> Result<i32, DeserializeErro
 /// Read `hh:mm:ss` at `i`, returning the second of the day and the index just
 /// past it. A leap second reads as `:59`.
 fn read_clock_time(text: &StrSlice, i: i32) -> Result<[i64, i32], DeserializeError> {
-    let hour = read_two_digits(text, i)?;
-    let mut j = expect_byte(text, i + 2, b':')?;
-    let minute = read_two_digits(text, j)?;
-    j = expect_byte(text, j + 2, b':')?;
-    let second = read_two_digits(text, j)?;
+    let hour = read_two_digits(&text, i)?;
+    let mut j = expect_byte(&text, i + 2, b':')?;
+    let minute = read_two_digits(&text, j)?;
+    j = expect_byte(&text, j + 2, b':')?;
+    let second = read_two_digits(&text, j)?;
     if hour > 23 || minute > 59 || second > 60 {
         return Result::Err(DeserializeError::invalid_value("clock time out of range", i as i64));
     }
@@ -3019,10 +3019,10 @@ fn read_month_name(text: &StrSlice, i: i32) -> Result<i64, DeserializeError> {
 
 /// Require the trailing `GMT` an HTTP-date's two dated forms end with.
 fn expect_gmt(text: &StrSlice, i: i32) -> Result<(), DeserializeError> {
-    let mut j = expect_byte(text, i, b' ')?;
-    j = expect_byte(text, j, b'G')?;
-    j = expect_byte(text, j, b'M')?;
-    j = expect_byte(text, j, b'T')?;
+    let mut j = expect_byte(&text, i, b' ')?;
+    j = expect_byte(&text, j, b'G')?;
+    j = expect_byte(&text, j, b'M')?;
+    j = expect_byte(&text, j, b'T')?;
     if j != text.len() {
         return Result::Err(DeserializeError::malformed("trailing characters", j as i64));
     }
@@ -3227,7 +3227,7 @@ impl PlainDate {
 
     /// The span from `other` to this date — `until` with the sign flipped.
     pub fn since(&self, other: &PlainDate, largest_unit: Unit = Unit::Day) -> Duration {
-        return self.until(other, largest_unit).negated();
+        return self.until(&other, largest_unit).negated();
     }
 
     /// Drop the day.
@@ -3244,7 +3244,7 @@ impl PlainDate {
 
     /// Pair this date with a wall-clock time.
     pub fn to_plain_date_time(&self, time: PlainTime = PlainTime {}) -> PlainDateTime {
-        return PlainDateTime::new(*self, time);
+        return PlainDateTime::new(self, time);
     }
 
     /// Read this date at `time` in `time_zone`, which resolves it to an
@@ -3276,7 +3276,7 @@ impl PlainDate {
             || !iso_date_within_limits(epoch_days_of(d.year, d.month, d.day)) {
             panic(`core:temporal: ${self:?} is not a date within Temporal's range`);
         }
-        return *self;
+        return self;
     }
 }
 
@@ -3366,7 +3366,7 @@ impl PlainTime {
 
     /// The span from `other` to this time — `until` with the sign flipped.
     pub fn since(&self, other: &PlainTime, largest_unit: Unit = Unit::Hour) -> Duration {
-        return self.until(other, largest_unit).negated();
+        return self.until(&other, largest_unit).negated();
     }
 
     /// Round to a multiple of `increment` units, measured within the next
@@ -3399,13 +3399,13 @@ impl PlainTime {
         if !self.is_valid() {
             panic(`core:temporal: ${self:?} is not a time of day`);
         }
-        return *self;
+        return self;
     }
 }
 
 impl Display for PlainTime {
     fn fmt(&self, f: &mut Formatter) {
-        f.pad(format_time_of_day(self.nanoseconds_since_midnight(), resolve_precision(f)));
+        f.pad(format_time_of_day(self.nanoseconds_since_midnight(), resolve_precision(&f)));
     }
 }
 
@@ -3447,7 +3447,7 @@ impl PlainDateTime {
 
     /// The span from `other` to this value — `until` with the sign flipped.
     pub fn since(&self, other: &PlainDateTime, largest_unit: Unit = Unit::Day) -> Duration {
-        return self.until(other, largest_unit).negated();
+        return self.until(&other, largest_unit).negated();
     }
 
     /// Round the clock to a multiple of `increment` units, measured within the
@@ -3505,14 +3505,14 @@ impl PlainDateTime {
     fn checked(&self) -> PlainDateTime {
         let days = self.date.epoch_days();
         require_date_time_within_limits(days, self.time.nanoseconds_since_midnight());
-        return *self;
+        return self;
     }
 }
 
 impl Display for PlainDateTime {
     fn fmt(&self, f: &mut Formatter) {
         let [days, time_of_day] = self.parts();
-        f.pad(format_date_time(days, time_of_day, resolve_precision(f)));
+        f.pad(format_date_time(days, time_of_day, resolve_precision(&f)));
     }
 }
 
@@ -3591,7 +3591,7 @@ impl PlainYearMonth {
 
     /// The span from `other` to this month — `until` with the sign flipped.
     pub fn since(&self, other: &PlainYearMonth, largest_unit: Unit = Unit::Year) -> Duration {
-        return self.until(other, largest_unit).negated();
+        return self.until(&other, largest_unit).negated();
     }
 
     /// Land this month on a day, clamped to the month's length. Traps outside
@@ -3623,7 +3623,7 @@ impl PlainYearMonth {
         if !(1 <= self.month <= 12) || !year_month_within_limits(self.year as i64, self.month as i64) {
             panic(`core:temporal: ${self:?} is not a year-month within Temporal's range`);
         }
-        return *self;
+        return self;
     }
 }
 
@@ -3664,7 +3664,7 @@ impl PlainMonthDay {
         if !is_valid_iso_date(1972, self.month as i64, self.day as i64) {
             panic(`core:temporal: ${self:?} is not a month-day`);
         }
-        return *self;
+        return self;
     }
 }
 
@@ -3759,7 +3759,7 @@ impl FromStr for PlainMonthDay {
 impl Serialize for PlainDate {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
-        return s.serialize_string(&text);
+        return s.serialize_string(text);
     }
 }
 
@@ -3773,7 +3773,7 @@ impl Deserialize for PlainDate {
 impl Serialize for PlainTime {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
-        return s.serialize_string(&text);
+        return s.serialize_string(text);
     }
 }
 
@@ -3787,7 +3787,7 @@ impl Deserialize for PlainTime {
 impl Serialize for PlainDateTime {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
-        return s.serialize_string(&text);
+        return s.serialize_string(text);
     }
 }
 
@@ -3801,7 +3801,7 @@ impl Deserialize for PlainDateTime {
 impl Serialize for PlainYearMonth {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
-        return s.serialize_string(&text);
+        return s.serialize_string(text);
     }
 }
 
@@ -3815,7 +3815,7 @@ impl Deserialize for PlainYearMonth {
 impl Serialize for PlainMonthDay {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
-        return s.serialize_string(&text);
+        return s.serialize_string(text);
     }
 }
 
@@ -3841,7 +3841,7 @@ impl Serialize for Instant {
             s.serialize_tag(0)?;
         }
         let text = self.to_iso8601();
-        return s.serialize_string(&text);
+        return s.serialize_string(text);
     }
 }
 
@@ -3918,7 +3918,7 @@ impl Deserialize for Instant {
 impl Serialize for ZonedDateTime {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let text = self.to_iso8601();
-        return s.serialize_string(&text);
+        return s.serialize_string(text);
     }
 }
 
@@ -3967,7 +3967,7 @@ impl Visitor for ZonedDateTimeVisitor {
         d: &mut D,
         seq: D::SeqAccess,
     ) -> Result<ZonedDateTime, DeserializeError> {
-        return in_utc(InstantVisitor {}.visit_seq(d, move seq));
+        return in_utc(InstantVisitor {}.visit_seq(&mut d, move seq));
     }
 
     fn visit_map<affine D: Deserializer>(
@@ -3975,7 +3975,7 @@ impl Visitor for ZonedDateTimeVisitor {
         d: &mut D,
         map: D::MapAccess,
     ) -> Result<ZonedDateTime, DeserializeError> {
-        return in_utc(InstantVisitor {}.visit_map(d, move map));
+        return in_utc(InstantVisitor {}.visit_map(&mut d, move map));
     }
 }
 

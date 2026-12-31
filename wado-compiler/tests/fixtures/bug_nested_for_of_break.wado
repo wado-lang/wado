@@ -28,7 +28,7 @@ global TR_PRECEDENCE: i32 = 5;
 // `has_prec` flag read after the inner loop.
 fn loop_entry_decision(states: &List<State>, rule: i32) -> i32 {
     for let mut i = 0; i < states.len(); i += 1 {
-        let st = &states[i];
+        let st = states[i];
         if st.kind == STAR_LOOP_ENTRY && st.rule == rule && st.decision >= 0 {
             let mut has_prec = false;
             for let t of &st.transitions {

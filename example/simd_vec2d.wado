@@ -63,7 +63,7 @@ impl Vec2 {
     // Squared length (avoids sqrt)
 
     fn length_sq(&self) -> f64 {
-        return self.dot(self);
+        return self.dot(&self);
     }
 
     // Length
@@ -82,7 +82,7 @@ impl Vec2 {
     // Distance between two points
 
     fn distance(&self, other: &Vec2) -> f64 {
-        return self.sub(other).length();
+        return self.sub(&other).length();
     }
 
     // Perpendicular vector (90 degree rotation counterclockwise)
@@ -95,7 +95,7 @@ impl Vec2 {
 
     fn reflect(&self, normal: &Vec2) -> Vec2 {
         // r = v - 2*(v.n)*n
-        let d = self.dot(normal);
+        let d = self.dot(&normal);
         return self.sub(&normal.scale(2.0 * d));
     }
 

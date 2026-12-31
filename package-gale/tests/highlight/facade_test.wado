@@ -13,12 +13,12 @@ use { Log } from "core:log";
 global SUITE: String = "gale-facade-test";
 
 fn write_input<S: AsStrSlice>(path: S, text: String) with Preopens {
-    fs::create_dir_all(fs::Path::parse(&path).unwrap().parent().unwrap()).unwrap();
-    fs::write(&path, &text).unwrap();
+    fs::create_dir_all(fs::Path::parse(path).unwrap().parent().unwrap()).unwrap();
+    fs::write(path, &text).unwrap();
 }
 
 fn bold(source: &String) -> String {
-    return `<b>${*source}</b>`;
+    return `<b>${source}</b>`;
 }
 
 /// What `run_cli` printed and logged, rendering with `bold`.
@@ -35,8 +35,8 @@ test "each input is rendered to its own path under the output directory" {
     let dir = scratch(SUITE, "render");
     let first = `${dir}/src/a.txt`;
     let second = `${dir}/src/nested/b.txt`;
-    write_input(&first, "one");
-    write_input(&second, "two");
+    write_input(first, "one");
+    write_input(second, "two");
     let out = `${dir}/out`;
     let console = highlight_cli(["--output-dir", out, first, second]);
     assert fs::read_to_string(`${out}/${first}.html`).unwrap() == "<b>one</b>";
@@ -48,7 +48,7 @@ test "each input is rendered to its own path under the output directory" {
 test "an input that cannot be read is logged, and the rest still render" {
     let dir = scratch(SUITE, "missing-input");
     let present = `${dir}/present.txt`;
-    write_input(&present, "here");
+    write_input(present, "here");
     let out = `${dir}/out`;
     let console = highlight_cli(["--output-dir", out, `${dir}/absent.txt`, present]);
     assert console.events == ["Error: cannot read input"];
@@ -59,9 +59,9 @@ test "an input that cannot be read is logged, and the rest still render" {
 test "an output directory that cannot be created is logged" {
     let dir = scratch(SUITE, "blocked-dir");
     let input = `${dir}/in.txt`;
-    write_input(&input, "text");
+    write_input(input, "text");
     let out = `${dir}/out`;
-    write_input(&out, "a file where the output directory would go");
+    write_input(out, "a file where the output directory would go");
     let console = highlight_cli(["--output-dir", out, input]);
     assert console.events == ["Error: cannot create output directory"];
 }
@@ -69,7 +69,7 @@ test "an output directory that cannot be created is logged" {
 test "an output that cannot be written is logged" {
     let dir = scratch(SUITE, "blocked-file");
     let input = `${dir}/in.txt`;
-    write_input(&input, "text");
+    write_input(input, "text");
     let out = `${dir}/out`;
     fs::create_dir_all(`${out}/${input}.html`).unwrap();
     let console = highlight_cli(["--output-dir", out, input]);

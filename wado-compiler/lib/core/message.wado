@@ -66,7 +66,7 @@ impl SharedBytes {
 
 /// A message of `value`, encoded with `core:cbor`, that carries no buffer.
 pub fn encode<T: Serialize>(value: &T) -> Result<Message, SerializeError> {
-    return Result::Ok(Message { bytes: cbor::to_bytes(value)?, buffers: [] });
+    return Result::Ok(Message { bytes: cbor::to_bytes(&value)?, buffers: [] });
 }
 
 /// The value `message` holds, as [`encode`] encoded it.
@@ -115,9 +115,9 @@ pub variant Failure<E> {
 
 impl<E: Display> Display for Failure<E> {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
-            Failed(error) => error.fmt(f),
-            Request(why) => why.fmt(f),
+        match &self {
+            Failed(error) => error.fmt(&mut f),
+            Request(why) => why.fmt(&mut f),
             Malformed(why) => f.write_str(`a malformed message: ${why}`),
         }
     }
@@ -128,7 +128,7 @@ impl<E: Display> Error for Failure<E> {
 
 impl Display for RequestError {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             Trapped(why) => f.write_str(`the receiver trapped: ${why}`),
             _::Closed => f.write_str("the receiver had already ended"),
         }
@@ -155,7 +155,7 @@ impl<Req: Serialize, Resp: Deserialize, E: Deserialize> TypedResponder<Req, Resp
     /// [`Responder::request`], send to every responder before waiting on any.
     pub fn request(&self, request: &Req) -> Reply<Resp, E> with Responder {
         return Reply {
-            sent: match encode(request) {
+            sent: match encode(&request) {
                 Ok(message) => Ok(self.responder.request(move message)),
                 Err(why) => Err(`${why}`),
             },

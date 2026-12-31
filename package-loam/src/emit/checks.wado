@@ -26,7 +26,7 @@ impl Caller {
     /// Whether `compute` takes `input`, one of the graph's, as the number its
     /// random numbers are drawn from rather than as a tensor.
     internal fn gives_seed(&self, input: &String) -> bool {
-        return *self == Caller::Program && *input == SEED;
+        return self == Caller::Program && input == SEED;
     }
 
     /// The line that runs `check`, which gives why an input is not of the shape
@@ -67,7 +67,7 @@ internal fn owed_checks(checked: &Checked, symbols: &mut Symbols, caller: &Calle
         if symbols.reads_lengths(&c.slack) {
             continue;
         }
-        lines.push(check_of(c, symbols, caller)?);
+        lines.push(check_of(&c, &mut symbols, &caller)?);
     }
     return Result::Ok(lines);
 }
@@ -84,9 +84,9 @@ internal fn checks_at(
     at_end: &mut Option<Symbols>,
     caller: &Caller,
 ) -> Result<List<String>, EmitError> {
-    let mut lines = owed_checks(checked, symbols, caller)?;
-    if let Some(end) = at_end {
-        for let check of owed_checks(checked, end, caller)? {
+    let mut lines = owed_checks(&checked, &mut symbols, &caller)?;
+    if let Some(end) = &mut at_end {
+        for let check of owed_checks(&checked, &mut end, &caller)? {
             if !lines.contains(&check) {
                 lines.push(check);
             }
@@ -110,9 +110,19 @@ internal fn branch_checks(
     let mut lines: List<String> = [];
     for let operation of &graph.nodes {
         let mut owed: List<List<String>> = [];
-        for let region of regions(operation, checked) {
-            let mut scope = checks_at(&region.checked, symbols, at_end, caller)?;
-            scope.extend(&branch_checks(&region.graph, &region.checked, names, conditions, symbols, at_end, caller)?);
+        for let region of regions(&operation, &checked) {
+            let mut scope = checks_at(&region.checked, &mut symbols, &mut at_end, &caller)?;
+            scope.extend(
+                &branch_checks(
+                    &region.graph,
+                    &region.checked,
+                    &names,
+                    &conditions,
+                    &mut symbols,
+                    &mut at_end,
+                    &caller,
+                )?,
+            );
             owed.push(scope);
         }
         if owed.into_iter().all(&|o| o.is_empty()) {
@@ -155,7 +165,7 @@ impl SpelledAxis {
         let { tensor, axis, extent, length } = self;
         return Result::Ok(
             caller.shape_line(
-                wado`extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(length)?})`,
+                wado`extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(&length)?})`,
             ),
         );
     }
@@ -178,7 +188,7 @@ internal struct InputChecks {
 
 /// The extent of axis `axis` of `input`, which the backend holds.
 internal fn held_extent(input: &String, axis: i32) -> String {
-    return `backend.extents_of(${*input})[${axis}]`;
+    return `backend.extents_of(&${input})[${axis}]`;
 }
 
 /// The checks of `graph`'s inputs, given how a run reads the extent of an
@@ -221,9 +231,9 @@ internal fn input_checks(
             }
         }
         let described = wado`"${vi.name}", [${axes.join(", ")}], ${stated}`;
-        checks.held.push(caller.shape_line(`extents_mismatch(&backend.extents_of(${ident}), ${described})`));
+        checks.held.push(caller.shape_line(`extents_mismatch(&backend.extents_of(&${ident}), ${described})`));
         if !cached.contains(vi.name) {
-            checks.host.push(caller.shape_line(`input_mismatch(${ident}, ${described})`));
+            checks.host.push(caller.shape_line(`input_mismatch(&${ident}, ${described})`));
         }
     }
     return checks;

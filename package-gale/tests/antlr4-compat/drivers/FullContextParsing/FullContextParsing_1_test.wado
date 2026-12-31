@@ -46,7 +46,7 @@ use t_LoopsSimulateTailRecursion from "../../grammars/FullContextParsing/LoopsSi
 test "stage_c_output: FullContextParsing/AmbiguityNoLoop" {
     let input = "a@";
     let expected = "alt 1\n";
-    let result = t_AmbiguityNoLoop::parse_prog(&input);
+    let result = t_AmbiguityNoLoop::parse_prog(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -59,9 +59,9 @@ test "stage_c_output: FullContextParsing/AmbiguityNoLoop" {
 test "stage_b_sub: FullContextParsing/ExprAmbiguity_1" {
     let input = "a+b";
     let expected = "(expr a + (expr b))";
-    let result = t_ExprAmbiguity_1::parse_s(&input);
+    let result = t_ExprAmbiguity_1::parse_s(input);
     let actual = t_ExprAmbiguity_1::to_string_subtree(&result, "expr");
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -73,9 +73,9 @@ test "stage_b_sub: FullContextParsing/ExprAmbiguity_1" {
 test "stage_b_sub: FullContextParsing/ExprAmbiguity_2" {
     let input = "a+b*c";
     let expected = "(expr a + (expr b * (expr c)))";
-    let result = t_ExprAmbiguity_1::parse_s(&input);
+    let result = t_ExprAmbiguity_1::parse_s(input);
     let actual = t_ExprAmbiguity_1::to_string_subtree(&result, "expr");
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -86,7 +86,7 @@ test "stage_b_sub: FullContextParsing/ExprAmbiguity_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: FullContextParsing/FullContextIF_THEN_ELSEParse_1" {
     let input = "{ if x then return }";
-    let result = t_FullContextIF_THEN_ELSEParse_1::parse_s(&input);
+    let result = t_FullContextIF_THEN_ELSEParse_1::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -99,7 +99,7 @@ test "stage_a_parse: FullContextParsing/FullContextIF_THEN_ELSEParse_1" {
 test "stage_b_oracle: FullContextParsing/FullContextIF_THEN_ELSEParse_1" {
     let input = "{ if x then return }";
     let expected = "(s { (stat if x then (stat return)) })";
-    let result = t_FullContextIF_THEN_ELSEParse_1::parse_s(&input);
+    let result = t_FullContextIF_THEN_ELSEParse_1::parse_s(input);
     let actual = t_FullContextIF_THEN_ELSEParse_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -112,7 +112,7 @@ test "stage_b_oracle: FullContextParsing/FullContextIF_THEN_ELSEParse_1" {
 test "stage_c_output: FullContextParsing/LoopsSimulateTailRecursion" {
     let input = "a(i)<-x";
     let expected = "pass: a(i)<-x\n";
-    let result = t_LoopsSimulateTailRecursion::parse_prog(&input);
+    let result = t_LoopsSimulateTailRecursion::parse_prog(input);
     let actual = result.output;
     assert actual == expected;
 }

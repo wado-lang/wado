@@ -21,8 +21,7 @@ struct Trickle {
 }
 
 impl Stream<u8> for Trickle {
-    fn begin_read(&mut self, this: &Stream<u8>, max: i32, into: ReadInto) -> StartedRead<u8> {
-        let _ = [this, into];
+    fn begin_read(&mut self, _this: &Stream<u8>, max: i32, _into: ReadInto) -> StartedRead<u8> {
         let end = i32::min(self.content.len(), self.at + i32::min(max, self.step));
         let items = self.content[self.at..<end].to_list() as List<u8>;
         self.at = end;
@@ -56,14 +55,14 @@ test "lengthen keeps the bytes, in the block or past it" {
 
 test "of_bytes copies a range and pads it with zeros" {
     let source: ByteList = [1, 2, 3, 4, 5];
-    assert LinearArray::<u8>::of_bytes(&source, 1, 3).to_list() == [2, 3, 4];
-    assert LinearArray::<u8>::of_bytes(&source, 3, 2, 2).to_list() == [4, 5, 0, 0];
+    assert LinearArray::<u8>::of_bytes(source, 1, 3).to_list() == [2, 3, 4];
+    assert LinearArray::<u8>::of_bytes(source, 3, 2, 2).to_list() == [4, 5, 0, 0];
     assert LinearArray::<u8>::of_bytes(source.as_byte_slice().slice(1, 5), 1, 2).to_list() == [3, 4];
 }
 
 test "to_byte_list copies the first bytes" {
     let source: ByteList = [1, 2, 3];
-    assert LinearArray::<u8>::of_bytes(&source, 0, 3).to_byte_list(2) == [1, 2];
+    assert LinearArray::<u8>::of_bytes(source, 0, 3).to_byte_list(2) == [1, 2];
 }
 
 test "load_at and store_at move a value little-endian at any offset" {
@@ -76,7 +75,7 @@ test "load_at and store_at move a value little-endian at any offset" {
 
 test "copy_within copies a range onto one it overlaps, either way" {
     let source: ByteList = [1, 2, 3, 4, 5, 6];
-    let mut bytes = LinearArray::<u8>::of_bytes(&source, 0, 6);
+    let mut bytes = LinearArray::<u8>::of_bytes(source, 0, 6);
     bytes.copy_within(2, 0, 3);
     assert bytes.to_list() == [1, 2, 1, 2, 3, 6];
     bytes.copy_within(0, 1, 4);
@@ -85,7 +84,7 @@ test "copy_within copies a range onto one it overlaps, either way" {
 
 test "copy_from copies a range of another array" {
     let source: ByteList = [1, 2, 3, 4, 5, 6];
-    let mut bytes = LinearArray::<u8>::of_bytes(&source, 0, 6);
+    let mut bytes = LinearArray::<u8>::of_bytes(source, 0, 6);
     let other = LinearArray::<u8>::filled(2, 9);
     bytes.copy_from(4, &other, 0, 2);
     assert bytes.to_list() == [1, 2, 3, 4, 9, 9];
@@ -104,7 +103,7 @@ fn view_load_u16(view: &ListView<u8>, offset: i32) -> u16 {
 test "a view's load_at reads a value little-endian at any offset, lent or copied" {
     let bytes: ByteList = [1, 2, 3, 4];
     assert view_load_u16(bytes, 1) == 0x0302;
-    assert view_load_u16(&LinearArray::<u8>::of_bytes(&bytes, 0, 4), 2) == 0x0403;
+    assert view_load_u16(&LinearArray::<u8>::of_bytes(bytes, 0, 4), 2) == 0x0403;
 }
 
 fn view_sum(view: &ListView<i32>) -> i32 {
@@ -426,19 +425,17 @@ test "a list lowers to a view of a copy, at each width" {
 
 test "an array lowers to a view of its own block" {
     let mut array = LinearArray::<u16>::filled(3, 7);
-    let view = (&array).lowered();
     array[1] = 9;
-    assert view.len() == 3;
-    assert view.at(1) == 9;
-    assert view[2] == 7;
+    assert array.lowered().len() == 3;
+    assert array.lowered().at(1) == 9;
+    assert array.lowered()[2] == 7;
 }
 
 test "an empty view holds nothing" {
     let empty: List<f32> = [];
-    let view = empty.lowered();
-    assert view.is_empty();
-    assert view.to_list() == empty;
-    assert !(&LinearArray::<u8>::filled(1, 0)).lowered().is_empty();
+    assert empty.lowered().is_empty();
+    assert empty.lowered().to_list() == empty;
+    assert !LinearArray::<u8>::filled(1, 0).lowered().is_empty();
 }
 
 #[expect_trap]

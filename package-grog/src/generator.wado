@@ -16,7 +16,7 @@ export fn generate(req: Request) -> Result<Response, Error> with Stream {
         },
     };
     let runtime = runtime_of(&req.module)?;
-    let file = read(&source).map_err(&|e| at(&path, EmitError::Invalid(e)))?;
+    let file = read(source).map_err(&|e| at(&path, EmitError::Invalid(e)))?;
     let generated = emit(&file, &module, runtime).map_err(&|e| at(&path, e))?;
     let files: List<OutputFile> = [
         OutputFile {
@@ -31,7 +31,7 @@ export fn generate(req: Request) -> Result<Response, Error> with Stream {
 /// The package spec the generated code imports the runtime from: the one Grog
 /// was invoked under, since the consumer's `[dependencies]` names it the same.
 fn runtime_of(module: &String) -> Result<String, Error> {
-    return package_of(module).ok_or(Error::Unsupported(
+    return package_of(&module).ok_or(Error::Unsupported(
         `grog: invoked by the path ${module}; name it by the package spec its runtime is a dependency under`,
     ));
 }

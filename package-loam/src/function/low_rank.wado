@@ -115,23 +115,23 @@ internal fn hyper_connection_low_rank_mix(
     decomposed.fitted([up_weight, 0], [down_weight, 1], _::Equal)?;
     decomposed.fitted([up_weight, 1], [given, last], _::Equal)?;
     decomposed.fitted([inject_weight, 0], [given, last], _::Equal)?;
-    branches.counted_by(decomposed, [inject_weight, 1])?;
+    branches.counted_by(&mut decomposed, [inject_weight, 1])?;
 
     body.computes_in(ElementKind::F32);
-    let rounded = |body: &mut FunctionBody, x: &String| body.binary(_::CastLike, x, &given);
+    let rounded = |body: &mut FunctionBody, x: &String| body.binary(_::CastLike, &x, &given);
     let shape = body.unary(_::Shape, &given);
     let streams = match [prev_block_output, prev_post_gate] {
         [null, null] => given,
         [Some(block_output), Some(gate_rows)] => {
-            branches.led(decomposed, block_output, last + 1)?;
-            branches.held_by(decomposed, [block_output, last])?;
-            branches.led(decomposed, gate_rows, last + 1)?;
-            branches.counted_by(decomposed, [gate_rows, last])?;
+            branches.led(&mut decomposed, block_output, last + 1)?;
+            branches.held_by(&mut decomposed, [block_output, last])?;
+            branches.led(&mut decomposed, gate_rows, last + 1)?;
+            branches.counted_by(&mut decomposed, [gate_rows, last])?;
             let gate = body.binary(_::Unsqueeze, &body.cast(gate_rows), &body.ints([-1]));
             let block = body.binary(_::Unsqueeze, &body.cast(block_output), &body.ints([-2]));
-            let apart = branches.grouped(body);
+            let apart = branches.grouped(&mut body);
             let mixed = body.binary(_::Add, &apart, &body.binary(_::Mul, &gate, &block));
-            rounded(body, &body.shaped(&mixed, [shape]));
+            rounded(&mut body, &body.shaped(&mixed, [shape]));
         },
         // "Provide together".
         _ => {
@@ -139,22 +139,22 @@ internal fn hyper_connection_low_rank_mix(
         },
     };
     body.kept_as(&streams, &streams_out);
-    let apart = branches.apart(body, &body.cast(streams));
-    let scale = branches.apart(body, &body.cast(norm_scale));
+    let apart = branches.apart(&mut body, &body.cast(streams));
+    let scale = branches.apart(&mut body, &body.cast(norm_scale));
     let unit = body.rms_normalized(&apart, &body.ints([-1]), epsilon);
-    let normed = body.cast(rounded(body, &body.binary(_::Mul, &unit, &scale)));
+    let normed = body.cast(rounded(&mut body, &body.binary(_::Mul, &unit, &scale)));
     let rows = body.shaped(&normed, [shape]);
     if pre_output matches { Some(_) } {
-        let down = rounded(body, &body.binary(_::MatMul, &rows, &body.cast(down_weight)));
-        let hidden = scaled_silu_of(body, &down, &body.constant(alpha));
-        let up = rounded(body, &body.binary(_::MatMul, &body.cast(hidden), &body.cast(up_weight)));
-        let gates = branches.apart(body, &body.cast(body.unary(_::Sigmoid, &up)));
+        let down = rounded(&mut body, &body.binary(_::MatMul, &rows, &body.cast(down_weight)));
+        let hidden = scaled_silu_of(&mut body, &down, &body.constant(alpha));
+        let up = rounded(&mut body, &body.binary(_::MatMul, &body.cast(hidden), &body.cast(up_weight)));
+        let gates = branches.apart(&mut body, &body.cast(body.unary(_::Sigmoid, &up)));
         let sum = body.reduced_away(_::ReduceSum, &body.binary(_::Mul, &normed, &gates), [-2]);
         body.output_like(&body.binary(_::Mul, &body.constant(reduction), &sum), &given, &pre_output);
     }
     if post_gate matches { Some(_) } {
-        let inject = rounded(body, &body.binary(_::MatMul, &rows, &body.cast(inject_weight)));
-        let divided = rounded(body, &body.binary(_::Div, &body.cast(inject), &body.constant(gate_div)));
+        let inject = rounded(&mut body, &body.binary(_::MatMul, &rows, &body.cast(inject_weight)));
+        let divided = rounded(&mut body, &body.binary(_::Div, &body.cast(inject), &body.constant(gate_div)));
         let open = body.cast(body.unary(_::Sigmoid, &divided));
         body.output_like(&body.binary(_::Mul, &open, &body.constant(gate_mul)), &given, &post_gate);
     }

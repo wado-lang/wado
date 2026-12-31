@@ -34,7 +34,7 @@ fn consume_three(p: &mut Parser) -> Result<i32, String> {
 // Returns Result — when inlined + ?, creates match(LabeledBlock { ... })
 fn advance_then_consume(p: &mut Parser) -> Result<i32, String> {
     let skipped = p.advance();
-    let result = consume_three(p)?;
+    let result = consume_three(&mut p)?;
     return Result::<i32, String>::Ok(skipped + result);
 }
 
@@ -45,7 +45,7 @@ fn parse_all(p: &mut Parser) -> Result<i32, String> {
         let b = p.current();
         let c = p.current();
         let d = p.current();
-        let r = advance_then_consume(p)?;
+        let r = advance_then_consume(&mut p)?;
         total = total + r;
     }
     return Result::<i32, String>::Ok(total);
