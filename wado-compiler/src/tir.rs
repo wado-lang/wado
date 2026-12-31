@@ -1353,18 +1353,6 @@ impl FunctionRef {
         }
     }
 
-    /// `intrinsic` at `type_args`.
-    pub fn of_intrinsic_at(intrinsic: Intrinsic, type_args: Vec<TypeId>) -> Self {
-        Self {
-            monomorph_info: Some(MonomorphInfo {
-                generic_name: intrinsic.name().to_string(),
-                impl_type_args: type_args,
-                method_type_args: Vec::new(),
-            }),
-            ..Self::of_intrinsic(intrinsic)
-        }
-    }
-
     /// Create a `FunctionRef` by extracting metadata from a resolved `TirFunction`.
     pub fn from_resolved(func: &TirFunction, module_source: ModuleSource) -> Self {
         Self {

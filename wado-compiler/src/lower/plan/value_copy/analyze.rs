@@ -76,8 +76,10 @@ impl TirRefVisitor for SeedWalker<'_> {
         // A `copy_value::<T>` the source wrote is rewritten into the helper for
         // `T` whatever `T` is, a scalar included, so the copy rules do not
         // decide whether this one exists.
-        if let TirExprKind::Call { func, .. } = &expr.kind
-            && let Some(marked) = copy_value_type_arg(func)
+        if let TirExprKind::Call {
+            func, type_args, ..
+        } = &expr.kind
+            && let Some(marked) = copy_value_type_arg(func, type_args)
         {
             self.out.insert(marked);
         }

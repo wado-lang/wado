@@ -81,6 +81,13 @@ impl Templates {
     }
 }
 
+/// Whether a call of `func` is pointed at an instance. A template with no body
+/// has nothing to instantiate: its call keeps the type arguments, so a builtin
+/// is one function whatever types it is called at.
+fn instantiates(func: &TirFunction) -> bool {
+    func.is_template() && func.body.is_some()
+}
+
 /// The bodies a run has yet to rewrite: an earlier run left the functions
 /// before `scanned` rewritten, and the global initializers, which a resume
 /// adds none of.
@@ -282,7 +289,7 @@ pub fn monomorphize(
 ) -> Monomorphization {
     let mut generic_functions = Templates::default();
     for func_rc in &flat.functions {
-        if func_rc.borrow().is_template() {
+        if instantiates(&func_rc.borrow()) {
             generic_functions.insert(func_rc);
         }
     }
@@ -767,7 +774,7 @@ impl Monomorphizer {
         let mut generic_functions = external_generic_functions.clone();
 
         for func_rc in &module.functions {
-            if func_rc.borrow().is_template() {
+            if instantiates(&func_rc.borrow()) {
                 generic_functions.insert(func_rc);
             }
         }

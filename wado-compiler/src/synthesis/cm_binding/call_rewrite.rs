@@ -235,7 +235,7 @@ enum CmCallKind {
 
 /// Which CM function a call binds, found from the declaration it calls and
 /// never from its spelling: two interfaces may share a name.
-pub(super) struct CmCallSites<'a> {
+pub(in crate::synthesis) struct CmCallSites<'a> {
     pub(super) registry: &'a CmInterfaceRegistry,
     /// The key each operation of an interface or resource binds.
     operation_keys: IndexMap<DefId, String>,
@@ -248,7 +248,7 @@ pub(super) struct CmCallSites<'a> {
 }
 
 impl<'a> CmCallSites<'a> {
-    pub(super) fn new(
+    pub(in crate::synthesis) fn new(
         registry: &'a CmInterfaceRegistry,
         modules: &IndexMap<ModuleSource, TirModule>,
         defs: &DefTable,
@@ -302,8 +302,9 @@ impl<'a> CmCallSites<'a> {
         self.owners.get(key).into_iter().flatten()
     }
 
-    /// The module the binding of `key` belongs to.
-    pub(super) fn home(&self, key: &str) -> &ModuleSource {
+    /// The module the binding of `key` belongs to, with every function
+    /// synthesized beside it.
+    pub(in crate::synthesis) fn home(&self, key: &str) -> &ModuleSource {
         &self.homes[key]
     }
 

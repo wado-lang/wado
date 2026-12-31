@@ -99,8 +99,10 @@ impl TirRefVisitor for Collector<'_> {
         if self.copies_owned && value_copy::needs_value_copy(expr.type_id, self.type_table) {
             self.out.insert(expr.type_id);
         }
-        if let TirExprKind::Call { func, .. } = &expr.kind
-            && let Some(t) = copy_value_type_arg(func)
+        if let TirExprKind::Call {
+            func, type_args, ..
+        } = &expr.kind
+            && let Some(t) = copy_value_type_arg(func, type_args)
         {
             self.out.insert(t);
         }
@@ -512,7 +514,7 @@ fn build_struct_copy(
 /// gets resolved to the `$value_copy$` helper by
 /// [`crate::lower::translate`] when the TIR is folded into NIR.
 fn wrap_copy_value(expr: TirExpr, type_id: TypeId, span: Span) -> TirExpr {
-    let func = FunctionRef::of_intrinsic_at(Intrinsic::CopyValue, vec![type_id]);
+    let func = FunctionRef::of_intrinsic(Intrinsic::CopyValue);
     TirExpr::new(
         TirExprKind::Call {
             func: Box::new(func),
@@ -543,7 +545,7 @@ fn build_array_clone(
     } else {
         Intrinsic::ArrayClone
     };
-    let func = FunctionRef::of_intrinsic_at(clone, vec![elem_type]);
+    let func = FunctionRef::of_intrinsic(clone);
     let ref_type = type_table.borrow_mut().make_ref(array_ty);
     let arr_ref = TirExpr::new(
         TirExprKind::Unary {

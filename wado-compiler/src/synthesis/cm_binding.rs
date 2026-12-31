@@ -42,7 +42,8 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::world_registry::{ComponentExport, TEST_WORLD, WorldExportInfo, WorldInfo};
 
-use call_rewrite::{CmCallSites, collect_effect_calls_in_block, rewrite_calls_in_block};
+pub(super) use call_rewrite::CmCallSites;
+use call_rewrite::{collect_effect_calls_in_block, rewrite_calls_in_block};
 pub(super) use callback_export::callback_func_name;
 use callback_export::{HostCalls, synthesize_callback_exports, synthesize_extern_slot_exports};
 use export_adapter::{

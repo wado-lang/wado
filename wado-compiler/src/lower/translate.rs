@@ -2747,7 +2747,7 @@ impl FunctionTranslator<'_, '_> {
         result_type: tir::TypeId,
     ) -> ExprKind {
         if args.len() == 1
-            && let Some(type_id) = value_copy::copy_value_type_arg(func)
+            && let Some(type_id) = value_copy::copy_value_type_arg(func, type_args)
             && let Some((helper_module, helper_name)) = self
                 .base
                 .value_copy
