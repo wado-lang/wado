@@ -36,8 +36,8 @@ internal fn alt_meets_gate(
         panic("predicates are tracked to every rule's left edge before any alternative is weighed");
     };
     let mut met: List<MetPredicate> = [];
-    let _ = met_at(&alt.elements, &alt.actions, 0, site, analysis, &edges.value, &mut met);
-    return met.into_iter().any(&|m| met_renders(&m, settings, &analysis.actions()));
+    let _ = met_at(&alt.elements, &alt.actions, 0, &site, &analysis, &edges.value, &mut met);
+    return met.into_iter().any(&|m| met_renders(&m, &settings, &analysis.actions()));
 }
 
 /// Every decision's `DecisionPredicates` entry, empty where predicates do not
@@ -53,7 +53,7 @@ internal fn decision_predicates(settings: &GenSettings, analysis: &mut GrammarAn
     if !settings.emit_actions {
         return out;
     }
-    let edges = left_edges(analysis);
+    let edges = left_edges(&mut analysis);
     let mut walk = DecisionWalk { out, exits: List::filled(rules.len(), []), grew: true };
     while walk.grew {
         walk.grew = false;
@@ -67,7 +67,7 @@ internal fn decision_predicates(settings: &GenSettings, analysis: &mut GrammarAn
             let exit = walk.exits[r];
             let mut body: List<MetPredicate> = [];
             for let alt of &rule.value.alternatives {
-                if met_at(&alt.elements, &alt.actions, 0, &site, analysis, &edges.value, &mut body) {
+                if met_at(&alt.elements, &alt.actions, 0, &site, &analysis, &edges.value, &mut body) {
                     extend_met(&mut body, &exit);
                 }
             }
@@ -76,13 +76,13 @@ internal fn decision_predicates(settings: &GenSettings, analysis: &mut GrammarAn
                 // Past the left operand the loop enters a suffix or leaves the rule.
                 let mut lr_loop: List<MetPredicate> = [];
                 for let alt of &rule.value.alternatives {
-                    if alt_is_left_recursive(alt, &rule.value.name) {
+                    if alt_is_left_recursive(&alt, rule.value.name) {
                         let _ = met_at(
                             &alt.elements,
                             &alt.actions,
                             1,
                             &site,
-                            analysis,
+                            &analysis,
                             &edges.value,
                             &mut lr_loop,
                         );
@@ -97,7 +97,7 @@ internal fn decision_predicates(settings: &GenSettings, analysis: &mut GrammarAn
                     &alt.actions,
                     &site,
                     &exit,
-                    analysis,
+                    &analysis,
                     &edges.value,
                     &mut walk,
                 );
@@ -131,32 +131,32 @@ fn walk_sequence_decisions(
     let mut after: List<MetPredicate> = [];
     for let mut j = elements.len(); j >= 1; j -= 1 {
         let mut met: List<MetPredicate> = [];
-        if placed_at(actions, j, site, &mut met) {
+        if placed_at(&actions, j, &site, &mut met) {
             if j == elements.len() {
-                extend_met(&mut met, cont);
+                extend_met(&mut met, &cont);
             } else {
-                element_met(&elements[j], site, analysis, edges, &mut met);
-                if empties_freely(&elements[j], analysis, edges) {
+                element_met(&elements[j], &site, &analysis, &edges, &mut met);
+                if empties_freely(&elements[j], &analysis, &edges) {
                     extend_met(&mut met, &after);
                 }
             }
         }
         after = met;
-        walk_element_decisions(&elements[j - 1], site, &after, analysis, edges, walk);
+        walk_element_decisions(&elements[j - 1], &site, &after, &analysis, &edges, &mut walk);
     }
 }
 
 /// Push the predicates placed before element `j`, in order; whether no action
 /// placed there stops prediction first.
 fn placed_at(actions: &List<AltAction>, j: i32, site: &PredicateSite, out: &mut List<MetPredicate>) -> bool {
-    for let a of actions {
+    for let a of &actions {
         if a.before_index != j {
             continue;
         }
         if a.kind matches { _::Action } {
             return false;
         }
-        push_met(out, a, site);
+        push_met(&mut out, &a, &site);
     }
     return true;
 }
@@ -169,36 +169,40 @@ fn walk_element_decisions(
     edges: &RuleLeftEdges,
     walk: &mut DecisionWalk,
 ) {
-    match elem {
-        Label(l) => walk_element_decisions(&l.element, site, cont, analysis, edges, walk),
+    match &elem {
+        Label(l) => walk_element_decisions(&l.element, &site, &cont, &analysis, &edges, &mut walk),
         Group(g) => {
             let mut met: List<MetPredicate> = [];
             for let galt of &g.alternatives {
-                if met_at(&galt.elements, &galt.actions, 0, site, analysis, edges, &mut met) {
-                    extend_met(&mut met, cont);
+                if met_at(&galt.elements, &galt.actions, 0, &site, &analysis, &edges, &mut met) {
+                    extend_met(&mut met, &cont);
                 }
             }
             walk.out.record(g.atn_decision, met);
             for let galt of &g.alternatives {
-                walk_sequence_decisions(&galt.elements, &galt.actions, site, cont, analysis, edges, walk);
+                walk_sequence_decisions(&galt.elements, &galt.actions, &site, &cont, &analysis, &edges, &mut walk);
             }
         },
         Repeat(rep) => {
             let mut met: List<MetPredicate> = [];
-            element_met(&rep.element, site, analysis, edges, &mut met);
-            extend_met(&mut met, cont);
+            element_met(&rep.element, &site, &analysis, &edges, &mut met);
+            extend_met(&mut met, &cont);
             walk.out.record(rep.atn_decision, met);
             // Past an iteration, a loop re-enters its body or leaves.
-            let body_cont = if rep.kind matches { _::Optional } { cont } else { &met };
-            walk_element_decisions(&rep.element, site, body_cont, analysis, edges, walk);
+            if rep.kind matches { _::Optional } {
+                walk_element_decisions(&rep.element, &site, &cont, &analysis, &edges, &mut walk);
+            } else {
+                walk_element_decisions(&rep.element, &site, &met, &analysis, &edges, &mut walk);
+            }
         },
         RuleRef(r) => {
             // The callee's decision sees none of this rule's values or labels.
             let outside = PredicateSite { rule_index: site.rule_index, vals_in_scope: false, foreign: true };
-            let callee = analysis.rule_index_of(&r.name);
+            let callee = analysis.rule_index_of(r.name);
             let known = walk.exits[callee].len();
-            for let [a, at] of cont {
-                push_met(&mut walk.exits[callee], a, if at.rule_index == site.rule_index { &outside } else { at });
+            for let [a, at] of &cont {
+                let seen_from = if at.rule_index == site.rule_index { outside } else { at };
+                push_met(&mut walk.exits[callee], &a, &seen_from);
             }
             walk.grew = walk.grew || walk.exits[callee].len() > known;
         },
@@ -208,23 +212,23 @@ fn walk_element_decisions(
 }
 
 fn extend_met(met: &mut List<MetPredicate>, more: &List<MetPredicate>) {
-    for let m of more {
-        push_met(met, &m.0, &m.1);
+    for let m of &more {
+        push_met(&mut met, &m.0, &m.1);
     }
 }
 
 /// Record `a` met at `site`. Met in the decision's own invocation as well as in
 /// another, it keeps the own site: the simulator tells the paths apart.
 fn push_met(met: &mut List<MetPredicate>, a: &AltAction, site: &PredicateSite) {
-    for let m of &mut *met {
+    for let m of &mut met {
         if m.0.source.action_id == a.source.action_id {
             if m.1.foreign && !site.foreign {
-                m.1 = *site;
+                m.1 = site;
             }
             return;
         }
     }
-    met.push([*a, *site]);
+    met.push([a, site]);
 }
 
 /// The predicates prediction meets entering the sequence `elements` (its
@@ -242,14 +246,14 @@ internal fn predicates_met_at(
     analysis: &mut GrammarAnalysis,
     out: &mut List<MetPredicate>,
 ) -> bool {
-    return met_at(elements, actions, index, site, analysis, &left_edges(analysis).value, out);
+    return met_at(&elements, &actions, index, &site, &analysis, &left_edges(&mut analysis).value, &mut out);
 }
 
 fn left_edges(analysis: &mut GrammarAnalysis) -> Shared<RuleLeftEdges> {
     if let Some(derived) = analysis.left_edges() {
         return derived;
     }
-    let edges = Shared::new(derive_left_edges(analysis));
+    let edges = Shared::new(derive_left_edges(&mut analysis));
     analysis.set_left_edges(edges);
     return edges;
 }
@@ -263,7 +267,7 @@ internal fn predicates_met_entering(
     analysis: &mut GrammarAnalysis,
 ) -> List<MetPredicate> {
     let mut met: List<MetPredicate> = [];
-    let _ = predicates_met_at(elements, actions, index, site, analysis, &mut met);
+    let _ = predicates_met_at(&elements, &actions, index, &site, &mut analysis, &mut met);
     return met;
 }
 
@@ -279,7 +283,7 @@ fn derive_left_edges(analysis: &mut GrammarAnalysis) -> RuleLeftEdges {
     while grew {
         grew = false;
         for let mut r = 0; r < rules.len(); r += 1 {
-            if !edges.empties_freely[r] && any_alt_empties_freely(&rules[r].value.alternatives, analysis, &edges) {
+            if !edges.empties_freely[r] && any_alt_empties_freely(&rules[r].value.alternatives, &analysis, &edges) {
                 edges.empties_freely[r] = true;
                 grew = true;
             }
@@ -291,7 +295,7 @@ fn derive_left_edges(analysis: &mut GrammarAnalysis) -> RuleLeftEdges {
         for let mut r = 0; r < rules.len(); r += 1 {
             let mut met: List<MetPredicate> = [];
             for let alt of &rules[r].value.alternatives {
-                let _ = met_at(&alt.elements, &alt.actions, 0, &entry_site(r), analysis, &edges, &mut met);
+                let _ = met_at(&alt.elements, &alt.actions, 0, &entry_site(r), &analysis, &edges, &mut met);
             }
             if met.len() > edges.predicates[r].len() {
                 edges.predicates[r] = met.into_iter().map(|m| [m.0, m.1.rule_index]).collect();
@@ -327,13 +331,13 @@ fn met_at(
             if a.kind matches { _::Action } {
                 return false;
             }
-            push_met(out, &a, site);
+            push_met(&mut out, &a, &site);
         }
         if i == elements.len() {
             return true;
         }
-        element_met(&elements[i], site, analysis, edges, out);
-        if !empties_freely(&elements[i], analysis, edges) {
+        element_met(&elements[i], &site, &analysis, &edges, &mut out);
+        if !empties_freely(&elements[i], &analysis, &edges) {
             return false;
         }
     }
@@ -348,19 +352,19 @@ fn element_met(
     edges: &RuleLeftEdges,
     out: &mut List<MetPredicate>,
 ) {
-    match elem {
+    match &elem {
         RuleRef(r) => {
-            for let [a, at] of &edges.predicates[analysis.rule_index_of(&r.name)] {
-                push_met(out, a, &entry_site(*at));
+            for let [a, at] of &edges.predicates[analysis.rule_index_of(r.name)] {
+                push_met(&mut out, &a, &entry_site(at));
             }
         },
         Group(g) => {
             for let galt of &g.alternatives {
-                let _ = met_at(&galt.elements, &galt.actions, 0, site, analysis, edges, out);
+                let _ = met_at(&galt.elements, &galt.actions, 0, &site, &analysis, &edges, &mut out);
             }
         },
-        Label(l) => element_met(&l.element, site, analysis, edges, out),
-        Repeat(r) => element_met(&r.element, site, analysis, edges, out),
+        Label(l) => element_met(&l.element, &site, &analysis, &edges, &mut out),
+        Repeat(r) => element_met(&r.element, &site, &analysis, &edges, &mut out),
         TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => {
         },
     }
@@ -369,11 +373,11 @@ fn element_met(
 /// Whether `elem` can match nothing without running an action, as far as
 /// `edges.empties_freely` knows of the rules.
 fn empties_freely(elem: &Element, analysis: &GrammarAnalysis, edges: &RuleLeftEdges) -> bool {
-    return match elem {
-        Label(l) => empties_freely(&l.element, analysis, edges),
-        Repeat(r) => r.kind matches { _::Optional | _::Star } || empties_freely(&r.element, analysis, edges),
-        Group(g) => any_alt_empties_freely(&g.alternatives, analysis, edges),
-        RuleRef(r) => edges.empties_freely[analysis.rule_index_of(&r.name)],
+    return match &elem {
+        Label(l) => empties_freely(&l.element, &analysis, &edges),
+        Repeat(r) => r.kind matches { _::Optional | _::Star } || empties_freely(&r.element, &analysis, &edges),
+        Group(g) => any_alt_empties_freely(&g.alternatives, &analysis, &edges),
+        RuleRef(r) => edges.empties_freely[analysis.rule_index_of(r.name)],
         TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => false,
     };
 }
@@ -383,7 +387,7 @@ fn any_alt_empties_freely(alts: &List<Alternative>, analysis: &GrammarAnalysis, 
         .into_iter()
         .any(
             &|alt| !alt.actions.into_iter().any(&|a| a.kind matches { _::Action })
-                && alt.elements.into_iter().all(&|e| empties_freely(&e, analysis, edges)),
+                && alt.elements.into_iter().all(&|e| empties_freely(&e, &analysis, &edges)),
         );
 }
 
@@ -405,11 +409,11 @@ internal fn alt_scan_gate_conditions(
     analysis: &GrammarAnalysis,
     site: &PredicateSite,
 ) -> String {
-    let conds = alt_scan_gate_conjunction(alt, settings, analysis, site);
+    let conds = alt_scan_gate_conjunction(&alt, &settings, &analysis, &site);
     if conds.is_empty() {
         return conds;
     }
-    return scan_answered_at_edge(settings, &conds);
+    return scan_answered_at_edge(&settings, conds);
 }
 
 /// The predicates past the left edge of `alt` that a scan starting at element
@@ -428,12 +432,12 @@ internal fn alt_scan_checks(
     if !settings.emit_actions {
         return out;
     }
-    for let [a, _] of &predicates_met_entering(&alt.elements, &alt.actions, from, site, analysis) {
+    for let [a, _] of &predicates_met_entering(&alt.elements, &alt.actions, from, &site, &mut analysis) {
         if a.before_index == 0 || !alt.actions.into_iter().any(&|own| own.source.action_id == a.source.action_id) {
             continue;
         }
-        if let Some(code) = scan_gate_condition_for(a, settings, &analysis.actions(), site) {
-            out.push([a.before_index, scan_answered_at_edge(settings, &code)]);
+        if let Some(code) = scan_gate_condition_for(&a, &settings, &analysis.actions(), &site) {
+            out.push([a.before_index, scan_answered_at_edge(&settings, code)]);
         }
     }
     return out;
@@ -457,8 +461,8 @@ internal fn alt_scan_escapes(
         return out;
     }
     for let i of from..<alt.elements.len() {
-        let paths = element_empty_paths(&alt.elements[i], settings, analysis, site, &mut []);
-        if let Some(cond) = scan_escape_condition(settings, &paths.escapes) {
+        let paths = element_empty_paths(&alt.elements[i], &settings, &mut analysis, &site, &mut []);
+        if let Some(cond) = scan_escape_condition(&settings, &paths.escapes) {
             out.after_elements.push([i + 1, cond]);
         }
     }
@@ -469,7 +473,9 @@ internal fn alt_scan_escapes(
         .into_iter()
         .any(&|i| !element_is_terminal(&alt.elements[i]));
     if action.before_index >= from && answers_after {
-        out.at_action = Option::Some([action.before_index, scan_escape_condition(settings, &ScanCond::Always).unwrap()]);
+        out.at_action = Option::Some(
+            [action.before_index, scan_escape_condition(&settings, &ScanCond::Always).unwrap()],
+        );
     }
     return out;
 }
@@ -482,7 +488,7 @@ internal struct ScanEscapes {
 }
 
 fn element_is_terminal(elem: &Element) -> bool {
-    return match *elem {
+    return match elem {
         Label(l) => element_is_terminal(&l.element),
         TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => true,
         RuleRef(_) | Group(_) | Repeat(_) => false,
@@ -493,10 +499,10 @@ fn element_is_terminal(elem: &Element) -> bool {
 /// or `null` where `when` never does.
 fn scan_escape_condition(settings: &GenSettings, when: &ScanCond) -> Option<String> {
     let at_edge = `${SCAN_GATE_HANDLE}.${settings.scan_edge_field} == pos`;
-    return match *when {
+    return match when {
         _::Never => null,
         _::Always => Option::Some(at_edge),
-        When(c) => Option::Some(`${at_edge} && ${and_operand(&c)}`),
+        When(c) => Option::Some(`${at_edge} && ${and_operand(c)}`),
     };
 }
 
@@ -520,7 +526,7 @@ fn cond_and(a: ScanCond, b: ScanCond) -> ScanCond {
     let When(y) = b else {
         unreachable();
     };
-    return ScanCond::When(`${and_operand(&x)} && ${and_operand(&y)}`);
+    return ScanCond::When(`${and_operand(x)} && ${and_operand(y)}`);
 }
 
 fn cond_or(a: ScanCond, b: ScanCond) -> ScanCond {
@@ -557,30 +563,36 @@ fn element_empty_paths(
     site: &PredicateSite,
     visited: &mut List<String>,
 ) -> EmptyPaths {
-    if !analysis.element_is_nullable_deep(elem, &mut []) {
+    if !analysis.element_is_nullable_deep(&elem, &mut []) {
         return NO_EMPTY_PATH;
     }
-    return match *elem {
-        Label(l) => element_empty_paths(&l.element, settings, analysis, site, visited),
+    return match elem {
+        Label(l) => element_empty_paths(&l.element, &settings, &mut analysis, &site, &mut visited),
         Repeat(r) => {
-            let inner = element_empty_paths(&r.element, settings, analysis, site, visited);
+            let inner = element_empty_paths(&r.element, &settings, &mut analysis, &site, &mut visited);
             let free = if r.kind matches { _::Optional | _::Star } { ScanCond::Always } else { inner.free };
             EmptyPaths { escapes: inner.escapes, free };
         },
-        Group(g) => alts_empty_paths(&g.alternatives, settings, analysis, site, visited),
+        Group(g) => alts_empty_paths(&g.alternatives, &settings, &mut analysis, &site, &mut visited),
         RuleRef(r) => {
-            if visited.contains_str(&r.name) {
+            if visited.contains_str(r.name) {
                 return NO_EMPTY_PATH;
             }
             visited.push(r.name);
             let callee_site = PredicateSite {
-                rule_index: analysis.rule_index_of(&r.name),
+                rule_index: analysis.rule_index_of(r.name),
                 vals_in_scope: false,
                 before_alternatives: true,
                 foreign: true,
             };
-            let callee = analysis.find_rule(&r.name).unwrap();
-            let paths = alts_empty_paths(&callee.value.alternatives, settings, analysis, &callee_site, visited);
+            let callee = analysis.find_rule(r.name).unwrap();
+            let paths = alts_empty_paths(
+                &callee.value.alternatives,
+                &settings,
+                &mut analysis,
+                &callee_site,
+                &mut visited,
+            );
             let _ = visited.pop();
             paths;
         },
@@ -596,8 +608,8 @@ fn alts_empty_paths(
     visited: &mut List<String>,
 ) -> EmptyPaths {
     let mut out = NO_EMPTY_PATH;
-    for let alt of alts {
-        let paths = alt_empty_paths(alt, settings, analysis, site, visited);
+    for let alt of &alts {
+        let paths = alt_empty_paths(&alt, &settings, &mut analysis, &site, &mut visited);
         out = EmptyPaths {
             escapes: cond_or(out.escapes, paths.escapes),
             free: cond_or(out.free, paths.free),
@@ -624,7 +636,7 @@ fn alt_empty_paths(
                 let past_action = if analysis.tail_is_nullable_deep(&alt.elements, i) { reach } else { ScanCond::Never };
                 return EmptyPaths { escapes: cond_or(escapes, past_action), free: ScanCond::Never };
             }
-            let holds = match scan_gate_condition_for(&a, settings, &analysis.actions(), site) {
+            let holds = match scan_gate_condition_for(&a, &settings, &analysis.actions(), &site) {
                 Some(code) => ScanCond::When(code),
                 null => ScanCond::Always,
             };
@@ -633,7 +645,7 @@ fn alt_empty_paths(
         if i == alt.elements.len() || reach matches { _::Never } {
             break;
         }
-        let paths = element_empty_paths(&alt.elements[i], settings, analysis, site, visited);
+        let paths = element_empty_paths(&alt.elements[i], &settings, &mut analysis, &site, &mut visited);
         escapes = cond_or(escapes, cond_and(reach, paths.escapes));
         reach = cond_and(reach, paths.free);
     }
@@ -652,7 +664,7 @@ internal fn scan_answers_predicates(
             rule_index: r,
             vals_in_scope: rule_returns_vals(&analysis.actions().rule_attrs()[r]),
         };
-        if any_alt_scan_answers(&rules[r].alternatives, settings, analysis, &site, &rules[r].name) {
+        if any_alt_scan_answers(&rules[r].alternatives, &settings, &mut analysis, &site, &rules[r].name) {
             return true;
         }
     }
@@ -668,14 +680,14 @@ fn any_alt_scan_answers(
     site: &PredicateSite,
     rule_name: &String = &NO_RULE,
 ) -> bool {
-    for let alt of alts {
-        let from = if !rule_name.is_empty() && alt_is_left_recursive(alt, rule_name) { 1 } else { 0 };
-        if !alt_scan_gate_conjunction(alt, settings, analysis, site).is_empty()
-            || !alt_scan_checks(alt, settings, analysis, site, from).is_empty() {
+    for let alt of &alts {
+        let from = if !rule_name.is_empty() && alt_is_left_recursive(&alt, rule_name) { 1 } else { 0 };
+        if !alt_scan_gate_conjunction(&alt, &settings, &analysis, &site).is_empty()
+            || !alt_scan_checks(&alt, &settings, &mut analysis, &site, from).is_empty() {
             return true;
         }
         for let e of &alt.elements {
-            if element_scan_answers(e, settings, analysis, site) {
+            if element_scan_answers(&e, &settings, &mut analysis, &site) {
                 return true;
             }
         }
@@ -691,11 +703,11 @@ fn element_scan_answers(
     analysis: &mut GrammarAnalysis,
     site: &PredicateSite,
 ) -> bool {
-    return match *elem {
-        Group(g) => any_alt_scan_answers(&g.alternatives, settings, analysis, site),
-        Label(l) => element_scan_answers(&l.element, settings, analysis, site),
-        Repeat(r) => element_scan_answers(&r.element, settings, analysis, site),
-        Not(n) => element_scan_answers(&n.element, settings, analysis, site),
+    return match elem {
+        Group(g) => any_alt_scan_answers(&g.alternatives, &settings, &mut analysis, &site),
+        Label(l) => element_scan_answers(&l.element, &settings, &mut analysis, &site),
+        Repeat(r) => element_scan_answers(&r.element, &settings, &mut analysis, &site),
+        Not(n) => element_scan_answers(&n.element, &settings, &mut analysis, &site),
         RuleRef(_) | TokenRef(_) | Literal(_) | Wildcard(_) => false,
     };
 }
@@ -711,7 +723,7 @@ fn alt_scan_gate_conjunction(
     }
     let mut conds: List<String> = [];
     for let a of &edge_gates(&alt.actions) {
-        if let Some(code) = scan_gate_condition_for(a, settings, &analysis.actions(), site) {
+        if let Some(code) = scan_gate_condition_for(&a, &settings, &analysis.actions(), &site) {
             conds.push(code);
         }
     }

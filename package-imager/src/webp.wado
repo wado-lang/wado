@@ -11,23 +11,23 @@ use { read_lossy } from "./webp_lossy.wado";
 internal fn read_webp(file: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
     let mut alpha: Option<ByteSlice> = null;
     // The chunks follow "RIFF", the size of the file and "WEBP".
-    let mut chunks = Reader::of(file, ByteOrder::LeastFirst);
+    let mut chunks = Reader::of(&file, ByteOrder::LeastFirst);
     chunks.take(12)?;
     loop {
         let kind = chunks.take(4)?;
         let size = chunks.long(4)?;
         let chunk = chunks.take(size)?;
         if kind == b"VP8 ".as_byte_slice() {
-            let image = read_lossy(&chunk, budget)?;
+            let image = read_lossy(&chunk, &mut budget)?;
             let Some(coded) = alpha else {
                 return Result::Ok(image);
             };
             let canvas = budget.canvas(Area::of(image.width as i64, image.height as i64)?, Color::Rgba)?;
-            let alphas = read_alpha(&coded, image.width, image.height, budget)?;
+            let alphas = read_alpha(&coded, image.width, image.height, &mut budget)?;
             return Result::Ok(with_alpha(&image, &alphas, canvas));
         }
         if kind == b"VP8L".as_byte_slice() {
-            return read_lossless(&chunk, budget);
+            return read_lossless(&chunk, &mut budget);
         }
         if kind == b"ALPH".as_byte_slice() {
             alpha = Option::Some(chunk);

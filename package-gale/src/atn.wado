@@ -149,14 +149,14 @@ internal fn build_atn_with(grammar: &Grammar, lowered: &LoweredGrammar, num_toke
 
     for let mut r = 0; r < nrules; r += 1 {
         let body = match &lowered.parser_rules[r] {
-            LeftRecursive(lr) => build_lr_body(&mut b, &grammar.parser_rules[r], lr, r, &rule_index),
+            LeftRecursive(lr) => build_lr_body(&mut b, &grammar.parser_rules[r], &lr, r, &rule_index),
             _ => build_alternation(&mut b, &grammar.parser_rules[r].alternatives, r, &rule_index, -1),
         };
         b.add_eps(b.rule_start[r], body.0);
         b.add_eps(body.1, b.rule_stop[r]);
     }
     for let d of &b.decision_state {
-        assert b.states[*d].transitions.len() < ATN_FAILED_ALT, "a decision must leave the simulator room to mark an alternative failed";
+        assert b.states[d].transitions.len() < ATN_FAILED_ALT, "a decision must leave the simulator room to mark an alternative failed";
     }
 
     return Atn {
@@ -202,7 +202,7 @@ fn build_lr_body(
         atom_alts.push(rule.alternatives[body.alt_index]);
         operand_precs.push(body.prefix_self_ref_min_prec);
     }
-    let atom_seg = build_alternation(b, &atom_alts, r, rule_index, -1, &operand_precs);
+    let atom_seg = build_alternation(&mut b, &atom_alts, r, &rule_index, -1, &operand_precs);
 
     let entry = b.new_state(ATN_STAR_LOOP_ENTRY, r);
     let loop_end = b.new_state(ATN_LOOP_END, r);
@@ -223,7 +223,7 @@ fn build_lr_body(
         assert a.loop_edge == edges;
         edges += 1;
         let alt = rule.alternatives[a.alt_index];
-        let suffix_seg = build_lr_suffix(b, &alt, a, &rule.name, r, rule_index);
+        let suffix_seg = build_lr_suffix(&mut b, &alt, &a, &rule.name, r, &rule_index);
         b.add_trans(entry, AtnTransition { kind: ATN_TR_PRECEDENCE, target: suffix_seg.0, prec: a.own_prec });
         b.add_eps(suffix_seg.1, back);
     }
@@ -246,16 +246,16 @@ fn build_lr_suffix(
     rule_index: &HashMap<String, i32>,
 ) -> [i32, i32] {
     let operand_prec = |i: i32| if element_is_self_ref(&alt.elements[i], rule_name) {
-        lr_operand_prec(lr_alt, i - 1, rule_name);
+        lr_operand_prec(&lr_alt, i - 1, rule_name);
     } else {
         NOT_AN_OPERAND;
     };
-    return build_sequence(b, &alt.elements, r, rule_index, &prediction_guards(&alt.actions), 1, operand_prec);
+    return build_sequence(&mut b, &alt.elements, r, &rule_index, &prediction_guards(&alt.actions), 1, operand_prec);
 }
 
 /// The `atn_call_site` id of a self-ref element (unwrapping labels), or -1.
 fn self_ref_call_site(elem: &Element) -> i32 {
-    return match *elem {
+    return match elem {
         RuleRef(rr) => rr.atn_call_site,
         Label(lab) => self_ref_call_site(&lab.element),
         _ => -1,
@@ -293,12 +293,12 @@ fn build_alternation(
     if alts.len() > 1 {
         b.mark_decision_for_site(start, site);
     }
-    if operand_precs.is_empty() && let Some(kinds) = distinct_terminals(alts) {
+    if operand_precs.is_empty() && let Some(kinds) = distinct_terminals(&alts) {
         let from = b.new_state(ATN_BASIC, rule);
         let to = b.new_state(ATN_BASIC, rule);
         b.add_trans(from, AtnTransition { kind: ATN_TR_SET, target: to, label: b.sets.len() });
         b.sets.push(kinds);
-        for let alt of alts {
+        for let alt of &alts {
             b.record_leaf_site(terminal_leaf_site(&alt.elements[0]), to);
         }
         b.add_eps(start, from);
@@ -310,10 +310,10 @@ fn build_alternation(
         let last = alts[i].elements.len() - 1;
         let operand_prec = |k: i32| if prefix_prec > 0 && k == last { prefix_prec } else { NOT_AN_OPERAND };
         let seg = build_sequence(
-            b,
+            &mut b,
             &alts[i].elements,
             rule,
-            rule_index,
+            &rule_index,
             &prediction_guards(&alts[i].actions),
             0,
             operand_prec,
@@ -339,7 +339,7 @@ fn distinct_terminals(alts: &List<Alternative>) -> Option<List<i32>> {
         return null;
     }
     let mut kinds: List<i32> = [];
-    for let alt of alts {
+    for let alt of &alts {
         if alt.elements.len() != 1 || !alt.actions.is_empty() {
             return null;
         }
@@ -357,7 +357,7 @@ fn distinct_terminals(alts: &List<Alternative>) -> Option<List<i32>> {
 }
 
 fn terminal_leaf_site(elem: &Element) -> i32 {
-    return match *elem {
+    return match elem {
         TokenRef(t) => t.atn_leaf_site,
         Literal(l) => l.atn_leaf_site,
         _ => unreachable(),
@@ -399,7 +399,7 @@ fn build_sequence(
 ) -> [i32, i32] {
     if first == elements.len() {
         let entry = b.new_state(ATN_BASIC, rule);
-        return [guard_with(b, &guards_before(guards, first), rule, entry), entry];
+        return [guard_with(&mut b, &guards_before(&guards, first), rule, entry), entry];
     }
     let mut entry = -1;
     let mut cursor = -1;
@@ -407,11 +407,11 @@ fn build_sequence(
         let elem = elements[i];
         let prec = operand_prec(i);
         let seg = if prec == NOT_AN_OPERAND {
-            build_element(b, &elem, rule, rule_index);
+            build_element(&mut b, &elem, rule, &rule_index);
         } else {
-            self_ref_segment(b, rule, prec, self_ref_call_site(&elem));
+            self_ref_segment(&mut b, rule, prec, self_ref_call_site(&elem));
         };
-        let guarded = guard_with(b, &guards_before(guards, i), rule, seg.0);
+        let guarded = guard_with(&mut b, &guards_before(&guards, i), rule, seg.0);
         if i == first {
             entry = guarded;
         } else {
@@ -419,10 +419,10 @@ fn build_sequence(
         }
         cursor = seg.1;
     }
-    let tail = guards_before(guards, elements.len());
+    let tail = guards_before(&guards, elements.len());
     if !tail.is_empty() {
         let exit = b.new_state(ATN_BASIC, rule);
-        b.add_eps(cursor, guard_with(b, &tail, rule, exit));
+        b.add_eps(cursor, guard_with(&mut b, &tail, rule, exit));
         cursor = exit;
     }
     return [entry, cursor];
@@ -434,9 +434,9 @@ fn guards_before(guards: &List<AltAction>, index: i32) -> List<AltAction> {
 
 /// Build a single element, returning its `[entry, exit]` state pair.
 fn build_element(b: &mut AtnBuilder, elem: &Element, rule: i32, rule_index: &HashMap<String, i32>) -> [i32, i32] {
-    return match *elem {
-        TokenRef(t) => leaf_segment(b, t.kind_id, rule, t.atn_leaf_site),
-        Literal(l) => leaf_segment(b, l.kind_id, rule, l.atn_leaf_site),
+    return match elem {
+        TokenRef(t) => leaf_segment(&mut b, t.kind_id, rule, t.atn_leaf_site),
+        Literal(l) => leaf_segment(&mut b, l.kind_id, rule, l.atn_leaf_site),
         Wildcard(_) => {
             let from = b.new_state(ATN_BASIC, rule);
             let to = b.new_state(ATN_BASIC, rule);
@@ -458,17 +458,17 @@ fn build_element(b: &mut AtnBuilder, elem: &Element, rule: i32, rule_index: &Has
             b.record_call_site(rr.atn_call_site, to);
             [from, to];
         },
-        Group(g) => build_alternation(b, &g.alternatives, rule, rule_index, g.atn_decision),
-        Label(lab) => build_element(b, &lab.element, rule, rule_index),
-        Not(n) => not_segment(b, &n.element, rule),
+        Group(g) => build_alternation(&mut b, &g.alternatives, rule, &rule_index, g.atn_decision),
+        Label(lab) => build_element(&mut b, &lab.element, rule, &rule_index),
+        Not(n) => not_segment(&mut b, &n.element, rule),
         Repeat(rep) => build_repeat(
-            b,
+            &mut b,
             rep.kind,
             rep.non_greedy,
             &rep.element,
             rule,
             rep.atn_decision,
-            rule_index,
+            &rule_index,
         ),
     };
 }
@@ -490,7 +490,7 @@ fn leaf_segment(b: &mut AtnBuilder, kind: i32, rule: i32, leaf_site: i32) -> [i3
 fn not_segment(b: &mut AtnBuilder, inner: &Element, rule: i32) -> [i32, i32] {
     let from = b.new_state(ATN_BASIC, rule);
     let to = b.new_state(ATN_BASIC, rule);
-    let label = match *inner {
+    let label = match inner {
         TokenRef(t) => t.kind_id,
         Literal(l) => l.kind_id,
         _ => -1,
@@ -522,7 +522,7 @@ fn build_repeat(
             let start = b.new_state(ATN_BLOCK_START, rule);
             let end = b.new_state(ATN_BLOCK_END, rule);
             b.mark_decision_for_site(start, site);
-            let seg = build_element(b, inner, rule, rule_index);
+            let seg = build_element(&mut b, &inner, rule, &rule_index);
             if non_greedy {
                 b.add_eps(start, end);
                 b.add_eps(start, seg.0);
@@ -537,7 +537,7 @@ fn build_repeat(
             let entry = b.new_state(ATN_STAR_LOOP_ENTRY, rule);
             let end = b.new_state(ATN_LOOP_END, rule);
             b.mark_decision_for_site(entry, site);
-            let seg = build_element(b, inner, rule, rule_index);
+            let seg = build_element(&mut b, &inner, rule, &rule_index);
             let back = b.new_state(ATN_STAR_LOOP_BACK, rule);
             if non_greedy {
                 b.add_eps(entry, end);
@@ -551,7 +551,7 @@ fn build_repeat(
             [entry, end];
         },
         _::Plus => {
-            let seg = build_element(b, inner, rule, rule_index);
+            let seg = build_element(&mut b, &inner, rule, &rule_index);
             let back = b.new_state(ATN_PLUS_LOOP_BACK, rule);
             let end = b.new_state(ATN_LOOP_END, rule);
             b.mark_decision_for_site(back, site);

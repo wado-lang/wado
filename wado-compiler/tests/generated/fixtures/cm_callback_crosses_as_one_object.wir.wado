@@ -12,38 +12,42 @@ struct core:prelude/string.wado//String {  // TypeId(1)
     used: i32,
 }
 
-struct ./cm_callback_crosses_as_one_object.wado//$Closure_0 {  // TypeId(2)
+struct core:prelude/traits.wado//Backed<core:prelude/string.wado/String> {  // TypeId(2)
+    value: ref "core:prelude/string.wado//String",
+}
+
+struct ./cm_callback_crosses_as_one_object.wado//$Closure_0 {  // TypeId(3)
     $capture_0: i32,
 }
 
-array Array<u8> (mut u8);  // TypeId(3)
+array Array<u8> (mut u8);  // TypeId(4)
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref extern);  // TypeId(4)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref extern);  // TypeId(5)
 
-struct canonical//CanonicalClosure_0 {  // TypeId(5)
+struct canonical//CanonicalClosure_0 {  // TypeId(6)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(6)
+type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(7)
 
-type "functype//wasi/$example:demo/target#listen" = fn(ref extern, ref extern);  // TypeId(7)
+type "functype//wasi/$example:demo/target#listen" = fn(ref extern, ref extern);  // TypeId(8)
 
-type "functype//wasi/$example:demo/target#unlisten" = fn(ref extern, ref extern);  // TypeId(8)
+type "functype//wasi/$example:demo/target#unlisten" = fn(ref extern, ref extern);  // TypeId(9)
 
-type "functype//./cm_callback_crosses_as_one_object.wado/hear_once" = fn(ref extern, ref "canonical//CanonicalClosure_0");  // TypeId(9)
+type "functype//./cm_callback_crosses_as_one_object.wado/hear_once" = fn(ref extern, ref "canonical//CanonicalClosure_0");  // TypeId(10)
 
-type "functype//./cm_callback_crosses_as_one_object.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, ref extern);  // TypeId(10)
+type "functype//./cm_callback_crosses_as_one_object.wado/$cm_binding__example:demo/target#listen" = fn(ref extern, ref extern);  // TypeId(11)
 
-type "functype//./cm_callback_crosses_as_one_object.wado/$cm_binding__example:demo/target#unlisten" = fn(ref extern, ref extern);  // TypeId(11)
+type "functype//./cm_callback_crosses_as_one_object.wado/$cm_binding__example:demo/target#unlisten" = fn(ref extern, ref extern);  // TypeId(12)
 
-type "functype//./cm_callback_crosses_as_one_object.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(12)
+type "functype//./cm_callback_crosses_as_one_object.wado/$cm_callback__call-handle" = fn(ref extern, ref extern);  // TypeId(13)
 
-type "functype//./cm_callback_crosses_as_one_object.wado/$cm_export__run" = fn();  // TypeId(13)
+type "functype//./cm_callback_crosses_as_one_object.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./cm_callback_crosses_as_one_object.wado/./cm_callback_crosses_as_one_object.wado/$Closure_0::$call$dae[$discarded_0]" = fn(ref "./cm_callback_crosses_as_one_object.wado//$Closure_0");  // TypeId(14)
+type "functype//./cm_callback_crosses_as_one_object.wado/./cm_callback_crosses_as_one_object.wado/$Closure_0::$call$dae[$discarded_0]" = fn(ref "./cm_callback_crosses_as_one_object.wado//$Closure_0");  // TypeId(15)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(15)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(16)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$example:demo/target#listen from "extern/$example:demo/target#listen";
@@ -52,7 +56,7 @@ import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
 global mut global:./cm_callback_crosses_as_one_object.wado::HEARD: i32 = 0;
-global global:./cm_callback_crosses_as_one_object.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(116, 97, 114, 103, 101, 116);
+global global:./cm_callback_crosses_as_one_object.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 114, 103, 101, 116), used: 6 };
 
 fn "./cm_callback_crosses_as_one_object.wado/hear_once"(target, listener) with Target {
     "./cm_callback_crosses_as_one_object.wado/$cm_binding__example:demo/target#listen"(target, extern.externalize(listener));
@@ -74,7 +78,7 @@ fn "./cm_callback_crosses_as_one_object.wado/$cm_callback__call-handle"(closure,
 
 fn "./cm_callback_crosses_as_one_object.wado/$cm_export__run"() {
     if black_box(0) {
-        "./cm_callback_crosses_as_one_object.wado/hear_once"(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/string.wado//String" { repr: global:./cm_callback_crosses_as_one_object.wado::$const_obj_0, used: 6 } }), struct.new "canonical//CanonicalClosure_0" { env: struct.new "./cm_callback_crosses_as_one_object.wado//$Closure_0" { $capture_0: black_box(1) }, func: ref.func "closure/./cm_callback_crosses_as_one_object.wado/$closure_wrapper_0" });
+        "./cm_callback_crosses_as_one_object.wado/hear_once"(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_callback_crosses_as_one_object.wado::$const_obj_0 } }), struct.new "canonical//CanonicalClosure_0" { env: struct.new "./cm_callback_crosses_as_one_object.wado//$Closure_0" { $capture_0: black_box(1) }, func: ref.func "closure/./cm_callback_crosses_as_one_object.wado/$closure_wrapper_0" });
     }
     "wasi/task-return"(0);
 }

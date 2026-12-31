@@ -28,7 +28,7 @@ let key = Hs256Key::new(&"a 32-byte-or-longer shared secret");
 let token = sign(&`{"sub":"joe","exp":1300819380}`, &key);
 
 // Verification hands back the payload bytes; claims are yours to read.
-let Ok(payload) = verify(&token, &key) else {
+let Ok(payload) = verify(token, &key) else {
     panic("the token this key just signed must verify");
 };
 let Ok(claims) = from_bytes::<RegisteredClaims, ByteList>(payload) else {

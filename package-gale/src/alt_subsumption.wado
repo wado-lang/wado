@@ -36,15 +36,15 @@ internal fn subsumed_alts(
 ) -> List<bool> {
     let mut out: List<bool> = [];
     if ranked {
-        for let _ of alt_of {
+        for let _ of &alt_of {
             out.push(false);
         }
         return out;
     }
-    for let b of alt_of {
+    for let b of &alt_of {
         let mut subsumed = false;
-        for let a of alt_of {
-            if *a < *b && alt_contains(&alts[*a], &alts[*b], analysis, &mut [], 0) {
+        for let a of &alt_of {
+            if a < b && alt_contains(&alts[a], &alts[b], &mut analysis, &mut [], 0) {
                 subsumed = true;
                 break;
             }
@@ -63,7 +63,7 @@ fn alt_contains(
 ) -> bool {
     return a.actions.is_empty()
         && b.actions.is_empty()
-        && seq_contains(&a.elements, 0, &b.elements, 0, analysis, assumed, depth);
+        && seq_contains(&a.elements, 0, &b.elements, 0, &mut analysis, &mut assumed, depth);
 }
 
 /// Whether `a[i..]` matches everything `b[j..]` does: each of `b`'s elements
@@ -89,15 +89,15 @@ fn seq_contains(
     if i == a.len() {
         return false;
     }
-    if elem_contains(&a[i], &b[j], analysis, assumed, depth)
-        && seq_contains(a, i + 1, b, j + 1, analysis, assumed, depth) {
+    if elem_contains(&a[i], &b[j], &mut analysis, &mut assumed, depth)
+        && seq_contains(&a, i + 1, &b, j + 1, &mut analysis, &mut assumed, depth) {
         return true;
     }
-    return skippable(&a[i]) && seq_contains(a, i + 1, b, j, analysis, assumed, depth);
+    return skippable(&a[i]) && seq_contains(&a, i + 1, &b, j, &mut analysis, &mut assumed, depth);
 }
 
 fn skippable(e: &Element) -> bool {
-    return match e {
+    return match &e {
         Label(l) => skippable(&l.element),
         Repeat(r) => r.kind matches { _::Star | _::Optional },
         _ => false,
@@ -121,43 +121,50 @@ fn elem_contains(
     assumed: &mut List<[String, String]>,
     depth: i32,
 ) -> bool {
-    if let Label(la) = a {
-        return elem_contains(&la.element, b, analysis, assumed, depth);
+    if let Label(la) = &a {
+        return elem_contains(&la.element, &b, &mut analysis, &mut assumed, depth);
     }
-    if let Label(lb) = b {
-        return elem_contains(a, &lb.element, analysis, assumed, depth);
+    if let Label(lb) = &b {
+        return elem_contains(&a, &lb.element, &mut analysis, &mut assumed, depth);
     }
-    if let Repeat(ra) = a {
-        if let Repeat(rb) = b {
-            return count_within(rb.kind, ra.kind) && elem_contains(&ra.element, &rb.element, analysis, assumed, depth);
+    if let Repeat(ra) = &a {
+        if let Repeat(rb) = &b {
+            return count_within(rb.kind, ra.kind)
+                && elem_contains(&ra.element, &rb.element, &mut analysis, &mut assumed, depth);
         }
-        return elem_contains(&ra.element, b, analysis, assumed, depth);
+        return elem_contains(&ra.element, &b, &mut analysis, &mut assumed, depth);
     }
     if b matches { Repeat(_) } {
         return false;
     }
-    if let Group(ga) = a && let Group(gb) = b {
+    if let Group(ga) = &a && let Group(gb) = &b {
         for let bt of &gb.alternatives {
-            if !any_alt_contains(&ga.alternatives, bt, analysis, assumed, depth) {
+            if !any_alt_contains(&ga.alternatives, &bt, &mut analysis, &mut assumed, depth) {
                 return false;
             }
         }
         return true;
     }
-    if let Group(gb) = b {
-        return contains_every_alt(&Alternative::new([*a]), &gb.alternatives, analysis, assumed, depth);
+    if let Group(gb) = &b {
+        return contains_every_alt(&Alternative::new([a]), &gb.alternatives, &mut analysis, &mut assumed, depth);
     }
-    return match a {
-        Group(ga) => any_alt_contains(&ga.alternatives, &Alternative::new([*b]), analysis, assumed, depth),
+    return match &a {
+        Group(ga) => any_alt_contains(&ga.alternatives, &Alternative::new([b]), &mut analysis, &mut assumed, depth),
         RuleRef(ra) && ra.arg_action matches { Some(_) } => false,
-        RuleRef(ra) => match b {
+        RuleRef(ra) => match &b {
             RuleRef(rb) && rb.arg_action matches { Some(_) } => false,
-            RuleRef(rb) => rule_contains(&ra.name, &rb.name, analysis, assumed),
-            _ => unfolded_contains(&ra.name, b, analysis, assumed, depth),
+            RuleRef(rb) => rule_contains(ra.name, rb.name, &mut analysis, &mut assumed),
+            _ => unfolded_contains(ra.name, &b, &mut analysis, &mut assumed, depth),
         },
-        TokenRef(_) | Literal(_) => match b {
-            TokenRef(_) | Literal(_) => analysis.terminal_kind(a) == analysis.terminal_kind(b),
-            RuleRef(rb) && rb.arg_action matches { null } => unfolded_contained(a, &rb.name, analysis, assumed, depth),
+        TokenRef(_) | Literal(_) => match &b {
+            TokenRef(_) | Literal(_) => analysis.terminal_kind(&a) == analysis.terminal_kind(&b),
+            RuleRef(rb) && rb.arg_action matches { null } => unfolded_contained(
+                &a,
+                rb.name,
+                &mut analysis,
+                &mut assumed,
+                depth,
+            ),
             _ => false,
         },
         _ => false,
@@ -176,10 +183,10 @@ fn rule_contains<S: AsStrSlice, S1: AsStrSlice>(
     if ra.to_string() == rb.to_string() {
         return true;
     }
-    let Some(rule_a) = comparable_rule(ra, analysis) else {
+    let Some(rule_a) = comparable_rule(ra, &analysis) else {
         return false;
     };
-    let Some(rule_b) = comparable_rule(rb, analysis) else {
+    let Some(rule_b) = comparable_rule(rb, &analysis) else {
         return false;
     };
     let pair = [
@@ -192,7 +199,7 @@ fn rule_contains<S: AsStrSlice, S1: AsStrSlice>(
     assumed.push(pair);
     let mut holds = true;
     for let bt of &rule_b.value.alternatives {
-        if !any_alt_contains(&rule_a.value.alternatives, bt, analysis, assumed, 0) {
+        if !any_alt_contains(&rule_a.value.alternatives, &bt, &mut analysis, &mut assumed, 0) {
             holds = false;
             break;
         }
@@ -213,14 +220,14 @@ fn unfolded_contains<S: AsStrSlice>(
     if depth >= UNFOLD_LIMIT {
         return false;
     }
-    let Some(rule_a) = comparable_rule(ra, analysis) else {
+    let Some(rule_a) = comparable_rule(ra, &analysis) else {
         return false;
     };
     return any_alt_contains(
         &rule_a.value.alternatives,
-        &Alternative::new([*b]),
-        analysis,
-        assumed,
+        &Alternative::new([b]),
+        &mut analysis,
+        &mut assumed,
         depth + 1,
     );
 }
@@ -237,14 +244,14 @@ fn unfolded_contained<S: AsStrSlice>(
     if depth >= UNFOLD_LIMIT {
         return false;
     }
-    let Some(rule_b) = comparable_rule(rb, analysis) else {
+    let Some(rule_b) = comparable_rule(rb, &analysis) else {
         return false;
     };
     return contains_every_alt(
-        &Alternative::new([*a]),
+        &Alternative::new([a]),
         &rule_b.value.alternatives,
-        analysis,
-        assumed,
+        &mut analysis,
+        &mut assumed,
         depth + 1,
     );
 }
@@ -257,8 +264,8 @@ fn any_alt_contains(
     assumed: &mut List<[String, String]>,
     depth: i32,
 ) -> bool {
-    for let at of alts_a {
-        if alt_contains(at, b, analysis, assumed, depth) {
+    for let at of &alts_a {
+        if alt_contains(&at, &b, &mut analysis, &mut assumed, depth) {
             return true;
         }
     }
@@ -273,8 +280,8 @@ fn contains_every_alt(
     assumed: &mut List<[String, String]>,
     depth: i32,
 ) -> bool {
-    for let bt of alts_b {
-        if !alt_contains(a, bt, analysis, assumed, depth) {
+    for let bt of &alts_b {
+        if !alt_contains(&a, &bt, &mut analysis, &mut assumed, depth) {
             return false;
         }
     }

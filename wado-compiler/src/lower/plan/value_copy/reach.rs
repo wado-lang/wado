@@ -117,24 +117,31 @@ impl<'a> StorageReach<'a> {
     /// `&&List` (a `&self` on `&List`) derefs down to the list.
     #[must_use]
     pub fn reaches(&self, holder: TypeId, target: TypeId, by_value: bool) -> bool {
-        let mut target = target;
-        while let Members::Reference(referent) = self.members(target) {
-            target = referent;
-        }
-        self.storage(target, false)
+        self.storage(self.referent(target), false)
             .is_none_or(|owned| self.walk(holder, &owned, by_value, &mut IndexSet::default()))
     }
 
-    /// Whether a write to a place of type `written` can change a `target` value
-    /// that may share that place's storage. A place reached through references
-    /// is the referent's, which holds what it shares by value.
+    /// Whether a write to a place of type `written`, or through a reference it
+    /// carries, can change a `target` value that may share what it writes. What
+    /// a reference leads to holds the shared storage by value, unlike the
+    /// storage a holder names in [`Self::reaches`].
     #[must_use]
     pub fn write_reaches(&self, written: TypeId, target: TypeId) -> bool {
-        let mut written = written;
-        while let Members::Reference(referent) = self.members(written) {
-            written = referent;
+        let (Some(written), Some(owned)) = (
+            self.storage(written, true),
+            self.storage(self.referent(target), false),
+        ) else {
+            return true;
+        };
+        owned.iter().any(|s| written.contains(s))
+    }
+
+    /// `ty` past the references to it.
+    fn referent(&self, mut ty: TypeId) -> TypeId {
+        while let Members::Reference(referent) = self.members(ty) {
+            ty = referent;
         }
-        self.reaches(written, target, true)
+        ty
     }
 
     /// Whether a `holder` can reach storage a `target` value leads to, through

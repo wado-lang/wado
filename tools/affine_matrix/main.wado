@@ -17,8 +17,8 @@ global READ_AFTER_MOVE: String = "affine value `t` used after it was moved";
 global MOVE_IN_CLOSURE: String = "a closure captures `t` by reference, so its body cannot move it";
 
 export fn run() with Preopens {
-    for let entry of fs::read_dir(&FIXTURES).unwrap() {
-        if entry.name.starts_with(&PREFIX) {
+    for let entry of fs::read_dir(FIXTURES).unwrap() {
+        if entry.name.starts_with(PREFIX) {
             fs::remove_file(`${FIXTURES}/${entry.name}`).unwrap();
         }
     }
@@ -61,18 +61,18 @@ fn snake(camel: String) -> String {
 }
 
 fn stdout_is(text: &String) -> String {
-    return `{"stdout": ${to_string(text).unwrap()}}`;
+    return `{"stdout": ${to_string(&text).unwrap()}}`;
 }
 
 fn rejects(message: &String) -> String {
-    return `{"compile_error": ${to_string(message).unwrap()}}`;
+    return `{"compile_error": ${to_string(&message).unwrap()}}`;
 }
 
 fn write(name: String, source: &String, data: String) with Preopens {
     let text = `#![generated(by = "tools/affine_matrix/main.wado")]
 // Regenerate with \`mise run gen-affine-matrix\`.
 
-${*source}
+${source}
 __DATA__
 ${data}
 `;

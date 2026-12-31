@@ -24,10 +24,13 @@ impl Counter {
     }
 }
 
+fn bump_lent(c: &mut Counter) -> i32 {
+    return c.bump();
+}
+
 export fn run() with Stdout {
     let mut c = Counter { value: 0 };
-    let cref = &mut c;
-    let a = cref.bump();
+    let a = bump_lent(&mut c);
     println(`a=${a} final=${c.value}`);
 }
 

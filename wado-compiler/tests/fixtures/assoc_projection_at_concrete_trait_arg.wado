@@ -20,7 +20,7 @@ struct Up {}
 
 impl Show for i32 {
     fn show(&self) -> i32 {
-        return *self * 10;
+        return self * 10;
     }
 }
 
@@ -55,7 +55,7 @@ fn via_supertrait<T: Lift<bool>>(it: &T) -> [T::X, T::X] {
 }
 
 fn via_static<T: Lift<bool>>(x: &T::X) -> i32 {
-    return Show::show(x);
+    return Show::show(&x);
 }
 
 test "a supertrait call names the projection at the bound's arguments" {

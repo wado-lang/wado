@@ -14,7 +14,7 @@ fn wrapped(p: &W) -> O {
 
 #[inline("never")]
 fn read_after_write(q: &mut W) -> i32 {
-    let r = wrapped(q);
+    let r = wrapped(&q);
     q.inner[0] = 9;
     return r.w.inner[0];
 }

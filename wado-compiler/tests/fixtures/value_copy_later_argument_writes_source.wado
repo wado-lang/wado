@@ -2,24 +2,24 @@
 // taken. A later argument, or the callee itself, may write the same storage
 // before the callee reads it, so a parameter that keeps nothing of its argument
 // still needs the copy: whether the write goes through a `&mut` taken on the
-// spot, an assignment, a `&mut` some local or struct keeps, a closure that
-// captured the value, a second reference parameter naming the same storage, a
-// reference into a list's element, a `&mut` a global keeps, a global, or a
-// reference an `if` picks from either arm, written to or handed to a call, and
-// whether the argument is a local, a global, or a call handing back part of one.
+// spot, an assignment, a cell some struct keeps, a closure lent the value, a
+// second parameter naming the same cell, a list's element, a cell a global
+// keeps, a global, or a cell an `if` picks from either arm, written to or
+// lent to a call, and whether the argument is a local, a global, or a call
+// handing back part of one.
 
 struct Pair {
     a: i32,
     s: List<i32>,
 }
 
-affine struct Holder {
-    w: &mut Pair,
+struct Holder {
+    w: Shared<Pair>,
 }
 
 global mut G: Pair = Pair { a: 1, s: [] };
-global mut UNHELD: Pair = Pair { a: 0, s: [] };
-global mut GH: Holder = Holder { w: &mut UNHELD };
+global UNHELD: Shared<Pair> = Shared::new(Pair { a: 0, s: [] });
+global mut GH: Holder = Holder { w: UNHELD };
 global mut GD: Pair = Pair { a: 1, s: [] };
 
 #[inline("never")]
@@ -34,7 +34,7 @@ fn bump_a(w: &mut Pair) {
 
 #[inline("never")]
 fn bump_held(h: Holder) {
-    h.w.a += 1000;
+    h.w.value.a += 1000;
 }
 
 #[inline("never")]
@@ -44,7 +44,7 @@ fn bump_global() {
 
 #[inline("never")]
 fn bump_global_held() {
-    GH.w.a += 1000;
+    GH.w.value.a += 1000;
 }
 
 #[inline("never")]
@@ -59,13 +59,13 @@ fn two(p: Pair, q: Pair) -> i32 {
 
 #[inline("never")]
 fn held_by_callee(p: Pair, h: Holder) -> i32 {
-    h.w.a += 1000;
+    h.w.value.a += 1000;
     return p.a;
 }
 
 #[inline("never")]
-fn aliased_params(a: &mut Pair, b: &mut Pair) -> i32 {
-    return two(*a, then: { bump_a(b); *a });
+fn aliased_params(a: Shared<Pair>, b: Shared<Pair>) -> i32 {
+    return two(a.value, then: { bump_a(&mut b.value); a.value });
 }
 
 #[inline("never")]
@@ -89,47 +89,43 @@ export fn run() {
     assert two(y, then: { y.a = 1001; y }) == 1011;
     let bump = |w: &mut Pair| { w.a += 1000; };
     let mut z = pair();
-    let r = &mut z;
-    assert two(z, then: { bump(r); z }) == 1011;
+    assert two(z, then: { bump(&mut z); z }) == 1011;
     let mut v = pair();
     let mut bump_v = || { v.a += 1000; };
     assert two(v, then: { bump_v(); v }) == 1011;
     let mut w = pair();
-    let rw = &mut w;
-    let mut bump_w = || { rw.a += 1000; };
+    let mut bump_w = || { w.a += 1000; };
     assert two(w, then: { call(&mut bump_w); w }) == 1011;
-    let mut h = pair();
-    let held = Holder { w: &mut h };
-    assert two(h, then: { bump_held(move held); h }) == 1011;
-    let mut k = pair();
-    let kept = Holder { w: &mut k };
-    assert held_by_callee(k, move kept) == 1;
-    let mut l = pair();
-    let rl = &mut l;
-    assert aliased_params(rl, rl) == 1011;
+    let h = Shared::new(pair());
+    let held = Holder { w: h };
+    assert two(h.value, then: { bump_held(held); h.value }) == 1011;
+    let k = Shared::new(pair());
+    let kept = Holder { w: k };
+    assert held_by_callee(k.value, kept) == 1;
+    let l = Shared::new(pair());
+    assert aliased_params(l, l) == 1011;
     assert two(G, then: { bump_global(); G }) == 1011;
-    let mut g = pair();
-    GH.w = &mut g;
-    assert two(g, then: { bump_global_held(); g }) == 1011;
+    let g = Shared::new(pair());
+    GH.w = g;
+    assert two(g.value, then: { bump_global_held(); g.value }) == 1011;
     let mut list: List<Pair> = [pair()];
-    let e = &list[0];
-    assert two(*e, then: { list[0].a = 1001; *e }) == 1011;
+    assert two(list[0], then: { list[0].a = 1001; list[0] }) == 1011;
     let mut m = pair();
     assert count(items(&m), then: { m.s.push(1); m.s.len() }) == 1;
     assert two(GD, then: { GD.a = 1001; GD }) == 1011;
     assert count(global_items(), then: { GD.s.push(1); GD.s.len() }) == 1;
-    let mut f = pair();
-    let picked = Holder { w: &mut f };
+    let f = Shared::new(pair());
+    let picked = Holder { w: f };
     let c = builtin::black_box(true);
-    assert two(f, then: { (if c { picked.w } else { picked.w }).a = 1001; f }) == 1011;
-    let mut s = pair();
-    let mut o = pair();
-    let into_s = Holder { w: &mut s };
-    let into_o = Holder { w: &mut o };
-    assert two(s, then: { (if !c { into_o.w } else { into_s.w }).a = 1001; s }) == 1011;
-    assert two(s, then: { (if c { into_s.w } else { into_o.w }).a = 2001; s }) == 12011;
-    assert two(UNHELD, then: { (if c { &mut UNHELD } else { picked.w }).a = 1001; UNHELD }) == 1001;
-    assert two(UNHELD, then: { bump_a(if c { &mut UNHELD } else { picked.w }); UNHELD }) == 12011;
+    assert two(f.value, then: { (if c { picked.w } else { picked.w }).value.a = 1001; f.value }) == 1011;
+    let s = Shared::new(pair());
+    let o = Shared::new(pair());
+    let into_s = Holder { w: s };
+    let into_o = Holder { w: o };
+    assert two(s.value, then: { (if !c { into_o.w } else { into_s.w }).value.a = 1001; s.value }) == 1011;
+    assert two(s.value, then: { (if c { into_s.w } else { into_o.w }).value.a = 2001; s.value }) == 12011;
+    assert two(UNHELD.value, then: { (if c { UNHELD } else { picked.w }).value.a = 1001; UNHELD.value }) == 1001;
+    assert two(UNHELD.value, then: { bump_a(&mut (if c { UNHELD } else { picked.w }).value); UNHELD.value }) == 12011;
 }
 
 __DATA__

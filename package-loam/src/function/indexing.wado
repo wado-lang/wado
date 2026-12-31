@@ -27,7 +27,7 @@ internal fn gather_elements(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { data, indices, axis: asked, output } = op;
-    let [coordinates, axis] = element_coordinates(decomposed, body, [indices, data], asked)?;
+    let [coordinates, axis] = element_coordinates(&mut decomposed, &mut body, [indices, data], asked)?;
     body.output_as(body.gathered_at(&data, coordinates, [axis]), &output);
     return Result::Ok(());
 }
@@ -227,7 +227,7 @@ internal fn gather_block_quantized(
         null;
     };
 
-    let given = decomposed.indices_of(body, indices)?;
+    let given = decomposed.indices_of(&mut body, indices)?;
     let count = body.whole(entries);
     let place = body.from_start(&given, &count);
     // One past the entries names rows past the table's, which read zeros too.
@@ -262,8 +262,8 @@ internal fn scatter_elements(
 ) -> Result<(), String> {
     let { data, indices, updates, axis, reduction, output } = op;
     return elements_scattered(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         [data, indices, updates],
         axis,
         reduction_of(reduction),
@@ -274,7 +274,7 @@ internal fn scatter_elements(
 /// `Scatter`, `ScatterElements` before it was renamed.
 internal fn scatter(op: ScatterOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, indices, updates, axis, output } = op;
-    return elements_scattered(decomposed, body, [data, indices, updates], axis, "none", &output);
+    return elements_scattered(&mut decomposed, &mut body, [data, indices, updates], axis, "none", &output);
 }
 
 fn elements_scattered(
@@ -286,8 +286,8 @@ fn elements_scattered(
     output: &Option<String>,
 ) -> Result<(), String> {
     let [data, indices, updates] = given;
-    let [coordinates, axis] = element_coordinates(decomposed, body, [indices, data], along)?;
-    body.output_as(body.scattered_at(decomposed, &data, coordinates, [axis], &updates, reduction), output);
+    let [coordinates, axis] = element_coordinates(&mut decomposed, &mut body, [indices, data], along)?;
+    body.output_as(body.scattered_at(&decomposed, &data, coordinates, [axis], &updates, reduction), &output);
     return Result::Ok(());
 }
 
@@ -311,9 +311,9 @@ fn element_coordinates(
     let mut coordinates: List<String> = [];
     for let a of 0..<rank {
         coordinates.push(if a == axis {
-            decomposed.indices_of(body, beside.0)?;
+            decomposed.indices_of(&mut body, beside.0)?;
         } else {
-            decomposed.own_positions(body, beside, a, rank, _::AtMost)?;
+            decomposed.own_positions(&mut body, beside, a, rank, _::AtMost)?;
         });
     }
     return Result::Ok([coordinates, axis]);
@@ -323,7 +323,7 @@ fn element_coordinates(
 /// `batch_dims`, which opset 12 adds.
 internal fn gather_nd(op: GatherNDOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, indices, batch_dims, output } = op;
-    return tuples_gathered(decomposed, body, [data, indices], batch_dims.unwrap_or(0), &output);
+    return tuples_gathered(&mut decomposed, &mut body, [data, indices], batch_dims.unwrap_or(0), &output);
 }
 
 /// onnxruntime's `GatherND`, which has no `batch_dims`.
@@ -333,7 +333,7 @@ internal fn contrib_gather_nd(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { data, indices, output } = op;
-    return tuples_gathered(decomposed, body, [data, indices], 0, &output);
+    return tuples_gathered(&mut decomposed, &mut body, [data, indices], 0, &output);
 }
 
 /// What each tuple of `given.1` names in `given.0` past the first `batch` axes:
@@ -358,10 +358,10 @@ fn tuples_gathered(
     let first = batch as i32;
     let last = tuples - 1;
     let count = decomposed.tuple_length(indices, 1, rank - first)?;
-    let mut coordinates = decomposed.leading_positions(body, [indices, data], first, last)?;
-    coordinates.extend(&body.tuple_coordinates(&decomposed.indices_of(body, indices)?, count, last));
+    let mut coordinates = decomposed.leading_positions(&mut body, [indices, data], first, last)?;
+    coordinates.extend(&body.tuple_coordinates(&decomposed.indices_of(&mut body, indices)?, count, last));
     let signed: List<i32> = (first..<first + count).into_iter().collect();
-    body.output_as(body.gathered_at(&data, coordinates, signed), output);
+    body.output_as(body.gathered_at(&data, coordinates, signed), &output);
     return Result::Ok(());
 }
 
@@ -374,19 +374,19 @@ internal fn scatter_nd(op: ScatterNDOp, decomposed: &mut Decomposed, body: &mut 
     let reduction = reduction_of(asked);
     let count = decomposed.tuple_length(given, 0, decomposed.extents_of(data)?.len())?;
     let last = decomposed.extents_of(given)?.len() - 1;
-    let indices = decomposed.indices_of(body, given)?;
+    let indices = decomposed.indices_of(&mut body, given)?;
     let y = match count {
         0 => {
             let whole = body.binary(_::Unsqueeze, &data, &body.ints([0]));
             let first = body.binary(_::Expand, &body.whole(0), &body.extents(&indices, 0, Option::Some(last as i64)));
-            let written = body.scattered_at(decomposed, &whole, [first], [], &updates, reduction);
+            let written = body.scattered_at(&decomposed, &whole, [first], [], &updates, reduction);
             body.shaped(&written, [body.unary(_::Shape, &data)]);
         },
-        1 => body.scattered(decomposed, &data, &indices, &updates, reduction),
+        1 => body.scattered(&decomposed, &data, &indices, &updates, reduction),
         _ => {
             let coordinates = body.tuple_coordinates(&indices, count, last);
             let signed: List<i32> = (0..<count).into_iter().collect();
-            body.scattered_at(decomposed, &data, coordinates, signed, &updates, reduction);
+            body.scattered_at(&decomposed, &data, coordinates, signed, &updates, reduction);
         },
     };
     body.output_as(y, &output);
@@ -418,8 +418,8 @@ internal fn tensor_scatter(
         },
     };
     let rank = axis + 1;
-    let mut coordinates = decomposed.leading_positions(body, [update, past_cache], axis, rank)?;
-    let mut along = decomposed.own_positions(body, [update, past_cache], axis, rank, _::AtMost)?;
+    let mut coordinates = decomposed.leading_positions(&mut body, [update, past_cache], axis, rank)?;
+    let mut along = decomposed.own_positions(&mut body, [update, past_cache], axis, rank, _::AtMost)?;
     if let Some(starts) = write_indices {
         decomposed.spans(starts, past_cache, [0])?;
         along = body.binary(_::Add, &along, &body.followed(&starts, &body.ints([rank as i64])));
@@ -428,7 +428,7 @@ internal fn tensor_scatter(
         }
     }
     coordinates.push(along);
-    let y = body.scattered_at(decomposed, &past_cache, coordinates, [], &update, "none");
+    let y = body.scattered_at(&decomposed, &past_cache, coordinates, [], &update, "none");
     body.output_as(y, &present_cache);
     return Result::Ok(());
 }

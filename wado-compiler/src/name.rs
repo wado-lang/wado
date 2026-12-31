@@ -154,6 +154,14 @@ pub fn checked_name(name: &str) -> &str {
     name.trim_suffix(UNCHECKED_TWIN_SUFFIX)
 }
 
+/// [`checked_name`] for the name of a function of the program, whose instances
+/// spell their type arguments after the twin's suffix. `None` for a function
+/// that is no twin.
+pub fn checked_function_name(name: &str) -> Option<String> {
+    let (function, args) = name.split_once(UNCHECKED_TWIN_SUFFIX)?;
+    Some(format!("{function}{args}"))
+}
+
 const UNCHECKED_TWIN_SUFFIX: &str = "$unchecked";
 
 /// The name of the function reporting the failure of the `ordinal`th

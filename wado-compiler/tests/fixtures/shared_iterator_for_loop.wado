@@ -12,8 +12,8 @@ variant Countdown {
 impl Iterator for Countdown {
     type Item = i32;
     fn next(&mut self) -> Option<i32> {
-        if let From(n) = *self {
-            *self = if n > 1 { Countdown::From(n - 1) } else { Countdown::Done };
+        if let From(n) = self {
+            self = if n > 1 { Countdown::From(n - 1) } else { Countdown::Done };
             return Option::Some(n);
         }
         return null;

@@ -261,10 +261,10 @@ fn batched_run(
     let s = rows[0].len();
     let mut ids: List<i64> = [];
     for let row of &rows {
-        ids.extend(row);
+        ids.extend(&row);
     }
     let o = batched::compute(
-        cpu,
+        &mut cpu,
         &Tensor::<i64, [batched::BatchSize, batched::SequenceLength]> {
             data: ids,
             extents: [rows.len(), s],
@@ -277,8 +277,8 @@ fn batched_run(
             data: [past > 0],
             extents: [1],
         },
-        cache,
-        model,
+        &cache,
+        &mut model,
     ).unwrap();
     return [o.logits, o.cache];
 }
@@ -341,8 +341,8 @@ fn each_row(cpu: &mut CpuBackend, lengths: &List<i32>) -> CpuTensor<i64, [Slots]
 /// `tokens`, a list per row each `width` long, padded with 0 past each row's.
 fn padded_rows(tokens: &List<List<i64>>, width: i32) -> List<i64> {
     let mut data: List<i64> = [];
-    for let row of tokens {
-        data.extend(row);
+    for let row of &tokens {
+        data.extend(&row);
         data.extend(&List::<i64>::filled(width - row.len(), 0));
     }
     return data;
@@ -351,22 +351,22 @@ fn padded_rows(tokens: &List<List<i64>>, width: i32) -> List<i64> {
 /// `cache`, of two rows, each past held at `capacity` positions.
 fn held_at(cpu: &mut CpuBackend, cache: &batched::Cache<CpuBackend>, capacity: i32) -> batched::Cache<CpuBackend> {
     return batched::Cache {
-        past_key_values_0_key: past_at(cpu, &cache.past_key_values_0_key, capacity),
-        past_key_values_0_value: past_at(cpu, &cache.past_key_values_0_value, capacity),
-        past_key_values_1_key: past_at(cpu, &cache.past_key_values_1_key, capacity),
-        past_key_values_1_value: past_at(cpu, &cache.past_key_values_1_value, capacity),
-        past_key_values_2_key: past_at(cpu, &cache.past_key_values_2_key, capacity),
-        past_key_values_2_value: past_at(cpu, &cache.past_key_values_2_value, capacity),
-        past_key_values_3_key: past_at(cpu, &cache.past_key_values_3_key, capacity),
-        past_key_values_3_value: past_at(cpu, &cache.past_key_values_3_value, capacity),
-        past_key_values_4_key: past_at(cpu, &cache.past_key_values_4_key, capacity),
-        past_key_values_4_value: past_at(cpu, &cache.past_key_values_4_value, capacity),
+        past_key_values_0_key: past_at(&mut cpu, &cache.past_key_values_0_key, capacity),
+        past_key_values_0_value: past_at(&mut cpu, &cache.past_key_values_0_value, capacity),
+        past_key_values_1_key: past_at(&mut cpu, &cache.past_key_values_1_key, capacity),
+        past_key_values_1_value: past_at(&mut cpu, &cache.past_key_values_1_value, capacity),
+        past_key_values_2_key: past_at(&mut cpu, &cache.past_key_values_2_key, capacity),
+        past_key_values_2_value: past_at(&mut cpu, &cache.past_key_values_2_value, capacity),
+        past_key_values_3_key: past_at(&mut cpu, &cache.past_key_values_3_key, capacity),
+        past_key_values_3_value: past_at(&mut cpu, &cache.past_key_values_3_value, capacity),
+        past_key_values_4_key: past_at(&mut cpu, &cache.past_key_values_4_key, capacity),
+        past_key_values_4_value: past_at(&mut cpu, &cache.past_key_values_4_value, capacity),
     };
 }
 
 /// One past of two rows, held at `capacity` positions.
 fn past_at<Axes>(cpu: &mut CpuBackend, past: &CpuTensor<f32, Axes>, capacity: i32) -> CpuTensor<f32, Axes> {
-    return cpu.upload(&resized(&cpu.download(past), [2, 4, capacity, 8]));
+    return cpu.upload(&resized(&cpu.download(&past), [2, 4, capacity, 8]));
 }
 
 /// Position `p` of row `r` of `t`, of axes rows, positions and logits.

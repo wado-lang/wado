@@ -17,11 +17,11 @@ variant P {
 
 impl P {
     fn flip(&mut self) {
-        *self = P::B(42);
+        self = P::B(42);
     }
 
     fn touch(&mut self) {
-        match self {
+        match &mut self {
             P::A(c) => {
                 c.v = 9;
             }
@@ -37,7 +37,7 @@ variant G<T> {
 
 impl G<i32> {
     fn clear(&mut self) {
-        *self = G::<i32>::Two;
+        self = G::<i32>::Two;
     }
 }
 

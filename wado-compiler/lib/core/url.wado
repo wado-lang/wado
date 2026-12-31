@@ -33,7 +33,7 @@ pub variant ParseError {
 
 impl Display for ParseError {
     fn fmt(&self, f: &mut Formatter) {
-        let message: String = match *self {
+        let message: String = match self {
             _::EmptyInput => "empty input",
             _::InvalidScheme => "invalid scheme",
             _::MissingHost => "missing host",
@@ -43,7 +43,7 @@ impl Display for ParseError {
             _::InvalidPercentEncoding => "invalid percent-encoding",
             InvalidUtf8(e) => `invalid UTF-8: ${e}`,
         };
-        f.write_str(&message);
+        f.write_str(message);
     }
 }
 
@@ -54,7 +54,7 @@ impl From<Utf8Error> for ParseError;
 
 impl Eq for ParseError {
     fn eq(&self, other: &Self) -> bool {
-        return match [*self, *other] {
+        return match [self, other] {
             [_::EmptyInput, _::EmptyInput] => true,
             [_::InvalidScheme, _::InvalidScheme] => true,
             [_::MissingHost, _::MissingHost] => true,
@@ -166,7 +166,7 @@ fn percent_encode_char(c: char, out: &mut String) {
     if is_unreserved_char(c) {
         out.push(c);
     } else {
-        push_percent_encoded(c, out);
+        push_percent_encoded(c, &mut out);
     }
 }
 
@@ -301,7 +301,7 @@ pub fn parse_query<S: AsStrSlice>(query: S) -> HashMap<String, String> {
             continue;
         }
         let [key, val] = split_query_part(part);
-        result[percent_decode_query_component(&key)] = percent_decode_query_component(&val);
+        result[percent_decode_query_component(key)] = percent_decode_query_component(val);
     }
     return result;
 }
@@ -315,9 +315,9 @@ pub fn format_query(params: HashMap<String, String>) -> String {
         if !out.is_empty() {
             out.push('&');
         }
-        out.push_str(&percent_encode_query_component(&name));
+        out.push_str(percent_encode_query_component(name));
         out.push('=');
-        out.push_str(&percent_encode_query_component(&value));
+        out.push_str(percent_encode_query_component(value));
     }
     return out;
 }
@@ -345,7 +345,7 @@ fn remove_dot_segments<S: AsStrSlice>(path: S) -> String {
         if i > 0 {
             result.push('/');
         }
-        result.push_str(&stack[i]);
+        result.push_str(stack[i]);
     }
     return result;
 }
@@ -367,7 +367,7 @@ fn parse_port_str<S: AsStrSlice>(s: S) -> Result<u16, ParseError>
 }
 
 fn apply_port(url: &mut Url, port_val: u16) {
-    if port_val == default_port_for_scheme(&url.scheme) {
+    if port_val == default_port_for_scheme(url.scheme) {
         url.port = null;
     } else {
         url.port = Option::Some(port_val);
@@ -380,7 +380,7 @@ fn apply_port_suffix<S: AsStrSlice>(url: &mut Url, port_str: S) -> Result<(), Pa
     if port_str.is_empty() {
         return Result::Ok(());
     }
-    apply_port(url, parse_port_str(port_str)?);
+    apply_port(&mut url, parse_port_str(port_str)?);
     return Result::Ok(());
 }
 
@@ -410,7 +410,7 @@ fn parse_authority<S: AsStrSlice>(authority: S, url: &mut Url) -> Result<(), Par
             let after = rest.substr_bytes(bracket_end + 1, rest.len());
             if !after.is_empty() {
                 if after.starts_with(":") {
-                    apply_port_suffix(url, &after.substr_bytes(1, after.len()))?;
+                    apply_port_suffix(&mut url, after.substr_bytes(1, after.len()))?;
                 } else {
                     return Result::Err(ParseError::InvalidHost);
                 }
@@ -425,7 +425,7 @@ fn parse_authority<S: AsStrSlice>(authority: S, url: &mut Url) -> Result<(), Par
         if host_part.is_empty() {
             return Result::Err(ParseError::MissingHost);
         }
-        apply_port_suffix(url, &port_str)?;
+        apply_port_suffix(&mut url, port_str)?;
         url.host = domain(host_part)?;
         return Result::Ok(());
     }
@@ -472,7 +472,7 @@ impl FromStr for Url {
             return Result::Err(ParseError::InvalidScheme);
         };
         let scheme = before_colon.to_ascii_lowercase();
-        if !is_special_scheme(&scheme) {
+        if !is_special_scheme(scheme) {
             return Result::Err(ParseError::InvalidScheme);
         }
 
@@ -489,7 +489,7 @@ impl FromStr for Url {
             path = rest.substr_bytes(slash_pos, rest.len());
         }
 
-        let normalized_path = normalize_percent_encoding(&remove_dot_segments(path));
+        let normalized_path = normalize_percent_encoding(remove_dot_segments(path));
 
         let mut url = Url {
             scheme: scheme,
@@ -502,7 +502,7 @@ impl FromStr for Url {
             fragment: fragment,
         };
 
-        parse_authority(&authority_str, &mut url)?;
+        parse_authority(authority_str, &mut url)?;
         return Result::Ok(url);
     }
 }
@@ -533,7 +533,7 @@ impl Url {
         if !authority.is_empty() {
             // A failed parse may have set the userinfo or the port already.
             let mut parsed = url;
-            if parse_authority(&authority, &mut parsed).is_ok() {
+            if parse_authority(authority, &mut parsed).is_ok() {
                 url = parsed;
             } else {
                 url.host = authority.to_string();
@@ -554,7 +554,7 @@ impl Url {
         } else if !path_part.starts_with("/") {
             let mut p = String::with_capacity(path_part.len() + 1);
             p.push('/');
-            p.push_str(&path_part);
+            p.push_str(path_part);
             url.path = p;
         } else {
             url.path = path_part.to_string();
@@ -582,13 +582,13 @@ impl Url {
     /// Append the serialized form. Every part writes into the caller's buffer,
     /// so serializing a URL allocates the one string it returns.
     fn write_to(&self, out: &mut String) {
-        out.push_str(&self.scheme);
+        out.push_str(self.scheme);
         out.push_str("://");
-        self.write_authority(out);
-        self.write_path_with_query(out);
+        self.write_authority(&mut out);
+        self.write_path_with_query(&mut out);
         if let Some(f) = self.fragment {
             out.push('#');
-            out.push_str(&f);
+            out.push_str(f);
         }
     }
 
@@ -601,23 +601,23 @@ impl Url {
 
     fn write_authority(&self, out: &mut String) {
         if !self.username.is_empty() {
-            out.push_str(&self.username);
+            out.push_str(self.username);
             if !self.password.is_empty() {
                 out.push(':');
-                out.push_str(&self.password);
+                out.push_str(self.password);
             }
             out.push('@');
         }
-        self.write_host_port(out);
+        self.write_host_port(&mut out);
     }
 
     fn write_host_port(&self, out: &mut String) {
         if self.host.contains(":") {
             out.push('[');
-            out.push_str(&self.host);
+            out.push_str(self.host);
             out.push(']');
         } else {
-            out.push_str(&self.host);
+            out.push_str(self.host);
         }
         if let Some(p) = self.port {
             out.push(':');
@@ -628,7 +628,7 @@ impl Url {
     /// Returns the origin: scheme://host[:port] (excludes credentials).
     pub fn origin(&self) -> String {
         let mut out = String::with_capacity(32);
-        out.push_str(&self.scheme);
+        out.push_str(self.scheme);
         out.push_str("://");
         self.write_host_port(&mut out);
         return out;
@@ -645,10 +645,10 @@ impl Url {
     }
 
     fn write_path_with_query(&self, out: &mut String) {
-        out.push_str(&self.path);
+        out.push_str(self.path);
         if let Some(q) = self.query {
             out.push('?');
-            out.push_str(&q);
+            out.push_str(q);
         }
     }
 
@@ -656,14 +656,14 @@ impl Url {
     pub fn effective_port(&self) -> u16 {
         return match self.port {
             Some(p) => p,
-            null => default_port_for_scheme(&self.scheme),
+            null => default_port_for_scheme(self.scheme),
         };
     }
 
     /// Resolves a relative URL reference against this URL as the base.
     /// Follows RFC 3986 §5.
     pub fn resolve<S: AsStrSlice>(&self, reference: S) -> Result<Url, ParseError> {
-        if starts_with_scheme(&reference) {
+        if starts_with_scheme(reference) {
             return Url::from_str(reference);
         }
 
@@ -687,11 +687,11 @@ impl Url {
                 password: "",
                 host: "",
                 port: null,
-                path: normalize_percent_encoding(&remove_dot_segments(r_path)),
+                path: normalize_percent_encoding(remove_dot_segments(r_path)),
                 query: r_query,
                 fragment: r_fragment,
             };
-            parse_authority(&r_authority, &mut result)?;
+            parse_authority(r_authority, &mut result)?;
             return Result::Ok(result);
         }
 
@@ -712,18 +712,18 @@ impl Url {
         }
 
         let resolved_path = if r_path.starts_with("/") {
-            normalize_percent_encoding(&remove_dot_segments(r_path));
+            normalize_percent_encoding(remove_dot_segments(r_path));
         } else {
             let base = self.path;
             let merged = if let Some(last_slash) = base.rfind("/") {
                 let mut m = String::with_capacity(last_slash + 1 + r_path.len());
-                m.push_str(&base.substr_bytes(0, last_slash + 1));
-                m.push_str(&r_path);
+                m.push_str(base.substr_bytes(0, last_slash + 1));
+                m.push_str(r_path);
                 m;
             } else {
                 r_path;
             };
-            normalize_percent_encoding(&remove_dot_segments(merged));
+            normalize_percent_encoding(remove_dot_segments(merged));
         };
 
         return Result::Ok(Url {
@@ -761,8 +761,8 @@ impl Url {
                     continue;
                 }
                 let [k, v] = split_query_part(part);
-                if key.as_str_slice() == percent_decode_query_component(&k).as_str_slice() {
-                    result.push(percent_decode_query_component(&v));
+                if key.as_str_slice() == percent_decode_query_component(k).as_str_slice() {
+                    result.push(percent_decode_query_component(v));
                 }
             }
         }
@@ -823,7 +823,7 @@ impl Display for Url {
 impl Serialize for Url {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let str = self.to_string();
-        return s.serialize_string(&str);
+        return s.serialize_string(str);
     }
 }
 

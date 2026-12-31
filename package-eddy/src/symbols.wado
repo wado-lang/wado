@@ -67,7 +67,7 @@ pub struct SymbolIndex {
 /// root.
 pub fn load(paths: &List<String>) -> Result<SymbolIndex, String> with Preopens {
     let mut index = empty_index();
-    for let path of paths {
+    for let path of &paths {
         let bytes = fs::read_linear(path).map_err(&|e| `${e}`)?;
         index.add(LinearBuffer::of(move bytes)).map_err(&|e| `${path}: ${e}`)?;
     }
@@ -137,7 +137,7 @@ impl SymbolIndex {
                 continue;
             }
             let id = self.id(&o.symbol);
-            let [start, extent] = place_of(o);
+            let [start, extent] = place_of(&o);
             let end = match &extent {
                 Some([_, last]) => last.line,
                 null => start.line,
@@ -155,13 +155,13 @@ impl SymbolIndex {
     }
 
     fn id(&mut self, symbol: &String) -> i32 {
-        if let Some(id) = self.ids.get(*symbol) {
+        if let Some(id) = self.ids.get(symbol) {
             return id;
         }
         let id = self.syms.len();
-        self.ids.try_insert(*symbol, id);
+        self.ids.try_insert(symbol, id);
         self.syms.push(Sym {
-            symbol: *symbol,
+            symbol: symbol,
             name: "",
             kind: "",
             signature: "",
@@ -176,13 +176,13 @@ impl SymbolIndex {
     /// separates) for a member of `Owner`. Only those defined under `path`
     /// when it is not empty.
     fn lookup(&self, query: &String, path: &String) -> List<i32> {
-        let [owner, name] = split_query(query);
+        let [owner, name] = split_query(&query);
         let mut out: List<i32> = [];
         for let id of self.by_name.get(name).unwrap_or([]) {
             if !owner.is_empty() && self.owner_name(id) != owner {
                 continue;
             }
-            if !self.syms[id].definitions.into_iter().any(&|d| is_under(&self.files[d.file], path)) {
+            if !self.syms[id].definitions.into_iter().any(&|d| is_under(&self.files[d.file], &path)) {
                 continue;
             }
             out.push(id);
@@ -208,7 +208,7 @@ impl SymbolIndex {
     /// Each definition of the symbols `query` names, with its signature.
     pub fn find_symbol(&self, query: &String, path: &String) -> List<String> {
         let mut out: List<String> = [];
-        for let id of self.lookup(query, path) {
+        for let id of self.lookup(&query, &path) {
             let s = self.syms[id];
             for let d of &s.definitions {
                 out.push(`${self.files[d.file]}:${d.line + 1}-${d.end + 1}: ${s.kind} ${self.qualified(id)}`);
@@ -226,7 +226,7 @@ impl SymbolIndex {
     pub fn find_references(&self, query: &String, path: &String, root: &String) -> List<String> with Preopens {
         let mut out: List<String> = [];
         let mut sources = HashMap::<i32, List<String>>::new();
-        for let id of self.lookup(query, &"") {
+        for let id of self.lookup(&query, &"") {
             let s = self.syms[id];
             let defined_at = if s.definitions.is_empty() {
                 "";
@@ -234,7 +234,7 @@ impl SymbolIndex {
                 let d = s.definitions[0];
                 ` (${self.files[d.file]}:${d.line + 1})`;
             };
-            let kept = s.references.into_iter().filter(|r| is_under(&self.files[r.file], path)).collect();
+            let kept = s.references.into_iter().filter(|r| is_under(&self.files[r.file], &path)).collect();
             out.push(`${s.kind} ${self.qualified(id)}${defined_at}: ${kept.len()} references`);
             // A line is listed once for each declaration it holds uses in.
             let mut last: Option<[i32, i32, Option<i32>]> = null;
@@ -248,7 +248,7 @@ impl SymbolIndex {
                 last = Some(key);
                 let file = self.files[r.file];
                 if !sources.contains_key(r.file) {
-                    sources.try_insert(r.file, source_lines(root, &file));
+                    sources.try_insert(r.file, source_lines(&root, &file));
                 }
                 let lines = sources.get(r.file).unwrap();
                 let text = if r.line < lines.len() { lines[r.line].trim().to_string() } else { "" };
@@ -267,13 +267,13 @@ impl SymbolIndex {
     fn scope_at(&self, file: i32, at: &Pos) -> Option<i32> {
         let mut best: Option<Scope> = null;
         for let s of &self.scopes[file] {
-            if !(s.start.at_or_before(at) && at.at_or_before(&s.end)) {
+            if !(s.start.at_or_before(&at) && at.at_or_before(&s.end)) {
                 continue;
             }
             if let Some(b) = &best && s.start.at_or_before(&b.start) {
                 continue;
             }
-            best = Some(*s);
+            best = Some(s);
         }
         return best.map(&|s| s.sym);
     }
@@ -286,7 +286,7 @@ fn is_under(file: &String, path: &String) -> bool {
 }
 
 fn source_lines(root: &String, file: &String) -> List<String> with Preopens {
-    let Ok(bytes) = fs::read(`${*root}/${*file}`) else {
+    let Ok(bytes) = fs::read(`${root}/${file}`) else {
         return [];
     };
     let mut out: List<String> = [];
@@ -332,13 +332,13 @@ fn place_of(o: &scip::Occurrence) -> [Pos, Option<[Pos, Pos]>]
     contract o.typed_range matches { Some(_) } || !o.range.is_empty(), "an occurrence has a range"
 {
     let range = match &o.typed_range {
-        Some(SingleLineRange(r)) => single_line(r),
-        Some(MultiLineRange(r)) => multi_line(r),
+        Some(SingleLineRange(r)) => single_line(&r),
+        Some(MultiLineRange(r)) => multi_line(&r),
         null => packed(&o.range).unwrap(),
     };
     let extent: Option<[Pos, Pos]> = match &o.typed_enclosing_range {
-        Some(SingleLineEnclosingRange(r)) => Some(single_line(r)),
-        Some(MultiLineEnclosingRange(r)) => Some(multi_line(r)),
+        Some(SingleLineEnclosingRange(r)) => Some(single_line(&r)),
+        Some(MultiLineEnclosingRange(r)) => Some(multi_line(&r)),
         null => packed(&o.enclosing_range),
     };
     return [range.0, extent];
@@ -377,7 +377,7 @@ fn packed(r: &List<i32>) -> Option<[Pos, Pos]>
 }
 
 fn kind_name(kind: &scip::SymbolInformationKind) -> String {
-    let full = `${*kind:?}`;
+    let full = `${kind:?}`;
     let short = match full.split_once("::") {
         Some([_, rest]) => rest.to_string(),
         null => full,
@@ -397,5 +397,5 @@ fn split_query(query: &String) -> [String, String] {
             return [short, name.to_string()];
         }
     }
-    return ["", *query];
+    return ["", query];
 }

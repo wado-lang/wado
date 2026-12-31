@@ -38,7 +38,7 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Emit> Emit for T {
         s.put(&Reflect::<T>::decl_name());
         s.put(&"(");
         for let f of ReflectStruct::<T>::members() {
-            f.get(self).emit::<S>(s);
+            f.get(&self).emit::<S>(&mut s);
             s.put(&",");
         }
         s.put(&")");

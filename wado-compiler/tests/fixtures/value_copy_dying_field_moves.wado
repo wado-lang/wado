@@ -20,7 +20,7 @@ fn payload(n: i32) -> Result<String, i32> {
 fn through(out: &mut String, n: i32) {
     let mut page = Page { width: 1, text: String::with_capacity(n) };
     write(&mut page, n);
-    *out = page.text;
+    out = page.text;
 }
 
 #[inline(never)]
@@ -47,6 +47,6 @@ __DATA__
     "stdout": "",
     "wir_not_expect:O2": ["$array_clone"],
     "wir_contrast": {"O2": [
-        {"    *out = page.text;": "    *out = page.text;\n    write(&mut page, n);\n    assert page.text.len() == 6;"}
+        {"    out = page.text;\n}": "    out = page.text;\n    write(&mut page, n);\n    assert page.text.len() == 6;\n}"}
     ]}
 }

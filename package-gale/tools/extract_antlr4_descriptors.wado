@@ -114,8 +114,8 @@ struct ParsedDescriptor {
     /// generated parser exposes both `parse(input)` (an alias for the
     /// first parser rule) and `parse_<rule>(input)` for every parser
     /// rule, so the emitted Stage A drivers dispatch via
-    /// `t::parse_<start>(&input)` when this field is non-empty and via
-    /// `t::parse(&input)` otherwise. See `parse_call_for_start`.
+    /// `t::parse_<start>(input)` when this field is non-empty and via
+    /// `t::parse(input)` otherwise. See `parse_call_for_start`.
     start: String,
 }
 
@@ -139,7 +139,7 @@ fn parse_descriptor_text<S: AsStrSlice>(text: S) -> ParsedDescriptor {
     let mut current_value = String::with_capacity(256);
 
     for let line of text.lines() {
-        let section_name = section_header_of(&line);
+        let section_name = section_header_of(line);
         match section_name {
             Some(name) => {
                 if have_current {
@@ -153,7 +153,7 @@ fn parse_descriptor_text<S: AsStrSlice>(text: S) -> ParsedDescriptor {
                 current_value = String::with_capacity(256);
             },
             null => {
-                current_value.push_str(&line);
+                current_value.push_str(line);
                 current_value.push('\n');
             },
         }
@@ -173,16 +173,16 @@ fn parse_descriptor_text<S: AsStrSlice>(text: S) -> ParsedDescriptor {
     let mut errors: String = "";
     let mut start: String = "";
     for let p of pairs {
-        let processed = post_process(&p.value);
+        let processed = post_process(p.value);
         match p.name {
             "grammar" => {
-                grammar = unescape_st_text(&processed);
+                grammar = unescape_st_text(processed);
             },
             "slaveGrammar" => {
-                slaves.push(unescape_st_text(&processed));
+                slaves.push(unescape_st_text(processed));
             },
             "type" => {
-                descriptor_type = recognizer_type(&processed.trim());
+                descriptor_type = recognizer_type(processed.trim());
             },
             "input" => {
                 input = processed;
@@ -258,7 +258,7 @@ fn section_header_of<S: AsStrSlice>(line: S) -> Option<String> {
         return null;
     }
     let candidate = line.substr_bytes(1, last_idx);
-    if !is_known_section(&candidate) {
+    if !is_known_section(candidate) {
         return null;
     }
     return Option::Some(candidate);
@@ -273,7 +273,7 @@ fn post_process<S: AsStrSlice>(raw: S) -> String {
     }
     if trimmed.contains("\n") {
         let mut s = String::with_capacity(trimmed.len() + 1);
-        s.push_str(&trimmed);
+        s.push_str(trimmed);
         s.push('\n');
         return s;
     }
@@ -305,7 +305,7 @@ impl TriageMap {
 
     pub fn lookup<S: AsStrSlice>(&self, key: S) -> Triage {
         for let e of &self.entries {
-            if key.eq_str(&e.key) {
+            if key.eq_str(e.key) {
                 return e.triage;
             }
         }
@@ -372,7 +372,7 @@ struct TriageMaps {
 /// The triage file, `null` where there is none. One that cannot be read exits:
 /// with no triage, every skip it records would be regenerated away.
 fn read_status_file(root: &Descriptor) -> Option<String> with (Stderr, Exit, Descriptor) {
-    return match read_file_to_string(root, &status_file_path()) {
+    return match read_file_to_string(&root, status_file_path()) {
         Ok(text) => Some(text),
         Err(e) && e matches { _::NoEntry } => null,
         Err(e) => {
@@ -388,7 +388,7 @@ fn load_triage_maps(content: &Option<String>) -> TriageMaps {
     let mut stage_b = TriageMap::new();
     let mut stage_b_oracle = TriageMap::new();
     let mut stage_c = TriageMap::new();
-    let text = match content {
+    let text = match &content {
         Some(t) => t,
         null => {
             return TriageMaps { category, stage_a, stage_b, stage_b_oracle, stage_c };
@@ -411,8 +411,8 @@ fn load_triage_maps(content: &Option<String>) -> TriageMaps {
                 continue;
             },
         };
-        let reason = unquote(&line.substr_bytes(eq_idx + 1, line.len()).trim());
-        let key = unquote(&line.substr_bytes(0, eq_idx).trim());
+        let reason = unquote(line.substr_bytes(eq_idx + 1, line.len()).trim());
+        let key = unquote(line.substr_bytes(0, eq_idx).trim());
         match section {
             "todo" => category.entries.push(TriageEntry { key, triage: Triage::Todo(reason) }),
             "skip" => category.entries.push(TriageEntry { key, triage: Triage::Skip(reason) }),
@@ -585,19 +585,19 @@ struct DescriptorEntry {
 
 fn emit_test_file_for_category<S: AsStrSlice>(category: S, entries: &List<DescriptorEntry>) -> String {
     let mut w = CodeWriter::new();
-    w.line(&generator_attr());
+    w.line(generator_attr());
     w.line("// Do not edit by hand — re-run the generator to regenerate.");
     w.line("//");
     w.line(wado`// Source category: ${category} (ANTLR4 runtime-testsuite).`);
     w.line("// Triage data: package-gale/tests/antlr4-compat/status.toml");
     w.blank();
-    let imports = claim_a_imports(entries);
+    let imports = claim_a_imports(&entries);
     if !imports.is_empty() {
         w.line(wado`use { ${imports.join(", ")} } from "../../src/g4/parser.wado";`);
         w.blank();
     }
     let mut needs_separator = false;
-    for let e of entries {
+    for let e of &entries {
         match &e.triage {
             Skip(_) => {
                 continue;
@@ -634,7 +634,7 @@ fn emit_test_file_for_category<S: AsStrSlice>(category: S, entries: &List<Descri
             w.indent();
             w.line(wado`["${e.g4_relpath}", #include_str("./grammars/${e.g4_relpath}")],`);
             for let slave of &e.slave_relpaths {
-                w.line(wado`["${*slave}", #include_str("./grammars/${*slave}")],`);
+                w.line(wado`["${slave}", #include_str("./grammars/${slave}")],`);
             }
             w.dedent();
             w.line("];");
@@ -654,7 +654,7 @@ fn emit_test_file_for_category<S: AsStrSlice>(category: S, entries: &List<Descri
 /// emitted tests actually call, so no file carries an unused import.
 fn claim_a_imports(entries: &List<DescriptorEntry>) -> List<String> {
     let mut names: List<String> = [];
-    for let e of entries {
+    for let e of &entries {
         if e.triage matches { Skip(_) } {
             continue;
         }
@@ -742,14 +742,14 @@ fn emit_test_chunk(spec: &TestChunkSpec, body: fn(&mut CodeWriter, &String)) -> 
 }
 
 fn emit_module_use(w: &mut CodeWriter, module: &GrammarModule) {
-    w.line(wado`use ${module_namespace(module)} from "../../grammars/${module.category}/${module.name}.g4"`);
+    w.line(wado`use ${module_namespace(&module)} from "../../grammars/${module.category}/${module.name}.g4"`);
     w.line("    with {");
     w.line("        generator: {");
     w.line(`            module: "../../../../src/generator.wado",`);
     if module.slave_count > 0 {
         let mut paths: List<String> = [];
         for let mut i = 0; i < module.slave_count; i += 1 {
-            paths.push(wado`"../../grammars/${module.category}/${slave_filename(&module.name, i)}"`);
+            paths.push(wado`"../../grammars/${module.category}/${slave_filename(module.name, i)}"`);
         }
         w.line(`            inputs: [${paths.join(", ")}],`);
     }
@@ -774,8 +774,8 @@ fn emit_category_test_file<S: AsStrSlice, S1: AsStrSlice>(attr: S, category: S1,
     let mut helpers: List<String> = [];
     for let chunk of chunks {
         for let helper of &chunk.tree_helpers {
-            if !helpers.contains(helper) {
-                helpers.push(*helper);
+            if !helpers.contains(&helper) {
+                helpers.push(helper);
             }
         }
     }
@@ -791,11 +791,11 @@ fn emit_category_test_file<S: AsStrSlice, S1: AsStrSlice>(attr: S, category: S1,
     }
     for let module of &modules_of(chunks) {
         w.blank();
-        emit_module_use(&mut w, module);
+        emit_module_use(&mut w, &module);
     }
     for let chunk of chunks {
         w.blank();
-        w.raw(&chunk.text);
+        w.raw(chunk.text);
     }
     return w.to_string();
 }
@@ -806,12 +806,12 @@ fn emit_category_test_file<S: AsStrSlice, S1: AsStrSlice>(attr: S, category: S1,
 fn group_by_module(chunks: &List<TestChunk>) -> List<List<TestChunk>> {
     let mut slot_of: HashMap<String, i32> = HashMap::new();
     let mut by_module: List<List<TestChunk>> = [];
-    for let chunk of chunks {
+    for let chunk of &chunks {
         let slot = slot_of.get_or_insert(chunk.module.name, by_module.len());
         if slot == by_module.len() {
             by_module.push([]);
         }
-        by_module[slot].push(*chunk);
+        by_module[slot].push(chunk);
     }
     let mut groups: List<List<TestChunk>> = [];
     for let modules of by_module.chunks(GRAMMARS_PER_FILE) {
@@ -839,11 +839,11 @@ fn write_category_test_files<S: AsStrSlice, S1: AsStrSlice>(
     let mut written: List<String> = [];
     let mut failed = false;
     let mut index = 0;
-    for let group of group_by_module(chunks) {
+    for let group of group_by_module(&chunks) {
         index += 1;
         let filename = `${category}_${index}_test.wado`;
         let src = emit_category_test_file(attr, category, group.as_slice());
-        if let Err(_) = write_file_string(dir, &filename, &src) {
+        if let Err(_) = write_file_string(&dir, filename, src) {
             eprintln(`extract: cannot write ${category}/${filename}`);
             failed = true;
         } else {
@@ -857,9 +857,9 @@ fn write_category_test_files<S: AsStrSlice, S1: AsStrSlice>(
     if failed {
         return written.len();
     }
-    for let existing of list_files_with_suffix(dir, "_test.wado") {
+    for let existing of list_files_with_suffix(&dir, "_test.wado") {
         if !written.contains(&existing) {
-            remove_stale(dir, &existing);
+            remove_stale(&dir, existing);
         }
     }
     return written.len();
@@ -899,7 +899,7 @@ fn output_is_tree_print<S: AsStrSlice>(output: S) -> bool {
 /// marker normaliser when the descriptor's recovery consumes tokens.
 fn actual_expr<S: AsStrSlice>(inner: S, strip: bool) -> String {
     if strip {
-        return `strip_skip_markers(&${inner})`;
+        return `strip_skip_markers(${inner})`;
     }
     return inner.to_string();
 }
@@ -943,23 +943,23 @@ fn emit_stage_b_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3: As
 ) -> TestChunk {
     let mut doc_lines: List<String> = [triage_doc_line("stage_b")];
     for let line of &strip_doc_lines(strip) {
-        doc_lines.push(*line);
+        doc_lines.push(line);
     }
     let spec = TestChunkSpec {
         category: category.to_string(),
         name: name.to_string(),
         doc_lines: doc_lines,
-        module: *module,
+        module: module,
         tree_helpers: tree_import_names(strip),
         test_label: "stage_b",
-        triage: *triage,
+        triage: triage,
     };
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected_tree}";`);
-        w.line(`let result = ${*ns}::${parse_call_for_start(start)}(&input);`);
-        w.line(`let actual = ${actual_expr(`${*ns}::to_string_tree(&result)`, strip)};`);
-        w.line("let norm = normalize_tree(&expected);");
+        w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
+        w.line(`let actual = ${actual_expr(`${ns}::to_string_tree(&result)`, strip)};`);
+        w.line("let norm = normalize_tree(expected);");
         // Backticks land in the generated source verbatim; the Wado compiler
         // there interprets them as a template string with `{actual}` etc.
         w.line("assert actual == norm;");
@@ -994,23 +994,23 @@ fn emit_stage_sub_b_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
         "// not the start rule's full tree. Navigate via find_first_child_node.",
     ];
     for let line of &strip_doc_lines(strip) {
-        doc_lines.push(*line);
+        doc_lines.push(line);
     }
     let spec = TestChunkSpec {
         category: category.to_string(),
         name: name.to_string(),
         doc_lines: doc_lines,
-        module: *module,
+        module: module,
         tree_helpers: tree_import_names(strip),
         test_label: "stage_b_sub",
-        triage: *triage,
+        triage: triage,
     };
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected_tree}";`);
-        w.line(`let result = ${*ns}::${parse_call_for_start(start)}(&input);`);
-        w.line(`let actual = ${actual_expr(wado`${*ns}::to_string_subtree(&result, "${sub_rule}")`, strip)};`);
-        w.line("let norm = normalize_tree(&expected);");
+        w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
+        w.line(`let actual = ${actual_expr(wado`${ns}::to_string_subtree(&result, "${sub_rule}")`, strip)};`);
+        w.line("let norm = normalize_tree(expected);");
         w.line("assert actual == norm;");
     });
 }
@@ -1043,13 +1043,13 @@ fn emit_stage_a_parse_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, 
             "// Stage A claim (b): the generated parser must accept the descriptor's",
             "// [input] without returning an error. No parse-tree shape comparison.",
         ],
-        module: *module,
+        module: module,
         test_label: "stage_a_parse",
-        triage: *triage,
+        triage: triage,
     };
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
-        w.line(`let result = ${*ns}::${parse_call_for_start(start)}(&input);`);
+        w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
         w.line("if !result.ok() {");
         w.indent();
         w.line("let d = result.diagnostics[0];");
@@ -1069,7 +1069,7 @@ fn descriptor_is_stage_c_eligible(parsed: &ParsedDescriptor) -> bool {
     if t != "Parser" {
         return false;
     }
-    if !descriptor_prints(parsed) {
+    if !descriptor_prints(&parsed) {
         return false;
     }
     if parsed.output.contains("[@") {
@@ -1114,16 +1114,16 @@ fn emit_stage_c_output_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
         "// (result.output, the p.emit buffer) equals the descriptor's [output].",
     ];
     for let line of &strip_doc_lines(strip) {
-        doc_lines.push(*line);
+        doc_lines.push(line);
     }
     let spec = TestChunkSpec {
         category: category.to_string(),
         name: name.to_string(),
         doc_lines: doc_lines,
-        module: *module,
+        module: module,
         tree_helpers: if strip { ["strip_skip_markers"] } else { [] as List<String> },
         test_label: "stage_c_output",
-        triage: *triage,
+        triage: triage,
     };
     // Normalise the descriptor's tree-print `[output]` the same way Stage B
     // normalises its oracle tree: drop a tail ` <EOF>` marker so the expected
@@ -1133,7 +1133,7 @@ fn emit_stage_c_output_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected}";`);
-        w.line(`let result = ${*ns}::${parse_call_for_start(start)}(&input);`);
+        w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
         w.line(`let actual = ${actual_expr("result.output", strip)};`);
         w.line("assert actual == expected;");
     });
@@ -1204,7 +1204,7 @@ fn strip_lexer_dfa_dump<S: AsStrSlice>(raw: S) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut i = 0;
     while i < lines.len() {
-        if is_lexer_dfa_row_start(&lines[i]) {
+        if is_lexer_dfa_row_start(lines[i]) {
             if lines[i].contains("->") {
                 i += 1;
                 continue;
@@ -1216,7 +1216,7 @@ fn strip_lexer_dfa_dump<S: AsStrSlice>(raw: S) -> String {
                 continue;
             }
         }
-        out.push_str(&lines[i]);
+        out.push_str(lines[i]);
         out.push('\n');
         i += 1;
     }
@@ -1263,7 +1263,7 @@ fn classify_output_for_tokens<S: AsStrSlice>(input: S) -> Option<String> {
         if t.is_empty() {
             continue;
         }
-        out.push_str(&t);
+        out.push_str(t);
         out.push('\n');
     }
     return Option::<String>::Some(out);
@@ -1272,8 +1272,8 @@ fn classify_output_for_tokens<S: AsStrSlice>(input: S) -> Option<String> {
 /// Emit one descriptor's Stage A claim (c) chunk (parse-must-error).
 ///
 /// Inverts Stage A claim (b): instead of asserting `Ok`, asserts that
-/// `g::parse(&input)` (for Parser-type grammars) returns `Err`, or
-/// that `g::tokenize(&input)` (for Lexer-type grammars) produces at
+/// `g::parse(input)` (for Parser-type grammars) returns `Err`, or
+/// that `g::tokenize(input)` (for Lexer-type grammars) produces at
 /// least one `TokenKind::ERROR` token. ANTLR4 may report errors yet continue
 /// via error recovery and produce a tree — Gale does not (yet) do
 /// error recovery, so `Err` is the well-defined "Gale noticed the
@@ -1298,27 +1298,27 @@ fn emit_stage_a_err_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
             triage_doc_line("stage_a"),
             "//",
             "// Stage A claim (c): the generated parser/lexer must report an error for [input].",
-            "//   - Parser-type: parse(&input) must return Err.",
-            "//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.",
+            "//   - Parser-type: parse(input) must return Err.",
+            "//   - Lexer-type:  tokenize(input) must produce at least one TokenKind::ERROR.",
         ],
-        module: *module,
+        module: module,
         test_label: "stage_a_err",
-        triage: *triage,
+        triage: triage,
     };
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         if is_lexer {
-            w.line(`let tokens = ${*ns}::tokenize(&input);`);
+            w.line(`let tokens = ${ns}::tokenize(input);`);
             w.line("let mut has_err = false;");
             w.begin("for let mut i = 0; i < tokens.len(); i += 1");
-            w.begin(`if tokens.kinds[i] == ${*ns}::TokenKind::ERROR`);
+            w.begin(`if tokens.kinds[i] == ${ns}::TokenKind::ERROR`);
             w.line("has_err = true;");
             w.line("break;");
             w.end();
             w.end();
             w.line("assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;");
         } else {
-            w.line(`let result = ${*ns}::${parse_call_for_start(start)}(&input);`);
+            w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
             w.line("assert !result.ok(), `expected parse to fail but it succeeded`;");
         }
     });
@@ -1326,7 +1326,7 @@ fn emit_stage_a_err_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
 
 /// Emit one descriptor's Stage A claim (d) chunk (tokens-equivalence).
 ///
-/// Runs `t::tokenize(&input)` and renders the result through
+/// Runs `t::tokenize(input)` and renders the result through
 /// `to_lexer_string` (defined in `runtime/tools.wado`, inlined into every
 /// generated module). The output is compared verbatim against the
 /// descriptor's `[output]` after `normalize_output_for_tokens` has
@@ -1349,18 +1349,18 @@ fn emit_stage_a_tokens_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
         doc_lines: [
             triage_doc_line("stage_a"),
             "//",
-            "// Stage A claim (d): tokenize(&input) renders to the same ANTLR4-format",
+            "// Stage A claim (d): tokenize(input) renders to the same ANTLR4-format",
             "// dump as the descriptor's [output] block.",
         ],
-        module: *module,
+        module: module,
         test_label: "stage_a_tokens",
-        triage: *triage,
+        triage: triage,
     };
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected}";`);
-        w.line(`let tokens = ${*ns}::tokenize(&input);`);
-        w.line(`let actual = ${*ns}::to_lexer_string(&tokens, ${*ns}::TokenKind::EOF);`);
+        w.line(`let tokens = ${ns}::tokenize(input);`);
+        w.line(`let actual = ${ns}::to_lexer_string(&tokens, ${ns}::TokenKind::EOF);`);
         w.line("assert actual == expected;");
     });
 }
@@ -1431,7 +1431,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
 
     println("==> Phase 1/3: extract");
     // Open the antlr4 descriptors source. If missing, error out — never auto-init.
-    let src_root = match open_dir(&root, &descriptors_root(), false) {
+    let src_root = match open_dir(&root, descriptors_root(), false) {
         Ok(d) => move d,
         Err(_) => {
             eprintln(`extract: cannot open '${descriptors_root()}'`);
@@ -1454,7 +1454,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
         if i > 0 {
             categories_str.push_str(", ");
         }
-        categories_str.push_str(&categories[i]);
+        categories_str.push_str(categories[i]);
     }
     println(`extract: categories   = ${categories_str}`);
 
@@ -1483,7 +1483,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
     let stage_b_oracle_triage_map = triage_maps.stage_b_oracle;
     let stage_c_triage_map = triage_maps.stage_c;
 
-    let grammars_dir = match ensure_dir(&compat_dir, &grammars_subdir()) {
+    let grammars_dir = match ensure_dir(&compat_dir, grammars_subdir()) {
         Ok(d) => move d,
         Err(_) => {
             eprintln("extract: cannot create or open antlr4-compat/grammars/");
@@ -1526,33 +1526,33 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
         let cat_src_dir = match open_dir(&src_root, category, false) {
             Ok(d) => move d,
             Err(_) => {
-                eprintln(`extract: missing category '${*category}'`);
+                eprintln(`extract: missing category '${category}'`);
                 exit(1);
             },
         };
         let cat_out_dir = match ensure_dir(&grammars_dir, category) {
             Ok(d) => move d,
             Err(_) => {
-                eprintln(`extract: cannot create category dir '${*category}'`);
+                eprintln(`extract: cannot create category dir '${category}'`);
                 exit(1);
             },
         };
         let oracle_pending_cat_dir = match ensure_dir(&oracle_pending_dir, category) {
             Ok(d) => move d,
             Err(_) => {
-                eprintln(`extract: cannot create oracle-pending/${*category}/`);
+                eprintln(`extract: cannot create oracle-pending/${category}/`);
                 exit(1);
             },
         };
         // Phase 3 writes a Stage B′ test for every manifest here, so one left
         // by a descriptor this run does not reach would outlive it.
         for let stale of list_files_with_suffix(&oracle_pending_cat_dir, "") {
-            remove_stale(&oracle_pending_cat_dir, &stale);
+            remove_stale(&oracle_pending_cat_dir, stale);
         }
 
         let txt_files = list_files_with_suffix(&cat_src_dir, ".txt");
         let mut entries: List<DescriptorEntry> = [];
-        let mut output = CategoryOutput { category: *category, chunks: [], module_of: HashMap::new() };
+        let mut output = CategoryOutput { category: category, chunks: [], module_of: HashMap::new() };
         // Keyed by the grammar and its slaves, so a descriptor repeating an
         // earlier one's grammar reuses its module.
         let mut module_of_grammar: HashMap<String, GrammarModule> = HashMap::new();
@@ -1565,11 +1565,11 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
 
         for let txt_name of &txt_files {
             let base = txt_name.strip_suffix(".txt").unwrap().to_string();
-            let key = `${*category}/${base}`;
+            let key = `${category}/${base}`;
 
-            let triage = triage_map.lookup(&key);
+            let triage = triage_map.lookup(key);
             if let Skip(reason) = &triage {
-                println(`  skip:  ${key} — ${*reason}`);
+                println(`  skip:  ${key} — ${reason}`);
                 total_skip += 1;
                 // A category-level [skip] contributes no chunk, so
                 // `write_category_test_files` drops whatever it was in.
@@ -1584,7 +1584,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
                 let slave_prefix = `${base}.slave`;
                 for let existing of list_files_with_suffix(&cat_out_dir, ".g4") {
                     if existing.starts_with(slave_prefix) {
-                        remove_stale(&cat_out_dir, &existing);
+                        remove_stale(&cat_out_dir, existing);
                     }
                 }
                 continue;
@@ -1599,7 +1599,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
                 },
             };
 
-            let mut parsed = parse_descriptor_text(&raw);
+            let mut parsed = parse_descriptor_text(raw);
             if parsed.grammar.is_empty() {
                 eprintln(`extract: ${key} has no [grammar] section, skipping`);
                 category_errors += 1;
@@ -1610,14 +1610,14 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
             // StringTemplate helpers (`<writeln(...)>`, `<True()>`, ...)
             // into the extracted grammar, so the committed corpus carries
             // real action bodies. Unknown helpers stay verbatim and warn.
-            parsed.grammar = expand_grammar_templates(&key, &parsed.grammar);
+            parsed.grammar = expand_grammar_templates(key, parsed.grammar);
             for let mut i = 0; i < parsed.slave_grammars.len(); i += 1 {
-                parsed.slave_grammars[i] = expand_grammar_templates(&key, &parsed.slave_grammars[i]);
+                parsed.slave_grammars[i] = expand_grammar_templates(key, parsed.slave_grammars[i]);
             }
 
             // Write the main grammar.
             let g4_filename = `${base}.g4`;
-            if let Err(_) = write_file_string(&cat_out_dir, &g4_filename, &parsed.grammar) {
+            if let Err(_) = write_file_string(&cat_out_dir, g4_filename, parsed.grammar) {
                 eprintln(`extract: cannot write ${key}.g4`);
                 category_errors += 1;
                 continue;
@@ -1627,13 +1627,13 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
             let mut slave_relpaths: List<String> = [];
             let mut slave_failed = false;
             for let mut i = 0; i < parsed.slave_grammars.len(); i += 1 {
-                let slave_name = slave_filename(&base, i);
-                if let Err(_) = write_file_string(&cat_out_dir, &slave_name, &parsed.slave_grammars[i]) {
+                let slave_name = slave_filename(base, i);
+                if let Err(_) = write_file_string(&cat_out_dir, slave_name, parsed.slave_grammars[i]) {
                     eprintln(`extract: cannot write ${key} ${slave_name}`);
                     slave_failed = true;
                     break;
                 }
-                slave_relpaths.push(`${*category}/${slave_name}`);
+                slave_relpaths.push(`${category}/${slave_name}`);
             }
             if slave_failed {
                 // Skip emitting the whole descriptor — a composite that
@@ -1652,8 +1652,8 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
             entries.push(DescriptorEntry {
                 key,
                 name: base,
-                category: *category,
-                g4_relpath: `${*category}/${g4_filename}`,
+                category: category,
+                g4_relpath: `${category}/${g4_filename}`,
                 slave_relpaths,
                 triage,
             });
@@ -1665,7 +1665,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
             }
             let module = module_of_grammar.get_or_insert(
                 grammar_key,
-                GrammarModule { category: *category, name: base, slave_count: parsed.slave_grammars.len() },
+                GrammarModule { category: category, name: base, slave_count: parsed.slave_grammars.len() },
             );
             output.module_of[base] = module;
 
@@ -1693,21 +1693,21 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
                 && !parsed.input.is_empty()
                 && !parsed.output.is_empty()
                 && parsed.errors.is_empty();
-            let tokens_target = if tokens_basic { classify_output_for_tokens(&parsed.output) } else { null };
+            let tokens_target = if tokens_basic { classify_output_for_tokens(parsed.output) } else { null };
 
-            let stage_a_triage = stage_a_triage_map.lookup(&key);
+            let stage_a_triage = stage_a_triage_map.lookup(key);
             let any_eligible = parse_eligible || err_eligible || tokens_target matches { Some(_) };
             if !any_eligible {
                 stage_a_auto_skip += 1;
             } else if let Skip(reason) = &stage_a_triage {
-                println(`  skipA: ${key} — ${*reason}`);
+                println(`  skipA: ${key} — ${reason}`);
                 stage_a_skip += 1;
             } else if parse_eligible {
                 output.chunks.push(emit_stage_a_parse_test_chunk(
                     category,
-                    &base,
-                    &parsed.input,
-                    &parsed.start,
+                    base,
+                    parsed.input,
+                    parsed.start,
                     &stage_a_triage,
                     &module,
                 ));
@@ -1719,9 +1719,9 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
                 let is_lexer = parsed.descriptor_type == "Lexer";
                 output.chunks.push(emit_stage_a_err_test_chunk(
                     category,
-                    &base,
-                    &parsed.input,
-                    &parsed.start,
+                    base,
+                    parsed.input,
+                    parsed.start,
                     is_lexer,
                     &stage_a_triage,
                     &module,
@@ -1733,9 +1733,9 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
             } else if let Some(target) = tokens_target {
                 output.chunks.push(emit_stage_a_tokens_test_chunk(
                     category,
-                    &base,
-                    &parsed.input,
-                    &target,
+                    base,
+                    parsed.input,
+                    target,
                     &stage_a_triage,
                     &module,
                 ));
@@ -1764,7 +1764,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
             // the descriptor is a candidate.
             let oracle_input_filename = `${base}.input`;
             let oracle_start_filename = `${base}.start`;
-            let oracle_triage = stage_b_oracle_triage_map.lookup(&key);
+            let oracle_triage = stage_b_oracle_triage_map.lookup(key);
             let oracle_intrinsic = stage_b_oracle_eligible(&parsed);
             let oracle_eligible = oracle_intrinsic && !oracle_triage matches { Skip(_) };
             if oracle_intrinsic && oracle_triage matches { Skip(_) } {
@@ -1773,7 +1773,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
             if parsed.output.is_empty() || parsed.input.is_empty() {
                 continue;
             }
-            let normalised = match normalize_output_for_stage_b(&parsed.output) {
+            let normalised = match normalize_output_for_stage_b(parsed.output) {
                 Some(t) => t,
                 null => {
                     // Stage C: the descriptor's own [output] is action-print
@@ -1781,15 +1781,15 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
                     // [input], asserts result.output == [output]). Independent
                     // of the Stage B′ oracle path below, which derives a tree.
                     if descriptor_is_stage_c_eligible(&parsed) {
-                        let stage_c_triage = stage_c_triage_map.lookup(&key);
+                        let stage_c_triage = stage_c_triage_map.lookup(key);
                         if !stage_c_triage matches { Skip(_) } {
                             output.chunks.push(emit_stage_c_output_test_chunk(
                                 category,
-                                &base,
-                                &parsed.input,
-                                &parsed.output,
-                                &parsed.start,
-                                descriptor_consumes_tokens(&parsed) && output_is_tree_print(&parsed.output),
+                                base,
+                                parsed.input,
+                                parsed.output,
+                                parsed.start,
+                                descriptor_consumes_tokens(&parsed) && output_is_tree_print(parsed.output),
                                 &stage_c_triage,
                                 &module,
                             ));
@@ -1803,11 +1803,11 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
                     if oracle_eligible {
                         if let Err(_) = write_oracle_pending_files(
                             &oracle_pending_cat_dir,
-                            &oracle_input_filename,
-                            &oracle_start_filename,
+                            oracle_input_filename,
+                            oracle_start_filename,
                             &parsed,
                         ) {
-                            eprintln(`extract: cannot write oracle-pending/${*category}/${base}.*`);
+                            eprintln(`extract: cannot write oracle-pending/${category}/${base}.*`);
                         } else {
                             stage_b_oracle_pending += 1;
                         }
@@ -1818,15 +1818,15 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
             let start_trimmed = parsed.start.trim();
             let start_prefix = `(${start_trimmed}`;
             let is_sub_tree = !start_trimmed.is_empty() && !normalised.starts_with(start_prefix);
-            let sub_rule_opt = if is_sub_tree { extract_root_rule_name(&normalised) } else { null };
+            let sub_rule_opt = if is_sub_tree { extract_root_rule_name(normalised) } else { null };
             // Descriptors whose `[output]` root rule equals `[start]` use the
             // direct full-tree comparator. When the root differs (typical
             // `@after { <ToStringTree("$r.ctx"):writeln()> }` pattern), drop
             // into the sub-tree emitter when we can identify the child rule
             // name; auto-skip otherwise.
-            let stage_b_triage = stage_b_triage_map.lookup(&key);
+            let stage_b_triage = stage_b_triage_map.lookup(key);
             if let Skip(reason) = &stage_b_triage {
-                println(`  skipB: ${key} — ${*reason}`);
+                println(`  skipB: ${key} — ${reason}`);
                 stage_b_skip += 1;
                 continue;
             }
@@ -1841,11 +1841,11 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
                         if oracle_eligible {
                             if let Err(_) = write_oracle_pending_files(
                                 &oracle_pending_cat_dir,
-                                &oracle_input_filename,
-                                &oracle_start_filename,
+                                oracle_input_filename,
+                                oracle_start_filename,
                                 &parsed,
                             ) {
-                                eprintln(`extract: cannot write oracle-pending/${*category}/${base}.*`);
+                                eprintln(`extract: cannot write oracle-pending/${category}/${base}.*`);
                             } else {
                                 stage_b_oracle_pending += 1;
                             }
@@ -1855,11 +1855,11 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
                 };
                 output.chunks.push(emit_stage_sub_b_test_chunk(
                     category,
-                    &base,
-                    &parsed.input,
-                    &parsed.start,
-                    &normalised,
-                    &sub_rule,
+                    base,
+                    parsed.input,
+                    parsed.start,
+                    normalised,
+                    sub_rule,
                     descriptor_consumes_tokens(&parsed),
                     &stage_b_triage,
                     &module,
@@ -1867,10 +1867,10 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
             } else {
                 output.chunks.push(emit_stage_b_test_chunk(
                     category,
-                    &base,
-                    &parsed.input,
-                    &parsed.start,
-                    &normalised,
+                    base,
+                    parsed.input,
+                    parsed.start,
+                    normalised,
                     descriptor_consumes_tokens(&parsed),
                     &stage_b_triage,
                     &module,
@@ -1890,7 +1890,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
         // left it — for the driver files and the summary file below.
         if category_errors > 0 {
             eprintln(
-                `extract: ${*category} had ${category_errors} descriptor failure(s); leaving antlr4-compat/${*category} untouched`,
+                `extract: ${category} had ${category_errors} descriptor failure(s); leaving antlr4-compat/${category} untouched`,
             );
             continue;
         }
@@ -1900,12 +1900,12 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
         // intentional case where every descriptor was `[skip]`-triaged
         // (currently only `Listeners`), so the file goes.
         if entries.is_empty() {
-            remove_stale(&compat_dir, &test_filename);
+            remove_stale(&compat_dir, test_filename);
             println(`  empty: antlr4-compat/${test_filename} (no descriptors emitted; not writing)`);
             continue;
         }
         let test_src = emit_test_file_for_category(category, &entries);
-        if let Err(_) = write_file_string(&compat_dir, &test_filename, &test_src) {
+        if let Err(_) = write_file_string(&compat_dir, test_filename, test_src) {
             eprintln(`extract: cannot write ${test_filename}`);
             continue;
         }
@@ -1968,14 +1968,14 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit,
     let mut files = 0;
     let mut modules = 0;
     for let output of &outputs {
-        let cat_dir = match ensure_dir(&drivers_dir, &output.category) {
+        let cat_dir = match ensure_dir(&drivers_dir, output.category) {
             Ok(d) => move d,
             Err(_) => {
                 eprintln(`extract: cannot create drivers/${output.category}/`);
                 exit(1);
             },
         };
-        files += write_category_test_files(&cat_dir, &generator_attr(), &output.category, &output.chunks);
+        files += write_category_test_files(&cat_dir, generator_attr(), output.category, &output.chunks);
         modules += modules_of(output.chunks.as_slice()).len();
     }
     println(`extract: drivers — ${modules} generated module(s) in ${files} test file(s)`);
@@ -1998,11 +1998,11 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
     let pending_root = `${compat_root_dir()}/oracle-pending`;
     let grammars_root = `${compat_root_dir()}/${grammars_subdir()}`;
     let stripped_dir = "package-gale/build/oracle-stripped";
-    if !fs::try_exists(&pending_root).map_err(&|e| `${e}`)? {
+    if !fs::try_exists(pending_root).map_err(&|e| `${e}`)? {
         println("extract: no oracle-pending/ — nothing to invoke the oracle on.");
         return Ok(());
     }
-    let categories = fs::read_dir(&pending_root).map_err(&|e| `${e}`)?;
+    let categories = fs::read_dir(pending_root).map_err(&|e| `${e}`)?;
     fs::create_dir_all(stripped_dir).map_err(&|e| `${e}`)?;
     let mut pending = 0;
     let mut ok = 0;
@@ -2010,7 +2010,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
     let mut unreadable = 0;
     for let category of categories {
         let category_dir = `${pending_root}/${category.name}`;
-        let files = fs::read_dir(&category_dir).map_err(&|e| `${e}`)?;
+        let files = fs::read_dir(category_dir).map_err(&|e| `${e}`)?;
         for let file of files {
             let Some(name) = file.name.strip_suffix(".input") else {
                 continue;
@@ -2021,7 +2021,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
             let base = `${category_dir}/${name}`;
             let expected_path = `${base}.expected`;
             // A stale `.expected` left behind would pin the last run's tree.
-            if let Err(e) = fs::remove_file(&expected_path) && !e.kind matches { _::NotFound } {
+            if let Err(e) = fs::remove_file(expected_path) && !e.kind matches { _::NotFound } {
                 return Err(`${e}`);
             }
             let start = match fs::read_to_string(`${base}.start`) {
@@ -2033,7 +2033,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
                 },
             };
             let g4_path = `${grammars_root}/${category.name}/${name}.g4`;
-            let grammar = match fs::read_to_string(&g4_path) {
+            let grammar = match fs::read_to_string(g4_path) {
                 Ok(grammar) => grammar,
                 Err(e) => {
                     eprintln(`  ${label}: ${e}`);
@@ -2042,7 +2042,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
                 },
             };
             let stripped_path = `${stripped_dir}/${name}.g4`;
-            let ran = oracle_on(jar, &stripped_path, &strip_action_bodies(&grammar), start, `${base}.input`);
+            let ran = oracle_on(&jar, &stripped_path, &strip_action_bodies(grammar), start, `${base}.input`);
             // Exit 2 is a tree with ANTLR4-reported error markers: not a pin.
             if ran.code != 0 {
                 eprintln(`  ${label}: oracle exit=${ran.code}`);
@@ -2057,7 +2057,7 @@ fn invoke_stage_b_oracle(jar: &Jar) -> Result<(), String> with (Stdout, Stderr, 
                 oracle_err += 1;
                 continue;
             }
-            if let Err(e) = fs::write(&expected_path, &ran.stdout) {
+            if let Err(e) = fs::write(expected_path, &ran.stdout) {
                 eprintln(`  ${label}: ${e}`);
                 oracle_err += 1;
                 continue;
@@ -2088,17 +2088,17 @@ fn oracle_on(
     start: String,
     input_path: String,
 ) -> Ran with (Preopens, Process, Random) {
-    if let Err(e) = fs::write(grammar_path, grammar) {
+    if let Err(e) = fs::write(grammar_path, &grammar) {
         return Ran { code: 1, stdout: [], stderr: `${e}` };
     }
-    let input = match fs::read(&input_path) {
+    let input = match fs::read(input_path) {
         Ok(input) => input,
         Err(e) => {
             return Ran { code: 1, stdout: [], stderr: `${e}` };
         },
     };
-    return match parse_request([*grammar_path, start]) {
-        Ok(request) => run_request(jar, &request, &input, false),
+    return match parse_request([grammar_path, start]) {
+        Ok(request) => run_request(&jar, &request, &input, false),
         Err(message) => Ran { code: 1, stdout: [], stderr: message },
     };
 }
@@ -2127,9 +2127,9 @@ fn write_oracle_pending_files<S: AsStrSlice, S1: AsStrSlice>(
     start_filename: S1,
     parsed: &ParsedDescriptor,
 ) -> Result<(), ErrorCode> with (Stderr, Exit, Descriptor) {
-    write_file_string(dir, input_filename, &parsed.input)?;
-    if let Err(e) = write_file_string(dir, start_filename, &parsed.start) {
-        remove_stale(dir, input_filename);
+    write_file_string(&dir, input_filename, parsed.input)?;
+    if let Err(e) = write_file_string(&dir, start_filename, parsed.start) {
+        remove_stale(&dir, input_filename);
         return Result::Err(e);
     }
     return Result::Ok(());
@@ -2143,20 +2143,20 @@ fn add_stage_b_oracle_chunks(
     oracle_version: &String,
     outputs: &mut List<CategoryOutput>,
 ) with (Stdout, Stderr, Exit, Descriptor) {
-    let pending_root = match open_dir(root, "package-gale/tests/antlr4-compat/oracle-pending", false) {
+    let pending_root = match open_dir(&root, "package-gale/tests/antlr4-compat/oracle-pending", false) {
         Ok(d) => move d,
         Err(_) => {
             return;
         },
     };
-    let oracle_triage_map = load_triage_maps(&read_status_file(root)).stage_b_oracle;
+    let oracle_triage_map = load_triage_maps(&read_status_file(&root)).stage_b_oracle;
     let mut emitted = 0;
     let mut emitted_todo = 0;
     let mut pending_no_expected = 0;
     let mut skip_dropped = 0;
-    for let output of outputs {
+    for let output of &mut outputs {
         let category = output.category;
-        let pending_cat = match open_dir(&pending_root, &category, false) {
+        let pending_cat = match open_dir(&pending_root, category, false) {
             Ok(d) => move d,
             Err(_) => {
                 eprintln(`extract: cannot open oracle-pending/${category}/`);
@@ -2174,7 +2174,7 @@ fn add_stage_b_oracle_chunks(
             // (re-)emitted this run, so the previously committed test is
             // stale and must be dropped — keeping it would pin an outcome
             // that no longer has a manifest behind it.
-            let start_text = match read_file_to_string(&pending_cat, &start_filename) {
+            let start_text = match read_file_to_string(&pending_cat, start_filename) {
                 Ok(s) => s,
                 Err(_) => {
                     eprintln(`extract: missing oracle-pending/${category}/${start_filename} — dropping stale test`);
@@ -2182,7 +2182,7 @@ fn add_stage_b_oracle_chunks(
                     continue;
                 },
             };
-            let expected_raw = match read_file_to_string(&pending_cat, &expected_filename) {
+            let expected_raw = match read_file_to_string(&pending_cat, expected_filename) {
                 Ok(s) => s,
                 Err(_) => {
                     // Oracle didn't run successfully — drop stale test.
@@ -2194,25 +2194,25 @@ fn add_stage_b_oracle_chunks(
                 Ok(s) => s,
                 Err(_) => {
                     eprintln(
-                        `extract: cannot read oracle-pending/${category}/${*input_filename} — dropping stale test`,
+                        `extract: cannot read oracle-pending/${category}/${input_filename} — dropping stale test`,
                     );
                     pending_no_expected += 1;
                     continue;
                 },
             };
-            let expected_tree = strip_eof_marker(&expected_raw);
-            let triage = oracle_triage_map.lookup(&key);
+            let expected_tree = strip_eof_marker(expected_raw);
+            let triage = oracle_triage_map.lookup(key);
             if triage matches { Skip(_) } {
                 skip_dropped += 1;
                 continue;
             }
             let module = output.module_of.get(base).expect("phase 1 wrote this manifest for a descriptor it emitted");
             output.chunks.push(emit_stage_b_oracle_test_chunk(
-                &category,
-                &base,
-                &input_text,
-                &start_text,
-                &expected_tree,
+                category,
+                base,
+                input_text,
+                start_text,
+                expected_tree,
                 &triage,
                 oracle_version,
                 &module,
@@ -2234,7 +2234,7 @@ fn add_stage_b_oracle_chunks(
 /// stays untouched.
 fn strip_eof_marker<S: AsStrSlice>(raw: S) -> String {
     let trimmed = raw.trim();
-    return strip_tail_eof_marker(&trimmed);
+    return strip_tail_eof_marker(trimmed);
 }
 
 /// Drop a ` <EOF>` marker in tail position — i.e. followed by at least one
@@ -2302,15 +2302,15 @@ fn emit_stage_b_oracle_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
             wado`// Expected tree: antlr-${oracle_version}-complete.jar on the action-body-stripped grammar.`,
             triage_doc_line("stage_b_oracle"),
         ],
-        module: *module,
+        module: module,
         test_label: "stage_b_oracle",
-        triage: *triage,
+        triage: triage,
     };
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected_tree}";`);
-        w.line(`let result = ${*ns}::${parse_call_for_start(start)}(&input);`);
-        w.line(`let actual = ${*ns}::to_string_tree(&result);`);
+        w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
+        w.line(`let actual = ${ns}::to_string_tree(&result);`);
         w.line("assert actual == expected;");
     });
 }
@@ -2385,7 +2385,7 @@ fn normalize_output_for_stage_b<S: AsStrSlice>(raw: S) -> Option<String> {
     // ` <EOF>` replace would silently corrupt a tree whose token text
     // contains the marker; leaving it in place lets the `<` / `>` check
     // below auto-skip such descriptors instead.
-    let stripped = strip_tail_eof_marker(&s);
+    let stripped = strip_tail_eof_marker(s);
     if stripped.contains("<") || stripped.contains(">") {
         return null;
     }
@@ -2574,7 +2574,7 @@ fn assert_triage_skip<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     key: S1,
     expected_reason: S2,
 ) {
-    if let Skip(reason) = &lookup_for_axis(maps, axis, key) {
+    if let Skip(reason) = &lookup_for_axis(&maps, axis, key) {
         assert expected_reason.as_str_slice() == reason.as_str_slice();
     } else {
         panic(`axis ${axis} key '${key}': expected Skip, got other`);
@@ -2587,7 +2587,7 @@ fn assert_triage_todo<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     key: S1,
     expected_reason: S2,
 ) {
-    if let Todo(reason) = &lookup_for_axis(maps, axis, key) {
+    if let Todo(reason) = &lookup_for_axis(&maps, axis, key) {
         assert expected_reason.as_str_slice() == reason.as_str_slice();
     } else {
         panic(`axis ${axis} key '${key}': expected Todo, got other`);
@@ -2595,7 +2595,7 @@ fn assert_triage_todo<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
 }
 
 fn assert_triage_pass<S: AsStrSlice, S1: AsStrSlice>(maps: &TriageMaps, axis: S, key: S1) {
-    assert lookup_for_axis(maps, axis, key) matches { _::Pass }, "expected Pass, got other";
+    assert lookup_for_axis(&maps, axis, key) matches { _::Pass }, "expected Pass, got other";
 }
 
 test "triage: missing file yields empty maps on all axes" {
@@ -2778,7 +2778,7 @@ test "extract_root_rule_name: rejects malformed prefixes" {
 
 test "classify_tokens: clean token dump returns Clean(normalised)" {
     let input = "[@0,0:2='end',<1>,1:0]\n[@1,3:3=' ',<3>,1:3]\n";
-    let result = classify_output_for_tokens(&input);
+    let result = classify_output_for_tokens(input);
     assert result matches { Some(s) && s == input };
 }
 
@@ -2786,7 +2786,7 @@ test "classify_tokens: action-print prefix is part of the expectation" {
     // The lexer executes those bodies and `to_lexer_string` renders the sink
     // ahead of the dump, so the prefix belongs in the expectation.
     let raw = "stuff0:\nstuff1: a\n[@0,0:0='a',<1>,1:0]\n";
-    let result = classify_output_for_tokens(&raw);
+    let result = classify_output_for_tokens(raw);
     assert result matches { Some(s) && s == "stuff0:\nstuff1: a\n[@0,0:0='a',<1>,1:0]\n" };
 }
 
@@ -2804,7 +2804,7 @@ test "classify_tokens: output with no token-dump line at all is None" {
 
 test "classify_tokens: leading garbage before the token dump is kept" {
     let raw = "abc\n[@0,0:0='a',<1>,1:0]\n";
-    let result = classify_output_for_tokens(&raw);
+    let result = classify_output_for_tokens(raw);
     assert result matches { Some(_) };
 }
 
@@ -2812,7 +2812,7 @@ test "classify_tokens: showDFA dump is dropped, leaving a clean token dump" {
     // Gale has no DFA table, so a `showDFA` descriptor's rows must not sit in
     // the expectation — the token rows alone are the claim (d) target.
     let raw = "[@0,0:3='enum',<1>,1:0]\n[@1,4:3='<EOF>',<-1>,1:4]\ns0-' '->:s3=>3\n:s1=>2-'n'->:s2=>2\n";
-    let result = classify_output_for_tokens(&raw);
+    let result = classify_output_for_tokens(raw);
     assert result matches { Some(s) && s == "[@0,0:3='enum',<1>,1:0]\n[@1,4:3='<EOF>',<-1>,1:4]\n" };
 }
 
@@ -2830,7 +2830,7 @@ test "strip_lexer_dfa_dump: a row-shaped action print keeps the token dump" {
     // `s1=5` looks like a row start but never reaches a `->`; treating it as one
     // would swallow every following line, silently auto-skipping the descriptor.
     let raw = "s1=5\n[@0,0:0='a',<1>,1:0]\n";
-    let out = strip_lexer_dfa_dump(&raw);
+    let out = strip_lexer_dfa_dump(raw);
     assert out == raw;
 }
 
@@ -2838,7 +2838,7 @@ test "strip_lexer_dfa_dump: a row whose transition char is a newline" {
     // `NL : '\n'` gives ANTLR a transition on a literal newline, so the row
     // spans two physical lines and only the second carries the `->`.
     let raw = "[@0,0:0='a',<1>,1:0]\ns0-'\n'->:s2=>3\n";
-    let out = strip_lexer_dfa_dump(&raw);
+    let out = strip_lexer_dfa_dump(raw);
     assert out == "[@0,0:0='a',<1>,1:0]\n";
 }
 
@@ -2919,7 +2919,7 @@ fn module_named<S: AsStrSlice>(name: S, slave_count: i32 = 0) -> GrammarModule {
 }
 
 fn file_of(chunks: List<TestChunk>) -> String {
-    return emit_category_test_file(&generator_attr(), "C", chunks.as_slice());
+    return emit_category_test_file(generator_attr(), "C", chunks.as_slice());
 }
 
 test "emit_test_chunk: Todo triage decorates the test and wires the module's paths" {
@@ -2928,11 +2928,11 @@ test "emit_test_chunk: Todo triage decorates the test and wires the module's pat
     assert chunk.text.contains("#[TODO]");
     assert chunk.text.contains("// triage: flaky");
     assert chunk.text.contains("test \"stage_a_parse: Foo/Bar\"");
-    assert chunk.text.contains("t_Bar::parse_start(&input)");
+    assert chunk.text.contains("t_Bar::parse_start(input)");
     // Stage A parse needs no extra runtime import.
     assert !chunk.text.contains("normalize_tree");
     let chunks: List<TestChunk> = [chunk];
-    let src = emit_category_test_file(&generator_attr(), "Foo", chunks.as_slice());
+    let src = emit_category_test_file(generator_attr(), "Foo", chunks.as_slice());
     assert src.contains("output_dir: \"../../../generated/antlr4_compat/Foo/Bar\"");
     assert src.contains("use t_Bar from \"../../grammars/Foo/Bar.g4\"");
 }
@@ -2942,7 +2942,7 @@ test "emit_test_chunk: each claim calls through its module's namespace" {
     let b = emit_stage_b_test_chunk("C", "M", "i", "", "(t)", false, &Triage::Pass, &module);
     assert b.tree_helpers.contains(&"normalize_tree");
     assert b.text.contains("test \"stage_b: C/M\"");
-    assert b.text.contains("t_N::parse(&input)");
+    assert b.text.contains("t_N::parse(input)");
 
     let lexer_err = emit_stage_a_err_test_chunk("C", "N", "i", "", true, &Triage::Pass, &module).text;
     assert lexer_err.contains("t_N::TokenKind::ERROR");
@@ -2984,9 +2984,9 @@ test "emit_category_test_file: one file carries many grammars" {
     ]);
     assert src.contains("use t_One from");
     assert src.contains("use t_Two from");
-    assert src.contains("t_One::parse(&input)");
-    assert src.contains("t_Two::parse(&input)");
-    assert count_lines_starting(&src, "use { normalize_tree") == 1, "expected one tree_compare import";
+    assert src.contains("t_One::parse(input)");
+    assert src.contains("t_Two::parse(input)");
+    assert count_lines_starting(src, "use { normalize_tree") == 1, "expected one tree_compare import";
 }
 
 // The point of the module: claims on one grammar, from any stage and any
@@ -2999,7 +2999,7 @@ test "emit_category_test_file: claims sharing a module import it once" {
         emit_stage_c_output_test_chunk("C", "First", "i", "o", "s", false, &Triage::Pass, &shared),
         emit_stage_a_parse_test_chunk("C", "Second", "j", "s", &Triage::Pass, &shared),
     ]);
-    assert count_lines_starting(&src, "use t_First from") == 1;
+    assert count_lines_starting(src, "use t_First from") == 1;
     assert !src.contains("t_Second");
     assert src.contains("test \"stage_a_parse: C/Second\"");
 }

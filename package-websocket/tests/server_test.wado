@@ -155,7 +155,7 @@ impl Peer {
     /// Each frame until the server closes its side, as `shown` writes it.
     fn frames_until_closed(&mut self, decoder: &mut FrameDecoder) -> List<String> with Stream {
         let mut seen: List<String> = [];
-        while let Some(frame) = self.next_frame(decoder) {
+        while let Some(frame) = self.next_frame(&mut decoder) {
             seen.push(shown(&frame));
         }
         return seen;
@@ -174,7 +174,7 @@ impl Peer {
     /// closes this side. Says each frame read, as `shown` writes it.
     fn close_normally(&mut self, decoder: &mut FrameDecoder) -> List<String> with (Stream, StreamWritable) {
         self.send(masked(Opcode::Close, [0x03, 0xe8]));
-        let seen = self.frames_until_closed(decoder);
+        let seen = self.frames_until_closed(&mut decoder);
         self.close_side();
         return seen;
     }
@@ -309,7 +309,7 @@ test "a window outside 8 to 15 breaks the contract" {
 
 /// Connects to `server` by hand, and accepts the connection.
 fn accept_stalled(server: &mut Server) -> [Peer, ClientId] with (TcpSocket, Stream, StreamWritable, MonotonicClock) {
-    let stalled = connect(port_of(server));
+    let stalled = connect(port_of(&server));
     stalled.send(handshake("/stalled"));
     let Some(Connecting([id, _])) = server.next() else {
         unreachable();

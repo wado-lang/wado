@@ -116,11 +116,11 @@ impl Diagnostics {
     /// so the pair keys it without an `Eq` on `DiagnosticKind`.
     pub fn warn<S: AsStrSlice>(&mut self, owner: &DiagnosticOwner, kind: DiagnosticKind, message: S) {
         for let d of &self.items {
-            if d.owner == *owner && message.eq_str(&d.message) {
+            if d.owner == owner && message.eq_str(d.message) {
                 return;
             }
         }
-        self.items.push(Diagnostic { owner: *owner, kind, message: message.to_string() });
+        self.items.push(Diagnostic { owner: owner, kind, message: message.to_string() });
     }
 
     /// Everything raised so far.
@@ -185,18 +185,18 @@ impl DiagnosticOwner {
         return match &self.site {
             _::RuleDispatch => `rule '${self.rule}'`,
             _::LrAtomDispatch => `LR rule '${self.rule}' atom`,
-            GeneralGroup(i) => if *i >= 0 {
-                `General group ${self.rule}Group${*i}`;
+            GeneralGroup(i) => if i >= 0 {
+                `General group ${self.rule}Group${i}`;
             } else {
                 `General group in rule '${self.rule}'`;
             },
             _::SimpleCstGroup => `SimpleCst group in rule '${self.rule}'`,
-            Optional(field) => `optional '${*field}' in rule '${self.rule}'`,
-            Action(id) => `action ${*id}`,
-            AttrInit(name) => `initializer of '${*name}' in rule '${self.rule}'`,
-            LexerAction(id) => `lexer action ${*id}`,
-            LexerRule(name) => `lexer rule '${*name}'`,
-            Host(name) => *name,
+            Optional(field) => `optional '${field}' in rule '${self.rule}'`,
+            Action(id) => `action ${id}`,
+            AttrInit(name) => `initializer of '${name}' in rule '${self.rule}'`,
+            LexerAction(id) => `lexer action ${id}`,
+            LexerRule(name) => `lexer rule '${name}'`,
+            Host(name) => name,
         };
     }
 }
@@ -253,7 +253,7 @@ internal variant DiagnosticKind {
 /// rewritten token-led. It stays in `gale dump`'s prediction report, where
 /// prediction is the question being asked, and off a build entirely.
 internal fn diagnostic_level(kind: &DiagnosticKind) -> Option<Level> {
-    return match *kind {
+    return match kind {
         _::OptionalScanGuardFallback => null,
         _::OverlapTournament => Option::Some(Level::Info),
         _::UnsupportedAction | _::HighlightQuery | _::FragmentEntry | _::CaseMixedRange => Option::Some(Level::Warn),
@@ -640,15 +640,15 @@ internal fn admits_everything() -> Admits {
 }
 
 internal fn admits_is_everything(admits: &Admits) -> bool {
-    return *admits matches { Everything(_) };
+    return admits matches { Everything(_) };
 }
 
 /// The kinds a static walk enumerated, whole or not — for a caller that needs
 /// a set to gate on and can accept a subset.
 internal fn admits_enumerated(admits: &Admits) -> List<i32> {
-    return match admits {
-        Everything(kinds) => *kinds,
-        Kinds(kinds) => *kinds,
+    return match &admits {
+        Everything(kinds) => kinds,
+        Kinds(kinds) => kinds,
         _::Untestable => [] as List<i32>,
     };
 }
@@ -656,12 +656,12 @@ internal fn admits_enumerated(admits: &Admits) -> List<i32> {
 /// Whether this arm decides nothing the arms after it could, so placing it
 /// among them makes them dead.
 internal fn admits_is_untestable(admits: &Admits) -> bool {
-    return *admits matches { _::Untestable };
+    return admits matches { _::Untestable };
 }
 
 /// Whether the arm renders no test at all, either way.
 internal fn admits_tests_nothing(admits: &Admits) -> bool {
-    return !*admits matches { Kinds(_) };
+    return !admits matches { Kinds(_) };
 }
 
 /// The kinds an arm narrows by, empty for the two cases no set describes.
@@ -670,8 +670,8 @@ internal fn admits_tests_nothing(admits: &Admits) -> bool {
 /// type replaces. Renderers take the `Admits` (`admits_check_str`,
 /// `repeat_guard_cond`); this is for readers that do not render.
 internal fn admits_kinds(admits: &Admits) -> List<i32> {
-    return match admits {
-        Kinds(kinds) => *kinds,
+    return match &admits {
+        Kinds(kinds) => kinds,
         _ => [] as List<i32>,
     };
 }
@@ -679,9 +679,9 @@ internal fn admits_kinds(admits: &Admits) -> List<i32> {
 /// Whether a token the test admits can also start `kinds`. An untestable arm is
 /// decided by no token, so it shares none.
 internal fn admits_overlap(admits: &Admits, kinds: &List<i32>) -> bool {
-    return match admits {
+    return match &admits {
         Everything(_) => !kinds.is_empty(),
-        Kinds(own) => sets_overlap(own, kinds),
+        Kinds(own) => sets_overlap(&own, &kinds),
         _::Untestable => false,
     };
 }
@@ -693,7 +693,7 @@ internal fn admits_overlap(admits: &Admits, kinds: &List<i32>) -> bool {
 internal fn admits_kinds_of(kinds: &List<i32>) -> Admits
     contract !kinds.is_empty(), "an empty set is `Everything` or `Untestable`, and which one is not a property of the set"
 {
-    return Admits::Kinds(*kinds);
+    return Admits::Kinds(kinds);
 }
 
 /// A set that narrows the lookahead, where having none means nothing is
@@ -702,7 +702,7 @@ internal fn admits_or_everything(kinds: &List<i32>) -> Admits {
     if kinds.is_empty() {
         return admits_everything();
     }
-    return admits_kinds_of(kinds);
+    return admits_kinds_of(&kinds);
 }
 
 /// A set that selects, where having none to select by means the lookahead
@@ -711,7 +711,7 @@ internal fn admits_or_untestable(kinds: &List<i32>) -> Admits {
     if kinds.is_empty() {
         return Admits::Untestable;
     }
-    return admits_kinds_of(kinds);
+    return admits_kinds_of(&kinds);
 }
 
 /// What an alternative matches. `alt_class` in `alt_grouping` is the only
@@ -732,17 +732,17 @@ internal variant AltClass {
 }
 
 internal fn alt_class_is_open_ended(c: &AltClass) -> bool {
-    return *c matches { OpenEnded(_) };
+    return c matches { OpenEnded(_) };
 }
 
 internal fn alt_class_is_nullable(c: &AltClass) -> bool {
-    return *c matches { Nullable(_) };
+    return c matches { Nullable(_) };
 }
 
 /// True where no token at all selects the alternative — it is nullable and has
 /// no first set of its own, so only what follows the decision can pick it.
 internal fn alt_class_tests_nothing(c: &AltClass) -> bool {
-    return match c {
+    return match &c {
         Nullable(tokens) => tokens.is_empty(),
         _ => false,
     };
@@ -752,10 +752,10 @@ internal fn alt_class_tests_nothing(c: &AltClass) -> bool {
 /// that is a subset of what it matches, so what an arm tests comes from
 /// `group_branch_admits`, never from the emptiness of this.
 internal fn alt_class_first_set(c: &AltClass) -> List<i32> {
-    return match c {
-        Selects(tokens) => *tokens,
-        Nullable(tokens) => *tokens,
-        OpenEnded(tokens) => *tokens,
+    return match &c {
+        Selects(tokens) => tokens,
+        Nullable(tokens) => tokens,
+        OpenEnded(tokens) => tokens,
         _::Subsumed => [],
     };
 }
@@ -799,7 +799,7 @@ internal struct AltBinding {
 impl AltBinding {
     /// Whether this binds the label a reference of that kind and base names.
     pub fn binds<S: AsStrSlice>(&self, is_token: bool, base: S) -> bool {
-        return self.is_token == is_token && base.eq_str(&self.base);
+        return self.is_token == is_token && base.eq_str(self.base);
     }
 }
 
@@ -1601,28 +1601,38 @@ internal variant FieldKind {
 
 /// The choice among a rule's alternatives; a `Simple` rule has none to make.
 internal fn rule_decision(rule: &Rule) -> &RuleDecision {
-    yield match rule {
+    match &rule {
         Simple(_) => panic("a single-alternative rule chooses no alternative"),
-        MultiAlt(m) => &m.decision,
-        LeftRecursive(l) => &l.atom.decision,
-    };
+        MultiAlt(m) => {
+            yield &m.decision;
+        },
+        LeftRecursive(l) => {
+            yield &l.atom.decision;
+        },
+    }
 }
 
 /// The rule header of either variant, by reference, so traversals don't repeat
 /// the match.
 internal fn rule_header(rule: &Rule) -> &RuleHeader {
-    yield match rule {
-        Simple(s) => &s.header,
-        MultiAlt(m) => &m.header,
-        LeftRecursive(l) => &l.header,
-    };
+    match &rule {
+        Simple(s) => {
+            yield &s.header;
+        },
+        MultiAlt(m) => {
+            yield &m.header;
+        },
+        LeftRecursive(l) => {
+            yield &l.header;
+        },
+    }
 }
 
 /// The `AltBody` of the alternative numbered `alt_index` in the surface IR.
 /// A `Simple` rule has only `0`. A `LeftRecursive` one is asked for its atom's
 /// alternatives alone: an LR alt's `suffix` is reached through `lr_alts`.
 internal fn rule_alt_body(rule: &Rule, alt_index: i32) -> &AltBody {
-    match rule {
+    match &rule {
         Simple(s) => {
             assert alt_index == 0;
             yield &s.body;
@@ -1643,7 +1653,7 @@ fn alt_slot(alts: &List<AltBody>, alt_index: i32) -> i32 {
 
 /// The actions of the alternative `rule_alt_body` finds.
 internal fn rule_alt_actions(rule: &Rule, alt_index: i32) -> &List<AltAction> {
-    yield &rule_alt_body(rule, alt_index).actions;
+    yield &rule_alt_body(&rule, alt_index).actions;
 }
 
 /// Scan-side counterpart of `rule_alt_body`. Returns the
@@ -1651,7 +1661,7 @@ internal fn rule_alt_actions(rule: &Rule, alt_index: i32) -> &List<AltAction> {
 /// `Simple` (alt_index 0), or the parallel `scan_alts` entry for
 /// `MultiAlt` / LR atom shapes.
 internal fn rule_alt_scan_body(rule: &Rule, alt_index: i32) -> &ScanBody {
-    match rule {
+    match &rule {
         Simple(s) => {
             assert alt_index == 0;
             yield &s.scan_body;

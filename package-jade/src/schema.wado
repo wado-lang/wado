@@ -120,16 +120,16 @@ impl Schema {
 
     /// Reads the schema `node` holds, as a document's root.
     pub fn from_node(node: &Node) -> Result<Schema, SchemaError> {
-        return read_schema(node, &"");
+        return read_schema(&node, &"");
     }
 
     /// This schema as an object: `true` is the empty object, and `false` the
     /// object whose `not` admits everything.
     pub fn into_object(&self) -> SchemaObject {
-        return match self {
+        return match &self {
             Bool(true) => SchemaObject {},
             Bool(false) => SchemaObject { not: Option::Some(Schema::Bool(true)) },
-            Object(o) => *o,
+            Object(o) => o,
         };
     }
 }
@@ -146,68 +146,68 @@ impl SchemaObject {
     }
 
     fn each_keyword<affine C, affine K: KeywordSink<C>>(&self, k: &mut K, to: &mut C) -> Result<(), SerializeError> {
-        k.some(to, "$schema", &self.dialect)?;
-        k.some(to, "$id", &self.id)?;
-        k.map(to, "$vocabulary", &self.vocabulary)?;
-        k.some(to, "$anchor", &self.anchor)?;
-        k.some(to, "$dynamicAnchor", &self.dynamic_anchor)?;
-        k.some(to, "$ref", &self.reference)?;
-        k.some(to, "$dynamicRef", &self.dynamic_ref)?;
-        k.some(to, "$comment", &self.comment)?;
-        k.some(to, "title", &self.title)?;
-        k.some(to, "description", &self.description)?;
+        k.some(&mut to, "$schema", &self.dialect)?;
+        k.some(&mut to, "$id", &self.id)?;
+        k.map(&mut to, "$vocabulary", &self.vocabulary)?;
+        k.some(&mut to, "$anchor", &self.anchor)?;
+        k.some(&mut to, "$dynamicAnchor", &self.dynamic_anchor)?;
+        k.some(&mut to, "$ref", &self.reference)?;
+        k.some(&mut to, "$dynamicRef", &self.dynamic_ref)?;
+        k.some(&mut to, "$comment", &self.comment)?;
+        k.some(&mut to, "title", &self.title)?;
+        k.some(&mut to, "description", &self.description)?;
         let types: Option<TypeKeyword> = if self.type == JsonTypes::none() {
             null;
         } else {
             Option::Some(TypeKeyword { types: self.type });
         };
-        k.some(to, "type", &types)?;
-        k.some(to, "format", &self.format)?;
-        k.some(to, "contentEncoding", &self.content_encoding)?;
-        k.some(to, "contentMediaType", &self.content_media_type)?;
-        k.schema(to, "contentSchema", &self.content_schema)?;
-        k.some(to, "const", &self.const)?;
-        k.some(to, "enum", &self.enum)?;
-        k.schema_list(to, "allOf", &self.all_of)?;
-        k.schema_list(to, "anyOf", &self.any_of)?;
-        k.schema_list(to, "oneOf", &self.one_of)?;
-        k.schema(to, "not", &self.not)?;
-        k.schema(to, "if", &self.if)?;
-        k.schema(to, "then", &self.then)?;
-        k.schema(to, "else", &self.else)?;
-        k.some(to, "multipleOf", &self.multiple_of)?;
-        k.some(to, "minimum", &self.minimum)?;
-        k.some(to, "exclusiveMinimum", &self.exclusive_minimum)?;
-        k.some(to, "maximum", &self.maximum)?;
-        k.some(to, "exclusiveMaximum", &self.exclusive_maximum)?;
-        k.some(to, "minLength", &self.min_length)?;
-        k.some(to, "maxLength", &self.max_length)?;
-        k.some(to, "pattern", &self.pattern)?;
-        k.schema(to, "items", &self.items)?;
-        k.schema_list(to, "prefixItems", &self.prefix_items)?;
-        k.schema(to, "contains", &self.contains)?;
-        k.some(to, "minContains", &self.min_contains)?;
-        k.some(to, "maxContains", &self.max_contains)?;
-        k.some(to, "minItems", &self.min_items)?;
-        k.some(to, "maxItems", &self.max_items)?;
-        k.flag(to, "uniqueItems", self.unique_items)?;
-        k.schema(to, "unevaluatedItems", &self.unevaluated_items)?;
-        k.schema_map(to, "properties", &self.properties)?;
-        k.schema_map(to, "patternProperties", &self.pattern_properties)?;
-        k.list(to, "required", &self.required)?;
-        k.map(to, "dependentRequired", &self.dependent_required)?;
-        k.schema_map(to, "dependentSchemas", &self.dependent_schemas)?;
-        k.schema(to, "additionalProperties", &self.additional_properties)?;
-        k.schema(to, "propertyNames", &self.property_names)?;
-        k.some(to, "minProperties", &self.min_properties)?;
-        k.some(to, "maxProperties", &self.max_properties)?;
-        k.schema(to, "unevaluatedProperties", &self.unevaluated_properties)?;
-        k.some(to, "default", &self.default)?;
-        k.list(to, "examples", &self.examples)?;
-        k.flag(to, "deprecated", self.deprecated)?;
-        k.flag(to, "readOnly", self.read_only)?;
-        k.flag(to, "writeOnly", self.write_only)?;
-        k.schema_map(to, "$defs", &self.defs)?;
+        k.some(&mut to, "type", &types)?;
+        k.some(&mut to, "format", &self.format)?;
+        k.some(&mut to, "contentEncoding", &self.content_encoding)?;
+        k.some(&mut to, "contentMediaType", &self.content_media_type)?;
+        k.schema(&mut to, "contentSchema", &self.content_schema)?;
+        k.some(&mut to, "const", &self.const)?;
+        k.some(&mut to, "enum", &self.enum)?;
+        k.schema_list(&mut to, "allOf", &self.all_of)?;
+        k.schema_list(&mut to, "anyOf", &self.any_of)?;
+        k.schema_list(&mut to, "oneOf", &self.one_of)?;
+        k.schema(&mut to, "not", &self.not)?;
+        k.schema(&mut to, "if", &self.if)?;
+        k.schema(&mut to, "then", &self.then)?;
+        k.schema(&mut to, "else", &self.else)?;
+        k.some(&mut to, "multipleOf", &self.multiple_of)?;
+        k.some(&mut to, "minimum", &self.minimum)?;
+        k.some(&mut to, "exclusiveMinimum", &self.exclusive_minimum)?;
+        k.some(&mut to, "maximum", &self.maximum)?;
+        k.some(&mut to, "exclusiveMaximum", &self.exclusive_maximum)?;
+        k.some(&mut to, "minLength", &self.min_length)?;
+        k.some(&mut to, "maxLength", &self.max_length)?;
+        k.some(&mut to, "pattern", &self.pattern)?;
+        k.schema(&mut to, "items", &self.items)?;
+        k.schema_list(&mut to, "prefixItems", &self.prefix_items)?;
+        k.schema(&mut to, "contains", &self.contains)?;
+        k.some(&mut to, "minContains", &self.min_contains)?;
+        k.some(&mut to, "maxContains", &self.max_contains)?;
+        k.some(&mut to, "minItems", &self.min_items)?;
+        k.some(&mut to, "maxItems", &self.max_items)?;
+        k.flag(&mut to, "uniqueItems", self.unique_items)?;
+        k.schema(&mut to, "unevaluatedItems", &self.unevaluated_items)?;
+        k.schema_map(&mut to, "properties", &self.properties)?;
+        k.schema_map(&mut to, "patternProperties", &self.pattern_properties)?;
+        k.list(&mut to, "required", &self.required)?;
+        k.map(&mut to, "dependentRequired", &self.dependent_required)?;
+        k.schema_map(&mut to, "dependentSchemas", &self.dependent_schemas)?;
+        k.schema(&mut to, "additionalProperties", &self.additional_properties)?;
+        k.schema(&mut to, "propertyNames", &self.property_names)?;
+        k.some(&mut to, "minProperties", &self.min_properties)?;
+        k.some(&mut to, "maxProperties", &self.max_properties)?;
+        k.schema(&mut to, "unevaluatedProperties", &self.unevaluated_properties)?;
+        k.some(&mut to, "default", &self.default)?;
+        k.list(&mut to, "examples", &self.examples)?;
+        k.flag(&mut to, "deprecated", self.deprecated)?;
+        k.flag(&mut to, "readOnly", self.read_only)?;
+        k.flag(&mut to, "writeOnly", self.write_only)?;
+        k.schema_map(&mut to, "$defs", &self.defs)?;
         return Result::Ok(());
     }
 
@@ -226,34 +226,34 @@ impl SchemaObject {
     internal fn check(&self, at: &String) -> Result<(), SchemaError> {
         // Core §8.1.1: a schema must validate against the meta-schema
         // `$schema` names, and Jade holds only Draft 2020-12's.
-        if let Some(dialect) = &self.dialect && *dialect != Schema::DRAFT && *dialect != `${Schema::DRAFT}#` {
+        if let Some(dialect) = &self.dialect && dialect != Schema::DRAFT && dialect != `${Schema::DRAFT}#` {
             return fail(
-                &`${*at}/$schema`,
+                &`${at}/$schema`,
                 "must name Draft 2020-12's meta-schema, the only one Jade can validate against",
             );
         }
-        let mut dialects = DialectCheck { at: *at };
+        let mut dialects = DialectCheck { at: at };
         self.each_keyword(&mut dialects, &mut ()).unwrap();
         if let Some(e) = dialects.error {
             return Result::Err(e);
         }
         if let Some(id) = &self.id && let Some(hash) = id.find("#") && hash != id.len() - 1 {
-            return fail(&`${*at}/$id`, "must have an empty fragment or none");
+            return fail(&`${at}/$id`, "must have an empty fragment or none");
         }
         let anchors: List<[String, Option<String>]> = [
             ["$anchor", self.anchor],
             ["$dynamicAnchor", self.dynamic_anchor],
         ];
         for let [keyword, anchor] of anchors {
-            if let Some(a) = &anchor && !is_anchor(a) {
+            if let Some(a) = &anchor && !is_anchor(&a) {
                 return fail(
-                    &`${*at}/${keyword}`,
+                    &`${at}/${keyword}`,
                     "must be a letter or `_`, then letters, digits, `-`, `.` or `_`",
                 );
             }
         }
-        if let Some(m) = &self.multiple_of && *m <= Number::from(0.0) {
-            return fail(&`${*at}/multipleOf`, "must be greater than 0");
+        if let Some(m) = &self.multiple_of && m <= Number::from(0.0) {
+            return fail(&`${at}/multipleOf`, "must be greater than 0");
         }
         let counts: List<[String, Option<i32>]> = [
             ["minLength", self.min_length],
@@ -267,16 +267,16 @@ impl SchemaObject {
         ];
         for let [keyword, count] of counts {
             if let Some(n) = count && n < 0 {
-                return fail(&`${*at}/${keyword}`, "must be a non-negative integer");
+                return fail(&`${at}/${keyword}`, "must be a non-negative integer");
             }
         }
-        check_names(&self.required, `${*at}/required`)?;
+        check_names(&self.required, `${at}/required`)?;
         for let [key, names] of self.dependent_required.entries() {
-            check_names(&names, `${*at}/dependentRequired/${pointer_token(key)}`)?;
+            check_names(&names, `${at}/dependentRequired/${pointer_token(key)}`)?;
         }
         for let key of self.extra.keys() {
             if KEYWORDS.contains(key) {
-                return fail(&`${*at}/${pointer_token(key)}`, "is a keyword Draft 2020-12 defines");
+                return fail(&`${at}/${pointer_token(key)}`, "is a keyword Draft 2020-12 defines");
             }
         }
         return Result::Ok(());
@@ -324,8 +324,8 @@ affine trait KeywordSink<affine C> with () {
     fn put<V: Serialize>(&mut self, to: &mut C, key: String, value: &V) -> Result<(), SerializeError>;
 
     fn some<V: Serialize>(&mut self, to: &mut C, key: String, value: &Option<V>) -> Result<(), SerializeError> {
-        if let Some(v) = value {
-            return self.put(to, key, v);
+        if let Some(v) = &value {
+            return self.put(&mut to, key, &v);
         }
         return Result::Ok(());
     }
@@ -334,33 +334,33 @@ affine trait KeywordSink<affine C> with () {
         if value.is_empty() {
             return Result::Ok(());
         }
-        return self.put(to, key, value);
+        return self.put(&mut to, key, &value);
     }
 
     fn map<V: Serialize>(&mut self, to: &mut C, key: String, value: &HashMap<String, V>) -> Result<(), SerializeError> {
         if value.is_empty() {
             return Result::Ok(());
         }
-        return self.put(to, key, value);
+        return self.put(&mut to, key, &value);
     }
 
     fn flag(&mut self, to: &mut C, key: String, value: bool) -> Result<(), SerializeError> {
         if value {
-            return self.put(to, key, &true);
+            return self.put(&mut to, key, &true);
         }
         return Result::Ok(());
     }
 
     fn schema(&mut self, to: &mut C, key: String, value: &Option<Schema>) -> Result<(), SerializeError> {
-        return self.some(to, key, value);
+        return self.some(&mut to, key, &value);
     }
 
     fn schema_list(&mut self, to: &mut C, key: String, value: &List<Schema>) -> Result<(), SerializeError> {
-        return self.list(to, key, value);
+        return self.list(&mut to, key, &value);
     }
 
     fn schema_map(&mut self, to: &mut C, key: String, value: &HashMap<String, Schema>) -> Result<(), SerializeError> {
-        return self.map(to, key, value);
+        return self.map(&mut to, key, &value);
     }
 }
 
@@ -374,7 +374,7 @@ struct DialectCheck {
 
 impl DialectCheck {
     fn visit(&mut self, s: &Schema, at: String) {
-        if self.error matches { null } && let Object(o) = s && o.dialect matches { Some(_) } && o.id matches { null } {
+        if self.error matches { null } && let Object(o) = &s && o.dialect matches { Some(_) } && o.id matches { null } {
             self.error = Option::Some(SchemaError {
                 pointer: `${at}/$schema`,
                 message: "may appear only at a schema resource's root",
@@ -389,8 +389,8 @@ impl<affine C> KeywordSink<C> for DialectCheck {
     }
 
     fn schema(&mut self, to: &mut C, key: String, value: &Option<Schema>) -> Result<(), SerializeError> {
-        if let Some(s) = value {
-            self.visit(s, `${self.at}/${key}`);
+        if let Some(s) = &value {
+            self.visit(&s, `${self.at}/${key}`);
         }
         return Result::Ok(());
     }
@@ -470,8 +470,8 @@ struct KeywordWriter<affine M> {
 
 impl<affine C, affine M: SerializeMap<C>> KeywordSink<C> for KeywordWriter<M> {
     fn put<V: Serialize>(&mut self, to: &mut C, key: String, value: &V) -> Result<(), SerializeError> {
-        self.map.key(to, &key)?;
-        return self.map.value(to, value);
+        self.map.key(&mut to, &key)?;
+        return self.map.value(&mut to, &value);
     }
 }
 
@@ -483,19 +483,19 @@ impl Serialize for SchemaObject {
         let mut count = KeywordCount { n: self.extra.len() };
         self.each_keyword(&mut count, &mut ())?;
         let mut writer = KeywordWriter { map: s.begin_map(count.n)? };
-        self.each_keyword(&mut writer, s)?;
+        self.each_keyword(&mut writer, &mut s)?;
         for let [key, value] of self.extra.entries() {
-            writer.put(s, key, &value)?;
+            writer.put(&mut s, key, &value)?;
         }
-        return writer.map.end(s);
+        return writer.map.end(&mut s);
     }
 }
 
 impl Serialize for Schema {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return match self {
-            Bool(b) => s.serialize_bool(*b),
-            Object(o) => o.serialize(s),
+        return match &self {
+            Bool(b) => s.serialize_bool(b),
+            Object(o) => o.serialize(&mut s),
         };
     }
 }
@@ -526,9 +526,9 @@ impl Serialize for TypeKeyword {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let names = type_names(self.types);
         if names.len() == 1 {
-            return s.serialize_string(&names[0]);
+            return s.serialize_string(names[0]);
         }
-        return names.serialize(s);
+        return names.serialize(&mut s);
     }
 }
 
@@ -543,22 +543,22 @@ pub struct SchemaError {
 
 impl Display for SchemaError {
     fn fmt(&self, f: &mut Formatter) {
-        write_location(f, &self.uri, &self.pointer);
-        f.write_str(&self.message);
+        write_location(&mut f, &self.uri, &self.pointer);
+        f.write_str(self.message);
     }
 }
 
 /// `uri#pointer: `, leaving out what is absent.
 internal fn write_location(f: &mut Formatter, uri: &Option<Uri>, pointer: &String) {
     if uri matches { Some(_) } || !pointer.is_empty() {
-        write_place(f, uri, pointer);
+        write_place(&mut f, &uri, &pointer);
         f.write_str(": ");
     }
 }
 
 /// `uri#pointer`, or `pointer` alone with no `uri`.
 internal fn write_place(f: &mut Formatter, uri: &Option<Uri>, pointer: &String) {
-    if let Some(u) = uri {
+    if let Some(u) = &uri {
         f.write_str(`${u}#`);
     }
     f.write_str(pointer);
@@ -577,21 +577,21 @@ pub fn pointer_token<S: AsStrSlice>(token: S) -> String {
 }
 
 fn fail<T>(at: &String, message: String) -> Result<T, SchemaError> {
-    return Result::Err(SchemaError { pointer: *at, message });
+    return Result::Err(SchemaError { pointer: at, message });
 }
 
 fn read_schema(node: &Node, at: &String) -> Result<Schema, SchemaError> {
     return match node.kind() {
         _::Bool => Result::Ok(Schema::Bool(node.as_bool().unwrap())),
-        _::Object => Result::Ok(Schema::Object(read_object(node, at)?)),
-        _::Null | _::Number | _::String | _::Array => fail(at, "a schema must be an object or a boolean"),
+        _::Object => Result::Ok(Schema::Object(read_object(&node, &at)?)),
+        _::Null | _::Number | _::String | _::Array => fail(&at, "a schema must be an object or a boolean"),
     };
 }
 
 fn read_object(node: &Node, at: &String) -> Result<SchemaObject, SchemaError> {
     let mut s = SchemaObject {};
     for let [key, value] of node.entries() {
-        let here = `${*at}/${pointer_token(key)}`;
+        let here = `${at}/${pointer_token(key)}`;
         let v = value;
         match key {
             "$schema" => s.dialect = Option::Some(read_string(&v, &here)?),
@@ -654,7 +654,7 @@ fn read_object(node: &Node, at: &String) -> Result<SchemaObject, SchemaError> {
             _ => s.extra[key.to_string()] = value.to_document(),
         }
     }
-    s.check(at)?;
+    s.check(&at)?;
     return Result::Ok(s);
 }
 
@@ -662,21 +662,21 @@ fn read_string(v: &Node, at: &String) -> Result<String, SchemaError> {
     if let Some(s) = v.as_str() {
         return Result::Ok(s.to_string());
     }
-    return fail(at, "must be a string");
+    return fail(&at, "must be a string");
 }
 
 fn read_bool(v: &Node, at: &String) -> Result<bool, SchemaError> {
     if let Some(b) = v.as_bool() {
         return Result::Ok(b);
     }
-    return fail(at, "must be a boolean");
+    return fail(&at, "must be a boolean");
 }
 
 fn read_number(v: &Node, at: &String) -> Result<Number, SchemaError> {
     if let Some(n) = v.as_number() {
         return Result::Ok(n);
     }
-    return fail(at, "must be a number");
+    return fail(&at, "must be a number");
 }
 
 /// An integer, which may be spelled with a fraction of zero. A count past
@@ -687,12 +687,12 @@ fn read_count(v: &Node, at: &String) -> Result<i32, SchemaError> {
     if let Some(n) = v.as_number() && n.is_integer() {
         return Result::Ok(n.to_f64() as i32);
     }
-    return fail(at, "must be a non-negative integer");
+    return fail(&at, "must be a non-negative integer");
 }
 
 fn read_values(v: &Node, at: &String) -> Result<List<Document>, SchemaError> {
     if !v.kind() matches { _::Array } {
-        return fail(at, "must be an array");
+        return fail(&at, "must be an array");
     }
     let mut out: List<Document> = [];
     for let item of v.items() {
@@ -703,17 +703,17 @@ fn read_values(v: &Node, at: &String) -> Result<List<Document>, SchemaError> {
 
 fn read_types(v: &Node, at: &String) -> Result<JsonTypes, SchemaError> {
     if let Some(name) = v.as_str() {
-        return type_named(name, at);
+        return type_named(name, &at);
     }
     if !v.kind() matches { _::Array } {
-        return fail(at, "must be a type name or an array of them");
+        return fail(&at, "must be a type name or an array of them");
     }
     if v.len() == 0 {
-        return fail(at, "must name at least one type");
+        return fail(&at, "must name at least one type");
     }
     let mut types = JsonTypes::none();
     for let [i, item] of v.items().enumerate() {
-        let item_at = `${*at}/${i}`;
+        let item_at = `${at}/${i}`;
         let Some(name) = item.as_str() else {
             return fail(&item_at, "must be a type name");
         };
@@ -728,32 +728,32 @@ fn read_types(v: &Node, at: &String) -> Result<JsonTypes, SchemaError> {
 
 fn type_named(name: StrSlice, at: &String) -> Result<JsonTypes, SchemaError> {
     for let i of 0..<TYPE_NAMES.len() {
-        if name.eq_str(&TYPE_NAMES[i]) {
+        if name.eq_str(TYPE_NAMES[i]) {
             return Result::Ok(type_bit(i));
         }
     }
-    return fail(at, `names no type: ${name:?}`);
+    return fail(&at, `names no type: ${name:?}`);
 }
 
 /// An array of strings, as `required` and `dependentRequired` hold.
 fn read_names(v: &Node, at: &String) -> Result<List<String>, SchemaError> {
     if !v.kind() matches { _::Array } {
-        return fail(at, "must be an array of strings");
+        return fail(&at, "must be an array of strings");
     }
     let mut names: List<String> = [];
     for let [i, item] of v.items().enumerate() {
-        names.push(read_string(&item, &`${*at}/${i}`)?);
+        names.push(read_string(&item, &`${at}/${i}`)?);
     }
     return Result::Ok(names);
 }
 
 fn read_schema_list(v: &Node, at: &String) -> Result<List<Schema>, SchemaError> {
     if !v.kind() matches { _::Array } || v.len() == 0 {
-        return fail(at, "must be a non-empty array of schemas");
+        return fail(&at, "must be a non-empty array of schemas");
     }
     let mut out: List<Schema> = [];
     for let [i, item] of v.items().enumerate() {
-        out.push(read_schema(&item, &`${*at}/${i}`)?);
+        out.push(read_schema(&item, &`${at}/${i}`)?);
     }
     return Result::Ok(out);
 }
@@ -767,11 +767,11 @@ fn read_map<T>(
     read: fn(&Node, &String) -> Result<T, SchemaError>,
 ) -> Result<HashMap<String, T>, SchemaError> {
     if !v.kind() matches { _::Object } {
-        return fail(at, `must be an object of ${of}`);
+        return fail(&at, `must be an object of ${of}`);
     }
     let mut out = HashMap::<String, T>::new();
     for let [key, value] of v.entries() {
-        out[key.to_string()] = read(&value, &`${*at}/${pointer_token(key)}`)?;
+        out[key.to_string()] = read(&value, &`${at}/${pointer_token(key)}`)?;
     }
     return Result::Ok(out);
 }

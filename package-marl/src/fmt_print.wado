@@ -31,12 +31,12 @@ use { interrupts_paragraph } from "./fmt_parse_block.wado";
 use { fits_bare_dest } from "./fmt_links.wado";
 
 internal fn print_document(doc: &Node) -> String {
-    let children = match doc {
+    let children = match &doc {
         Node::Document(c) => c,
         _ => panic("marl-format: print_document expects a Document node"),
     };
     let mut out = String::new();
-    print_block_sequence(children, &mut out, false);
+    print_block_sequence(&children, &mut out, false);
     let trimmed = out.trim_end();
     if trimmed.len() == 0 {
         return "";
@@ -57,7 +57,7 @@ fn print_block_sequence(nodes: &List<Node>, out: &mut String, tight: bool) {
     let mut prev_is_paragraph = false;
     let mut prev_is_ref_def = false;
     let mut prev_needs_boundary = false;
-    for let node of nodes {
+    for let node of &nodes {
         let is_ref_def = node matches { Node::LinkReferenceDef(_) };
         let is_paragraph = node matches { Node::Paragraph(_) };
         let stands_apart = node matches { Node::CodeBlock(_) | Node::Table(_) };
@@ -71,7 +71,7 @@ fn print_block_sequence(nodes: &List<Node>, out: &mut String, tight: bool) {
             }
         }
         first = false;
-        print_block(node, out);
+        print_block(&node, &mut out);
         prev_is_paragraph = is_paragraph;
         prev_is_ref_def = is_ref_def;
         // A List, BlockQuote, or Html block doesn't reliably self-terminate on
@@ -87,30 +87,30 @@ fn print_block_sequence(nodes: &List<Node>, out: &mut String, tight: bool) {
 }
 
 fn print_block(node: &Node, out: &mut String) {
-    match node {
+    match &node {
         Node::FrontMatter(fm) => {
             let delim = match fm.kind {
                 FrontMatterKind::Yaml => "---",
                 FrontMatterKind::Toml => "+++",
             };
-            out.push_str(&delim);
+            out.push_str(delim);
             if fm.body.len() > 0 {
                 out.push('\n');
-                out.push_str(&fm.body);
+                out.push_str(fm.body);
             }
             out.push('\n');
-            out.push_str(&delim);
+            out.push_str(delim);
         },
-        Node::Heading(h) => print_heading(h, out),
-        Node::Paragraph(p) => print_paragraph(&p.children, out),
-        Node::BlockQuote(children) => print_blockquote(children, out),
-        Node::CodeBlock(cb) => print_code_block(cb, out),
-        Node::List(list) => print_list(list, out),
-        Node::Table(t) => print_table(t, out),
+        Node::Heading(h) => print_heading(&h, &mut out),
+        Node::Paragraph(p) => print_paragraph(&p.children, &mut out),
+        Node::BlockQuote(children) => print_blockquote(&children, &mut out),
+        Node::CodeBlock(cb) => print_code_block(&cb, &mut out),
+        Node::List(list) => print_list(&list, &mut out),
+        Node::Table(t) => print_table(&t, &mut out),
         Node::ThematicBreak => out.push_str("---"),
         Node::Html(s) => out.push_str(s),
-        Node::Comment(text) => print_comment(text, out),
-        Node::LinkReferenceDef(def) => print_link_ref_def(def, out),
+        Node::Comment(text) => print_comment(&text, &mut out),
+        Node::LinkReferenceDef(def) => print_link_ref_def(&def, &mut out),
         _ => panic("marl-format: unexpected node in block position"),
     }
 }
@@ -118,7 +118,7 @@ fn print_block(node: &Node, out: &mut String) {
 fn print_heading(h: &Heading, out: &mut String) {
     out.push_str("#".repeat(h.level));
     out.push(' ');
-    print_inline_seq(&h.children, out);
+    print_inline_seq(&h.children, &mut out);
 }
 
 /// The parser keeps a continuation line in its paragraph when it starts no
@@ -126,14 +126,14 @@ fn print_heading(h: &Heading, out: &mut String) {
 /// line could start one, so it is indented four columns, where none starts.
 fn print_paragraph(children: &List<Node>, out: &mut String) {
     let mut text = String::new();
-    print_inline_seq(children, &mut text);
-    push_lines(&text, out, |index, line| if index > 0 && interrupts_paragraph(*line) { "    " } else { "" });
+    print_inline_seq(&children, &mut text);
+    push_lines(text, &mut out, |index, line| if index > 0 && interrupts_paragraph(line) { "    " } else { "" });
 }
 
 fn print_blockquote(children: &List<Node>, out: &mut String) {
     let mut inner = String::new();
-    print_block_sequence(children, &mut inner, false);
-    push_lines(&inner, out, |_, line| if line.len() == 0 { ">" } else { "> " });
+    print_block_sequence(&children, &mut inner, false);
+    push_lines(inner, &mut out, |_, line| if line.len() == 0 { ">" } else { "> " });
 }
 
 /// Pushes `text` line by line, each line after the prefix `prefix` gives its
@@ -144,17 +144,17 @@ fn push_lines<S: AsStrSlice>(text: S, out: &mut String, prefix: fn(i32, &String)
         if index > 0 {
             out.push('\n');
         }
-        out.push_str(&prefix(index, &line));
-        out.push_str(&line);
+        out.push_str(prefix(index, &line));
+        out.push_str(line);
         index += 1;
     }
 }
 
 fn print_link_ref_def(def: &LinkReferenceDef, out: &mut String) {
     out.push('[');
-    out.push_str(&def.label);
+    out.push_str(def.label);
     out.push_str("]: ");
-    print_dest(&def.url, &def.title, out);
+    print_dest(def.url, def.title, &mut out);
 }
 
 /// Prints a destination and title so they parse back as the same pair: a
@@ -163,7 +163,7 @@ fn print_link_ref_def(def: &LinkReferenceDef, out: &mut String) {
 /// with.
 fn print_dest<S: AsStrSlice, S1: AsStrSlice>(url: S, title: S1, out: &mut String) {
     // An empty bare destination would hand the title the destination's place.
-    if !fits_bare_dest(&url) || url.len() == 0 && title.len() > 0 {
+    if !fits_bare_dest(url) || url.len() == 0 && title.len() > 0 {
         out.push('<');
         out.push_str(url);
         out.push('>');
@@ -194,17 +194,17 @@ fn print_dest<S: AsStrSlice, S1: AsStrSlice>(url: S, title: S1, out: &mut String
 fn print_code_block(cb: &CodeBlock, out: &mut String) {
     let trimmed = cb.code.trim_end();
     if cb.fenced {
-        let fence = fence_string(&trimmed);
-        out.push_str(&fence);
-        out.push_str(&cb.tag);
+        let fence = fence_string(trimmed);
+        out.push_str(fence);
+        out.push_str(cb.tag);
         if trimmed.len() > 0 {
             out.push('\n');
-            out.push_str(&trimmed);
+            out.push_str(trimmed);
         }
         out.push('\n');
-        out.push_str(&fence);
+        out.push_str(fence);
     } else {
-        push_lines(&trimmed, out, |_, _| "    ");
+        push_lines(trimmed, &mut out, |_, _| "    ");
     }
 }
 
@@ -250,7 +250,7 @@ fn print_list(list: &MdList, out: &mut String) {
         } else {
             "-";
         };
-        print_item(&item, &marker, out);
+        print_item(&item, marker, &mut out);
         idx += 1;
     }
 }
@@ -268,7 +268,7 @@ fn print_item<S: AsStrSlice>(item: &MdItem, marker: S, out: &mut String) {
     let indent_width = marker.len() + 1;
     match item.marker {
         Some(m) => {
-            out.push_str(&if m.checked { "[x] " } else { "[ ] " });
+            out.push_str(if m.checked { "[x] " } else { "[ ] " });
         },
         null => {
         },
@@ -276,7 +276,7 @@ fn print_item<S: AsStrSlice>(item: &MdItem, marker: S, out: &mut String) {
     let mut body = String::new();
     print_block_sequence(&item.children, &mut body, true);
     let indent = " ".repeat(indent_width);
-    push_lines(&body, out, |index, line| if index > 0 && line.len() > 0 { indent } else { "" });
+    push_lines(body, &mut out, |index, line| if index > 0 && line.len() > 0 { indent } else { "" });
 }
 
 // --- tables ---
@@ -291,9 +291,9 @@ fn print_table(t: &MdTable, out: &mut String) {
 
     let mut widths: List<i32> = [];
     for let c of 0..<ncol {
-        let mut w = display_width(&header_texts[c]);
+        let mut w = display_width(header_texts[c]);
         for let row of rows_texts {
-            let cw = display_width(&row[c]);
+            let cw = display_width(row[c]);
             if cw > w {
                 w = cw;
             }
@@ -305,12 +305,12 @@ fn print_table(t: &MdTable, out: &mut String) {
         widths.push(w);
     }
 
-    print_table_row(&header_texts, &widths, &t.align, out);
+    print_table_row(&header_texts, &widths, &t.align, &mut out);
     out.push('\n');
-    print_delimiter_row(&widths, &t.align, out);
+    print_delimiter_row(&widths, &t.align, &mut out);
     for let row of rows_texts {
         out.push('\n');
-        print_table_row(&row, &widths, &t.align, out);
+        print_table_row(&row, &widths, &t.align, &mut out);
     }
 }
 
@@ -353,8 +353,8 @@ fn print_table_row(cells: &List<String>, widths: &List<i32>, align: &List<Column
             out.push(' ');
         }
         let text = cells[c];
-        let diff = widths[c] - display_width(&text);
-        let a = align_at(align, c);
+        let diff = widths[c] - display_width(text);
+        let a = align_at(&align, c);
         let mut left_pad = 0;
         let mut right_pad = 0;
         match a {
@@ -370,7 +370,7 @@ fn print_table_row(cells: &List<String>, widths: &List<i32>, align: &List<Column
             },
         }
         out.push_str(" ".repeat(left_pad));
-        out.push_str(&text);
+        out.push_str(text);
         out.push_str(" ".repeat(right_pad));
         out.push_str(" |");
     }
@@ -383,7 +383,7 @@ fn print_delimiter_row(widths: &List<i32>, align: &List<ColumnAlign>, out: &mut 
         } else {
             out.push(' ');
         }
-        let a = align_at(align, c);
+        let a = align_at(&align, c);
         let dashes = widths[c] - alignment_colon_count(&a);
         let has_left = a matches { ColumnAlign::Left | ColumnAlign::Center };
         let has_right = a matches { ColumnAlign::Right | ColumnAlign::Center };
@@ -401,59 +401,59 @@ fn print_delimiter_row(widths: &List<i32>, align: &List<ColumnAlign>, out: &mut 
 // --- inline ---
 
 fn print_inline_seq(nodes: &List<Node>, out: &mut String) {
-    for let node of nodes {
-        print_inline_node(node, out);
+    for let node of &nodes {
+        print_inline_node(&node, &mut out);
     }
 }
 
 fn print_inline_node(node: &Node, out: &mut String) {
-    match node {
+    match &node {
         Node::Text(s) => out.push_str(s),
         Node::SoftBreak => out.push('\n'),
         Node::HardBreak => out.push_str("\\\n"),
-        Node::Emphasis(em) => print_emphasis(em, out),
+        Node::Emphasis(em) => print_emphasis(&em, &mut out),
         Node::Strong(children) => {
             out.push_str("**");
-            print_inline_seq(children, out);
+            print_inline_seq(&children, &mut out);
             out.push_str("**");
         },
         Node::Strikethrough(children) => {
             out.push_str("~~");
-            print_inline_seq(children, out);
+            print_inline_seq(&children, &mut out);
             out.push_str("~~");
         },
-        Node::Code(s) => print_code_span(s, out),
-        Node::InlineLink(link) => print_inline_link(link, out),
-        Node::ReferenceLink(link) => print_reference_link(link, out),
-        Node::ShortcutLink(link) => print_shortcut_link(link, out),
+        Node::Code(s) => print_code_span(s, &mut out),
+        Node::InlineLink(link) => print_inline_link(&link, &mut out),
+        Node::ReferenceLink(link) => print_reference_link(&link, &mut out),
+        Node::ShortcutLink(link) => print_shortcut_link(&link, &mut out),
         Node::AutoLink(link) => {
             if link.bracketed {
                 out.push('<');
-                out.push_str(&link.url);
+                out.push_str(link.url);
                 out.push('>');
             } else {
-                out.push_str(&link.url);
+                out.push_str(link.url);
             }
         },
-        Node::InlineImage(img) => print_inline_image(img, out),
-        Node::ReferenceImage(img) => print_reference_image(img, out),
+        Node::InlineImage(img) => print_inline_image(&img, &mut out),
+        Node::ReferenceImage(img) => print_reference_image(&img, &mut out),
         Node::Html(s) => out.push_str(s),
-        Node::Comment(text) => print_comment(text, out),
+        Node::Comment(text) => print_comment(&text, &mut out),
         _ => panic("marl-format: unexpected node in inline position"),
     }
 }
 
 fn print_comment(text: &String, out: &mut String) {
-    out.push_str(&COMMENT_OPEN);
+    out.push_str(COMMENT_OPEN);
     out.push_str(text);
-    out.push_str(&COMMENT_CLOSE);
+    out.push_str(COMMENT_CLOSE);
 }
 
 fn print_emphasis(em: &EmphasisNode, out: &mut String) {
     let marker = if em.keep_asterisk { "*" } else { "_" };
-    out.push_str(&marker);
-    print_inline_seq(&em.children, out);
-    out.push_str(&marker);
+    out.push_str(marker);
+    print_inline_seq(&em.children, &mut out);
+    out.push_str(marker);
 }
 
 fn print_code_span<S: AsStrSlice>(s: S, out: &mut String) {
@@ -469,7 +469,7 @@ fn print_code_span<S: AsStrSlice>(s: S, out: &mut String) {
     // a backtick at an end would join the delimiter.
     let space_padded = s.starts_with(" ") && s.ends_with(" ") && s.chars().any(&|c| c != ' ');
     let padded = s.starts_with("`") || s.ends_with("`") || space_padded;
-    out.push_str(&delimiter);
+    out.push_str(delimiter);
     if padded {
         out.push(' ');
     }
@@ -477,27 +477,27 @@ fn print_code_span<S: AsStrSlice>(s: S, out: &mut String) {
     if padded {
         out.push(' ');
     }
-    out.push_str(&delimiter);
+    out.push_str(delimiter);
 }
 
 fn print_dest_and_title<S: AsStrSlice, S1: AsStrSlice>(url: S, title: S1, out: &mut String) {
     out.push_str("(");
-    print_dest(url, title, out);
+    print_dest(url, title, &mut out);
     out.push(')');
 }
 
 fn print_inline_link(link: &LinkNode, out: &mut String) {
     out.push('[');
-    print_inline_seq(&link.children, out);
+    print_inline_seq(&link.children, &mut out);
     out.push(']');
-    print_dest_and_title(&link.url, &link.title, out);
+    print_dest_and_title(link.url, link.title, &mut out);
 }
 
 fn print_reference_link(link: &ReferenceLinkNode, out: &mut String) {
     out.push('[');
-    print_inline_seq(&link.children, out);
+    print_inline_seq(&link.children, &mut out);
     out.push_str("][");
-    out.push_str(&link.label);
+    out.push_str(link.label);
     out.push(']');
 }
 
@@ -508,25 +508,25 @@ fn print_shortcut_link(link: &ReferenceLinkNode, out: &mut String) {
     let mut text = "";
     print_inline_seq(&link.children, &mut text);
     if text != link.label {
-        print_reference_link(link, out);
+        print_reference_link(&link, &mut out);
         return;
     }
     out.push('[');
-    out.push_str(&text);
+    out.push_str(text);
     out.push(']');
 }
 
 fn print_inline_image(img: &ImageNode, out: &mut String) {
     out.push_str("![");
-    out.push_str(&img.alt);
+    out.push_str(img.alt);
     out.push(']');
-    print_dest_and_title(&img.url, &img.title, out);
+    print_dest_and_title(img.url, img.title, &mut out);
 }
 
 fn print_reference_image(img: &ReferenceImageNode, out: &mut String) {
     out.push_str("![");
-    out.push_str(&img.alt);
+    out.push_str(img.alt);
     out.push_str("][");
-    out.push_str(&img.label);
+    out.push_str(img.label);
     out.push(']');
 }

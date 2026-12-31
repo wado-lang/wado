@@ -1,6 +1,6 @@
 // A whole-local read that no path reads the local again after hands the value
 // over, so a write to where it went pays no copy. Each function below reaches
-// that read along a path the ownership walk must follow: past a reference that
+// that read along a path the ownership walk must follow: past a lend that
 // already ended, out of a labeled block, around a loop, down each branch.
 
 fn make(n: i32) -> List<i32> {
@@ -9,9 +9,13 @@ fn make(n: i32) -> List<i32> {
     return xs;
 }
 
-fn after_reference() -> i32 {
+fn length(xs: &List<i32>) -> i32 {
+    return xs.len();
+}
+
+fn after_lend() -> i32 {
     let a = make(1);
-    let n = (&a).len();
+    let n = length(&a);
     let mut b = a;
     b.push(n);
     return b.len();
@@ -56,7 +60,7 @@ fn each_branch(c: bool) -> i32 {
 }
 
 export fn run() {
-    assert after_reference() == 2;
+    assert after_lend() == 2;
     assert after_labeled_break(true) == 2;
     assert each_iteration(3) == 3;
     assert each_branch(false) == 3;

@@ -23,9 +23,9 @@ fn total(xs: &List<i32>, k: i32) -> i32 {
     let mut s = 0;
     for let i of 0..<xs.len() {
         let x = xs[i];
-        let referenced = &Weights { a: x, b: x + k, c: x * k };
+        let referenced = Weights { a: x, b: x + k, c: x * k };
         let owned = Weights { a: x, b: x - k, c: x * x };
-        s += weigh(referenced, 0) + weigh(referenced, 1) + referenced.a;
+        s += weigh(&referenced, 0) + weigh(&referenced, 1) + referenced.a;
         s += weigh_value(owned, 2) + weigh(&owned, 3);
     }
     return s;

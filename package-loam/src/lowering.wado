@@ -33,7 +33,7 @@ pub variant Lowering {
 fn in_regions(graph: &mut Graph<CoreNode>, checked: &Checked, pass: fn(&mut Graph<CoreNode>, &Checked) -> bool) -> bool {
     let mut changed = false;
     for let at of 0..<graph.nodes.len() {
-        for let [i, region] of regions(&graph.nodes[at], checked).into_iter().enumerate() {
+        for let [i, region] of regions(&graph.nodes[at], &checked).into_iter().enumerate() {
             let mut within = region.graph;
             if pass(&mut within, &region.checked) {
                 graph.nodes[at].regions[i] = within;
@@ -49,8 +49,8 @@ fn in_regions(graph: &mut Graph<CoreNode>, checked: &Checked, pass: fn(&mut Grap
 /// stored: whether there was one. `checked` is `graph`'s scope, which the
 /// change leaves stale.
 pub fn read_weights_as_stored(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
-    let changed = in_regions(graph, checked, read_weights_as_stored);
-    let uses = Uses::of(graph);
+    let changed = in_regions(&mut graph, &checked, read_weights_as_stored);
+    let uses = Uses::of(&graph);
     let mut edits = Splice::new();
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
         if !operation.op matches { Computed(MatMul(_::AsGiven)) } || checked.shapes[operation.operands[0]].rank() < 2 {
@@ -75,7 +75,7 @@ pub fn read_weights_as_stored(graph: &mut Graph<CoreNode>, checked: &Checked) ->
     if edits.is_empty() {
         return changed;
     }
-    edits.apply(graph);
+    edits.apply(&mut graph);
     return true;
 }
 
@@ -83,8 +83,8 @@ pub fn read_weights_as_stored(graph: &mut Graph<CoreNode>, checked: &Checked) ->
 /// `Attention` where its parts stood: whether there was one. `checked`
 /// is `graph`'s scope, which the change leaves stale.
 pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
-    let spelled = in_regions(graph, checked, spell_attentions);
-    let uses = Uses::of(graph);
+    let spelled = in_regions(&mut graph, &checked, spell_attentions);
+    let uses = Uses::of(&graph);
     let mut claimed = HashSet::<i32>::new();
     let mut edits = Splice::new();
     for let [at, operation] of graph.nodes.into_iter().enumerate() {
@@ -92,14 +92,14 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
             continue;
         }
         let mut walk = Walk {
-            graph: *graph,
-            checked: *checked,
+            graph: graph,
+            checked: checked,
             claimed: claimed,
             uses: uses,
             taken: [],
         };
         if let Some(attention) = walk.attention(at)
-            && let Some(before) = placement(graph, &uses, &attention, &walk.taken) {
+            && let Some(before) = placement(&graph, &uses, &attention, &walk.taken) {
             for let part of walk.taken {
                 claimed.insert(part);
                 edits.remove(part);
@@ -110,7 +110,7 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
     if edits.is_empty() {
         return spelled;
     }
-    edits.apply(graph);
+    edits.apply(&mut graph);
     return true;
 }
 
@@ -120,7 +120,7 @@ pub fn spell_attentions(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool 
 fn placement(graph: &Graph<CoreNode>, uses: &Uses, attention: &CoreNode, taken: &List<i32>) -> Option<i32> {
     let mut last = -1;
     for let o of &attention.operands {
-        if *o != "" && let Some(at) = uses.maker(o) {
+        if o != "" && let Some(at) = uses.maker(&o) {
             last = i32::max(last, at);
         }
     }
@@ -176,31 +176,31 @@ impl Walk {
             return null;
         }
         self.taken.push(softmax);
-        let weighing = self.reader(&scores.results[0], multiplies)?;
-        let back = self.reader(&self.operation(weighing).results[0], transposes)?;
-        let merged = self.reader(&self.operation(back).results[0], reshapes)?;
+        let weighing = self.reader(scores.results[0], &multiplies)?;
+        let back = self.reader(self.operation(weighing).results[0], &transposes)?;
+        let merged = self.reader(self.operation(back).results[0], &reshapes)?;
         if !self.permutes(back, [0, 2, 1, 3]) {
             return null;
         }
         let mut hidden_by = scores.operands[0];
         let mut bias: Option<String> = null;
-        if let Some(add) = self.taking(&hidden_by, |o| o.op matches { Computed(Binary(_::Add)) }) {
+        if let Some(add) = self.taking(hidden_by, &|o| o.op matches { Computed(Binary(_::Add)) }) {
             bias = Option::Some(self.operation(add).operands[1]);
             hidden_by = self.operation(add).operands[0];
         }
-        let hiding = self.operation(self.taking(&hidden_by, |o| o.op matches { Computed(_::Select) })?).operands;
+        let hiding = self.operation(self.taking(hidden_by, &|o| o.op matches { Computed(_::Select) })?).operands;
         let [mask, scored] = [hiding[0], hiding[1]];
         let hidden = self.scalar(&hiding[2])?;
-        let scaling = self.taking(&scored, |o| o.op matches { Computed(Binary(_::Divide | _::Multiply)) })?;
+        let scaling = self.taking(scored, &|o| o.op matches { Computed(Binary(_::Divide | _::Multiply)) })?;
         let divides = self.operation(scaling).op matches { Computed(Binary(_::Divide)) };
         let scale = self.scalar(&self.operation(scaling).operands[1])?;
-        let product = self.taking(&self.operation(scaling).operands[0], multiplies)?;
+        let product = self.taking(self.operation(scaling).operands[0], &multiplies)?;
         let [queries, keys] = [
             self.operation(product).operands[0],
             self.operation(product).operands[1],
         ];
         let [query, heads, width] = self.split_heads(&queries, [0, 2, 1, 3])?;
-        let turned = self.taking(&keys, transposes)?;
+        let turned = self.taking(keys, &transposes)?;
         let [key_past, key, present_key] = self.keys(turned, heads, width)?;
         let present_value = self.operation(weighing).operands[1];
         let [value_past, value, value_heads, value_width] = self.present(&present_value)?;
@@ -225,12 +225,12 @@ impl Walk {
             return null;
         }
         self.causal(&mask, &total, &new)?;
-        if let Some(b) = &bias && !self.bias_fits(b) {
+        if let Some(b) = &bias && !self.bias_fits(&b) {
             return null;
         }
         let mut kept = [self.operation(merged).results[0], present_value] as List<String>;
         if let Some(k) = &present_key {
-            kept.push(*k);
+            kept.push(k);
         }
         if !self.reads_stay_inside(&kept, merged) {
             return null;
@@ -246,7 +246,7 @@ impl Walk {
         }
         let mut owed: List<Condition> = [];
         for let at of &self.taken {
-            owed.extend(&self.operation(*at).owed);
+            owed.extend(&self.operation(at).owed);
         }
         return Option::Some(CoreNode {
             op: RunOp::Attention(AttentionOptions {
@@ -281,7 +281,7 @@ impl Walk {
         if !self.permutes(turned, [0, 2, 3, 1]) {
             return null;
         }
-        let split = self.taking(&operand, reshapes)?;
+        let split = self.taking(operand, &reshapes)?;
         if self.head_split(split) != Option::Some([heads, width]) {
             return null;
         }
@@ -293,8 +293,8 @@ impl Walk {
     }
 
     /// The operation making `tensor` where it is `wanted`, past any alias.
-    fn taking(&mut self, tensor: &String, wanted: fn(&CoreNode) -> bool) -> Option<i32> {
-        let mut name = *tensor;
+    fn taking(&mut self, tensor: String, wanted: &fn(&CoreNode) -> bool) -> Option<i32> {
+        let mut name = tensor;
         let mut passed: List<i32> = [];
         while let Some(at) = self.uses.maker(&name) {
             if is_alias(&self.operation(at), &self.checked) {
@@ -313,8 +313,8 @@ impl Walk {
     }
 
     /// The one operation reading `tensor`, past any alias, where it is `wanted`.
-    fn reader(&mut self, tensor: &String, wanted: fn(&CoreNode) -> bool) -> Option<i32> {
-        let mut name = *tensor;
+    fn reader(&mut self, tensor: String, wanted: &fn(&CoreNode) -> bool) -> Option<i32> {
+        let mut name = tensor;
         loop {
             let at = self.uses.sole(&name)?;
             if !is_alias(&self.operation(at), &self.checked) {
@@ -341,11 +341,11 @@ impl Walk {
     /// The operand `tensor` holds turned by `perm` from `[batch, sequence,
     /// heads × width]`, with the heads and their width.
     fn split_heads(&mut self, tensor: &String, perm: List<i32>) -> Option<[String, i32, i32]> {
-        let turned = self.taking(tensor, transposes)?;
+        let turned = self.taking(tensor, &transposes)?;
         if !self.permutes(turned, perm) {
             return null;
         }
-        let split = self.taking(&self.operation(turned).operands[0], reshapes)?;
+        let split = self.taking(self.operation(turned).operands[0], &reshapes)?;
         let [heads, width] = self.head_split(split)?;
         return Option::Some([self.operation(split).operands[0], heads, width]);
     }
@@ -358,7 +358,7 @@ impl Walk {
     /// What a present holds: the past it joins, where it joins one, then the
     /// new positions' operand, the heads and their width.
     fn present(&mut self, tensor: &String) -> Option<[Option<String>, String, i32, i32]> {
-        if let Some(join) = self.taking(tensor, |o| o.op matches { Computed(Concat(_)) }) {
+        if let Some(join) = self.taking(tensor, &|o| o.op matches { Computed(Concat(_)) }) {
             let parts = self.operation(join).operands;
             if parts.len() != 2 || !self.operation(join).op matches { Computed(Concat(2)) } {
                 return null;
@@ -366,7 +366,7 @@ impl Walk {
             let [new, heads, width] = self.split_heads(&parts[1], [0, 2, 1, 3])?;
             return Option::Some([Option::Some(parts[0]), new, heads, width]);
         }
-        let [new, heads, width] = self.split_heads(tensor, [0, 2, 1, 3])?;
+        let [new, heads, width] = self.split_heads(&tensor, [0, 2, 1, 3])?;
         return Option::Some([null, new, heads, width]);
     }
 
@@ -383,7 +383,7 @@ impl Walk {
 
     /// A one-element floating constant's value.
     fn scalar(&self, tensor: &String) -> Option<f32> {
-        let known = self.checked.known.get(*tensor)?;
+        let known = self.checked.known.get(tensor)?;
         return match known.elements {
             Floats(v) && v.len() == 1 => Option::Some(v[0]),
             _ => null,
@@ -397,8 +397,8 @@ impl Walk {
     fn causal(&mut self, mask: &String, total: &Poly, new: &Poly) -> Option<()> {
         let mut starts = HashMap::<i32, Poly>::new();
         let mut extents = HashMap::<i32, Poly>::new();
-        let mut tensor = *mask;
-        while let Some(cut) = self.taking(&tensor, |o| o.op matches { Computed(Slice(_)) }) {
+        let mut tensor = mask;
+        while let Some(cut) = self.taking(tensor, &|o| o.op matches { Computed(Slice(_)) }) {
             let operation = self.operation(cut);
             let Computed(Slice(cuts)) = operation.op else {
                 unreachable();
@@ -424,8 +424,8 @@ impl Walk {
         let rows = extents.get(2).unwrap_or(Poly::constant(e[2] as i64));
         let columns = extents.get(3).unwrap_or(Poly::constant(e[3] as i64));
         // The position of the table's row `r`, less `r`.
-        let before = total.try_sub(new)?.try_sub(&row_start)?.as_constant()?;
-        if rows != *new || columns != *total || starts.get(3).unwrap_or(Poly::constant(0)) != Poly::constant(0) {
+        let before = total.try_sub(&new)?.try_sub(&row_start)?.as_constant()?;
+        if rows != new || columns != total || starts.get(3).unwrap_or(Poly::constant(0)) != Poly::constant(0) {
             return null;
         }
         for let row of 0..<e[2] {
@@ -441,7 +441,7 @@ impl Walk {
     /// Whether `bias` adds to each score as the composite's does, a value for
     /// each position: stage 0 owes an axis other than 1 the scores' extent.
     fn bias_fits(&self, bias: &String) -> bool {
-        let shape = self.checked.shapes[*bias];
+        let shape = self.checked.shapes[bias];
         return shape.rank() == 4 && !shape.axes[3].extent.is_one();
     }
 
@@ -450,7 +450,7 @@ impl Walk {
     /// at `ending`.
     fn reads_stay_inside(&self, kept: &List<String>, ending: i32) -> bool {
         for let at of &self.taken {
-            for let output of self.operation(*at).results {
+            for let output of self.operation(at).results {
                 if kept.contains(&output) {
                     if self.uses.readers(&output).into_iter().any(&|r| !self.taken.contains(&r) && r < ending) {
                         return false;
@@ -484,17 +484,17 @@ fn heads_across(whole: &Shape, split: &Shape) -> Option<[i32, i32]> {
 
 /// How `build` lowers `operation`, in the scope `checked`.
 pub fn lowering_of(operation: &CoreNode, checked: &Checked) -> Lowering {
-    if is_alias(operation, checked) {
+    if is_alias(&operation, &checked) {
         return Lowering::Alias;
     }
     return match &operation.op {
-        Computed(op) => Lowering::Computed(*op),
-        Attention(options) => Lowering::Attention(*options),
+        Computed(op) => Lowering::Computed(op),
+        Attention(options) => Lowering::Attention(options),
         _::If => {
-            let within = regions(operation, checked);
+            let within = regions(&operation, &checked);
             Lowering::Branch([within[0], within[1]]);
         },
-        Scan(states) => Lowering::Loop([*states, regions(operation, checked)[0]]),
+        Scan(states) => Lowering::Loop([states, regions(&operation, &checked)[0]]),
         Host(_) => Lowering::Cut,
     };
 }
@@ -527,7 +527,7 @@ pub fn regions(operation: &CoreNode, checked: &Checked) -> List<CheckedRegion> {
 pub fn regions_of(graph: &Graph<CoreNode>, checked: &Checked) -> List<CheckedRegion> {
     let mut found: List<CheckedRegion> = [];
     for let operation of &graph.nodes {
-        found.extend(&regions(operation, checked));
+        found.extend(&regions(&operation, &checked));
     }
     return found;
 }

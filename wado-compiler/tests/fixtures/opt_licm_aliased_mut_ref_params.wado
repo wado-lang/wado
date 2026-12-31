@@ -1,9 +1,8 @@
 // Soundness regression: LICM must not hoist a field read on a reference when
 // another reference of the same type writes that field in the loop.
 //
-// Wado has no borrow checker and references alias (spec: "every read and write
-// lands on the same location"). Here `a` and `b` are two `&mut Node` that point
-// at the SAME node. The loop writes `a.value` and reads `b.value`; because they
+// A cell is reached from anywhere, so `a` and `b` are two `&mut Node` lent the
+// SAME node. The loop writes `a.value` and reads `b.value`; because they
 // alias, every read must observe the running increment. LICM's per-local /
 // alias-copy tracking does not connect `a` and `b` (the caller created the
 // alias), so without type-keyed write tracking it would hoist `b.value` into a
@@ -26,8 +25,8 @@ fn run_loop(a: &mut Node, b: &mut Node) -> i32 {
 }
 
 export fn run() with Stdout {
-    let mut n = Node { value: 0, tag: 0 };
-    let result = run_loop(&mut n, &mut n);  // a and b alias the same node
+    let n = Shared::new(Node { value: 0, tag: 0 });
+    let result = run_loop(&mut n.value, &mut n.value);  // a and b alias the same node
     // value: 0->1->2->3->4->5; sum = 1+2+3+4+5 = 15
     println(`${result}`);
 }

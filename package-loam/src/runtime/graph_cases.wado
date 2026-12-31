@@ -95,7 +95,7 @@ pub fn compiled_from<affine G: Backend>(
     weights: &List<Any<G>>,
     earlier: &List<G::Program>,
 ) -> G::Program with _ {
-    return g.compiled(record(&mut g.recorder()), weights, earlier);
+    return g.compiled(record(&mut g.recorder()), &weights, &earlier);
 }
 
 /// Every operation but the windowed ones and the composite, over `x` of
@@ -105,15 +105,15 @@ pub fn mixed<affine G: Graph>(
     x: &G::Tensor<f32, [A, B]>,
     ids: &G::Tensor<i64, [C]>,
 ) -> [G::Tensor<f32, [A, A]>, G::Tensor<f32, [A, B]>, G::Tensor<f32, [C]>, G::Tensor<bool, [A, B]>, G::Tensor<i64, [C]>, G::Tensor<i32, []>] with _ {
-    let turned = g.unary(Unary::Tanh, x);
-    let scaled = g.binary(Binary::Multiply, x, &turned);
+    let turned = g.unary(Unary::Tanh, &x);
+    let scaled = g.binary(Binary::Multiply, &x, &turned);
     let counted = g.iota::<f32, [A, B]>([2, 3], 1);
     let above = g.compare(Comparison::Gt, &scaled, &counted);
     let picked = g.select(&above, &scaled, &counted);
     let swapped: G::Tensor<f32, [B, A]> = g.transpose(&picked, [1, 0]);
     let back: G::Tensor<f32, [A, B]> = g.reshape(&swapped, [2, 3]);
     let cut: G::Tensor<f32, [A, B]> = g.slice(&back, [0, 1], [2, 3], [1, 1]);
-    let joined: G::Tensor<f32, [A, B]> = g.concatenate(&cut, x, 1);
+    let joined: G::Tensor<f32, [A, B]> = g.concatenate(&cut, &x, 1);
     let summed: G::Tensor<f32, [B]> = g.reduce(&joined, Fold::Sum, [0]);
     let wide: G::Tensor<f32, [A, B]> = g.broadcast_in_dim(&summed, [2, 5], [1]);
     let flipped = g.reverse(&wide, [1]);
@@ -128,8 +128,8 @@ pub fn mixed<affine G: Graph>(
         },
     );
     let rows: G::Tensor<f32, [C, B]> = g.gather(
-        x,
-        ids,
+        &x,
+        &ids,
         &GatherDims {
             offset_dims: [1],
             collapsed_slice_dims: [0],
@@ -138,9 +138,9 @@ pub fn mixed<affine G: Graph>(
             slice_sizes: [1, 3],
         },
     );
-    let at: G::Tensor<i64, [C, A]> = g.reshape(ids, [2, 1]);
+    let at: G::Tensor<i64, [C, A]> = g.reshape(&ids, [2, 1]);
     let placed = g.scatter(
-        x,
+        &x,
         &at,
         &rows,
         null,
@@ -151,8 +151,8 @@ pub fn mixed<affine G: Graph>(
             index_vector_dim: 1,
         },
     );
-    let widened: G::Tensor<f32, [C]> = g.convert(ids);
-    let twice = g.binary(Binary::Add, ids, ids);
+    let widened: G::Tensor<f32, [C]> = g.convert(&ids);
+    let twice = g.binary(Binary::Add, &ids, &ids);
     let total: G::Tensor<i64, []> = g.reduce(&twice, Fold::Sum, [0]);
     let narrowed: G::Tensor<i32, []> = g.convert(&total);
     return [product, placed, widened, above, twice, narrowed];
@@ -166,13 +166,13 @@ pub fn angles<affine G: Graph>(
     x: &G::Tensor<f32, [A]>,
     y: &G::Tensor<f32, [A]>,
 ) -> G::Tensor<f32, [A]> with _ {
-    let mut all = g.unary(Unary::Atan, x);
+    let mut all = g.unary(Unary::Atan, &x);
     for let op of [Unary::Cosine, Unary::Sine, Unary::Tan] as List<Unary> {
-        let computed = g.unary(op, x);
+        let computed = g.unary(op, &x);
         all = g.concatenate(&all, &computed, 0);
     }
     // `tanh(y)` is within (-1, 1), where neither is NaN.
-    let within = g.unary(Unary::Tanh, y);
+    let within = g.unary(Unary::Tanh, &y);
     for let op of [Unary::Acos, Unary::Asin] as List<Unary> {
         let computed = g.unary(op, &within);
         all = g.concatenate(&all, &computed, 0);
@@ -188,100 +188,103 @@ pub fn elementwise<affine G: Graph>(
     x: &G::Tensor<f32, [A]>,
     y: &G::Tensor<f32, [A]>,
 ) -> G::Tensor<f32, [A]> with _ {
-    let mut all = g.unary(Unary::Abs, y);
+    let mut all = g.unary(Unary::Abs, &y);
     for let op of [
         Unary::Asinh, Unary::Cosh, Unary::Erf, Unary::Exponential, Unary::Log, Unary::Logistic, Unary::Negate,
         Unary::Rsqrt, Unary::Sinh, Unary::Sqrt, Unary::Tanh,
     ] as List<Unary> {
-        let computed = g.unary(op, x);
+        let computed = g.unary(op, &x);
         all = g.concatenate(&all, &computed, 0);
     }
     // `y` holds -0.5 and 1.5, ties a rounding sends to the even neighbour.
     for let op of [Unary::Ceil, Unary::Floor, Unary::RoundNearestEven] as List<Unary> {
-        let computed = g.unary(op, y);
+        let computed = g.unary(op, &y);
         all = g.concatenate(&all, &computed, 0);
     }
     // Each on the domain where it is not NaN: `tanh(y)` within (-1, 1), and
     // `exp(x)` above 1.
-    all = g.concatenate(&all, &g.unary(Unary::Atanh, &g.unary(Unary::Tanh, y)), 0);
-    all = g.concatenate(&all, &g.unary(Unary::Acosh, &g.unary(Unary::Exponential, x)), 0);
+    all = g.concatenate(&all, &g.unary(Unary::Atanh, &g.unary(Unary::Tanh, &y)), 0);
+    all = g.concatenate(&all, &g.unary(Unary::Acosh, &g.unary(Unary::Exponential, &x)), 0);
     for let op of [
         Binary::Add, Binary::Divide, Binary::Maximum, Binary::Minimum, Binary::Multiply, Binary::Power,
         Binary::Remainder, Binary::Subtract,
     ] as List<Binary> {
-        let computed = g.binary(op, x, y);
+        let computed = g.binary(op, &x, &y);
         all = g.concatenate(&all, &computed, 0);
     }
     // A negative dividend, which keeps its sign.
-    let signed = g.binary(Binary::Remainder, y, x);
+    let signed = g.binary(Binary::Remainder, &y, &x);
     all = g.concatenate(&all, &signed, 0);
     // Quotients past f32's exponents: 3e38 over 7, and 16 over 3 * 2^-126,
     // whose remainder 2^-126 is scaled to 1 to be seen.
-    let extents = g.extents_of(x);
+    let extents = g.extents_of(&x);
     let filled = |g: &mut G, value: f32| -> G::Tensor<f32, [A]> {
-        return full(g, value, extents);
+        return full(&mut g, value, extents);
     };
-    let far = g.binary(Binary::Remainder, &filled(g, 3.0e38), &filled(g, 7.0));
+    let far = g.binary(Binary::Remainder, &filled(&mut g, 3.0e38), &filled(&mut g, 7.0));
     all = g.concatenate(&all, &far, 0);
-    let tiny = g.binary(Binary::Remainder, &filled(g, 16.0), &filled(g, 3.0 * f32::MIN_POSITIVE));
-    let scaled = g.binary(Binary::Multiply, &tiny, &filled(g, 1.0 / f32::MIN_POSITIVE));
+    let tiny = g.binary(Binary::Remainder, &filled(&mut g, 16.0), &filled(&mut g, 3.0 * f32::MIN_POSITIVE));
+    let scaled = g.binary(Binary::Multiply, &tiny, &filled(&mut g, 1.0 / f32::MIN_POSITIVE));
     all = g.concatenate(&all, &scaled, 0);
     // A `tanh` whose `sinh` and `cosh` both overflow an f32, which is ±1.
     for let value of [3.0e5, -3.0e5] as List<f32> {
-        let saturated = g.unary(Unary::Tanh, &filled(g, value));
+        let saturated = g.unary(Unary::Tanh, &filled(&mut g, value));
         all = g.concatenate(&all, &saturated, 0);
     }
-    let whole_x: G::Tensor<i64, [A]> = g.convert(x);
-    let whole_y: G::Tensor<i64, [A]> = g.convert(y);
+    let whole_x: G::Tensor<i64, [A]> = g.convert(&x);
+    let whole_y: G::Tensor<i64, [A]> = g.convert(&y);
     // Integers, none of the divisors zero.
-    let whole_product: G::Tensor<i64, [A]> = g.convert(&g.binary(Binary::Multiply, x, y));
+    let whole_product: G::Tensor<i64, [A]> = g.convert(&g.binary(Binary::Multiply, &x, &y));
     let remainders = g.binary(Binary::Remainder, &whole_product, &g.binary(Binary::Add, &whole_x, &whole_y));
-    appended(g, &mut all, &remainders);
+    appended(&mut g, &mut all, &remainders);
     // Bits: `whole_y` holds a negative, and the u8s their high bit, as
     // [127, 170, 255, 42] and [21, 127, 255, 170].
-    let bytes_y: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, &g.unary(Unary::Abs, y), &filled(g, 85.0)));
-    let bytes_x: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, x, &filled(g, 85.0)));
+    let bytes_y: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, &g.unary(Unary::Abs, &y), &filled(
+        &mut g,
+        85.0,
+    )));
+    let bytes_x: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, &x, &filled(&mut g, 85.0)));
     let words_x: G::Tensor<i32, [A]> = g.convert(&whole_x);
     let words_y: G::Tensor<i32, [A]> = g.convert(&whole_y);
     for let op of [Binary::And, Binary::Or, Binary::Xor] as List<Binary> {
-        appended(g, &mut all, &g.binary(op, &whole_x, &whole_y));
-        appended(g, &mut all, &g.binary(op, &words_x, &words_y));
-        appended(g, &mut all, &g.binary(op, &bytes_x, &bytes_y));
+        appended(&mut g, &mut all, &g.binary(op, &whole_x, &whole_y));
+        appended(&mut g, &mut all, &g.binary(op, &words_x, &words_y));
+        appended(&mut g, &mut all, &g.binary(op, &bytes_x, &bytes_y));
     }
     // Shifts by [0, 1, 3, 2], and a u8 shifted past its width wrapping to it.
     let widened: G::Tensor<i64, [A]> = g.convert(&bytes_y);
     for let op of [Binary::ShiftLeft, Binary::ShiftRightArithmetic] as List<Binary> {
-        appended(g, &mut all, &g.binary(op, &whole_y, &whole_x));
+        appended(&mut g, &mut all, &g.binary(op, &whole_y, &whole_x));
         let wrapped: G::Tensor<u8, [A]> = g.convert(&g.binary(op, &widened, &whole_x));
-        appended(g, &mut all, &wrapped);
+        appended(&mut g, &mut all, &wrapped);
     }
     // Truths, each of them on a device too.
-    let above = g.compare(Comparison::Gt, x, y);
+    let above = g.compare(Comparison::Gt, &x, &y);
     let below = g.compare(Comparison::Lt, &whole_x, &whole_y);
     for let op of [Binary::And, Binary::Or, Binary::Xor] as List<Binary> {
-        appended(g, &mut all, &g.binary(op, &above, &below));
+        appended(&mut g, &mut all, &g.binary(op, &above, &below));
     }
     for let direction of [
         Comparison::Eq, Comparison::Ne, Comparison::Ge, Comparison::Gt, Comparison::Le, Comparison::Lt,
     ] as List<Comparison> {
-        let floats = g.compare(direction, x, y);
+        let floats = g.compare(direction, &x, &y);
         let integers = g.compare(direction, &whole_x, &whole_y);
         let bools = g.compare(direction, &floats, &integers);
-        appended(g, &mut all, &floats);
-        appended(g, &mut all, &integers);
-        appended(g, &mut all, &bools);
+        appended(&mut g, &mut all, &floats);
+        appended(&mut g, &mut all, &integers);
+        appended(&mut g, &mut all, &bools);
     }
     // Folds by comparison and by product over `y`, which holds negatives, and
     // over none of it, which leaves each fold's identity: for an i32, its least
     // or greatest value.
-    let none: G::Tensor<f32, [A]> = g.slice(y, [0], [0], [1]);
+    let none: G::Tensor<f32, [A]> = g.slice(&y, [0], [0], [1]);
     let no_words: G::Tensor<i32, [A]> = g.slice(&words_y, [0], [0], [1]);
     for let fold of [Fold::Max, Fold::Min, Fold::Prod] as List<Fold> {
-        folded(g, &mut all, y, fold);
-        folded(g, &mut all, &whole_y, fold);
-        folded(g, &mut all, &words_y, fold);
-        folded(g, &mut all, &none, fold);
-        folded(g, &mut all, &no_words, fold);
+        folded(&mut g, &mut all, &y, fold);
+        folded(&mut g, &mut all, &whole_y, fold);
+        folded(&mut g, &mut all, &words_y, fold);
+        folded(&mut g, &mut all, &none, fold);
+        folded(&mut g, &mut all, &no_words, fold);
     }
     return all;
 }
@@ -293,8 +296,8 @@ pub fn elementwise_pass(r: &mut Recorder) -> Recorded {
     let rx = r.parameter::<f32, [A]>(x.extents);
     let ry = r.parameter::<f32, [A]>(y.extents);
     return r.finished([
-        elementwise(r, &rx, &ry).id,
-        angles(r, &rx, &ry).id,
+        elementwise(&mut r, &rx, &ry).id,
+        angles(&mut r, &rx, &ry).id,
     ]);
 }
 
@@ -305,15 +308,15 @@ fn folded<affine G: Graph, E: Element>(
     t: &G::Tensor<E, [A]>,
     fold: Fold,
 ) with _ {
-    let whole: G::Tensor<E, []> = g.reduce(t, fold, [0]);
+    let whole: G::Tensor<E, []> = g.reduce(&t, fold, [0]);
     let one: G::Tensor<E, [A]> = g.reshape(&whole, [1]);
-    appended(g, all, &one);
+    appended(&mut g, &mut all, &one);
 }
 
 /// `all` with `t`'s elements, as f32s, after its own.
 fn appended<affine G: Graph, E: Element>(g: &mut G, all: &mut G::Tensor<f32, [A]>, t: &G::Tensor<E, [A]>) with _ {
-    let converted: G::Tensor<f32, [A]> = g.convert(t);
-    *all = g.concatenate(all, &converted, 0);
+    let converted: G::Tensor<f32, [A]> = g.convert(&t);
+    all = g.concatenate(&all, &converted, 0);
 }
 
 /// `edges` stored in the half `E`, and over `x` stored in it a product, a sum
@@ -325,7 +328,7 @@ pub fn halved<affine G: Graph, E: Float>(
     x: &G::Tensor<f32, [A, B]>,
     edges: &G::Tensor<f32, [C]>,
 ) -> [G::Tensor<f32, [A, A]>, G::Tensor<f32, [A]>, G::Tensor<f32, [C]>] with _ {
-    let held: G::Tensor<E, [A, B]> = g.convert(x);
+    let held: G::Tensor<E, [A, B]> = g.convert(&x);
     let squared = g.binary(Binary::Multiply, &held, &held);
     let summed: G::Tensor<E, [A]> = g.reduce(&squared, Fold::Sum, [1]);
     let turned: G::Tensor<E, [B, A]> = g.transpose(&held, [1, 0]);
@@ -339,7 +342,7 @@ pub fn halved<affine G: Graph, E: Float>(
             rhs_contracting: [0],
         },
     );
-    let stored: G::Tensor<E, [C]> = g.convert(edges);
+    let stored: G::Tensor<E, [C]> = g.convert(&edges);
     return [
         g.convert(&product),
         g.convert(&summed),
@@ -374,7 +377,7 @@ pub fn windowed<affine G: Graph>(g: &mut G, x: &G::Tensor<f32, [A, B, C]>) -> G:
         extents: [1, 1, 2],
     });
     let slid: G::Tensor<f32, [A, B, C]> = g.convolution(
-        x,
+        &x,
         &kernel,
         &Convolution {
             window_strides: [1],
@@ -402,17 +405,18 @@ pub fn branching<affine G: Graph>(
     pred: &G::Tensor<bool, [C]>,
     x: &G::Tensor<f32, [A]>,
 ) -> G::Tensor<f32, [A]> with _ {
-    let doubled = g.binary(Binary::Add, x, x);
-    let [first, second] = g.conditional(pred, &mut || {
-        let negated = g.unary(Unary::Negate, &doubled);
+    let doubled = g.binary(Binary::Add, &x, &x);
+    let [first, second] = g.conditional(&pred, &mut |g, taken| {
+        if taken {
+            let negated = g.unary(Unary::Negate, &doubled);
+            return [
+                g.yielded(&negated),
+                g.yielded(&x),
+            ];
+        }
+        let squared = g.binary(Binary::Multiply, &doubled, &x);
         return [
-            g.yielded(&negated),
-            g.yielded(x),
-        ];
-    }, &mut || {
-        let squared = g.binary(Binary::Multiply, &doubled, x);
-        return [
-            g.yielded(x),
+            g.yielded(&x),
             g.yielded(&squared),
         ];
     });
@@ -471,10 +475,10 @@ pub fn attending<affine G: Graph, E: Float = f32>(
             past_length: Option::Some(past.2),
             reach: null,
             rotary: Option::Some(Rotary { cos: rotation.0, sin: rotation.1 }),
-            bias: Option::Some(*bias),
-            sinks: Option::Some(*sinks),
+            bias: Option::Some(bias),
+            sinks: Option::Some(sinks),
         },
-        options,
+        &options,
     );
 }
 
@@ -610,13 +614,13 @@ pub fn quantizing<affine G: Graph, E: Float = f32>(
 ) -> [G::Tensor<E, [A, C]>, G::Tensor<E, [A, B]>] with _ {
     let quantized = Quantized { bits: 4, block: 32 };
     let product = g.quantized_product::<E, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
-        a,
+        &a,
         &QuantizedWeight { packed: weight.0, scales: weight.1, zero_points: Option::Some(weight.2) },
         &quantized,
     );
     let rows = g.quantized_gather::<E, Rows, Blob, [A], Blocks, Zeros, [A, B]>(
         &QuantizedWeight { packed: table.0, scales: table.1, zero_points: null },
-        ids,
+        &ids,
         &quantized,
     );
     return [product, rows];
@@ -690,9 +694,9 @@ pub fn mixing<affine G: Graph, E: Float = f32>(
     step: i32 = 0,
 ) -> G::Tensor<E, [A, B]> with _ {
     return mixture_of_experts::<G, E, [A, B], A, C, C, Rows, Blob, Blocks, Blocks, B, Blob, Blocks, Blocks>(
-        g,
-        x,
-        router,
+        &mut g,
+        &x,
+        &router,
         &ProjectionPools {
             weight: QuantizedWeight { packed: up.0, scales: up.1, zero_points: null },
             bias: Option::Some(up.2),
@@ -784,22 +788,22 @@ fn stacked_pass(r: &mut Recorder, extents: &List<List<i32>>, stacking: Stacking)
     ];
     let [first_up, first_down] = pools(4);
     let [second_up, second_down] = pools(10);
-    let mut layers = |input: &Value<f32, [A, B]>| {
-        let first = mixing(r, input, &routers.0, &first_up, &first_down, 0);
-        return mixing(r, &first, &routers.1, &second_up, &second_down, 1);
+    let layers = |r: &mut Recorder, input: &Value<f32, [A, B]>| {
+        let first = mixing(&mut r, &input, &routers.0, &first_up, &first_down, 0);
+        return mixing(&mut r, &first, &routers.1, &second_up, &second_down, 1);
     };
     let out = match stacking {
-        _::Straight => layers(&x),
+        _::Straight => layers(&mut r, &x),
         _::Looped => {
-            let last = r.repeated(&count, &[Any::F32(r.relabeled::<f32, [A, B], Untyped>(&x))], &mut |_, state| {
-                let y = layers(&typed::<Recorder, f32, [A, B]>(r, &state[0]));
+            let last = r.repeated(&count, &[Any::F32(r.relabeled::<f32, [A, B], Untyped>(&x))], &mut |r, _, state| {
+                let y = layers(&mut r, &typed::<Recorder, f32, [A, B]>(&r, &state[0]));
                 return [Any::F32(r.relabeled::<f32, [A, B], Untyped>(&y))];
             });
-            typed::<Recorder, f32, [A, B]>(r, &last[0]);
+            typed::<Recorder, f32, [A, B]>(&r, &last[0]);
         },
         _::Branched => {
-            let positive = r.compare(Comparison::Gt, &count, &scalar(r, 0 as i64));
-            r.conditional(&positive, &mut || r.yielded(&layers(&x)), &mut || r.yielded(&x));
+            let positive = r.compare(Comparison::Gt, &count, &scalar(&mut r, 0 as i64));
+            r.conditional(&positive, &mut |r, taken| r.yielded(&if taken { layers(&mut r, &x) } else { x }));
         },
     };
     return r.finished([out.id]);
@@ -831,30 +835,30 @@ pub fn stacked_runs<affine G: Backend>(
     runs: List<[i32, i64]>,
 ) -> [List<Any<G>>, ExpertCounts] with _ {
     let [files, layers] = stacked_experts(false);
-    let mut store = stacked_store(g, slots, layers);
+    let mut store = stacked_store(&mut g, slots, layers);
     // Below the 2 experts a token picks, so that a cold step of one token
     // both fills a slot and leaves an expert to the host.
     store.limit_step_fills(1);
-    let pools = store.pools(g, &files);
+    let pools = store.pools(&mut g, &files);
     // A second model on the same backend, at the same host steps, whose
     // experts must not stand in for the first's.
-    let _rival = stacked_store(g, slots, stacked_experts(true).1).pools(g, &files);
+    let _rival = stacked_store(&mut g, slots, stacked_experts(true).1).pools(&mut g, &files);
     let mut programs = Programs::<G>::new();
     let mut results: List<Any<G>> = [];
     for let [tokens, count] of runs {
         let c = experts_case(tokens);
         let second = noisy::<[A, C]>(c.router.extents, 17);
-        let got = programs.run(g, [
+        let got = programs.run(&mut g, [
             [tokens],
-        ], &|r, extents| stacked_pass(r, extents, stacking), &mut || [
+        ], &|r, extents| stacked_pass(&mut r, &extents, stacking), &mut |g| [
             Any::F32(g.relabeled::<f32, [A, B], Untyped>(&g.upload(&c.x))),
             Any::F32(g.relabeled::<f32, [A, C], Untyped>(&g.upload(&c.router))),
             Any::F32(g.relabeled::<f32, [A, C], Untyped>(&g.upload(&second))),
-            Any::I64(g.relabeled::<i64, [], Untyped>(&scalar(g, count))),
-        ], &mut || pools, &mut |step, read, weights| store.fetched(g, &files, step, read, weights));
+            Any::I64(g.relabeled::<i64, [], Untyped>(&scalar(&mut g, count))),
+        ], &mut |_| pools, &mut |g, step, read, weights| store.fetched(&mut g, &files, step, &read, &mut weights));
         results.push(got[0]);
     }
-    store.settled(g);
+    store.settled(&mut g);
     return [results, store.counts()];
 }
 
@@ -876,7 +880,7 @@ fn stacked_store<affine G: Backend>(g: &mut G, slots: i32, layers: List<List<Sto
             },
         ],
         Budget::Bytes((slots * expert_bytes) as i64),
-        g,
+        &mut g,
     ).unwrap();
 }
 
@@ -896,7 +900,7 @@ pub fn mixing_pass(r: &mut Recorder, tokens: i32) -> Recorded {
         r.parameter::<f32, [C, B, Blocks]>(c.down.1.extents),
         r.parameter::<f32, [C, B]>(c.down.2.extents),
     ];
-    return r.finished([mixing(r, &x, &router, &up, &down).id]);
+    return r.finished([mixing(&mut r, &x, &router, &up, &down).id]);
 }
 
 /// `experts_case(tokens)`'s tensors in `mixing_pass`'s order, held by `g`.
@@ -929,7 +933,7 @@ pub fn quantized_pass(r: &mut Recorder) -> Recorded {
         r.parameter::<u8, [Rows, Blob]>(q.table.extents),
         r.parameter::<f32, [Rows, Blocks]>(q.table_scales.extents),
     ];
-    let got = quantizing(r, &a, &weight, &table, &ids);
+    let got = quantizing(&mut r, &a, &weight, &table, &ids);
     return r.finished([got.0.id, got.1.id]);
 }
 
@@ -941,11 +945,11 @@ pub fn quantized_then<affine G: Graph>(
     weight: &[G::Tensor<u8, [C, Blocks, Blob]>, G::Tensor<f32, [C, Blocks]>, G::Tensor<u8, [C, Zeros]>],
 ) -> G::Tensor<f32, [A, C]> with _ {
     let product = g.quantized_product::<f32, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
-        a,
+        &a,
         &QuantizedWeight { packed: weight.0, scales: weight.1, zero_points: Option::Some(weight.2) },
         &Quantized { bits: 4, block: 32 },
     );
-    let sums = g.reduce::<f32, [A, B], [A]>(a, Fold::Sum, [1]);
+    let sums = g.reduce::<f32, [A, B], [A]>(&a, Fold::Sum, [1]);
     let q = quantized_case();
     let spread = g.broadcast_in_dim::<f32, [A], [A, C]>(&sums, [q.a.extents[0], q.weight.extents[0]], [0]);
     let gated = g.binary(Binary::Multiply, &product, &g.unary(Unary::Logistic, &product));
@@ -962,7 +966,7 @@ pub fn quantized_then_pass(r: &mut Recorder) -> Recorded {
         r.parameter::<f32, [C, Blocks]>(q.scales.extents),
         r.parameter::<u8, [C, Zeros]>(q.zero_points.extents),
     ];
-    return r.finished([quantized_then(r, &a, &weight).id]);
+    return r.finished([quantized_then(&mut r, &a, &weight).id]);
 }
 
 /// What a decoder layer asks of products by `a` and four weights with zero
@@ -975,9 +979,9 @@ pub fn quantized_layer<affine G: Graph>(
     assert weights.len() == 4;
     let quantized = Quantized { bits: 4, block: 32 };
     let mut products: List<G::Tensor<f32, [A, C]>> = [];
-    for let w of weights {
+    for let w of &weights {
         products.push(g.quantized_product::<f32, [A, B], C, Blocks, Blob, Zeros, [A, C]>(
-            a,
+            &a,
             &QuantizedWeight { packed: w.0, scales: w.1, zero_points: Option::Some(w.2) },
             &quantized,
         ));
@@ -998,7 +1002,7 @@ pub fn quantized_layer_pass(r: &mut Recorder) -> Recorded {
             r.parameter::<u8, [C, Zeros]>(q.zero_points.extents),
         ]);
     }
-    let got = quantized_layer(r, &a, &weights);
+    let got = quantized_layer(&mut r, &a, &weights);
     return r.finished([got.0.id, got.1.id, got.2.id]);
 }
 
@@ -1058,24 +1062,24 @@ pub fn repeating<affine G: Graph>(
     x: &G::Tensor<f32, [A]>,
     ids: &G::Tensor<i64, [A]>,
 ) -> [G::Tensor<f32, [A]>, G::Tensor<i64, [A]>] with _ {
-    let scale = g.binary(Binary::Add, x, x);
+    let scale = g.binary(Binary::Add, &x, &x);
     let start: List<Any<G>> = [
-        Any::F32(g.relabeled::<f32, [A], Untyped>(x)),
-        Any::I64(g.relabeled::<i64, [A], Untyped>(ids)),
+        Any::F32(g.relabeled::<f32, [A], Untyped>(&x)),
+        Any::I64(g.relabeled::<i64, [A], Untyped>(&ids)),
     ];
-    let last = g.repeated(count, &start, &mut |step, state| {
-        let held = typed::<G, f32, [A]>(g, &state[0]);
-        let tally = typed::<G, i64, [A]>(g, &state[1]);
+    let last = g.repeated(&count, &start, &mut |g, step, state| {
+        let held = typed::<G, f32, [A]>(&g, &state[0]);
+        let tally = typed::<G, i64, [A]>(&g, &state[1]);
         let doubled = g.binary(Binary::Multiply, &held, &scale);
-        let added = g.binary(Binary::Add, &tally, &g.broadcast_in_dim(step, g.extents_of(&held), []));
+        let added = g.binary(Binary::Add, &tally, &g.broadcast_in_dim(&step, g.extents_of(&held), []));
         return [
             Any::F32(g.relabeled::<f32, [A], Untyped>(&doubled)),
             Any::I64(g.relabeled::<i64, [A], Untyped>(&added)),
         ];
     });
     return [
-        typed::<G, f32, [A]>(g, &last[0]),
-        typed::<G, i64, [A]>(g, &last[1]),
+        typed::<G, f32, [A]>(&g, &last[0]),
+        typed::<G, i64, [A]>(&g, &last[1]),
     ];
 }
 
@@ -1088,23 +1092,23 @@ pub fn scanning<affine G: Graph>(
     xs: &G::Tensor<f32, [A, B]>,
     ids: &G::Tensor<i64, [A]>,
 ) -> [G::Tensor<f32, [B]>, G::Tensor<f32, [A, B]>, G::Tensor<i64, [A]>] with _ {
-    let scale = g.binary(Binary::Add, x, x);
-    let start: List<Any<G>> = [Any::F32(g.relabeled::<f32, [B], Untyped>(x))];
+    let scale = g.binary(Binary::Add, &x, &x);
+    let start: List<Any<G>> = [Any::F32(g.relabeled::<f32, [B], Untyped>(&x))];
     let sequences: List<Any<G>> = [
-        Any::F32(g.relabeled::<f32, [A, B], Untyped>(xs)),
-        Any::I64(g.relabeled::<i64, [A], Untyped>(ids)),
+        Any::F32(g.relabeled::<f32, [A, B], Untyped>(&xs)),
+        Any::I64(g.relabeled::<i64, [A], Untyped>(&ids)),
     ];
     let last = g.scanned(
         &start,
         &sequences,
         &[
-            [ElementKind::F32, g.extents_of(x)],
+            [ElementKind::F32, g.extents_of(&x)],
             [ElementKind::I64, []],
         ],
-        &mut |state, slices| {
-            let row = typed::<G, f32, [B]>(g, &slices[0]);
-            let id = typed::<G, i64, []>(g, &slices[1]);
-            let sum = g.binary(Binary::Add, &typed::<G, f32, [B]>(g, &state[0]), &g.binary(
+        &mut |g, state, slices| {
+            let row = typed::<G, f32, [B]>(&g, &slices[0]);
+            let id = typed::<G, i64, []>(&g, &slices[1]);
+            let sum = g.binary(Binary::Add, &typed::<G, f32, [B]>(&g, &state[0]), &g.binary(
                 Binary::Multiply,
                 &row,
                 &scale,
@@ -1118,9 +1122,9 @@ pub fn scanning<affine G: Graph>(
         },
     );
     return [
-        typed::<G, f32, [B]>(g, &last[0]),
-        typed::<G, f32, [A, B]>(g, &last[1]),
-        typed::<G, i64, [A]>(g, &last[2]),
+        typed::<G, f32, [B]>(&g, &last[0]),
+        typed::<G, f32, [A, B]>(&g, &last[1]),
+        typed::<G, i64, [A]>(&g, &last[2]),
     ];
 }
 
@@ -1130,7 +1134,7 @@ pub fn scanning_pass(r: &mut Recorder, steps: i32) -> Recorded {
     let rx = r.parameter::<f32, [B]>(x.extents);
     let rxs = r.parameter::<f32, [A, B]>(xs.extents);
     let rids = r.parameter::<i64, [A]>(ids.extents);
-    let [last, sums, doubled] = scanning(r, &rx, &rxs, &rids);
+    let [last, sums, doubled] = scanning(&mut r, &rx, &rxs, &rids);
     return r.finished([last.id, sums.id, doubled.id]);
 }
 
@@ -1159,14 +1163,14 @@ pub fn repeating_view<affine G: Graph>(
     count: &G::Tensor<i64, []>,
     x: &G::Tensor<f32, [A, A]>,
 ) -> G::Tensor<f32, [A, A]> with _ {
-    let start: List<Any<G>> = [Any::F32(g.relabeled::<f32, [A, A], Untyped>(x))];
-    let last = g.repeated(count, &start, &mut |_, state| {
-        let held = typed::<G, f32, [A, A]>(g, &state[0]);
+    let start: List<Any<G>> = [Any::F32(g.relabeled::<f32, [A, A], Untyped>(&x))];
+    let last = g.repeated(&count, &start, &mut |g, _, state| {
+        let held = typed::<G, f32, [A, A]>(&g, &state[0]);
         let doubled = g.binary(Binary::Add, &held, &held);
         let turned = g.transpose::<f32, [A, A], [A, A]>(&doubled, [1, 0]);
         return [Any::F32(g.relabeled::<f32, [A, A], Untyped>(&turned))];
     });
-    return typed::<G, f32, [A, A]>(g, &last[0]);
+    return typed::<G, f32, [A, A]>(&g, &last[0]);
 }
 
 /// A loop of `count` runs of a shared cache's attention, each attending what the
@@ -1180,27 +1184,27 @@ pub fn repeating_attention<affine G: Graph>(
     past: &G::Tensor<f32, [Bt, Ht, Pt, Dt]>,
 ) -> G::Tensor<f32, [Bt, St, Qt]> with _ {
     let start: List<Any<G>> = [
-        Any::F32(g.relabeled::<f32, [Bt, St, Qt], Untyped>(q)),
-        Any::F32(g.relabeled::<f32, [Bt, Ht, Pt, Dt], Untyped>(past)),
-        Any::F32(g.relabeled::<f32, [Bt, Ht, Pt, Dt], Untyped>(past)),
+        Any::F32(g.relabeled::<f32, [Bt, St, Qt], Untyped>(&q)),
+        Any::F32(g.relabeled::<f32, [Bt, Ht, Pt, Dt], Untyped>(&past)),
+        Any::F32(g.relabeled::<f32, [Bt, Ht, Pt, Dt], Untyped>(&past)),
     ];
-    let first = scalar(g, 1 as i64);
+    let first = scalar(&mut g, 1 as i64);
     let last = g.repeated(
-        count,
+        &count,
         &start,
-        &mut |step, state| {
-            let attended = typed::<G, f32, [Bt, St, Qt]>(g, &state[0]);
-            let keys = typed::<G, f32, [Bt, Ht, Pt, Dt]>(g, &state[1]);
-            let values = typed::<G, f32, [Bt, Ht, Pt, Dt]>(g, &state[2]);
-            let length = g.binary(Binary::Add, &first, step);
+        &mut |g, step, state| {
+            let attended = typed::<G, f32, [Bt, St, Qt]>(&g, &state[0]);
+            let keys = typed::<G, f32, [Bt, Ht, Pt, Dt]>(&g, &state[1]);
+            let values = typed::<G, f32, [Bt, Ht, Pt, Dt]>(&g, &state[2]);
+            let length = g.binary(Binary::Add, &first, &step);
             let [out, present_k, present_v] = g.group_query_attention::<f32, Bt, St, Qt, Kt, Ht, Pt, Pt, Dt, Pos, Half, Bt, Ht, St, Qt>(
                 &AttentionInputs {
                     q: attended,
-                    k: *k,
-                    v: *v,
+                    k: k,
+                    v: v,
                     past_k: keys,
                     past_v: values,
-                    past_length: Option::Some(shared(g, &length)),
+                    past_length: Option::Some(shared(&mut g, &length)),
                     reach: null,
                     rotary: null,
                     bias: null,
@@ -1215,7 +1219,7 @@ pub fn repeating_attention<affine G: Graph>(
             ];
         },
     );
-    return typed::<G, f32, [Bt, St, Qt]>(g, &last[0]);
+    return typed::<G, f32, [Bt, St, Qt]>(&g, &last[0]);
 }
 
 /// Six heads over one of 6 elements, which on a device makes the parts of a step

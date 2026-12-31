@@ -3543,11 +3543,16 @@ impl TypeTable {
     /// Whether `type_id` is a reference to a function, which may be a closure
     /// that is lent a variable.
     pub fn is_lent_function(&self, type_id: TypeId) -> bool {
-        self.is_reference(type_id)
-            && matches!(
-                self.get(self.callable_head(self.peel_refs(type_id))),
-                ResolvedType::Function { .. }
-            )
+        self.is_reference(type_id) && self.is_function(self.peel_refs(type_id))
+    }
+
+    /// Whether `type_id` is a function type, a newtype over one or a parameter
+    /// bounded by one.
+    pub fn is_function(&self, type_id: TypeId) -> bool {
+        matches!(
+            self.get(self.callable_head(type_id)),
+            ResolvedType::Function { .. }
+        )
     }
 
     /// What `type_id` points at through every `&` and `&mut` spelled as one,
@@ -5660,6 +5665,14 @@ impl TypeTable {
             .compiler_item_def(CompilerItem::List)
             .expect("the List declaration is a registered compiler item");
         self.make_generic_instance(def, vec![element])
+    }
+
+    /// Create a `Borrow<R>` type.
+    pub fn make_borrow(&mut self, resource: TypeId) -> TypeId {
+        let def = self
+            .compiler_item_def(CompilerItem::Borrow)
+            .expect("the Borrow declaration is a registered compiler item");
+        self.make_generic_instance(def, vec![resource])
     }
 
     /// Create a `core:linear::ListView<T>` type.

@@ -16,8 +16,8 @@ use { PredicateSite } from "./predicate_render.wado";
 /// Whether a body running inside `elem` names the binding `base`.
 fn element_names_binding<S: AsStrSlice>(elem: &Element, base: S) -> bool {
     let mut bodies: List<String> = [];
-    push_element_action_bodies(elem, &mut bodies);
-    return bodies.into_iter().any(&|b| body_names_binding(&b, &base));
+    push_element_action_bodies(&elem, &mut bodies);
+    return bodies.into_iter().any(&|b| body_names_binding(b, base));
 }
 
 /// The bindings of an alternative whose `ops[i]` lowers `elements[first_element + i]`,
@@ -41,25 +41,25 @@ internal fn alt_label_scope(
     let mut shared: List<AltBinding> = [];
     for let label of &sites {
         let b = label.binding;
-        if shared.into_iter().any(&|s| s.binds(b.is_token, &b.base)) || !named.contains_str(&b.base) {
+        if shared.into_iter().any(&|s| s.binds(b.is_token, b.base)) || !named.contains_str(b.base) {
             continue;
         }
-        let same = sites.into_iter().filter(|s| s.binding.binds(b.is_token, &b.base)).collect();
+        let same = sites.into_iter().filter(|s| s.binding.binds(b.is_token, b.base)).collect();
         let read_first = actions
             .into_iter()
-            .any(&|a| a.before_index - first_element <= label.at && body_names_binding(&a.source.text, &b.base))
-            || (0..<label.at).into_iter().any(&|j| element_names_binding(&elements[first_element + j], &b.base))
-            || predicates_met_entering(elements, actions, first_element + label.at, site, analysis)
+            .any(&|a| a.before_index - first_element <= label.at && body_names_binding(a.source.text, b.base))
+            || (0..<label.at).into_iter().any(&|j| element_names_binding(&elements[first_element + j], b.base))
+            || predicates_met_entering(&elements, &actions, first_element + label.at, &site, &mut analysis)
                 .into_iter()
-                .any(&|m| m.1.rule_index == site.rule_index && body_names_binding(&m.0.source.text, &b.base));
+                .any(&|m| m.1.rule_index == site.rule_index && body_names_binding(m.0.source.text, b.base));
         assert b.is_token || same.into_iter().all(&|s| s.binding.ref_name == b.ref_name), "a rule label calls one rule (ANTLR4 error 75)";
         if same.len() > 1 || same.into_iter().any(&|s| s.nested) || read_first {
             shared.push(AltBinding { ..b, reach: LabelReach::Shared, capture: b.field });
         }
     }
-    let mut bindings: List<AltBinding> = collect_alt_bindings(ops)
+    let mut bindings: List<AltBinding> = collect_alt_bindings(&ops)
         .into_iter()
-        .filter(|b| !shared.into_iter().any(&|s| s.binds(b.is_token, &b.base)))
+        .filter(|b| !shared.into_iter().any(&|s| s.binds(b.is_token, b.base)))
         .collect();
     for let mut s of shared {
         let first = s.field;
@@ -79,7 +79,7 @@ internal fn after_labels(rule: &ParserRule) -> List<LabelCapture> {
     if let Some(after) = &rule.after_action && rule.alternatives.len() > 1 {
         for let alt of &rule.alternatives {
             for let e of &alt.elements {
-                collect_after_labels(e, &after.text, &mut out);
+                collect_after_labels(&e, &after.text, &mut out);
             }
         }
     }
@@ -88,29 +88,29 @@ internal fn after_labels(rule: &ParserRule) -> List<LabelCapture> {
 
 /// Each label or reference inside `e` the `@after` body `after` names.
 fn collect_after_labels(e: &Element, after: &String, out: &mut List<LabelCapture>) {
-    let named = match e {
+    let named = match &e {
         Label(l) && !l.list => match &l.element {
-            RuleRef(r) => Option::Some(LabelCapture { base: binding_name(&l.name), is_token: false, ref_name: r.name }),
-            _ => Option::Some(LabelCapture { base: binding_name(&l.name), is_token: true, ref_name: "" }),
+            RuleRef(r) => Option::Some(LabelCapture { base: binding_name(l.name), is_token: false, ref_name: r.name }),
+            _ => Option::Some(LabelCapture { base: binding_name(l.name), is_token: true, ref_name: "" }),
         },
-        TokenRef(t) => Option::Some(LabelCapture { base: binding_name(&t.name), is_token: true, ref_name: "" }),
-        RuleRef(r) => Option::Some(LabelCapture { base: binding_name(&r.name), is_token: false, ref_name: r.name }),
+        TokenRef(t) => Option::Some(LabelCapture { base: binding_name(t.name), is_token: true, ref_name: "" }),
+        RuleRef(r) => Option::Some(LabelCapture { base: binding_name(r.name), is_token: false, ref_name: r.name }),
         _ => null,
     };
     if let Some(label) = named {
-        if body_names_binding(after, &label.base)
+        if body_names_binding(after, label.base)
             && !out.into_iter().any(&|o| o.is_token == label.is_token && o.base == label.base) {
             out.push(label);
         }
         return;
     }
-    match e {
-        Label(l) => collect_after_labels(&l.element, after, out),
-        Repeat(r) => collect_after_labels(&r.element, after, out),
+    match &e {
+        Label(l) => collect_after_labels(&l.element, &after, &mut out),
+        Repeat(r) => collect_after_labels(&r.element, &after, &mut out),
         Group(g) => {
             for let alt of &g.alternatives {
                 for let inner of &alt.elements {
-                    collect_after_labels(inner, after, out);
+                    collect_after_labels(&inner, &after, &mut out);
                 }
             }
         },
@@ -126,8 +126,8 @@ fn collect_after_labels(e: &Element, after: &String, out: &mut List<LabelCapture
 /// (`x=a # A | x=b # B`).
 fn collect_alt_bindings(ops: &List<Op>) -> List<AltBinding> {
     let mut out: List<AltBinding> = [];
-    for let op of ops {
-        if let Some(b) = leaf_op_binding(op) {
+    for let op of &ops {
+        if let Some(b) = leaf_op_binding(&op) {
             out.push(b);
         }
     }
@@ -143,19 +143,19 @@ struct LabelSite {
 }
 
 fn collect_label_sites(op: &Op, at: i32, nested: bool, out: &mut List<LabelSite>) {
-    if let Some(binding) = leaf_op_binding(op) {
+    if let Some(binding) = leaf_op_binding(&op) {
         out.push(LabelSite { binding, at, nested });
         return;
     }
-    match *op {
-        Repeat(r) => collect_label_sites(&r.body, at, true, out),
+    match op {
+        Repeat(r) => collect_label_sites(&r.body, at, true, &mut out),
         // A list label collects into a list of its own.
         ListLabel(_) => {
         },
         Group(g) => {
             for let alt of &g.alts {
                 for let inner of &alt.ops {
-                    collect_label_sites(inner, at, true, out);
+                    collect_label_sites(&inner, at, true, &mut out);
                 }
             }
         },
@@ -164,7 +164,7 @@ fn collect_label_sites(op: &Op, at: i32, nested: bool, out: &mut List<LabelSite>
 }
 
 fn leaf_op_binding(op: &Op) -> Option<AltBinding> {
-    return match *op {
+    return match op {
         Token(t) => Option::Some(AltBinding { is_token: true, base: t.dedup_base, field: t.field }),
         Literal(l) => Option::Some(AltBinding { is_token: true, base: l.dedup_base, field: l.field }),
         Excluded(e) => Option::Some(AltBinding { is_token: true, base: e.dedup_base, field: e.field }),

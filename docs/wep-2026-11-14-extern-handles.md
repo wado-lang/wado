@@ -193,28 +193,29 @@ browser runs.
 ### A guest value backs a handle
 
 A handler such as `SurfaceDom` answers web calls in Wado, so it must make
-handles. Every extern handle type has two functions for it:
+handles. Every extern handle type has three functions for it:
 
 ```wado
 let node: Node = HtmlInputElement::backed_by(input);
-let back = node.backing::<SurfaceInput>();   // Option<&mut SurfaceInput>
+if node.is_backed_by::<SurfaceInput>() {
+    node.backing::<SurfaceInput>().value = "typed";
+}
 ```
 
 - `R::backed_by(value)` makes a new handle of type `R` holding the value. The
   handle's class is `R`'s own, so no class number is written, and the result
   upcasts like any `R`.
-- `handle.backing::<T>()` reaches the value in place. It is `None` for the
-  host's object, and for a handle holding a value of another type.
+- `handle.is_backed_by::<T>()` asks whether the handle holds a `T`. It is false
+  for the host's object, and for a handle holding a value of another type.
+- `handle.backing::<T>()` lends the value in place, and its contract is that the
+  handle holds a `T`.
 
 A backed handle is a GC struct holding the class and the value, converted with
 `extern.convert_any`. A node of `SurfaceDom` is then collected like any other
 value.
 
 The handle holds the value, and nothing else names it. `backed_by` takes it as
-any argument is taken, so a variable the caller keeps is another value. Taken
-by reference instead, the handle and the variable named one place. A write
-through the handle then changed a value the compiler held to be unwritten,
-unless every caller remembered to pass `&mut`.
+any argument is taken, so a variable the caller keeps is another value.
 
 `backing` gives `&mut T` under `&self`, and from a handle no `mut` names. That
 is the rule every resource follows: it names an object, so `&R` promises
@@ -231,19 +232,15 @@ window, and no list of nodes. The tree alone keeps a node alive, so a node that
 is detached and that the program dropped is collected, as a browser's is. A
 listener is kept by the node it was added to, and goes with it.
 
-The backing type is bound by `RefMut`: a struct, a tuple, a list, a string or a
-128-bit integer, which a reference reaches in place. A reference to any other value is a cell
-holding a copy, and `backing` has only a reference to hand back. A cell carries
-neither the value's identity nor its type: the cells of two extern handle types
-are one struct, and so are those of two function types, so
-`backing::<Element>()` would answer a handle a `Node` backs.
+Any copyable value backs a handle. The handle holds it in a `struct` of its
+own, one for each type, which is how a handle tells what backs it.
 
-Any code may call either function. A backed handle that reaches a real host is
+Any code may call each of them. A backed handle that reaches a real host is
 no object of that host's, and the host rejects it as it would any wrong value.
 
-The two functions are the trait `Backing`, implemented once for every type the
+The three functions are the trait `Backing`, implemented once for every type the
 compiler states `ExternHandle` of. A bound `R: ExternHandle` therefore offers
-both.
+all three.
 
 ### Narrowing asks for the class once
 
@@ -472,7 +469,6 @@ glue cannot be run without them.
   `match`.
 - A handle has no `Hash`. A host object has no number of its own, and a backed
   handle's identity is a GC reference, which has none either.
-- A scalar, a variant, a closure and an extern handle back no handle.
 - An element a reflected element reference such as `ariaControlsElements` was
   set to is kept alive by the element holding the reference. The HTML standard
   holds it weakly, and neither Wado nor WasmGC has a weak reference.
@@ -480,8 +476,10 @@ glue cannot be run without them.
   from the time a loop of dropped nodes takes.
 - An affine value backs no handle.
 - `backing::<T>()` tells two backing types apart by their representation, which
-  a newtype shares with its base. A handle holding a `Point` answers
-  `backing::<Location>()` for `type Location = Point`, and the other way.
+  a newtype shares with its base, and a `flags` type with `u32`. A handle
+  holding a `Point` answers `backing::<Location>()` for `type Location = Point`,
+  and the other way. One holding a `flags` value answers `backing::<u32>()`,
+  through which a bit no member names may be written.
 - A value copy of a `SurfaceDom` holds the same handles, so the two are one
   document.
 - A `&mut` to a place holding a handle asks `same` of the host before storing

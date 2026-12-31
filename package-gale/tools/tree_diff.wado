@@ -81,7 +81,7 @@ fn expected_end(text: &String, i: i32, expected: &String) -> Option<i32> {
 /// leaves, the same way on both sides. Spans are listed in the order their
 /// nodes open, so a node comes before every node inside it.
 internal fn parse_tree(text: &String) -> Tree {
-    return parse_tree_of(text, []);
+    return parse_tree_of(&text, []);
 }
 
 /// How far `parse_tree_of` has read.
@@ -136,8 +136,8 @@ internal fn parse_tree_of(text: &String, terminals: List<String>) -> Tree {
             && !r.after_blank_leaf
             && i != r.node_at
             && let Some(expected) = terminals.get(r.known)
-            && let Some(j) = expected_end(text, i, &expected) {
-            if b == b'(' && rule_name_end(text, i) matches { Some(_) } {
+            && let Some(j) = expected_end(&text, i, &expected) {
+            if b == b'(' && rule_name_end(&text, i) matches { Some(_) } {
                 retry.push(Reading { ..r, node_at: i });
             }
             r.leaves.push(expected);
@@ -162,7 +162,7 @@ internal fn parse_tree_of(text: &String, terminals: List<String>) -> Tree {
         }
         let closes = b == b')' && (r.after_blank_leaf || i == r.known_end || !is_space(text.byte_at(i - 1)));
         r.after_blank_leaf = false;
-        if b == b'(' && let Some(j) = rule_name_end(text, i) {
+        if b == b'(' && let Some(j) = rule_name_end(&text, i) {
             r.open.push(r.spans.len());
             r.spans.push(Span {
                 rule: text.substr_bytes(i + 1, j),
@@ -227,7 +227,7 @@ impl Divergence {
 fn only_in(side: &Tree, other: &Tree, from_jar: bool) -> List<[Span, bool, i32]> {
     let mut keys = HashSet::<String>::new();
     for let s of &other.spans {
-        keys.insert(span_key(s));
+        keys.insert(span_key(&s));
     }
     let mut out: List<[Span, bool, i32]> = [];
     for let order of 0..<side.spans.len() {
@@ -240,8 +240,8 @@ fn only_in(side: &Tree, other: &Tree, from_jar: bool) -> List<[Span, bool, i32]>
 }
 
 fn divergences(jar: &Tree, gale: &Tree) -> List<Divergence> {
-    let mut all = only_in(jar, gale, true);
-    for let s of only_in(gale, jar, false) {
+    let mut all = only_in(&jar, &gale, true);
+    for let s of only_in(&gale, &jar, false) {
         all.push(s);
     }
     // Outermost first at each start, so a run's first span on a side is its
@@ -310,23 +310,23 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit)
 /// Print where `gale` departs from `jar`; true where the trees agree.
 internal fn report_divergences(jar: &Tree, gale: &Tree) -> bool with (Stdout, Stderr) {
     // Spans name leaves by position, so past a mismatch they compare nothing.
-    if let Some(at) = first_leaf_mismatch(jar, gale) {
+    if let Some(at) = first_leaf_mismatch(&jar, &gale) {
         eprintln(
-            `tree_diff: the trees cover different tokens from leaf ${at}: jar ${leaf_or_end(jar, at)}, gale ${leaf_or_end(
-                gale,
+            `tree_diff: the trees cover different tokens from leaf ${at}: jar ${leaf_or_end(&jar, at)}, gale ${leaf_or_end(
+                &gale,
                 at,
             )}`,
         );
         return false;
     }
-    let found = divergences(jar, gale);
+    let found = divergences(&jar, &gale);
     for let d of &found {
         let mut text = "";
         for let k of d.start..<d.end {
             if k > d.start {
                 text.push_str(" ");
             }
-            text.push_str(&jar.leaves[k]);
+            text.push_str(jar.leaves[k]);
         }
         let shown = text.substr_bytes(0, text.floor_char_boundary(120));
         println(`[${d.start}] jar:${d.jar_rule.unwrap_or("-")} gale:${d.gale_rule.unwrap_or("-")} | ${shown}`);

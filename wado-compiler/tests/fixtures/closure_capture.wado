@@ -51,8 +51,8 @@ fn any_matching(rows: &List<i32>, probe: &List<i32>) -> bool {
 
 fn count_matching(rows: &List<i32>, probe: &List<i32>) -> i32 {
     let mut total = 0;
-    for let r of rows {
-        let want = *r;
+    for let r of &rows {
+        let want = r;
         total += probe.into_iter().filter(|c: i32| c == want).count();
     }
     return total;
@@ -76,7 +76,7 @@ fn keep_capture(out: &mut List<List<i32>>, xs: List<i32>) -> i32 {
 }
 
 fn incr(x: &mut i32) {
-    *x += 1;
+    x += 1;
 }
 
 fn count_arg<T>(_v: &mut T) -> i32 {

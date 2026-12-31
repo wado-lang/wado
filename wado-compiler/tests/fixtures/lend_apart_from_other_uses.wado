@@ -1,0 +1,95 @@
+// What a lend leaves free: another field of the value, a copy taken before the
+// call, and the variable once the lend has ended.
+
+struct P { x: i32, y: i32, o: Option<i32> }
+
+fn both(a: &mut i32, b: &mut i32) { a += 10; b += 20; }
+
+fn add(a: &mut P, b: P) { a.x += b.x; }
+
+fn sum(a: &P, b: &P) -> i32 { return a.x + b.x; }
+
+fn repeat(f: &mut fn()) { f(); f(); }
+
+fn point() -> P { return P { x: 1, y: 2, o: Some(3) }; }
+
+test "two fields are apart" {
+    let mut p = point();
+    both(&mut p.x, &mut p.y);
+    assert p.x == 11 && p.y == 22;
+    let mut t = [1, 2];
+    both(&mut t.0, &mut t[1]);
+    assert t == [11, 22];
+    match &mut p.o {
+        Some(v) => {
+            p.x = 5;
+            v += p.x;
+        },
+        null => unreachable(),
+    }
+    assert p.o matches { Some(8) };
+}
+
+test "a call's lends start once every argument is evaluated" {
+    let mut p = point();
+    add(&mut p, p);
+    assert p.x == 2;
+    let mut l: List<i32> = [1, 2];
+    l.push(l.len());
+    l.push(l[0]);
+    assert l == [1, 2, 2, 1] as List<i32>;
+}
+
+fn bump(a: &mut i32, b: i32) { a += b; }
+
+fn put(a: &mut P, x: i32) { a.x += x; }
+
+fn read(a: &i32, b: i32) -> i32 { return a + b; }
+
+struct Tally { items: List<i32>, n: Option<i32> }
+
+impl Tally {
+    fn next(&mut self) -> i32 {
+        self.items = [7];
+        self.n = Some(5);
+        return 1;
+    }
+}
+
+test "a later argument puts another value in a place an earlier one lends" {
+    let mut n = 0;
+    bump(&mut n, b: { n = 5; break b: 10; });
+    assert n == 15;
+    assert read(&n, b: { n = 6; break b: 1; }) == 7;
+    let mut p = point();
+    put(&mut p, b: { p = P { x: 5, y: 0, o: null }; break b: 1; });
+    assert p.x == 6;
+    let mut l = [point()] as List<P>;
+    let mut i = 0;
+    put(&mut l[i], b: { i = 9; l = [P { x: 5, y: 0, o: null }]; break b: 1; });
+    assert l[0].x == 6;
+    let mut t = Tally { items: [], n: null };
+    t.items.push(t.next());
+    assert t.items == [7, 1] as List<i32>;
+    assert t.n.unwrap_or(t.next()) == 5;
+}
+
+test "a place is read by two lends at once" {
+    let p = point();
+    assert sum(&p, &p) == 2;
+}
+
+test "a closure uses what it is lent where it is called or lent" {
+    let mut n = 0;
+    let mut inc = || { n += 1; };
+    inc();
+    n += 10;
+    repeat(&mut inc);
+    assert n == 13;
+}
+
+test "a loop over a value leaves the variable free" {
+    let mut l: List<i32> = [1, 2];
+    for let v of l { l.push(v); }
+    assert l == [1, 2, 1, 2] as List<i32>;
+}

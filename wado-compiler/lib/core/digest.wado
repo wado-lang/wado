@@ -196,7 +196,7 @@ impl Digest for Sha256 {
 /// bytes). Render the result as hex with `to_hex`, e.g. `sha256(&data).to_hex()`.
 pub fn sha256<S: AsByteSlice>(data: &S) -> ByteList {
     let mut hasher = Sha256::new();
-    hasher.update(data);
+    hasher.update(&data);
     return hasher.finalize();
 }
 
@@ -212,7 +212,7 @@ pub fn hmac<H: Digest, K: AsByteSlice, M: AsByteSlice>(hasher: H, key: &K, messa
     let mut block = key.as_byte_slice().to_list() as ByteList;
     if block.len() > block_len {
         let mut keyed = hasher;
-        keyed.update(key);
+        keyed.update(&key);
         block = keyed.finalize();
         assert block.len() <= block_len, "a digest is no longer than its block";
     }
@@ -229,7 +229,7 @@ pub fn hmac<H: Digest, K: AsByteSlice, M: AsByteSlice>(hasher: H, key: &K, messa
 
     let mut inner = hasher;
     inner.update(&inner_pad);
-    inner.update(message);
+    inner.update(&message);
     let digest = inner.finalize();
 
     let mut outer = hasher;
@@ -241,5 +241,5 @@ pub fn hmac<H: Digest, K: AsByteSlice, M: AsByteSlice>(hasher: H, key: &K, messa
 /// Key a complete message with HMAC-SHA256, returning the 32-byte MAC.
 /// The one-shot counterpart to [`hmac`], as [`sha256`] is to [`Sha256`].
 pub fn hmac_sha256<K: AsByteSlice, M: AsByteSlice>(key: &K, message: &M) -> ByteList {
-    return hmac(Sha256::new(), key, message);
+    return hmac(Sha256::new(), &key, &message);
 }

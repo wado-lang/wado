@@ -27,7 +27,7 @@ internal fn char_at(src: &StrSlice, pos: i32) -> char
 
 internal fn char_after(src: &StrSlice, pos: i32) -> char {
     let next = src.ceil_char_boundary(pos + 1);
-    return if next < src.len() { char_at(src, next) } else { '\u{0}' };
+    return if next < src.len() { char_at(&src, next) } else { '\u{0}' };
 }
 
 internal fn char_count(src: &StrSlice, start: i32, end: i32) -> i32
@@ -95,9 +95,9 @@ internal fn with_expected<S: AsStrSlice>(message: S, expected: &List<String>) ->
     out.push_str("expected ");
     for let mut i = 0; i < n; i += 1 {
         if i > 0 {
-            out.push_str(&if i == n - 1 { " or " } else { ", " });
+            out.push_str(if i == n - 1 { " or " } else { ", " });
         }
-        out.push_str(&expected[i]);
+        out.push_str(expected[i]);
     }
     out.push_str("; ");
     out.push_str(message);
@@ -110,7 +110,7 @@ internal fn char_pos_in_line(src: &StrSlice, pos: i32) -> i32 {
     while line_start > 0 && vouched src.byte_at(line_start - 1) != b'\n' {
         line_start -= 1;
     }
-    return char_count(src, line_start, end);
+    return char_count(&src, line_start, end);
 }
 
 internal fn line_starts(src: &StrSlice) -> List<i32> {
@@ -138,8 +138,8 @@ internal fn line_at(starts: &List<i32>, pos: i32) -> i32 {
 }
 
 internal fn line_col_at(src: &StrSlice, starts: &List<i32>, pos: i32) -> [i32, i32] {
-    let line = line_at(starts, pos);
-    return [line, char_count(src, starts[line - 1], pos)];
+    let line = line_at(&starts, pos);
+    return [line, char_count(&src, starts[line - 1], pos)];
 }
 
 pub flags TokenFlags {
@@ -305,7 +305,7 @@ impl TokenStream {
     }
 
     pub fn push_token_text_escaped(&self, out: &mut String, i: i32) {
-        push_escaped(out, &self.src, self.start_at(i), self.end_at(i));
+        push_escaped(&mut out, &self.src, self.start_at(i), self.end_at(i));
     }
 
     pub fn rule_text(&self, start_tok: i32, end_tok: i32) -> String {
@@ -330,7 +330,7 @@ pub enum Severity {
 
 impl Severity {
     pub fn label(&self) -> String {
-        return match *self { _::Error => "error" };
+        return match self { _::Error => "error" };
     }
 }
 
@@ -345,7 +345,7 @@ pub enum DiagnosticCode {
 
 impl DiagnosticCode {
     pub fn name(&self) -> String {
-        return match *self {
+        return match self {
             _::UnexpectedToken => "unexpected-token",
             _::MissingToken => "missing-token",
             _::ExtraToken => "extra-token",
@@ -405,7 +405,7 @@ impl Diagnostic {
                 }
                 out.push_str(" > ");
             }
-            out.push_str(&name);
+            out.push_str(name);
         }
         return out;
     }
@@ -435,22 +435,22 @@ internal fn merge_lex_errors(tokens: &TokenStream, diagnostics: &mut List<Diagno
     let mut merged: List<Diagnostic> = [];
     for let mut i = 0; i < tokens.len(); i += 1 {
         if tokens.is_lex_error(i) {
-            merged.push(lex_error_at(tokens, i));
+            merged.push(lex_error_at(&tokens, i));
         }
     }
-    merged.extend(diagnostics);
+    merged.extend(&diagnostics);
     merged.sort_by(&|a: &Diagnostic, b: &Diagnostic| a.span.start.cmp(&b.span.start));
     merged.truncate(max_errors);
-    *diagnostics = merged;
+    diagnostics = merged;
 }
 
 internal fn resolve_positions(diagnostics: &mut List<Diagnostic>, src: &StrSlice) {
     if diagnostics.is_empty() {
         return;
     }
-    let starts = line_starts(src);
+    let starts = line_starts(&src);
     for let mut i = 0; i < diagnostics.len(); i += 1 {
-        let lc = line_col_at(src, &starts, diagnostics[i].span.start);
+        let lc = line_col_at(&src, &starts, diagnostics[i].span.start);
         diagnostics[i].line = lc.0;
         diagnostics[i].col = lc.1;
     }
@@ -573,7 +573,7 @@ impl CstStore {
         token_names: &List<String>,
     ) -> String {
         let mut out = String::with_capacity(256);
-        let _ = render_node(&mut out, &self.tag, &self.id, i, toks, rule_names, token_names);
+        let _ = render_node(&mut out, &self.tag, &self.id, i, &toks, &rule_names, &token_names);
         return out;
     }
 }
@@ -585,6 +585,12 @@ pub struct ParseResult {
     pub output: String = "",
 }
 
+pub variant TreeEvent {
+    Open([NodeKind, i32, i32]),
+    Close,
+    Token([i32, TokenKind, i32, i32]),
+}
+
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
         return self.diagnostics.into_iter().any(&|d| d.is_error());
@@ -594,23 +600,18 @@ impl ParseResult {
         return !self.has_errors();
     }
 
-    pub fn walk(
-        &self,
-        open: &mut fn(NodeKind, i32, i32) with _,
-        close: &mut fn() with _,
-        token: &mut fn(i32, TokenKind, i32, i32) with _,
-    ) with _ {
+    pub fn walk(&self, visit: &mut fn(TreeEvent) with _) with _ {
         for let mut i = 0; i < self.cst.row_count(); i += 1 {
             match self.cst.tag[i] {
                 _::Open => {
                     let span = self.cst.span(i);
-                    open(self.cst.kind(i), span.start, span.end);
+                    visit(TreeEvent::Open([self.cst.kind(i), span.start, span.end]));
                 },
-                _::Close => close(),
+                _::Close => visit(TreeEvent::Close),
                 _::Tok => {
                     let t = self.cst.token_index(i);
                     let span = self.tokens.span_at(t);
-                    token(t, self.tokens.kind_at(t), span.start, span.end);
+                    visit(TreeEvent::Token([t, self.tokens.kind_at(t), span.start, span.end]));
                 },
                 _::Miss | _::Skip => {
                 },
@@ -822,7 +823,7 @@ impl TreeBuilder {
     }
 
     internal fn render_open(&self, toks: &TokenStream, rule_names: &List<String>, token_names: &List<String>) -> String {
-        return self.render_at(self.innermost_open(), toks, rule_names, token_names);
+        return self.render_at(self.innermost_open(), &toks, &rule_names, &token_names);
     }
 
     internal fn render_at(
@@ -836,7 +837,7 @@ impl TreeBuilder {
             return String::new();
         }
         let mut out = String::with_capacity(128);
-        let _ = render_node(&mut out, &self.tag, &self.id, row, toks, rule_names, token_names);
+        let _ = render_node(&mut out, &self.tag, &self.id, row, &toks, &rule_names, &token_names);
         return out;
     }
 
@@ -846,7 +847,7 @@ impl TreeBuilder {
             if i < self.open.len() - 1 {
                 out.push_str(", ");
             }
-            out.push_str(node_name(rule_names, self.node_kind(self.open[i])));
+            out.push_str(node_name(&rule_names, self.node_kind(self.open[i])));
         }
         out.push_str("]");
         return out;
@@ -858,7 +859,7 @@ impl TreeBuilder {
         rule_names: &List<String>,
         token_names: &List<String>,
     ) -> String {
-        return self.render_at(self.last_finished, toks, rule_names, token_names);
+        return self.render_at(self.last_finished, &toks, &rule_names, &token_names);
     }
 }
 
@@ -875,7 +876,7 @@ fn render_node(
     rule_names: &List<String>,
     token_names: &List<String>,
 ) -> i32 {
-    let name = node_name(rule_names, id[i] as NodeKind);
+    let name = node_name(&rule_names, id[i] as NodeKind);
     if i + 1 >= tag.len() || tag[i + 1] matches { _::Close } {
         out.push_str(name);
         if i + 1 < tag.len() {
@@ -890,7 +891,7 @@ fn render_node(
         match tag[c] {
             _::Open => {
                 out.push_str(" ");
-                c = render_node(out, tag, id, c, toks, rule_names, token_names);
+                c = render_node(&mut out, &tag, &id, c, &toks, &rule_names, &token_names);
             },
             _::Close => {
                 out.push_str(")");
@@ -899,7 +900,7 @@ fn render_node(
             _::Tok => {
                 if !toks.is_empty_text(id[c]) {
                     out.push_str(" ");
-                    toks.push_token_text_escaped(out, id[c]);
+                    toks.push_token_text_escaped(&mut out, id[c]);
                 }
                 c += 1;
             },
@@ -909,7 +910,7 @@ fn render_node(
             },
             _::Skip => {
                 out.push_str(" <skip ");
-                toks.push_token_text_escaped(out, id[c]);
+                toks.push_token_text_escaped(&mut out, id[c]);
                 out.push_str(">");
                 c += 1;
             },
@@ -945,7 +946,7 @@ impl SourceCursor {
 pub fn to_lexer_string(tokens: &TokenStream, eof_kind: TokenKind) -> String {
     let mut cursor = SourceCursor { byte: 0, char: 0, line: 1, line_char: 0 };
     let mut out = String::with_capacity(tokens.output.len() + tokens.len() * 32);
-    out.push_str(&tokens.output);
+    out.push_str(tokens.output);
     let mut index = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
         let lo = tokens.trivia_lo_at(i);
@@ -954,7 +955,7 @@ pub fn to_lexer_string(tokens: &TokenStream, eof_kind: TokenKind) -> String {
             if tokens.trivia_channel_at(t) != 0 {
                 emit_lexer_token(
                     &mut out,
-                    tokens,
+                    &tokens,
                     tokens.trivia_kind_at(t),
                     tokens.trivia_start_at(t),
                     tokens.trivia_end_at(t),
@@ -968,7 +969,7 @@ pub fn to_lexer_string(tokens: &TokenStream, eof_kind: TokenKind) -> String {
         }
         emit_lexer_token(
             &mut out,
-            tokens,
+            &tokens,
             tokens.kinds[i],
             tokens.start_at(i),
             tokens.end_at(i),
@@ -1002,7 +1003,7 @@ fn emit_lexer_token(
     if is_eof {
         out.push_str("<EOF>");
     } else {
-        push_escaped(out, &tokens.src, start, end);
+        push_escaped(&mut out, &tokens.src, start, end);
     }
     out.push_str(`',<${type_id}>,`);
     if channel != 0 {
@@ -1147,14 +1148,14 @@ global RULE_NAMES: List<String> = ["s"];
 
 impl Display for NodeKind {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(node_name(&RULE_NAMES, *self));
+        f.write_str(node_name(&RULE_NAMES, self));
     }
 }
 
 impl Inspect for NodeKind {
     fn inspect(&self, f: &mut Formatter) {
-        self.fmt(f);
-        f.write_str(`(${*self as i32})`);
+        self.fmt(&mut f);
+        f.write_str(`(${self as i32})`);
     }
 }
 
@@ -1177,8 +1178,8 @@ struct Parser {
 
 fn kind_names(kinds: &List<TokenKind>) -> List<String> {
     let mut out: List<String> = List::with_capacity(kinds.len());
-    for let k of kinds {
-        out.push(TOKEN_NAMES[*k as i32]);
+    for let k of &kinds {
+        out.push(TOKEN_NAMES[k as i32]);
     }
     return out;
 }
@@ -1196,22 +1197,22 @@ impl Parser {
 
     fn fail(&mut self, message: String, span: Span, expected: &List<TokenKind>, code: DiagnosticCode) {
         if self.supersedes_pending(span.start) {
-            self.pending = Option::Some(Diagnostic::error(code, with_expected(message, &kind_names(expected)), span, *expected, self.peek_kind(), RecoveryAction::None));
+            self.pending = Option::Some(Diagnostic::error(code, with_expected(message, &kind_names(&expected)), span, expected, self.peek_kind(), RecoveryAction::None));
         }
-        self.enter_recovery(expected);
+        self.enter_recovery(&expected);
     }
 
     fn enter_recovery(&mut self, expected: &List<TokenKind>) {
         self.recovering = true;
-        if !self.speculating { self.failed_expected = *expected; }
+        if !self.speculating { self.failed_expected = expected; }
     }
 
     fn fail_on_token(&mut self, what: String, expected: &List<TokenKind>, code: DiagnosticCode) {
         if self.supersedes_pending(self.peek_start()) {
-            self.fail(`${what} "${self.peek_text()}"`, self.peek_span(), expected, code);
+            self.fail(`${what} "${self.peek_text()}"`, self.peek_span(), &expected, code);
             return;
         }
-        self.enter_recovery(expected);
+        self.enter_recovery(&expected);
     }
 
     fn fail_on_kind(&mut self, kind: TokenKind) {
@@ -1223,7 +1224,7 @@ impl Parser {
     }
 
     fn no_viable(&mut self, message: String, span: Span, expected: &List<TokenKind>) {
-        self.fail(message, span, expected, DiagnosticCode::NoViableAlternative);
+        self.fail(message, span, &expected, DiagnosticCode::NoViableAlternative);
     }
 
     fn push_rule_stack(&mut self, name: String) {
@@ -1268,9 +1269,9 @@ impl Parser {
     }
 
     fn resync_set(&self, base: &KindSet) -> KindSet {
-        let mut set = *base;
+        let mut set = base;
         for let s of &self.sites {
-            if *s >= 0 { set.union_with(&CALL_FOLLOW_SETS[CALL_FOLLOW[*s]]); }
+            if s >= 0 { set.union_with(&CALL_FOLLOW_SETS[CALL_FOLLOW[s]]); }
         }
         return set;
     }
@@ -1301,41 +1302,41 @@ impl Parser {
         if self.speculating || self.at_eof() || !sync.has(self.peek_at(1)) {
             return false;
         }
-        self.report_extraneous(expected, RecoveryAction::Deleted);
+        self.report_extraneous(&expected, RecoveryAction::Deleted);
         self.skip_one();
         return true;
     }
 
     fn sync_enter(&mut self, sync: &KindSet, expected: &List<TokenKind>) {
-        if !self.recovering && !self.sync_delete(sync, expected) {
-            self.fail_expecting(expected);
+        if !self.recovering && !self.sync_delete(&sync, &expected) {
+            self.fail_expecting(&expected);
         }
     }
 
     fn sync_alts(&mut self, sync: &KindSet, expected: &List<TokenKind>) {
-        if !self.recovering && !self.sync_delete(sync, expected) {
-            self.no_viable("no viable alternative", self.peek_span(), expected);
+        if !self.recovering && !self.sync_delete(&sync, &expected) {
+            self.no_viable("no viable alternative", self.peek_span(), &expected);
         }
     }
 
     fn sync_back(&mut self, sync: &KindSet, expected: &List<TokenKind>) {
         if self.recovering || self.at_eof() { return; }
         if self.speculating {
-            self.fail_expecting(expected);
+            self.fail_expecting(&expected);
             return;
         }
-        self.report_extraneous(expected, RecoveryAction::SkippedTo);
-        self.skip_until(&self.resync_set(sync));
+        self.report_extraneous(&expected, RecoveryAction::SkippedTo);
+        self.skip_until(&self.resync_set(&sync));
     }
 
     fn fail_expecting(&mut self, expected: &List<TokenKind>) {
         let code = if self.at_eof() { DiagnosticCode::UnterminatedConstruct } else { DiagnosticCode::UnexpectedToken };
-        self.fail_on_token("got", expected, code);
+        self.fail_on_token("got", &expected, code);
     }
 
     fn report_extraneous(&mut self, expected: &List<TokenKind>, recovery: RecoveryAction) {
         if self.diagnostics.len() >= self.max_errors { self.recovering = true; return; }
-        self.report(Diagnostic::error(DiagnosticCode::ExtraToken, `extraneous input "${self.peek_text()}"`, self.peek_span(), *expected, self.peek_kind(), recovery));
+        self.report(Diagnostic::error(DiagnosticCode::ExtraToken, `extraneous input "${self.peek_text()}"`, self.peek_span(), expected, self.peek_kind(), recovery));
     }
 
     fn report_missing(&mut self, kind: TokenKind) {
@@ -1486,7 +1487,7 @@ impl Parser {
     fn expect_set(&mut self, included: &KindSet, expected: &List<TokenKind>) -> i32 {
         if self.recovering { return self.pos; }
         if included.has(self.peek_kind()) { return self.consume(); }
-        self.fail_on_token("got", expected, DiagnosticCode::UnexpectedToken);
+        self.fail_on_token("got", &expected, DiagnosticCode::UnexpectedToken);
         return self.pos;
     }
 }
@@ -1508,7 +1509,7 @@ fn _parse_s__inner(p: &mut Parser) {
 
 fn _parse_s(p: &mut Parser) {
     if !p.open_rule(NodeKind::s) { return; }
-    _parse_s__inner(p);
+    _parse_s__inner(&mut p);
     p.close_rule(NodeKind::s, "s");
 }
 
@@ -1531,7 +1532,7 @@ pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult
 }
 
 pub fn parse_s<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_s(p));
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_s(&mut p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [];

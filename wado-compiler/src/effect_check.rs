@@ -2978,8 +2978,7 @@ impl EffectIndex<'_> {
     ///
     /// `arg` lists the argument's spellings ([`Self::spellings`]); the first
     /// with an impl of the trait answers. An `impl<T: B> Trait for &T` answers
-    /// besides: which of the two a reference selects turns on bounds no impl
-    /// block states (`RefMut`), so both count. So do an impl whose own bounds
+    /// besides, so both count. So do an impl whose own bounds
     /// may fail and the more general one it would be selected over.
     fn bring(&self, traits: &[DefId], arg: &[TypeArg<'_>], brought: &mut Brought) {
         let reached = traits
@@ -4373,7 +4372,6 @@ impl<'a> PurityWalker<'a> {
                 self.declared_in_clause(written) && !self.sem.expr_reaches_mut_ref(written)
             }
             Expr::FieldAccess(_) | Expr::Index(_) => false,
-            Expr::Unary(unary) if unary.op == ast::UnaryOp::Deref => false,
             // A value the clause computed, which nothing outside it holds.
             _ => !self.sem.expr_reaches_mut_ref(written),
         };

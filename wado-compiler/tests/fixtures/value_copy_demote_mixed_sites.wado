@@ -14,9 +14,9 @@ use { println, Stdout } from "core:cli";
 // A call, so `a` and `b` stay references the copies must not trust.
 #[inline("never")]
 fn process(a: &List<String>, b: &List<String>) -> String {
-    let mut sorted = *a;
+    let mut sorted = a;
     sorted.sort();
-    let mut victim = *b;
+    let mut victim = b;
     victim[0].push('!');
     return `${sorted[0]} ${victim[0]} ${b[0]}`;
 }

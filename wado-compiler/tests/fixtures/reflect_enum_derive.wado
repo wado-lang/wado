@@ -13,7 +13,7 @@ impl<T: ReflectEnum<Members = [..C]>, ..C> CaseName for T {
     fn case_name(&self) -> String {
         let mut out = "";
         for let c of ReflectEnum::<T>::members() {
-            if c.holds(self) {
+            if c.holds(&self) {
                 out = c.name();
             }
         }

@@ -43,8 +43,8 @@ impl Sampler {
 
     fn choice(&mut self, weights: &List<f64>) -> i32 {
         let mut total = 0.0;
-        for let w of weights {
-            total += *w;
+        for let w of &weights {
+            total += w;
         }
         let mut r = self.random_f64() * total;
         for let [i, w] of weights.into_iter().enumerate() {
@@ -174,7 +174,7 @@ fn build_topo(v: Shared<Value>, visited: &mut List<bool>, topo: &mut List<Shared
     }
     visited[v.value.id] = true;
     for let mut i = 0; i < v.value.children.len(); i += 1 {
-        build_topo(v.value.children[i], visited, topo);
+        build_topo(v.value.children[i], &mut visited, &mut topo);
     }
     topo.push(v);
 }
@@ -205,7 +205,7 @@ struct Tokenizer {
 impl Tokenizer {
     fn new(docs: &List<String>) -> Tokenizer {
         let mut seen = TreeSet::<char>::new();
-        for let doc of docs {
+        for let doc of &docs {
             for let c of doc.chars() {
                 seen.insert(c);
             }
@@ -277,18 +277,18 @@ struct StateDict {
 
 impl StateDict {
     fn new(g: &mut Graph, rng: &mut Sampler, vocab_size: i32) -> StateDict {
-        let wte = matrix(g, rng, vocab_size, N_EMBD);
-        let wpe = matrix(g, rng, BLOCK_SIZE, N_EMBD);
-        let lm_head = matrix(g, rng, vocab_size, N_EMBD);
+        let wte = matrix(&mut g, &mut rng, vocab_size, N_EMBD);
+        let wpe = matrix(&mut g, &mut rng, BLOCK_SIZE, N_EMBD);
+        let lm_head = matrix(&mut g, &mut rng, vocab_size, N_EMBD);
         let mut layers: List<Layer> = [];
         for let _ of 0..<N_LAYER {
             layers.push(Layer {
-                attn_wq: matrix(g, rng, N_EMBD, N_EMBD),
-                attn_wk: matrix(g, rng, N_EMBD, N_EMBD),
-                attn_wv: matrix(g, rng, N_EMBD, N_EMBD),
-                attn_wo: matrix(g, rng, N_EMBD, N_EMBD),
-                mlp_fc1: matrix(g, rng, 4 * N_EMBD, N_EMBD),
-                mlp_fc2: matrix(g, rng, N_EMBD, 4 * N_EMBD),
+                attn_wq: matrix(&mut g, &mut rng, N_EMBD, N_EMBD),
+                attn_wk: matrix(&mut g, &mut rng, N_EMBD, N_EMBD),
+                attn_wv: matrix(&mut g, &mut rng, N_EMBD, N_EMBD),
+                attn_wo: matrix(&mut g, &mut rng, N_EMBD, N_EMBD),
+                mlp_fc1: matrix(&mut g, &mut rng, 4 * N_EMBD, N_EMBD),
+                mlp_fc2: matrix(&mut g, &mut rng, N_EMBD, 4 * N_EMBD),
             });
         }
         return StateDict { wte, wpe, lm_head, layers };
@@ -314,8 +314,8 @@ impl StateDict {
 }
 
 fn flatten_into(out: &mut List<Shared<Value>>, m: &mut List<List<Shared<Value>>>) {
-    for let row of m {
-        out.extend(row);
+    for let row of &mut m {
+        out.extend(&row);
     }
 }
 
@@ -325,7 +325,7 @@ fn flatten_into(out: &mut List<Shared<Value>>, m: &mut List<List<Shared<Value>>>
 
 fn linear(g: &mut Graph, x: &mut List<Shared<Value>>, w: &mut List<List<Shared<Value>>>) -> List<Shared<Value>> {
     let mut out: List<Shared<Value>> = [];
-    for let row of w {
+    for let row of &mut w {
         let mut terms: List<Shared<Value>> = [];
         for let i of 0..<row.len() {
             terms.push(g.mul(row[i], x[i]));
@@ -383,17 +383,17 @@ fn gpt(
     keys: &mut List<List<List<Shared<Value>>>>,
     values: &mut List<List<List<Shared<Value>>>>,
 ) -> List<Shared<Value>> {
-    let mut x = add_vec(g, &mut state.wte[token_id], &mut state.wpe[pos_id]);
+    let mut x = add_vec(&mut g, &mut state.wte[token_id], &mut state.wpe[pos_id]);
     // Not redundant: the backward pass reaches here via the residual connection.
-    x = rmsnorm(g, &mut x);
+    x = rmsnorm(&mut g, &mut x);
 
     for let li of 0..<N_LAYER {
         // 1) Multi-head Attention block
         let mut x_residual = x;
-        x = rmsnorm(g, &mut x);
-        let q = linear(g, &mut x, &mut state.layers[li].attn_wq);
-        let k = linear(g, &mut x, &mut state.layers[li].attn_wk);
-        let v = linear(g, &mut x, &mut state.layers[li].attn_wv);
+        x = rmsnorm(&mut g, &mut x);
+        let q = linear(&mut g, &mut x, &mut state.layers[li].attn_wq);
+        let k = linear(&mut g, &mut x, &mut state.layers[li].attn_wk);
+        let v = linear(&mut g, &mut x, &mut state.layers[li].attn_wv);
         keys[li].push(k);
         values[li].push(v);
 
@@ -410,7 +410,7 @@ fn gpt(
                 let score = g.sum(&mut terms);
                 attn_logits.push(g.div_num(score, f64::pow(HEAD_DIM as f64, 0.5)));
             }
-            let attn_weights = softmax(g, &mut attn_logits);
+            let attn_weights = softmax(&mut g, &mut attn_logits);
 
             for let mut j = 0; j < HEAD_DIM; j += 1 {
                 let mut terms: List<Shared<Value>> = [];
@@ -420,22 +420,22 @@ fn gpt(
                 x_attn.push(g.sum(&mut terms));
             }
         }
-        x = linear(g, &mut x_attn, &mut state.layers[li].attn_wo);
-        x = add_vec(g, &mut x, &mut x_residual);
+        x = linear(&mut g, &mut x_attn, &mut state.layers[li].attn_wo);
+        x = add_vec(&mut g, &mut x, &mut x_residual);
 
         // 2) MLP block
         let mut mlp_residual = x;
-        x = rmsnorm(g, &mut x);
-        x = linear(g, &mut x, &mut state.layers[li].mlp_fc1);
+        x = rmsnorm(&mut g, &mut x);
+        x = linear(&mut g, &mut x, &mut state.layers[li].mlp_fc1);
         let mut activated: List<Shared<Value>> = [];
         for let xi of x {
             activated.push(g.relu(xi));
         }
-        x = linear(g, &mut activated, &mut state.layers[li].mlp_fc2);
-        x = add_vec(g, &mut x, &mut mlp_residual);
+        x = linear(&mut g, &mut activated, &mut state.layers[li].mlp_fc2);
+        x = add_vec(&mut g, &mut x, &mut mlp_residual);
     }
 
-    return linear(g, &mut x, &mut state.lm_head);
+    return linear(&mut g, &mut x, &mut state.lm_head);
 }
 
 fn empty_cache() -> List<List<List<Shared<Value>>>> {
@@ -452,8 +452,8 @@ fn forward_loss(g: &mut Graph, state: &mut StateDict, tokens: &List<i32>) -> Sha
 
     let mut losses: List<Shared<Value>> = [];
     for let pos_id of 0..<n {
-        let mut logits = gpt(g, state, tokens[pos_id], pos_id, &mut keys, &mut values);
-        let probs = softmax(g, &mut logits);
+        let mut logits = gpt(&mut g, &mut state, tokens[pos_id], pos_id, &mut keys, &mut values);
+        let probs = softmax(&mut g, &mut logits);
         let log_prob = g.log(probs[tokens[pos_id + 1]]);
         losses.push(g.neg(log_prob));
     }
@@ -511,7 +511,7 @@ fn train(g: &mut Graph, state: &mut StateDict, tok: &Tokenizer, docs: &List<Stri
     for let step of 0..<num_steps {
         // Take a single document and tokenize it.
         let tokens = tok.encode(&docs[step % docs.len()]);
-        let loss = forward_loss(g, state, &tokens);
+        let loss = forward_loss(&mut g, &mut state, &tokens);
 
         // Backward the loss, calculating the gradients of every parameter.
         backward(loss, g.len());
@@ -536,12 +536,12 @@ fn generate(g: &mut Graph, state: &mut StateDict, tok: &Tokenizer, rng: &mut Sam
     let mut token_id = tok.bos;
     let mut sample = String::with_capacity(BLOCK_SIZE);
     for let pos_id of 0..<BLOCK_SIZE {
-        let logits = gpt(g, state, token_id, pos_id, &mut keys, &mut values);
+        let logits = gpt(&mut g, &mut state, token_id, pos_id, &mut keys, &mut values);
         let mut scaled: List<Shared<Value>> = [];
         for let l of logits {
             scaled.push(g.div_num(l, TEMPERATURE));
         }
-        let probs = softmax(g, &mut scaled);
+        let probs = softmax(&mut g, &mut scaled);
         let weights: List<f64> = probs.into_iter().map(|p| p.value.data).collect();
         token_id = rng.choice(&weights);
         if token_id == tok.bos {
@@ -560,7 +560,7 @@ fn parse_docs(text: &String) -> List<String> {
 // Let there be a Dataset `docs`: a list of documents, here a list of names.
 
 fn load_docs() -> List<String> with (Stderr, Preopens) {
-    match fs::read_to_string(&"input.txt") {
+    match fs::read_to_string("input.txt") {
         Ok(contents) => {
             let docs = parse_docs(&contents);
             if !docs.is_empty() {
@@ -583,7 +583,7 @@ fn requested_steps() -> i32 with (Stderr, Environment) {
     if arguments.is_empty() {
         return NUM_STEPS;
     }
-    match i32::from_str(&arguments[0]) {
+    match i32::from_str(arguments[0]) {
         Ok(n) && n > 0 => {
             return n;
         },

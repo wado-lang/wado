@@ -1,7 +1,7 @@
 // A static on a generic impl for a builtin shape is selected by the whole
 // receiver, since no declaration's arguments tell the shape's impls apart:
 // `[A, i32]` and `[A, String]` share the tuple's impls, and `Array<T>` and
-// `&Array<T>` inherit the trait's body at their own parameters.
+// `Shared<Array<T>>` inherit the trait's body at their own parameters.
 use { println, Stdout } from "core:cli";
 
 trait Tr with () {
@@ -17,7 +17,7 @@ impl<T> Tr for Array<T> {
     }
 }
 
-impl<T> Tr for &Array<T> {
+impl<T> Tr for Shared<Array<T>> {
     fn j() -> i32 {
         return 2;
     }
@@ -39,7 +39,7 @@ impl<A> Tr for [A, String] {
 }
 
 export fn run() with Stdout {
-    println(`${Tr::<Self = Array<i32>>::k()} ${Tr::<Self = &Array<bool>>::k()} ${Tr::<Self = Array<i32>>::j()} ${Tr::<Self = &Array<bool>>::j()}`);
+    println(`${Tr::<Self = Array<i32>>::k()} ${Tr::<Self = Shared<Array<bool>>>::k()} ${Tr::<Self = Array<i32>>::j()} ${Tr::<Self = Shared<Array<bool>>>::j()}`);
     println(`${Tr::<Self = [bool, i32]>::k()} ${Tr::<Self = [bool, String]>::k()} ${Tr::<Self = [bool, i32]>::j()} ${Tr::<Self = [bool, String]>::j()}`);
 }
 

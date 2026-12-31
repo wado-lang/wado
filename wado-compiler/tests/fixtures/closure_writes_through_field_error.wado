@@ -1,20 +1,19 @@
-// A `&mut` a field holds is written where it is handed on, so a closure doing
-// it writes the variable holding the field.
+// A field lent by `&mut` is written by the call it is lent to, so a closure
+// lending it writes the variable holding the field.
 
 struct Point { x: i32 }
-affine struct Cursor { at: &mut Point }
+struct Cursor { at: Point }
 
 fn apply(f: &fn()) { f(); }
 fn bump(p: &mut Point) { p.x += 1; }
 
-fn step(cursor: Cursor) {
-    let advance = || bump(cursor.at);
+fn step(mut cursor: Cursor) {
+    let advance = || bump(&mut cursor.at);
     apply(&advance);
 }
 
 test {
-    let mut p = Point { x: 1 };
-    step(Cursor { at: &mut p });
+    step(Cursor { at: Point { x: 1 } });
 }
 
 __DATA__

@@ -158,9 +158,9 @@ impl LexerElemPlan {
     /// Whether the element tests the char at the cursor and fails before it
     /// moves the cursor: a single-char literal, a class or range, or `.`.
     pub fn fails_in_place(&self) -> bool {
-        return match self {
+        return match &self {
             CharSet(_) => true,
-            Leaf(leaf) => match leaf {
+            Leaf(leaf) => match &leaf {
                 Literal(text) => text.chars().count() == 1,
                 Range(_) | Class(_) | _::AnyChar => true,
                 _::Eof | RuleCall(_) => false,
@@ -361,7 +361,7 @@ impl KeywordInfo {
 
 /// The shared matcher of the parser literal whose kind is `const_name`.
 internal fn lit_try_fn_name(const_name: &String) -> String {
-    let suffix = token_kind_member(const_name)
+    let suffix = token_kind_member(&const_name)
         .strip_prefix("LIT_")
         .expect(`lit_try_fn_name: \`${const_name}\` is not a literal's token name`);
     return `try_lit_${suffix}`;
@@ -421,7 +421,7 @@ impl LexerRuleRoute {
 
     /// Whether the rule gets its own `try_` matcher.
     pub fn has_match_fn(&self) -> bool {
-        return match self {
+        return match &self {
             _::Matcher | _::RecursiveFragment => true,
             _::Virtual | _::CalledFragment | _::InlinedFragment | _::Unreached => false,
             Keyword(k) => k.also_matcher,
@@ -563,7 +563,7 @@ internal struct LexerSecondCharSplit {
 /// Whether running `plan` evaluates an action of `kind` written in it, nested
 /// bodies included. A call keeps what its matcher carries.
 internal fn elem_plan_carries(plan: &LexerElemPlan, kind: ActionKind) -> bool {
-    return match plan {
+    return match &plan {
         Body(ip) => body_plan_carries(&ip.body, kind),
         Not(nested) => elem_plan_carries(&nested.inner, kind),
         CharSet(_) | Call(_) | Leaf(_) => false,
@@ -571,8 +571,8 @@ internal fn elem_plan_carries(plan: &LexerElemPlan, kind: ActionKind) -> bool {
 }
 
 fn body_plan_carries(plan: &LexerBodyPlan, kind: ActionKind) -> bool {
-    return match plan {
-        Single(seq) => seq_plan_carries(seq, kind),
+    return match &plan {
+        Single(seq) => seq_plan_carries(&seq, kind),
         Alts(ap) => ap.arms.into_iter().any(&|arm| seq_plan_carries(&arm, kind)),
     };
 }
@@ -589,9 +589,9 @@ fn seq_plan_carries(plan: &LexerSeqPlan, kind: ActionKind) -> bool {
                     || rp.rest matches { Some(rest) && seq_plan_carries(&rest, kind) },
                 Group(gp) => match &gp.shape {
                     Scored(arms) => arms.into_iter().any(&|arm| seq_plan_carries(&arm, kind)),
-                    FirstMatch(body) => body_plan_carries(body, kind),
+                    FirstMatch(body) => body_plan_carries(&body, kind),
                 },
-                Elem(ep) => elem_plan_carries(ep, kind),
+                Elem(ep) => elem_plan_carries(&ep, kind),
             },
         );
 }

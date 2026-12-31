@@ -165,7 +165,7 @@ test "a match at a position is the leftmost from there, if it starts there" {
                     Some(m) => `${m.start()}..${m.end()}`,
                     null => "none",
                 };
-                assert expected.starts_with(&bounds), `${pattern} at ${start} of ${text:?}`;
+                assert expected.starts_with(bounds), `${pattern} at ${start} of ${text:?}`;
             }
         }
     }
@@ -207,14 +207,14 @@ test "a match at a position reads no further than its threads live" {
     let dfa = re(#"b"#);
     let pike = re(#"\bb"#);
     for let i of 0..<text.len() {
-        assert dfa.find_at(&text, i) matches { null };
-        assert pike.find_at(&text, i) matches { null };
+        assert dfa.find_at(text, i) matches { null };
+        assert pike.find_at(text, i) matches { null };
     }
 }
 
 test "a scan reads its lookarounds once" {
     let text = "ab".repeat(20_000);
-    assert re(#"a(?=b)|(?<=a)b"#).scan(&text).count() == 40_000;
+    assert re(#"a(?=b)|(?<=a)b"#).scan(text).count() == 40_000;
 }
 
 test "scan stops at an empty match" {
@@ -258,8 +258,8 @@ test "the match takes time linear in the text" {
     for let _i of 0..<5000 {
         text.push('a');
     }
-    assert !re(#"(a*)*b"#).is_match(&text);
-    assert !re(#"(a|aa)+$c"#).is_match(&text);
+    assert !re(#"(a*)*b"#).is_match(text);
+    assert !re(#"(a|aa)+$c"#).is_match(text);
 }
 
 test "a program too large is refused" {
@@ -352,7 +352,7 @@ test "the pieces and the matches spell the text again" {
                     spelled.push_str(m.as_str());
                 }
             }
-            assert spelled == *text;
+            assert spelled == text;
             assert seps.next() matches { null };
         }
     }
@@ -463,10 +463,10 @@ test "a lookaround's body counts toward the bound on the program" {
 
 test "a lookaround is asked at each position without reading its body again" {
     let text = "a".repeat(100000);
-    assert !re(#"(?=(?:a+)+b)"#).is_match(&text);
-    assert !re(#"(?<=b(?:a+)+)$"#).is_match(&text);
-    assert re(#"a(?=a*$)"#).find_iter(&text).count() == 100000;
-    assert re(#"(?<=^a*)a"#).find_iter(&text).count() == 100000;
+    assert !re(#"(?=(?:a+)+b)"#).is_match(text);
+    assert !re(#"(?<=b(?:a+)+)$"#).is_match(text);
+    assert re(#"a(?=a*$)"#).find_iter(text).count() == 100000;
+    assert re(#"(?<=^a*)a"#).find_iter(text).count() == 100000;
 }
 
 test "a pattern with lookaround prints as it parses" {
@@ -480,7 +480,7 @@ test "groups of a match too long for the backtracker" {
         text.push('a');
     }
     text.push_str("bbb!");
-    let caps = re(#"(a+)(b+)"#).captures(&text).unwrap();
+    let caps = re(#"(a+)(b+)"#).captures(text).unwrap();
     assert caps.get(0).unwrap().start() == 1;
     assert caps.get(1).unwrap().as_str().len() == 60000;
     assert `${caps.get(2).unwrap().as_str()}` == "bbb";
@@ -493,10 +493,10 @@ test "a search skips to whichever of several bytes can start a match" {
         for let _j of 0..<i % 7 {
             text.push('-');
         }
-        text.push_str(&words[i % 4]);
+        text.push_str(words[i % 4]);
     }
     let mut starts: List<i32> = [];
-    for let m of re(#"[xyz]\d"#).find_iter(&text) {
+    for let m of re(#"[xyz]\d"#).find_iter(text) {
         assert text.as_str_slice().slice(m.start() + 1, m.end()).chars().next().unwrap().is_ascii_digit();
         starts.push(m.start());
     }

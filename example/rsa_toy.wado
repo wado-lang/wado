@@ -130,8 +130,8 @@ fn random_prime<R: Rng>(rng: &mut R) -> u64 {
 /// Two distinct primes and the private exponent they admit.
 fn generate_key<R: Rng>(rng: &mut R) -> [u64, u64, u64] {
     loop {
-        let p = random_prime(rng);
-        let q = random_prime(rng);
+        let p = random_prime(&mut rng);
+        let q = random_prime(&mut rng);
         if p == q {
             continue;
         }
@@ -205,7 +205,7 @@ fn decode_blocks(blocks: List<u64>) -> String {
 }
 
 fn encrypt(text: &String, n: u64) -> List<u64> {
-    return encode_blocks(text).into_iter().map(|m| pow_mod(m, E, n)).collect();
+    return encode_blocks(&text).into_iter().map(|m| pow_mod(m, E, n)).collect();
 }
 
 fn decrypt(cipher: List<u64>, n: u64, d: u64) -> String {

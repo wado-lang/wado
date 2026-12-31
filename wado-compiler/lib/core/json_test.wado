@@ -322,8 +322,8 @@ test "write_escaped_string finds an escape at every offset of a four-byte block"
             let mut want = "\"";
             for let k of 0..<9 {
                 if k == at {
-                    s.push_str(&raw);
-                    want.push_str(&escaped);
+                    s.push_str(raw);
+                    want.push_str(escaped);
                 } else {
                     s.push('x');
                     want.push('x');
@@ -331,7 +331,7 @@ test "write_escaped_string finds an escape at every offset of a four-byte block"
             }
             want.push('"');
             let mut buf = "";
-            write_escaped_string(&mut buf, &s);
+            write_escaped_string(&mut buf, s);
             assert buf == want;
         }
     }
@@ -855,7 +855,7 @@ test "to_bytes_canonical sorts nested struct fields recursively" {
 }
 
 fn canonical_text<T: Serialize>(value: &T) -> String {
-    return String::try_from_utf8(to_bytes_canonical(value).unwrap()).unwrap();
+    return String::try_from_utf8(to_bytes_canonical(&value).unwrap()).unwrap();
 }
 
 fn canonical_of_text(json: String) -> String {
@@ -1040,7 +1040,7 @@ test "an object nests as deeply as an array" {
 test "a skipped unknown member is depth-limited too" {
     let mut text = String::new();
     text.push_str(`{"unknown":`);
-    text.push_str(&nested(DEFAULT_MAX_DEPTH + 1, '[', ']'));
+    text.push_str(nested(DEFAULT_MAX_DEPTH + 1, '[', ']'));
     text.push_str(`,"a":"x"}`);
     let r: Result<Utf8Rec, DeserializeError> = from_string(text);
     assert r matches { Err(e) && e.kind == DeserializeErrorKind::DepthLimitExceeded };
@@ -1274,9 +1274,9 @@ struct OneEntry<K> {
 impl<K: Serialize> Serialize for OneEntry<K> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(1)?;
-        m.key(s, &self.key)?;
-        m.value(s, &0)?;
-        return m.end(s);
+        m.key(&mut s, &self.key)?;
+        m.value(&mut s, &0)?;
+        return m.end(&mut s);
     }
 }
 
@@ -1284,7 +1284,7 @@ impl<K: Serialize> Serialize for OneEntry<K> {
 impl<K: Deserialize> Deserialize for OneEntry<K> {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<OneEntry<K>, DeserializeError> {
         let mut m = d.begin_map()?;
-        let key = m.next_key::<K>(d)?;
+        let key = m.next_key::<K>(&mut d)?;
         return Result::Ok(OneEntry { key: key.unwrap() });
     }
 }
@@ -1507,7 +1507,7 @@ test "whitespace of every JSON kind and any run length surrounds tokens" {
     for let n of 0..<10 {
         let mut pad = String::new();
         for let i of 0..<n {
-            pad.push_str(&ws[i % 4]);
+            pad.push_str(ws[i % 4]);
         }
         let list: Result<List<i32>, DeserializeError> = from_string(`${pad}[${pad}1${pad},${pad}2${pad}]${pad}`);
         assert list == Result::Ok([1, 2]);
@@ -1747,8 +1747,12 @@ impl Deserialize for Signal {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Signal, DeserializeError> {
         let mut access = d.begin_variant("Signal", 2)?;
         // JSON reads the shape with the tag, so asking for it cannot fail.
-        let signal = if access.is_unit(d).unwrap() { Signal::Stop } else { Signal::Go(access.payload::<i32>(d)?) };
-        access.end(d)?;
+        let signal = if access.is_unit(&mut d).unwrap() {
+            Signal::Stop;
+        } else {
+            Signal::Go(access.payload::<i32>(&mut d)?);
+        };
+        access.end(&mut d)?;
         return Result::Ok(signal);
     }
 }

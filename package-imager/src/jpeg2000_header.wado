@@ -189,7 +189,7 @@ impl Header {
 
     fn read_style(&mut self, segment: &mut Reader) -> Result<(), ImageError> {
         let flags = segment.number(1)?;
-        let order = read_order(segment)?;
+        let order = read_order(&mut segment)?;
         let layers = segment.number(2)?;
         let mixing = segment.number(1)?;
         if mixing > 1 {
@@ -202,7 +202,7 @@ impl Header {
             may_start: flags & 2 != 0,
             has_end: flags & 4 != 0,
         });
-        self.coding.common = Option::Some(read_coding(segment, flags & 1 != 0)?);
+        self.coding.common = Option::Some(read_coding(&mut segment, flags & 1 != 0)?);
         return Result::Ok(());
     }
 }
@@ -232,7 +232,7 @@ fn read_progression(segment: &mut Reader, components: i32) -> Result<Progression
         segment.number(index)?,
     ];
     return Result::Ok(Progression {
-        order: read_order(segment)?,
+        order: read_order(&mut segment)?,
         resolutions: [first, last],
         // "0 is interpreted as 256", where the index has a byte.
         components: [from, if to == 0 { i32::MAX } else { to }],

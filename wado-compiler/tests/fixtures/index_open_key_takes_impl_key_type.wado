@@ -10,7 +10,7 @@ impl Source<i64> for Two { fn first(&self) -> i64 { return 1; } }
 struct S { a: i32, b: i32 }
 impl Index<i64> for S {
     type Output = i32;
-    fn index(&self, index: i64) -> &i32 { yield if index == 0 { &self.a } else { &self.b }; }
+    fn index(&self, index: i64) -> &i32 { if index == 0 { yield &self.a; } else { yield &self.b; } }
 }
 impl IndexAssign<i64> for S {
     fn index_assign(&mut self, index: i64, value: i32) {
@@ -48,8 +48,8 @@ impl Index<i32> for Paired { type Output = i32; fn index(&self, index: i32) -> &
 struct Pointed { n: i32 }
 impl Index<P> for Pointed { type Output = i32; fn index(&self, index: P) -> &i32 { yield &self.n; } }
 
-type PointedRef = &Pointed;
-type SRef = &S;
+type PointedAlias = Pointed;
+type SAlias = S;
 
 struct Id { value: i32 }
 
@@ -80,12 +80,12 @@ test "a key with a type of its own selects by it" {
     assert p[i32::min(q, q)] == 2;
 }
 
-test "a newtype over a reference has the impls of what it refers to" {
+test "a newtype has the impls of its base" {
     let p = Pointed { n: 5 };
-    let point = &p as PointedRef;
+    let point = p as PointedAlias;
     assert point[{ x: 1, y: 2 }] == 5;
     let s = S { a: 5, b: 7 };
-    let r = &s as SRef;
+    let r = s as SAlias;
     assert r[Two {}.first()] == 7;
     assert r[1] + 1 == 8;
 }

@@ -24,7 +24,7 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Depth> Depth for T {
     fn depth(&self) -> i32 {
         let mut d = 0;
         for let f of ReflectStruct::<T>::members() {
-            d = i32::max(d, f.get_ref(self).depth());
+            d = i32::max(d, f.get_ref(&self).depth());
         }
         return d + 1;
     }
@@ -33,8 +33,8 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Depth> Depth for T {
 impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Depth> Depth for V {
     fn depth(&self) -> i32 {
         for let case of ReflectVariant::<V>::members() {
-            if case.holds(self) {
-                return case.extract(self).depth();
+            if case.holds(&self) {
+                return case.extract(&self).depth();
             }
         }
         unreachable();

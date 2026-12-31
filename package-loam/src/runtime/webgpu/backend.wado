@@ -96,7 +96,7 @@ impl<E, Axes> Placed<E, Axes> {
     /// The view it is, where it is on the device.
     internal fn device(&self) -> Option<DeviceTensor> {
         return if let Device(d) = self {
-            Option::Some(*d);
+            Option::Some(d);
         } else {
             null;
         };
@@ -185,7 +185,7 @@ struct Places<affine T> {
     vacant: List<i32>,
 }
 
-impl<affine T: RefMut> Places<T> {
+impl<affine T> Places<T> {
     fn new() -> Places<T> {
         return Places { held: [], vacant: [] };
     }
@@ -203,7 +203,7 @@ impl<affine T: RefMut> Places<T> {
     fn get(&self, at: i32) -> &T {
         match &self.held[at] {
             Some(value) => {
-                yield value;
+                yield &value;
             },
             null => unreachable(),
         }
@@ -212,7 +212,7 @@ impl<affine T: RefMut> Places<T> {
     fn get_mut(&mut self, at: i32) -> &mut T {
         match &mut self.held[at] {
             Some(value) => {
-                yield value;
+                yield &mut value;
             },
             null => unreachable(),
         }
@@ -431,8 +431,8 @@ fn numbered<K: Hash>(numbers: &mut HashMap<K, i32>, key: K) -> i32 {
 /// How many of `seen` are `value`, which then joins them.
 fn occurrence(seen: &mut List<i32>, value: i32) -> i32 {
     let mut n = 0;
-    for let v of &*seen {
-        if *v == value {
+    for let v of &seen {
+        if v == value {
             n += 1;
         }
     }
@@ -507,7 +507,7 @@ impl Carved {
 /// How many of `commands` are dispatches.
 fn dispatches_in(commands: &List<Command>) -> i32 {
     let mut n = 0;
-    for let c of commands {
+    for let c of &commands {
         if c matches { Dispatched(_) } {
             n += 1;
         }
@@ -519,7 +519,7 @@ fn dispatches_in(commands: &List<Command>) -> i32 {
 fn renamed_spans(d: &Dispatch, slots: &Renamed) -> List<Span> {
     let mut spans: List<Span> = [];
     for let s of &d.spans {
-        spans.push(Span { ..*s, slot: slots.of(s.slot) });
+        spans.push(Span { ..s, slot: slots.of(s.slot) });
     }
     return spans;
 }
@@ -889,7 +889,7 @@ impl WebGpuBackend {
     /// Whether words of `extents` fit one binding, multiplied without
     /// wrapping.
     internal("./kernels.wado") fn binds_words(&self, extents: &List<i32>) -> bool {
-        return checked_element_count(extents) matches { Some(words) && words <= self.max_binding };
+        return checked_element_count(&extents) matches { Some(words) && words <= self.max_binding };
     }
 
     /// Starts timing each later dispatch on the device, for `profiled`, where
@@ -975,7 +975,7 @@ impl WebGpuBackend {
         encoder.resolve_query_set(&p.queries, 0, (2 * count) as u32 as GpuSize32, &p.resolved, 0);
         encoder.copy_buffer_to_buffer(&p.resolved, null, &p.readable, null, Option::Some(size));
         let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
-        self.queue.submit([&commands]);
+        self.queue.submit([Borrow::of(&commands)]);
         self.checked();
         if p.readable.map_async(GpuMapMode::Read, null, Option::Some(size)).wait().is_err() {
             panic("loam: a profile's timestamps did not map for reading");
@@ -1127,7 +1127,7 @@ impl WebGpuBackend {
 
     /// Drops the held buffer at `slot`, adding its `id` to `dropped`.
     fn dropped_held(&mut self, slot: i32, dropped: &mut HashSet<i32>) {
-        self.dropped_buffer(self.held[slot], dropped);
+        self.dropped_buffer(self.held[slot], &mut dropped);
         self.held.remove(slot);
     }
 
@@ -1210,21 +1210,21 @@ impl WebGpuBackend {
         let [launch, nth] = match &mut self.running {
             Some(r) => [r.launch, occurrence(&mut r.dispatched, pipeline)],
             null => {
-                return self.parameter_span(params);
+                return self.parameter_span(&params);
             },
         };
         self.launch_parameters[launch].staged_at = self.submits;
         if let Some(span) = self.launch_parameters[launch].span_of(pipeline, nth) {
             if span.count != params.len() {
-                return self.parameter_span(params);
+                return self.parameter_span(&params);
             }
-            self.staged(&span, params);
+            self.staged(&span, &params);
             return span;
         }
         let span = self.carved_span(params.len());
         self.launch_parameters[launch].spans.push(span);
         self.launch_parameters[launch].pipelines.push(pipeline);
-        self.staged(&span, params);
+        self.staged(&span, &params);
         return span;
     }
 
@@ -1233,7 +1233,7 @@ impl WebGpuBackend {
     fn staged(&mut self, span: &Span, params: &List<u32>) {
         for let k of 0..<self.carved.len() {
             if self.carved[k].slot == span.slot {
-                self.carved[k].stage(span.first, params);
+                self.carved[k].stage(span.first, &params);
                 return;
             }
         }
@@ -1273,7 +1273,7 @@ impl WebGpuBackend {
                 self.carved[i].spans -= 1;
                 if self.carved[i].spans == 0 {
                     self.carved.remove(i);
-                    self.dropped_held(slot, dropped);
+                    self.dropped_held(slot, &mut dropped);
                 }
                 return;
             }
@@ -1292,7 +1292,7 @@ impl WebGpuBackend {
         }
         for let key of idle {
             for let s of self.launch_parameters[key].spans {
-                self.uncarved(s.slot, dropped);
+                self.uncarved(s.slot, &mut dropped);
             }
             self.launch_parameters.remove(key);
         }
@@ -1429,7 +1429,7 @@ impl WebGpuBackend {
         kept: bool,
     ) -> i32 with (GpuDevice, GpuQueue, GpuBuffer) {
         let slot = self.reserved(count, kept);
-        self.write(slot, 0, count, word);
+        self.write(slot, 0, count, &word);
         return slot;
     }
 
@@ -1469,13 +1469,13 @@ impl WebGpuBackend {
         contract from % 4 == 0
     {
         if bytes.len() <= WRITE_BYTES && bytes.len() % 4 == 0 {
-            self.written_bytes(slot, from, bytes);
+            self.written_bytes(slot, from, &bytes);
             return;
         }
         for let mut at = 0; at < bytes.len(); at += WRITE_BYTES {
             let size = i32::min(WRITE_BYTES, bytes.len() - at);
             let mut piece = LinearArray::<u8>::filled(4 * size.div_ceil(4), 0);
-            piece.copy_from(0, bytes, at, size);
+            piece.copy_from(0, &bytes, at, size);
             self.written_bytes(slot, from + at as i64, &piece);
         }
     }
@@ -1499,14 +1499,14 @@ impl WebGpuBackend {
             self.write_parameters();
             let slot = self.pass_buffer(PARAMETER_WORDS, Writer::Queue, null);
             self.parameters = Option::Some(Parameters { slot, words: [], written: 0 });
-            return self.parameter_span(params);
+            return self.parameter_span(&params);
         }
         return match &mut self.parameters {
             Some(p) => {
                 while p.words.len() < at {
                     p.words.push(0);
                 }
-                p.words.extend(params);
+                p.words.extend(&params);
                 Span { slot: p.slot, first: at, count: params.len() };
             },
             null => unreachable(),
@@ -1596,11 +1596,11 @@ impl WebGpuBackend {
         at: fn(&List<HostWeight>, i32, i32) -> f32,
     ) -> DeviceTensor with (GpuDevice, GpuQueue, GpuBuffer) {
         let count = k * n;
-        let packed = half_holding(count, |i| at(parts, i / n, i % n));
+        let packed = half_holding(count, |i| at(&parts, i / n, i % n));
         let width = if packed matches { Some(_) } { 2 } else { 1 };
         let words = count.div_ceil(width);
         let by_columns = words <= self.max_binding && n < NARROW_GROUPS * narrow_columns(false, width, n);
-        let element = |i: i32| if by_columns { at(parts, i % k, i / k) } else { at(parts, i / n, i % n) };
+        let element = |i: i32| if by_columns { at(&parts, i % k, i / k) } else { at(&parts, i / n, i % n) };
         let slot = self.reserved(words, true);
         match packed {
             Some(half) => {
@@ -1653,7 +1653,7 @@ impl WebGpuBackend {
                 self.write_linear(pool.slot, start as i64, &row.bytes());
             },
             Some(_::F16 | _::BF16) => self.write_linear(pool.slot, 2 * start as i64, &row.bytes()),
-            null => self.write_values(pool.slot, start, row),
+            null => self.write_values(pool.slot, start, &row),
         }
     }
 
@@ -1670,7 +1670,7 @@ impl WebGpuBackend {
     /// `w`, whose every element an f32 holds, kept in a buffer of its own.
     internal fn kept_values(&mut self, w: &HostWeight) -> DeviceTensor with (GpuDevice, GpuQueue, GpuBuffer) {
         let slot = self.reserved(w.count(), true);
-        self.write_values(slot, 0, w);
+        self.write_values(slot, 0, &w);
         return contiguous(slot, 0, w.extents);
     }
 
@@ -1682,16 +1682,16 @@ impl WebGpuBackend {
         kept: bool,
     ) -> Placed<E, Axes> with (GpuDevice, GpuQueue, GpuBuffer) {
         if E::kind().has_f32_value() {
-            return Placed::Device(self.placed(t, kept));
+            return Placed::Device(self.placed(&t, kept));
         }
-        return Placed::Host(*t);
+        return Placed::Host(t);
     }
 
     /// `t`, which a caller found on the host, a kept weight decoded whole.
     internal fn host_only<E: Element, Axes>(&self, t: &Placed<E, Axes>) -> Tensor<E, Axes> {
-        return match t {
-            Host(h) => *h,
-            Kept(k) => self.cpu.held(&CpuTensor::<E, Axes>::Kept(*k)),
+        return match &t {
+            Host(h) => h,
+            Kept(k) => self.cpu.held(&CpuTensor::<E, Axes>::Kept(k)),
             Device(_) => unreachable(),
         };
     }
@@ -1702,10 +1702,10 @@ impl WebGpuBackend {
         &mut self,
         t: &Placed<E, Axes>,
     ) -> DeviceTensor with (GpuDevice, GpuQueue, GpuBuffer) {
-        return match t {
-            Device(d) => *d,
-            Host(h) => self.placed(h, false),
-            Kept(_) => self.placed(&self.host_only(t), false),
+        return match &t {
+            Device(d) => d,
+            Host(h) => self.placed(&h, false),
+            Kept(_) => self.placed(&self.host_only(&t), false),
         };
     }
 
@@ -1713,13 +1713,13 @@ impl WebGpuBackend {
         &mut self,
         t: &Placed<E, Axes>,
     ) -> Tensor<E, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        return match t {
-            Host(_) | Kept(_) => self.host_only(t),
+        return match &t {
+            Host(_) | Kept(_) => self.host_only(&t),
             Device(d) => {
                 // A loop rather than `map` and `collect`, which allocate per
                 // element: under `wado run-webgpu`'s wasmtime that runs twenty
                 // times slower than under `wado run`.
-                let values = self.read_back(d);
+                let values = self.read_back(&d);
                 let mut data = List::<E>::with_capacity(values.len());
                 for let v of values {
                     data.push(E::from_f32(v));
@@ -1734,7 +1734,7 @@ impl WebGpuBackend {
         &mut self,
         t: &Placed<E, Axes>,
     ) -> CpuTensor<E, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        return CpuTensor::Value(self.host(t));
+        return CpuTensor::Value(self.host(&t));
     }
 
     /// Stops on any error the device reported since the last check: a later
@@ -1759,10 +1759,10 @@ impl WebGpuBackend {
         t: &DeviceTensor,
     ) -> List<f32> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         self.taping = null;
-        if let Some(values) = self.kept_read(t) {
+        if let Some(values) = self.kept_read(&t) {
             return values;
         }
-        self.read_together(&[*t]);
+        self.read_together(&[t]);
         return self.read[0].1;
     }
 
@@ -1770,7 +1770,7 @@ impl WebGpuBackend {
     fn kept_read(&self, t: &DeviceTensor) -> Option<List<f32>> {
         for let [view, values] of &self.read {
             if view == t {
-                return Option::Some(*values);
+                return Option::Some(values);
             }
         }
         return null;
@@ -1782,7 +1782,7 @@ impl WebGpuBackend {
         &mut self,
         ts: &List<DeviceTensor>,
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let queued = self.read_queued(ts);
+        let queued = self.read_queued(&ts);
         self.read_waited(move queued);
     }
 
@@ -1799,19 +1799,19 @@ impl WebGpuBackend {
     {
         self.taping = null;
         let mut kept: List<[DeviceTensor, List<f32>]> = [];
-        for let t of *ts {
+        for let t of ts {
             if let Some(values) = self.kept_read(&t) {
                 kept.push([t, values]);
             }
         }
         if kept.len() == ts.len() {
-            return QueuedRead { views: *ts, packed: [], counts: [], starts: [], mapped: null, bytes: 0, ready: kept };
+            return QueuedRead { views: ts, packed: [], counts: [], starts: [], mapped: null, bytes: 0, ready: kept };
         }
         // A copy to make a view whole is a command, which empties `read`, so
         // every copy is made before anything is read. Contiguous halves are
         // read as stored, and widened here.
         let mut wholes: List<DeviceTensor> = [];
-        for let t of *ts {
+        for let t of ts {
             wholes.push(if is_contiguous(&t) && t.packed matches { null | Some(_::F16) | Some(_::BF16) } {
                 t;
             } else {
@@ -1819,9 +1819,9 @@ impl WebGpuBackend {
             });
         }
         self.flush();
-        let counts: List<i32> = (*ts).into_iter().map(|t| element_count(&t.extents)).collect();
+        let counts: List<i32> = ts.into_iter().map(|t| element_count(&t.extents)).collect();
         let mut queued = QueuedRead {
-            views: *ts,
+            views: ts,
             packed: wholes.into_iter().map(|w| w.packed).collect(),
             counts,
             starts: [],
@@ -1830,7 +1830,7 @@ impl WebGpuBackend {
             ready: [],
         };
         if counts.into_iter().all(&|c| c == 0) {
-            queued.ready = (*ts).into_iter().map(|t| [t, []] as [DeviceTensor, List<f32>]).collect();
+            queued.ready = ts.into_iter().map(|t| [t, []] as [DeviceTensor, List<f32>]).collect();
             return move queued;
         }
         self.read_backs += 1;
@@ -1879,7 +1879,7 @@ impl WebGpuBackend {
             }
         }
         let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
-        self.queue.submit([&commands]);
+        self.queue.submit([Borrow::of(&commands)]);
         queued.starts = (0..<starts.len()).into_iter().map(|i| starts[i] + skips[i]).collect();
         queued.bytes = at;
         self.readback = Option::Some(Readback { buffer: move readback, bytes: held });
@@ -1955,7 +1955,7 @@ impl WebGpuBackend {
             let Recording { encoder, pass } = move r;
             pass.end();
             let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
-            self.queue.submit([&commands]);
+            self.queue.submit([Borrow::of(&commands)]);
         }
         self.unsubmitted = 0;
         self.submit_at = i32::min(2 * self.submit_at, SUBMIT_EVERY);
@@ -1968,11 +1968,11 @@ impl WebGpuBackend {
         &mut self,
         t: &DeviceTensor,
     ) -> DeviceTensor with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        if is_contiguous(t) && t.packed matches { null } {
-            return *t;
+        if is_contiguous(&t) && t.packed matches { null } {
+            return t;
         }
         let out = contiguous(self.allocated(element_count(&t.extents), false), 0, t.extents);
-        self.copy(t, &out);
+        self.copy(&t, &out);
         return out;
     }
 
@@ -1983,16 +1983,16 @@ impl WebGpuBackend {
         t: &DeviceTensor,
         extents: &List<i32>,
     ) -> DeviceTensor with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        assert element_count(extents) == element_count(&t.extents), "a reshape keeps every element";
-        if let Some(view) = regrouped(t, extents) {
+        assert element_count(&extents) == element_count(&t.extents), "a reshape keeps every element";
+        if let Some(view) = regrouped(&t, &extents) {
             return view;
         }
-        if is_contiguous(t) {
-            return row_major_view(t, *extents);
+        if is_contiguous(&t) {
+            return row_major_view(&t, extents);
         }
-        let whole = self.new_tensor(t.extents, holds_f16(t));
-        self.copy(t, &whole);
-        return row_major_view(&whole, *extents);
+        let whole = self.new_tensor(t.extents, holds_f16(&t));
+        self.copy(&t, &whole);
+        return row_major_view(&whole, extents);
     }
 
     /// `shader` compiled, at the place in `pipelines` it is kept.
@@ -2004,7 +2004,7 @@ impl WebGpuBackend {
         });
         let pipeline = self.device.create_compute_pipeline(GpuComputePipelineDescriptor {
             compute: GpuProgrammableStage {
-                module: &module,
+                module: Borrow::of(&module),
                 entry_point: Option::Some("main"),
                 constants: null,
             },
@@ -2014,7 +2014,7 @@ impl WebGpuBackend {
         let at = self.pipelines.len();
         let layout = pipeline.get_bind_group_layout(0);
         self.pipelines.push(Pipeline { compiled: move pipeline, layout: move layout, kernel: shader.key.kind() });
-        self.compiled[*shader] = at;
+        self.compiled[shader] = at;
         return at;
     }
 
@@ -2070,19 +2070,19 @@ impl WebGpuBackend {
         params: &List<u32>,
         groups: [i32, i32, i32],
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuComputePassEncoder) {
-        let span = self.parameters_for(d.pipeline, params);
-        let at = if self.binds_renamed(d, slots, &span) {
+        let span = self.parameters_for(d.pipeline, &params);
+        let at = if self.binds_renamed(&d, &slots, &span) {
             d.group;
         } else {
-            let mut all = renamed_spans(d, slots);
+            let mut all = renamed_spans(&d, &slots);
             all.push(span);
             self.group_of(d.pipeline, &all);
         };
         if let Some(commands) = &mut self.taping {
             commands.push(Command::Dispatched(Dispatch {
                 pipeline: d.pipeline,
-                spans: renamed_spans(d, slots),
-                params: *params,
+                spans: renamed_spans(&d, &slots),
+                params: params,
                 groups,
                 group: at,
             }));
@@ -2094,7 +2094,7 @@ impl WebGpuBackend {
     /// them, then `params`: the key `group_key` spells for them.
     fn binds_renamed(&self, d: &Dispatch, slots: &Renamed, params: &Span) -> bool {
         return match &self.groups.held[d.group] {
-            Some(cached) => self.keyed_renamed(&cached.key, d, slots, params),
+            Some(cached) => self.keyed_renamed(&cached.key, &d, &slots, &params),
             null => false,
         };
     }
@@ -2108,11 +2108,11 @@ impl WebGpuBackend {
         }
         for let i of 0..<n {
             let s = d.spans[i];
-            if !self.keyed_at(key, i, slots.of(s.slot), s.first, s.count) {
+            if !self.keyed_at(&key, i, slots.of(s.slot), s.first, s.count) {
                 return false;
             }
         }
-        return self.keyed_at(key, n, params.slot, params.first, params.count);
+        return self.keyed_at(&key, n, params.slot, params.first, params.count);
     }
 
     /// Whether `key`, as `group_key` spells one, binds the words
@@ -2136,7 +2136,7 @@ impl WebGpuBackend {
         self.read = [];
         self.groups.get_mut(at).used = self.passes;
         if self.recording.is_empty() {
-            if let Some(p) = &self.profiler && p.timed.len() == PROFILED_DISPATCHES {
+            if self.profiler matches { Some(p) && p.timed.len() == PROFILED_DISPATCHES } {
                 self.read_profile();
             }
             let encoder = self.device.create_command_encoder(Option::Some(GpuCommandEncoderDescriptor { label: null }));
@@ -2145,7 +2145,7 @@ impl WebGpuBackend {
                     let first = 2 * p.timed.len();
                     p.timed.push(Timed { pipeline, groups });
                     Option::Some(GpuComputePassTimestampWrites {
-                        query_set: &p.queries,
+                        query_set: Borrow::of(&p.queries),
                         beginning_of_pass_write_index: Option::Some(first as u32 as GpuSize32),
                         end_of_pass_write_index: Option::Some((first + 1) as u32 as GpuSize32),
                     });
@@ -2160,7 +2160,7 @@ impl WebGpuBackend {
         }
         self.recording[0].pass.set_pipeline(&self.pipelines[pipeline].compiled);
         if self.recording[0].pass
-            .set_bind_group(0, Option::Some(&self.groups.get(at).group), null, null, null)
+            .set_bind_group(0, Option::Some(Borrow::of(&self.groups.get(at).group)), null, null, null)
             .is_err() {
             panic("loam: a kernel's buffers did not bind");
         }
@@ -2182,10 +2182,10 @@ impl WebGpuBackend {
         pipeline: i32,
         spans: &List<Span>,
     ) -> i32 with (GpuDevice, GpuBuffer, GpuBindGroupLayout, GpuBindGroup) {
-        let key = self.group_key(pipeline, spans);
+        let key = self.group_key(pipeline, &spans);
         return match self.group_at.get(key) {
             Some(at) => at,
-            null => self.bind_group(pipeline, spans, key),
+            null => self.bind_group(pipeline, &spans, key),
         };
     }
 
@@ -2193,7 +2193,7 @@ impl WebGpuBackend {
     /// then each span's buffer `id`, first word and words.
     fn group_key(&self, pipeline: i32, spans: &List<Span>) -> List<i32> {
         let mut key: List<i32> = [pipeline];
-        for let s of spans {
+        for let s of &spans {
             assert s.first % self.alignment == 0 && s.count <= self.max_binding;
             key.push(self.slot(s.slot).id);
             key.push(s.first);
@@ -2217,14 +2217,14 @@ impl WebGpuBackend {
             entries.push(GpuBindGroupEntry {
                 binding: i as u32 as GpuIndex32,
                 resource: GpuBindingResource::GpuBufferBinding(GpuBufferBinding {
-                    buffer: &self.buffer(s.slot),
+                    buffer: Borrow::of(&self.buffer(s.slot)),
                     offset: Option::Some(bytes_of(s.first)),
                     size: Option::Some(byte_size(s.count)),
                 }),
             });
         }
         let group = self.device.create_bind_group(GpuBindGroupDescriptor {
-            layout: &self.pipelines[pipeline].layout,
+            layout: Borrow::of(&self.pipelines[pipeline].layout),
             entries,
             label: null,
         });
@@ -2254,17 +2254,17 @@ impl WebGpuBackend {
         &mut self,
         operands: &List<DeviceTensor>,
     ) -> Option<Bindings> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        if let Some(bound) = self.spans_for(operands) && bound.spans.len() <= self.max_operands {
+        if let Some(bound) = self.spans_for(&operands) && bound.spans.len() <= self.max_operands {
             return Option::Some(bound);
         }
-        let total = packed_count(operands);
+        let total = packed_count(&operands);
         if total > self.max_binding {
             return null;
         }  // Each operand is copied to its own place in one buffer, in order.
         let pack = self.allocated(total, false);
         let mut views: List<DeviceTensor> = [];
         let mut at = 0;
-        for let o of *operands {
+        for let o of operands {
             let placed = contiguous(pack, at, o.extents);
             self.copy(&o, &placed);
             views.push(placed);
@@ -2280,15 +2280,15 @@ impl WebGpuBackend {
     /// Whether `bindable` binds `operands`, asked before a kernel that runs in
     /// several dispatches records the first.
     internal("./kernels.wado") fn binds(&self, operands: &List<DeviceTensor>) -> bool {
-        return self.spanned(operands) matches { Some([spans, _]) && spans.len() <= self.max_operands }
-            || packed_count(operands) <= self.max_binding;
+        return self.spanned(&operands) matches { Some([spans, _]) && spans.len() <= self.max_operands }
+            || packed_count(&operands) <= self.max_binding;
     }
 
     /// One span for each run of `operands` in one buffer that one binding
     /// holds, so a buffer two distant views read is bound twice, and each view
     /// rebased to its span. `None` where one view alone outgrows a binding.
     fn spans_for(&self, operands: &List<DeviceTensor>) -> Option<Bindings> {
-        let [spans, bindings] = self.spanned(operands)?;
+        let [spans, bindings] = self.spanned(&operands)?;
         let mut views: List<DeviceTensor> = [];
         for let i of 0..<operands.len() {
             let o = operands[i];
@@ -2339,8 +2339,8 @@ impl WebGpuBackend {
     /// The span one binding of `view`'s buffer takes to reach every element it
     /// reads, or `None` where it outgrows a binding.
     internal("./kernels.wado") fn span_of(&self, view: &DeviceTensor) -> Option<Span> {
-        let [least, most] = words_read(view);
-        return self.span_over(view, least, most);
+        let [least, most] = words_read(&view);
+        return self.span_over(&view, least, most);
     }
 
     /// The span reaching the words `least..=most` of `view`'s buffer, its
@@ -2364,17 +2364,17 @@ impl WebGpuBackend {
         axis: i32,
     ) -> DeviceTensor with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         if a.extents[axis] == 0 {
-            return *b;
+            return b;
         }
         if b.extents[axis] == 0 {
-            return *a;
+            return a;
         }
         let mut extents = a.extents;
         extents[axis] += b.extents[axis];
-        let out = self.new_tensor(extents, holds_f16(a) && holds_f16(b));
-        self.copy(a, &DeviceTensor { ..out, extents: a.extents });
+        let out = self.new_tensor(extents, holds_f16(&a) && holds_f16(&b));
+        self.copy(&a, &DeviceTensor { ..out, extents: a.extents });
         let at = out.offset + a.extents[axis] * out.strides[axis];
-        self.copy(b, &DeviceTensor { ..out, offset: at, extents: b.extents });
+        self.copy(&b, &DeviceTensor { ..out, offset: at, extents: b.extents });
         return out;
     }
 
@@ -2386,25 +2386,25 @@ impl WebGpuBackend {
         from: &DeviceTensor,
         to: &DeviceTensor,
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder)
-        contract from.extents == to.extents, to.packed matches { null } || holds_f16(to) && self.f16
+        contract from.extents == to.extents, to.packed matches { null } || holds_f16(&to) && self.f16
     {
         let count = element_count(&to.extents);
         if count == 0 {
             return;
         }
-        if let Some(source) = self.span_of(from) && let Some(target) = self.span_of(to) {
+        if let Some(source) = self.span_of(&from) && let Some(target) = self.span_of(&to) {
             let [x, y] = grid(count);
             let mut params = element_params(count, x, &to.extents);
-            push_view(&mut params, rebased(from, &source), &from.strides);
-            push_view(&mut params, rebased(to, &target), &to.strides);
+            push_view(&mut params, rebased(&from, &source), &from.strides);
+            push_view(&mut params, rebased(&to, &target), &to.strides);
             self.dispatch(ShaderKey::Copy(to.extents.len()), [source, target], params, [x, y, 1]);
             return;
         }
         let axis = split_axis(&to.extents);
         let half = to.extents[axis] / 2;
         let rest = to.extents[axis] - half;
-        self.copy(&sliced(from, axis, 0, half), &sliced(to, axis, 0, half));
-        self.copy(&sliced(from, axis, half, rest), &sliced(to, axis, half, rest));
+        self.copy(&sliced(&from, axis, 0, half), &sliced(&to, axis, 0, half));
+        self.copy(&sliced(&from, axis, half, rest), &sliced(&to, axis, half, rest));
     }
 
     /// Records the shader `shader` makes of the bindings `operands` take, as
@@ -2419,7 +2419,7 @@ impl WebGpuBackend {
         groups: [i32, i32, i32],
         tail: List<u32> = [],
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let Some(bound) = self.bindable(operands) else {
+        let Some(bound) = self.bindable(&operands) else {
             panic("loam: a kernel's operands do not bind, which `binds` said they would");
         };
         let mut params = head;
@@ -2504,7 +2504,7 @@ impl WebGpuBackend {
             }
             layouts.remove(oldest);
         }
-        layouts.push(Encoded { reads: *views, commands, result: yielded, heads, used: self.passes });
+        layouts.push(Encoded { reads: views, commands, result: yielded, heads, used: self.passes });
         self.encoded[key] = layouts;
     }
 
@@ -2516,7 +2516,7 @@ impl WebGpuBackend {
         key: i32,
         reads: &List<DeviceTensor>,
     ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuComputePassEncoder) {
-        return self.replayed_as(key, reads, &[], &[]);
+        return self.replayed_as(key, &reads, &[], &[]);
     }
 
     /// What `replayed` yields, the `k`th dispatch done with `heads[k]` in
@@ -2533,8 +2533,8 @@ impl WebGpuBackend {
             return null;
         }
         let mut found: Option<[i32, Renamed]> = null;
-        for let [at, e] of (&self.encoded[key]).into_iter().enumerate() {
-            if let Some(slots) = renamed_over(&e.reads, reads) {
+        for let at of 0..<self.encoded[key].len() {
+            if let Some(slots) = renamed_over(&self.encoded[key][at].reads, &reads) {
                 found = Option::Some([at, slots]);
                 break;
             }
@@ -2549,20 +2549,20 @@ impl WebGpuBackend {
         self.replays += 1;
         let mut k = 0;
         for let c of &e.commands {
-            match c {
+            match &c {
                 Allocated([count, slot]) => {
-                    let named = slots.bound(*slot, self.allocated(*count, false));
+                    let named = slots.bound(slot, self.allocated(count, false));
                     assert named, "a buffer a launch makes is no buffer it reads";
                 },
                 Dispatched(d) => {
                     if heads.is_empty() {
-                        self.redispatched(d, &slots, &d.params, d.groups);
+                        self.redispatched(&d, &slots, &d.params, d.groups);
                     } else {
                         let mut params = heads[k];
                         for let i of e.heads[k]..<d.params.len() {
                             params.push(d.params[i]);
                         }
-                        self.redispatched(d, &slots, &params, grids[k]);
+                        self.redispatched(&d, &slots, &params, grids[k]);
                     }
                     k += 1;
                 },
@@ -2587,7 +2587,7 @@ impl WebGpuBackend {
     ) -> DeviceTensor with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         self.running = null;
         let to = contiguous(self.pass_buffer(element_count(&t.extents), Writer::Command, null), 0, t.extents);
-        self.copy(t, &to);
+        self.copy(&t, &to);
         return to;
     }
 }
@@ -2596,19 +2596,19 @@ impl Holds for WebGpuBackend {
     type Tensor<E: Element, Axes> = Placed<E, Axes>;
 
     fn upload<E: Element, Axes>(&mut self, t: &Tensor<E, Axes>) -> Placed<E, Axes> with (GpuDevice, GpuQueue, GpuBuffer) {
-        return self.stored(t, false);
+        return self.stored(&t, false);
     }
 
     /// A kept mask is written once, and each pass reads it where it is.
     fn keep<E: Element, Axes>(&mut self, t: &Tensor<E, Axes>) -> Placed<E, Axes> with (GpuDevice, GpuQueue, GpuBuffer) {
-        return self.stored(t, true);
+        return self.stored(&t, true);
     }
 
     fn extents_of<E: Element, Axes>(&self, t: &Placed<E, Axes>) -> List<i32> {
-        return match t {
+        return match &t {
             Host(h) => h.extents,
             Device(d) => d.extents,
-            Kept(k) => self.cpu.extents_of(&CpuTensor::<E, Axes>::Kept(*k)),
+            Kept(k) => self.cpu.extents_of(&CpuTensor::<E, Axes>::Kept(k)),
         };
     }
 
@@ -2616,7 +2616,7 @@ impl Holds for WebGpuBackend {
         &mut self,
         t: &Placed<E, Axes>,
     ) -> Tensor<E, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        return self.host(t);
+        return self.host(&t);
     }
 
     /// Submits what the pass before recorded and releases its buffers, so a
@@ -2683,9 +2683,12 @@ impl Holds for WebGpuBackend {
             self.dropped_idle_layouts(oldest);
         }
         for let at of 0..<self.groups.held.len() {
-            if let Some(g) = &self.groups.held[at]
-                && (g.used < oldest || !dropped.is_empty() && binds_any(&g.key, &dropped)) {
-                self.group_at.remove(g.key);
+            let stale = match &self.groups.held[at] {
+                Some(g) && g.used < oldest || !dropped.is_empty() && binds_any(&g.key, &dropped) => Option::Some(g.key),
+                _ => null,
+            };
+            if let Some(key) = stale {
+                self.group_at.remove(key);
                 self.groups.remove(at);
             }
         }
@@ -2714,7 +2717,7 @@ impl Holds for WebGpuBackend {
     }
 
     fn retain<E: Element, Axes>(&mut self, t: &Placed<E, Axes>) {
-        if let Device(d) = t && d.slot >= 0 {
+        if let Device(d) = &t && d.slot >= 0 {
             self.retaining.insert(d.slot);
         }
     }

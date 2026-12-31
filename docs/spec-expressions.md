@@ -82,64 +82,15 @@ let xs: List<i32> = [1, 2, 3];
 xs[0] = 9;       // Error: the store roots at an immutable binding
 ```
 
-A write through a `&mut T` is what that reference grants, so the binding
-holding one needs no `mut` of its own.
-
-A `&T` grants reading alone, to every place reached through it. A store, a
-`&mut`, or a `&mut self` call on a place reached through a `&` is an error, even
-where the path goes on through a `&mut` stored behind the `&`:
-
-<!-- {"fixture":"spec_mutability_store_through_shared_ref.wado"} -->
-
-```wado
-fn touch(h: &Holder) {
-    h.r.f = 2;   // Error: `h.r` is reached through `&Holder`
-}
-```
+A name [lent](./spec-memory.md#lending) by `&mut` is written without a `mut` of
+its own. One lent by `&` is only read, and so is every place reached through it.
+A store, a `&mut` or a `&mut self` call there is an error:
 
 <!-- {"fixture":"spec_mutability_mut_ref_through_shared_ref.wado"} -->
 
 ```wado
 fn inner(p: &Pair) -> &mut Inner {
     yield &mut p.inner;   // Error: `p.inner` is reached through `&Pair`
-}
-```
-
-For the same reason, a `&mut T` read through a `&` is a `&T`, as `*` on a
-`&&mut T` is:
-
-<!-- {"fixture":"spec_mutability_mut_read_through_shared_ref.wado"} -->
-
-```wado
-fn target(h: &Holder) -> &mut S {
-    yield h.r;   // Error: `h.r` is a `&S` here
-}
-```
-
-A newtype over a `&mut T` reads as the `&T` it wraps:
-
-<!-- {"fixture":"error_newtype_mut_read_through_shared_ref.wado"} -->
-
-```wado
-fn poke(holder: &Holder) {
-    let x = holder.h;
-    x.f = 2;   // Error: `holder.h` is a `&S` here
-}
-```
-
-A generic body that copies a `T` out from behind a `&` is never handed a
-`&mut`, since a type parameter takes one only where it is declared `affine`
-([Writable References](./spec-memory.md#writable-references)):
-
-<!-- {"fixture":"error_generic_call_hands_back_mut_through_shared.wado"} -->
-
-```wado
-fn first<T>(xs: &List<T>) -> T {
-    return xs[0];
-}
-
-fn poke(xs: &List<&mut S>) {
-    first(xs).f = 2;   // Error: `T = &mut S` behind a `&`
 }
 ```
 
@@ -154,10 +105,6 @@ fn poke(xs: &List<Element>) {
     rename(&mut s[0]);   // Error: `Slice<Element>` is read-only
 }
 ```
-
-A value holding a `&mut` is not copied out from behind a `&` either: it is
-affine, and no affine value
-[moves out of a reference](./spec-affine.md#no-move-out-of-a-reference).
 
 ## Deferred Initialization
 
@@ -500,7 +447,7 @@ From the tightest binding to the loosest:
 | Operators                                       | Kind           | Associativity                   |
 | ----------------------------------------------- | -------------- | ------------------------------- |
 | `.`, `::`, `()`, `[]`, `?`                      | Postfix        | Left                            |
-| `-`, `~`, `*`, `&`, `&mut`, `move`              | Prefix unary   | Right                           |
+| `-`, `~`, `&`, `&mut`, `move`                   | Prefix unary   | Right                           |
 | `as Type`                                       | Type cast      | Left                            |
 | `*`, `/`, `%`                                   | Multiplicative | Left                            |
 | `+`, `-`                                        | Additive       | Left                            |
@@ -518,7 +465,7 @@ From the tightest binding to the loosest:
 
 The bitwise operators bind tighter than comparison, so
 `flags & MASK == EXPECTED` is `(flags & MASK) == EXPECTED`. A postfix operator
-binds tighter than a prefix one, so `-x?` is `-(x?)` and `*p.x` is `*(p.x)`. The postfix `?` is
+binds tighter than a prefix one, so `-x?` is `-(x?)` and `&p.x` is `&(p.x)`. The postfix `?` is
 [error propagation](./spec-control-flow.md#error-propagation).
 
 ### `matches` and `!`
@@ -529,7 +476,7 @@ operators. So:
 
 - `!x matches { Some(_) }` is `!(x matches { Some(_) })`, which says `x` does
   not match `Some(_)`.
-- `*x matches { "kw" }`, `x as i32 matches { 0 }`, `a + b matches { 10 }`, and
+- `-x matches { 1 }`, `x as i32 matches { 0 }`, `a + b matches { 10 }`, and
   `flags & MASK matches { 0 }` need no parentheses. A comparison, range, or
   assignment scrutinee does: `(a == b) matches { true }`.
 - `!a == b` is `(!a) == b`.
@@ -895,6 +842,26 @@ comparison already decided the answer. Write `&&` where an operand must not run
 on that path.
 
 Rationale: [WEP: Operator Precedence](./wep-2026-01-11-operator-precedence.md).
+
+### Assignment
+
+`place = value` evaluates the operands of the place, such as a subscript's
+index, then the value, and then writes to the place. So a value that replaces
+what holds the place does not lose the write.
+
+A compound assignment `place OP= value` is lent the place once the value is
+evaluated, and reads it only then:
+
+<!-- {"fixture":"lend_starts_after_arguments.wado"} -->
+
+```wado
+let mut xs: List<i32> = [0, 0];
+xs[1] += b: {
+    xs = [5, 6];
+    1
+};
+assert xs == [5, 7];
+```
 
 ### Destructuring Assignment
 

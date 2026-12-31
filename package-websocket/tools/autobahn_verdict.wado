@@ -15,7 +15,7 @@ struct Case {
 }
 
 fn passes(verdict: &String) -> bool {
-    return *verdict == "OK" || *verdict == "INFORMATIONAL";
+    return verdict == "OK" || verdict == "INFORMATIONAL";
 }
 
 export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens) {
@@ -24,8 +24,8 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     let mut empty = args().len() == 0;
     for let path of args() {
         let before = cases;
-        let text = fs::read_to_string(&path).unwrap();
-        let agents = from_string::<HashMap<String, HashMap<String, Case>>>(&text).unwrap();
+        let text = fs::read_to_string(path).unwrap();
+        let agents = from_string::<HashMap<String, HashMap<String, Case>>>(text).unwrap();
         for let [agent, results] of agents.entries() {
             for let [id, case] of results.entries() {
                 cases += 1;

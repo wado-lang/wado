@@ -12,7 +12,7 @@ use { BlockMode, Coefficients, MEANS, Rebuilt, SubblockMode } from "./webp_lossy
 
 /// The image of a `VP8 ` chunk.
 internal fn read_lossy(chunk: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
-    let mut data = Reader::of(chunk, ByteOrder::LeastFirst);
+    let mut data = Reader::of(&chunk, ByteOrder::LeastFirst);
     // "0 for key frames", a version of "0 - 3", and "1 when current frame is
     // for display".
     let tag = data.number(3)?;
@@ -129,7 +129,7 @@ impl OddBits {
 
     /// A mode of `tree`, whose leaves are the cases of `E` by their places.
     fn mode<E: ReflectEnum>(&mut self, tree: &List<i32>, odds: &List<u8>, first: i32) -> E {
-        return ReflectEnum::<E>::from_discriminant(self.tree(tree, odds, first)).unwrap();
+        return ReflectEnum::<E>::from_discriminant(self.tree(&tree, &odds, first)).unwrap();
     }
 }
 
@@ -237,11 +237,11 @@ impl FrameHeader {
         // The color space, of which there is one, and whether the samples need
         // no clamping, which clamping leaves as they are.
         bits.literal(2);
-        let segmentation = Segmentation::read(bits);
+        let segmentation = Segmentation::read(&mut bits);
         let is_simple = bits.flag();
         let level = bits.literal(6);
         let filter = FilterKind { is_simple, sharpness: bits.literal(3) };
-        let level_shift = read_level_shift(bits);
+        let level_shift = read_level_shift(&mut bits);
         let partitions = 1 << bits.literal(2);
         let quantizer = bits.literal(7);
         let mut deltas: List<i32> = [];
@@ -321,7 +321,7 @@ impl Segmentation {
         let mut segments: List<Segment> = [];
         for let [own_quantizer, own_level] of self.stated {
             segments.push(Segment {
-                steps: Steps::of(of_frame(quantizer) + own_quantizer, deltas),
+                steps: Steps::of(of_frame(quantizer) + own_quantizer, &deltas),
                 level: of_frame(level) + own_level,
             });
         }
@@ -424,7 +424,7 @@ impl Frame {
         for let row of 0..<self.rows {
             self.modes_left = List::filled(4, SubblockMode::Dc);
             self.held_left = List::filled(EDGE_BLOCKS, 0);
-            let tokens = &mut partitions[row % partitions.len()];
+            let tokens = row % partitions.len();
             for let column of 0..<self.columns {
                 let segment = if self.header.segment_odds.is_empty() {
                     0;
@@ -436,14 +436,14 @@ impl Frame {
                 } else {
                     true;
                 };
-                let modes = self.modes(bits, column);
+                let modes = self.modes(&mut bits, column);
                 let is_split = modes.luma == BlockMode::B;
                 let holds = if is_coded {
                     self.residue(
-                        tokens,
+                        &mut partitions[tokens],
                         column,
                         !is_split,
-                        &self.header.segments[segment].steps,
+                        segment,
                         &mut coefficients,
                     );
                 } else {
@@ -459,7 +459,7 @@ impl Frame {
                     is_inside: is_split || holds,
                 });
             }
-            if bits.is_spent() || tokens.is_spent() {
+            if bits.is_spent() || partitions[tokens].is_spent() {
                 return null;
             }
         }
@@ -509,28 +509,29 @@ impl Frame {
         }
     }
 
-    /// Read the coefficients of a macroblock, and return whether there is one
-    /// that is not 0.
+    /// Read the coefficients of a macroblock of segment `segment`, and return
+    /// whether there is one that is not 0.
     fn residue(
         &mut self,
         tokens: &mut OddBits,
         column: i32,
         has_means: bool,
-        steps: &Steps,
+        segment: i32,
         coefficients: &mut Coefficients,
     ) -> bool {
+        let steps = self.header.segments[segment].steps;
         let mut holds = false;
         let mut read = |block: i32, kind: i32, first: i32, across: i32, down: i32, by: [i32, i32]| {
             let above = column * EDGE_BLOCKS + across;
             let context = self.held_above[above] + self.held_left[down];
             let held = read_block(
-                tokens,
+                &mut tokens,
                 &self.header.coefficient_odds,
                 kind,
                 first,
                 context,
                 by,
-                coefficients,
+                &mut coefficients,
                 block,
             );
             self.held_above[above] = held as i32;
@@ -556,31 +557,13 @@ impl Frame {
 
     /// Predict a macroblock and add its coefficients' residue.
     fn rebuild(&mut self, column: i32, row: i32, modes: &Modes, coefficients: &Coefficients) {
-        let [x, y] = [column * 16, row * 16];
-        let luma = &mut self.planes[0];
-        if modes.luma != BlockMode::B {
-            luma.predict(x, y, 16, modes.luma);
-        }
-        let above_right = luma.above_right(x, y, self.columns * 16);
-        for let i of 0..<16 {
-            let at = luma.place(x + i % 4 * 4, y + i / 4 * 4);
-            if modes.luma == BlockMode::B {
-                let mut beyond = above_right;
-                if i % 4 < 3 {
-                    for let j of 0..<4 {
-                        beyond[j] = luma.samples[at - luma.stride + 4 + j] as i32;
-                    }
-                }
-                luma.predict_subblock(at, modes.subblocks[i], &beyond);
-            }
-            luma.add_residue(at, coefficients, i);
-        }
+        rebuild_luma(&mut self.planes[0], column * 16, row * 16, self.columns * 16, &modes, &coefficients);
         for let p of 1..<3 {
-            let plane = &mut self.planes[p];
-            plane.predict(x / 2, y / 2, 8, modes.chroma);
+            let [x, y] = [column * 8, row * 8];
+            self.planes[p].predict(x, y, 8, modes.chroma);
             for let i of 0..<4 {
-                let at = plane.place(x / 2 + i % 2 * 4, y / 2 + i / 2 * 4);
-                plane.add_residue(at, coefficients, 12 + p * 4 + i);
+                let at = self.planes[p].place(x + i % 2 * 4, y + i / 2 * 4);
+                self.planes[p].add_residue(at, &coefficients, 12 + p * 4 + i);
             }
         }
     }
@@ -607,6 +590,28 @@ impl Frame {
     }
 }
 
+/// Predict the macroblock at `x` and `y` of `luma`, which is `width` samples
+/// across, and add its coefficients' residue.
+fn rebuild_luma(luma: &mut Rebuilt, x: i32, y: i32, width: i32, modes: &Modes, coefficients: &Coefficients) {
+    if modes.luma != BlockMode::B {
+        luma.predict(x, y, 16, modes.luma);
+    }
+    let above_right = luma.above_right(x, y, width);
+    for let i of 0..<16 {
+        let at = luma.place(x + i % 4 * 4, y + i / 4 * 4);
+        if modes.luma == BlockMode::B {
+            let mut beyond = above_right;
+            if i % 4 < 3 {
+                for let j of 0..<4 {
+                    beyond[j] = luma.samples[at - luma.stride + 4 + j] as i32;
+                }
+            }
+            luma.predict_subblock(at, modes.subblocks[i], &beyond);
+        }
+        luma.add_residue(at, &coefficients, i);
+    }
+}
+
 /// Read block `block` of `coefficients`, of kind `kind`, each multiplied by its
 /// step of `by`, and return whether one is not 0. `context` counts the blocks
 /// beside it that have one.
@@ -626,7 +631,7 @@ fn read_block(
     // branch".
     let mut start = 0;
     for let i of first..<16 {
-        let token = tokens.tree(&TOKEN_TREE, odds, ((kind * 8 + BANDS[i]) * 3 + near) * 11, start);
+        let token = tokens.tree(&TOKEN_TREE, &odds, ((kind * 8 + BANDS[i]) * 3 + near) * 11, start);
         if token == END_OF_BLOCK {
             break;
         }
@@ -637,12 +642,11 @@ fn read_block(
         }
         let mut value = token;
         if token > 4 {
-            let [least, extra] = &RANGES[token - 5];
             let mut offset = 0;
-            for let bit of extra {
-                offset = offset << 1 | tokens.read(*bit as i32);
+            for let bit of &RANGES[token - 5].1 {
+                offset = offset << 1 | tokens.read(bit as i32);
             }
-            value = *least + offset;
+            value = RANGES[token - 5].0 + offset;
         }
         near = i32::min(value, 2);
         start = 0;

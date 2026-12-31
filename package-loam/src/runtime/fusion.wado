@@ -81,26 +81,26 @@ impl Plan {
     pub fn reads(&self, recorded: &Recorded) -> List<i32> {
         let mut reads = self.results;
         for let launch of &self.launches {
-            match launch {
-                Node(id) => reads.extend(&recorded.nodes[*id].operands),
-                Kernel(k) => reads.extend(&k.reads(recorded)),
+            match &launch {
+                Node(id) => reads.extend(&recorded.nodes[id].operands),
+                Kernel(k) => reads.extend(&k.reads(&recorded)),
                 Joined(ks) => {
-                    for let k of ks {
-                        reads.extend(&k.reads(recorded));
+                    for let k of &ks {
+                        reads.extend(&k.reads(&recorded));
                     }
                 },
                 Paired(p) => {
-                    reads.extend(&p.first.reads(recorded));
-                    reads.extend(&p.second.reads(recorded));
+                    reads.extend(&p.first.reads(&recorded));
+                    reads.extend(&p.second.reads(&recorded));
                 },
                 Case([id, first, second]) => {
-                    reads.push(recorded.nodes[*id].operands[0]);
-                    reads.extend(&first.reads(recorded));
-                    reads.extend(&second.reads(recorded));
+                    reads.push(recorded.nodes[id].operands[0]);
+                    reads.extend(&first.reads(&recorded));
+                    reads.extend(&second.reads(&recorded));
                 },
                 Repeat([id, body]) => {
-                    reads.extend(&recorded.nodes[*id].operands);
-                    reads.extend(&body.reads(recorded));
+                    reads.extend(&recorded.nodes[id].operands);
+                    reads.extend(&body.reads(&recorded));
                 },
             }
         }
@@ -138,7 +138,7 @@ impl Kernel {
             let factors = recorded.nodes[p].operands;
             match &self.prologue {
                 Some(left) => {
-                    reads.extend(&left.reads(recorded));
+                    reads.extend(&left.reads(&recorded));
                     reads.extend(&factors[1..<factors.len()].to_list());
                 },
                 null => reads.extend(&factors),
@@ -176,7 +176,7 @@ fn splat(values: &List<f32>) -> Option<f32> {
 /// given (`Operation::is_given`), nor one `splats` holds: each node that reads
 /// no argument, by its one value where it has one, which a kernel folds in.
 pub fn planned(recorded: &Recorded, splats: &HashMap<i32, Option<f32>>) -> Plan {
-    return planned_region(recorded, &recorded.body, splats);
+    return planned_region(&recorded, &recorded.body, &splats);
 }
 
 /// `plan`, planned for `was` folding `splats_was`, as `planned` plans `now`
@@ -193,7 +193,7 @@ pub fn replanned(
 ) -> Option<Plan>
     contract was.nodes.len() == now.nodes.len()
 {
-    if !same_splats(splats_was, splats) {
+    if !same_splats(&splats_was, &splats) {
         return null;
     }
     let mut to = HashMap::<i32, i32>::new();
@@ -213,7 +213,7 @@ pub fn replanned(
             from[y] = x;
         }
     }
-    return Option::Some(mapped_plan(plan, &to));
+    return Option::Some(mapped_plan(&plan, &to));
 }
 
 /// Whether planning reads `a` and `b`, one node's operation in two
@@ -246,42 +246,42 @@ fn same_splats(a: &HashMap<i32, Option<f32>>, b: &HashMap<i32, Option<f32>>) -> 
 fn mapped_plan(plan: &Plan, to: &HashMap<i32, i32>) -> Plan {
     let launches: List<Launch> = plan.launches.into_iter().map(|launch| match launch {
         Node(id) => Launch::Node(id),
-        Kernel(k) => Launch::Kernel(mapped_kernel(&k, to)),
-        Joined(ks) => Launch::Joined(ks.into_iter().map(|k| mapped_kernel(&k, to)).collect()),
+        Kernel(k) => Launch::Kernel(mapped_kernel(&k, &to)),
+        Joined(ks) => Launch::Joined(ks.into_iter().map(|k| mapped_kernel(&k, &to)).collect()),
         Paired(p) => Launch::Paired(Pair {
-            first: mapped_kernel(&p.first, to),
-            second: mapped_kernel(&p.second, to),
+            first: mapped_kernel(&p.first, &to),
+            second: mapped_kernel(&p.second, &to),
             op: p.op,
-            operands: mapped_operands(&p.operands, to),
+            operands: mapped_operands(&p.operands, &to),
         }),
         Case([id, first, second]) => Launch::Case([
             id,
-            mapped_plan(&first, to),
-            mapped_plan(&second, to),
+            mapped_plan(&first, &to),
+            mapped_plan(&second, &to),
         ]),
-        Repeat([id, body]) => Launch::Repeat([id, mapped_plan(&body, to)]),
+        Repeat([id, body]) => Launch::Repeat([id, mapped_plan(&body, &to)]),
     }).collect();
     return Plan { launches, results: plan.results };
 }
 
 fn mapped_kernel(k: &Kernel, to: &HashMap<i32, i32>) -> Kernel {
     return Kernel {
-        ..*k,
-        operands: mapped_operands(&k.operands, to),
-        extents: mapped_extents(&k.extents, to),
-        prologue: k.prologue.map(&|p| mapped_kernel(&p, to)),
+        ..k,
+        operands: mapped_operands(&k.operands, &to),
+        extents: mapped_extents(&k.extents, &to),
+        prologue: k.prologue.map(&|p| mapped_kernel(&p, &to)),
     };
 }
 
 fn mapped_operands(operands: &List<KernelOperand>, to: &HashMap<i32, i32>) -> List<KernelOperand> {
-    return (*operands)
+    return operands
         .into_iter()
-        .map(|o| KernelOperand { node: o.node, extents: mapped_extents(&o.extents, to) })
+        .map(|o| KernelOperand { node: o.node, extents: mapped_extents(&o.extents, &to) })
         .collect();
 }
 
 fn mapped_extents(extents: &List<i32>, to: &HashMap<i32, i32>) -> List<i32> {
-    return (*extents).into_iter().map(|x| to[x]).collect();
+    return extents.into_iter().map(|x| to[x]).collect();
 }
 
 /// The nodes a kernel computes, the last of them `root`.
@@ -307,15 +307,15 @@ fn planned_region(recorded: &Recorded, region: &Region, splats: &HashMap<i32, Op
     for let id of region.nodes {
         let node = recorded.nodes[id];
         for let o of &node.operands {
-            read_by(&mut readers, *o, id);
+            read_by(&mut readers, o, id);
         }
         if let Case([first, second]) = &node.op {
-            for let o of branch_reads(recorded, first).into_iter().chain(branch_reads(recorded, second).into_iter()) {
+            for let o of branch_reads(&recorded, &first).into_iter().chain(branch_reads(&recorded, &second).into_iter()) {
                 read_by(&mut readers, o, OUTSIDE);
             }
         }
         if let Repeat(repeat) = &node.op {
-            for let o of branch_reads(recorded, &repeat.body) {
+            for let o of branch_reads(&recorded, &repeat.body) {
                 read_by(&mut readers, o, OUTSIDE);
             }
         }
@@ -328,12 +328,12 @@ fn planned_region(recorded: &Recorded, region: &Region, splats: &HashMap<i32, Op
     for let mut i = region.nodes.len() - 1; i >= 0; i -= 1 {
         let id = region.nodes[i];
         let node = recorded.nodes[id];
-        if splats.contains_key(id) || !fusable(recorded, &node) {
+        if splats.contains_key(id) || !fusable(&recorded, &node) {
             continue;
         }
         if let Some(g) = shared_group(&readers, &group_of, id)
             && !groups[g].product matches { Some(p) && readers[id].contains(&p) }
-            && let Some(join) = joining(recorded, &groups[g], id, splats) {
+            && let Some(join) = joining(&recorded, &groups[g], id, &splats) {
             groups[g].members.push(id);
             match join {
                 _::Step => {
@@ -347,7 +347,7 @@ fn planned_region(recorded: &Recorded, region: &Region, splats: &HashMap<i32, Op
             group_of[id] = g;
             continue;
         }
-        if moves_nothing(recorded, &node) {
+        if moves_nothing(&recorded, &node) {
             continue;
         }
         let alone = Group {
@@ -374,21 +374,21 @@ fn planned_region(recorded: &Recorded, region: &Region, splats: &HashMap<i32, Op
         if let Case([first, second]) = &op {
             launches.push(Launch::Case([
                 id,
-                planned_region(recorded, first, splats),
-                planned_region(recorded, second, splats),
+                planned_region(&recorded, &first, &splats),
+                planned_region(&recorded, &second, &splats),
             ]));
         } else if let Repeat(repeat) = &op {
-            launches.push(Launch::Repeat([id, planned_region(recorded, &repeat.body, splats)]));
+            launches.push(Launch::Repeat([id, planned_region(&recorded, &repeat.body, &splats)]));
         } else if let Some(g) = group_of.get(id) {
             if groups[g].root == id {
-                launches.push(Launch::Kernel(kernel_of(recorded, &groups[g], splats)));
+                launches.push(Launch::Kernel(kernel_of(&recorded, &groups[g], &splats)));
             }
         } else {
             launches.push(Launch::Node(id));
         }
     }
-    let products = joined_products(recorded, paired_products(recorded, &readers, &group_of, launches));
-    return Plan { launches: staged(recorded, &readers, products), results: region.results };
+    let products = joined_products(&recorded, paired_products(&recorded, &readers, &group_of, launches));
+    return Plan { launches: staged(&recorded, &readers, products), results: region.results };
 }
 
 /// `launches` with each product kernel `by_weight` finds whose epilogue reads
@@ -402,7 +402,7 @@ fn paired_products(
 ) -> List<Launch> {
     let mut alone = HashMap::<i32, i32>::new();
     for let i of 0..<launches.len() {
-        if let Kernel(k) = &launches[i] && joinable(recorded, k) matches { Some(_) } {
+        if let Kernel(k) = &launches[i] && joinable(&recorded, &k) matches { Some(_) } {
             alone[k.root] = i;
         }
     }
@@ -412,7 +412,7 @@ fn paired_products(
         let Kernel(second) = launches[i] else {
             continue;
         };
-        let Some(lhs) = by_weight(recorded, &second) else {
+        let Some(lhs) = by_weight(&recorded, &second) else {
             continue;
         };
         let group = group_of[second.root];
@@ -425,8 +425,8 @@ fn paired_products(
             };
             if o.extents == second.extents
                 && !taken.contains(at)
-                && joinable(recorded, &first) == Option::Some(lhs)
-                && pairs_with(recorded, &first, &second)
+                && joinable(&recorded, &first) == Option::Some(lhs)
+                && pairs_with(&recorded, &first, &second)
                 && readers[o.node].into_iter().all(&|r| group_of.get(r) == Option::Some(group)) {
                 pairs[i] = pair_of(&first, &second);
                 taken.insert(at);
@@ -455,9 +455,9 @@ fn pairs_with(recorded: &Recorded, a: &Kernel, b: &Kernel) -> bool {
         b.product.unwrap(),
     ];
     let [pn, qn] = [recorded.nodes[p], recorded.nodes[q]];
-    return (pn.op matches { QuantizedProduct(_) } || rows_by_matrix(recorded, p))
+    return (pn.op matches { QuantizedProduct(_) } || rows_by_matrix(&recorded, p))
         && pn.op == qn.op
-        && weights_alike(recorded, &pn, &qn, 0);
+        && weights_alike(&recorded, &pn, &qn, 0);
 }
 
 /// The weights a product reads: a `DotGeneral`'s right matrix, and a quantized
@@ -470,8 +470,8 @@ pub fn weights_of(product: &RecordedNode) -> List<i32> {
 /// their extents from the axis `from` on.
 fn weights_alike(recorded: &Recorded, a: &RecordedNode, b: &RecordedNode, from: i32) -> bool {
     let [ws, vs] = [
-        weights_of(a),
-        weights_of(b),
+        weights_of(&a),
+        weights_of(&b),
     ];
     if ws.len() != vs.len() {
         return false;
@@ -498,8 +498,8 @@ fn pair_of(first: &Kernel, second: &Kernel) -> Pair {
         }
     }
     return Pair {
-        first: *first,
-        second: *second,
+        first: first,
+        second: second,
         op: second.op.renumbered(&to).substituted(0, &first.op),
         operands,
     };
@@ -530,7 +530,7 @@ fn staged(recorded: &Recorded, readers: &HashMap<i32, List<i32>>, launches: List
             continue;
         };
         let only = readers[lhs].into_iter().all(&|r| products.contains(&r) && recorded.nodes[r].operands[1] != lhs);
-        if only && products.into_iter().all(&|p| rows_by_matrix(recorded, p)) {
+        if only && products.into_iter().all(&|p| rows_by_matrix(&recorded, p)) {
             prologue_of[i] = at;
             taken.insert(at);
         }
@@ -547,12 +547,12 @@ fn staged(recorded: &Recorded, readers: &HashMap<i32, List<i32>>, launches: List
         let Kernel(left) = launches[at] else {
             unreachable();
         };
-        let from = |k: &Kernel| Kernel { ..*k, prologue: Option::Some(left) };
+        let from = |k: &Kernel| Kernel { ..k, prologue: Option::Some(left) };
         out.push(match &launches[i] {
-            Kernel(k) => Launch::Kernel(from(k)),
+            Kernel(k) => Launch::Kernel(from(&k)),
             Joined(ks) => Launch::Joined(ks.into_iter().map(|k| from(&k)).collect()),
             Paired(p) => Launch::Paired(Pair {
-                ..*p,
+                ..p,
                 first: from(&p.first),
                 second: from(&p.second),
             }),
@@ -564,7 +564,7 @@ fn staged(recorded: &Recorded, readers: &HashMap<i32, List<i32>>, launches: List
 
 /// The products the kernels of `launch` compute.
 fn products_of(launch: &Launch) -> List<i32> {
-    return match launch {
+    return match &launch {
         Kernel(k) => match k.product {
             Some(p) => [p],
             null => [],
@@ -603,13 +603,13 @@ fn joined_products(recorded: &Recorded, launches: List<Launch>) -> List<Launch> 
     let mut first_of = HashMap::<i32, i32>::new();
     let mut out: List<Launch> = [];
     for let launch of launches {
-        if let Kernel(k) = &launch && let Some(lhs) = joinable(recorded, k) {
-            if let Some(at) = first_of.get(lhs) && same_dims(recorded, &out[at], k) {
+        if let Kernel(k) = &launch && let Some(lhs) = joinable(&recorded, &k) {
+            if let Some(at) = first_of.get(lhs) && same_dims(&recorded, &out[at], &k) {
                 out[at] = match &out[at] {
-                    Kernel(first) => Launch::Joined([*first, *k]),
+                    Kernel(first) => Launch::Joined([first, k]),
                     Joined(ks) => {
-                        let mut more = *ks;
-                        more.push(*k);
+                        let mut more = ks;
+                        more.push(k);
                         Launch::Joined(more);
                     },
                     _ => unreachable(),
@@ -626,7 +626,7 @@ fn joined_products(recorded: &Recorded, launches: List<Launch>) -> List<Launch> 
 /// The left matrix of `k`'s product, where `by_weight` finds one and `k`
 /// writes the product alone.
 fn joinable(recorded: &Recorded, k: &Kernel) -> Option<i32> {
-    let lhs = by_weight(recorded, k)?;
+    let lhs = by_weight(&recorded, &k)?;
     let stored = operand(0).stored_as(recorded.nodes[k.product.unwrap()].kind);
     return if k.operands.is_empty() && k.op == stored { Option::Some(lhs) } else { null };
 }
@@ -654,9 +654,9 @@ fn by_weight(recorded: &Recorded, k: &Kernel) -> Option<i32> {
 /// contract alike, and are stored in one element. Quantized products must
 /// differ in their columns alone.
 fn same_dims(recorded: &Recorded, launch: &Launch, k: &Kernel) -> bool {
-    let first = match launch {
+    let first = match &launch {
         Kernel(f) => f,
-        Joined(ks) => &ks[0],
+        Joined(ks) => ks[0],
         _ => unreachable(),
     };
     let [a, b] = [
@@ -665,7 +665,7 @@ fn same_dims(recorded: &Recorded, launch: &Launch, k: &Kernel) -> bool {
     ];
     let alike = match a.op {
         DotGeneral(_) => true,
-        QuantizedProduct(_) => weights_alike(recorded, &a, &b, 1),
+        QuantizedProduct(_) => weights_alike(&recorded, &a, &b, 1),
         _ => unreachable(),
     };
     return a.op == b.op && first.op == k.op && alike;
@@ -684,11 +684,11 @@ fn branch_reads(recorded: &Recorded, region: &Region) -> List<i32> {
         let node = recorded.nodes[id];
         reads.extend(&node.operands);
         if let Case([first, second]) = &node.op {
-            reads.extend(&branch_reads(recorded, first));
-            reads.extend(&branch_reads(recorded, second));
+            reads.extend(&branch_reads(&recorded, &first));
+            reads.extend(&branch_reads(&recorded, &second));
         }
         if let Repeat(repeat) = &node.op {
-            reads.extend(&branch_reads(recorded, &repeat.body));
+            reads.extend(&branch_reads(&recorded, &repeat.body));
         }
     }
     return reads;
@@ -727,7 +727,7 @@ fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
         Reduce([_, dims]) => {
             let x = recorded.nodes[node.operands[0]].extents;
             let last = x.len() - 1;
-            *dims == [last] as List<i32> && x[last] != 1;
+            dims == [last] as List<i32> && x[last] != 1;
         },
         // The epilogue reads a value per row of the product's own rows, which
         // are the result's last axis where its right operand leaves one free.
@@ -782,7 +782,7 @@ fn joining(recorded: &Recorded, group: &Group, id: i32, splats: &HashMap<i32, Op
             let rows = recorded.nodes[node.operands[0]].extents;
             let whole = same_space(&rows, &group.space) && rows[rows.len() - 1] == group.space[group.space.len() - 1];
             let fits = group.product matches { null } && (whole || !group.folds && per_row(&group.space, &rows));
-            if fits && reads_fit(recorded, &group.members, &rows, splats) {
+            if fits && reads_fit(&recorded, &group.members, &rows, &splats) {
                 Option::Some(Join::Fold(rows));
             } else {
                 null;
@@ -792,7 +792,8 @@ fn joining(recorded: &Recorded, group: &Group, id: i32, splats: &HashMap<i32, Op
         BroadcastInDim(dims) => {
             let x = recorded.nodes[node.operands[0]].extents;
             step(
-                fits_in(&e, &group.space) && (adds_unit_axes(&x, &e, dims) || spreads_rows(&x, &e, dims, &group.space)),
+                fits_in(&e, &group.space)
+                    && (adds_unit_axes(&x, &e, &dims) || spreads_rows(&x, &e, &dims, &group.space)),
             );
         },
         DotGeneral(_) | QuantizedProduct(_) => if group.product matches { null }
@@ -809,14 +810,14 @@ fn joining(recorded: &Recorded, group: &Group, id: i32, splats: &HashMap<i32, Op
 /// Whether a kernel iterating `space` computes each of `members` and reads
 /// each value they read from outside it, a folded constant aside.
 fn reads_fit(recorded: &Recorded, members: &List<i32>, space: &List<i32>, splats: &HashMap<i32, Option<f32>>) -> bool {
-    for let m of *members {
+    for let m of members {
         let node = recorded.nodes[m];
-        if !fits_in(&node.extents, space) {
+        if !fits_in(&node.extents, &space) {
             return false;
         }
         for let o of node.operands {
             let folded = splats.get(o) matches { Some(Some(_)) };
-            if !members.contains(&o) && !folded && !fits_in(&recorded.nodes[o].extents, space) {
+            if !members.contains(&o) && !folded && !fits_in(&recorded.nodes[o].extents, &space) {
                 return false;
             }
         }
@@ -827,13 +828,13 @@ fn reads_fit(recorded: &Recorded, members: &List<i32>, space: &List<i32>, splats
 /// Whether a broadcast of `x` to `e` along `dims` only adds axes of 1, so it
 /// keeps every element where it is.
 fn adds_unit_axes(x: &List<i32>, e: &List<i32>, dims: &List<i32>) -> bool {
-    return same_space(x, e) && increasing(dims);
+    return same_space(&x, &e) && increasing(&dims);
 }
 
 /// Whether a broadcast of `x`, one value per row of `space`, to `e`, the
 /// whole of `space`, reads each row's value at every element of its row.
 fn spreads_rows(x: &List<i32>, e: &List<i32>, dims: &List<i32>, space: &List<i32>) -> bool {
-    if !same_space(e, space) || !per_row(x, space) || !increasing(dims) {
+    if !same_space(&e, &space) || !per_row(&x, &space) || !increasing(&dims) {
         return false;
     }
     let mut landed: List<i32> = [];
@@ -864,13 +865,13 @@ fn increasing(dims: &List<i32>) -> bool {
 /// Whether `a` and `b` hold their elements in one order: a reshape between
 /// them moves none. Axes of 1 order no element.
 fn same_space(a: &List<i32>, b: &List<i32>) -> bool {
-    return alike_upto(a, a.len(), b, b.len());
+    return alike_upto(&a, a.len(), &b, b.len());
 }
 
 /// Whether `a` holds one value per row of `space`, a row being its last axis.
 fn per_row(a: &List<i32>, space: &List<i32>) -> bool {
     let last = space.len() - 1;
-    return space.len() > 0 && space[last] != 1 && alike_upto(a, a.len(), space, last);
+    return space.len() > 0 && space[last] != 1 && alike_upto(&a, a.len(), &space, last);
 }
 
 /// Whether the first `an` extents of `a` and the first `bn` of `b` are one
@@ -899,15 +900,15 @@ fn alike_upto(a: &List<i32>, an: i32, b: &List<i32>, bn: i32) -> bool {
 /// Whether a kernel iterating `space` computes a value of extents `e`: at
 /// each element, or at each row.
 fn fits_in(e: &List<i32>, space: &List<i32>) -> bool {
-    return same_space(e, space) || per_row(e, space);
+    return same_space(&e, &space) || per_row(&e, &space);
 }
 
 /// The extents a kernel iterating `space` reads a value of extents `e` at.
 fn read_at(e: &List<i32>, space: &List<i32>) -> List<i32> {
-    if same_space(e, space) {
-        return *space;
+    if same_space(&e, &space) {
+        return space;
     }
-    assert per_row(e, space), "a kernel reads a value per element or per row";
+    assert per_row(&e, &space), "a kernel reads a value per element or per row";
     let mut at = space[0..<space.len() - 1].to_list();
     at.push(1);
     return at;
@@ -916,12 +917,12 @@ fn read_at(e: &List<i32>, space: &List<i32>) -> List<i32> {
 /// The kernel computing `group`.
 fn kernel_of(recorded: &Recorded, group: &Group, splats: &HashMap<i32, Option<f32>>) -> Kernel {
     let mut built = Built {
-        group: *group,
+        group: group,
         operands: [],
         op: Expr { steps: [] },
         at: HashMap::new(),
     };
-    let root = built.step_of(recorded, splats, group.root);
+    let root = built.step_of(&recorded, &splats, group.root);
     built.op.ending(root);
     return Kernel {
         op: built.op,
@@ -951,7 +952,7 @@ impl Built {
             return at;
         }
         let at = if self.group.members.contains(&id) {
-            self.computed(recorded, splats, &recorded.nodes[id]);
+            self.computed(&recorded, &splats, &recorded.nodes[id]);
         } else if let Some(Some(v)) = splats.get(id) {
             self.op.shared(Step::Constant(v));
         } else {
@@ -967,30 +968,30 @@ impl Built {
             let product = self.op.shared(Step::Operand(0));
             return self.stored(node.kind, product);
         }
-        let x = self.step_of(recorded, splats, node.operands[0]);
+        let x = self.step_of(&recorded, &splats, node.operands[0]);
         let step = match &node.op {
             Unary(op) => {
-                let at = unary_at(&mut self.op, *op, x);
+                let at = unary_at(&mut self.op, op, x);
                 return self.stored(node.kind, at);
             },
             Binary(op) => Step::Binary([
-                binary_op(*op),
+                binary_op(op),
                 x,
-                self.step_of(recorded, splats, node.operands[1]),
+                self.step_of(&recorded, &splats, node.operands[1]),
             ]),
             // A compared or a selected value is one already stored.
             Compare(direction) => {
                 return self.op.shared(Step::Binary([
-                    compared_op(*direction),
+                    compared_op(direction),
                     x,
-                    self.step_of(recorded, splats, node.operands[1]),
+                    self.step_of(&recorded, &splats, node.operands[1]),
                 ]));
             },
             _::Select => {
                 return self.op.shared(Step::Select([
                     x,
-                    self.step_of(recorded, splats, node.operands[1]),
-                    self.step_of(recorded, splats, node.operands[2]),
+                    self.step_of(&recorded, &splats, node.operands[1]),
+                    self.step_of(&recorded, &splats, node.operands[2]),
                 ]));
             },
             _::Convert => {
@@ -1005,7 +1006,7 @@ impl Built {
             _::Reshape | BroadcastInDim(_) => {
                 return x;
             },
-            Reduce([fold, _]) => Step::Fold([*fold, x]),
+            Reduce([fold, _]) => Step::Fold([fold, x]),
             _ => unreachable(),
         };
         let at = self.op.shared(step);
@@ -1024,7 +1025,7 @@ impl Built {
         let at = match self.operands.position(&|o| o.node == id) {
             Some(k) => k,
             null => {
-                self.operands.push(KernelOperand { node: id, extents: read_at(extents, &self.group.space) });
+                self.operands.push(KernelOperand { node: id, extents: read_at(&extents, &self.group.space) });
                 self.operands.len() - 1;
             },
         };

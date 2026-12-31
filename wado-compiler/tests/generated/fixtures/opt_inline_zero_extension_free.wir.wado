@@ -232,17 +232,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_inline_zero_extension_free.wado/$tmpl$222261c75441ed71,[u64]>$specialized0$specialized0$sroa[t.h0]"(t) {
     let pos: i32;
-    let digit_count_65: i32;
+    let digit_count_63: i32;
     let tens: i32;
     let pair: i32;
-    let $sroa_out_repr_261: ref Array<u8>;
+    let $sroa_out_repr_255: ref Array<u8>;
     let q: u64;
-    let $sroa_write_back_264: ref "core:prelude/string.wado//String";
-    $sroa_out_repr_261 = builtin::array_new<u8>(16);
-    $inline_core_prelude_string_wado_String__internal_push_view_20: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_20;
+    let $sroa_write_back_258: ref "core:prelude/string.wado//String";
+    $sroa_out_repr_255 = builtin::array_new<u8>(16);
+    $inline_core_prelude_string_wado_String__internal_push_view_19: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_19;
     };
-    if @unlikely(local.tee digit_count_65($inline_count_digits_u64_0: block -> i32 {
+    if @unlikely(local.tee digit_count_63($inline_count_digits_u64_0: block -> i32 {
         if t <u 100000_i64 {
             if t <u 100_i64 {
                 if t <u 10_i64 {
@@ -303,28 +303,28 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_inlin
         break $inline_count_digits_u64_0: 20;
     }) > 16) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_264(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_261, used: 0 }), digit_count_65);
-        $sroa_out_repr_261 = $sroa_write_back_264.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_258(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_255, used: 0 }), digit_count_63);
+        $sroa_out_repr_255 = $sroa_write_back_258.repr;
     }
-    pos = digit_count_65;
+    pos = digit_count_63;
     b38: block {
         l39: loop {
             break_if b38 pos < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(t - (local.tee q(t /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>($sroa_out_repr_261, pos - 1, (48 + pair) - (tens * 10));
-            builtin::array_set<u8>($sroa_out_repr_261, pos - 2, 48 + tens);
+            builtin::array_set<u8>($sroa_out_repr_255, pos - 1, (48 + pair) - (tens * 10));
+            builtin::array_set<u8>($sroa_out_repr_255, pos - 2, 48 + tens);
             pos = pos - 2;
             t = q;
             continue l39;
         };
     };
     if pos > 0 {
-        builtin::array_set<u8>($sroa_out_repr_261, 0, 48 + builtin::i32_wrap_i64(t %u 10_i64));
+        builtin::array_set<u8>($sroa_out_repr_255, 0, 48 + builtin::i32_wrap_i64(t %u 10_i64));
     }
-    $inline_core_prelude_string_wado_String__internal_push_view_38: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_38;
+    $inline_core_prelude_string_wado_String__internal_push_view_36: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_36;
     };
-    return $sroa_out_repr_261, digit_count_65;
+    return $sroa_out_repr_255, digit_count_63;
 }
 
 export fn "./opt_inline_zero_extension_free.wado/$cm_export__run" as "run"

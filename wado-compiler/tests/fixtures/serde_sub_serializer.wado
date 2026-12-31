@@ -34,20 +34,18 @@ affine trait Serializer with () {
 }
 
 // Mock text serializer
-// Sub-serializer holds `&mut TextSerializer` so writes flow back to
-// the outer instance — see serde_serialize_struct.wado for the
-// rationale.
+// A sub-serializer writes the outer instance's buffer, a cell the two share.
 struct TextSerializer {
-    buf: String,
+    buf: Shared<String>,
 }
 
-affine struct TextSeqSerializer {
-    parent: &mut TextSerializer,
+struct TextSeqSerializer {
+    parent: TextSerializer,
     count: i32,
 }
 
-affine struct TextStructSerializer {
-    parent: &mut TextSerializer,
+struct TextStructSerializer {
+    parent: TextSerializer,
     count: i32,
 }
 
@@ -56,17 +54,17 @@ impl Serializer for TextSerializer {
     type StructSerializer = TextStructSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        self.buf.push_str(&`${v}`);
+        self.buf.value.push_str(`${v}`);
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn serialize_string(&mut self, v: &String) -> Result<(), SerializeError> {
-        self.buf.push_str(&`"${*v}"`);
+        self.buf.value.push_str(`"${v}"`);
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn begin_seq(&mut self, len: i32) -> Result<TextSeqSerializer, SerializeError> {
-        self.buf.push_str(&"[");
+        self.buf.value.push_str("[");
         return Result::<TextSeqSerializer, SerializeError>::Ok(TextSeqSerializer {
             parent: self,
             count: 0,
@@ -74,7 +72,7 @@ impl Serializer for TextSerializer {
     }
 
     fn begin_struct(&mut self, name: &String, fields: i32) -> Result<TextStructSerializer, SerializeError> {
-        self.buf.push_str(&"{");
+        self.buf.value.push_str("{");
         return Result::<TextStructSerializer, SerializeError>::Ok(TextStructSerializer {
             parent: self,
             count: 0,
@@ -85,15 +83,15 @@ impl Serializer for TextSerializer {
 impl SerializeSeq for TextSeqSerializer {
     fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
         if self.count > 0 {
-            self.parent.buf.push_str(&",");
+            self.parent.buf.value.push_str(",");
         }
-        value.serialize::<TextSerializer>(self.parent);
+        value.serialize::<TextSerializer>(&mut self.parent);
         self.count += 1;
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn end(&mut self) -> Result<(), SerializeError> {
-        self.parent.buf.push_str(&"]");
+        self.parent.buf.value.push_str("]");
         return Result::<(), SerializeError>::Ok(());
     }
 }
@@ -101,16 +99,16 @@ impl SerializeSeq for TextSeqSerializer {
 impl SerializeStruct for TextStructSerializer {
     fn field<T: Serialize>(&mut self, name: &String, value: &T) -> Result<(), SerializeError> {
         if self.count > 0 {
-            self.parent.buf.push_str(&",");
+            self.parent.buf.value.push_str(",");
         }
-        self.parent.buf.push_str(&`"${*name}":`);
-        value.serialize::<TextSerializer>(self.parent);
+        self.parent.buf.value.push_str(`"${name}":`);
+        value.serialize::<TextSerializer>(&mut self.parent);
         self.count += 1;
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn end(&mut self) -> Result<(), SerializeError> {
-        self.parent.buf.push_str(&"}");
+        self.parent.buf.value.push_str("}");
         return Result::<(), SerializeError>::Ok(());
     }
 }
@@ -118,18 +116,18 @@ impl SerializeStruct for TextStructSerializer {
 // Serialize impls
 impl Serialize for i32 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i32(*self);
+        return s.serialize_i32(self);
     }
 }
 
 impl Serialize for String {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_string(self);
+        return s.serialize_string(&self);
     }
 }
 
 export fn run() with Stdout {
-    let mut ser = TextSerializer { buf: "" };
+    let mut ser = TextSerializer { buf: Shared::new("") };
 
     // Test sequence serialization
     let mut seq = ser.begin_seq(3);
@@ -142,10 +140,10 @@ export fn run() with Stdout {
         s.element::<i32>(&c);
         s.end();
     }
-    println(`seq: ${ser.buf}`);
+    println(`seq: ${ser.buf.value}`);
 
     // Test struct serialization
-    ser.buf = "";
+    ser.buf.value = "";
     let mut st = ser.begin_struct(&"User", 2);
     if let Ok(mut s) = move st {
         let name = "Alice";
@@ -154,7 +152,7 @@ export fn run() with Stdout {
         s.field::<i32>(&"age", &age);
         s.end();
     }
-    println(`struct: ${ser.buf}`);
+    println(`struct: ${ser.buf.value}`);
 }
 
 __DATA__

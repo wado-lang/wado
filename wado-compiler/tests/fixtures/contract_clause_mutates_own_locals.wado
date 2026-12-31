@@ -9,8 +9,8 @@ fn fill(v: &mut List<i32>) {
 fn total(xs: &List<i32>) -> i32
     contract non_negative: {
         let mut sum = 0;
-        for let x of xs { sum += *x; }
-        let mut copy = *xs;
+        for let x of &xs { sum += x; }
+        let mut copy = xs;
         copy.push(0);
         fill(&mut copy);
         let mut seen = 0;
@@ -20,7 +20,7 @@ fn total(xs: &List<i32>) -> i32
     }
 {
     let mut sum = 0;
-    for let x of xs { sum += *x; }
+    for let x of &xs { sum += x; }
     return sum;
 }
 

@@ -21,7 +21,7 @@ use { HashMap } from "core:collections";
 use { Uuid } from "core:uuid";
 
 fn enc<T: Serialize>(v: &T) -> String {
-    return to_bytes::<T>(v).unwrap().to_hex();
+    return to_bytes::<T>(&v).unwrap().to_hex();
 }
 
 /// Parse a hex string into bytes for decode-side fixtures. Spaces separate
@@ -45,7 +45,7 @@ fn hex(s: String) -> ByteList {
 }
 
 fn roundtrips<T: Serialize + Deserialize + Eq>(v: &T) -> bool {
-    return from_bytes::<T, ByteList>(to_bytes::<T>(v).unwrap()) matches { Ok(back) && back == *v };
+    return from_bytes::<T, ByteList>(to_bytes::<T>(&v).unwrap()) matches { Ok(back) && back == v };
 }
 
 fn decodes_err<T: Deserialize>(b: ByteList) -> bool {
@@ -502,7 +502,7 @@ test "tuple from an indefinite array consumes the break" {
 }
 
 fn enc_canon<T: Serialize>(v: &T) -> String {
-    return to_bytes_canonical::<T>(v).unwrap().to_hex();
+    return to_bytes_canonical::<T>(&v).unwrap().to_hex();
 }
 
 test "canonical: map keys sorted by encoded bytewise order" {
@@ -964,9 +964,13 @@ impl Deserialize for Tagged {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Tagged, DeserializeError> {
         let mut va = d.begin_variant("Tagged", 2)?;
         // CBOR reads the name and the shape with the tag, so neither can fail here.
-        let name = va.variant_name(d).unwrap();
-        let payload: Option<i32> = if va.is_unit(d).unwrap() { null } else { Option::Some(va.payload::<i32>(d)?) };
-        va.end(d)?;
+        let name = va.variant_name(&mut d).unwrap();
+        let payload: Option<i32> = if va.is_unit(&mut d).unwrap() {
+            null;
+        } else {
+            Option::Some(va.payload::<i32>(&mut d)?);
+        };
+        va.end(&mut d)?;
         return Result::Ok(Tagged { name, payload });
     }
 }
@@ -1097,13 +1101,13 @@ struct IntKeyed {
 impl Serialize for IntKeyed {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(3).unwrap();
-        m.key(s, &-1).unwrap();
-        m.value(s, &3).unwrap();
-        m.key(s, &100).unwrap();
-        m.value(s, &2).unwrap();
-        m.key(s, &10).unwrap();
-        m.value(s, &1).unwrap();
-        return m.end(s);
+        m.key(&mut s, &-1).unwrap();
+        m.value(&mut s, &3).unwrap();
+        m.key(&mut s, &100).unwrap();
+        m.value(&mut s, &2).unwrap();
+        m.key(&mut s, &10).unwrap();
+        m.value(&mut s, &1).unwrap();
+        return m.end(&mut s);
     }
 }
 
@@ -1138,10 +1142,10 @@ impl Serialize for BadEntry {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(1).unwrap();
         if self.bad_key {
-            return m.key(s, &Unencodable {});
+            return m.key(&mut s, &Unencodable {});
         }
-        m.key(s, &1).unwrap();
-        return m.value(s, &Unencodable {});
+        m.key(&mut s, &1).unwrap();
+        return m.value(&mut s, &Unencodable {});
     }
 }
 
@@ -1152,8 +1156,8 @@ struct HoldsUnencodable {
 impl Serialize for HoldsUnencodable;
 
 fn fails_to_encode<T: Serialize>(v: &T) -> bool {
-    let compact = to_bytes(v) matches { Err(e) && e.kind == SerializeErrorKind::UnsupportedValue };
-    let canonical = to_bytes_canonical(v) matches { Err(e) && e.kind == SerializeErrorKind::UnsupportedValue };
+    let compact = to_bytes(&v) matches { Err(e) && e.kind == SerializeErrorKind::UnsupportedValue };
+    let canonical = to_bytes_canonical(&v) matches { Err(e) && e.kind == SerializeErrorKind::UnsupportedValue };
     return compact && canonical;
 }
 

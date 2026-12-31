@@ -27,7 +27,7 @@ internal fn char_at(src: &StrSlice, pos: i32) -> char
 
 internal fn char_after(src: &StrSlice, pos: i32) -> char {
     let next = src.ceil_char_boundary(pos + 1);
-    return if next < src.len() { char_at(src, next) } else { '\u{0}' };
+    return if next < src.len() { char_at(&src, next) } else { '\u{0}' };
 }
 
 internal fn char_count(src: &StrSlice, start: i32, end: i32) -> i32
@@ -95,9 +95,9 @@ internal fn with_expected<S: AsStrSlice>(message: S, expected: &List<String>) ->
     out.push_str("expected ");
     for let mut i = 0; i < n; i += 1 {
         if i > 0 {
-            out.push_str(&if i == n - 1 { " or " } else { ", " });
+            out.push_str(if i == n - 1 { " or " } else { ", " });
         }
-        out.push_str(&expected[i]);
+        out.push_str(expected[i]);
     }
     out.push_str("; ");
     out.push_str(message);
@@ -110,7 +110,7 @@ internal fn char_pos_in_line(src: &StrSlice, pos: i32) -> i32 {
     while line_start > 0 && vouched src.byte_at(line_start - 1) != b'\n' {
         line_start -= 1;
     }
-    return char_count(src, line_start, end);
+    return char_count(&src, line_start, end);
 }
 
 internal fn line_starts(src: &StrSlice) -> List<i32> {
@@ -138,8 +138,8 @@ internal fn line_at(starts: &List<i32>, pos: i32) -> i32 {
 }
 
 internal fn line_col_at(src: &StrSlice, starts: &List<i32>, pos: i32) -> [i32, i32] {
-    let line = line_at(starts, pos);
-    return [line, char_count(src, starts[line - 1], pos)];
+    let line = line_at(&starts, pos);
+    return [line, char_count(&src, starts[line - 1], pos)];
 }
 
 pub flags TokenFlags {
@@ -305,7 +305,7 @@ impl TokenStream {
     }
 
     pub fn push_token_text_escaped(&self, out: &mut String, i: i32) {
-        push_escaped(out, &self.src, self.start_at(i), self.end_at(i));
+        push_escaped(&mut out, &self.src, self.start_at(i), self.end_at(i));
     }
 
     pub fn rule_text(&self, start_tok: i32, end_tok: i32) -> String {

@@ -188,11 +188,11 @@ test "a reference reaches a schema another document identifies by its `$id`" {
 }
 
 fn served(u: &Uri) -> Result<Schema, String> {
-    return match `${*u}` {
+    return match `${u}` {
         "https://x.test/int.json" => Result::Ok(Schema::parse(#"{"type": "integer"}"#).unwrap()),
         "https://x.test/defs.json" => Result::Ok(Schema::parse(##"{"$defs": {"i": {"$ref": "int.json"}}}"##).unwrap()),
         "https://x.test/moved.json" => Result::Ok(Schema::parse(#"{"$id": "https://y.test/s"}"#).unwrap()),
-        _ => Result::Err(`no ${*u}`),
+        _ => Result::Err(`no ${u}`),
     };
 }
 
@@ -207,8 +207,8 @@ test "a loader fetches each document the root reaches, once, then the set compil
     set.insert(uri("https://x.test/unreached.json"), Schema::parse(#"{"$ref": "nobody.json"}"#).unwrap());
     let mut fetched: List<String> = [];
     let mut recording = |u: &Uri| {
-        fetched.push(`${*u}`);
-        return served(u);
+        fetched.push(`${u}`);
+        return served(&u);
     };
     set.load(&root, &mut recording).unwrap();
     // The URI a document was retrieved from names it, whatever its `$id` says.
@@ -253,8 +253,8 @@ test "the documents fetched before a loader fails stay in the set" {
     set.insert(root, Schema::parse(#"{"allOf": [{"$ref": "int.json"}, {"$ref": "gone.json"}]}"#).unwrap());
     let mut fetched: List<String> = [];
     let mut recording = |u: &Uri| {
-        fetched.push(`${*u}`);
-        return served(u);
+        fetched.push(`${u}`);
+        return served(&u);
     };
     assert set.load(&root, &mut recording) matches { Err(Failed(_)) };
     assert set.load(&root, &mut recording) matches { Err(Failed(_)) };

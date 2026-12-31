@@ -127,7 +127,7 @@ pub fn run_agent(
         let last = turns == max_turns;
         let started = (MonotonicClock::now() - first) as f64 / 1e9;
         let turn = match converse(
-            credential,
+            &mut credential,
             model,
             system,
             &declared,
@@ -186,8 +186,8 @@ pub fn run_agent(
 /// for its input did nothing, so it spends nothing.
 fn count_of(calls: &List<Call>, name: &String) -> i32 {
     let mut n = 0;
-    for let c of calls {
-        if c.name == *name && !c.is_error {
+    for let c of &calls {
+        if c.name == name && !c.is_error {
             n += 1;
         }
     }

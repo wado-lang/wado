@@ -1,0 +1,18 @@
+// Quoted by docs/spec-memory.md § Where a Lend Stands.
+struct Point { x: i32, y: i32 }
+
+export fn run() {
+    let p = Point { x: 1, y: 2 };
+    let r = &p;                      // Error: nothing bounds how long `r` lasts
+    let ps: List<&Point> = [];       // Error: a `&` is no type of its own
+    assert r.x == 1 && ps.is_empty();
+}
+
+__DATA__
+{
+    "compile_error": ":6:13: ",
+    "compile_errors_contains": [
+        ":7:19: "
+    ],
+    "compile_error_codes": ["MISPLACED_LEND"]
+}

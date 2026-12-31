@@ -7,7 +7,7 @@ global mut PLAIN: i32 = 0;
 global mut COUNT: Count = 0;
 
 fn bump(n: &mut i32) {
-    *n += 1;
+    n += 1;
 }
 
 test "a scalar global lent mutably" {
@@ -21,12 +21,12 @@ test "a scalar newtype global lent through a reference cast" {
 }
 
 fn bump_and_add(n: &mut i32) {
-    *n += 1;
+    n += 1;
     PLAIN = PLAIN + 10;
 }
 
 fn set_then_read(n: &mut i32) -> i32 {
-    *n = 5;
+    n = 5;
     return PLAIN;
 }
 

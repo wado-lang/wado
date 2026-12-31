@@ -21,7 +21,7 @@ use { CodeWriter, GlobalSpec } from "wado-lang:wadopoet";
 /// helper call; otherwise a 120-keyword set inlined at every dispatch
 /// site bloats the generated wasm by hundreds of KB.
 internal fn gen_scan_lookahead_condition(ctx: &mut EmitContext, sig: &List<List<i32>>) -> String {
-    return join_lookahead_condition(ctx, sig, sig.len(), LookaheadAccess::Scan);
+    return join_lookahead_condition(&mut ctx, &sig, sig.len(), LookaheadAccess::Scan);
 }
 
 /// No token kinds: the default for a parameter naming the kinds already proven
@@ -30,17 +30,17 @@ internal global NO_KINDS: List<i32> = [];
 
 /// A token set as the by-reference argument a membership test reads.
 internal fn sync_set_ref(ctx: &mut EmitContext, sync: &List<i32>) -> String {
-    return `&${ctx.sync_bits_ref(ctx.sync_set(*sync))}`;
+    return `&${ctx.sync_bits_ref(ctx.sync_set(sync))}`;
 }
 
 /// A token set as the by-reference kind list a diagnostic names.
 internal fn expected_set_ref(ctx: &mut EmitContext, expected: &List<i32>) -> String {
-    return `&${ctx.sync_list_ref(ctx.sync_set(*expected))}`;
+    return `&${ctx.sync_list_ref(ctx.sync_set(expected))}`;
 }
 
 /// `p.expect_set(...)` consuming one token of `kinds`.
 internal fn expect_set_call(ctx: &mut EmitContext, kinds: &List<i32>) -> String {
-    let set = ctx.sync_set(*kinds);
+    let set = ctx.sync_set(kinds);
     return `p.expect_set(&${ctx.sync_bits_ref(set)}, &${ctx.sync_list_ref(set)})`;
 }
 
@@ -67,20 +67,20 @@ fn join_lookahead_condition(ctx: &mut EmitContext, sig: &List<List<i32>>, depth:
             },
             _::Parse => {
                 let check_expr = if d == 0 { `p.peek_kind()` } else { `p.peek_at(${d})` };
-                ctx.kind_check_str(&sig[d], &check_expr);
+                ctx.kind_check_str(&sig[d], check_expr);
             },
             _::ParseKind => {
                 let check_expr = if d == 0 { DISPATCH_KIND_LOCAL } else { `p.peek_at(${d})` };
-                ctx.kind_check_str(&sig[d], &check_expr);
+                ctx.kind_check_str(&sig[d], check_expr);
             },
         };
-        result.push_str(&part);
+        result.push_str(part);
     }
     return result;
 }
 
 internal fn gen_lookahead_condition(ctx: &mut EmitContext, sig: &List<List<i32>>) -> String {
-    return join_lookahead_condition(ctx, sig, sig.len(), LookaheadAccess::Parse);
+    return join_lookahead_condition(&mut ctx, &sig, sig.len(), LookaheadAccess::Parse);
 }
 
 /// Emit the runtime FOLLOW tables: `FOLLOW_TABLES` holds every distinct
@@ -116,7 +116,7 @@ internal fn gen_follow_tables(w: &mut CodeWriter, ctx: &EmitContext, used: &Hash
         for let r of &site {
             readings.push(`${r.positions.len() << 1 | if r.ends { 1 } else { 0 }}`);
             for let position of &r.positions {
-                readings.push(`${intern_position_set(&mut sets, &bits_ids(position))}`);
+                readings.push(`${intern_position_set(&mut sets, &bits_ids(&position))}`);
             }
         }
         starts.push(`${readings.len()}`);
@@ -127,7 +127,7 @@ internal fn gen_follow_tables(w: &mut CodeWriter, ctx: &EmitContext, used: &Hash
     let mut rendered: List<String> = [];
     for let set of &sets {
         assert !set.is_empty(), "a reading's position takes some kind";
-        let words = kind_bitset_words(set);
+        let words = kind_bitset_words(&set);
         assert words.len() <= stride;
         rendered.extend(&words);
         for let _ of words.len()..<stride {
@@ -151,17 +151,17 @@ internal fn gen_follow_tables(w: &mut CodeWriter, ctx: &EmitContext, used: &Hash
 /// `k & 31` of word `k >> 5`.
 internal fn kind_bitset_words(set: &List<i32>) -> List<String> {
     let mut words: List<i32> = [];
-    for let kind of set {
-        assert *kind >= 0;
-        let w = *kind >> 5;
+    for let kind of &set {
+        assert kind >= 0;
+        let w = kind >> 5;
         while words.len() <= w {
             words.push(0);
         }
-        words[w] |= 1 << (*kind & 31);
+        words[w] |= 1 << (kind & 31);
     }
     let mut out: List<String> = [];
     for let word of &words {
-        out.push(if *word == i32::MIN { String::from("i32::MIN") } else { `${*word}` });
+        out.push(if word == i32::MIN { String::from("i32::MIN") } else { `${word}` });
     }
     return out;
 }
@@ -172,7 +172,7 @@ internal fn kind_bitset_words(set: &List<i32>) -> List<String> {
 fn site_heads(site: &List<Reading>) -> [List<i32>, bool] {
     let mut heads: List<u64> = [];
     let mut has_empty = false;
-    for let r of site {
+    for let r of &site {
         if r.positions.is_empty() {
             has_empty = true;
         } else {
@@ -187,11 +187,11 @@ fn site_heads(site: &List<Reading>) -> [List<i32>, bool] {
 /// interns a handful of distinct positions, so a scan beats a map.
 fn intern_position_set(sets: &mut List<List<i32>>, set: &List<i32>) -> i32 {
     for let mut i = 0; i < sets.len(); i += 1 {
-        if sets[i] == *set {
+        if sets[i] == set {
             return i;
         }
     }
-    sets.push(*set);
+    sets.push(set);
     return sets.len() - 1;
 }
 
@@ -201,17 +201,17 @@ fn intern_position_set(sets: &mut List<List<i32>>, set: &List<i32>) -> i32 {
 internal fn gen_sync_set_globals(w: &mut CodeWriter, ctx: &EmitContext, used: &HashSet<String>) {
     // Also the empty wanted-set `fail` takes, so a lexer-only grammar — whose
     // `Parser` runtime is still emitted — needs it too.
-    GlobalSpec::new("EMPTY_SYNC", "KindSet", "[]").emit(w);
-    GlobalSpec::new("NO_EXPECTED", "List<TokenKind>", "[]").emit(w);
+    GlobalSpec::new("EMPTY_SYNC", "KindSet", "[]").emit(&mut w);
+    GlobalSpec::new("NO_EXPECTED", "List<TokenKind>", "[]").emit(&mut w);
     for let entry of ctx.tables.sync_sets() {
         let bits = sync_bits_name(entry.id);
         if used.contains(bits) {
-            GlobalSpec::new(bits, "KindSet", `[${kind_bitset_words(&entry.tokens).join(", ")}]`).emit(w);
+            GlobalSpec::new(bits, "KindSet", `[${kind_bitset_words(&entry.tokens).join(", ")}]`).emit(&mut w);
         }
         let list = sync_list_name(entry.id);
         if used.contains(list) {
             GlobalSpec::new(list, "List<TokenKind>", `[${ctx.vocabulary.token_names_of(&entry.tokens).join(", ")}]`).emit(
-                w,
+                &mut w,
             );
         }
     }
@@ -219,12 +219,12 @@ internal fn gen_sync_set_globals(w: &mut CodeWriter, ctx: &EmitContext, used: &H
 }
 
 internal fn build_lookahead_condition(ctx: &mut EmitContext, pos_sets: &List<List<i32>>, depth: i32) -> String {
-    return join_lookahead_condition(ctx, pos_sets, depth, LookaheadAccess::ParseKind);
+    return join_lookahead_condition(&mut ctx, &pos_sets, depth, LookaheadAccess::ParseKind);
 }
 
 /// `build_lookahead_condition` inside a scan, which reads `kind` as the parse does.
 internal fn build_scan_lookahead_condition(ctx: &mut EmitContext, pos_sets: &List<List<i32>>, depth: i32) -> String {
-    return join_lookahead_condition(ctx, pos_sets, depth, LookaheadAccess::ScanKind);
+    return join_lookahead_condition(&mut ctx, &pos_sets, depth, LookaheadAccess::ScanKind);
 }
 
 internal fn find_needed_depth(all_position_sets: &List<List<List<i32>>>) -> i32 {

@@ -34,10 +34,10 @@ pub fn eval<S: AsStrSlice>(input: S) -> Result<i64, String> {
 /// error-recovery node, say) — impossible here after `ok()`, so a codegen bug.
 fn eval_expr(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Result<i64, String> {
     return match s.expr_alt(node) {
-        Some(_::Num) => int_value(s, node, toks),
-        Some(_::Paren) => eval_first_child(s, node, toks),
-        Some(_::MulDiv) => fold_binary(s, node, toks),
-        Some(_::AddSub) => fold_binary(s, node, toks),
+        Some(_::Num) => int_value(&s, node, &toks),
+        Some(_::Paren) => eval_first_child(&s, node, &toks),
+        Some(_::MulDiv) => fold_binary(&s, node, &toks),
+        Some(_::AddSub) => fold_binary(&s, node, &toks),
         null => panic("expr: node has no stamped alternative"),
     };
 }
@@ -47,7 +47,7 @@ fn eval_expr(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Resul
 fn eval_first_child(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Result<i64, String> {
     for let mut c = s.first_child(node); c >= 0; c = s.next_sibling(c) {
         if s.is_node(c) {
-            return eval_expr(s, c, toks);
+            return eval_expr(&s, c, &toks);
         }
     }
     panic("expr: expected a child rule node");
@@ -63,7 +63,7 @@ fn fold_binary(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Res
     for let mut c = s.first_child(node); c >= 0; c = s.next_sibling(c) {
         match s.child_kind(c) {
             _::Node => {
-                let v = eval_expr(s, c, toks)?;
+                let v = eval_expr(&s, c, &toks)?;
                 if have_left {
                     right = v;
                 } else {
@@ -76,7 +76,7 @@ fn fold_binary(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Res
             },
         }
     }
-    return apply(left, &op, right);
+    return apply(left, op, right);
 }
 
 fn apply<S: AsStrSlice>(a: i64, op: S, b: i64) -> Result<i64, String> {
@@ -101,7 +101,7 @@ fn int_value(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Resul
     for let mut c = s.first_child(node); c >= 0; c = s.next_sibling(c) {
         if s.is_token(c) {
             let text = toks.token_text(s.token_index(c));
-            return match i64::from_str(&text) {
+            return match i64::from_str(text) {
                 Ok(v) => Result::Ok(v),
                 Err(_) => Result::Err(`integer literal out of range: ${text}`),
             };

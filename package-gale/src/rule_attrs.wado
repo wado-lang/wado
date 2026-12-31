@@ -9,8 +9,8 @@ use { ActionFacts, AltTokens, AttrEnv, LabelInfo, RuleAttrs } from "./gir/rule_a
 
 /// The `ActionFacts` of the grammar whose parser rules are `rules`.
 internal fn action_facts(rules: &List<ParserRule>) -> ActionFacts {
-    let [owner_of, owners] = predicate_fn_owners(rules);
-    return ActionFacts::new(rule_attrs_table(rules), owner_of, owners);
+    let [owner_of, owners] = predicate_fn_owners(&rules);
+    return ActionFacts::new(rule_attrs_table(&rules), owner_of, owners);
 }
 
 /// `rule_attrs_of` for each of `rules`, in their order.
@@ -29,14 +29,14 @@ fn predicate_fn_owners(parser_rules: &List<ParserRule>) -> [HashMap<i32, i32>, L
             let id = a.source.action_id;
             let owner = by_text.get_or_insert(a.source.text.trim().to_string(), id);
             if owner == id {
-                owners.push(*a);
+                owners.push(a);
             }
             owner_of[id] = owner;
         }
     };
-    for let rule of parser_rules {
+    for let rule of &parser_rules {
         for let alt of &rule.alternatives {
-            each_alt_action(alt, &mut own);
+            each_alt_action(&alt, &mut own);
         }
     }
     return [owner_of, owners];
@@ -46,22 +46,22 @@ fn rule_attrs_of(rule: &ParserRule) -> RuleAttrs {
     let mut action_bodies: List<String> = [];
     let mut action_ids: List<i32> = [];
     for let a of &[rule.init_action, rule.after_action] {
-        if let Some(src) = a {
+        if let Some(src) = &a {
             action_bodies.push(src.text);
             action_ids.push(src.action_id);
         }
     }
     for let alt of &rule.alternatives {
-        push_alt_action_bodies(alt, &mut action_bodies);
-        each_alt_action(alt, &mut |a| action_ids.push(a.source.action_id));
+        push_alt_action_bodies(&alt, &mut action_bodies);
+        each_alt_action(&alt, &mut |a| action_ids.push(a.source.action_id));
     }
     return RuleAttrs {
         name: rule.name,
         args: rule.args,
         returns_decls: rule.returns_decls,
         locals_decls: rule.locals_decls,
-        left_recursive: rule_is_left_recursive(rule),
-        env: build_attr_env(rule),
+        left_recursive: rule_is_left_recursive(&rule),
+        env: build_attr_env(&rule),
         action_bodies,
         action_ids,
         alt_tokens: rule.alternatives
@@ -73,8 +73,8 @@ fn rule_attrs_of(rule: &ParserRule) -> RuleAttrs {
 
 fn token_counts(elements: &List<Element>) -> HashMap<String, i32> {
     let mut out = HashMap::<String, i32>::new();
-    for let e of elements {
-        for let [name, n] of token_counts_in(e).entries() {
+    for let e of &elements {
+        for let [name, n] of token_counts_in(&e).entries() {
             out[name] = out.get_str(name).unwrap_or(0) + n;
         }
     }
@@ -82,7 +82,7 @@ fn token_counts(elements: &List<Element>) -> HashMap<String, i32> {
 }
 
 fn token_counts_in(e: &Element) -> HashMap<String, i32> {
-    return match e {
+    return match &e {
         TokenRef(t) => {
             let mut one = HashMap::<String, i32>::new();
             one[t.name] = 1;
@@ -119,21 +119,21 @@ fn push_alt_action_bodies(alt: &Alternative, out: &mut List<String>) {
         out.push(a.source.text);
     }
     for let e of &alt.elements {
-        push_element_action_bodies(e, out);
+        push_element_action_bodies(&e, &mut out);
     }
 }
 
 /// Every body running inside `elem`.
 internal fn push_element_action_bodies(elem: &Element, out: &mut List<String>) {
-    match elem {
+    match &elem {
         Group(g) => {
             for let alt of &g.alternatives {
-                push_alt_action_bodies(alt, out);
+                push_alt_action_bodies(&alt, &mut out);
             }
         },
-        Repeat(rep) => push_element_action_bodies(&rep.element, out),
-        Label(lab) => push_element_action_bodies(&lab.element, out),
-        Not(n) => push_element_action_bodies(&n.element, out),
+        Repeat(rep) => push_element_action_bodies(&rep.element, &mut out),
+        Label(lab) => push_element_action_bodies(&lab.element, &mut out),
+        Not(n) => push_element_action_bodies(&n.element, &mut out),
         // `a[$x.text]` is translated against the caller, so its arguments read
         // the caller's captures exactly as an action body does.
         RuleRef(r) => if let Some(src) = &r.arg_action {
@@ -162,7 +162,7 @@ fn build_attr_env(rule: &ParserRule) -> AttrEnv {
     let mut rule_refs: List<String> = [];
     for let alt of &rule.alternatives {
         for let e of &alt.elements {
-            collect_env_element(e, &mut labels, &mut token_refs, &mut rule_refs);
+            collect_env_element(&e, &mut labels, &mut token_refs, &mut rule_refs);
         }
     }
     let label_aliases = build_label_aliases(&labels, &rule_refs, &token_refs);
@@ -182,12 +182,12 @@ fn build_label_aliases(
     token_refs: &List<String>,
 ) -> List<[String, String]> {
     let mut aliases: List<[String, String]> = [];
-    for let lab of labels {
+    for let lab of &labels {
         if lab.list || lab.ref_name == "" {
             continue;
         }
         let refs = if lab.is_token { token_refs } else { rule_refs };
-        if count_labeled_ref(labels, &lab.ref_name, lab.is_token) != 1 || refs.contains_str(&lab.ref_name) {
+        if count_labeled_ref(&labels, lab.ref_name, lab.is_token) != 1 || refs.contains_str(lab.ref_name) {
             continue;
         }
         aliases.push([lab.ref_name, lab.name]);
@@ -197,8 +197,8 @@ fn build_label_aliases(
 
 fn count_labeled_ref<S: AsStrSlice>(labels: &List<LabelInfo>, ref_name: S, is_token: bool) -> i32 {
     let mut n = 0;
-    for let lab of labels {
-        if !lab.list && lab.is_token == is_token && ref_name.eq_str(&lab.ref_name) {
+    for let lab of &labels {
+        if !lab.list && lab.is_token == is_token && ref_name.eq_str(lab.ref_name) {
             n += 1;
         }
     }
@@ -211,7 +211,7 @@ fn collect_env_element(
     token_refs: &mut List<String>,
     rule_refs: &mut List<String>,
 ) {
-    match *elem {
+    match elem {
         Label(lab) => {
             let [is_token, ref_name] = classify_labeled(&lab.element);
             labels.push(LabelInfo { name: lab.name, list: lab.list, is_token, ref_name });
@@ -221,12 +221,12 @@ fn collect_env_element(
         Group(g) => {
             for let alt of &g.alternatives {
                 for let e of &alt.elements {
-                    collect_env_element(e, labels, token_refs, rule_refs);
+                    collect_env_element(&e, &mut labels, &mut token_refs, &mut rule_refs);
                 }
             }
         },
-        Repeat(rep) => collect_env_element(&rep.element, labels, token_refs, rule_refs),
-        Not(n) => collect_env_element(&n.element, labels, token_refs, rule_refs),
+        Repeat(rep) => collect_env_element(&rep.element, &mut labels, &mut token_refs, &mut rule_refs),
+        Not(n) => collect_env_element(&n.element, &mut labels, &mut token_refs, &mut rule_refs),
         _ => {
         },
     }
@@ -238,7 +238,7 @@ fn collect_env_element(
 /// `Literal` is a token with no addressable name. Other shapes default
 /// token-like.
 fn classify_labeled(elem: &Element) -> [bool, String] {
-    return match *elem {
+    return match elem {
         RuleRef(rr) => [false, rr.name],
         TokenRef(tr) => [true, tr.name],
         Literal(_) => [true, ""],

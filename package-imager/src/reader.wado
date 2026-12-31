@@ -36,7 +36,7 @@ pub struct Reader {
 
 impl Reader {
     internal fn of(bytes: &ByteSlice, order: ByteOrder) -> Reader {
-        return Reader { bytes: *bytes, at: 0, order };
+        return Reader { bytes, at: 0, order };
     }
 
     /// One of the same bytes, from place `at` of them.
@@ -44,7 +44,7 @@ impl Reader {
         if !(0 <= at <= self.bytes.len() as i64) {
             return malformed();
         }
-        return Result::Ok(Reader { ..*self, at: at as i32 });
+        return Result::Ok(Reader { ..self, at: at as i32 });
     }
 
     /// The place of the next byte.

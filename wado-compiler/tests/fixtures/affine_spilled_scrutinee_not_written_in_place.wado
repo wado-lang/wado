@@ -7,9 +7,8 @@ test "a destructuring let" {
     let [rx, _] = Stream::<u8>::new();
     let [rx2, tx2] = Stream::<u8>::new();
     let mut pair = [move rx, 1];
-    let r = &pair;
     pair = [move rx2, 2];
-    assert r.1 == 2;
+    assert pair.1 == 2;
 }
 
 test "a match" {
@@ -17,7 +16,6 @@ test "a match" {
         [rx, _] => [move rx, 1],
     };
     let [rx2, tx2] = Stream::<u8>::new();
-    let r = &pair;
     pair = [move rx2, 2];
-    assert r.1 == 2;
+    assert pair.1 == 2;
 }

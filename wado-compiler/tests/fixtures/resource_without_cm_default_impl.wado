@@ -10,8 +10,7 @@ struct Count {
 
 resource Counter {
     fn get(&self) -> i32 {
-        let Some(c) = self.backing::<Count>() else { return -1; };
-        return c.n;
+        return if self.is_backed_by::<Count>() { self.backing::<Count>().n } else { -1 };
     }
     fn label() -> String {
         return "counter";
@@ -22,8 +21,7 @@ struct Doubling {}
 
 impl Counter for Doubling {
     fn get(&mut self, this: &Counter) -> i32 {
-        let Some(c) = this.backing::<Count>() else { unreachable(); };
-        resume c.n * 2;
+        resume this.backing::<Count>().n * 2;
     }
     fn label(&mut self) -> String {
         resume "doubled";

@@ -66,7 +66,7 @@ fn decode(
     let length = past_length + tokens.len();
     let ids: List<i64> = tokens.into_iter().map(|id| id as i64).collect();
     let o = gpt2::compute(
-        cpu,
+        &mut cpu,
         &Tensor::<i64, [gpt2::BatchSize, gpt2::SequenceLength]> {
             data: ids,
             extents: [gpt2::BatchSize::EXTENT, tokens.len()],
@@ -79,8 +79,8 @@ fn decode(
             data: [past_length > 0],
             extents: [1],
         },
-        cache,
-        model,
+        &cache,
+        &mut model,
     ).unwrap();
     return [best(&o.logits), o.cache];
 }
@@ -88,13 +88,13 @@ fn decode(
 /// `prompt` extended by `steps` tokens, each the one the model ranks first.
 fn greedy(cpu: &mut CpuBackend, prompt: &List<i32>, steps: i32, model: &mut gpt2::Model<CpuBackend>) -> List<i32> {
     assert 1 <= prompt.len() <= longest_prompt(steps);
-    let mut ids = *prompt;
-    let empty = gpt2::Cache::empty(cpu);
-    let [first, prefilled] = decode(cpu, prompt, 0, &empty, model);
+    let mut ids = prompt;
+    let empty = gpt2::Cache::empty(&mut cpu);
+    let [first, prefilled] = decode(&mut cpu, &prompt, 0, &empty, &mut model);
     ids.push(first);
     let mut cache = prefilled;
     for let _ of 1..<steps {
-        let [next, grown] = decode(cpu, &[ids[ids.len() - 1]], ids.len() - 1, &cache, model);
+        let [next, grown] = decode(&mut cpu, &[ids[ids.len() - 1]], ids.len() - 1, &cache, &mut model);
         ids.push(next);
         cache = grown;
     }

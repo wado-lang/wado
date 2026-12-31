@@ -234,7 +234,7 @@ fn build_in(parent: &mut Build, view: View) -> Element with (Track, Dom) {
 }
 
 fn fits(served: Element, origin: &Origin) -> bool with Dom {
-    return match *origin {
+    return match origin {
         Tag(tag) => served.local_name() == tag,
         Adopted(node) => served == node,
     };
@@ -247,7 +247,7 @@ impl View {
     }
 
     fn then(&self, step: fn(Shared<Build>) with (Track, Dom)) -> View {
-        let mut next = *self;
+        let mut next = self;
         next.steps.push(step);
         return next;
     }
@@ -564,8 +564,8 @@ fn remove_rows<T>(rows: List<Row<T>>) with Dom {
 /// Empties `rows` before removing them, so a cleanup that reaches `rows` again
 /// finds none of them left to remove.
 fn clear_rows<T>(rows: &mut List<Row<T>>) with Dom {
-    let leaving = *rows;
-    *rows = [];
+    let leaving = rows;
+    rows = [];
     remove_rows(leaving);
 }
 

@@ -27,8 +27,8 @@ fn sum_shrinking(a: &Buf, b: &mut Buf) -> i32 {
 }
 
 export fn run() with Stdout {
-    let mut x = Buf { data: [1, 2, 3], len: builtin::black_box(3) };
-    println(`${sum_shrinking(&x, &mut x)}`);
+    let x = Shared::new(Buf { data: [1, 2, 3], len: builtin::black_box(3) });
+    println(`${sum_shrinking(&x.value, &mut x.value)}`);
 }
 
 __DATA__

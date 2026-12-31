@@ -13,6 +13,7 @@ use crate::canonical::{CanonicalIntrinsic, RESOURCE_DROP};
 use crate::defs::DefId;
 use crate::escape::escape_string;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::lexer::{LexError, WILDCARD};
 use crate::name::{RefKind, UNIT_TYPE_NAME, namespaced_name, repeated_element};
 use crate::path::is_cwd_relative;
@@ -625,6 +626,23 @@ pub trait AstVisitor<'ast>: Sized {
     fn visit_type(&mut self, ty: &'ast Type) {
         walk_type(self, ty);
     }
+
+    /// An expression where a lend may be written: an argument, a scrutinee
+    /// with an arm, a loop's iterable, a handler, what a projection yields.
+    fn visit_lendable_expr(&mut self, expr: &'ast Expr) {
+        self.visit_expr(expr);
+    }
+
+    /// A type where a lend may be written: a parameter's, or what a function
+    /// returns.
+    fn visit_lendable_type(&mut self, ty: &'ast Type) {
+        self.visit_type(ty);
+    }
+
+    /// The value a struct literal gives a field.
+    fn visit_field_value(&mut self, field: &'ast StructLiteralField) {
+        self.visit_expr(&field.value);
+    }
 }
 
 /// The head name a type spells, or `None` for a shape with no nameable head.
@@ -928,12 +946,12 @@ fn walk_methods<'ast, V: AstVisitor<'ast>>(v: &mut V, methods: &'ast [Function])
 /// world export.
 pub fn walk_param<'ast, V: AstVisitor<'ast>>(v: &mut V, param: &'ast Param) {
     v.visit_id(param.id, param.span);
-    v.visit_type(&param.ty);
+    v.visit_lendable_type(&param.ty);
     // A default argument is an expression written in the declaring module, so
     // its names are reference sites like any other and the walk answers for
     // them from that vantage (WEP 2026-08-12 §3).
     if let Some(default) = &param.default {
-        v.visit_expr(default);
+        v.visit_lendable_expr(default);
     }
 }
 
@@ -956,7 +974,7 @@ pub fn walk_function_signature<'ast, V: AstVisitor<'ast>>(v: &mut V, func: &'ast
         v.visit_attributed(&param.attrs, |v| v.visit_param(param));
     }
     if let Some(ret) = &func.return_type {
-        v.visit_type(ret);
+        v.visit_lendable_type(ret);
     }
     walk_effect_names(v, &func.effects);
 }
@@ -1002,7 +1020,10 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
         Stmt::Expr(s) => v.visit_expr(&s.expr),
         Stmt::Return(s) => {
             if let Some(val) = &s.value {
-                v.visit_expr(val);
+                match s.keyword {
+                    ReturnKeyword::Yield => v.visit_lendable_expr(val),
+                    ReturnKeyword::Return | ReturnKeyword::Resume => v.visit_expr(val),
+                }
             }
         }
         Stmt::TaskReturn(s) => v.visit_expr(&s.value),
@@ -1030,7 +1051,7 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
             v.visit_block(&s.body);
         }
         Stmt::ForOf(s) => {
-            v.visit_expr(&s.iterable);
+            v.visit_lendable_expr(&s.iterable);
             v.visit_pattern(&s.binding);
             v.visit_block(&s.body);
         }
@@ -1068,7 +1089,7 @@ pub fn walk_condition<'ast, V: AstVisitor<'ast>>(v: &mut V, cond: &'ast Conditio
                     // comes first: the names the pattern binds reach nothing
                     // written inside it.
                     ConditionElement::Let { pattern, expr, .. } => {
-                        v.visit_expr(expr);
+                        v.visit_lendable_expr(expr);
                         v.visit_pattern(pattern);
                     }
                     ConditionElement::Expr(e) => v.visit_expr(e),
@@ -1081,7 +1102,7 @@ pub fn walk_condition<'ast, V: AstVisitor<'ast>>(v: &mut V, cond: &'ast Conditio
 pub fn walk_match_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, m: &'ast MatchExpr) {
     // NOTE: `m.id` is emitted by the caller (`walk_expr` for `Expr::Match` or
     // `walk_stmt` for `Stmt::Match`), since both share the same `MatchExpr::id`.
-    v.visit_expr(&m.expr);
+    v.visit_lendable_expr(&m.expr);
     for arm in &m.arms {
         v.visit_id(arm.id, arm.span);
         v.visit_pattern(&arm.pattern);
@@ -1137,7 +1158,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
                 v.visit_type(ty);
             }
             for a in &e.args {
-                v.visit_expr(a);
+                v.visit_lendable_expr(a);
             }
         }
         Expr::MethodCall(e) => {
@@ -1147,7 +1168,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
                 v.visit_type(ty);
             }
             for a in &e.args {
-                v.visit_expr(a);
+                v.visit_lendable_expr(a);
             }
         }
         Expr::StaticMethodCall(e) => {
@@ -1160,7 +1181,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
                 v.visit_type(ty);
             }
             for a in &e.args {
-                v.visit_expr(a);
+                v.visit_lendable_expr(a);
             }
         }
         Expr::FieldAccess(e) => {
@@ -1181,7 +1202,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
         }
         Expr::Match(m) => v.visit_match_expr(m),
         Expr::Matches(m) => {
-            v.visit_expr(&m.expr);
+            v.visit_lendable_expr(&m.expr);
             v.visit_pattern(&m.pattern);
             if let Some(guard) = &m.guard {
                 v.visit_expr(guard);
@@ -1192,7 +1213,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
                 v.visit_attributed(&p.attrs, |v| {
                     v.visit_id(p.id, p.name_span);
                     if let Some(ty) = &p.ty {
-                        v.visit_type(ty);
+                        v.visit_lendable_type(ty);
                     }
                 });
             }
@@ -1225,7 +1246,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
             }
             for field in &s.fields {
                 v.visit_id(field.name_id, field.name_span);
-                v.visit_expr(&field.value);
+                v.visit_field_value(field);
             }
             for spread in &s.spreads {
                 v.visit_expr(&spread.expr);
@@ -1237,7 +1258,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
             }
         }
         Expr::TupleComprehension(c) => {
-            v.visit_expr(&c.iterable);
+            v.visit_lendable_expr(&c.iterable);
             v.visit_pattern(&c.binding);
             v.visit_expr(&c.body);
         }
@@ -1262,7 +1283,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast>>(v: &mut V, expr: &'ast Expr) {
                     }
                     None => v.visit_id(binding.id, binding.span),
                 }
-                v.visit_expr(&binding.handler);
+                v.visit_lendable_expr(&binding.handler);
             }
             v.visit_block(&w.body);
         }
@@ -1402,7 +1423,7 @@ pub fn walk_trait_bounds<'ast, V: AstVisitor<'ast>>(v: &mut V, bounds: &'ast [Tr
 /// as a [`Type::Function`] or as a trait bound's `fn_signature`.
 fn walk_function_type<'ast, V: AstVisitor<'ast>>(v: &mut V, ft: &'ast FunctionType) {
     for p in &ft.params {
-        v.visit_type(p);
+        v.visit_lendable_type(p);
     }
     v.visit_type(&ft.return_type);
     walk_effect_names(v, &ft.effects);
@@ -2243,8 +2264,6 @@ pub mod lint {
     pub const FLOAT_LITERAL_PATTERN: &str = "float_literal_pattern";
     /// A read of a `&` that an assignment to its place left behind.
     pub const STALE_REFERENCE: &str = "stale_reference";
-    /// A write a scoped `&mut` may store back over.
-    pub const LOST_WRITE: &str = "lost_write";
     /// A `use` of a module only a `wado` host the component is not built for
     /// links.
     pub const UNPORTABLE_IMPORT: &str = "unportable_import";
@@ -3282,17 +3301,9 @@ impl Function {
     }
 
     /// How a call of this function lends its result, where it is a projection:
-    /// a declared function whose return type is written as a `&` or `&mut`.
-    /// The compiler's own bodyless functions return a reference instead.
+    /// one whose return type is written as a `&` or `&mut`.
     #[must_use]
     pub fn lends(&self) -> Option<RefKind> {
-        self.body.as_ref().and(self.written_lend())
-    }
-
-    /// [`Self::lends`] for a trait's method, whose body the trait may leave to
-    /// each impl.
-    #[must_use]
-    pub fn written_lend(&self) -> Option<RefKind> {
         self.return_type.as_ref().and_then(RefKind::from_ast)
     }
 
@@ -4509,7 +4520,6 @@ pub enum UnaryOp {
     BitNot,
     Ref,
     MutRef,
-    Deref,
     /// `vouched call`: the caller vouches for the callee's contract, so only
     /// a build under `-f contract-checks` checks it. A marked subscript is
     /// [`IndexExpr::vouched`] instead.
@@ -4529,6 +4539,17 @@ pub struct CallExpr {
     /// Whether the original source had a trailing comma (for formatting purposes).
     pub has_trailing_comma: bool,
     pub span: Span,
+}
+
+impl CallExpr {
+    /// Whether this calls `builtin::<intrinsic>`. `builtin::` names
+    /// `core:builtin` whatever the module declares, so the spelling identifies
+    /// the callee.
+    #[must_use]
+    pub fn calls_builtin(&self, intrinsic: Intrinsic) -> bool {
+        matches!(&self.callee, Expr::Ident(ident)
+            if ident.name.strip_prefix("builtin::") == Some(intrinsic.name()))
+    }
 }
 
 #[derive(Debug, Clone)]

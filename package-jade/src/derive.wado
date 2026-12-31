@@ -57,12 +57,12 @@ impl SchemaGenerator {
     /// first time. An anonymous type, named `""`, is built in place instead.
     pub fn define(&mut self, name: String, build: fn(&mut SchemaGenerator) -> Schema) -> Schema {
         if name.is_empty() {
-            return build(self);
+            return build(&mut self);
         }
         if !self.definitions.contains_key(name) {
             // In place before the build, so a recursive use refers to it.
             self.definitions[name] = Schema::Bool(true);
-            let body = build(self);
+            let body = build(&mut self);
             self.definitions[name] = body;
         }
         let token = percent_encode(pointer_token(name));
@@ -86,7 +86,7 @@ pub fn schema_for<T: JsonSchema>() -> Schema {
 
 impl<T: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F: JsonSchema + Serialize> JsonSchema for T {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
-        return gen.define(Reflect::<T>::decl_name(), |g| struct_schema::<T>(g));
+        return gen.define(Reflect::<T>::decl_name(), |g| struct_schema::<T>(&mut g));
     }
 }
 
@@ -95,7 +95,7 @@ fn struct_schema<T: ReflectStruct<FieldTypes = [..F]>, ..F: JsonSchema + Seriali
     let mut s = SchemaObject::of_type(JsonTypes::Object);
     for let [i, f] of ReflectStruct::<T>::members().enumerate() {
         let name = wire_name(&f, policy);
-        let mut field = field_schema(&f, gen).into_object();
+        let mut field = field_schema(&f, &mut gen).into_object();
         if let Some(fallback) = ReflectStruct::<T>::default_slot(i)[i] {
             // A default JSON cannot hold, such as NaN, has no `default` to write.
             if let Ok(doc) = Document::of(&fallback) {
@@ -143,12 +143,12 @@ fn described(schema: Schema, doc: Option<String>) -> Schema {
 }
 
 fn field_schema<T, F: JsonSchema>(_field: &StructField<T, F>, gen: &mut SchemaGenerator) -> Schema {
-    return F::json_schema(gen);
+    return F::json_schema(&mut gen);
 }
 
 impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: JsonSchema> JsonSchema for V {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
-        return gen.define(Reflect::<V>::decl_name(), |g| variant_schema::<V>(g));
+        return gen.define(Reflect::<V>::decl_name(), |g| variant_schema::<V>(&mut g));
     }
 }
 
@@ -157,7 +157,7 @@ fn variant_schema<V: ReflectVariant<CasePayloads = [..P]>, ..P: JsonSchema>(gen:
     let tag = ReflectVariant::<V>::wire_tag();
     let mut s = SchemaObject {};
     for let case of ReflectVariant::<V>::members() {
-        s.one_of.push(described(case_schema(&case, wire_name(&case, policy), &tag, gen), case.doc()));
+        s.one_of.push(described(case_schema(&case, wire_name(&case, policy), &tag, &mut gen), case.doc()));
     }
     let s = if s.one_of.is_empty() { Schema::Bool(false) } else { Schema::Object(s) };
     return described(s, Reflect::<V>::doc());
@@ -173,20 +173,20 @@ fn case_schema<V, P: JsonSchema>(
     tag: &Option<String>,
     gen: &mut SchemaGenerator,
 ) -> Schema {
-    if let Some(tag) = tag {
+    if let Some(tag) = &tag {
         let mut s = if case.is_unit() {
             SchemaObject::of_type(JsonTypes::Object);
         } else {
-            P::json_schema(gen).into_object();
+            P::json_schema(&mut gen).into_object();
         };
-        s.properties[*tag] = Schema::Object(SchemaObject::constant(Document::string(name)));
-        s.required.push(*tag);
+        s.properties[tag] = Schema::Object(SchemaObject::constant(Document::string(name)));
+        s.required.push(tag);
         return Schema::Object(s);
     }
     if case.is_unit() {
         return Schema::Object(SchemaObject::constant(Document::string(name)));
     }
-    return one_property(name, P::json_schema(gen));
+    return one_property(name, P::json_schema(&mut gen));
 }
 
 /// An object holding `value` under `name` and nothing else, as `core:json`
@@ -582,7 +582,7 @@ impl<T: JsonSchema> JsonSchema for Option<T> {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
         return Schema::Object(SchemaObject {
             any_of: [
-                T::json_schema(gen),
+                T::json_schema(&mut gen),
                 of_type(JsonTypes::Null),
             ],
         });
@@ -593,8 +593,8 @@ impl<T: JsonSchema, E: JsonSchema> JsonSchema for Result<T, E> {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
         return Schema::Object(SchemaObject {
             one_of: [
-                one_property("Ok", T::json_schema(gen)),
-                one_property("Err", E::json_schema(gen)),
+                one_property("Ok", T::json_schema(&mut gen)),
+                one_property("Err", E::json_schema(&mut gen)),
             ],
         });
     }
@@ -602,7 +602,7 @@ impl<T: JsonSchema, E: JsonSchema> JsonSchema for Result<T, E> {
 
 impl<T: JsonSchema> JsonSchema for List<T> {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
-        return Schema::Object(array_of(T::json_schema(gen)));
+        return Schema::Object(array_of(T::json_schema(&mut gen)));
     }
 }
 
@@ -619,32 +619,32 @@ fn string_keyed(values: Schema) -> Schema {
 
 impl<T: Ord + JsonSchema> JsonSchema for TreeSet<T> {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
-        return set_of(T::json_schema(gen));
+        return set_of(T::json_schema(&mut gen));
     }
 }
 
 impl<T: Hash + JsonSchema> JsonSchema for HashSet<T> {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
-        return set_of(T::json_schema(gen));
+        return set_of(T::json_schema(&mut gen));
     }
 }
 
 impl<V: JsonSchema> JsonSchema for TreeMap<String, V> {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
-        return string_keyed(V::json_schema(gen));
+        return string_keyed(V::json_schema(&mut gen));
     }
 }
 
 impl<V: JsonSchema> JsonSchema for HashMap<String, V> {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
-        return string_keyed(V::json_schema(gen));
+        return string_keyed(V::json_schema(&mut gen));
     }
 }
 
 impl<..T: JsonSchema> JsonSchema for [..T] {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
         let mut s = SchemaObject::of_type(JsonTypes::Array);
-        for let item of [..T::json_schema(gen)] {
+        for let item of [..T::json_schema(&mut gen)] {
             s.prefix_items.push(item);
         }
         let arity = s.prefix_items.len();

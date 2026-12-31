@@ -29,9 +29,9 @@ fn max<T: Ord>(a: T, b: T) -> T {
 
 // Bounded impl blocks - methods only available when T: Ord
 impl<T: Ord> Pair<T> {
-    pub fn sort(&mut self) { *self = self.sorted(); }
+    pub fn sort(&mut self) { self = self.sorted(); }
     pub fn sorted(&self) -> Pair<T> {
-        return if self.first > self.second { Pair { first: self.second, second: self.first } } else { *self };
+        return if self.first > self.second { Pair { first: self.second, second: self.first } } else { self };
     }
 }
 

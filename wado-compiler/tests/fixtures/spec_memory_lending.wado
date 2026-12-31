@@ -1,0 +1,61 @@
+// Quoted by docs/spec-memory.md § Lending.
+
+struct Point { x: i32, y: i32 }
+
+struct Line { from: Point, to: Point }
+
+fn bump(n: &mut i32) {
+    n += 1;
+}
+
+fn bump_twice(n: &mut i32) {
+    bump(&mut n);     // lent on
+    bump(&mut n);
+}
+
+fn kept(p: &Point) -> Point {
+    return p;         // a copy
+}
+
+test "a lent name is the place itself" {
+    let mut x = 1;
+    bump_twice(&mut x);
+    assert x == 3;
+
+    let mut p = Point { x: 1, y: 2 };
+    let before = kept(&p);
+    bump(&mut p.x);
+    assert p.x == 2 && before.x == 1;
+}
+
+fn read_value(n: &i32) -> i32 {
+    return n;
+}
+
+test {
+    let mut x = 10;
+    assert read_value(&mut x) == 10;   // a `&mut` stands where a `&` is taken
+}
+
+test "a value no variable holds is lent" {
+    assert read_value(&(40 + 2)) == 42;
+}
+
+fn add_to(p: &mut Point, q: &Point) {
+    p.x += q.x;
+    p.y += q.y;
+}
+
+fn set(n: &mut i32, value: i32) {
+    n = value;
+}
+
+test "what a lend leaves usable" {
+    let mut line = Line { from: Point { x: 1, y: 2 }, to: Point { x: 3, y: 4 } };
+    add_to(&mut line.from, &line.to);  // two fields are apart
+    assert line.from.x == 4;
+
+    let mut x = 1;
+    set(&mut x, x + 1);                // `x + 1` is evaluated before `x` is lent
+    assert x == 2;
+}

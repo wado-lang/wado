@@ -17,7 +17,7 @@ pub fn comment_lines(source: &String) -> List<i32> {
         for let t of tokens.trivia_lo_at(i)..<tokens.trivia_hi_at(i) {
             let kind = tokens.trivia_kind_at(t);
             if kind == TokenKind::LINE_COMMENT || kind == TokenKind::BLOCK_COMMENT {
-                lines.push(line_at(source, tokens.trivia_start_at(t)));
+                lines.push(line_at(&source, tokens.trivia_start_at(t)));
             }
         }
     }
@@ -37,7 +37,7 @@ fn line_at(source: &String, offset: i32) -> i32 {
 export(Command::run) fn run() with (Stderr, Environment, Preopens, Exit) {
     let mut found = 0;
     for let path of collect_paths(&args(), [".wado"], []) {
-        let source = fs::read_to_string(&path).unwrap();
+        let source = fs::read_to_string(path).unwrap();
         for let line of comment_lines(&source) {
             eprintln(`${path}:${line}: a comment`);
             found += 1;

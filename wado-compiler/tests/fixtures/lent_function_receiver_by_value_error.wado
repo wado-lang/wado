@@ -1,0 +1,28 @@
+// A method taking `self` by value would keep the function it is only lent, and
+// so would a tag, which holds each hole's value.
+
+trait Eat with _ {
+    fn eat(self);
+}
+
+impl Eat for fn() {
+    fn eat(self) {
+        (self)();
+    }
+}
+
+fn eaten(f: &fn()) {
+    f.eat();
+}
+
+fn held(f: &fn()) -> String {
+    return String::format`${f:?}`;
+}
+
+test {
+    eaten(&|| {});
+    held(&|| {});
+}
+
+__DATA__
+{"test": {}, "compile_error": ":15:5: analysis error: cannot copy a function out of a reference: it may be a closure that is lent a variable, so it is called or lent on", "compile_errors_contains": [":19:29: analysis error: cannot copy a function out of a reference"]}

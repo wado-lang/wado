@@ -33,7 +33,7 @@ pub fn eval<S: AsStrSlice>(input: S) -> Result<i64, String> {
 fn eval_first_child(s: &bw::CstStore, node: i32, toks: &bw::TokenStream) -> Result<i64, String> {
     for let mut c = s.first_child(node); c >= 0; c = s.next_sibling(c) {
         if s.is_node(c) {
-            return eval_expr(s, c, toks);
+            return eval_expr(&s, c, &toks);
         }
     }
     panic("expr: expected a child rule node");
@@ -41,17 +41,17 @@ fn eval_first_child(s: &bw::CstStore, node: i32, toks: &bw::TokenStream) -> Resu
 
 fn eval_expr(s: &bw::CstStore, node: i32, toks: &bw::TokenStream) -> Result<i64, String> {
     return match s.expr_alt(node) {
-        Some(_::Num) => int_value(s, node, toks),
+        Some(_::Num) => int_value(&s, node, &toks),
         Some(_::And) => {
-            let ops = operands(s, node, toks)?;
+            let ops = operands(&s, node, &toks)?;
             Result::Ok(if ops.0 != 0 && ops.1 != 0 { 1 } else { 0 });
         },
         Some(_::Or) => {
-            let ops = operands(s, node, toks)?;
+            let ops = operands(&s, node, &toks)?;
             Result::Ok(if ops.0 != 0 || ops.1 != 0 { 1 } else { 0 });
         },
         Some(_::Between) => {
-            let ops = operands(s, node, toks)?;
+            let ops = operands(&s, node, &toks)?;
             Result::Ok(if ops.0 <= ops.1 { 1 } else { 0 });
         },
         null => panic("expr: node has no stamped alternative"),
@@ -67,7 +67,7 @@ fn operands(s: &bw::CstStore, node: i32, toks: &bw::TokenStream) -> Result<[i64,
     let mut have_a = false;
     for let mut c = s.first_child(node); c >= 0; c = s.next_sibling(c) {
         if s.is_node(c) {
-            let v = eval_expr(s, c, toks)?;
+            let v = eval_expr(&s, c, &toks)?;
             if have_a {
                 b = v;
             } else {
@@ -85,7 +85,7 @@ fn int_value(s: &bw::CstStore, node: i32, toks: &bw::TokenStream) -> Result<i64,
     for let mut c = s.first_child(node); c >= 0; c = s.next_sibling(c) {
         if s.is_token(c) {
             let text = toks.token_text(s.token_index(c));
-            return match i64::from_str(&text) {
+            return match i64::from_str(text) {
                 Ok(v) => Result::Ok(v),
                 Err(_) => Result::Err(`integer literal out of range: ${text}`),
             };

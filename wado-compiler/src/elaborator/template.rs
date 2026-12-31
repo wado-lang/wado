@@ -11,7 +11,16 @@ use crate::synthesis::template::interpolation_dispatch_type;
 use crate::tir::{ResolvedType, TypeId};
 
 use super::Elaborator;
-use super::types::{FunctionContext, TypeError};
+use super::types::{FunctionContext, LendTaken, TypeError};
+
+/// What a template does with a hole's value.
+#[derive(Clone, Copy)]
+pub(super) enum HoleUse {
+    /// An untagged template lends it to the trait that renders it.
+    Rendered,
+    /// A tag's argument holds it.
+    Held,
+}
 
 /// Each hole's resolved type and specifier, in source order.
 pub(super) struct TemplateParts {
@@ -24,7 +33,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         template: &ast::TemplateStringExpr,
         ctx: &mut FunctionContext,
     ) -> TypeId {
-        let parts = self.resolve_template_parts(template, ctx);
+        let parts = self.resolve_template_parts(template, ctx, HoleUse::Rendered);
         for ((ty, spec), expr) in parts.holes.iter().zip(template.interpolations()) {
             self.check_hole_format_trait(*ty, spec.as_deref(), expr);
         }
@@ -37,11 +46,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         template: &ast::TemplateStringExpr,
         ctx: &mut FunctionContext,
+        hole_use: HoleUse,
     ) -> TemplateParts {
         let mut holes = Vec::new();
         for part in &template.parts {
             if let ast::TemplatePart::Interpolation { expr, format, .. } = part {
-                let ty = self.resolve_expr(expr, ctx, None);
+                let ty = match hole_use {
+                    HoleUse::Rendered => {
+                        self.resolve_expr(expr, &mut ctx.lending(expr, LendTaken::Receiver), None)
+                    }
+                    HoleUse::Held => self.resolve_expr(expr, ctx, None),
+                };
                 let ty = self.apply_infer_holes(ty);
                 holes.push((ty, format.as_ref().map(|f| f.spec.clone())));
             }

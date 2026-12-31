@@ -115,7 +115,7 @@ internal fn mk_rule<S: AsStrSlice>(name: S, alts: List<Alternative>) -> ParserRu
 /// Codegen calls `build_atn_with` instead, to reuse the `LoweredGrammar` it
 /// has already computed.
 internal fn build_atn(grammar: &Grammar) -> Atn {
-    let mut stamped = *grammar;
+    let mut stamped = grammar;
     let lowered = stamp_and_lower(&mut stamped);
     return build_atn_with(&stamped, &lowered, TokenKinds::build(&stamped).len());
 }
@@ -123,10 +123,10 @@ internal fn build_atn(grammar: &Grammar) -> Atn {
 /// `grammar` stamped with its token kinds, as `generate()` stamps it, and
 /// lowered.
 internal fn stamp_and_lower(grammar: &mut Grammar) -> LoweredGrammar {
-    let kinds = TokenKinds::build(grammar);
-    resolve_kind_ids(grammar, &kinds);
+    let kinds = TokenKinds::build(&grammar);
+    resolve_kind_ids(&mut grammar, &kinds);
     let mut ctx = LowerContext::new(GrammarAnalysis::new(&grammar.parser_rules, kinds), GenSettings {});
-    return lower(grammar, &mut ctx);
+    return lower(&grammar, &mut ctx);
 }
 
 /// `gale dump --lexer` of the one-file grammar `input`.

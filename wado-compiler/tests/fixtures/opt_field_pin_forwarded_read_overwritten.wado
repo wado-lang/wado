@@ -8,13 +8,13 @@ struct Doc {
 }
 
 struct Node {
-    doc: &Doc,
+    doc: Shared<Doc>,
     at: i32,
 }
 
 impl Node {
     fn kind(&self) -> i32 {
-        return self.doc.kinds[self.at];
+        return self.doc.value.kinds[self.at];
     }
 
     // Out of line, so the loop iterates a `Cursor` the call returned rather
@@ -26,7 +26,7 @@ impl Node {
 }
 
 struct Cursor {
-    doc: &Doc,
+    doc: Shared<Doc>,
     next: i32,
     left: i32,
 }
@@ -39,7 +39,7 @@ impl Iterator for Cursor {
             return null;
         }
         let at = self.next;
-        self.next = self.doc.ends[at];
+        self.next = self.doc.value.ends[at];
         self.left -= 1;
         return Option::Some(Node { doc: self.doc, at });
     }
@@ -47,8 +47,8 @@ impl Iterator for Cursor {
 
 test "a node keeps the index it was built with after the cursor moves on" {
     // [10, [30]]: the array, 10, the inner array, 30
-    let doc = Doc { kinds: [1, 10, 2, 30], ends: [4, 2, 4, 4] };
-    let root = Node { doc: &doc, at: 0 };
+    let doc = Shared::new(Doc { kinds: [1, 10, 2, 30], ends: [4, 2, 4, 4] });
+    let root = Node { doc, at: 0 };
     let mut kinds: List<i32> = [];
     for let item of root.items() {
         if builtin::black_box(false) {

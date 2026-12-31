@@ -1,4 +1,5 @@
-// A `&mut` cannot outlive the statement whose use the projection finishes after.
+// A `let` keeps no `&mut`, so what a projection lends ends with the statement
+// that uses it.
 
 struct Cell { n: i32, log: List<i32> }
 
@@ -18,5 +19,5 @@ test {
 __DATA__
 {
     "test": {},
-    "compile_error": ":14:16: analysis error: this borrow ends with the statement that takes it"
+    "compile_error": ":15:16: analysis error: a `&mut` lends a place to a call"
 }

@@ -15,11 +15,11 @@
 use { println, Stdout } from "core:cli";
 
 fn poke(mut v: List<String>) {
-    v[0].push_str(&"!");
+    v[0].push_str("!");
 }
 
 fn process(tokens: &List<String>) with Stdout {
-    let sorted = *tokens;
+    let sorted = tokens;
     poke(sorted);
     println(tokens[0]);
     assert tokens[0] == "a";
@@ -36,6 +36,6 @@ __DATA__
     "wir_expect:O2": ["array_clone_deep"],
     "wir_scope": "opt_value_copy_demote_move.wado/process",
     "wir_contrast": {"O2": [
-        {"fn poke(mut v: List<String>) {\n    v[0].push_str(&\"!\");": "fn poke(v: List<String>) {\n    assert v.len() == 2;"}
+        {"fn poke(mut v: List<String>) {\n    v[0].push_str(\"!\");": "fn poke(v: List<String>) {\n    assert v.len() == 2;"}
     ]}
 }

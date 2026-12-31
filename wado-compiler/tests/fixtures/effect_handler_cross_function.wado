@@ -30,10 +30,11 @@ fn pull_three() -> i32 with Counter {
 
 export fn run() with Stdout {
     let mut c = CounterState { value: 0 };
+    let mut total = 0;
     with Counter => &mut c do {
-        let total = pull_three();
-        println(`total=${total}, final=${c.value}`);
+        total = pull_three();
     }
+    println(`total=${total}, final=${c.value}`);
 }
 
 __DATA__

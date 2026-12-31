@@ -114,9 +114,9 @@ export(Command::run) fn run() with (Stderr, Environment, Preopens, Process, Clie
     assert !RUN || TOOLS, "Run builds the tree that tools=true checks out";
     assert arguments.len() == 4, "usage: baseline.wado <szz.json> <checked.json> <judged.json> <out.json>";
     let mut credential = Credential::from_env().unwrap();
-    let census = from_string::<Census, String>(fs::read_to_string(&arguments[0]).unwrap()).unwrap();
-    let checked = from_string::<Checked, String>(fs::read_to_string(&arguments[1]).unwrap()).unwrap();
-    let judged = from_string::<Judged, String>(fs::read_to_string(&arguments[2]).unwrap()).unwrap();
+    let census = from_string::<Census, String>(fs::read_to_string(arguments[0]).unwrap()).unwrap();
+    let checked = from_string::<Checked, String>(fs::read_to_string(arguments[1]).unwrap()).unwrap();
+    let judged = from_string::<Judged, String>(fs::read_to_string(arguments[2]).unwrap()).unwrap();
     let out_path = arguments[3];
     let earlier = earlier_entries(&out_path);
 
@@ -172,7 +172,7 @@ ${fix_diff}
 </fix_diff>`;
 
         let ws: Option<Workspace> = if let Some(t) = &tree {
-            Some(workspace(t, &culprit.sha));
+            Some(workspace(&t, &culprit.sha));
         } else {
             null;
         };
@@ -185,11 +185,11 @@ ${fix_diff}
             reporting.add(&graded.report_usage.unwrap_or(Usage {}));
             out.entries[i].runs.push(graded);
             // Written after every run, so a run that dies keeps what it paid for.
-            fs::write(&out_path, &to_bytes_pretty(&out).unwrap()).unwrap();
+            fs::write(out_path, &to_bytes_pretty(&out).unwrap()).unwrap();
             eprintln(`#${fix} run ${out.entries[i].runs.len()}`);
         }
     }
-    fs::write(&out_path, &to_bytes_pretty(&out).unwrap()).unwrap();
+    fs::write(out_path, &to_bytes_pretty(&out).unwrap()).unwrap();
     report(&out);
     // Of the runs made now; a run an earlier invocation left is not paid again.
     eprintln(cost_summary(&[
@@ -204,7 +204,7 @@ ${fix_diff}
 fn workspace(tree: &Tree, sha: &String) -> Workspace with (Process, Preopens, Environment) {
     // With its submodules before indexing, so the index sees the tree Run
     // builds.
-    let root = tree.check_out(sha, RUN);
+    let root = tree.check_out(&sha, RUN);
     let symbols: Option<SymbolIndex> = if SYMBOLS { Some(load(&index(&root, &WADO)).unwrap()) } else { null };
     let runner: Option<Runner> = if RUN { Some(with_mise_tools(home_runner(), &root)) } else { null };
     return Workspace { root, symbols, runner };
@@ -213,7 +213,7 @@ fn workspace(tree: &Tree, sha: &String) -> Workspace with (Process, Preopens, En
 fn fix_result(census: &Census, fix: i32) -> FixResult {
     for let r of &census.results {
         if r.pr == fix {
-            return *r;
+            return r;
         }
     }
     panic(`#${fix} is not in the census`);
@@ -239,13 +239,13 @@ fn review_once(
     ws: &Option<Workspace>,
     grading: &mut Usage,
 ) -> Run with (Client, Preopens, Process, MonotonicClock) {
-    let mut r = review(credential, CLAUDE_MODEL, review_prompt, ws, commit, REVIEWERS, MAX_TURNS, EFFORT);
+    let mut r = review(&mut credential, CLAUDE_MODEL, &review_prompt, &ws, &commit, REVIEWERS, MAX_TURNS, EFFORT);
     let mut report_usage = Usage {};
     let report_error: Option<String> = match ws {
         Some(_) && r.error matches { null } => match report_all(
-            credential,
+            &mut credential,
             REPORTER,
-            review_prompt,
+            &review_prompt,
             &mut r,
             &mut report_usage,
         ) {
@@ -262,12 +262,12 @@ fn review_once(
     // A report that failed leaves findings unreported, which would grade as
     // a miss.
     if reviewed.error matches { null } && let Some(e) = &reviewed.report_error {
-        reviewed.error = Some(`the report failed: ${*e}`);
+        reviewed.error = Some(`the report failed: ${e}`);
     }
     if reviewed.error matches { Some(_) } {
         return reviewed;
     }
-    match grade_of(credential, known, &reviewed.findings, grading) {
+    match grade_of(&mut credential, &known, &reviewed.findings, &mut grading) {
         Ok(g) => reviewed.grade = Some(g),
         Err(e) => reviewed.error = Some(e),
     }
@@ -282,12 +282,12 @@ fn grade_of(
     findings: &List<Finding>,
     grading: &mut Usage,
 ) -> Result<Grade, String> with (Client, MonotonicClock) {
-    let grade_prompt = `${*known}
+    let grade_prompt = `${known}
 
 <findings>
-${to_string(findings).unwrap()}
+${to_string(&findings).unwrap()}
 </findings>`;
-    let g = ask_json::<Grade>(credential, GRADER, GRADE, grade_prompt, 16_000, grading)?;
+    let g = ask_json::<Grade>(&mut credential, GRADER, GRADE, grade_prompt, 16_000, &mut grading)?;
     if g.hit && !(0 <= g.finding < findings.len()) {
         return Err(`the grader's hit names finding ${g.finding} of ${findings.len()}`);
     }
@@ -311,7 +311,7 @@ fn earlier_entries(path: &String) -> HashMap<i32, Entry> with Preopens {
         || earlier.reviewers != REVIEWERS
         || earlier.diff_limit != LIMIT
         || TOOLS && (earlier.max_turns != MAX_TURNS || earlier.effort != EFFORT) {
-        assert ONLY == 0, `only= keeps the other entries of ${*path}, so it must hold runs with these settings`;
+        assert ONLY == 0, `only= keeps the other entries of ${path}, so it must hold runs with these settings`;
         return by_fix;
     }
     // A run that failed measured nothing, so it is made again.

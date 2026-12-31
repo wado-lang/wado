@@ -96,10 +96,10 @@ fn targets() -> List<Target> {
 
 /// Gale's tree for `input`, by the parser the target's test file imports.
 fn gale_tree(key: &String, input: &String) -> String {
-    if *key == "sqlite" {
+    if key == "sqlite" {
         return sqlite::to_string_tree(&sqlite::parse(input).unwrap());
     }
-    assert *key == "json";
+    assert key == "json";
     return json::to_string_tree(&json::parse(input));
 }
 
@@ -151,7 +151,7 @@ fn pinned_cases(
     target: &Target,
     cases: &String,
 ) -> Result<[String, i32, i32], String> with (Process, Preopens) {
-    if let Some(failure) = compile(recognizer) {
+    if let Some(failure) = compile(&recognizer) {
         return Err(failure.stderr);
     }
     let mut tests = "";
@@ -163,11 +163,11 @@ fn pinned_cases(
             continue;
         }
         count += 1;
-        let ran = parse(recognizer, &line);
+        let ran = parse(&recognizer, &line);
         if ran.code != 0 {
             return Err(`regen_oracle: the jar exited ${ran.code} on: ${line}\n${ran.stderr}`);
         }
-        let oracle = normalize(&String::from_utf8_lossy(&ran.stdout));
+        let oracle = normalize(&String::from_utf8_lossy(ran.stdout));
         if oracle != normalize(&gale_tree(&target.key, &line)) {
             todo += 1;
             tests.push_str("#[TODO]\n");
@@ -183,15 +183,15 @@ fn pinned_cases(
 
 fn regen(jar: &Jar, target: &Target) -> Result<(), String> with (Process, Preopens, Random, Stderr, Environment) {
     let cases_path = `package-gale/${target.cases}`;
-    let cases = match fs::read_to_string(&cases_path) {
+    let cases = match fs::read_to_string(cases_path) {
         Ok(text) => text,
         Err(e) => {
             return Err(`${e}`);
         },
     };
     let request = parse_request([`${TESTS}/grammars/${target.grammar}`, target.start])?;
-    let recognizer = Recognizer::new(jar, &request);
-    let tests = pinned_cases(&recognizer, target, &cases);
+    let recognizer = Recognizer::new(&jar, &request);
+    let tests = pinned_cases(&recognizer, &target, &cases);
     let _ = discard(&recognizer, false);
     let [tests, count, todo] = tests?;
 
@@ -220,7 +220,7 @@ ${ASSERT_LINE}
 }
 
 ${tests}`;
-    if let Err(e) = fs::write(&out, &text) {
+    if let Err(e) = fs::write(out, &text) {
         return Err(`${e}`);
     }
     let wado_bin = match env("WADO") {
@@ -250,7 +250,7 @@ export(CliCommand::run) fn run() with (Stdout, Stderr, Environment, Preopens, Ex
     }
     let jar = jar_or_exit(Some(env("ANTLR4_VERSION").unwrap_or(PINNED_VERSION)));
     for let target of &chosen {
-        if let Err(message) = regen(&jar, target) {
+        if let Err(message) = regen(&jar, &target) {
             eprint(message);
             eprintln("");
             exit(1);

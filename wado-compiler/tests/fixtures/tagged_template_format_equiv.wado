@@ -10,7 +10,7 @@ struct Pt {
 
 impl Display for Pt {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&`(${self.x}, ${self.y})`);
+        f.write_str(`(${self.x}, ${self.y})`);
     }
 }
 
@@ -22,7 +22,7 @@ export fn run() with Stdout {
     let s = builtin::black_box("あい");
     let p = Pt { x: 1, y: 2 };
     let m: Meters = 2.5;
-    let r = &s;
+    let r = s;
     let tagged = String::format`${pi:.2}|${n:08}|${255:#x}|${255:X}|${5:b}|${8:o}|${1200:e}|${s:>6}|${s:.1}|${p}|${p:?}|${p:#?}|${m}|${r}|${r:?}|${true}|${'c'}|${n:+}`;
     let plain = `${pi:.2}|${n:08}|${255:#x}|${255:X}|${5:b}|${8:o}|${1200:e}|${s:>6}|${s:.1}|${p}|${p:?}|${p:#?}|${m}|${r}|${r:?}|${true}|${'c'}|${n:+}`;
     println(tagged);
@@ -32,4 +32,4 @@ export fn run() with Stdout {
 }
 
 __DATA__
-{"stdout": "3.14|-0000042|0xff|FF|101|10|1.2e3|    あい|あ|(1, 2)|Pt { x: 1, y: 2 }|Pt {\n  x: 1,\n  y: 2,\n}|2.5|あい|&\"あい\"|true|c|-42\n"}
+{"stdout": "3.14|-0000042|0xff|FF|101|10|1.2e3|    あい|あ|(1, 2)|Pt { x: 1, y: 2 }|Pt {\n  x: 1,\n  y: 2,\n}|2.5|あい|\"あい\"|true|c|-42\n"}

@@ -94,7 +94,7 @@ fn a_refused_provider_hides_no_other_error() {
 fn a_partial_snapshot_reports_no_unused_lint() {
     futures::executor::block_on(async {
         let traits = "pub trait Doubled { fn doubled(&self) -> i32; }\n\
-                      impl Doubled for i32 { fn doubled(&self) -> i32 { return *self * 2; } }\n";
+                      impl Doubled for i32 { fn doubled(&self) -> i32 { return self * 2; } }\n";
         let main = "use { Doubled } from \"./traits.wado\";\n\n\
                     export fn run() {\n    let y = missing().doubled();\n}\n";
         let host = in_memory_host(&[("./traits.wado", traits)]);

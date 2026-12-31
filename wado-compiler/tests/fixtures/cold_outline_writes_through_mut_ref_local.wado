@@ -1,12 +1,16 @@
-// A cold region that writes through a `&mut` local hands that reference to the
-// outlined helper, and the write lands where the caller reads it.
+// A cold region that writes a place lent by `&mut` lends it on to the outlined
+// helper, and the write lands where the caller reads it.
 use { println, Stdout } from "core:cli";
 
 struct Acc { v: i32 }
 
 fn tally(n: i32) -> i32 {
     let mut a = Acc { v: 0 };
-    let r = &mut a;
+    count(&mut a, n);
+    return a.v;
+}
+
+fn count(r: &mut Acc, n: i32) {
     for let mut i = 0; i < n; i += 1 {
         if i == 3 {
             builtin::cold_path();
@@ -15,7 +19,6 @@ fn tally(n: i32) -> i32 {
         }
         r.v += 1;
     }
-    return a.v;
 }
 
 export fn run() with Stdout {

@@ -32,7 +32,7 @@ every handle of it is backed.
 affine or an extern handle. `Backing` is implemented for every `R: Resource`, so
 no other marker names the resources that offer it.
 
-An affine resource passes its handle to `backing` by reference, since it cannot
+An affine resource lends its handle to `backing`, since it cannot
 be copied.
 
 ### An operation no handler answers goes to the host, or traps

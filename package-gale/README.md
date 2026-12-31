@@ -127,11 +127,11 @@ left out.
 ```wado
 let result = arith::parse(input);
 let mut depth = 0;
-result.walk(
-    &mut |_kind, _start, _end| depth += 1,
-    &mut || depth -= 1,
-    &mut |_index, _kind, _start, _end| (),
-);
+result.walk(&mut |event| match event {
+    Open([_kind, _start, _end]) => depth += 1,
+    _::Close => depth -= 1,
+    Token([_index, _kind, _start, _end]) => (),
+});
 assert depth == 0;
 ```
 
@@ -154,10 +154,10 @@ a plain fold (from [`example/eval.wado`](./example/eval.wado)):
 ```wado
 fn eval_expr(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Result<i64, String> {
     return match s.expr_alt(node) {
-        Some(_::Num) => int_value(s, node, toks),
-        Some(_::Paren) => eval_first_child(s, node, toks),
-        Some(_::MulDiv) => fold_binary(s, node, toks),
-        Some(_::AddSub) => fold_binary(s, node, toks),
+        Some(_::Num) => int_value(&s, node, &toks),
+        Some(_::Paren) => eval_first_child(&s, node, &toks),
+        Some(_::MulDiv) => fold_binary(&s, node, &toks),
+        Some(_::AddSub) => fold_binary(&s, node, &toks),
         null => panic("expr: node has no stamped alternative"),
     };
 }
@@ -306,7 +306,11 @@ use { parse, NodeKind } from "./Arith.g4"
 fn tree_of(text: &String) -> ReduceTree<NodeKind> {
     let p = parse(text).unwrap_err().parse;
     let mut tree = ReduceTree::<NodeKind>::new();
-    p.walk(&mut |k, s, e| tree.open(k, s, e), &mut || tree.close(), &mut |_, _, s, e| tree.leaf(s, e));
+    p.walk(&mut |event| match event {
+        Open([kind, start, end]) => tree.open(kind, start, end),
+        _::Close => tree.close(),
+        Token([_, _, start, end]) => tree.leaf(start, end),
+    });
     return tree;
 }
 
@@ -355,7 +359,7 @@ stray `*` captured and one diagnostic:
 <!-- {"source": "./example/readme_test.wado"} -->
 
 ```wado
-let r = arith::parse(&"1 + 2 *");
+let r = arith::parse("1 + 2 *");
 assert !r.ok();
 assert arith::to_string_tree(&r) == "(prog (expr (expr 1) + (expr 2)) <skip *>)";
 assert r.diagnostics.len() == 1;

@@ -37,7 +37,7 @@ fn consume_three(p: &mut Parser) -> i32 {
 //   2. call to consume_three (reads p.pos from struct)
 fn advance_then_consume(p: &mut Parser) -> i32 {
     let skipped = p.advance();
-    let result = consume_three(p);
+    let result = consume_three(&mut p);
     return skipped + result;
 }
 
@@ -49,7 +49,7 @@ fn parse_all(p: &mut Parser) -> i32 {
         let b = p.current();
         let c = p.current();
         let d = p.current();
-        let r = advance_then_consume(p);
+        let r = advance_then_consume(&mut p);
         total = total + r;
     }
     return total;

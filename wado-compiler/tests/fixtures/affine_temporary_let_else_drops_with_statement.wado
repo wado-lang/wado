@@ -1,6 +1,6 @@
-// A `let ... else` is a statement like any `let`: a temporary only a call's
-// operand borrows drops as it ends, and one it keeps borrowed drops with its
-// scope, after the statements that follow it.
+// A `let ... else` is a statement like any `let`: a temporary, and a value it
+// binds nothing of, drops as it ends. What it binds drops with its scope, after
+// the statements that follow it.
 
 global mut LOG: List<String> = [];
 
@@ -32,33 +32,33 @@ fn bound() {
 }
 
 fn kept() {
-    let Some(t) = &some_tok(2) else { return; };
+    let Some(t) = some_tok(2) else { return; };
     LOG.push(`read ${t.n}`);
 }
 
-fn kept_unbound(n: i32) {
-    let Some(_) = &some_tok(n) else { return; };
+fn unbound(n: i32) {
+    let Some(_) = some_tok(n) else { return; };
     LOG.push(`read ${n}`);
 }
 
-fn kept_refuted() {
-    let null = &some_tok(4) else { LOG.push("else"); return; };
+fn refuted() {
+    let null = some_tok(4) else { LOG.push("else"); return; };
 }
 
-test "a temporary a `let` binding nothing keeps borrowed" {
+test "a value the `let` binds nothing of" {
     LOG = [];
-    kept_unbound(3);
-    kept_refuted();
-    assert LOG == ["read 3", "drop 3", "else", "drop 4"] as List<String>;
+    unbound(3);
+    refuted();
+    assert LOG == ["drop 3", "read 3", "else", "drop 4"] as List<String>;
 }
 
-test "a temporary a call's operand borrows" {
+test "a temporary lent to a call" {
     LOG = [];
     bound();
     assert LOG == ["drop 1", "bound 1"] as List<String>;
 }
 
-test "a temporary the `let` keeps borrowed" {
+test "a value the `let` binds" {
     LOG = [];
     kept();
     assert LOG == ["read 2", "drop 2"] as List<String>;

@@ -66,7 +66,11 @@ test "a bare case in any form that hands the expected type on" {
     }) == c;
     let mut quiet = Quiet {};
     assert (with Noop => &mut quiet do { Green }) == c;
-    assert &Green == &c;
+    assert is_green(&c);
+}
+
+fn is_green(c: &Color) -> bool {
+    return Green == c;
 }
 
 test "a tuple literal still takes a variable's type" {

@@ -91,7 +91,7 @@ use t_TwoUnpredicatedAltsAndOneOrthogonalAlt from "../../grammars/SemPredEvalPar
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: SemPredEvalParser/PredicateDependentOnArg" {
     let input = "a b";
-    let result = t_PredicateDependentOnArg::parse_s(&input);
+    let result = t_PredicateDependentOnArg::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -106,7 +106,7 @@ test "stage_a_parse: SemPredEvalParser/PredicateDependentOnArg" {
 test "stage_c_output: SemPredEvalParser/PredicateDependentOnArg" {
     let input = "a b";
     let expected = "alt 2\nalt 1\n";
-    let result = t_PredicateDependentOnArg::parse_s(&input);
+    let result = t_PredicateDependentOnArg::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -117,7 +117,7 @@ test "stage_c_output: SemPredEvalParser/PredicateDependentOnArg" {
 test "stage_b_oracle: SemPredEvalParser/PredicateDependentOnArg" {
     let input = "a b";
     let expected = "(s (a a) (a b))";
-    let result = t_PredicateDependentOnArg::parse_s(&input);
+    let result = t_PredicateDependentOnArg::parse_s(input);
     let actual = t_PredicateDependentOnArg::to_string_tree(&result);
     assert actual == expected;
 }
@@ -129,7 +129,7 @@ test "stage_b_oracle: SemPredEvalParser/PredicateDependentOnArg" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: SemPredEvalParser/PredicateDependentOnArg2" {
     let input = "a b";
-    let result = t_PredicateDependentOnArg2::parse_s(&input);
+    let result = t_PredicateDependentOnArg2::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -143,7 +143,7 @@ test "stage_a_parse: SemPredEvalParser/PredicateDependentOnArg2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: SemPredEvalParser/PredsInGlobalFOLLOW" {
     let input = "a!";
-    let result = t_PredsInGlobalFOLLOW::parse_s(&input);
+    let result = t_PredsInGlobalFOLLOW::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -158,7 +158,7 @@ test "stage_a_parse: SemPredEvalParser/PredsInGlobalFOLLOW" {
 test "stage_c_output: SemPredEvalParser/PredsInGlobalFOLLOW" {
     let input = "a!";
     let expected = "eval=true\nparse\n";
-    let result = t_PredsInGlobalFOLLOW::parse_s(&input);
+    let result = t_PredsInGlobalFOLLOW::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -169,7 +169,7 @@ test "stage_c_output: SemPredEvalParser/PredsInGlobalFOLLOW" {
 test "stage_b_oracle: SemPredEvalParser/PredsInGlobalFOLLOW" {
     let input = "a!";
     let expected = "(s (e a) !)";
-    let result = t_PredsInGlobalFOLLOW::parse_s(&input);
+    let result = t_PredsInGlobalFOLLOW::parse_s(input);
     let actual = t_PredsInGlobalFOLLOW::to_string_tree(&result);
     assert actual == expected;
 }
@@ -181,7 +181,7 @@ test "stage_b_oracle: SemPredEvalParser/PredsInGlobalFOLLOW" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: SemPredEvalParser/RewindBeforePredEval" {
     let input = "y 3 x 4";
-    let result = t_RewindBeforePredEval::parse_s(&input);
+    let result = t_RewindBeforePredEval::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -196,7 +196,7 @@ test "stage_a_parse: SemPredEvalParser/RewindBeforePredEval" {
 test "stage_c_output: SemPredEvalParser/RewindBeforePredEval" {
     let input = "y 3 x 4";
     let expected = "alt 2\nalt 1\n";
-    let result = t_RewindBeforePredEval::parse_s(&input);
+    let result = t_RewindBeforePredEval::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -207,7 +207,7 @@ test "stage_c_output: SemPredEvalParser/RewindBeforePredEval" {
 test "stage_b_oracle: SemPredEvalParser/RewindBeforePredEval" {
     let input = "y 3 x 4";
     let expected = "(s (a y 3) (a x 4))";
-    let result = t_RewindBeforePredEval::parse_s(&input);
+    let result = t_RewindBeforePredEval::parse_s(input);
     let actual = t_RewindBeforePredEval::to_string_tree(&result);
     assert actual == expected;
 }
@@ -219,7 +219,7 @@ test "stage_b_oracle: SemPredEvalParser/RewindBeforePredEval" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: SemPredEvalParser/Simple" {
     let input = "x y 3";
-    let result = t_Simple::parse_s(&input);
+    let result = t_Simple::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -234,7 +234,7 @@ test "stage_a_parse: SemPredEvalParser/Simple" {
 test "stage_c_output: SemPredEvalParser/Simple" {
     let input = "x y 3";
     let expected = "alt 2\nalt 2\nalt 3\n";
-    let result = t_Simple::parse_s(&input);
+    let result = t_Simple::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -245,7 +245,7 @@ test "stage_c_output: SemPredEvalParser/Simple" {
 test "stage_b_oracle: SemPredEvalParser/Simple" {
     let input = "x y 3";
     let expected = "(s (a x) (a y) (a 3))";
-    let result = t_Simple::parse_s(&input);
+    let result = t_Simple::parse_s(input);
     let actual = t_Simple::to_string_tree(&result);
     assert actual == expected;
 }
@@ -258,7 +258,7 @@ test "stage_b_oracle: SemPredEvalParser/Simple" {
 test "stage_c_output: SemPredEvalParser/SimpleValidate2" {
     let input = "3 4 x";
     let expected = "alt 2\nalt 2\n";
-    let result = t_SimpleValidate2::parse_s(&input);
+    let result = t_SimpleValidate2::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -270,7 +270,7 @@ test "stage_c_output: SemPredEvalParser/SimpleValidate2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: SemPredEvalParser/ToLeft" {
     let input = "x x y";
-    let result = t_ToLeft::parse_s(&input);
+    let result = t_ToLeft::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -285,7 +285,7 @@ test "stage_a_parse: SemPredEvalParser/ToLeft" {
 test "stage_c_output: SemPredEvalParser/ToLeft" {
     let input = "x x y";
     let expected = "alt 2\nalt 2\nalt 2\n";
-    let result = t_ToLeft::parse_s(&input);
+    let result = t_ToLeft::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -296,7 +296,7 @@ test "stage_c_output: SemPredEvalParser/ToLeft" {
 test "stage_b_oracle: SemPredEvalParser/ToLeft" {
     let input = "x x y";
     let expected = "(s (a x) (a x) (a y))";
-    let result = t_ToLeft::parse_s(&input);
+    let result = t_ToLeft::parse_s(input);
     let actual = t_ToLeft::to_string_tree(&result);
     assert actual == expected;
 }
@@ -308,7 +308,7 @@ test "stage_b_oracle: SemPredEvalParser/ToLeft" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: SemPredEvalParser/ToLeftWithVaryingPredicate" {
     let input = "x x y";
-    let result = t_ToLeftWithVaryingPredicate::parse_s(&input);
+    let result = t_ToLeftWithVaryingPredicate::parse_s(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -323,7 +323,7 @@ test "stage_a_parse: SemPredEvalParser/ToLeftWithVaryingPredicate" {
 test "stage_c_output: SemPredEvalParser/ToLeftWithVaryingPredicate" {
     let input = "x x y";
     let expected = "i=1\nalt 2\ni=2\nalt 1\ni=3\nalt 2\n";
-    let result = t_ToLeftWithVaryingPredicate::parse_s(&input);
+    let result = t_ToLeftWithVaryingPredicate::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -334,7 +334,7 @@ test "stage_c_output: SemPredEvalParser/ToLeftWithVaryingPredicate" {
 test "stage_b_oracle: SemPredEvalParser/ToLeftWithVaryingPredicate" {
     let input = "x x y";
     let expected = "(s (a x) (a x) (a y))";
-    let result = t_ToLeftWithVaryingPredicate::parse_s(&input);
+    let result = t_ToLeftWithVaryingPredicate::parse_s(input);
     let actual = t_ToLeftWithVaryingPredicate::to_string_tree(&result);
     assert actual == expected;
 }
@@ -347,7 +347,7 @@ test "stage_b_oracle: SemPredEvalParser/ToLeftWithVaryingPredicate" {
 test "stage_c_output: SemPredEvalParser/TwoUnpredicatedAlts" {
     let input = "x; y";
     let expected = "alt 1\nalt 1\n";
-    let result = t_TwoUnpredicatedAlts::parse_s(&input);
+    let result = t_TwoUnpredicatedAlts::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -360,7 +360,7 @@ test "stage_c_output: SemPredEvalParser/TwoUnpredicatedAlts" {
 test "stage_c_output: SemPredEvalParser/TwoUnpredicatedAltsAndOneOrthogonalAlt" {
     let input = "34; x; y";
     let expected = "alt 1\nalt 2\nalt 2\n";
-    let result = t_TwoUnpredicatedAltsAndOneOrthogonalAlt::parse_s(&input);
+    let result = t_TwoUnpredicatedAltsAndOneOrthogonalAlt::parse_s(input);
     let actual = result.output;
     assert actual == expected;
 }

@@ -434,13 +434,21 @@ impl WadoCodeGenerator {
                         WadoType::List(elem) if p.lends_view => {
                             format!("&ListView<{}>", Self::format_type(elem))
                         }
-                        ty => Self::format_type(ty),
+                        ty => Self::format_param_type(ty),
                     };
                     format!("{}: {ty}{default}", p.name)
                 }
             })
             .collect::<Vec<_>>()
             .join(", ")
+    }
+
+    /// The type of a parameter, the one place a `borrow` is a `&`.
+    fn format_param_type(ty: &WadoType) -> String {
+        match ty {
+            WadoType::Borrow(inner) => format!("&{}", Self::format_type(inner)),
+            ty => Self::format_type(ty),
+        }
     }
 
     pub(crate) fn format_type(ty: &WadoType) -> String {
@@ -496,7 +504,7 @@ impl WadoCodeGenerator {
             WadoType::Named(name) | WadoType::StringEnum(name) => name.clone(),
             WadoType::Dictionary(dictionary) => dictionary.name.clone(),
             WadoType::Union(union) => union.name.clone(),
-            WadoType::Borrow(inner) => format!("&{}", Self::format_type(inner)),
+            WadoType::Borrow(inner) => format!("Borrow<{}>", Self::format_type(inner)),
             WadoType::Callback {
                 name: Some(name), ..
             } => name.clone(),
@@ -508,7 +516,7 @@ impl WadoCodeGenerator {
             } => {
                 let params = params
                     .iter()
-                    .map(Self::format_type)
+                    .map(Self::format_param_type)
                     .collect::<Vec<_>>()
                     .join(", ");
                 let result = result

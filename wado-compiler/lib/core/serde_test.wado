@@ -60,7 +60,7 @@ impl SerializeSeq<MockSerializer> for MockSeqSerializer {
             s.w.buf.push_str(",");
         }
         self.count += 1;
-        return value.serialize(s);
+        return value.serialize(&mut s);
     }
 
     fn end(&mut self, s: &mut MockSerializer) -> Result<(), SerializeError> {
@@ -74,14 +74,14 @@ impl SerializeMap<MockSerializer> for MockMapSerializer {
         if self.count > 0 {
             s.w.buf.push_str(",");
         }
-        let r = key.serialize(s);
+        let r = key.serialize(&mut s);
         s.w.buf.push_str(":");
         return r;
     }
 
     fn value<T: Serialize>(&mut self, s: &mut MockSerializer, value: &T) -> Result<(), SerializeError> {
         self.count += 1;
-        return value.serialize(s);
+        return value.serialize(&mut s);
     }
 
     fn end(&mut self, s: &mut MockSerializer) -> Result<(), SerializeError> {
@@ -102,7 +102,7 @@ impl SerializeStruct<MockSerializer> for MockStructSerializer {
         }
         s.w.buf.push_str(`"${name}":`);
         self.count += 1;
-        return value.serialize(s);
+        return value.serialize(&mut s);
     }
 
     fn end(&mut self, s: &mut MockSerializer) -> Result<(), SerializeError> {
@@ -113,7 +113,7 @@ impl SerializeStruct<MockSerializer> for MockStructSerializer {
 
 impl SerializeVariant<MockSerializer> for MockVariantSerializer {
     fn payload<T: Serialize>(&mut self, s: &mut MockSerializer, value: &T) -> Result<(), SerializeError> {
-        return value.serialize(s);
+        return value.serialize(&mut s);
     }
 
     fn end(&mut self, s: &mut MockSerializer) -> Result<(), SerializeError> {
@@ -438,7 +438,7 @@ fn key_text<T: Serialize>(key: &T) -> Result<String, SerializeError> {
 }
 
 fn key_refused<T: Serialize>(key: &T) -> bool {
-    return key_text(key) matches { Err(e) && e.kind == SerializeErrorKind::UnsupportedValue };
+    return key_text(&key) matches { Err(e) && e.kind == SerializeErrorKind::UnsupportedValue };
 }
 
 test "TextKeySerializer spells a scalar and refuses every other shape" {
@@ -573,7 +573,7 @@ impl Deserializer for ByDisc {
     }
 
     fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
-        return self.inner.deserialize_any(visitor);
+        return self.inner.deserialize_any(&mut visitor);
     }
 }
 
@@ -873,13 +873,13 @@ impl Deserializer for FlakyDe {
         let lead = self.inner.input[self.inner.pos];
         if lead == b'[' {
             let seq = FlakySeq { inner: self.inner.begin_seq()? };
-            return visitor.visit_seq(self, seq);
+            return visitor.visit_seq(&mut self, seq);
         }
         if lead == b'{' {
             let map = FlakyMap { inner: self.inner.begin_map()? };
-            return visitor.visit_map(self, map);
+            return visitor.visit_map(&mut self, map);
         }
-        return self.inner.deserialize_any(visitor);
+        return self.inner.deserialize_any(&mut visitor);
     }
 }
 
@@ -907,7 +907,7 @@ struct FlakySerVariant {
 impl SerializeSeq<FlakySer> for FlakySerSeq {
     fn element<T: Serialize>(&mut self, s: &mut FlakySer, value: &T) -> Result<(), SerializeError> {
         sgate()?;
-        return self.inner.element(&mut s.inner, value);
+        return self.inner.element(&mut s.inner, &value);
     }
 
     fn end(&mut self, s: &mut FlakySer) -> Result<(), SerializeError> {
@@ -920,12 +920,12 @@ impl SerializeSeq<FlakySer> for FlakySerSeq {
 impl SerializeMap<FlakySer> for FlakySerMap {
     fn key<T: Serialize>(&mut self, s: &mut FlakySer, key: &T) -> Result<(), SerializeError> {
         sgate()?;
-        return self.inner.key(&mut s.inner, key);
+        return self.inner.key(&mut s.inner, &key);
     }
 
     fn value<T: Serialize>(&mut self, s: &mut FlakySer, value: &T) -> Result<(), SerializeError> {
         sgate()?;
-        return self.inner.value(&mut s.inner, value);
+        return self.inner.value(&mut s.inner, &value);
     }
 
     fn end(&mut self, s: &mut FlakySer) -> Result<(), SerializeError> {
@@ -938,7 +938,7 @@ impl SerializeMap<FlakySer> for FlakySerMap {
 impl SerializeStruct<FlakySer> for FlakySerStruct {
     fn field<T: Serialize, N: AsStrSlice>(&mut self, s: &mut FlakySer, name: N, value: &T) -> Result<(), SerializeError> {
         sgate()?;
-        return self.inner.field(&mut s.inner, name, value);
+        return self.inner.field(&mut s.inner, name, &value);
     }
 
     fn end(&mut self, s: &mut FlakySer) -> Result<(), SerializeError> {
@@ -951,7 +951,7 @@ impl SerializeStruct<FlakySer> for FlakySerStruct {
 impl SerializeVariant<FlakySer> for FlakySerVariant {
     fn payload<T: Serialize>(&mut self, s: &mut FlakySer, value: &T) -> Result<(), SerializeError> {
         sgate()?;
-        return self.inner.payload(&mut s.inner, value);
+        return self.inner.payload(&mut s.inner, &value);
     }
 
     fn end(&mut self, s: &mut FlakySer) -> Result<(), SerializeError> {

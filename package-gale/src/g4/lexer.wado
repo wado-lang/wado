@@ -10,7 +10,7 @@ internal struct G4Lexer {
 
 impl G4Lexer {
     pub fn new(src: &StrSlice) -> G4Lexer {
-        return G4Lexer { src: *src, pos: 0 };
+        return G4Lexer { src: src, pos: 0 };
     }
 
     /// A token whose text is a copy of the source span `[start, end)`.
@@ -88,8 +88,8 @@ impl G4Lexer {
         let cp = decode_string_escape(&self.src, &mut p);
         self.pos = p;
         if cp == INVALID_ESCAPE {
-            if *bad matches { null } {
-                *bad = Option::<Span>::Some(Span::new(esc_start, self.pos));
+            if bad matches { null } {
+                bad = Option::<Span>::Some(Span::new(esc_start, self.pos));
             }
             return;
         }
@@ -205,7 +205,7 @@ impl G4Lexer {
 /// Tokenize a `.g4` source, which `parse` shares with the parser. Token text
 /// is owned, so the tokens do not alias `src`.
 internal fn tokenize(src: &StrSlice) -> List<Token> {
-    let mut lexer = G4Lexer::new(src);
+    let mut lexer = G4Lexer::new(&src);
     let mut tokens: List<Token> = [];
     loop {
         let tok = lexer.next_token();
@@ -225,10 +225,10 @@ internal global INVALID_ESCAPE: i32 = -1;
 /// One escape body — the chars *after* the `\` — as a code point, or
 /// `INVALID_ESCAPE`. `pos` enters at the escape character and leaves past it.
 internal fn decode_string_escape(src: &StrSlice, pos: &mut i32) -> i32 {
-    let ec = char_at(src, *pos);
-    *pos = src.ceil_char_boundary(*pos + 1);
+    let ec = char_at(&src, pos);
+    pos = src.ceil_char_boundary(pos + 1);
     return match ec {
-        'u' => resolve_unicode_escape_code(src, pos),
+        'u' => resolve_unicode_escape_code(&src, &mut pos),
         '\'' => ec as i32,
         _ => decode_shared_escape(ec),
     };
@@ -256,10 +256,10 @@ internal fn string_literal_code_points(src: &StrSlice, span: Span) -> List<i32> 
     let mut pos = span.start + 1;
     let last = span.end - 1;
     while pos < last {
-        let c = char_at(src, pos);
+        let c = char_at(&src, pos);
         pos = src.ceil_char_boundary(pos + 1);
         if c == '\\' && pos < last {
-            let cp = decode_string_escape(src, &mut pos);
+            let cp = decode_string_escape(&src, &mut pos);
             assert cp != INVALID_ESCAPE, "a literal carrying an undefined escape lexes as InvalidEscape, so no StringLit reaches here with one";
             out.push(cp);
         } else {
@@ -281,11 +281,11 @@ internal fn scalar_or_replacement(code: i32) -> char {
 /// Raw code point of a `\uXXXX` / `\u{…}` escape body (`pos` enters past the
 /// `u`), or `INVALID_ESCAPE`. Surrogates come back verbatim.
 internal fn resolve_unicode_escape_code(src: &StrSlice, pos: &mut i32) -> i32 {
-    if *pos < src.len() && src.byte_at(*pos) == b'{' {
-        *pos += 1;
-        return resolve_braced_escape_code(src, pos);
+    if pos < src.len() && src.byte_at(pos) == b'{' {
+        pos += 1;
+        return resolve_braced_escape_code(&src, &mut pos);
     }
-    let [val, n] = scan_hex_digits(src, pos, 4);
+    let [val, n] = scan_hex_digits(&src, &mut pos, 4);
     if n < 4 {
         return INVALID_ESCAPE;
     }
@@ -295,10 +295,10 @@ internal fn resolve_unicode_escape_code(src: &StrSlice, pos: &mut i32) -> i32 {
 /// The `\u{…}` body past its `{`. The whole form is consumed before anything is
 /// decided, so a caller reporting `pos` names the escape and not a prefix.
 fn resolve_braced_escape_code(src: &StrSlice, pos: &mut i32) -> i32 {
-    let [val, n] = scan_hex_digits(src, pos, i32::MAX);
-    let closed = *pos < src.len() && src.byte_at(*pos) == b'}';
+    let [val, n] = scan_hex_digits(&src, &mut pos, i32::MAX);
+    let closed = pos < src.len() && src.byte_at(pos) == b'}';
     if closed {
-        *pos += 1;
+        pos += 1;
     }
     if n == 0 || !closed || val > CODE_POINT_MAX {
         return INVALID_ESCAPE;
@@ -311,11 +311,11 @@ fn resolve_braced_escape_code(src: &StrSlice, pos: &mut i32) -> i32 {
 fn scan_hex_digits(src: &StrSlice, pos: &mut i32, limit: i32) -> [i32, i32] {
     let mut val = 0;
     let mut n = 0;
-    while n < limit && *pos < src.len() && src.byte_at(*pos).is_hexdigit() {
+    while n < limit && pos < src.len() && src.byte_at(pos).is_hexdigit() {
         if val <= CODE_POINT_MAX {
-            val = val * 16 + vouched (src.byte_at(*pos) as char).hex_digit_value();
+            val = val * 16 + vouched (src.byte_at(pos) as char).hex_digit_value();
         }
-        *pos += 1;
+        pos += 1;
         n += 1;
     }
     return [val, n];

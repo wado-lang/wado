@@ -113,20 +113,20 @@ internal fn settle_rule_follow(parser_rules: &List<ParserRule>, analysis: &mut G
     if parser_rules.is_empty() {
         return RuleFollow::unknown();
     }
-    let fenv = build(parser_rules, analysis, &parser_rules[0].name);
+    let fenv = build(&parser_rules, &mut analysis, parser_rules[0].name);
     let mut kinds = HashMap::<String, List<i32>>::new();
-    for let rule of parser_rules {
-        let follow = fenv.rule_follow(&rule.name);
+    for let rule of &parser_rules {
+        let follow = fenv.rule_follow(rule.name);
         if !follow.open {
             kinds[rule.name] = follow.kinds;
         }
     }
     // Unseeded, so EOF is in a rule's FOLLOW only where the grammar matches it.
-    let written = build(parser_rules, analysis, "");
+    let written = build(&parser_rules, &mut analysis, "");
     let eof = analysis.eof_kind_id();
     let mut before_eof_token: List<String> = [];
-    for let rule of parser_rules {
-        if written.rule_follow(&rule.name).kinds.contains(&eof) {
+    for let rule of &parser_rules {
+        if written.rule_follow(rule.name).kinds.contains(&eof) {
             before_eof_token.push(rule.name);
         }
     }
@@ -146,12 +146,12 @@ internal fn build<S: AsStrSlice>(
     start_rule: S,
 ) -> FollowEnv {
     let mut tail_greedy = HashMap::<String, List<i32>>::new();
-    for let rule of parser_rules {
+    for let rule of &parser_rules {
         let mut visiting: List<String> = [];
-        let tg = analysis.tail_greedy_first_of_rule(&rule.name, &mut visiting);
+        let tg = analysis.tail_greedy_first_of_rule(rule.name, &mut visiting);
         tail_greedy[rule.name] = tg;
     }
-    let rule_follow = compute_rule_follow(parser_rules, analysis, start_rule);
+    let rule_follow = compute_rule_follow(&parser_rules, &mut analysis, start_rule);
     return FollowEnv { tail_greedy, rule_follow };
 }
 
@@ -178,11 +178,11 @@ fn compute_rule_follow<S: AsStrSlice>(
     start_rule: S,
 ) -> HashMap<String, FollowSet> {
     let mut plans: List<List<Contribution>> = [];
-    for let rule of parser_rules {
+    for let rule of &parser_rules {
         let mut plan: List<Contribution> = [];
         let outer = PlanFollow { bits: [], inherits: true, open: false };
         for let alt of &rule.alternatives {
-            plan_elements(&alt.elements, analysis, &outer, &mut plan);
+            plan_elements(&alt.elements, &mut analysis, &outer, &mut plan);
         }
         plans.push(plan);
     }
@@ -266,37 +266,37 @@ fn plan_elements(
     plan: &mut List<Contribution>,
 ) {
     for let mut i = 0; i < elements.len(); i += 1 {
-        let local = plan_local_follow(elements, i, analysis, outer);
-        plan_element(&elements[i], analysis, &local, plan);
+        let local = plan_local_follow(&elements, i, &mut analysis, &outer);
+        plan_element(&elements[i], &mut analysis, &local, &mut plan);
     }
 }
 
 fn plan_element(elem: &Element, analysis: &mut GrammarAnalysis, local: &PlanFollow, plan: &mut List<Contribution>) {
-    match elem {
+    match &elem {
         RuleRef(r) => {
-            let callee = analysis.rule_index_of(&r.name);
+            let callee = analysis.rule_index_of(r.name);
             if callee >= 0 {
                 plan.push(Contribution { callee, bits: local.bits, inherits_outer: local.inherits, open: local.open });
             }
         },
         Group(g) => {
             for let inner_alt of &g.alternatives {
-                plan_elements(&inner_alt.elements, analysis, local, plan);
+                plan_elements(&inner_alt.elements, &mut analysis, &local, &mut plan);
             }
         },
         Repeat(rep) => {
-            let mut inner_outer = *local;
+            let mut inner_outer = local;
             // A `*` / `+` iteration can be followed by another, so the
             // inner also sees its own FIRST. An `?` cannot iterate.
             if !rep.kind matches { _::Optional } {
-                accumulate_first_bits(analysis, &rep.element, &mut inner_outer.bits);
+                accumulate_first_bits(&mut analysis, &rep.element, &mut inner_outer.bits);
                 let mut visiting: List<String> = [];
                 inner_outer.open = inner_outer.open || analysis.element_reaches_open_end(&rep.element, &mut visiting);
             }
-            plan_element(&rep.element, analysis, &inner_outer, plan);
+            plan_element(&rep.element, &mut analysis, &inner_outer, &mut plan);
         },
         Label(lab) => {
-            plan_element(&lab.element, analysis, local, plan);
+            plan_element(&lab.element, &mut analysis, &local, &mut plan);
         },
         TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => {
         },
@@ -307,10 +307,10 @@ fn plan_element(elem: &Element, analysis: &mut GrammarAnalysis, local: &PlanFoll
 /// `first(elements[i+1..]) ∪ (suffix deep-nullable → outer)`.
 fn plan_local_follow(elements: &List<Element>, i: i32, analysis: &mut GrammarAnalysis, outer: &PlanFollow) -> PlanFollow {
     let mut bits: List<u64> = [];
-    suffix_first_bits(analysis, elements, i + 1, &mut bits);
+    suffix_first_bits(&mut analysis, &elements, i + 1, &mut bits);
     let mut inherits = false;
-    let mut open = analysis.elements_reach_open_end(elements, i + 1);
-    if analysis.tail_is_nullable_deep(elements, i + 1) {
+    let mut open = analysis.elements_reach_open_end(&elements, i + 1);
+    if analysis.tail_is_nullable_deep(&elements, i + 1) {
         bits_union_into(&mut bits, &outer.bits);
         inherits = outer.inherits;
         open = open || outer.open;
@@ -342,7 +342,7 @@ impl FollowBits {
 /// a bitset: `first_of_elements_from` without the id list it builds.
 fn suffix_first_bits(analysis: &mut GrammarAnalysis, elements: &List<Element>, start: i32, bits: &mut List<u64>) {
     for let mut i = start; i < elements.len(); i += 1 {
-        accumulate_first_bits(analysis, &elements[i], bits);
+        accumulate_first_bits(&mut analysis, &elements[i], &mut bits);
         let mut nv: List<String> = [];
         if !analysis.element_is_nullable_deep(&elements[i], &mut nv) {
             break;
@@ -353,8 +353,8 @@ fn suffix_first_bits(analysis: &mut GrammarAnalysis, elements: &List<Element>, s
 /// OR the FIRST set of a single element into `bits` (kind-id positions).
 fn accumulate_first_bits(analysis: &mut GrammarAnalysis, elem: &Element, bits: &mut List<u64>) {
     let mut fv: List<String> = [];
-    let ids = analysis.first_of_element(elem, &mut fv);
+    let ids = analysis.first_of_element(&elem, &mut fv);
     for let id of &ids {
-        bits_set(bits, *id);
+        bits_set(&mut bits, id);
     }
 }

@@ -14,10 +14,10 @@ use crate::logger::{Bail, ErrorSink};
 use crate::lower::plan::value_copy::reach::ClosureCaptures;
 use crate::lower::plan::value_copy::retention::RefCarrying;
 use crate::name::{FunctionId, minted_name};
-use crate::synthesis::common::{assign, mut_ref_expr};
+use crate::synthesis::common::{assign, ref_expr};
 use crate::tir::{
     CallArg, FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirMatchArm,
-    TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access,
+    TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access, hoist_block,
 };
 use crate::tir_place::{Step, is_literal, past_reinterprets, step, take_reborrowed};
 use crate::tir_visitor::TirMutVisitor;
@@ -233,10 +233,7 @@ impl Uses<'_, '_> {
                 if self.open.len() > outer {
                     let mut ahead = Vec::new();
                     self.lay_ahead(target, &mut ahead);
-                    let (type_id, span) = (expr.type_id, expr.span);
-                    ahead.push(TirStmt::new(TirStmtKind::Expr(expr.take()), span));
-                    let kind = TirExprKind::Block(TirBlock::new(ahead, span));
-                    *expr = TirExpr::new(kind, type_id, span);
+                    *expr = hoist_block(expr.take(), ahead);
                 }
             }
             TirExprKind::Call { .. } => {
@@ -445,8 +442,8 @@ impl Uses<'_, '_> {
         let mut finishes = Vec::new();
         for open in self.open[outer..].iter().rev() {
             self.address_taken.insert(open.local);
-            let frame_ref = self.table.borrow_mut().make_mut_ref(open.framed.frame);
-            let frame = mut_ref_expr(open.frame(span), frame_ref, span);
+            let frame_ref = self.table.borrow_mut().make_ref(open.framed.frame);
+            let frame = ref_expr(open.frame(span), frame_ref, span);
             let call = TirExpr::new(
                 TirExprKind::Call {
                     func: Box::new(open.framed.finish.clone()),

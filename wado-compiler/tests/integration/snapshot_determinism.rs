@@ -202,7 +202,7 @@ fn an_ambiguity_lists_its_candidates_alike() {
     let write = |path: &str, text: &str| write_file(dir.path(), path, text);
     write(
         "dep.wado",
-        "pub struct Point { pub x: i32 }\npub fn alike(a: &Point) -> bool { return *a == *a; }\n",
+        "pub struct Point { pub x: i32 }\npub fn alike(a: &Point) -> bool { return a == a; }\n",
     );
     write("app/wado.toml", &manifest("../dep.wado"));
     let source = r#"

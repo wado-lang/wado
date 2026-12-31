@@ -773,7 +773,7 @@ mulOp
     ;
 
 prefixOp
-    : '-' | '~' | ('&' | '&&') 'mut'? | '*' | 'vouched' | 'move'
+    : '-' | '~' | ('&' | '&&') 'mut'? | 'vouched' | 'move'
     ;
 
 unary

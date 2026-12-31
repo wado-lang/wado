@@ -39,7 +39,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
 
     let mut header = "V";
     for let name of &HIGHLIGHT_MAPPING.capture_names {
-        header.push_str(`\t${*name}`);
+        header.push_str(`\t${name}`);
     }
     println(header);
 
@@ -49,11 +49,11 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
             Ok(text) => text,
             Err(e) => {
                 eprintln(`error: ${e}`);
-                println(`F\t${*path}\t-1`);
+                println(`F\t${path}\t-1`);
                 continue;
             },
         };
-        let result = parse(&src);
+        let result = parse(src);
         if result.diagnostics.len() != 0 {
             unparsable += 1;
         }
@@ -61,7 +61,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
         highlight_walk(&mut visitor, &result.tokens, &result.cst);
         visitor.hl_cover_unvisited(&result.tokens);
 
-        println(`F\t${*path}\t${result.diagnostics.len()}`);
+        println(`F\t${path}\t${result.diagnostics.len()}`);
         for let capture of &visitor.captures {
             println(`${capture.start}\t${capture.end}\t${capture.capture_id}`);
         }

@@ -1,0 +1,40 @@
+// A name lent an affine value by `&mut` is used any number of times, and a
+// write through it lands in what lent it.
+// Regression: the first use was taken to have moved the value out.
+resource Res {}
+
+affine struct G { n: i32, r: Option<Res> }
+
+impl G {
+    fn up(&mut self, k: i32) -> i32 { self.n += k; return self.n; }
+    fn reads(&self) -> i32 { return self.n; }
+}
+
+test "an element, by its parts" {
+    let mut named: List<[String, G]> = [["a", G { n: 0, r: null }], ["b", G { n: 10, r: null }]];
+    for let pair of &mut named {
+        assert pair.0.len() == 1 && pair.1.reads() % 10 == 0;
+        pair.1.up(1);
+        pair.1.up(1);
+    }
+    assert named[0].1.reads() == 2 && named[1].1.reads() == 12;
+}
+
+test "a payload" {
+    let mut slot: Option<G> = Some(G { n: 0, r: null });
+    if let Some(g) = &mut slot {
+        g.up(1);
+        g.up(1);
+        assert g.reads() == 2;
+    }
+}
+
+test "the names of a pattern" {
+    let mut pair: [String, G] = ["a", G { n: 0, r: null }];
+    if let [name, g] = &mut pair {
+        g.up(1);
+        assert name.len() == 1;
+        g.up(1);
+    }
+    assert pair.1.reads() == 2;
+}

@@ -46,12 +46,12 @@ fn paired<A, B, E, Out>(a: &Tensor<String, A>, b: &Tensor<String, B>, of: &fn(&S
 
 /// Each text of `a` before that of `b`, the two broadcast as numpy does.
 pub fn texts_joined<A, B, Out>(a: &Tensor<String, A>, b: &Tensor<String, B>) -> Tensor<String, Out> {
-    return paired(a, b, &|x, y| `${*x}${*y}`);
+    return paired(&a, &b, &|x, y| `${x}${y}`);
 }
 
 /// Whether each text of `a` is that of `b`, the two broadcast as numpy does.
 pub fn texts_equal<A, B, Out>(a: &Tensor<String, A>, b: &Tensor<String, B>) -> Tensor<bool, Out> {
-    return paired(a, b, &|x, y| *x == *y);
+    return paired(&a, &b, &|x, y| x == y);
 }
 
 /// The text of `held`, tensors laid flat one after another, at each of `places`,
@@ -59,7 +59,7 @@ pub fn texts_equal<A, B, Out>(a: &Tensor<String, A>, b: &Tensor<String, B>) -> T
 pub fn texts_at<In, Out>(places: &Tensor<i64, In>, held: List<List<String>>) -> Tensor<String, Out> {
     let mut all = [""] as List<String>;
     for let texts of &held {
-        all.extend(texts);
+        all.extend(&texts);
     }
     return Tensor { data: places.data.into_iter().map(|at| all[at as i32]).collect(), extents: places.extents };
 }
@@ -133,12 +133,12 @@ fn float_written(v: f32) -> String {
 
 /// The integer each text writes.
 pub fn integers_read<In, Out>(x: &Tensor<String, In>) -> Result<Tensor<i64, Out>, RunError> {
-    return read_by(x, &|t| i64::from_str(t));
+    return read_by(&x, &|t| i64::from_str(t));
 }
 
 /// The float each text writes, "INF" and "NaN" among them in any case.
 pub fn floats_read<In, Out>(x: &Tensor<String, In>) -> Result<Tensor<f32, Out>, RunError> {
-    return read_by(x, &|t| f32::from_str(t));
+    return read_by(&x, &|t| f32::from_str(t));
 }
 
 /// What `read` makes of each text of `x`, each of which must write a number.
@@ -274,7 +274,7 @@ fn stacked_rows<Out>(rows: List<List<String>>, extents: &List<i32>, pad: String)
             data.push(pad);
         }
     }
-    let mut whole = *extents;
+    let mut whole = extents;
     whole.push(longest);
     return Tensor { data, extents: whole };
 }
@@ -297,14 +297,14 @@ pub fn split_counts<In, Out>(x: &Tensor<String, In>, delimiter: String, most: i6
 /// Whether `pattern`, in ECMA-262's syntax, matches the whole of each text.
 pub fn texts_matched<In, Out>(x: &Tensor<String, In>, pattern: String) -> Tensor<bool, Out> {
     let whole = regex(&`^(?:${pattern})$`);
-    return Tensor { data: x.data.into_iter().map(|t| whole.is_match(&t)).collect(), extents: x.extents };
+    return Tensor { data: x.data.into_iter().map(|t| whole.is_match(t)).collect(), extents: x.extents };
 }
 
 /// `pattern`, which the generator compiled before it wrote it.
 fn regex(pattern: &String) -> Regex {
     return match Regex::new(pattern) {
         Ok(r) => r,
-        Err(e) => panic(`${*pattern}: ${e}`),
+        Err(e) => panic(`${pattern}: ${e}`),
     };
 }
 
@@ -331,8 +331,8 @@ pub struct TokenRows {
 pub fn texts_tokenized<In, Out>(x: &Tensor<String, In>, tokens: TokenRule, rows: TokenRows) -> Tensor<String, Out> {
     let patterns: List<Regex> = match &tokens {
         _::Characters => [],
-        Between(separators) => (*separators).into_iter().map(|s| regex(&s)).collect(),
-        Matching(token) => [regex(token)],
+        Between(separators) => separators.into_iter().map(|s| regex(&s)).collect(),
+        Matching(token) => [regex(&token)],
     };
     let mut found: List<List<String>> = [];
     let mut is_empty = true;
@@ -372,11 +372,11 @@ fn characters(text: StrSlice) -> List<StrSlice> {
 /// `text` without the matches of each of `separators` in turn.
 fn between(text: StrSlice, separators: &List<Regex>) -> List<StrSlice> {
     let mut parts = [text] as List<StrSlice>;
-    for let separator of separators {
+    for let separator of &separators {
         let mut finer: List<StrSlice> = [];
         for let part of parts {
             let mut at = 0;
-            for let cut of longest_matches(part, separator) {
+            for let cut of longest_matches(part, &separator) {
                 finer.push(part.slice(at, cut.start()));
                 at = cut.end();
             }

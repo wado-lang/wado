@@ -33,7 +33,7 @@ fn obj(entries: List<[String, Value]>) -> HashMap<String, Value> {
 
 /// Whether reading `v` as `T` fails with exactly `kind`.
 fn fails_with<T: Deserialize>(v: &Value, kind: DeserializeErrorKind) -> bool {
-    return from_value::<T>(v) matches { Err(e) && e.kind == kind };
+    return from_value::<T>(&v) matches { Err(e) && e.kind == kind };
 }
 
 fn every_arm() -> List<Value> {
@@ -830,7 +830,7 @@ struct CaseShape {
 impl Deserialize for CaseShape {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<CaseShape, DeserializeError> {
         let mut va = d.begin_variant("CaseShape", 2)?;
-        return va.is_unit(d).map(&|unit| CaseShape { unit });
+        return va.is_unit(&mut d).map(&|unit| CaseShape { unit });
     }
 }
 
@@ -935,13 +935,13 @@ struct ScalarKeys {
 impl Serialize for ScalarKeys {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(3)?;
-        m.key(s, &-1)?;
-        m.value(s, &"int")?;
-        m.key(s, &(2 as u64))?;
-        m.value(s, &"uint")?;
-        m.key(s, &true)?;
-        m.value(s, &"bool")?;
-        return m.end(s);
+        m.key(&mut s, &-1)?;
+        m.value(&mut s, &"int")?;
+        m.key(&mut s, &(2 as u64))?;
+        m.value(&mut s, &"uint")?;
+        m.key(&mut s, &true)?;
+        m.value(&mut s, &"bool")?;
+        return m.end(&mut s);
     }
 }
 
@@ -1004,7 +1004,7 @@ struct FirstKey<K> {
 impl<K: Deserialize> Deserialize for FirstKey<K> {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<FirstKey<K>, DeserializeError> {
         let mut m = d.begin_map()?;
-        let key = m.next_key::<K>(d)?;
+        let key = m.next_key::<K>(&mut d)?;
         return Result::Ok(FirstKey { key: key.unwrap() });
     }
 }
@@ -1202,7 +1202,7 @@ impl Deserializer for LastWins {
 
     fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
         let map = self.begin_map()?;
-        return visitor.visit_map(self, map);
+        return visitor.visit_map(&mut self, map);
     }
 }
 
@@ -1237,9 +1237,9 @@ struct TwoPayloads {
 impl Serialize for TwoPayloads {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut v = s.begin_variant("Pair", "Both", 0).unwrap();
-        v.payload(s, &1).unwrap();
-        v.payload(s, &2).unwrap();
-        return v.end(s);
+        v.payload(&mut s, &1).unwrap();
+        v.payload(&mut s, &2).unwrap();
+        return v.end(&mut s);
     }
 }
 
@@ -1298,10 +1298,10 @@ struct EitherTag {
 impl Deserialize for EitherTag {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<EitherTag, DeserializeError> {
         let mut sd = d.begin_struct("EitherTag", 1)?;
-        if let Ok(kind) = sd.tag(d, "type", DuplicateFieldPolicy::Error) {
+        if let Ok(kind) = sd.tag(&mut d, "type", DuplicateFieldPolicy::Error) {
             return Result::Ok(EitherTag { kind });
         }
-        return Result::Ok(EitherTag { kind: sd.tag(d, "kind", DuplicateFieldPolicy::Error)? });
+        return Result::Ok(EitherTag { kind: sd.tag(&mut d, "kind", DuplicateFieldPolicy::Error)? });
     }
 }
 

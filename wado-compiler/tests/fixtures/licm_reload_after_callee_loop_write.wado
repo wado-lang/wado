@@ -28,12 +28,12 @@ fn take(c: &mut Cursor) -> i32 {
 fn walk(c: &mut Cursor) -> i32 {
     let mut fields = 0;
     while c.at < c.bytes.len() {
-        let n = take(c);
+        let n = take(&mut c);
         let ok = skipped: {
             if n == 0 {
                 break skipped: false;
             }
-            break skipped: advance(c, n);
+            break skipped: advance(&mut c, n);
         };
         if !ok {
             return -1;
@@ -49,9 +49,9 @@ fn walk(c: &mut Cursor) -> i32 {
 fn walk_continuing(c: &mut Cursor) -> i32 {
     let mut fields = 0;
     while c.at < c.bytes.len() {
-        let n = take(c);
+        let n = take(&mut c);
         fields += 1;
-        if advance(c, n) {
+        if advance(&mut c, n) {
             continue;
         }
         return -1;

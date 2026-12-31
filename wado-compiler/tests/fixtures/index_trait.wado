@@ -242,11 +242,11 @@ impl IndexMut<String> for Dials {
 }
 
 fn double(n: &mut i32) {
-    *n *= 2;
+    n *= 2;
 }
 
 fn flip(b: &mut bool) {
-    *b = !*b;
+    b = !b;
 }
 
 // An impl written at one instantiation generates that instance's own function,
@@ -455,6 +455,14 @@ test "a reference-typed key coerces the subscript" {
     assert m[[1]] == 104;
 }
 
+fn add_three(bag: &mut Bag) {
+    bag.add(3);
+}
+
+fn total_of(bag: &Bag) -> i32 {
+    return bag.total();
+}
+
 test "TreeMap lends a value to be written" {
     let mut m: TreeMap<String, Bag> = TreeMap::new();
     m["a"] = Bag { items: [] };
@@ -463,12 +471,10 @@ test "TreeMap lends a value to be written" {
     m["a"].add(2);
     assert m["a"].total() == 3;
 
-    let r = &mut m["a"];
-    r.add(3);
+    add_three(&mut m["a"]);
     assert m["a"].items.len() == 3;
 
-    let ref_bag = &m["a"];
-    assert ref_bag.total() == 6;
+    assert total_of(&m["a"]) == 6;
 
     let mut counts: TreeMap<String, i32> = TreeMap::new();
     counts["a"] = 1;
@@ -482,8 +488,7 @@ test "a Slice offers Index but not IndexMut" {
     let s = xs.as_slice();
     assert s[0].total() == 3;
     assert s[1].total() == 3;
-    let first = &s[0];
-    assert first.items.len() == 2;
+    assert total_of(&s[0]) == 3;
 }
 
 test "index assignment at every element type" {

@@ -9,9 +9,11 @@ use std::cell::RefCell;
 use crate::ast;
 use crate::ast::{Attribute, CmBoundary, Function, Module, Type};
 use crate::compiler_item::CompilerItem;
+use crate::defs::DefId;
+use crate::elaborator::sig::call_type;
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
-use crate::name::ARRAY_TYPE_NAME;
+use crate::name::{ARRAY_TYPE_NAME, RefKind};
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
@@ -30,7 +32,8 @@ pub struct BuiltinFunctionInfo {
     pub type_params: Vec<TypeId>,
     /// Parameter types (resolved to `TypeIds`)
     pub params: Vec<(String, TypeId)>,
-    /// Return type (resolved to `TypeId`, UNIT for void functions)
+    /// The type of a call (resolved to `TypeId`, UNIT for void functions): the
+    /// place, for a function that lends one.
     pub return_type: TypeId,
     /// Whether this function diverges (returns !)
     pub diverges: bool,
@@ -46,6 +49,8 @@ pub struct BuiltinRegistry {
     /// Keyed by the declaring module first: a wasm asset may export any name,
     /// one `core:builtin` declares included.
     functions: IndexMap<ModuleSource, IndexMap<String, BuiltinFunctionInfo>>,
+    /// How each function that lends its result does.
+    lending: IndexMap<DefId, RefKind>,
 }
 
 impl BuiltinRegistry {
@@ -93,9 +98,13 @@ impl BuiltinRegistry {
         func: &Function,
         type_table: &RefCell<TypeTable>,
     ) {
+        let owner = type_table.borrow().defs().def_at(func.id);
+        let lends = func.lends();
+        if let Some(kind) = lends {
+            self.lending.insert(owner, kind);
+        }
         let type_params: Vec<(String, TypeId)> = {
             let mut table = type_table.borrow_mut();
-            let owner = table.defs().def_at(func.id);
             func.type_params
                 .iter()
                 .filter(|p| p.is_real_type_param())
@@ -121,7 +130,9 @@ impl BuiltinRegistry {
             if matches!(ty, Type::Named(named) if named.name == "!") {
                 (TypeTable::NEVER, true)
             } else {
-                (Self::resolve_type(ty, &type_params, type_table), false)
+                let written = Self::resolve_type(ty, &type_params, type_table);
+                let called = call_type(Some(written), lends, &type_table.borrow());
+                (called.expect("a written type has a call's"), false)
             }
         } else {
             (TypeTable::UNIT, false)
@@ -246,6 +257,12 @@ impl BuiltinRegistry {
             }
             other => panic!("core:builtin writes an unsupported type: {other:?}"),
         }
+    }
+
+    /// How a call of `function` lends its result, where it is registered and
+    /// does.
+    pub fn lends(&self, function: DefId) -> Option<RefKind> {
+        self.lending.get(&function).copied()
     }
 
     /// The function `source` declares under `name`.

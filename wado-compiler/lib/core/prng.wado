@@ -57,8 +57,8 @@ fn mix64(value: u64) -> u64 {
 }
 
 fn splitmix(state: &mut u64) -> u64 {
-    *state = *state + SPLITMIX_GAMMA;
-    return mix64(*state);
+    state = state + SPLITMIX_GAMMA;
+    return mix64(state);
 }
 
 global SEED_DOMAIN: u64 = 0x243F6A8885A308D3;
@@ -103,7 +103,7 @@ impl Seed {
     /// Absorb a string's bytes into a seed, so a world can be named rather than
     /// numbered.
     pub fn from_str(s: &String) -> Seed {
-        return Seed::from_bytes(s);
+        return Seed::from_bytes(&s);
     }
 
     /// Derive an independent child seed at `index`. Worker _n_ derives its own
@@ -163,7 +163,7 @@ pub trait Rng with () {
     /// A uniform value from `low..<high` or `low..=high`, by Lemire's
     /// multiply-shift with the rare rejection.
     fn random_range<S: SampleRange>(&mut self, range: S) -> S::Value {
-        return range.sample_from(self);
+        return range.sample_from(&mut self);
     }
 
     /// A uniform `f64` in `[0, 1)`, from the draw's top 53 bits.
@@ -181,7 +181,7 @@ pub trait Rng with () {
         let mut i = items.len();
         while i > 1 {
             i -= 1;
-            items.swap(i, sample_span(self, i as u64) as i32);
+            items.swap(i, sample_span(&mut self, i as u64) as i32);
         }
     }
 
@@ -190,7 +190,7 @@ pub trait Rng with () {
         if items.is_empty() {
             return null;
         }
-        return Option::Some(items[sample_span(self, items.len() as u64 - 1) as i32]);
+        return Option::Some(items[sample_span(&mut self, items.len() as u64 - 1) as i32]);
     }
 }
 
@@ -208,7 +208,7 @@ impl<T: SampleUniform + Ord> SampleRange for RangeInclusive<T> {
     type Value = T;
 
     fn sample_from<R: Rng>(&self, rng: &mut R) -> T {
-        return T::sample_inclusive(rng, self.start, self.end);
+        return T::sample_inclusive(&mut rng, self.start, self.end);
     }
 }
 
@@ -216,7 +216,7 @@ impl<T: SampleUniform + Ord> SampleRange for RangeExclusive<T> {
     type Value = T;
 
     fn sample_from<R: Rng>(&self, rng: &mut R) -> T {
-        return T::sample_exclusive(rng, self.start, self.end);
+        return T::sample_exclusive(&mut rng, self.start, self.end);
     }
 }
 
@@ -252,104 +252,104 @@ fn sample_span<R: Rng>(rng: &mut R, span: u64) -> u64 {
 fn sample_i64_inclusive<R: Rng>(rng: &mut R, low: i64, high: i64) -> i64
     contract low <= high, "the range given random_range must not be empty"
 {
-    return (low as u64 + sample_span(rng, high as u64 - low as u64)) as i64;
+    return (low as u64 + sample_span(&mut rng, high as u64 - low as u64)) as i64;
 }
 
 fn sample_u64_inclusive<R: Rng>(rng: &mut R, low: u64, high: u64) -> u64
     contract low <= high, "the range given random_range must not be empty"
 {
-    return low + sample_span(rng, high - low);
+    return low + sample_span(&mut rng, high - low);
 }
 
 fn sample_i64_exclusive<R: Rng>(rng: &mut R, low: i64, high: i64) -> i64
     contract low < high, "the range given random_range must not be empty"
 {
-    return vouched sample_i64_inclusive(rng, low, high - 1);
+    return vouched sample_i64_inclusive(&mut rng, low, high - 1);
 }
 
 fn sample_u64_exclusive<R: Rng>(rng: &mut R, low: u64, high: u64) -> u64
     contract low < high, "the range given random_range must not be empty"
 {
-    return vouched sample_u64_inclusive(rng, low, high - 1);
+    return vouched sample_u64_inclusive(&mut rng, low, high - 1);
 }
 
 impl SampleUniform for i8 {
     fn sample_inclusive<R: Rng>(rng: &mut R, low: i8, high: i8) -> i8 {
-        return sample_i64_inclusive(rng, low as i64, high as i64) as i8;
+        return sample_i64_inclusive(&mut rng, low as i64, high as i64) as i8;
     }
 
     fn sample_exclusive<R: Rng>(rng: &mut R, low: i8, high: i8) -> i8 {
-        return sample_i64_exclusive(rng, low as i64, high as i64) as i8;
+        return sample_i64_exclusive(&mut rng, low as i64, high as i64) as i8;
     }
 }
 
 impl SampleUniform for i16 {
     fn sample_inclusive<R: Rng>(rng: &mut R, low: i16, high: i16) -> i16 {
-        return sample_i64_inclusive(rng, low as i64, high as i64) as i16;
+        return sample_i64_inclusive(&mut rng, low as i64, high as i64) as i16;
     }
 
     fn sample_exclusive<R: Rng>(rng: &mut R, low: i16, high: i16) -> i16 {
-        return sample_i64_exclusive(rng, low as i64, high as i64) as i16;
+        return sample_i64_exclusive(&mut rng, low as i64, high as i64) as i16;
     }
 }
 
 impl SampleUniform for i32 {
     fn sample_inclusive<R: Rng>(rng: &mut R, low: i32, high: i32) -> i32 {
-        return sample_i64_inclusive(rng, low as i64, high as i64) as i32;
+        return sample_i64_inclusive(&mut rng, low as i64, high as i64) as i32;
     }
 
     fn sample_exclusive<R: Rng>(rng: &mut R, low: i32, high: i32) -> i32 {
-        return sample_i64_exclusive(rng, low as i64, high as i64) as i32;
+        return sample_i64_exclusive(&mut rng, low as i64, high as i64) as i32;
     }
 }
 
 impl SampleUniform for i64 {
     fn sample_inclusive<R: Rng>(rng: &mut R, low: i64, high: i64) -> i64 {
-        return sample_i64_inclusive(rng, low, high);
+        return sample_i64_inclusive(&mut rng, low, high);
     }
 
     fn sample_exclusive<R: Rng>(rng: &mut R, low: i64, high: i64) -> i64 {
-        return sample_i64_exclusive(rng, low, high);
+        return sample_i64_exclusive(&mut rng, low, high);
     }
 }
 
 impl SampleUniform for u8 {
     fn sample_inclusive<R: Rng>(rng: &mut R, low: u8, high: u8) -> u8 {
-        return sample_u64_inclusive(rng, low as u64, high as u64) as u8;
+        return sample_u64_inclusive(&mut rng, low as u64, high as u64) as u8;
     }
 
     fn sample_exclusive<R: Rng>(rng: &mut R, low: u8, high: u8) -> u8 {
-        return sample_u64_exclusive(rng, low as u64, high as u64) as u8;
+        return sample_u64_exclusive(&mut rng, low as u64, high as u64) as u8;
     }
 }
 
 impl SampleUniform for u16 {
     fn sample_inclusive<R: Rng>(rng: &mut R, low: u16, high: u16) -> u16 {
-        return sample_u64_inclusive(rng, low as u64, high as u64) as u16;
+        return sample_u64_inclusive(&mut rng, low as u64, high as u64) as u16;
     }
 
     fn sample_exclusive<R: Rng>(rng: &mut R, low: u16, high: u16) -> u16 {
-        return sample_u64_exclusive(rng, low as u64, high as u64) as u16;
+        return sample_u64_exclusive(&mut rng, low as u64, high as u64) as u16;
     }
 }
 
 impl SampleUniform for u32 {
     fn sample_inclusive<R: Rng>(rng: &mut R, low: u32, high: u32) -> u32 {
-        return sample_u64_inclusive(rng, low as u64, high as u64) as u32;
+        return sample_u64_inclusive(&mut rng, low as u64, high as u64) as u32;
     }
 
     fn sample_exclusive<R: Rng>(rng: &mut R, low: u32, high: u32) -> u32 {
-        return sample_u64_exclusive(rng, low as u64, high as u64) as u32;
+        return sample_u64_exclusive(&mut rng, low as u64, high as u64) as u32;
     }
 }
 
 impl SampleUniform for u64 {
     fn sample_inclusive<R: Rng>(rng: &mut R, low: u64, high: u64) -> u64 {
-        return sample_u64_inclusive(rng, low, high);
+        return sample_u64_inclusive(&mut rng, low, high);
     }
 
     fn sample_exclusive<R: Rng>(rng: &mut R, low: u64, high: u64) -> u64 {
-        return sample_u64_exclusive(rng, low, high);
+        return sample_u64_exclusive(&mut rng, low, high);
     }
 }
 
@@ -715,8 +715,8 @@ impl Shishua {
 }
 
 fn splitmix_pair(state: &mut u64) -> u64x2 {
-    let lo = splitmix(state);
-    let hi = splitmix(state);
+    let lo = splitmix(&mut state);
+    let hi = splitmix(&mut state);
     return [lo as i64, hi as i64];
 }
 

@@ -16,7 +16,7 @@ test "for-of by-ref deref collects independent copies" {
     let src: List<Cell> = [Cell { v: 1 }, Cell { v: 2 }];
     let mut collected: List<Cell> = [];
     for let x of &src {
-        collected.push(*x);
+        collected.push(x);
     }
     collected[0].v = 88;
     collected[1].v = 99;
@@ -38,7 +38,7 @@ test "list index still copies when array_get_ref is monomorphized" {
 test "deref of array_get_ref copies to an owned value" {
     let mut arr: Array<Cell> = builtin::array_new(1);
     builtin::array_set(&mut arr, 0, Cell { v: 1 });
-    let mut owned = *builtin::array_get_ref(&arr, 0);
+    let mut owned = builtin::array_get_ref(&arr, 0);
     owned.v = 99;
     assert builtin::array_get_value(&arr, 0).v == 1;
     assert owned.v == 99;

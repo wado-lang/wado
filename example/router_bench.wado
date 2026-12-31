@@ -37,8 +37,8 @@ global LINEAR_REPEAT: i32 = 50_000;
 fn run_mixed_linear(router: &LinearRouter, pattern: &List<AccessRequest>) -> i32 {
     let mut acc: i32 = 0;
     for let mut k = 0; k < OUTER_ITERATIONS; k += 1 {
-        for let req of pattern {
-            let m = router.match_path(req.method, &req.path);
+        for let req of &pattern {
+            let m = router.match_path(req.method, req.path);
             acc += m.handler_id;
         }
     }
@@ -48,8 +48,8 @@ fn run_mixed_linear(router: &LinearRouter, pattern: &List<AccessRequest>) -> i32
 fn run_mixed_radix(router: &RadixRouter, pattern: &List<AccessRequest>) -> i32 {
     let mut acc: i32 = 0;
     for let mut k = 0; k < OUTER_ITERATIONS; k += 1 {
-        for let req of pattern {
-            let m = router.match_path(req.method, &req.path);
+        for let req of &pattern {
+            let m = router.match_path(req.method, req.path);
             acc += m.handler_id;
         }
     }
@@ -59,8 +59,8 @@ fn run_mixed_radix(router: &RadixRouter, pattern: &List<AccessRequest>) -> i32 {
 fn run_mixed_dfa(router: &DfaRouter, pattern: &List<AccessRequest>) -> i32 {
     let mut acc: i32 = 0;
     for let mut k = 0; k < OUTER_ITERATIONS; k += 1 {
-        for let req of pattern {
-            let m = router.match_path(req.method, &req.path);
+        for let req of &pattern {
+            let m = router.match_path(req.method, req.path);
             acc += m.handler_id;
         }
     }
@@ -108,10 +108,10 @@ fn verify_engines_agree(
     pattern: &List<AccessRequest>,
 ) with Stdout {
     let mut all_ok = true;
-    for let req of pattern {
-        let l = linear.match_path(req.method, &req.path);
-        let r = radix.match_path(req.method, &req.path);
-        let d = dfa.match_path(req.method, &req.path);
+    for let req of &pattern {
+        let l = linear.match_path(req.method, req.path);
+        let r = radix.match_path(req.method, req.path);
+        let d = dfa.match_path(req.method, req.path);
         let expected = req.expected_handler_id;
         if l.handler_id != expected || r.handler_id != expected || d.handler_id != expected {
             println(

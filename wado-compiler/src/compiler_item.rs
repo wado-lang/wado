@@ -97,7 +97,6 @@ impl FormatterField {
 pub enum ListViewField {
     Ptr = 0,
     Len = 1,
-    Released = 3,
 }
 
 impl ListViewField {
@@ -211,7 +210,6 @@ pub enum CompilerItem {
     FormatterBuf,
     ListViewPtr,
     ListViewLen,
-    ListViewReleased,
 
     // ── Resources ─────────────────────────────────────────────────────
     /// `Future<T>` — the CM future handle a `future` type lowers to.
@@ -288,11 +286,6 @@ pub enum CompilerItem {
     /// `Member` — the sealed attr-reading face implemented by every
     /// `StructField<T, F>` member (WEP 2026-06-13).
     Member,
-    /// `Ref` — sealed marker for reference-identity types (GC references).
-    Ref,
-    /// `RefMut` — sealed marker for in-place-mutable reference types (`Ref`
-    /// minus the replace-on-assign ones: `variant` / `fn`).
-    RefMut,
     /// `Resource` — sealed marker every resource holds, affine or an extern
     /// handle.
     Resource,
@@ -858,6 +851,9 @@ pub enum CompilerItem {
     Array,
     /// `Shared<T>` — the struct a copy of which is the same object.
     Shared,
+    /// `Borrow<R>` — what a WIT `borrow<R>` is inside a record, an option or a
+    /// list.
+    Borrow,
 }
 
 impl CompilerItem {
@@ -923,7 +919,6 @@ impl CompilerItem {
         Self::FormatterBuf,
         Self::ListViewPtr,
         Self::ListViewLen,
-        Self::ListViewReleased,
         Self::Future,
         Self::FutureWritable,
         Self::Subtask,
@@ -938,8 +933,6 @@ impl CompilerItem {
         Self::ReflectNewtype,
         Self::ReflectTemplate,
         Self::Member,
-        Self::Ref,
-        Self::RefMut,
         Self::Resource,
         Self::AffineResource,
         Self::ExternHandle,
@@ -1162,6 +1155,7 @@ impl CompilerItem {
         Self::Tuple,
         Self::Array,
         Self::Shared,
+        Self::Borrow,
     ];
 
     /// Total number of variants. `ALL.len()` at compile time.
@@ -1273,7 +1267,6 @@ impl CompilerItem {
             Self::FormatterBuf => "formatter_buf",
             Self::ListViewPtr => "list_view_ptr",
             Self::ListViewLen => "list_view_len",
-            Self::ListViewReleased => "list_view_released",
             Self::Future => "future",
             Self::FutureWritable => "future_writable",
             Self::Subtask => "subtask",
@@ -1288,8 +1281,6 @@ impl CompilerItem {
             Self::ReflectNewtype => "reflect_newtype",
             Self::ReflectTemplate => "reflect_template",
             Self::Member => "member",
-            Self::Ref => "ref",
-            Self::RefMut => "ref_mut",
             Self::Resource => "resource",
             Self::AffineResource => "affine_resource",
             Self::ExternHandle => "extern_handle",
@@ -1512,6 +1503,7 @@ impl CompilerItem {
             Self::Tuple => "tuple",
             Self::Array => "array",
             Self::Shared => "shared",
+            Self::Borrow => "borrow",
         }
     }
 
@@ -1556,10 +1548,6 @@ impl CompilerItem {
         const LIST_VIEW: &[(CompilerItem, u32)] = &[
             (CompilerItem::ListViewPtr, ListViewField::Ptr.index()),
             (CompilerItem::ListViewLen, ListViewField::Len.index()),
-            (
-                CompilerItem::ListViewReleased,
-                ListViewField::Released.index(),
-            ),
         ];
         match self {
             Self::List => LIST,
@@ -1711,8 +1699,6 @@ impl CompilerItem {
             | Self::ReflectNewtype
             | Self::ReflectTemplate
             | Self::Member
-            | Self::Ref
-            | Self::RefMut
             | Self::Resource
             | Self::AffineResource
             | Self::ExternHandle
@@ -1793,6 +1779,7 @@ impl CompilerItem {
             | Self::Tuple
             | Self::Array
             | Self::Shared
+            | Self::Borrow
             // Variant cases of always-loaded variants/enums travel with
             // their parents — Option, Result, and Ordering are all in
             // the auto-loaded prelude, so their cases are always
@@ -1846,7 +1833,6 @@ impl CompilerItem {
             | Self::ListView
             | Self::ListViewPtr
             | Self::ListViewLen
-            | Self::ListViewReleased
             | Self::LinearArray
             | Self::LinearArrayLen => false,
             // Loaded only when a module imports `core:worker`.
@@ -2079,7 +2065,8 @@ impl CompilerItem {
             | Self::ReadInto
             | Self::ListView
             | Self::LinearArray
-            | Self::Shared => CompilerItemKind::Struct,
+            | Self::Shared
+            | Self::Borrow => CompilerItemKind::Struct,
             Self::Future
             | Self::FutureWritable
             | Self::Stream
@@ -2109,8 +2096,6 @@ impl CompilerItem {
             | Self::ReflectNewtype
             | Self::ReflectTemplate
             | Self::Member
-            | Self::Ref
-            | Self::RefMut
             | Self::Resource
             | Self::AffineResource
             | Self::ExternHandle
@@ -2264,8 +2249,7 @@ impl CompilerItem {
             | Self::FormatterIndent
             | Self::FormatterBuf
             | Self::ListViewPtr
-            | Self::ListViewLen
-            | Self::ListViewReleased => CompilerItemKind::Field,
+            | Self::ListViewLen => CompilerItemKind::Field,
             Self::Tuple => CompilerItemKind::TupleFamily,
             Self::Array => CompilerItemKind::BuiltinType,
             Self::OptionSome | Self::OptionNone | Self::ResultOk | Self::ResultErr => {

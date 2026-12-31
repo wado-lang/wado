@@ -46,7 +46,7 @@ impl Number {
     fn to_decimal(&self) -> Decimal {
         return match &self.decimal {
             null => Decimal::of_f64(self.nearest),
-            Some(d) => *d,
+            Some(d) => d,
         };
     }
 
@@ -55,7 +55,7 @@ impl Number {
         let start = de.pos;
         let rounded = de.parse_f64_direct();
         if let Err(e) = &rounded && !e.kind matches { _::Overflow } {
-            return Result::Err(*e);
+            return Result::Err(e);
         }
         // On overflow too, `core:json` leaves the cursor past the token it
         // checked, so the token ends where `core:json`'s grammar ends it.
@@ -87,7 +87,7 @@ impl From<f64> for Number {
 
 impl Eq for Number {
     fn eq(&self, other: &Number) -> bool {
-        return self.cmp(other) matches { _::Equal };
+        return self.cmp(&other) matches { _::Equal };
     }
 }
 
@@ -135,7 +135,7 @@ internal struct Divisor {
 
 impl Divisor {
     internal fn of(m: &Number) -> Divisor
-        contract *m > Number::from(0.0)
+        contract m > Number::from(0.0)
     {
         let whole = m.to_decimal();
         let mut odd = whole.digits;
@@ -207,8 +207,8 @@ fn is_divisible(digits: &String, zeros: i32, divisor: &List<i32>) -> bool {
         if !r.is_empty() || next != 0 {
             r.push(next);
         }
-        while !below(&r, divisor) {
-            subtract(&mut r, divisor);
+        while !below(&r, &divisor) {
+            subtract(&mut r, &divisor);
         }
     }
     return r.is_empty();
@@ -219,7 +219,7 @@ fn below(a: &List<i32>, b: &List<i32>) -> bool {
     if a.len() != b.len() {
         return a.len() < b.len();
     }
-    return *a < *b;
+    return a < b;
 }
 
 /// `a -= b`, where `a >= b`; the result keeps no leading 0.

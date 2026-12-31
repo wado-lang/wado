@@ -14,7 +14,7 @@ struct Pair {
 
 fn between_stores<T>(g: &mut Gauge, f: fn(&mut Gauge) -> T) -> [T, i32] {
     g.level = 5;
-    let seen = f(g);
+    let seen = f(&mut g);
     g.level = 12;
     return [seen, g.level];
 }
@@ -35,7 +35,7 @@ test "a store a capturing closure reads is kept" {
 fn between_stores_to_both(a: &mut Gauge, b: &mut Gauge, f: fn(&mut Gauge, &mut Gauge) -> i32) -> i32 {
     a.level = 3;
     b.level = 5;
-    let seen = f(a, b);
+    let seen = f(&mut a, &mut b);
     a.level = 12;
     b.level = 12;
     return seen;
@@ -51,7 +51,7 @@ test "a store read through the parameter after an unread one is kept" {
 fn climb(g: &mut Gauge, f: fn(&mut Gauge)) -> i32 {
     let mut steps = 0;
     while g.level < 3 && steps < 10 {
-        f(g);
+        f(&mut g);
         steps += 1;
     }
     return steps;
@@ -65,15 +65,14 @@ test "a loop reads the field a closure writes in it" {
     assert climb(&mut g, f) == 3;
 }
 
-fn write_through_result(p: &mut Pair, f: fn(&mut Pair) -> &mut Gauge) -> [i32, i32] {
+fn around_a_write(p: &mut Pair, f: fn(&mut Pair, i64)) -> [i32, i32] {
     let before = p.right.level;
-    let part = f(p);
-    part.level = 9;
+    f(&mut p, 9);
     return [before, p.right.level];
 }
 
-test "a reference a closure returns names a part of its argument" {
+test "a write to a part of the argument is read after the call" {
     let mut p = Pair { left: Gauge { level: 1 }, right: Gauge { level: builtin::black_box(2) } };
-    let f = builtin::black_box(|p: &mut Pair| &mut p.right);
-    assert write_through_result(&mut p, f) == [2, 9];
+    let f = builtin::black_box(|p: &mut Pair, to: i64| { p.right.level = to as i32; });
+    assert around_a_write(&mut p, f) == [2, 9];
 }

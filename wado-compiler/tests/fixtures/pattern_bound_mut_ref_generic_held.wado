@@ -5,14 +5,14 @@
 struct Point { x: i32 }
 
 fn overwrite<T>(slot: &mut Option<T>, value: T) {
-    if let Some(held) = slot {
-        *held = value;
+    if let Some(held) = &mut slot {
+        held = value;
     }
 }
 
 fn bump_in<T>(slot: &mut Option<T>, f: fn(&mut T)) {
-    if let Some(held) = slot {
-        f(held);
+    if let Some(held) = &mut slot {
+        f(&mut held);
     }
 }
 
@@ -26,7 +26,7 @@ test "generic held binding replaces a primitive payload" {
     bump_in(&mut p, |q| { q.x += 1; });
     assert p.unwrap().x == 8;
     let mut s: Option<i32> = Option::Some(1);
-    bump_in(&mut s, |q| { *q += 1; });
+    bump_in(&mut s, |q| { q += 1; });
     assert s.unwrap() == 2;
 }
 
@@ -39,7 +39,7 @@ test "a binding of the whole scrutinee replaces the local" {
     let mut shape = Shape::Circle(1);
     match &mut shape {
         whole => {
-            *whole = Shape::Dot;
+            whole = Shape::Dot;
         },
     }
     assert shape matches { _::Dot };

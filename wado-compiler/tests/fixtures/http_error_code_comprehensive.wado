@@ -12,7 +12,7 @@
 use { Request, Response, ErrorCode, Fields, Headers, Trailers, DnsErrorPayload, TlsAlertReceivedPayload, FieldSizePayload, HeaderError, RequestOptionsError } from "wasi:http";
 
 fn error_tag(e: &ErrorCode) -> String {
-    return match *e {
+    return match e {
         _::DnsTimeout => "dns-timeout",
         DnsError(_) => "dns-error",
         _::DestinationNotFound => "destination-not-found",

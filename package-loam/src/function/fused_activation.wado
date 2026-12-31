@@ -46,14 +46,14 @@ internal fn bias_dropout(
 ) -> Result<(), String> {
     // Only the numbers training draws read a ratio and a seed.
     let { data, bias, residual, ratio: _, training_mode, seed: _, output, mask } = op;
-    infers(decomposed, &training_mode)?;
+    infers(&decomposed, &training_mode)?;
     if let Some(name) = mask {
         body.output_to(_::Expand, [
             body.truth(true),
             body.unary(_::Shape, &data),
         ], name);
     }
-    return bias_and_residual(decomposed, body, &data, [bias, residual], &output);
+    return bias_and_residual(&mut decomposed, &mut body, &data, [bias, residual], &output);
 }
 
 /// `BitmaskBiasDropout`, `BiasDropout` with its mask packed in a uint32.
@@ -64,9 +64,9 @@ internal fn bitmask_bias_dropout(
 ) -> Result<(), String> {
     // Only the numbers training draws read a ratio and a seed.
     let { data, bias, residual, ratio: _, training_mode, seed: _, output, mask } = op;
-    infers(decomposed, &training_mode)?;
-    without_bitmask(decomposed, &mask)?;
-    return bias_and_residual(decomposed, body, &data, [bias, residual], &output);
+    infers(&decomposed, &training_mode)?;
+    without_bitmask(&decomposed, &mask)?;
+    return bias_and_residual(&mut decomposed, &mut body, &data, [bias, residual], &output);
 }
 
 /// `BitmaskDropout`, a dropout with its mask packed in a uint32.
@@ -77,14 +77,14 @@ internal fn bitmask_dropout(
 ) -> Result<(), String> {
     // Only the numbers training draws read a ratio and a seed.
     let { data, ratio: _, training_mode, seed: _, output, mask } = op;
-    infers(decomposed, &training_mode)?;
-    without_bitmask(decomposed, &mask)?;
+    infers(&decomposed, &training_mode)?;
+    without_bitmask(&decomposed, &mask)?;
     body.output_as(data, &output);
     return Result::Ok(());
 }
 
 fn without_bitmask(decomposed: &Decomposed, mask: &Option<String>) -> Result<(), String> {
-    if *mask matches { Some(_) } {
+    if mask matches { Some(_) } {
         return Result::Err(`${decomposed.node.site()}: its mask, which packs bits in a uint32, is not compiled`);
     }
     return Result::Ok(());
@@ -99,23 +99,23 @@ fn bias_and_residual(
     added: [String, Option<String>],
     output: &Option<String>,
 ) -> Result<(), String> {
-    if *output matches { null } {
+    if output matches { null } {
         return Result::Ok(());
     }
     let [bias, residual] = added;
     // "a vector with the same shape as last dim of data OR same shape with data".
     if decomposed.extents_of(bias)?.len() == 1 {
-        decomposed.spans(bias, *data, [decomposed.last_axis(*data)?])?;
+        decomposed.spans(bias, data, [decomposed.last_axis(data)?])?;
     } else {
-        decomposed.shaped_as(bias, *data)?;
+        decomposed.shaped_as(bias, data)?;
     }
     body.computes_in(ElementKind::F32);
-    let mut sum = body.binary(_::Add, &body.cast(*data), &body.cast(bias));
+    let mut sum = body.binary(_::Add, &body.cast(data), &body.cast(bias));
     if let Some(rest) = residual {
-        decomposed.shaped_as(rest, *data)?;
+        decomposed.shaped_as(rest, data)?;
         sum = body.binary(_::Add, &sum, &body.cast(rest));
     }
-    body.output_like(&sum, data, output);
+    body.output_like(&sum, &data, &output);
     return Result::Ok(());
 }
 
@@ -217,7 +217,7 @@ internal fn contrib_swiglu(
     } else {
         body.halved(&body.cast(gate));
     };
-    let y = gating.applied(body, halves, if round_activation != 0 { Option::Some(gate) } else { null });
+    let y = gating.applied(&mut body, halves, if round_activation != 0 { Option::Some(gate) } else { null });
     body.output_like(&y, &gate, &output);
     return Result::Ok(());
 }
@@ -259,7 +259,7 @@ internal fn router_gate_up_proj(
     }
     if activated matches { Some(_) } {
         let halves = body.halved(&body.cast(body.sliced(&rounded, -1, router_size, columns)));
-        body.output_like(&gating.applied(body, halves, null), &x, &activated);
+        body.output_like(&gating.applied(&mut body, halves, null), &x, &activated);
     }
     return Result::Ok(());
 }

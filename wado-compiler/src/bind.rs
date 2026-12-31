@@ -1,5 +1,5 @@
 //! Local name binding within bodies: keyword-spelled bindings, reads before
-//! initialization, and assignments to immutable locals.
+//! initialization, and assignments to locals declared without an initializer.
 
 use crate::hashmap::IndexSet;
 
@@ -44,9 +44,6 @@ impl Scope {
 /// Errors from the bind phase
 #[derive(Debug, Clone)]
 pub enum BindError {
-    /// Assignment to an immutable variable
-    AssignToImmutable { name: String, span: Span },
-
     /// A second assignment to an immutable `let x: T;`
     AssignTwice { name: String, span: Span },
 
@@ -132,11 +129,6 @@ enum BindingKind {
 impl From<BindError> for Diagnostic {
     fn from(e: BindError) -> Self {
         let (code, message, span) = match &e {
-            BindError::AssignToImmutable { name, span } => (
-                Code::ImmutableAssignment,
-                format!("cannot assign to immutable variable '{name}'"),
-                *span,
-            ),
             BindError::AssignTwice { name, span } => (
                 Code::ImmutableAssignment,
                 format!("cannot assign twice to immutable variable '{name}'"),
@@ -499,21 +491,13 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
         }
     }
 
-    /// Assign `name` with `=`. A local declared without an initializer is
-    /// assigned once if immutable, and a closure never assigns it first.
+    /// Assign `name`. A local declared without an initializer is assigned once
+    /// if immutable, and a closure never assigns it first. Any other name is
+    /// the write check's to judge.
     fn assign(&mut self, name: &str, span: Span) -> Result<(), Bail> {
-        let Some(binding) = self.lookup(name).copied() else {
+        let Some(binding) = self.deferred_binding(name) else {
             return Ok(());
         };
-        if !self.deferred.contains_key(&binding.key) {
-            if !binding.is_mut {
-                self.emit(BindError::AssignToImmutable {
-                    name: name.to_string(),
-                    span,
-                })?;
-            }
-            return Ok(());
-        }
         if !self.flow.reachable {
             return Ok(());
         }
@@ -1024,18 +1008,11 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
             },
 
             Expr::CompoundAssign(compound) => {
-                // Check mutability
-                if let Expr::Ident(ident) = &compound.target
-                    && let Some(binding) = self.lookup(&ident.name)
-                    && !binding.is_mut
-                {
-                    self.emit(BindError::AssignToImmutable {
-                        name: ident.name.clone(),
-                        span: compound.span,
-                    })?;
-                }
                 self.bind_expr(&compound.target)?;
                 self.bind_expr(&compound.value)?;
+                if let Expr::Ident(ident) = &compound.target {
+                    self.assign(&ident.name, compound.span)?;
+                }
             }
 
             Expr::Binary(binary) if binary.op.is_short_circuit() => {
@@ -1402,37 +1379,6 @@ mod tests {
             fn run() {
                 let x = 1;
                 let y = x;
-            }
-        ",
-        );
-        let (ok, diags) = bind_and_check(&module);
-        assert!(ok);
-        assert!(diags.is_empty());
-    }
-
-    #[test]
-    fn test_assign_to_immutable() {
-        let module = parse(
-            r"
-            fn run() {
-                let x = 1;
-                x = 2;
-            }
-        ",
-        );
-        let (ok, diags) = bind_and_check(&module);
-        assert!(!ok);
-        assert_eq!(diags.len(), 1);
-        assert!(diags[0].message.contains("cannot assign to immutable"));
-    }
-
-    #[test]
-    fn test_assign_to_mutable() {
-        let module = parse(
-            r"
-            fn run() {
-                let mut x = 1;
-                x = 2;
             }
         ",
         );

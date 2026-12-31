@@ -6,7 +6,7 @@ struct Point { x: i32 }
 fn apply(f: &fn()) { f(); }
 
 fn bump(slot: &mut Option<Point>) {
-    let step = || { if let Some(p) = slot { p.x += 1; } };
+    let step = || { if let Some(p) = &mut slot { p.x += 1; } };
     apply(&step);
 }
 

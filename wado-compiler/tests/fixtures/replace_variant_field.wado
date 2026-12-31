@@ -37,8 +37,8 @@ test "a field reached through a reference" {
 }
 
 fn next_index(cursor: &mut i32) -> i32 {
-    *cursor += 1;
-    return *cursor - 1;
+    cursor += 1;
+    return cursor - 1;
 }
 
 test "the place is evaluated once" {
@@ -53,24 +53,23 @@ test "the place is evaluated once" {
 // The value is evaluated between the copy in and the copy out, so each step
 // that picks the place is read before it: rebinding one in the value does not
 // move the store.
-test "a reference base rebound by the value still names the place" {
-    let mut a = Holder { phase: Phase::A(1) };
-    let mut b = Holder { phase: Phase::A(2) };
-    let mut p = &mut a;
-    let old = builtin::replace(&mut p.phase, rebound: {
-        p = &mut b;
+test "a cell rebound in a block still names the place" {
+    let a = Shared::new(Holder { phase: Phase::A(1) });
+    let b = Shared::new(Holder { phase: Phase::A(2) });
+    let mut p = a;
+    let old = builtin::replace(&mut p.value.phase, rebound: {
+        p = b;
         Phase::B
     });
     assert old matches { A(1) };
-    assert a.phase matches { _::B } && b.phase matches { A(2) };
+    assert a.value.phase matches { _::B } && b.value.phase matches { A(2) };
 }
 
 fn switch(cell: &mut Shared<Holder>, other: Shared<Holder>) -> Phase {
-    *cell = other;
+    cell = other;
     return Phase::B;
 }
 
-#[allow(lost_write)]
 test "a cell rebound by the value still names the place" {
     let a = Shared::new(Holder { phase: Phase::A(1) });
     let b = Shared::new(Holder { phase: Phase::A(2) });

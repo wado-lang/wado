@@ -1241,7 +1241,7 @@ pub enum RefRule {
     /// `&T` holds the bound when `T` does, by auto-deref at the call.
     #[default]
     Inherits,
-    /// `&T` holds it of itself: the `Ref` / `RefMut` markers.
+    /// `&T` holds it of itself: `Copyable`.
     Always,
     /// `&T` never inherits it: `Ord`, or a trait with a method that names
     /// `Self` where a deref cannot stand in for it.

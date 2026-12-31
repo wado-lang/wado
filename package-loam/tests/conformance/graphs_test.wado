@@ -257,7 +257,7 @@ fn spelled_odd(data: List<f32>) -> Tensor<f32, [spelled::V0]> {
 }
 
 fn spelled_model(cpu: &mut CpuBackend) -> spelled::Model<CpuBackend> {
-    return spelled::Model::new(spelled::Params::embedded(cpu));
+    return spelled::Model::new(spelled::Params::embedded(&mut cpu));
 }
 
 test "a name read back out of the length it spells binds" {
@@ -307,7 +307,7 @@ fn branch_past(data: List<f32>) -> Tensor<f32, [branch::M, branch::X1]> {
 }
 
 fn branch_model(cpu: &mut CpuBackend) -> branch::Model<CpuBackend> {
-    return branch::Model::new(branch::Params::embedded(cpu));
+    return branch::Model::new(branch::Params::embedded(&mut cpu));
 }
 
 test "the then branch joins the past to the sequence" {
@@ -521,7 +521,7 @@ fn last_rows(batch: i32, seq: i32) -> List<f32> {
         }
         let mut square = 0.0 as f32;
         for let v of &a {
-            square += *v * *v;
+            square += v * v;
         }
         let rms = f32::sqrt(square / 4.0);
         for let v of 0..<3 {

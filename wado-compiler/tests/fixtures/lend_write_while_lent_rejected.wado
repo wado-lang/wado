@@ -1,0 +1,74 @@
+// A method call writes or reads the whole of what holds the lent place, and an
+// index says nothing of which element is lent. Two parameters lent by `&mut`
+// name places apart, so one is written while the other is lent.
+
+struct Counter { count: Option<i32> }
+
+impl Counter {
+    fn clear(&mut self) {
+        self.count = null;
+    }
+
+    fn is_empty(&self) -> bool {
+        return self.count matches { null };
+    }
+
+    fn tick(&mut self) {
+        if let Some(n) = &mut self.count {
+            self.clear();
+            n += 1;
+        }
+    }
+
+    fn peek(&mut self) -> bool {
+        if let Some(n) = &mut self.count {
+            n += 1;
+            return self.is_empty();
+        }
+        return true;
+    }
+}
+
+fn bump_other(xs: &mut List<i32>, j: i32) {
+    for let v of &mut xs {
+        v += 1;
+        xs[j] = 10;
+    }
+}
+
+fn shifted(xs: &mut List<Option<i32>>) {
+    let mut i = 0;
+    if let Some(v) = &mut xs[i] {
+        i += 1;
+        xs[i] = Option::Some(7);
+        v = 9;
+    }
+}
+
+fn apart(c: &mut Counter, other: &mut Counter) {
+    if let Some(n) = &mut c.count {
+        other.count = null;
+        n += 1;
+    }
+}
+
+test {
+    let mut c = Counter { count: Option::Some(1) };
+    c.tick();
+    assert c.peek();
+    bump_other(&mut [1, 2], 1);
+    shifted(&mut [Option::Some(1), null]);
+    apart(&mut c, &mut Counter { count: null });
+}
+
+__DATA__
+{
+    "compile_error": ":18:13: analysis error: `self` is written while `&mut self.count` is lent, until the arm ends",
+    "test": {},
+    "compile_errors_contains": [
+        ":26:20: analysis error: `self` is used while `&mut self.count` is lent, until the arm ends",
+        ":35:9: analysis error: `xs[j]` is written while `&mut xs` is lent, until the loop ends",
+        ":43:9: analysis error: `xs[i]` is written while `&mut xs[i]` is lent, until the arm ends"
+    ],
+    "compile_errors_not_contains": ["`other"]
+}

@@ -9,7 +9,7 @@ struct Vocabulary {
 fn logits(rows: List<List<f32>>) -> Tensor<f32, [Slots, One, Vocabulary]> {
     let mut data: List<f32> = [];
     for let row of &rows {
-        data.extend(row);
+        data.extend(&row);
     }
     return Tensor {
         data,
@@ -35,7 +35,7 @@ fn one_bits() -> u32 {
 fn drawn(row: List<f32>, sampling: &Sampling, count: i32) -> List<i32> {
     let mut counts = List::<i32>::filled(row.len(), 0);
     for let at of 0..<count {
-        let token = picked([row], sampling, at as i64)[0];
+        let token = picked([row], &sampling, at as i64)[0];
         counts[token as i32] += 1;
     }
     return counts;

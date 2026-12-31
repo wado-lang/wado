@@ -9,18 +9,18 @@ internal fn sequences(lo: u32, hi: u32, out: &mut List<List<[u8, u8]>>) {
     }
     if lo <= 0xDFFF && hi >= 0xD800 {
         if lo < 0xD800 {
-            sequences(lo, 0xD7FF, out);
+            sequences(lo, 0xD7FF, &mut out);
         }
         if hi > 0xDFFF {
-            sequences(0xE000, hi, out);
+            sequences(0xE000, hi, &mut out);
         }
         return;
     }
     // Split where the encoded length changes.
     for let top of [0x7F, 0x7FF, 0xFFFF] as List<u32> {
         if lo <= top && hi > top {
-            sequences(lo, top, out);
-            sequences(top + 1, hi, out);
+            sequences(lo, top, &mut out);
+            sequences(top + 1, hi, &mut out);
             return;
         }
     }
@@ -31,13 +31,13 @@ internal fn sequences(lo: u32, hi: u32, out: &mut List<List<[u8, u8]>>) {
         let m: u32 = (1 as u32 << (6 * i) as u32) - 1;
         if lo & ~m != hi & ~m {
             if lo & m != 0 {
-                sequences(lo, lo | m, out);
-                sequences((lo | m) + 1, hi, out);
+                sequences(lo, lo | m, &mut out);
+                sequences((lo | m) + 1, hi, &mut out);
                 return;
             }
             if hi & m != m {
-                sequences(lo, (hi & ~m) - 1, out);
-                sequences(hi & ~m, hi, out);
+                sequences(lo, (hi & ~m) - 1, &mut out);
+                sequences(hi & ~m, hi, &mut out);
                 return;
             }
         }

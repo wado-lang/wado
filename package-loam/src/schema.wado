@@ -24,7 +24,7 @@ global OPS: HashMap<String, OnnxOp> = ops_by_name();
 fn ops_by_name() -> HashMap<String, OnnxOp> {
     let mut ops = HashMap::<String, OnnxOp>::new();
     for let op of &OPERATORS {
-        ops[op.name()] = *op;
+        ops[op.name()] = op;
     }
     return ops;
 }
@@ -71,7 +71,7 @@ impl Opsets {
     pub fn of_domain<S: AsStrSlice>(&self, domain: S) -> Option<i64> {
         for let [name, version] of &self.imports {
             if domain.eq_str(name) {
-                return Option::Some(*version);
+                return Option::Some(version);
             }
         }
         return null;
@@ -93,7 +93,7 @@ impl Opsets {
 /// Whether `domain` names ONNX's default domain, which ONNX spells `""` or
 /// `"ai.onnx"`.
 pub fn is_default_domain(domain: &String) -> bool {
-    return *domain == "" || *domain == "ai.onnx";
+    return domain == "" || domain == "ai.onnx";
 }
 
 /// `op`'s form at `opset`, the version of its domain the model imports: the
@@ -104,7 +104,7 @@ pub fn operator_form(op: OnnxOp, opset: Option<i64>) -> Option<OperatorForm> {
     let mut found: Option<OperatorForm> = null;
     for let form of &BY_OP[op] {
         if form.since <= version && !found matches { Some(f) && f.since > form.since } {
-            found = Option::Some(*form);
+            found = Option::Some(form);
         }
     }
     return found;

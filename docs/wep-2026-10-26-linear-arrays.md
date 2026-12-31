@@ -116,9 +116,9 @@ A value that holds a `LinearArray` is affine, as one holding a resource is.
 
 Each way linear memory goes wrong maps to a rule the language already enforces:
 
-- Use after free. The block is given back where its owner drops it. A read
-  through a reference after the owner moved or dropped is refused, by
-  [References into Affine Values](./spec-affine.md#references-into-affine-values).
+- Use after free. The block is given back where its owner drops it. A lend ends
+  before that, since [the owner is neither moved nor dropped while it
+  lasts](./spec-memory.md#a-place-written-while-it-is-lent).
 - Double free. An affine value moves and is never copied, so one block has one
   owner.
 - Out of bounds. Every element access states its range as a `contract`. An
@@ -378,10 +378,10 @@ faults while decoding against 30, all from guest code.
   and the `Box<bool>` holding its `released` cell. The final WIR keeps both
   even where the view never outlives the call, so a lent `LinearArray` still
   costs the GC heap two objects per call.
-- The rules in
-  [References into Affine Values](./spec-affine.md#references-into-affine-values)
-  are what rule out a use after free. A gap in them is a use after free here,
-  where for a GC value it is only a stale read.
+- The rules on [a place written while it is
+  lent](./spec-memory.md#a-place-written-while-it-is-lent) are what rule out a
+  use after free. A gap in them is a use after free here, where for a GC value
+  it is only a stale read.
 
 ## Related WEPs
 

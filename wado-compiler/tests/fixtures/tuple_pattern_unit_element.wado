@@ -9,20 +9,20 @@ fn unit_name(u: &()) -> String {
 export fn run() with Stdout {
     let u = ();
     let x = 7;
-    let o: Option<[&(), &i32]> = Option::Some([&u, &x]);
+    let o: Option<[(), i32]> = Option::Some([u, x]);
     if let Some([_, v]) = o {
-        println(`${*v}`);
+        println(`${v}`);
     }
     if let Some([k, v]) = o {
-        println(`${unit_name(k)} ${*v}`);
+        println(`${unit_name(&k)} ${v}`);
     }
-    let [k, w] = [&u, &x];
-    println(`${unit_name(k)} ${*w}`);
+    let [k, w] = [u, x];
+    println(`${unit_name(&k)} ${w}`);
     let [a, b] = [(), 3];
     println(`${a:?} ${b}`);
 }
 
 __DATA__
 {
-    "stdout": "7\n&() 7\n&() 7\n() 3\n"
+    "stdout": "7\n() 7\n() 7\n() 3\n"
 }

@@ -1,0 +1,26 @@
+// Quoted by docs/spec-patterns.md § Match Ergonomics.
+
+test "a binding under a lent scrutinee is lent its part" {
+    let mut opt = Option::Some(42);
+    if let Some(x) = &mut opt {
+        x += 1;                 // `x` is the payload of `opt`
+    }
+    assert opt == Option::Some(43);
+}
+
+test "without a marker, a binding holds a copy" {
+    let opt = Option::Some(42);
+    if let Some(mut x) = opt {
+        x += 1;
+        assert x == 43;
+    }
+    assert opt == Option::Some(42);
+}
+
+test "one turn of a for is an arm" {
+    let mut pairs: List<[String, String]> = [["a", "x"], ["b", "y"]];
+    for let [key, value] of &mut pairs {
+        value.push_str(key);
+    }
+    assert pairs == [["a", "xa"], ["b", "yb"]] as List<[String, String]>;
+}

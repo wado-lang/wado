@@ -11,33 +11,33 @@ struct Four {}
 impl Codec for Four {
     type Value = i32;
     fn width(v: &i32) -> i32 {
-        return 4 + *v;
+        return 4 + v;
     }
 }
 
 fn width_of<T: Codec>(v: &T::Value) -> i32 {
-    return T::width(v);
+    return T::width(&v);
 }
 
 fn value_of<T: Codec>(v: &T::Value) -> T::Value {
-    return *v;
+    return v;
 }
 
 fn measure<C: Codec<Value = K>, K>(k: &K) -> i32 {
-    return width_of::<C>(k);
+    return width_of::<C>(&k);
 }
 
 fn echo<C: Codec<Value = K>, K>(k: &K) -> K {
-    let back: K = value_of::<C>(k);
+    let back: K = value_of::<C>(&k);
     return back;
 }
 
 fn width_by<T: Codec>(codec: &T, v: &T::Value) -> i32 {
-    return T::width(v);
+    return T::width(&v);
 }
 
 fn measure_by<C: Codec<Value = K>, K>(codec: &C, k: &K) -> i32 {
-    return width_by(codec, k);
+    return width_by(&codec, &k);
 }
 
 struct Meter {
@@ -46,12 +46,12 @@ struct Meter {
 
 impl Meter {
     fn add<T: Codec>(&mut self, v: &T::Value) {
-        self.total += T::width(v);
+        self.total += T::width(&v);
     }
 
     fn add_all<C: Codec<Value = K>, K>(&mut self, ks: &List<K>) {
-        for let k of ks {
-            self.add::<C>(k);
+        for let k of &ks {
+            self.add::<C>(&k);
         }
     }
 }

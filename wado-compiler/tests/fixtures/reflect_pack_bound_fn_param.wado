@@ -10,14 +10,14 @@ trait Marker with () {
 
 impl Marker for i32 {
     fn mark(&self) -> String {
-        return `i${*self}`;
+        return `i${self}`;
     }
 }
 
 fn walk<G: fn(i32) -> i32, S: ReflectStruct<FieldTypes = [..F]>, ..F: Marker>(g: G, v: &S) -> String {
     let mut out = "";
     for let f of ReflectStruct::<S>::members() {
-        out.push_str(&f.get(v).mark());
+        out.push_str(f.get(&v).mark());
     }
     return `${g(1)}:${out}`;
 }

@@ -45,7 +45,7 @@ fn is_fix_title(title: &String) -> bool {
 fn is_test(path: &String) -> bool {
     let name = match path.rfind("/") {
         Some(slash) => path.substr_bytes(slash + 1, path.len()),
-        null => *path,
+        null => path,
     };
     return path.starts_with("wado-compiler/tests/")
         || path.ends_with("_test.wado")
@@ -58,7 +58,7 @@ fn is_test(path: &String) -> bool {
 /// share belongs to the earlier one.
 fn commit_prs(merges: &List<Merge>) -> HashMap<String, i32> with Process {
     let mut by_commit = HashMap::<String, i32>::new();
-    for let m of merges {
+    for let m of &merges {
         for let c of git(["rev-list", `${m.sha}^1..${m.sha}^2`]).lines() {
             by_commit.try_insert(c.to_string(), m.num);
         }
@@ -68,7 +68,7 @@ fn commit_prs(merges: &List<Merge>) -> HashMap<String, i32> with Process {
 }
 
 fn changes(base: &String, head: &String) -> List<Change> with Process {
-    return changes_in(&nul_separated(&git(["diff", "--name-status", "-M", "-z", *base, *head])));
+    return changes_in(&nul_separated(&git(["diff", "--name-status", "-M", "-z", base, head])));
 }
 
 /// The changes `fields` list, `diff --name-status -z`'s status and path in
@@ -118,7 +118,7 @@ fn census(m: &Merge, commit_pr: &HashMap<String, i32>, pr_sha: &HashMap<i32, Str
     let mut blamed = HashMap::<i32, Blamed>::new();
     let mut old_lines = 0;
     for let c of &all {
-        if gen.contains_str(&c.old_path) || gen.contains_str(&c.new_path) {
+        if gen.contains_str(c.old_path) || gen.contains_str(c.new_path) {
             continue;
         }
         if is_test(&c.new_path) {
@@ -186,19 +186,19 @@ export(Command::run) fn run() with (Stderr, Environment, Preopens, Process) {
     let mut fixes: List<Merge> = [];
     for let m of &merges {
         if is_fix_title(&m.title) {
-            fixes.push(*m);
+            fixes.push(m);
         }
     }
     eprintln(`fix PRs: ${fixes.len()}`);
     let mut results: List<FixResult> = [];
     for let m of &fixes {
-        results.push(census(m, &commit_pr, &pr_sha));
+        results.push(census(&m, &commit_pr, &pr_sha));
         if results.len() % 50 == 0 {
             eprintln(`${results.len()}/${fixes.len()}`);
         }
     }
     let out = Census { prs: merges.len(), results };
-    fs::write(&arguments[0], &to_bytes_pretty(&out).unwrap()).unwrap();
+    fs::write(arguments[0], &to_bytes_pretty(&out).unwrap()).unwrap();
     eprintln("done");
 }
 

@@ -57,15 +57,15 @@ fn absurd_instance(w: &Wrap<!>) -> i32 {
     return match w {};
 }
 
-// Through a newtype over a reference, behind another reference.
-type StuckRef = &Stuck;
-type PairRef = &[Empty, i32];
+// Through a newtype, behind a reference.
+type StuckAlias = Stuck;
+type PairAlias = [Empty, i32];
 
-fn absurd_newtype_ref(s: &StuckRef) -> i32 {
+fn absurd_newtype(s: &StuckAlias) -> i32 {
     return match s {};
 }
 
-fn absurd_newtype_tuple(p: &PairRef) -> i32 {
+fn absurd_newtype_tuple(p: &PairAlias) -> i32 {
     return match p {};
 }
 
@@ -93,7 +93,7 @@ test "a variant with no cases needs no arm" {
     let g: fn(Empty) -> i32 = absurd_untyped;
     let h: fn(&Stuck) -> i32 = absurd_struct;
     let k: fn(&Wrap<!>) -> i32 = absurd_instance;
-    let m: fn(&StuckRef) -> i32 = absurd_newtype_ref;
-    let n: fn(&PairRef) -> i32 = absurd_newtype_tuple;
+    let m: fn(&StuckAlias) -> i32 = absurd_newtype;
+    let n: fn(&PairAlias) -> i32 = absurd_newtype_tuple;
     assert fs.len() == 2;
 }

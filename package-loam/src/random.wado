@@ -44,7 +44,7 @@ fn states_seed(node: &Node) -> bool {
 /// from, and `SEED` among its inputs where one reads it.
 pub fn seeded(graph: &Graph<Node>) -> Result<Graph<Node>, String> {
     let mut draws = Draws {};
-    let mut given = draws.within(*graph, &[])?;
+    let mut given = draws.within(graph, &[])?;
     if draws.reads_seed {
         given.inputs.push(scalar_info(SEED));
     }
@@ -74,9 +74,9 @@ impl Draws {
     fn within(&mut self, mut graph: Graph<Node>, numbers: &List<String>) -> Result<Graph<Node>, String> {
         let mut nodes: List<Node> = [];
         for let given of graph.nodes {
-            let node = self.holding(given, numbers, &mut graph.constants)?;
+            let node = self.holding(given, &numbers, &mut graph.constants)?;
             nodes.push(if let Some(declared) = drawn_after(&node) {
-                self.drawing(node, declared, numbers);
+                self.drawing(node, declared, &numbers);
             } else {
                 node;
             });
@@ -92,7 +92,7 @@ impl Draws {
         }
         let is_stated = states_seed(&node);
         node.inputs.push(if is_stated { "" } else { SEED });
-        node.inputs.extend(numbers);
+        node.inputs.extend(&numbers);
         node.attrs.push(int_holder(DRAW, self.count as i64));
         self.count += 1;
         self.reads_seed = self.reads_seed || !is_stated;
@@ -117,7 +117,7 @@ impl Draws {
                 _::Loop => graph.inputs.into_iter().next().map(&|vi| vi.name),
                 _ => Option::Some(`${node.name()}/run`),
             };
-            let mut around = *numbers;
+            let mut around = numbers;
             if let Some(own) = number {
                 around.push(own);
             }
@@ -126,7 +126,7 @@ impl Draws {
                 continue;
             }
             if node.op == OnnxOp::Scan {
-                count_runs(&mut node, &mut body, &number.unwrap(), constants)?;
+                count_runs(&mut node, &mut body, &number.unwrap(), &mut constants)?;
             } else if !node.op matches { _::If | _::Loop } {
                 return Result::Err(`${node.site()}: its body draws random numbers, and nothing numbers its runs`);
             }
@@ -151,16 +151,16 @@ fn count_runs(
         return Result::Err(`${scan.site()}: is given ${scan.inputs.len()} operands, and scans ${sequences}`);
     }
     let at = states as i32;
-    let [first, one, next] = [`${*number}/first`, `${*number}/one`, `${*number}/next`];
+    let [first, one, next] = [`${number}/first`, `${number}/one`, `${number}/next`];
     constants[first] = whole(0);
     scan.inputs.insert(at, first);
-    scan.outputs.insert(at, `${*number}/last`);
+    scan.outputs.insert(at, `${number}/last`);
     body.constants[one] = whole(1);
-    body.inputs.insert(at, scalar_info(*number));
+    body.inputs.insert(at, scalar_info(number));
     body.outputs.insert(at, scalar_info(next));
     body.nodes.push(Node {
         op: _::Add,
-        inputs: [*number, one],
+        inputs: [number, one],
         outputs: [next],
         attrs: [],
     });

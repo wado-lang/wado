@@ -6,8 +6,9 @@ struct Start {
 }
 
 affine struct Once {
-    from: &mut Start,
+    from: Start,
 }
+impl Drop for Once { fn drop(self) {} }
 
 struct OnceState {
     done: bool,
@@ -44,5 +45,5 @@ fn first(start: &mut Start, at: i32 = found: {
 
 test {
     let mut s = Start { n: 0 };
-    assert first(&mut s) == 47;
+    assert first(&mut s) == 48;
 }

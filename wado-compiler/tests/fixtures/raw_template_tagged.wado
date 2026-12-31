@@ -7,9 +7,9 @@ use { ReflectTemplate } from "core:prelude";
 fn segments<T: ReflectTemplate<Holes = [..V]>, ..V>(t: T) -> String {
     let mut out = `${ReflectTemplate::<T>::hashes()}`;
     for let h of ReflectTemplate::<T>::members() {
-        out.push_str(&`[${h.lit(&t)}|${h.raw(&t)}]`);
+        out.push_str(`[${h.lit(&t)}|${h.raw(&t)}]`);
     }
-    out.push_str(&`[${ReflectTemplate::<T>::tail(&t)}|${ReflectTemplate::<T>::raw_tail(&t)}]`);
+    out.push_str(`[${ReflectTemplate::<T>::tail(&t)}|${ReflectTemplate::<T>::raw_tail(&t)}]`);
     return out;
 }
 

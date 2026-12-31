@@ -125,15 +125,15 @@ test "match subscript with inner locals keeps frame parity for a later closure" 
     assert CALL_COUNT == 1;
 }
 
-// The subscript runs after the container: a subscript that rebinds the
-// reference the target is rooted at leaves the object it named the target.
-test "a subscript rebinding the container's reference writes the one it named" {
-    let mut a = Cell { value: 1 };
-    let mut b = Cell { value: 10 };
-    let mut p = &mut a;
-    p[rebound: { p = &mut b; 0 }] += 1;
-    assert a.value == 2;
-    assert b.value == 10;
+// The subscript runs after the container: a subscript that rebinds the cell the
+// target is rooted at leaves the object it named the target.
+test "a subscript rebinding the container's cell writes the one it named" {
+    let a = Shared::new(Cell { value: 1 });
+    let b = Shared::new(Cell { value: 10 });
+    let mut p = a;
+    p.value[rebound: { p = b; 0 }] += 1;
+    assert a.value.value == 2;
+    assert b.value.value == 10;
     let y = 42;
     let g = || {
         return y;
