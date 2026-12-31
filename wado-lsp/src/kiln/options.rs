@@ -7,13 +7,13 @@
 
 use std::path::{Path, PathBuf};
 
-use wado_compiler::CompilerHost;
 use wado_compiler::hashmap::IndexMap;
 use wado_compiler::kiln::{
     GENERATOR_WORLD_FQ, GeneratorModule, Invocation, InvocationIndex, OptionsAnchor,
     OptionsDescriptor, extract_options_descriptor, spec_key, validate_options,
 };
 use wado_compiler::semantics::semantics_for_world;
+use wado_compiler::{CompilerHost, EntryName};
 use wado_manifest::DependencySource;
 
 use crate::DiagnosticCollector;
@@ -127,13 +127,13 @@ async fn read_manifest<H: CompilerHost>(dir: &Path, host: &H) -> Option<wado_man
 /// The host is silenced: the generator's own diagnostics belong to its own
 /// file, and a span-less one would surface at the top of the open document.
 async fn descriptor_of<H: CompilerHost>(entry: &Path, host: &H) -> Option<OptionsDescriptor> {
-    let filename = entry.display().to_string();
-    let source = String::from_utf8(host.load_source(&filename).await.ok()?).ok()?;
+    let name = EntryName::of_host(entry).ok()?;
+    let source = String::from_utf8(host.load_source(name.text()?).await.ok()?).ok()?;
     let quiet = DiagnosticCollector::silencing(host);
     let sem = semantics_for_world(
         &source,
         &quiet,
-        Some(&filename),
+        name,
         Some(GENERATOR_WORLD_FQ),
         InvocationIndex::new(),
     )

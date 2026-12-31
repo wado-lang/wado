@@ -41,6 +41,7 @@ pub(crate) mod divergence;
 pub mod doc;
 pub mod effect_check;
 pub mod elaborator;
+pub mod entry_name;
 pub(crate) mod escape;
 mod exclusive_lends;
 pub mod flat_package;
@@ -187,6 +188,7 @@ pub use effect_check::{
     check_effects_semantic, check_purity_semantic, check_semantics,
 };
 pub use elaborator::{Elaborator, TypeError};
+pub use entry_name::EntryName;
 pub use flat_package::FlatPackage;
 use float_literal_pattern::float_literal_pattern_diagnostics;
 use hex_suffix_lookalike::hex_suffix_lookalike_diagnostics;
@@ -676,11 +678,11 @@ impl Default for CompilerOptions {
 /// Compile the entry module `source`, the main entry point, running the whole
 /// pipeline: lexer → parser → binder → loader → analyzer → elaborator → lower →
 /// optimize → `tir_to_wir`. `host` loads imported modules and receives
-/// diagnostics, and `filename` labels them.
+/// diagnostics, and `entry` names `source` in them.
 pub async fn compile_with_host<H: CompilerHost>(
     source: &str,
     host: &H,
-    filename: Option<&str>,
+    entry: impl Into<EntryName>,
     opt_level: OptLevel,
 ) -> Result<CompileResult, CompileFailure> {
     let options = CompilerOptions {
@@ -688,7 +690,7 @@ pub async fn compile_with_host<H: CompilerHost>(
         target_world: None,
         ..CompilerOptions::default()
     };
-    compile_with_options(source, host, filename, options).await
+    compile_with_options(source, host, entry, options).await
 }
 
 /// Build unused-item warnings from the liveness classification: `DeadFunction`
@@ -794,8 +796,9 @@ pub struct PackageSources {
 
 impl PackageSources {
     /// The name of the module that imports every member.
-    fn entry_name(&self) -> String {
-        name::synthesized_module_path(self.root.as_str(), "package")
+    fn entry_name(&self) -> EntryName {
+        let path = name::synthesized_module_path(self.root.as_str(), "package");
+        EntryName::File(WadoPath::parse(&path).expect("a file under a folded root folds"))
     }
 
     fn entry_source(&self) -> String {
@@ -899,6 +902,13 @@ impl PackageSources {
             .expect("the package's load reported a member it cannot name")
     }
 
+    /// What a Kiln pipeline run with `member` as its entry calls it, where no
+    /// compile of its own has named it.
+    pub fn member_entry(&self, member: &str) -> EntryName {
+        let identity = self.member_identity(member);
+        EntryName::File(WadoPath::parse(&identity).expect("a member's identity is folded"))
+    }
+
     /// Fold `index`, what a Kiln pipeline run with `member` as its entry
     /// produced, into `into`, keyed as the package's load names its modules.
     /// The run names `member` by `run_name` and every other module relative to
@@ -907,13 +917,13 @@ impl PackageSources {
     pub fn adopt_member_invocations(
         &self,
         member: &str,
-        run_name: &str,
+        run_name: &EntryName,
         index: &kiln::InvocationIndex,
         into: &mut kiln::InvocationIndex,
     ) {
         let member_identity = self.member_identity(member);
         for (decl, from, uri) in index.entries() {
-            let decl = if decl == run_name {
+            let decl = if Some(decl) == run_name.text() {
                 member_identity.clone()
             } else {
                 module_path::resolve_local_identity(
@@ -965,7 +975,7 @@ async fn compile_members<H: CompilerHost>(
         package: Some(purpose(package)),
         ..options
     };
-    compile_with_options(&source, host, Some(&name), options).await
+    compile_with_options(&source, host, name, options).await
 }
 
 /// `from`, and every module `next` leads to from there.
@@ -1617,15 +1627,16 @@ fn select_allocator<H: CompilerHost>(
 /// # Arguments
 /// * `source` - The entry module source code
 /// * `host` - `CompilerHost` for loading imported modules and emitting diagnostics
-/// * `filename` - Optional filename for error messages
+/// * `entry` - What the entry module is called, which its imports resolve against
 /// * `options` - Compilation options including optimization level and target world
 pub async fn compile_with_options<H: CompilerHost>(
     source: &str,
     host: &H,
-    filename: Option<&str>,
+    entry: impl Into<EntryName>,
     options: CompilerOptions,
 ) -> Result<CompileResult, CompileFailure> {
-    compile_erased(source, &ErasedHost::new(host), filename, options).await
+    let entry = entry.into();
+    compile_erased(source, &ErasedHost::new(host), entry.text(), options).await
 }
 
 fn compile_erased<'a>(
@@ -3109,14 +3120,14 @@ fn snapshot_tir_modules(
 pub async fn dump_with_host<H: CompilerHost>(
     source: &str,
     host: &H,
-    filename: Option<&str>,
+    entry: impl Into<EntryName>,
     opt_level: OptLevel,
 ) -> Result<DumpResult, Bail> {
     let options = CompilerOptions {
         opt_level,
         ..CompilerOptions::default()
     };
-    dump_with_options(source, host, filename, options, None).await
+    dump_with_options(source, host, entry, options, None).await
 }
 
 /// Dump compiler internal state under `options`, through the pipeline
@@ -3129,14 +3140,15 @@ pub async fn dump_with_host<H: CompilerHost>(
 pub async fn dump_with_options<H: CompilerHost>(
     source: &str,
     host: &H,
-    filename: Option<&str>,
+    entry: impl Into<EntryName>,
     options: CompilerOptions,
     inline_decisions: Option<&str>,
 ) -> Result<DumpResult, Bail> {
+    let entry = entry.into();
     dump_erased(
         source,
         &ErasedHost::new(host),
-        filename,
+        entry.text(),
         options,
         inline_decisions,
     )
@@ -3413,14 +3425,15 @@ impl ParseResult {
 /// [`kiln::InvocationIndex::new`] with no kiln pipeline to advertise.
 pub async fn load<H: CompilerHost>(
     parsed: ParseResult,
-    filename: Option<&str>,
+    entry: impl Into<EntryName>,
     host: &H,
     invocations: kiln::InvocationIndex,
     log_level: LogLevel,
 ) -> Result<LoadResult, LoadError> {
+    let entry = entry.into();
     load_erased(
         parsed,
-        filename,
+        entry.text(),
         &ErasedHost::new(host),
         invocations,
         log_level,

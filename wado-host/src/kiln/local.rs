@@ -13,7 +13,7 @@ use wado_compiler::kiln::{
     ClausePackage, DEFAULT_GENERATION_ROUNDS, GeneratorModule, Invocation, InvocationIndex,
     InvocationPath, generator_identity, primary_from, remap_decl_files,
 };
-use wado_compiler::{Code, CompilerHost, Diagnostic, Severity};
+use wado_compiler::{Code, CompilerHost, Diagnostic, EntryName, Severity};
 
 use super::driver::{
     GeneratorProvider, Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites,
@@ -38,7 +38,7 @@ use crate::{HostStubs, StubHost};
 pub async fn run_local_generators(
     entry_file: &Path,
     entry_source: &str,
-    entry_identity: &str,
+    entry_identity: &EntryName,
     host: &StubHost,
 ) -> Option<InvocationIndex> {
     let root = entry_file.parent().expect("an entry names a file");
@@ -67,7 +67,7 @@ pub async fn run_local_generators(
 struct Entry<'a> {
     file: &'a Path,
     source: &'a str,
-    identity: &'a str,
+    identity: &'a EntryName,
     key: &'a str,
 }
 
@@ -321,10 +321,10 @@ async fn compile_generator_source(
     host: &StubHost,
     chain: &[String],
 ) -> Result<ResolvedGenerator, ProviderError> {
-    let name = file
-        .file_name()
-        .expect("a generator names a file")
-        .to_string_lossy();
+    let name = file.file_name().expect("a generator names a file");
+    let name = EntryName::of_host(Path::new(name)).map_err(|reason| ProviderError::Internal {
+        message: format!("kiln: generator `{path}`: {reason}"),
+    })?;
     let generator = Entry {
         file,
         source,
@@ -338,7 +338,7 @@ async fn compile_generator_source(
     );
     let invocations = nested_invocations(root, &generator, &compile_host, host, chain).await?;
     let options = generator_compile_options(invocations);
-    let compiled = wado_compiler::compile_with_options(source, &compile_host, Some(&name), options)
+    let compiled = wado_compiler::compile_with_options(source, &compile_host, name, options)
         .await
         .map_err(|_| ProviderError::Internal {
             message: format!(
@@ -453,8 +453,12 @@ export fn generate(req: Request) -> Result<Response, Error> {
         write("app/main.wado", source);
         let host = StubHost::reading_manifests(tmp.path().join("app"));
 
-        let index =
-            futures::executor::block_on(run_local_generators(&entry, source, "main.wado", &host));
+        let index = futures::executor::block_on(run_local_generators(
+            &entry,
+            source,
+            &EntryName::from(Some("main.wado")),
+            &host,
+        ));
 
         assert!(index.is_some(), "{}", error_lines(&host));
     }

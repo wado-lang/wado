@@ -15,6 +15,8 @@
 
 use std::path::{Path, PathBuf};
 
+use wado_compiler::EntryName;
+
 use crate::host::discovery::normalize_path;
 
 /// LSP-side URI scheme classification.
@@ -99,6 +101,21 @@ impl Uri {
         self.0
             .strip_prefix("file://")
             .map_or_else(|| self.0.clone(), percent_decode)
+    }
+
+    /// What an analysis of this document calls it: its file, or the URI itself
+    /// where it names none a Wado path can.
+    #[must_use]
+    pub fn entry_name(&self) -> EntryName {
+        let name = self.to_filename();
+        match self.scheme() {
+            UriScheme::File => {
+                EntryName::of_host(Path::new(&name)).unwrap_or(EntryName::Opaque(name))
+            }
+            UriScheme::Core | UriScheme::Wasi | UriScheme::Kiln | UriScheme::Other => {
+                EntryName::Opaque(name)
+            }
+        }
     }
 
     /// [`Self::to_filename`] as a path, `.` and `..` folded out: one key for

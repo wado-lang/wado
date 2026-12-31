@@ -55,7 +55,9 @@ use wado_compiler::kiln::inline::DEFAULT_INLINE_OUTPUT_DIR_PREFIX;
 use wado_compiler::kiln::{GeneratorModule, InvocationIndex, InvocationPath, OptionsDescriptor};
 use wado_compiler::loader::strip_kiln_scheme;
 use wado_compiler::remote::{Integrity, is_remote};
-use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleDir, PackageDir};
+use wado_compiler::{
+    CompilerHost, CompilerOptions, Diagnostic, EntryName, LogLevel, ModuleDir, PackageDir,
+};
 use wado_lsp::host::discovery::{
     Disk, Graph, absolute, nearest_manifest_dir, normalize_path, relative_path, slash_separated,
 };
@@ -395,12 +397,11 @@ impl CliGeneratorProvider {
     async fn nested_invocations(
         &self,
         abs: &Path,
-        entry_name: &str,
+        entry_identity: EntryName,
         host: &FilesystemCompilerHost,
     ) -> Result<wado_compiler::kiln::InvocationIndex, ProviderError> {
         let entry = abs.to_path_buf();
         let host = host.rebased(host.base_path().to_path_buf());
-        let entry_identity = entry_name.to_string();
         // A provider with no run context was not built by a pipeline, so the
         // generator it resolves has no outer invocation to nest under.
         let Some(mut run) = self.kiln_run.clone() else {
@@ -451,17 +452,13 @@ impl CliGeneratorProvider {
         self.compile_count.fetch_add(1, Ordering::SeqCst);
 
         let base_path = host.base_path().to_path_buf();
-        let abs_str = abs.to_string_lossy().to_string();
         // The compiler embeds this, and the source closure records the entry
         // by its bare name — so anything else would let two copies of one
         // generator compile to different bytes under a single name. Imports
         // resolve against the host's base, not this string.
-        let embedded_name = abs
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| abs_str.clone());
+        let embedded_name = bare_name(&abs)?;
         let path_str_for_index = path_str.clone();
-        let entry_name = embedded_name.clone();
+        let entry_name = embedded_name.text().expect("a file is named").to_string();
         let entry_bytes = source_str.clone().into_bytes();
         let recording_base = base_path.clone();
         let loaded = Arc::new(Mutex::new(Vec::<(String, [u8; 32])>::new()));
@@ -511,13 +508,8 @@ impl CliGeneratorProvider {
                         ),
                     })?;
                 let result = rt.block_on(async {
-                    wado_compiler::compile_with_options(
-                        &source_str,
-                        &host,
-                        Some(&embedded_name),
-                        options,
-                    )
-                    .await
+                    wado_compiler::compile_with_options(&source_str, &host, embedded_name, options)
+                        .await
                 });
                 match result {
                     Ok(r) => Ok((
@@ -605,6 +597,15 @@ impl CliGeneratorProvider {
 
         Ok(generator)
     }
+}
+
+/// What the compile of the generator at `file` calls its entry: its file name
+/// alone.
+fn bare_name(file: &Path) -> Result<EntryName, ProviderError> {
+    let name = file.file_name().expect("a generator names a file");
+    EntryName::of_host(Path::new(name)).map_err(|reason| ProviderError::Internal {
+        message: format!("kiln: generator `{}`: {reason}", file.display()),
+    })
 }
 
 /// One generator's place in the chain being compiled, held for as long as its
@@ -1175,16 +1176,14 @@ impl CliGeneratorProvider {
     ) -> Result<ResolvedGenerator, ProviderError> {
         let (abs, _source, source_str) = self.read_local_source(path)?;
         let host = self.generator_host(&abs, graph).await?;
-        let entry_name = abs
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| abs.to_string_lossy().into_owned());
         // A generator is an ordinary Wado package, so its own source may import
         // a module Kiln produces. Those run first: the generated module is an
         // input to this generator, so the identity below is only its identity
         // once the module is what the current sources produce.
         let _entered = ActiveGenerator::enter(&self.active, &abs)?;
-        let invocations = self.nested_invocations(&abs, &entry_name, &host).await?;
+        let invocations = self
+            .nested_invocations(&abs, bare_name(&abs)?, &host)
+            .await?;
         let shared = GeneratedTree::of(&self.manifest_root, &host).holds(&invocations);
         let reuses = reuses_compiles(self.no_cache, &self.developer);
         if reuses && let Some(resolved) = self.try_read_cache(path.as_str(), &host) {

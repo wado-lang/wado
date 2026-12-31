@@ -32,6 +32,7 @@ use crate::elaborator::sem::types::{
     CoercionKind, DesugarKind, FallbackSite, MethodDispatch, TypeAnnotations,
 };
 use crate::elaborator::sem::{Fact, ModuleSemantics};
+use crate::entry_name::EntryName;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::InvocationIndex;
 use crate::kiln::request_adapter::inject_kiln_request_adapter;
@@ -1663,9 +1664,9 @@ impl<'a> Cursor<'a> {
 pub async fn semantics<H: CompilerHost>(
     source: &str,
     host: &H,
-    filename: Option<&str>,
+    entry: impl Into<EntryName>,
 ) -> Semantics {
-    semantics_for_world(source, host, filename, None, InvocationIndex::new()).await
+    semantics_for_world(source, host, entry, None, InvocationIndex::new()).await
 }
 
 /// [`semantics`] with the target world and kiln redirects threaded through, so a
@@ -1679,14 +1680,15 @@ pub async fn semantics<H: CompilerHost>(
 pub async fn semantics_for_world<H: CompilerHost>(
     source: &str,
     host: &H,
-    filename: Option<&str>,
+    entry: impl Into<EntryName>,
     target_world: Option<&str>,
     invocations: InvocationIndex,
 ) -> Semantics {
+    let entry = entry.into();
     semantics_for_world_erased(
         source,
         &ErasedHost::new(host),
-        filename,
+        entry.text(),
         target_world,
         invocations,
     )
