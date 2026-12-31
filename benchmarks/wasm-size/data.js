@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798684100909,
+  "lastUpdate": 1798686327787,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107681,6 +107681,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c263f07dcbb3ef56475ed812b2a46ef0ad56aece"
         },
         "date": 1798684100347,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "258a6d6378614504f3c0f34d469d89220208aadf",
+          "message": "Merge pull request #3425 from wado-lang/gfx/youthful-heisenberg-02peev\n\nfeat(skein): let AI clients search and read Bluesky through an MCP server in Wado",
+          "timestamp": "2026-12-31T01:58:03Z",
+          "tree_id": "8e42baaea12b4d02a31eee6c5336514b77fa07c6",
+          "url": "https://github.com/wado-lang/wado/commit/258a6d6378614504f3c0f34d469d89220208aadf"
+        },
+        "date": 1798686327205,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
