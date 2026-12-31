@@ -257,16 +257,6 @@ impl Device {
         }
     }
 
-    /// The attribute giving each of its tests longer than `wado test` does. A
-    /// software driver compiles each shader on the processors that compile the
-    /// other tests' modules.
-    fn time_limit(self) -> &'static str {
-        match self {
-            Device::Pjrt => "",
-            Device::WebGpu => "#[timeout(seconds = 60)]\n",
-        }
-    }
-
     /// How far the device's specification lets it sit from what `node` computes
     /// over the inputs the cases feed, `largest` the greatest magnitude among
     /// them, where that is past the conformance tests' `TOLERANCE`.
@@ -278,6 +268,11 @@ impl Device {
         }
     }
 }
+
+/// The attribute giving each device test longer than `wado test` does. A test
+/// compiles its case for the device, by XLA or a software driver, on the
+/// processors that compile the other tests' modules.
+const TIME_LIMIT: &str = "#[timeout(seconds = 60)]\n";
 
 /// `Device::admitted` by WGSL's accuracy of its built-in functions.
 fn wgsl_admits(node: &Node, largest: f32) -> Option<f32> {
@@ -4280,7 +4275,6 @@ fn held_as(ty: i32) -> &'static str {
 fn device_tests(device: Device, family: &Family) -> String {
     let device_name = device.name();
     let kind = family.name;
-    let limit = device.time_limit();
     let mut out = format!(
         "{GENERATED}//! Each case of the family the device's specification settles, against onnxruntime:
 //!
@@ -4299,7 +4293,7 @@ use cases from \"./cases/{kind}.wado\";
         };
         write!(
             out,
-            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
+            "\n{TIME_LIMIT}test\"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
         )
         .expect("a String takes any write");
     }
