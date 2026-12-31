@@ -3554,9 +3554,10 @@ impl TypeTable {
         }
     }
 
-    /// What reading a field typed `field` gives: a view's `#[shared_storage]`
-    /// field, the one kind typed as a `&`, names the storage it shares, and any
-    /// other field its own value. An erased cell, a `&mut`, is a value too.
+    /// What reading a field typed `field` gives. The two kinds typed as a `&`, a
+    /// view's `#[shared_storage]` field and a template's lent hole, name what
+    /// they refer to, and any other field its own value. An erased cell, a
+    /// `&mut`, is a value too.
     pub fn field_value(&self, field: TypeId) -> TypeId {
         match self.get(field) {
             ResolvedType::Ref(storage) => *storage,
