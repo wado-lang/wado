@@ -72,7 +72,7 @@ read one at a time, and a percentage invites tests written to raise it.
 
 ### What a survivor asks for
 
-Each survivor has one of four causes, and the cause says what to do:
+The cause of a survivor says what to do:
 
 | Cause                                         | What to do                                       |
 | --------------------------------------------- | ------------------------------------------------ |
@@ -80,17 +80,20 @@ Each survivor has one of four causes, and the cause says what to do:
 | the behaviour is not decided                  | a person decides it, and a test states it        |
 | the code does nothing, or is looser than true | delete the code, or tighten it                   |
 | the specification leaves that part out        | say in the specification that it leaves this out |
+| the code is right, and so is the mutant       | nothing                                          |
 
-An equivalent mutant changes nothing a test could observe, and it falls under
-the third cause. `package-unidiff` read the first digit of a three-digit octal
-escape as `c <= b'7'`. An escape is one byte, so that digit is at most 3, and no
-test told `<` from `<=`. With `c <= b'3'` as the bound, the same mutation is
-killed.
+The third and the last are equivalent mutants: they change nothing a test could
+observe. One in loose code goes away with the looseness. `package-unidiff` read
+the first digit of a three-digit octal escape as `c <= b'7'`. An escape is one
+byte, so that digit is at most 3, and no test told `<` from `<=`. With
+`c <= b'3'` as the bound, the same mutation is killed.
 
-So nothing records an equivalent mutant: the code is rewritten until there is
-none. A mark in the source would go on a whole function, since an attribute
-cannot go on part of a condition, and would hide the function's other mutants
-too. A baseline file goes stale as lines move.
+One in code that is right stays. In `if a > b { return a; } return b;`, `>=`
+gives the same answer, and the code is not rewritten to please the tool.
+
+Nothing records an equivalent mutant. A mark in the source would go on a whole
+function, since an attribute cannot go on part of a condition, and would hide
+the function's other mutants too. A baseline file goes stale as lines move.
 
 ### Every mutant is in one build
 
@@ -173,8 +176,8 @@ unmutated, not from the test's own timeout, which would cost seconds for each.
 
 ## Known Gaps
 
-- An equivalent mutant that no rewrite removes is reported by every run. The
-  trials found none that the mutation operators above make.
+- An equivalent mutant in code that is right is reported by every run, as `>=` in
+  the `max` of `u128` would be.
 - The compiler itself is Rust, so this does not judge the rules in `rules/`
   against it.
 - A module that holds every mutant is larger and slower than the original. By how
