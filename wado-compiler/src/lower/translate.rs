@@ -2677,12 +2677,6 @@ impl FunctionTranslator<'_, '_> {
             // is the single lowering for the tag read.
             let callee = {
                 let tt = self.base.type_table.borrow();
-<<<<<<< HEAD
-                let variant_ty = tt.peel_refs(arg_ty);
-||||||| 886841fcb64
-                let variant_ty = tt.peel_spelled_refs(arg_ty);
-=======
->>>>>>> origin/main
                 // A plain variant carries the tag read as a trait method on its
                 // declaration. A generic one has no instantiated declaration,
                 // so it uses the per-instance helper minted post-monomorphize.

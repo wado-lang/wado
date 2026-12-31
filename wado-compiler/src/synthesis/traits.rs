@@ -4182,97 +4182,6 @@ fn format_call(
     TirStmt::new(TirStmtKind::Expr(call), span)
 }
 
-<<<<<<< HEAD
-/// Every concrete generic resource instance, with its declaration and arguments:
-/// each one needs its own opaque `Inspect`.
-fn collect_generic_resource_instances(tt: &TypeTable) -> Vec<(TypeId, DefId, Vec<FqTypeName>)> {
-    tt.all_types()
-        .filter_map(|(id, resolved)| match resolved {
-            ResolvedType::Resource { def, type_args }
-                if !type_args.is_empty() && type_args.iter().all(|t| tt.is_concrete(*t)) =>
-            {
-                let args = type_args.iter().map(|t| tt.fq_type_name(*t)).collect();
-                Some((id, *def, args))
-            }
-            _ => None,
-        })
-        .collect()
-||||||| 886841fcb64
-/// Decompose a type into `(base_name, is_type_param, type_arg_names)` for `LocalMethodName`.
-///
-/// All parameterized types are explicitly handled to ensure the base name never
-/// contains `<`, which would cause `LocalMethodName::new` to panic.
-fn decompose_type_for_method_name(
-    resolved: &ResolvedType,
-    type_id: TypeId,
-    tt: &TypeTable,
-) -> (Receiver, bool, Vec<FqTypeName>) {
-    match resolved {
-        ResolvedType::Function { .. } => {
-            (Receiver::Type(tt.fn_receiver_name(resolved)), false, vec![])
-        }
-        ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => (
-            Receiver::Ref(RefKind::from_resolved(resolved).expect("ref classify")),
-            false,
-            vec![tt.fq_type_name(*inner)],
-        ),
-        _ => {
-            let fq = tt.fq_type_name(type_id);
-            let args = fq.args().to_vec();
-            (
-                Receiver::Type(fq.head_only()),
-                tt.receiver_head_awaits_substitution(type_id),
-                args,
-            )
-        }
-    }
-}
-
-/// Every concrete generic resource instance, with its declaration and arguments:
-/// each one needs its own opaque `Inspect`.
-fn collect_generic_resource_instances(tt: &TypeTable) -> Vec<(TypeId, DefId, Vec<FqTypeName>)> {
-    tt.all_types()
-        .filter_map(|(id, resolved)| match resolved {
-            ResolvedType::Resource { def, type_args }
-                if !type_args.is_empty() && type_args.iter().all(|t| tt.is_concrete(*t)) =>
-            {
-                let args = type_args.iter().map(|t| tt.fq_type_name(*t)).collect();
-                Some((id, *def, args))
-            }
-            _ => None,
-        })
-        .collect()
-=======
-/// Decompose a type into `(base_name, is_type_param, type_arg_names)` for `LocalMethodName`.
-///
-/// All parameterized types are explicitly handled to ensure the base name never
-/// contains `<`, which would cause `LocalMethodName::new` to panic.
-fn decompose_type_for_method_name(
-    resolved: &ResolvedType,
-    type_id: TypeId,
-    tt: &TypeTable,
-) -> (Receiver, bool, Vec<FqTypeName>) {
-    match resolved {
-        ResolvedType::Function { .. } => {
-            (Receiver::Type(tt.fn_receiver_name(resolved)), false, vec![])
-        }
-        ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => (
-            Receiver::Ref(RefKind::from_resolved(resolved).expect("ref classify")),
-            false,
-            vec![tt.fq_type_name(*inner)],
-        ),
-        _ => {
-            let fq = tt.fq_type_name(type_id);
-            let args = fq.args().to_vec();
-            (
-                Receiver::Type(fq.head_only()),
-                tt.receiver_head_awaits_substitution(type_id),
-                args,
-            )
-        }
-    }
-}
-
 /// A concrete instance of a generic resource, with its arguments.
 type GenericResourceInstance = (TypeId, Vec<FqTypeName>);
 
@@ -4293,7 +4202,6 @@ fn generic_resource_instances(
         (instances.entry(tt.def_module(*def).clone()).or_default()).push((id, args));
     }
     instances
->>>>>>> origin/main
 }
 
 /// One `fn(..)` spelling a dispatch stub is minted for. Keyed by the stub's
