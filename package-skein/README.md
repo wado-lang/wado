@@ -4,16 +4,16 @@ Skein is a [Model Context Protocol](https://modelcontextprotocol.io/) server for
 Bluesky's public posts and profiles. It needs no account and only reads. A skein
 is a bundle of thread, and a flight of geese.
 
-| Tool                 | Reads                                        |
-| -------------------- | -------------------------------------------- |
-| `feed.searchPosts`   | posts, by words, author, language and date   |
-| `feed.getPostThread` | a post, those it replies to, and its replies |
-| `feed.getAuthorFeed` | an account's posts                           |
-| `actor.searchActors` | accounts, by name, handle or profile text    |
-| `actor.getProfile`   | one account's profile                        |
+| Tool                 | Reads                                                     |
+| -------------------- | --------------------------------------------------------- |
+| `feed.searchPosts`   | posts, by words, author, linked domain, language and date |
+| `feed.getPostThread` | a post, those it replies to, and its replies              |
+| `feed.getAuthorFeed` | an account's posts                                        |
+| `actor.searchActors` | accounts, by name, handle or profile text                 |
+| `actor.getProfile`   | one account's profile                                     |
 
-A tool is named after the query it runs, `app.bsky.` left out, and its parameters
-after that query's.
+A tool is named after the query it runs, `app.bsky.` and a version such as `V2`
+left out, and its parameters after that query's.
 
 Every tool returns a few fields by default, such as a post's `uri`, `author`,
 `text` and `createdAt`. A caller names others in `fields`. Bluesky's own answer

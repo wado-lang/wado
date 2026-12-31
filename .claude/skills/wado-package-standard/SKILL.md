@@ -8,6 +8,7 @@ description: "Applies to creating a package (`wado new`), and to adding, moving 
 [`docs/spec-package-standard.md`](../../../docs/spec-package-standard.md) is
 the standard. Read it first. This skill adds what it asks of an agent.
 
+- The `wado-package-naming` skill says what a package is called.
 - Create a package with `wado new`, never by hand; the `wado-cli` skill says
   how. Then add the package to the Repository Map in the root `AGENTS.md`.
 - Ask the user before creating a directory the standard does not name. Once

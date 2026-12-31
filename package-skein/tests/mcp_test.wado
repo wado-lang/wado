@@ -174,7 +174,7 @@ test "links are those of the text and of the card, each once" {
     let mut api = Canned {
         body: `{"posts":[{"record":{"facets":[{"features":[{"uri":"a"},{"tag":"t"}]},{"features":[{"uri":"b"}]}],"embed":{"external":{"uri":"b"},"media":{"external":{"uri":"c"}}}}}]}`,
     };
-    let [failed, text] = called(&mut api, "feed.searchPosts", `{"q":"x","fields":["links"]}`);
+    let [failed, text] = called(&mut api, "feed.searchPosts", `{"query":"x","fields":["links"]}`);
     assert !failed;
     assert text == `{"items":[{"links":["a","b","c"]}]}`;
 }
@@ -186,10 +186,21 @@ test "an unknown tool is a protocol error" {
 
 test "a search returns the default fields, and no cursor it could not take back" {
     let mut api = Canned { body: `{"posts":[${POST}],"cursor":"next"}` };
-    let [failed, text] = called(&mut api, "feed.searchPosts", `{"q":"x","since":"2026-01-01"}`);
+    let [failed, text] = called(&mut api, "feed.searchPosts", `{"query":"x","since":"2026-01-01"}`);
     assert !failed;
     assert text == `{"items":[${POST_CUT}]}`;
-    assert api.asked[0] == "app.bsky.feed.searchPosts?q=x&since=2026-01-01&limit=10";
+    assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&since=2026-01-01&limit=10";
+}
+
+test "a list is sent as one parameter for each value" {
+    let mut api = Canned { body: `{"posts":[]}` };
+    let [failed, _] = called(
+        &mut api,
+        "feed.searchPosts",
+        `{"query":"x","domains":["a.example","b.example"],"excludeAuthors":["c.example"]}`,
+    );
+    assert !failed;
+    assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&excludeAuthors=c.example&domains=a.example&domains=b.example&limit=10";
 }
 
 test "named fields replace the defaults, and an absent one is left out" {
@@ -220,18 +231,21 @@ test "a thread runs from the root down, its replies cut to the limit" {
 test "a bad argument is a tool error saying what would do, and asks nothing" {
     let mut api = Canned {};
     for let [arguments, reason] of [
-        [`{}`, "`q` is required"],
-        [`{"q":""}`, "`q` must be a non-empty string"],
-        [`{"q":"x","limit":101}`, "`limit` must be an integer from 1 to 100"],
-        [`{"q":"x","limit":1.5}`, "`limit` must be an integer from 1 to 100"],
-        [`{"q":"x","sort":"new"}`, "`sort` must be one of latest, top"],
-        [`{"q":"x","count":5}`, "unknown argument `count`; this tool takes q, sort"],
-        [`{"q":"x","fields":["like"]}`, "unknown field \"like\"; the fields are uri, author"],
-        [`{"q":"x","fields":[]}`, "`fields` must be a non-empty list of uri, author"],
-        [`{"q":"x","until":"last week"}`, "`until` must be a date such as 2026-07-28"],
-        [`{"q":"x","since":"2026-06"}`, "`since` must be a date such as 2026-07-28"],
-        [`{"q":"x","since":"20260728"}`, "`since` must be a date such as 2026-07-28"],
-        [`{"q":"x","since":"2026-07-28T09:00:00"}`, "`since` must be a date such as 2026-07-28"],
+        [`{}`, "`query` is required"],
+        [`{"query":""}`, "`query` must be a non-empty string"],
+        [`{"query":"x","authors":"a.example"}`, "`authors` must be a non-empty list of non-empty strings"],
+        [`{"query":"x","authors":[]}`, "`authors` must be a non-empty list of non-empty strings"],
+        [`{"query":"x","authors":["a.example",""]}`, "`authors` must be a non-empty list of non-empty strings"],
+        [`{"query":"x","limit":101}`, "`limit` must be an integer from 1 to 100"],
+        [`{"query":"x","limit":1.5}`, "`limit` must be an integer from 1 to 100"],
+        [`{"query":"x","sort":"new"}`, "`sort` must be one of recent, top"],
+        [`{"query":"x","count":5}`, "unknown argument `count`; this tool takes query, sort"],
+        [`{"query":"x","fields":["like"]}`, "unknown field \"like\"; the fields are uri, author"],
+        [`{"query":"x","fields":[]}`, "`fields` must be a non-empty list of uri, author"],
+        [`{"query":"x","until":"last week"}`, "`until` must be a date such as 2026-07-28"],
+        [`{"query":"x","since":"2026-06"}`, "`since` must be a date such as 2026-07-28"],
+        [`{"query":"x","since":"20260728"}`, "`since` must be a date such as 2026-07-28"],
+        [`{"query":"x","since":"2026-07-28T09:00:00"}`, "`since` must be a date such as 2026-07-28"],
     ] as List<[String, String]> {
         let [failed, text] = called(&mut api, "feed.searchPosts", arguments);
         assert failed;
@@ -243,9 +257,9 @@ test "a bad argument is a tool error saying what would do, and asks nothing" {
 test "a timestamp is sent in the one form the API is sure to read" {
     for let since of ["2026-07-28T09:00:00+02:00", "2026-07-28T07:00:00Z", "2026-07-28T09:00:00,0+02:00[Europe/Paris]"] as List<String> {
         let mut api = Canned { body: `{"posts":[]}` };
-        let [failed, _] = called(&mut api, "feed.searchPosts", `{"q":"x","since":"${since}"}`);
+        let [failed, _] = called(&mut api, "feed.searchPosts", `{"query":"x","since":"${since}"}`);
         assert !failed;
-        assert api.asked[0] == "app.bsky.feed.searchPosts?q=x&since=2026-07-28T07:00:00Z&limit=10";
+        assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&since=2026-07-28T07:00:00Z&limit=10";
     }
 }
 

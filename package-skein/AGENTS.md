@@ -12,7 +12,7 @@ file goes.
   API. The API's own documentation is not enough.
 - One table says what each tool takes and returns. The schema a client sees and
   the check of a call both read it.
-- A tool, and each parameter the API has, keeps the API's own name. Its
-  description explains what the name leaves unclear.
+- A tool, and each parameter the API has, keeps the API's own name, less a
+  version. Its description explains what the name leaves unclear.
 - A test answers the `Bluesky` effect from a fixture and never reaches the
   network.

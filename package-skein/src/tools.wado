@@ -13,6 +13,7 @@ use { at, default_names, Field, project } from "./projection.wado";
 
 variant ParamKind {
     Text,
+    TextList,
     /// An `at://` URI, or the `bsky.app` link people paste.
     PostUri,
     /// A date, or a timestamp with its offset. The API ignores one it cannot
@@ -52,7 +53,8 @@ variant Shape {
 pub struct Tool {
     title: String,
     description: String,
-    /// The API query it runs, which names the tool, `app.bsky.` left out.
+    /// The API query it runs, which names the tool, `app.bsky.` and a version
+    /// left out.
     nsid: String,
     fixed: List<[String, String]> = [],
     params: List<Param>,
@@ -203,29 +205,44 @@ global LIMIT: Param = Param {
 pub global TOOLS: List<Tool> = [
     Tool {
         title: "Search Bluesky posts",
-        description: "Search public Bluesky posts. All words must match; quote a phrase, and write a hashtag as `#tag`. " + "For older hits, search again with `until` set to the last `createdAt`. " + "Read the replies of a hit by passing its `uri` to feed.getPostThread.",
-        nsid: "app.bsky.feed.searchPosts",
+        description: "Search public Bluesky posts of all time; for a recent topic, give `since`. " + "For older hits, sort by `recent` and search again with `until` set to the last `createdAt`. " + "Read the replies of a hit by passing its `uri` to feed.getPostThread.",
+        nsid: "app.bsky.feed.searchPostsV2",
+        // Without it the API searches recent posts alone, and does not say so.
+        fixed: [
+            ["allTime", "true"],
+        ],
         params: [
             Param {
-                name: "q",
+                name: "query",
                 kind: ParamKind::Text,
-                description: "What to search for.",
+                description: "Words, all of which must match. Quote a phrase, write a hashtag as `#tag`, and put `-` before a word to exclude it.",
+                // The API takes other filters alone, but refuses a date without it.
                 required: true,
             },
             Param {
                 name: "sort",
-                kind: ParamKind::OneOf(["latest", "top"]),
-                description: "Default `latest`.",
+                kind: ParamKind::OneOf(["recent", "top"]),
+                description: "Default `top`.",
             },
             Param {
-                name: "author",
-                kind: ParamKind::Text,
-                description: "Only posts by this handle or DID.",
+                name: "authors",
+                kind: ParamKind::TextList,
+                description: "Only posts by any of these handles or DIDs.",
             },
             Param {
-                name: "lang",
-                kind: ParamKind::Text,
-                description: "Only posts in this language, such as `ja`.",
+                name: "excludeAuthors",
+                kind: ParamKind::TextList,
+                description: "No posts by these handles or DIDs.",
+            },
+            Param {
+                name: "domains",
+                kind: ParamKind::TextList,
+                description: "Only posts linking to any of these domains, such as `example.com`.",
+            },
+            Param {
+                name: "languages",
+                kind: ParamKind::TextList,
+                description: "Only posts in any of these languages, such as `ja`.",
             },
             Param {
                 name: "since",
@@ -341,6 +358,13 @@ impl Param {
             _::Text | _::PostUri | _::Date => {
                 return { type: "string", description };
             },
+            _::TextList => {
+                return {
+                    type: "array",
+                    items: { type: "string" },
+                    description,
+                };
+            },
             OneOf(choices) => {
                 return { type: "string", enum: strings(&choices), description };
             },
@@ -356,29 +380,48 @@ impl Param {
         }
     }
 
-    /// `given` as the text of a query parameter, or what is wrong with it.
-    fn read(&self, given: &Value) -> Result<String, String> {
-        return match &self.kind {
-            _::Text => match &given {
-                String(text) && !text.trim_ascii().is_empty() => Result::Ok(text),
-                _ => Result::Err(`\`${self.name}\` must be a non-empty string`),
-            },
-            _::PostUri => rewritten(&given, &post_uri).ok_or(
-                `\`${self.name}\` must look like at://<handle or DID>/app.bsky.feed.post/<id> or https://bsky.app/profile/<handle or DID>/post/<id>`,
-            ),
-            _::Date => rewritten(&given, &api_date).ok_or(
-                `\`${self.name}\` must be a date such as 2026-07-28, or 2026-07-28T09:00:00Z`,
-            ),
-            OneOf(choices) => match &given {
-                String(text) && choices.contains(&text) => Result::Ok(text),
-                _ => Result::Err(`\`${self.name}\` must be one of ${choices.join(", ")}`),
-            },
-            Integer(r) => match integer(&given) {
-                Some(n) && r.min <= n <= r.max => Result::Ok(`${n}`),
-                _ => Result::Err(`\`${self.name}\` must be an integer from ${r.min} to ${r.max}`),
-            },
+    /// `given` as the values the query parameter is sent with, one each time,
+    /// or what is wrong with it.
+    fn read(&self, given: &Value) -> Result<List<String>, String> {
+        let one = |text: String| [text] as List<String>;
+        let [values, expected] = match &self.kind {
+            _::Text => [rewritten(&given, &filled).map(&one), "be a non-empty string"],
+            _::TextList => [filled_list(&given), "be a non-empty list of non-empty strings"],
+            _::PostUri => [
+                rewritten(&given, &post_uri).map(&one),
+                "look like at://<handle or DID>/app.bsky.feed.post/<id> or https://bsky.app/profile/<handle or DID>/post/<id>",
+            ],
+            _::Date => [rewritten(&given, &api_date).map(&one), "be a date such as 2026-07-28, or 2026-07-28T09:00:00Z"],
+            OneOf(choices) => [
+                rewritten(&given, &|text| if choices.contains(&text) { Option::Some(text) } else { null }).map(&one),
+                `be one of ${choices.join(", ")}`,
+            ],
+            Integer(r) => [
+                match integer(&given) {
+                    Some(n) && r.min <= n <= r.max => Option::Some(one(`${n}`)),
+                    _ => null,
+                }, `be an integer from ${r.min} to ${r.max}`,
+            ],
         };
+        return values.ok_or(`\`${self.name}\` must ${expected}`);
     }
+}
+
+/// `text`, unless it is blank.
+fn filled(text: &String) -> Option<String> {
+    return if text.trim_ascii().is_empty() { null } else { Option::Some(text) };
+}
+
+/// The strings `value` lists, unless it lists none or a blank one.
+fn filled_list(value: &Value) -> Option<List<String>> {
+    let List(items) = value else {
+        return null;
+    };
+    let mut texts: List<String> = [];
+    for let item of &items {
+        texts.push(rewritten(&item, &filled)?);
+    }
+    return if texts.is_empty() { null } else { Option::Some(texts) };
 }
 
 /// The integer `value` holds. JSON has one number type, so it is read as a float.
@@ -430,7 +473,7 @@ pub fn post_uri(text: &String) -> Option<String> {
 
 impl Tool {
     fn name(&self) -> String {
-        return self.nsid.trim_prefix("app.bsky.").to_string();
+        return self.nsid.trim_prefix("app.bsky.").trim_suffix("V2").to_string();
     }
 
     /// The tool as `tools/list` describes it.
@@ -491,12 +534,14 @@ impl Tool {
                     },
                 },
             };
-            let text = param.read(&given)?;
+            let values = param.read(&given)?;
             if param.kind matches { Integer(_) } {
-                limit = i32::from_str(text).unwrap();
+                limit = i32::from_str(values[0]).unwrap();
             }
             if !param.is_local {
-                query.push([param.name, text]);
+                for let value of values {
+                    query.push([param.name, value]);
+                }
             }
         }
         let answer = Bluesky::query(self.nsid, query)?;
