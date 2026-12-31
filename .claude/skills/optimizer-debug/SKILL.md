@@ -91,7 +91,8 @@ so use `compiler_trace!`, which writes to the sink the host installed:
 wado compile -O1 --compiler-trace sroa_return file.wado -o scratchpad/out.wasm 2>&1 | grep '\[sroa_return\]'
 ```
 
-Output is framed `[target] message`. Targets are passed verbatim to
+Output is framed `[target] entry: message`. The entry names the program being
+compiled, since a run may compile Kiln generators too. Targets are passed verbatim to
 `compiler_trace!(target, ...)` calls inside the compiler. Use
 `--compiler-trace '*'` to enable every target at once.
 
