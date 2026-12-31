@@ -26,7 +26,6 @@ use super::instantiate::InstanceKind;
 use super::instantiate::Instantiated;
 use super::instantiate::Instantiation;
 use super::method_call::PreselectedArg;
-use super::method_call::QualifiedAnswer;
 use super::method_call::QualifiedReceiver;
 use super::method_call::Qualifier;
 use super::method_call::StaticReceiver;
@@ -34,6 +33,7 @@ use super::method_call::nominal_receiver;
 use super::method_call::primitive_receiver;
 use super::method_call::primitive_receiver_type;
 use super::method_call::static_call_symbol_name;
+use super::named_method::QualifiedAnswer;
 use super::pending_selection::PendingStatic;
 use super::sem::types::CalleeParams;
 use super::sem::types::StaticMethodDispatch;
@@ -52,7 +52,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::SelfBinding;
 use crate::elaborator::expr::MemberOwner;
-use crate::elaborator::method_lookup::MethodInferenceInput;
+use crate::elaborator::method_lookup::{BlockFit, MethodInferenceInput};
 use crate::elaborator::sig;
 use crate::elaborator::synth::ArgProbe;
 use crate::elaborator::synth::ArgSource;
@@ -261,10 +261,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // No candidate the arguments admitted — the same report the
         // static-call spelling makes. Unreported, the call is mangled
         // anyway and reaches WIR build unresolved.
+        let recv = StaticReceiver::of(&typed);
         if resolved.found().is_none()
             && !args.is_empty()
-            && !self.has_inherent_static_method(receiver.key(), suffix)
-            && self.report_unmatched_static_arg(StaticReceiver::of(&typed), suffix, args, call.span)
+            && !self.has_inherent_static_method(recv, suffix)
+            && self.report_unmatched_static_arg(recv, suffix, args, call.span)
         {
             return TypeTable::ERROR;
         }
@@ -422,10 +423,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // At the link the resolution reaches: checking the spelled receiver
         // alone found an empty bucket, so `type Q = P` passed a call the same
         // call through `P` is rejected for.
-        let Some(entry) = self.reached_static_entry(receiver, receiver_args, method_name) else {
-            return;
-        };
-        let member = entry.inherent.then_some(entry.method_id);
+        let member = self.reached_inherent_static(receiver, receiver_args, method_name);
         let owner = receiver.spelled(self.tysys.resolutions.defs()).to_string();
         self.check_inherent_member_visibility(
             member,
@@ -1836,7 +1834,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .receiver_declaring_args(Some(target), &[], owner.decl())
                 .unwrap_or_default();
             this.static_method_entries(&owner, method_name)
-                .any(|entry| this.declaration_reaches(entry.method_id, &args))
+                .any(|entry| this.declaration_fits(entry.method_id, None, &args, BlockFit::Applies))
         };
         required_trait.is_none() && inherent(self)
             || self.tysys.selection_solver().is_some_and(|bridge| {

@@ -26,13 +26,12 @@ use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiation};
-use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl};
+use super::method_lookup::{BlockFit, MethodInferenceInput};
 use super::named_method::{MethodAnswer, MethodAsk, NamedMethod, SelectedMethod};
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
 use super::sem::types::{CalleeParams, SelfCopiedOut, StaticMethodDispatch, impl_self_layers};
 use super::sig::MethodSig;
-use super::solver_bridge::Reach;
 use super::static_call::ReceiverId;
 use super::synth::ArgClass;
 use super::trait_query::{OnBoundTrait, SelfBinding};
@@ -116,17 +115,6 @@ pub(super) enum Qualifier<'a> {
     Type(&'a ReceiverId),
 }
 
-/// The nearest link among `found`, with every block answering there.
-fn nearest_link(found: Vec<(u32, Vec<DefId>)>) -> Option<(u32, Vec<DefId>)> {
-    let nearest = found.iter().map(|(link, _)| *link).min()?;
-    let blocks = found
-        .into_iter()
-        .filter(|(link, _)| *link == nearest)
-        .flat_map(|(_, blocks)| blocks)
-        .collect();
-    Some((nearest, blocks))
-}
-
 /// The instance a blanket's static call on a generic type spelled without its
 /// arguments means.
 pub(super) enum UnappliedStatic {
@@ -136,14 +124,6 @@ pub(super) enum UnappliedStatic {
     Settled(TypeId),
     /// A blanket declares it, and nothing says which instance the call means.
     Open,
-}
-
-/// What kind of declaration a type answers `Type::method` with.
-pub(super) enum QualifiedAnswer {
-    Static,
-    Method,
-    /// Traits at one link answer with both kinds: each trait, by name.
-    Ambiguous(Vec<String>),
 }
 
 /// Inputs to [`Elaborator::resolve_method_call_with`], the TIR-level method-call
@@ -1363,151 +1343,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The link of `receiver`'s newtype chain whose inherent impl declares the
-    /// method `owner` says answered: 0 for the receiver's own. A reference a
-    /// newtype wraps is no link of its own.
-    pub(super) fn inherent_link(&self, receiver: TypeId, owner: MethodOwner) -> u32 {
-        let declaring = match owner {
-            MethodOwner::Receiver => return 0,
-            MethodOwner::InheritedFrom(ty) | MethodOwner::Referent(ty) => Some(ty),
-            // A resource ends its newtype chain.
-            MethodOwner::Ancestor(_) => None,
-        };
-        let mut link = 0;
-        let mut ty = receiver;
-        loop {
-            if Some(ty) == declaring {
-                return link;
-            }
-            let ResolvedType::Newtype { base_type, .. } =
-                self.tysys.type_table.borrow().get(ty).clone()
-            else {
-                return link;
-            };
-            ty = self.tysys.get_base_type(base_type);
-            link += 1;
-        }
-    }
-
-    /// What `Type::method(…)` names. The spelled type answers the name once,
-    /// with declarations of both kinds, in the order a method call ranks them:
-    /// the nearest link of its newtype chain, and there the type's own
-    /// declaration before a trait's. The kind of what answers decides whether
-    /// the call selects as `recv.method(…)` does or as a static; traits there
-    /// answering with both kinds leave nothing to select.
-    pub(super) fn qualified_answer(
-        &mut self,
-        receiver: &ReceiverId,
-        method_name: &str,
-    ) -> QualifiedAnswer {
-        if self.declares_case_named(receiver.key(), method_name) {
-            return QualifiedAnswer::Static;
-        }
-        let kind = |takes_receiver: bool| {
-            if takes_receiver {
-                QualifiedAnswer::Method
-            } else {
-                QualifiedAnswer::Static
-            }
-        };
-        let own = [true, false].map(|takes_receiver| {
-            self.own_link(receiver.key(), method_name, takes_receiver)
-                .map(|link| ((link, false), Vec::new(), takes_receiver))
-        });
-        // The type's own declaration at its own link answers before any trait.
-        if let Some((_, _, takes_receiver)) = own.iter().flatten().find(|(order, ..)| order.0 == 0)
-        {
-            return kind(*takes_receiver);
-        }
-        // A trait the call site cannot name answers only where nothing it can
-        // name does, so an import it lacks never hides what it reaches.
-        let mut supplied = self.trait_answer(receiver, method_name, Reach::InScope);
-        if supplied.is_none() && own.iter().all(Option::is_none) {
-            supplied = self.trait_answer(receiver, method_name, Reach::OutOfScope);
-        }
-        let supplied = supplied.map(|(link, blocks)| ((link, true), blocks, false));
-        let Some((_, blocks, takes_receiver)) = own
-            .into_iter()
-            .chain([supplied])
-            .flatten()
-            .min_by_key(|(order, _, _)| *order)
-        else {
-            // A derived `eq` / `cmp` has no block, and takes a receiver.
-            return kind(self.tysys.auto_derive_by_method(method_name).is_some());
-        };
-        let kinds: IndexSet<bool> = blocks
-            .iter()
-            .filter_map(|&block| self.block_takes_receiver(block, method_name))
-            .collect();
-        match kinds.len() {
-            0 => kind(takes_receiver),
-            1 => kind(kinds[0]),
-            _ => {
-                // A receiver-taking trait first: the diagnostic's example
-                // spelling, `Trait::m(&value)`, is that kind's.
-                let mut blocks = blocks;
-                blocks.sort_by_key(|&block| {
-                    self.block_takes_receiver(block, method_name) != Some(true)
-                });
-                let defs = self.tysys.resolutions.defs();
-                let traits: IndexSet<String> = blocks
-                    .iter()
-                    .filter_map(|&block| self.tysys.signatures.impl_trait(block))
-                    .map(|decl| defs.name(decl).to_string())
-                    .collect();
-                QualifiedAnswer::Ambiguous(traits.into_iter().collect())
-            }
-        }
-    }
-
-    /// The link of `key`'s newtype chain whose own declaration of
-    /// `method_name` takes a receiver, or takes none: an inherent method or a
-    /// resource's.
-    fn own_link(
-        &mut self,
-        key: &ImplTargetKey,
-        method_name: &str,
-        takes_receiver: bool,
-    ) -> Option<u32> {
-        let mut key = key.clone();
-        for link in 0.. {
-            let inherent = self
-                .impl_method_entries(&key, method_name)
-                .any(|entry| entry.inherent && entry.has_self == takes_receiver);
-            // The nearest resource of the `extends` chain declaring the name
-            // answers, so a child's static shadows its parent's method.
-            let resource = key.decl().is_some_and(|def| {
-                self.tysys
-                    .resource_chain_of(def)
-                    .into_iter()
-                    .find_map(|resource| self.tysys.operation_sig(resource, method_name))
-                    .is_some_and(|sig| (sig.self_kind != ast::SelfKind::None) == takes_receiver)
-            });
-            if inherent || resource {
-                return Some(link);
-            }
-            key = self.newtype_link_target(&key)?.0;
-        }
-        unreachable!("a chain ends")
-    }
-
-    /// The link of the spelled type's chain where trait impls answer
-    /// `method_name`, and those impls. The order asks the spelled type, by
-    /// value and through each reference, with a variable for each argument
-    /// the spelling omits: an impl answers where it can at some instance, so
-    /// a blanket answers where its bounds hold or may. Where nothing can, the
-    /// impls written for its chain answer, for the call to report.
-    fn trait_answer(
-        &mut self,
-        receiver: &ReceiverId,
-        method_name: &str,
-        reach: Reach,
-    ) -> Option<(u32, Vec<DefId>)> {
-        self.spelled_at_vars(receiver)
-            .and_then(|ty| self.ordered_impls(ty, method_name, reach))
-            .or_else(|| self.written_impls(receiver, method_name, reach))
-    }
-
     /// [`Self::spelled_type`] with a fresh variable for each argument the
     /// spelling omits.
     pub(super) fn spelled_at_vars(&mut self, receiver: &ReceiverId) -> Option<TypeId> {
@@ -1692,119 +1527,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .is_some_and(|args| args.iter().any(|&arg| self.is_bare_written_hole(arg)))
     }
 
-    /// Whether the trait `block` implements is one the call site names, as
-    /// `reach` asks.
-    fn block_in_reach(&self, block: DefId, reach: Reach) -> bool {
-        let in_scope = self.tysys.signatures.impl_trait(block).is_some_and(|decl| {
-            self.tysys
-                .resolutions
-                .decl_in_scope(self.frame_module(), decl)
-        });
-        in_scope == (reach == Reach::InScope)
-    }
-
-    /// [`SolverBridge::nearest_impls`] at `ty`, by value and through each
-    /// reference. A reference blanket (`impl<T: B> Tr for &T`) answers a
-    /// reference receiver only, so a spelled type reaches the impls written
-    /// for a reference to it and none of those.
-    fn ordered_impls(
-        &self,
-        ty: TypeId,
-        method_name: &str,
-        reach: Reach,
-    ) -> Option<(u32, Vec<DefId>)> {
-        let bridge = self.tysys.selection_solver()?;
-        let module = self.frame_module();
-        nearest_link(
-            [None, Some(false), Some(true)]
-                .into_iter()
-                .filter_map(|through_ref| {
-                    let (link, mut blocks) = bridge.nearest_impls(
-                        &self.tysys,
-                        &self.annotate_ctx,
-                        module,
-                        ty,
-                        through_ref,
-                        method_name,
-                        reach,
-                    )?;
-                    blocks.retain(|block| {
-                        !is_blanket_ref_impl(&self.tysys.trait_env.impl_headers[block])
-                    });
-                    (!blocks.is_empty()).then_some((link, blocks))
-                })
-                .collect(),
-        )
-    }
-
-    /// The trait impls written for a link of `receiver`'s chain that declare
-    /// `method_name`, among those `reach` names, at the nearest link any does.
-    fn written_impls(
-        &mut self,
-        receiver: &ReceiverId,
-        method_name: &str,
-        reach: Reach,
-    ) -> Option<(u32, Vec<DefId>)> {
-        // A link keyed by no declaration (`&Point`) is told apart by its whole
-        // type, which the chain declares.
-        let (mut key, mut declared) = (receiver.key().clone(), receiver.ty());
-        for link in 0.. {
-            let blocks: Vec<DefId> = self
-                .trait_impls_for_receiver(&ReceiverId::keyed(key.clone(), declared), &[])
-                .into_iter()
-                .chain(self.ref_impls_of_head(&key))
-                .filter(|&block| {
-                    self.block_takes_receiver(block, method_name).is_some()
-                        && self.block_in_reach(block, reach)
-                })
-                .collect();
-            if !blocks.is_empty() {
-                return Some((link, blocks));
-            }
-            let (next, ty) = self.newtype_link_target(&key)?;
-            (key, declared) = (next, Some(ty));
-        }
-        unreachable!("a chain ends")
-    }
-
-    /// The trait impls written for a reference to `key`'s declaration, at any
-    /// instance: `impl<T> Tr for &Pair<T>` for `Pair`.
-    fn ref_impls_of_head(&self, key: &ImplTargetKey) -> Vec<DefId> {
-        let Some(decl) = key.decl() else {
-            return Vec::new();
-        };
-        let defs = self.tysys.resolutions.defs();
-        let table = self.tysys.type_table.borrow();
-        [RefKind::ImmutableReference, RefKind::Mut]
-            .into_iter()
-            .flat_map(|kind| {
-                self.tysys
-                    .trait_env
-                    .entries_by_receiver_vec(&ImplTargetKey::Ref(kind).receiver(defs))
-            })
-            .filter(|&block| {
-                table.nominal_def(table.peel_spelled_refs(table.impl_target_whole(block)))
-                    == Some(decl)
-            })
-            .collect()
-    }
-
-    /// Whether the declaration that impl block `block` answers `method_name`
-    /// with takes a receiver: the body it writes, else its trait's. `None`
-    /// where neither declares the name.
-    fn block_takes_receiver(&self, block: DefId, method_name: &str) -> Option<bool> {
-        let header = &self.tysys.trait_env.impl_headers[&block];
-        let self_kind = if let Some(method) = header.methods.iter().find(|m| m.name == method_name)
-        {
-            self.tysys.signatures.method_sig(method.def)?.self_kind
-        } else {
-            let trait_decl = self.tysys.signatures.impl_trait(block)?;
-            let declared = self.tysys.trait_method_named(trait_decl, method_name)?;
-            declared.sig.self_kind
-        };
-        Some(self_kind != ast::SelfKind::None)
-    }
-
     /// The type `receiver` spells: the one the call settled, else its
     /// declaration's, a generic one at its own parameters.
     fn spelled_type(&mut self, receiver: &ReceiverId) -> Option<TypeId> {
@@ -1917,42 +1639,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         drop(table);
         self.receiver_of(pointee).key() == spelled.key()
-    }
-
-    /// Whether a trait impl the call site can name answers `method_name` on
-    /// `receiver` at a link nearer than `inherent_link`.
-    pub(super) fn trait_answers_before(
-        &self,
-        receiver: TypeId,
-        through_ref: Option<bool>,
-        method_name: &str,
-        inherent_link: u32,
-    ) -> bool {
-        inherent_link > 0
-            && self
-                .trait_answering_link(receiver, through_ref, method_name, None)
-                .is_some_and(|link| link < inherent_link)
-    }
-
-    /// The nearest link of `receiver`'s newtype chain where an impl the call
-    /// site can name answers `method_name`, blankets included: an impl of
-    /// `trait_` where one is given.
-    pub(super) fn trait_answering_link(
-        &self,
-        receiver: TypeId,
-        through_ref: Option<bool>,
-        method_name: &str,
-        trait_: Option<DefId>,
-    ) -> Option<u32> {
-        self.tysys.selection_solver()?.answering_link(
-            &self.tysys,
-            &self.annotate_ctx,
-            self.frame_module(),
-            receiver,
-            through_ref,
-            method_name,
-            trait_,
-        )
     }
 
     /// Whether the trait named at `head_site` declares `method_name` with a
@@ -2528,12 +2214,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.declared_self_type(def)
     }
 
-    /// The trait impl blocks on `receiver` at `receiver_args`,
-    /// current-module-first.
+    /// The trait impl blocks on `receiver` at `receiver_args` that fit it as
+    /// `fit` asks, current-module-first.
     pub(super) fn trait_impls_for_receiver(
         &self,
         receiver: &ReceiverId,
         receiver_args: &[TypeId],
+        fit: BlockFit,
     ) -> Vec<DefId> {
         let defs = self.tysys.resolutions.defs();
         let (target, receiver_type) = (receiver.key(), receiver.ty());
@@ -2553,7 +2240,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         let shaped = target.decl().is_none().then_some(receiver_type).flatten();
         keys.retain(|key| {
-            !self.impl_at_other_instantiation(*key, receiver_args)
+            self.block_fits(*key, receiver_type, Some(receiver_args), fit)
                 && shaped.is_none_or(|receiver| {
                     self.tysys
                         .impl_reaches_whole(&self.annotate_ctx, *key, receiver)

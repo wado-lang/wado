@@ -21,8 +21,9 @@ use super::expr::BareCase;
 use super::infer::unify;
 use super::infer_hole::{BoundRows, BoundSite, uninferable_type_param};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, static_slot_owner};
-use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
+use super::method_call::{PreselectedArg, Qualifier, StaticReceiver};
 use super::method_lookup::settled_args;
+use super::named_method::QualifiedAnswer;
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams};
 use super::sem::types::{
     DefaultSite, IndirectCallee, LendReason, ListViewConversion, StaticMethodDispatch,

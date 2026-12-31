@@ -277,9 +277,12 @@ blanket resolver instantiates the blanket the rules picked. Instantiating
 whichever applicable blanket comes first instead names a second answer for
 the call.
 
-An impl on another instance of a link answers nothing for this one. The
-instance is the one the call spells, or the one the chain declares where the
-head is spelled bare, never one the arguments would infer.
+An impl on another instance of a link answers nothing for this one, and neither
+does one whose bounds the instance misses. The instance is the one the call
+spells, or the one the chain declares where the head is spelled bare, never one
+the arguments would infer. Where nothing answers on any link, the call goes to
+the first link with an impl whose bounds alone are missed, and reports that
+bound. `Type::m(x)` and `x.m()` hold an impl to the same test.
 
 The arguments cannot decide it, because they are typed against the owner. A
 site that resolves the parameter list first, to give each argument its expected

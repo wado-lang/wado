@@ -23,7 +23,7 @@ use super::method_call::StaticArgSurvey;
 use super::method_call::StaticReceiver;
 use super::method_call::render_type_list;
 use super::method_call::render_type_list_qualified;
-use super::method_lookup::MethodInferenceInput;
+use super::method_lookup::{BlockFit, MethodInferenceInput};
 use super::sig::HeaderFill;
 use super::sig::MethodSig;
 use super::solver_bridge::ImplAsk;
@@ -921,7 +921,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         ctx: &FunctionContext,
     ) -> PreselectedArg {
-        if args.is_empty() || self.has_inherent_static_method(recv.receiver.key(), method_name) {
+        if args.is_empty() || self.has_inherent_static_method(recv, method_name) {
             return PreselectedArg::Undecided;
         }
         let classes: Vec<ArgClass> = args
@@ -1029,16 +1029,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ControlFlow::Continue(Some(resolved.args))
     }
 
-    /// Whether an inherent impl (`impl Type { … }`) declares a no-self method
-    /// of this name. A conversion-call guard needs the distinction: a trait
-    /// lookup returning `None` is a failure only when no inherent static can
-    /// answer instead.
+    /// Whether an inherent impl (`impl Type { … }`) that applies to `recv`
+    /// declares a no-self method of this name. A conversion-call guard needs
+    /// the distinction: a trait lookup returning `None` is a failure only when
+    /// no inherent static can answer instead.
     pub(super) fn has_inherent_static_method(
         &self,
-        target: &ImplTargetKey,
+        recv: StaticReceiver<'_>,
         method_name: &str,
     ) -> bool {
-        self.tysys.inherent_shadows(target, method_name, false)
+        self.applying_inherent_static(recv.receiver, recv.args, method_name)
+            .is_some()
     }
 
     /// The argument preselect over a receiver's impls: `Selected` and
@@ -1126,13 +1127,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         recv: StaticReceiver<'_>,
         method_name: &str,
     ) -> StaticArgSurvey {
+        BlockFit::OF_CALL
+            .into_iter()
+            .map(|fit| self.static_arg_survey_fitting(recv, method_name, fit))
+            .find(|survey| !survey.candidates.is_empty())
+            .unwrap_or_default()
+    }
+
+    /// [`Self::static_arg_survey`] of the impls that fit as `fit` asks.
+    fn static_arg_survey_fitting(
+        &self,
+        recv: StaticReceiver<'_>,
+        method_name: &str,
+        fit: BlockFit,
+    ) -> StaticArgSurvey {
         let mut survey = StaticArgSurvey::default();
         let receiver = recv.receiver;
         let receiver_args = self
             .tysys
             .receiver_declaring_args(receiver.ty(), recv.args, receiver.key().decl())
             .unwrap_or_default();
-        for impl_def in self.trait_impls_for_receiver(receiver, &receiver_args) {
+        for impl_def in self.trait_impls_for_receiver(receiver, &receiver_args, fit) {
             let Some(trait_decl) = self.tysys.signatures.impl_trait(impl_def) else {
                 continue;
             };
@@ -1141,12 +1156,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // applies, asked where the arguments are surveyed.
             let answers = match recv.required_trait {
                 Some(required) => required == trait_decl,
-                // A trait's declarations answer only where the trait is in
-                // scope, as the resolution reads them.
-                None => self
-                    .tysys
-                    .resolutions
-                    .decl_in_scope(self.frame_module(), trait_decl),
+                None => self.answers_unqualified(impl_def),
             };
             if !answers {
                 continue;

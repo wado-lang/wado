@@ -827,9 +827,9 @@ assert b.len() == 1 && b[0] == 0xff;
 On a chain of newtypes, one link answers a static: the first, from the spelled
 newtype down, whose own declarations answer its name. Its impls and cases
 count, and so does a trait default its impl leaves to answer. A derived trait
-counts at the type it is derived for, never at a newtype, which inherits it. A
-blanket impl counts at the link where its bounds hold, as for a method call
-([the order](./spec-traits.md#the-order)). An impl for another instance of a
+counts at the type it is derived for, never at a newtype, which inherits it. An
+impl with bounds, a blanket included, counts at the link where they hold, as for
+a method call ([the order](./spec-traits.md#the-order)). An impl for another instance of a
 generic link does not count: the instance is the one spelled, or the one the
 chain declares where the newtype is spelled bare. The arguments then select
 among that link's declarations only. A link below it is not asked, even where

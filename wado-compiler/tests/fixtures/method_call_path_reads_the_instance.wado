@@ -1,0 +1,221 @@
+// `Type::m(…)` names a method of the instance it spells, as `x.m()` does: an
+// `impl` for another instance, or one whose bound the instance misses, gives it
+// none.
+// Regression: the name was looked up on the type's head alone, so such an
+// `impl` hid what the instance has, and these calls were rejected.
+
+trait Low with () {
+    fn low(&self) -> bool;
+}
+
+impl Low for bool {
+    fn low(&self) -> bool {
+        return true;
+    }
+}
+
+struct Bag<T> {
+    items: List<T>,
+}
+
+type Pouch<T> = Bag<T>;
+
+trait Named with () {
+    fn name(&self) -> String;
+    fn kind() -> String;
+}
+
+impl Bag<i32> {
+    fn name() -> i32 {
+        return 1;
+    }
+
+    fn kind(&self) -> i32 {
+        return 2;
+    }
+}
+
+impl Named for Bag<String> {
+    fn name(&self) -> String {
+        return "texts";
+    }
+
+    fn kind() -> String {
+        return "text";
+    }
+}
+
+test "a trait's method beside an inherent one of another instance" {
+    let texts: Bag<String> = Bag { items: [] };
+    let numbers: Bag<i32> = Bag { items: [] };
+    assert texts.name() == "texts";
+    assert Bag::<String>::name(&texts) == "texts";
+    assert Bag::<String>::kind() == "text";
+    assert Bag::<i32>::name() == 1;
+    assert Bag::<i32>::kind(&numbers) == 2;
+}
+
+test "a newtype of the instance" {
+    let texts = Bag::<String> { items: [] } as Pouch<String>;
+    assert Pouch::<String>::name(&texts) == "texts";
+    assert Pouch::<String>::kind() == "text";
+}
+
+impl Bag<i32> {
+    fn size(&self) -> i32 {
+        return 32;
+    }
+}
+
+impl Bag<i64> {
+    fn size() -> i32 {
+        return 64;
+    }
+}
+
+test "inherent methods of two instances, one a static" {
+    let numbers: Bag<i32> = Bag { items: [] };
+    assert Bag::<i32>::size(&numbers) == numbers.size();
+    assert Bag::<i64>::size() == 64;
+}
+
+impl Pouch<i32> {
+    fn depth() -> i32 {
+        return 1;
+    }
+
+    fn width(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl<T> Bag<T> {
+    fn depth(&self) -> i32 {
+        return 2;
+    }
+
+    fn width() -> i32 {
+        return 2;
+    }
+}
+
+test "a newtype's method of another instance hides none of its base's" {
+    let texts = Bag::<String> { items: [] } as Pouch<String>;
+    assert texts.depth() == 2;
+    assert Pouch::<String>::depth(&texts) == 2;
+    assert Pouch::<String>::width() == 2;
+    assert Pouch::<i32>::depth() == 1;
+}
+
+trait Built with () {
+    fn build() -> i32;
+    fn built(&self) -> i32;
+}
+
+impl<T: Low> Built for Pouch<T> {
+    fn build() -> i32 {
+        return 1;
+    }
+
+    fn built(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl<T> Built for Bag<T> {
+    fn build() -> i32 {
+        return 2;
+    }
+
+    fn built(&self) -> i32 {
+        return 2;
+    }
+}
+
+impl<T: Low> Pouch<T> {
+    fn made() -> i32 {
+        return 1;
+    }
+}
+
+impl<T> Bag<T> {
+    fn made() -> i32 {
+        return 2;
+    }
+}
+
+test "a newtype's impl whose bound the instance misses" {
+    let texts = Bag::<String> { items: [] } as Pouch<String>;
+    assert texts.built() == 2;
+    assert Pouch::<String>::built(&texts) == 2;
+    assert Pouch::<String>::build() == 2;
+    assert Pouch::<bool>::build() == 1;
+    assert Pouch::<String>::made() == 2;
+    assert Pouch::<bool>::made() == 1;
+}
+
+trait High with () {
+    fn high(&self) -> bool;
+}
+
+impl High for String {
+    fn high(&self) -> bool {
+        return true;
+    }
+}
+
+trait Weigh with () {
+    fn unit() -> i32;
+}
+
+impl<T: Low> Bag<T> {
+    fn unit() -> i32 {
+        return 1;
+    }
+}
+
+impl<T: High> Weigh for Bag<T> {
+    fn unit() -> i32 {
+        return 2;
+    }
+}
+
+fn unit_of<T: High>(_bag: &Bag<T>) -> i32 {
+    return Bag::<T>::unit();
+}
+
+test "an inherent impl whose bound the instance misses" {
+    let texts: Bag<String> = Bag { items: [] };
+    assert Bag::<String>::unit() == 2;
+    assert unit_of(&texts) == 2;
+    assert Bag::<bool>::unit() == 1;
+}
+
+trait Mk<A> with () {
+    fn mk(x: A) -> i64;
+}
+
+impl Bag<i32> {
+    fn mk(x: i32) -> i64 {
+        return x as i64;
+    }
+}
+
+impl Mk<i64> for Bag<String> {
+    fn mk(x: i64) -> i64 {
+        return x + 1;
+    }
+}
+
+impl Mk<bool> for Bag<String> {
+    fn mk(_x: bool) -> i64 {
+        return 0;
+    }
+}
+
+test "the arguments select among the instance's impls" {
+    assert Bag::<String>::mk(5_000_000_000) == 5_000_000_001;
+    assert Bag::<String>::mk(1) == 2;
+    assert Bag::<String>::mk(true) == 0;
+    assert Bag::<i32>::mk(1) == 1;
+}

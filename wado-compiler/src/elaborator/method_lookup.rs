@@ -68,6 +68,25 @@ pub(super) fn narrow_to_reaching<T>(candidates: &mut Vec<T>, reaches: impl Fn(&T
     }
 }
 
+/// How closely an impl block must fit a receiver to count as one it has.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum BlockFit {
+    /// Its target reaches the receiver, and its bounds hold there or may once
+    /// a variable is answered. Such a block gives the receiver its methods.
+    Applies,
+    /// Its target reaches the receiver, whose arguments may miss its bounds.
+    Reaches,
+    /// It is written for the receiver's head, at whatever instance.
+    AnyInstance,
+}
+
+impl BlockFit {
+    /// The fits a static call asks in turn, the next only where no block
+    /// answers the last: one whose bound the receiver misses is what the call
+    /// reports.
+    pub(super) const OF_CALL: [Self; 2] = [Self::Applies, Self::Reaches];
+}
+
 /// A function type with its row left out.
 #[derive(PartialEq)]
 struct FunctionShape {
@@ -142,22 +161,50 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-    /// Whether the impl block `def` is written at another instantiation than
-    /// `receiver_args`, whatever answers the ones inference still owes.
-    pub(super) fn impl_at_other_instantiation(&self, def: DefId, receiver_args: &[TypeId]) -> bool {
-        !self
-            .tysys
-            .impl_reaches(&self.annotate_ctx, def, Some(receiver_args))
+    /// Whether the impl block `def` is a `receiver`'s at `receiver_args`, as
+    /// far as `fit` asks.
+    pub(super) fn block_fits(
+        &self,
+        def: DefId,
+        receiver: Option<TypeId>,
+        receiver_args: Option<&[TypeId]>,
+        fit: BlockFit,
+    ) -> bool {
+        let ctx = &self.annotate_ctx;
+        let reaches = || self.tysys.impl_reaches(ctx, def, receiver_args);
+        match fit {
+            BlockFit::AnyInstance => true,
+            BlockFit::Reaches => reaches(),
+            BlockFit::Applies => {
+                reaches()
+                    && self.tysys.check_impl_block_bounds(
+                        ctx,
+                        def,
+                        receiver,
+                        receiver_args,
+                        Unsettled::MayHold,
+                    )
+            }
+        }
     }
 
     /// Whether the block declaring `method`, if a block does, reaches a
     /// receiver with `receiver_args`.
     pub(super) fn declaration_reaches(&self, method: DefId, receiver_args: &[TypeId]) -> bool {
-        self.tysys
-            .signatures
-            .method_sig(method)
+        self.declaration_fits(method, None, receiver_args, BlockFit::Reaches)
+    }
+
+    /// [`Self::block_fits`] of the block declaring `method`, if a block does.
+    pub(super) fn declaration_fits(
+        &self,
+        method: DefId,
+        receiver: Option<TypeId>,
+        receiver_args: &[TypeId],
+        fit: BlockFit,
+    ) -> bool {
+        (self.tysys.signatures.method_sig(method))
             .and_then(|sig| sig.declaring_impl)
-            .is_none_or(|block| !self.impl_at_other_instantiation(block, receiver_args))
+            .is_none_or(|block| self.block_fits(block, receiver, Some(receiver_args), fit))
     }
 }
 
@@ -1241,7 +1288,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// `method_name` as the inherent block `def` declares it, where the block
-    /// applies to `receiver` ([`Self::impl_block_applies`]).
+    /// applies to `receiver` ([`BlockFit::Applies`]).
     fn applying_inherent_method(
         &self,
         def: DefId,
@@ -1249,7 +1296,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver_type_args: Option<&[TypeId]>,
         method_name: &str,
     ) -> Option<MethodInfo> {
-        if !self.impl_block_applies(def, receiver, receiver_type_args) {
+        if !self.block_fits(def, Some(receiver), receiver_type_args, BlockFit::Applies) {
             return None;
         }
         self.tysys.inherent_method_info(
@@ -1258,26 +1305,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             method_name,
             receiver_type_args,
         )
-    }
-
-    /// Whether an `impl` block accepts a receiver with these type arguments —
-    /// its target's concrete positions must match, and its type parameters'
-    /// bounds must hold.
-    fn impl_block_applies(
-        &self,
-        def: DefId,
-        receiver: TypeId,
-        receiver_type_args: Option<&[TypeId]>,
-    ) -> bool {
-        self.tysys
-            .impl_reaches(&self.annotate_ctx, def, receiver_type_args)
-            && self.tysys.check_impl_block_bounds(
-                &self.annotate_ctx,
-                def,
-                Some(receiver),
-                receiver_type_args,
-                Unsettled::MayHold,
-            )
     }
 
     /// Require the bounds impl `def`, selected for `receiver`, places on its
@@ -1352,10 +1379,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let named = match required {
             Some(required) => required.decl == Resolution::Def(trait_),
-            None => self
-                .tysys
-                .resolutions
-                .decl_in_scope(self.frame_module(), trait_),
+            None => self.answers_unqualified(def),
         };
         named
             && (declares(&header.methods)
