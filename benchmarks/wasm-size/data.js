@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798719811068,
+  "lastUpdate": 1798723265223,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108341,6 +108341,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9a91cf207b6a63d5c7430c5824634823445cdec3"
         },
         "date": 1798719810050,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "296985f36828875649eca71554c163ddaf805c40",
+          "message": "Merge pull request #3444 from wado-lang/gfx/gracious-meitner-miqgfy\n\nfix(compiler): compile valid method calls that crashed the compiler or were rejected",
+          "timestamp": "2026-12-31T12:01:26Z",
+          "tree_id": "54cead6ae75b3c949ac8c038f6d24a9a1d97eb55",
+          "url": "https://github.com/wado-lang/wado/commit/296985f36828875649eca71554c163ddaf805c40"
+        },
+        "date": 1798723264048,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
