@@ -109,9 +109,7 @@ pub enum CtfeBuiltin {
     /// `i32_clz` … `i64_popcnt`.
     BitCount(BitCount),
     /// `size_of::<T>()`, the bytes an `AnyBits` `T` takes in linear memory.
-    /// Monomorphization moves `T` off the call onto the instance, which is
-    /// the type argument held here.
-    SizeOf(Option<TypeId>),
+    SizeOf,
 }
 
 /// What an `i32_*` or `i64_*` bit counting builtin counts.
@@ -161,7 +159,7 @@ impl CtfeBuiltin {
             | Self::HeapBase(_)
             | Self::IsMoved
             | Self::BitCount(_)
-            | Self::SizeOf(_) => false,
+            | Self::SizeOf => false,
         }
     }
 }
@@ -354,12 +352,7 @@ pub(crate) fn build_ctfe_builtin_map(project: &NirPackage) -> CtfeBuiltinMap {
             Intrinsic::I32AsChar => CtfeBuiltin::I32AsChar,
             Intrinsic::F32IsNan | Intrinsic::F64IsNan => CtfeBuiltin::FloatIsNan,
             Intrinsic::HeapBase => CtfeBuiltin::HeapBase(project.heap_base()),
-            Intrinsic::SizeOf => CtfeBuiltin::SizeOf(func.monomorph_info.as_ref().map(|mi| {
-                let [ty] = mi.method_type_args[..] else {
-                    unreachable!("`size_of` takes one type argument");
-                };
-                ty
-            })),
+            Intrinsic::SizeOf => CtfeBuiltin::SizeOf,
             Intrinsic::IsMoved => CtfeBuiltin::IsMoved,
             Intrinsic::I32Clz | Intrinsic::I64Clz => CtfeBuiltin::BitCount(BitCount::LeadingZeros),
             Intrinsic::I32Ctz | Intrinsic::I64Ctz => CtfeBuiltin::BitCount(BitCount::TrailingZeros),

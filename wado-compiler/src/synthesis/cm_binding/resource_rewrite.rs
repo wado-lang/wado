@@ -2,7 +2,7 @@
 //! generates a `$cm_stream_read_<T>` binding per WASI record
 //! `Stream<T>::read()` mentions, and [`rewrite_cm_resource_methods`] then turns
 //! every `#[cm("…")]` resource method call into its raw / internal /
-//! entry-module form, before a downstream phase meets a `cm_name`-tagged call.
+//! synthesized form, before a downstream phase meets a `cm_name`-tagged call.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -31,16 +31,16 @@ use crate::type_table::TypeTable;
 use crate::canonical::{CanonicalIntrinsic, CmDecl, CmStreamPayload, RESOURCE_DROP};
 use crate::synthesis::common::{
     affine_handle, alloc_named_local, assign, binary, block, break_stmt, builtin_call, cast,
-    cm_canonical_call, convert, entry_call, expr_stmt, i32_const, i64_const, if_stmt,
-    is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt,
-    option_none, option_some, return_stmt, rt_call, struct_literal, synth_span,
+    cm_canonical_call, convert, expr_stmt, i32_const, i64_const, if_stmt, is_affine_resource,
+    let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, option_none,
+    option_some, return_stmt, rt_call, struct_literal, synth_span, synthesized_call,
 };
 
-use super::synthesize_lift;
 use super::types::{
     CmStdlibNames, LiftContext, LowerContext, binary_add, cm_item_of_type, cm_layout_i32,
     type_id_to_ast_type,
 };
+use super::{entry_type_table, synthesize_lift};
 use crate::ast;
 use crate::ast::{GenericType, Visibility};
 use crate::component_model::{
@@ -142,6 +142,12 @@ impl<K, F: Fn(&TypeTable, &TirExpr) -> Option<(String, K)>> TirRefVisitor
     }
 }
 
+/// The module every per-payload helper belongs to: the one declaring the
+/// `Future<T>` or `Stream<T>` it moves a payload of.
+fn helper_home() -> ModuleSource {
+    ModuleSource::future_stream()
+}
+
 /// The bodies a binding pass walks and the state it synthesizes against. A
 /// `Package` and a `FlatPackage` both present it, so the passes run over either.
 pub(super) struct BindingSites<'a> {
@@ -151,37 +157,31 @@ pub(super) struct BindingSites<'a> {
     pub type_table: Rc<RefCell<TypeTable>>,
     pub cm_interface_registry: &'a CmInterfaceRegistry,
     pub interner: &'a RefCell<ModuleSourceInterner>,
-    pub entry_module_source: ModuleSource,
-    /// The names the entry module — where every helper lands — already holds.
-    /// Reaching a payload a second time calls its helper, never mints another.
+    /// The names [`helper_home`] already holds. Reaching a payload a second time
+    /// calls its helper, never mints another.
     existing: IndexSet<String>,
 }
 
 impl<'a> BindingSites<'a> {
     fn from_package(project: &'a Package) -> Self {
-        let entry = project
-            .tir_modules
-            .get(&project.entry_module_source)
-            .expect("entry module must exist in tir_modules");
+        let home = project.tir_modules.get(&helper_home());
         Self {
-            existing: entry
-                .functions
-                .iter()
+            existing: (home.into_iter().flat_map(|module| &module.functions))
                 .map(|f| f.borrow().name.clone())
                 .collect(),
             functions: holding_cm_calls(
                 (project.tir_modules.values()).flat_map(|m| m.functions.iter()),
             ),
-            type_table: entry.type_table.clone(),
+            type_table: entry_type_table(project),
             cm_interface_registry: &project.cm_interface_registry,
             interner: &project.interner,
-            entry_module_source: project.entry_module_source.clone(),
         }
     }
 
     /// The functions of `flat` from `from` on, the ones ahead of it bound
     /// already.
     fn from_flat(flat: &'a FlatPackage, from: usize) -> Self {
+        let home = helper_home();
         Self {
             functions: holding_cm_calls(&flat.functions[from..]),
             existing: flat
@@ -189,13 +189,12 @@ impl<'a> BindingSites<'a> {
                 .iter()
                 .filter_map(|f| {
                     let f = f.borrow();
-                    (f.module_source == flat.entry_module_source).then(|| f.name.clone())
+                    (f.module_source == home).then(|| f.name.clone())
                 })
                 .collect(),
             type_table: flat.type_table.clone(),
             cm_interface_registry: &flat.cm_interface_registry,
             interner: &flat.interner,
-            entry_module_source: flat.entry_module_source.clone(),
         }
     }
 }
@@ -230,8 +229,8 @@ fn holding_cm_calls<'a>(
 /// `sites` with `find` (an exhaustive [`TirRefVisitor`] traversal whose coverage
 /// matches the rewriter's, so a call nested in an `if`-expression branch still
 /// gets its helper generated), dedupe matches by helper name, and synthesize one
-/// function per key. The helpers belong to the entry module, which is where
-/// `rewrite_cm_resource_methods` points its `entry_call`s.
+/// function per key. The helpers belong to [`helper_home`], which is where
+/// `rewrite_cm_resource_methods` points its calls.
 fn synthesize_bindings<K>(
     sites: &BindingSites<'_>,
     find: impl Fn(&TypeTable, &TirExpr) -> Option<(String, K)>,
@@ -482,11 +481,10 @@ pub(super) fn rewrite_async_primitives(project: &mut Package, _validated: Payloa
     if generated.is_empty() {
         return;
     }
-    let entry_source = project.entry_module_source.clone();
     project
         .tir_modules
-        .get_mut(&entry_source)
-        .expect("entry module must exist in tir_modules")
+        .get_mut(&helper_home())
+        .expect("a `#[cm]` async call names a type of this module")
         .functions
         .extend(generated);
 }
@@ -502,10 +500,10 @@ pub fn rewrite_async_primitives_monomorphized(
 ) {
     let generated = rewrite_async_primitives_at(&BindingSites::from_flat(flat, from));
     // Link is what stamps a module source on a pre-monomorphize helper, by the
-    // module it was placed in. These arrive after it, so they carry the entry
-    // module themselves — the module their `entry_call` sites name.
+    // module it was placed in. These arrive after it, so they carry the module
+    // themselves.
     for func in &generated {
-        func.borrow_mut().module_source = flat.entry_module_source.clone();
+        func.borrow_mut().module_source = helper_home();
     }
     flat.functions.extend(generated);
 }
@@ -1459,7 +1457,7 @@ fn started_copy_literal(
     struct_literal(type_id, struct_name, fields)
 }
 
-/// A synthesized binding function of the entry module. Its parameters are the
+/// A binding function synthesized in [`helper_home`]. Its parameters are the
 /// locals `params` names, so each takes its name, type and mutability from the
 /// slot it binds.
 fn binding_function(
@@ -1561,8 +1559,8 @@ enum BindingTarget {
     Canonical(CanonicalIntrinsic),
     /// Call to a `core:rt` binding function (complex operations).
     Internal(CompilerItem),
-    /// Call to a synthesized binding function in the entry module.
-    Entry(String),
+    /// Call to a binding function synthesized in [`helper_home`].
+    Synthesized(String),
 }
 
 /// The `core:rt` binding a CM member needs beyond its canonical import: one
@@ -1606,7 +1604,6 @@ fn rewrite_cm_resource_methods(sites: &BindingSites<'_>) {
         if let Some(body) = &mut func.body {
             CmMethodRewriter {
                 tt: &type_table,
-                entry_source: &sites.entry_module_source,
                 cm_interface_registry: sites.cm_interface_registry,
                 frame: FrameLocals::Function {
                     locals: &mut func.locals,
@@ -1619,12 +1616,11 @@ fn rewrite_cm_resource_methods(sites: &BindingSites<'_>) {
 }
 
 /// Rewrites `#[cm("...")]` resource method calls into the appropriate
-/// raw / internal / entry-module call. Detection runs post-order — after the
+/// raw / internal / synthesized call. Detection runs post-order — after the
 /// exhaustive `TirMutVisitor` walk has rewritten any nested calls — matching
 /// the previous hand-written walker's "recurse first, then rewrite" order.
 struct CmMethodRewriter<'a> {
     tt: &'a TypeTable,
-    entry_source: &'a ModuleSource,
     cm_interface_registry: &'a CmInterfaceRegistry,
     /// The enclosing frame's locals, which a constructor's split grows.
     frame: FrameLocals<'a>,
@@ -1660,7 +1656,6 @@ impl TirMutVisitor for CmMethodRewriter<'_> {
         {
             CmMethodRewriter {
                 tt: self.tt,
-                entry_source: self.entry_source,
                 cm_interface_registry: self.cm_interface_registry,
                 frame: FrameLocals::Closure {
                     params: params.as_slice(),
@@ -1700,7 +1695,7 @@ impl TirMutVisitor for CmMethodRewriter<'_> {
             && let Some(payload_type_id) = future_write_payload(self.tt, expr)
         {
             let func_name = future_write_func_name(self.tt, payload_type_id);
-            self.rewrite_call(expr, BindingTarget::Entry(func_name));
+            self.rewrite_call(expr, BindingTarget::Synthesized(func_name));
             return;
         }
         // Scalar / structural stream writes call a generated per-element binding;
@@ -1709,14 +1704,14 @@ impl TirMutVisitor for CmMethodRewriter<'_> {
             && let Some(elem_type_id) = stream_write_value_element(self.tt, expr)
         {
             let func_name = stream_write_func_name(self.tt, elem_type_id);
-            self.rewrite_call(expr, BindingTarget::Entry(func_name));
+            self.rewrite_call(expr, BindingTarget::Synthesized(func_name));
             return;
         }
         // Future reads call a generated per-payload binding function.
         if cm_name == "future-read" {
             if let Some((payload_type_id, _)) = future_read_payload(self.tt, expr) {
                 let func_name = future_read_func_name(self.tt, payload_type_id);
-                self.rewrite_call(expr, BindingTarget::Entry(func_name));
+                self.rewrite_call(expr, BindingTarget::Synthesized(func_name));
             }
             return;
         }
@@ -1727,7 +1722,7 @@ impl TirMutVisitor for CmMethodRewriter<'_> {
             } else {
                 FutureBeginRead
             };
-            self.rewrite_call(expr, BindingTarget::Entry(helper.func_name(&mangled)));
+            self.rewrite_call(expr, BindingTarget::Synthesized(helper.func_name(&mangled)));
             return;
         }
         // Value-payload stream reads and lifts call a generated per-element
@@ -1740,13 +1735,16 @@ impl TirMutVisitor for CmMethodRewriter<'_> {
             } else {
                 stream_read_value_func_name(self.tt, elem_type_id)
             };
-            self.rewrite_call(expr, BindingTarget::Entry(func_name));
+            self.rewrite_call(expr, BindingTarget::Synthesized(func_name));
             return;
         }
         if let Some(elem_type_id) = record_stream_read_element(self.tt, expr) {
             let elem_name = self.tt.base_type_name(elem_type_id);
             let helper = if lifts { StreamLift } else { StreamRead };
-            self.rewrite_call(expr, BindingTarget::Entry(helper.func_name(&elem_name)));
+            self.rewrite_call(
+                expr,
+                BindingTarget::Synthesized(helper.func_name(&elem_name)),
+            );
             return;
         }
         // Stream ops on a non-u8 element, and future drop / cancel: parameterized
@@ -1839,8 +1837,8 @@ impl CmMethodRewriter<'_> {
             BindingTarget::Internal(item) => {
                 rt_call(self.tt, item, taken_args, expr.type_id, synth_span())
             }
-            BindingTarget::Entry(name) => {
-                entry_call(&name, taken_args, expr.type_id, self.entry_source.clone())
+            BindingTarget::Synthesized(name) => {
+                synthesized_call(&name, taken_args, expr.type_id, helper_home())
             }
         };
     }
@@ -2072,7 +2070,7 @@ mod cm_binding_tests {
         Some(match cm_binding_function(cm_name)? {
             BindingTarget::Canonical(i) => format!("canonical {}", i.import_name()),
             BindingTarget::Internal(n) => format!("internal {n}"),
-            BindingTarget::Entry(n) => format!("entry {n}"),
+            BindingTarget::Synthesized(n) => format!("synthesized {n}"),
         })
     }
 

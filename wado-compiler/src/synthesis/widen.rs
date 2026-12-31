@@ -20,10 +20,10 @@ use crate::tir_visitor::TirMutVisitor;
 use crate::type_table::TypeTable;
 
 use super::common::{
-    assign, binary, block, break_stmt, builtin_call, case_chain, entry_call, expr_stmt, i32_const,
-    if_stmt, let_mut_stmt, let_stmt, local_ref, loop_stmt, make_synthetic_free_function,
-    mut_ref_expr, not_expr, param_local, ref_expr, return_stmt, struct_literal, synth_param,
-    synth_span, unreachable_call,
+    assign, binary, block, break_stmt, builtin_call, case_chain, expr_stmt, i32_const, if_stmt,
+    let_mut_stmt, let_stmt, local_ref, loop_stmt, make_synthetic_free_function, mut_ref_expr,
+    not_expr, param_local, ref_expr, return_stmt, struct_literal, synth_param, synth_span,
+    synthesized_call, unreachable_call,
 };
 
 pub fn expand_widenings(flat: &mut FlatPackage) {
@@ -37,7 +37,7 @@ pub fn expand_widenings(flat: &mut FlatPackage) {
     let mut helpers = Vec::new();
     while let Some((name, from, to)) = widener.pending.pop() {
         let mut helper = widener.helper(name, from, to);
-        helper.module_source = flat.entry_module_source.clone();
+        helper.module_source = flat.type_table.borrow().synthesized_home(to);
         helpers.push(Rc::new(RefCell::new(helper)));
     }
     flat.functions.extend(helpers);
@@ -81,12 +81,8 @@ impl Widener<'_> {
         if self.named.insert(name.clone()) {
             self.pending.push((name.clone(), from, to));
         }
-        entry_call(
-            &name,
-            vec![value],
-            to,
-            self.flat.entry_module_source.clone(),
-        )
+        let home = self.tt.borrow().synthesized_home(to);
+        synthesized_call(&name, vec![value], to, home)
     }
 
     /// `fn(v: from) -> to`, rebuilding `v` part by part.

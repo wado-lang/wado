@@ -103,7 +103,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(40)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(41)
 
-type "functype//./opt_bce_typed_alias_same_type.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(42)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(42)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -152,10 +152,6 @@ fn "./opt_bce_typed_alias_same_type.wado/sum_shrinking"(a, b) {
         };
     };
     return s;
-}
-
-fn "./opt_bce_typed_alias_same_type.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./opt_bce_typed_alias_same_type.wado/$cm_export__run"() {
@@ -266,7 +262,7 @@ fn "./opt_bce_typed_alias_same_type.wado/$cm_export__run"() {
     };
     $sroa_t_h0_136 = builtin::i32_wrap_i64(local.tee x_102("wasi/stream-new"()));
     is_negative_98 = builtin::i32_wrap_i64(x_102 >> 32_i64);
-    $sroa_t_h0_136 = "./opt_bce_typed_alias_same_type.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_136);
+    $sroa_t_h0_136 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_136);
     builtin::array_copy<u8>(local.tee line_23(builtin::array_new<u8>($sroa_out_used_525 + 1)), 0, $sroa_out_repr_524, 0, $sroa_out_used_525);
     builtin::array_set<u8>(line_23, $sroa_out_used_525, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_98, line_23, $sroa_out_used_525 + 1);
@@ -385,6 +381,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

@@ -47,7 +47,7 @@ struct ./cm_callback_handler_path.wado//$Context {  // TypeId(7)
     ./cm_callback_handler_path.wado/Target: ref null "./cm_callback_handler_path.wado//$Dispatch_./cm_callback_handler_path.wado/Target",
 }
 
-struct ./cm_callback_handler_path.wado//$Closure_3 {  // TypeId(8)
+struct ./cm_callback_handler_path.wado//$Closure_3@run {  // TypeId(8)
     $capture_0: ref "core:prelude/list.wado//List<i32>",
 }
 
@@ -125,7 +125,7 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<fn(i32)->()>:
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(38)
 
-type "functype//./cm_callback_handler_path.wado/./cm_callback_handler_path.wado/$Closure_3::$call$dae[$context]" = fn(ref "./cm_callback_handler_path.wado//$Closure_3", i32);  // TypeId(39)
+type "functype//./cm_callback_handler_path.wado/./cm_callback_handler_path.wado/$Closure_3@run::$call$dae[$context]" = fn(ref "./cm_callback_handler_path.wado//$Closure_3@run", i32);  // TypeId(39)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(40)
 
@@ -139,7 +139,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(44)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(45)
 
-type "functype//./cm_callback_handler_path.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(46)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(46)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -161,10 +161,6 @@ global global:core:prelude/array.wado::$const_obj_3: ref Array<u8> = array.new_f
 global global:core:prelude/array.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(44, 32);
 global global:core:builtin::$shared$./cm_callback_handler_path.wado//$Context$0: ref "./cm_callback_handler_path.wado//$Context" = struct.new "./cm_callback_handler_path.wado//$Context" { ./cm_callback_handler_path.wado/Demo: ref.null none, ./cm_callback_handler_path.wado/Target: ref.null none };
 
-fn "./cm_callback_handler_path.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./cm_callback_handler_path.wado/$cm_callback__call-i32"(closure, a0) {
     let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_0"(extern.internalize(closure))).env, a0, global:core:builtin::$shared$./cm_callback_handler_path.wado//$Context$0);
@@ -183,7 +179,7 @@ fn "./cm_callback_handler_path.wado/$cm_export__run"() {
     let f_113: ref "core:prelude/format.wado//Formatter";
     let $sroa_write_back_226: ref "core:prelude/list.wado//List<fn(i32)->()>";
     $sroa_$sroa_mock_listeners_223_repr_224 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
-    listener_15 = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./cm_callback_handler_path.wado//$Closure_3" { $capture_0: local.tee value_8(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }) }, func: ref.func "closure/./cm_callback_handler_path.wado/$closure_wrapper_0" };
+    listener_15 = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./cm_callback_handler_path.wado//$Closure_3@run" { $capture_0: local.tee value_8(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }) }, func: ref.func "closure/./cm_callback_handler_path.wado/$closure_wrapper_0" };
     if @unlikely(0 >= builtin::array_len($sroa_$sroa_mock_listeners_223_repr_224)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<fn(i32)->()>::grow"(local.tee $sroa_write_back_226(struct.new "core:prelude/list.wado//List<fn(i32)->()>" { repr: $sroa_$sroa_mock_listeners_223_repr_224, used: 0 }));
@@ -228,7 +224,7 @@ fn "./cm_callback_handler_path.wado/$cm_export__run"() {
     };
     $sroa_$iter_0_index_14_57 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$iter_0_index_14_57 = "./cm_callback_handler_path.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_index_14_57);
+    $sroa_$iter_0_index_14_57 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_index_14_57);
     builtin::array_copy<u8>(local.tee line_96(builtin::array_new<u8>(local.tee self_93(out_111.used) + 1)), 0, out_111.repr, 0, self_93);
     builtin::array_set<u8>(line_96, self_93, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_96, self_93 + 1);
@@ -283,6 +279,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
@@ -545,7 +545,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
     self.repr = new_repr;
 }
 
-fn "./cm_callback_handler_path.wado/./cm_callback_handler_path.wado/$Closure_3::$call$dae[$context]"(self, v) {
+fn "./cm_callback_handler_path.wado/./cm_callback_handler_path.wado/$Closure_3@run::$call$dae[$context]"(self, v) {
     let self_2: ref "core:prelude/list.wado//List<i32>";
     let used: i32;
     if @unlikely(local.tee used(local.tee self_2(self.$capture_0).used) >= builtin::array_len(self_2.repr)) {
@@ -557,7 +557,7 @@ fn "./cm_callback_handler_path.wado/./cm_callback_handler_path.wado/$Closure_3::
 }
 
 fn "closure/./cm_callback_handler_path.wado/$closure_wrapper_0"($env, $p_0, $p_1) {
-    "./cm_callback_handler_path.wado/./cm_callback_handler_path.wado/$Closure_3::$call$dae[$context]"(ref.cast "./cm_callback_handler_path.wado//$Closure_3"($env), $p_0);
+    "./cm_callback_handler_path.wado/./cm_callback_handler_path.wado/$Closure_3@run::$call$dae[$context]"(ref.cast "./cm_callback_handler_path.wado//$Closure_3@run"($env), $p_0);
 }
 
 export fn "./cm_callback_handler_path.wado/$cm_export__run" as "run"

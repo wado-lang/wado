@@ -41,11 +41,11 @@ type "functype//wasi/$wado:test-dependency1133e3e18f8ad0b3/oracle@0.1.0#answer" 
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//./cm_component_import_no_params.wado/$cm_binding__wado:test-dependency1133e3e18f8ad0b3/oracle@0.1.0#answer" = fn() -> u32;  // TypeId(12)
+type "functype//./cm_component_import_no_params.wado/$cm_export__$test_0_a_zero_parameter_component_export_is_callable" = fn();  // TypeId(12)
 
-type "functype//./cm_component_import_no_params.wado/$cm_export__$test_0_a_zero_parameter_component_export_is_callable" = fn();  // TypeId(13)
+type "functype//./cm_component_import_no_params.wado/$test_0_a_zero_parameter_component_export_is_callable$cold0" = fn(u32);  // TypeId(13)
 
-type "functype//./cm_component_import_no_params.wado/$test_0_a_zero_parameter_component_export_is_callable$cold0" = fn(u32);  // TypeId(14)
+type "functype//./sub/wasm_import_cm_no_params.wat/$cm_binding__wado:test-dependency1133e3e18f8ad0b3/oracle@0.1.0#answer" = fn() -> u32;  // TypeId(14)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(15)
 
@@ -141,13 +141,9 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./cm_component_import_no_params.wado/$cm_binding__wado:test-dependency1133e3e18f8ad0b3/oracle@0.1.0#answer"() with Oracle {
-    return "wasi/$wado:test-dependency1133e3e18f8ad0b3/oracle@0.1.0#answer"();
-}
-
 fn "./cm_component_import_no_params.wado/$cm_export__$test_0_a_zero_parameter_component_export_is_callable"() {
     let $v_0: u32;
-    if @unlikely(local.tee $v_0("./cm_component_import_no_params.wado/$cm_binding__wado:test-dependency1133e3e18f8ad0b3/oracle@0.1.0#answer"()) != 42) {
+    if @unlikely(local.tee $v_0("./sub/wasm_import_cm_no_params.wat/$cm_binding__wado:test-dependency1133e3e18f8ad0b3/oracle@0.1.0#answer"()) != 42) {
         cold_path;
         "./cm_component_import_no_params.wado/$test_0_a_zero_parameter_component_export_is_callable$cold0"($v_0);
         unreachable;
@@ -161,6 +157,10 @@ fn "./cm_component_import_no_params.wado/$test_0_a_zero_parameter_component_expo
 condition: Oracle::answer() == 42
 Oracle::answer(): "), used: 168 }, "core:rt/core:rt/inspect_slot_value<u32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
+}
+
+fn "./sub/wasm_import_cm_no_params.wat/$cm_binding__wado:test-dependency1133e3e18f8ad0b3/oracle@0.1.0#answer"() with Oracle {
+    return "wasi/$wado:test-dependency1133e3e18f8ad0b3/oracle@0.1.0#answer"();
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

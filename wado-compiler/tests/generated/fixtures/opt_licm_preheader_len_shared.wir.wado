@@ -105,7 +105,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(41)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(42)
 
-type "functype//./opt_licm_preheader_len_shared.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(43)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(43)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -157,10 +157,6 @@ fn "./opt_licm_preheader_len_shared.wado/scan"(d, from) {
     return n;
 }
 
-fn "./opt_licm_preheader_len_shared.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./opt_licm_preheader_len_shared.wado/$cm_export__run"() {
     let $sroa_t_h0_175: i32;
     let is_negative_137: bool;
@@ -208,7 +204,7 @@ fn "./opt_licm_preheader_len_shared.wado/$cm_export__run"() {
     };
     $sroa_t_h0_175 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_137 = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_t_h0_175 = "./opt_licm_preheader_len_shared.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_175);
+    $sroa_t_h0_175 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_175);
     builtin::array_copy<u8>(local.tee line_62(builtin::array_new<u8>($sroa_out_used_519 + 1)), 0, $sroa_out_repr_518, 0, $sroa_out_used_519);
     builtin::array_set<u8>(line_62, $sroa_out_used_519, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_137, line_62, $sroa_out_used_519 + 1);
@@ -380,6 +376,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

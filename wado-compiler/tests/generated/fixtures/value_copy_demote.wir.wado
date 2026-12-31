@@ -83,7 +83,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:pr
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref Array<u8>, i32, i32) -> i32;  // TypeId(32)
 
-type "functype//./value_copy_demote.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::sort_bywith()$$Closure_0$dae[cmp]" = fn(ref "Array<core:prelude/string.wado/String>", i32);  // TypeId(33)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::sort_bywith()$core:prelude/list.wado/$Closure_0@core:prelude/list.wado/List<core:prelude/string.wado/String>::sort$dae[cmp]" = fn(ref "Array<core:prelude/string.wado/String>", i32);  // TypeId(33)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(34)
 
@@ -103,7 +103,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(41)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(42)
 
-type "functype//./value_copy_demote.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(43)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(43)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -136,7 +136,7 @@ fn "./value_copy_demote.wado/distinct_count"(tokens) {
     let self_15: ref "core:prelude/string.wado//String";
     let other: ref "core:prelude/string.wado//String";
     $load_1 = tokens.used;
-    "./value_copy_demote.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::sort_bywith()$$Closure_0$dae[cmp]"(local.tee tokens(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $array_clone_src_1 = tokens.repr; builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee $array_clone_dst_2(builtin::array_new<ref "core:prelude/string.wado//String">($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 }).repr, $load_1);
+    "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::sort_bywith()$core:prelude/list.wado/$Closure_0@core:prelude/list.wado/List<core:prelude/string.wado/String>::sort$dae[cmp]"(local.tee tokens(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $array_clone_src_1 = tokens.repr; builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee $array_clone_dst_2(builtin::array_new<ref "core:prelude/string.wado//String">($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 }).repr, $load_1);
     n = 0;
     i_3 = 0;
     $array_clone_src_1 = tokens.repr;
@@ -201,10 +201,6 @@ fn "./value_copy_demote.wado/distinct_count"(tokens) {
     return n;
 }
 
-fn "./value_copy_demote.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./value_copy_demote.wado/$cm_export__run"() {
     let $mv$message_31$used: i32;
     let $sroa_$pattern_temp_0_0_28: i32;
@@ -215,7 +211,7 @@ fn "./value_copy_demote.wado/$cm_export__run"() {
     multivalue_bind [$mv$message_31$repr, $mv$message_31$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./value_copy_demote.wado/$tmpl$111d7d65913347d1,[i32,core:prelude/string.wado/String,core:prelude/string.wado/String]>$specialized0$specialized0"("./value_copy_demote.wado/distinct_count"(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(112, 101, 97, 114), used: 4 }, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("apple"), used: 5 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(112, 101, 97, 114), used: 4 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(102, 105, 103), used: 3 }), used: 4 }), global:./value_copy_demote.wado::$const_obj_1, global:./value_copy_demote.wado::$const_obj_0);
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./value_copy_demote.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_49(builtin::array_new<u8>($mv$message_31$used + 1)), 0, $mv$message_31$repr, 0, $mv$message_31$used);
     builtin::array_set<u8>(line_49, $mv$message_31$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_49, $mv$message_31$used + 1);
@@ -388,6 +384,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
@@ -622,7 +622,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
 }
 
-fn "./value_copy_demote.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::sort_bywith()$$Closure_0$dae[cmp]"($mv$self$repr, $mv$self$used) {
+fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::sort_bywith()$core:prelude/list.wado/$Closure_0@core:prelude/list.wado/List<core:prelude/string.wado/String>::sort$dae[cmp]"($mv$self$repr, $mv$self$used) {
     let i_30: i32;
     let x: u8;
     let y: u8;

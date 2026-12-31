@@ -78,7 +78,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(31)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(32)
 
-type "functype//./resource_without_cm_backed_by.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -93,10 +93,6 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
-
-fn "./resource_without_cm_backed_by.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./resource_without_cm_backed_by.wado/$cm_export__run"() {
     let $sroa_t_h0_174: i32;
@@ -230,7 +226,7 @@ fn "./resource_without_cm_backed_by.wado/$cm_export__run"() {
     };
     $sroa_t_h0_174 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_128 = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_t_h0_174 = "./resource_without_cm_backed_by.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_174);
+    $sroa_t_h0_174 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_174);
     builtin::array_copy<u8>(local.tee line_53(builtin::array_new<u8>($sroa_out_used_563 + 1)), 0, $sroa_out_repr_562, 0, $sroa_out_used_563);
     builtin::array_set<u8>(line_53, $sroa_out_used_563, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_128, line_53, $sroa_out_used_563 + 1);
@@ -318,6 +314,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:prelude/traits.wado/./resource_without_cm_backed_by.wado/Counter^core:prelude/traits.wado/Backing::$contract$backing<./resource_without_cm_backed_by.wado/Count>$contract_report0"(self, $site) {

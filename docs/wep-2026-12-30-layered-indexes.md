@@ -150,4 +150,5 @@ beneath, which the build of their layer compared.
 - Each compiling thread builds snapshots of its own, and holds its own copy in
   memory.
 - The phases after elaboration still work on the standard library functions a
-  program reaches.
+  program reaches. [WEP: The Lowered Standard Library](./wep-2026-12-31-lowered-standard-library.md)
+  proposes a layer for them.

@@ -1,0 +1,63 @@
+// A generic builtin is one function whatever types it is called at, so one read
+// as a value forwards its type arguments to the call the value makes.
+
+use { black_box, copy_value, size_of } from "core:builtin";
+use b from "core:builtin";
+
+struct Point { x: i32, y: i32 }
+
+interface Tick {
+    fn next() -> i32;
+}
+
+struct Ticker { value: i32 }
+
+impl Tick for Ticker {
+    fn next(&mut self) -> i32 {
+        self.value += 1;
+        resume self.value
+    }
+}
+
+fn twice<T>(f: fn(T) -> T, x: T) -> T {
+    return f(f(x));
+}
+
+fn kept<T>(x: T) -> T {
+    let f = black_box::<T>;
+    return f(x);
+}
+
+test "a builtin read as a value" {
+    let f = black_box::<i32>;
+    assert f(3) == 3;
+    let g: fn(i64) -> i64 = black_box;
+    assert g(4) == 4;
+    assert twice(b::black_box::<String>, "a") == "a";
+    let size = size_of::<i64>;
+    assert size() == 8;
+}
+
+test "in a generic function" {
+    assert kept(5) == 5;
+    assert kept("b") == "b";
+}
+
+test "a copy marker read as a value copies" {
+    let a = Point { x: 1, y: 2 };
+    let copy = copy_value::<Point>;
+    let mut c = copy(a);
+    c.x = 9;
+    assert a.x == 1;
+    assert c.x == 9;
+}
+
+test "beside an installed handler" {
+    let mut t = Ticker { value: 0 };
+    let f = black_box::<i32>;
+    let next: fn() -> i32 with Tick = || Tick::next();
+    with Tick => &mut t do {
+        assert f(next()) == 1;
+        assert twice(black_box::<i32>, next()) == 2;
+    }
+}

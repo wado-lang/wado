@@ -36,19 +36,19 @@ type "functype//./niri_if_arm_meet_preserves_fields.wado/check_no_else_falling_t
 
 type "functype//./niri_if_arm_meet_preserves_fields.wado/check_arm_writes_diverge" = fn(bool) -> i32;  // TypeId(13)
 
-type "functype//./niri_if_arm_meet_preserves_fields.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now" = fn() -> u64;  // TypeId(14)
+type "functype//./niri_if_arm_meet_preserves_fields.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./niri_if_arm_meet_preserves_fields.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(15)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(16)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(16)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(17)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(17)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(18)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(18)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(19)
+type "functype//core:rt/unreachable" = fn();  // TypeId(19)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(20)
+type "functype//wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now" = fn() -> u64;  // TypeId(20)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(21)
 
@@ -72,7 +72,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(30)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(31)
 
-type "functype//./niri_if_arm_meet_preserves_fields.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(32)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(32)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -122,14 +122,6 @@ fn "./niri_if_arm_meet_preserves_fields.wado/check_arm_writes_diverge"(flag) {
     return $sroa_arr_used_14;
 }
 
-fn "./niri_if_arm_meet_preserves_fields.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"() with MonotonicClock {
-    return "wasi/$wasi:clocks/monotonic-clock@0.3.0#now"();
-}
-
-fn "./niri_if_arm_meet_preserves_fields.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./niri_if_arm_meet_preserves_fields.wado/$cm_export__run"() {
     let $mv$message_7$used: i32;
     let $sroa_$pattern_temp_0_0_28: i32;
@@ -137,11 +129,11 @@ fn "./niri_if_arm_meet_preserves_fields.wado/$cm_export__run"() {
     let line_25: ref Array<u8>;
     let $mv$message_7$repr: ref Array<u8>;
     let $cm_pair_7: i64;
-    drop("./niri_if_arm_meet_preserves_fields.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"());
+    drop("wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"());
     multivalue_bind [$mv$message_7$repr, $mv$message_7$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./niri_if_arm_meet_preserves_fields.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>$specialized0$specialized0"("./niri_if_arm_meet_preserves_fields.wado/check_two_arm_meet"(1), "./niri_if_arm_meet_preserves_fields.wado/check_two_arm_meet"(0), "./niri_if_arm_meet_preserves_fields.wado/check_no_else_falling_through"(1), "./niri_if_arm_meet_preserves_fields.wado/check_arm_writes_diverge"(1), "./niri_if_arm_meet_preserves_fields.wado/check_arm_writes_diverge"(0));
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./niri_if_arm_meet_preserves_fields.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_25(builtin::array_new<u8>($mv$message_7$used + 1)), 0, $mv$message_7$repr, 0, $mv$message_7$used);
     builtin::array_set<u8>(line_25, $mv$message_7$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_25, $mv$message_7$used + 1);
@@ -278,6 +270,14 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"() with MonotonicClock {
+    return "wasi/$wasi:clocks/monotonic-clock@0.3.0#now"();
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

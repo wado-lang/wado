@@ -160,7 +160,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(63)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(64)
 
-type "functype//./from_literal_custom.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(65)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(65)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -379,16 +379,12 @@ m.keys[2]: "), used: 96 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wad
     }
     self_45 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     i_63 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    self_45 = "./from_literal_custom.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(self_45);
+    self_45 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(self_45);
     builtin::array_copy<u8>(local.tee $licm_repr_152(builtin::array_new<u8>(29)), 0, global:./from_literal_custom.wado::$const_obj_0, 0, 28);
     builtin::array_set<u8>($licm_repr_152, 28, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(i_63, $licm_repr_152);
     "wasi/stream-drop-writable"(i_63);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(self_45);
-}
-
-fn "./from_literal_custom.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./from_literal_custom.wado/$cm_export__run"() {
@@ -656,6 +652,10 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
         }
         continue l77;
     };
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(value) {

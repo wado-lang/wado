@@ -47,13 +47,13 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./attr_workload.wado/fib" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//./attr_workload.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(15)
+type "functype//./attr_workload.wado/$cm_export__$test_tm10s_0_fib_to_20" = fn();  // TypeId(15)
 
-type "functype//./attr_workload.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(16)
+type "functype//./attr_workload.wado/$test_tm10s_0_fib_to_20$cold0" = fn(i32);  // TypeId(16)
 
-type "functype//./attr_workload.wado/$cm_export__$test_tm10s_0_fib_to_20" = fn();  // TypeId(17)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(17)
 
-type "functype//./attr_workload.wado/$test_tm10s_0_fib_to_20$cold0" = fn(i32);  // TypeId(18)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(18)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(19)
 
@@ -170,14 +170,6 @@ fn "./attr_workload.wado/fib"(n) {
     return "./attr_workload.wado/fib"(n - 1) + "./attr_workload.wado/fib"(n - 2);
 }
 
-fn "./attr_workload.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
-}
-
-fn "./attr_workload.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
-}
-
 fn "./attr_workload.wado/$cm_export__$test_tm10s_0_fib_to_20"() {
     let id: i32;
     let $v_0: i32;
@@ -199,7 +191,7 @@ fn "./attr_workload.wado/$cm_export__$test_tm10s_0_fib_to_20"() {
         l3: loop {
             break_if b2 id >= $v_0;
             if local.tee runs(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, id)) > 1_i64 {
-                "./attr_workload.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
+                "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
             }
             id = id + 1;
             continue l3;
@@ -214,6 +206,14 @@ fn "./attr_workload.wado/$test_tm10s_0_fib_to_20$cold0"($v_0) {
 condition: fib(20) == 6765
 fib(20): "), used: 107 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -492,7 +492,7 @@ fn "core:rt/coverage_probe$cold0"(id, len) {
         global:core:rt::COVERAGE_COUNTS = grown;
     }
     builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, id, 1_i64);
-    "./attr_workload.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
+    "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
 }
 
 fn "core:rt/coverage_probe$specialized0$dae[id]"() {
