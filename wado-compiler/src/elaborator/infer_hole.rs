@@ -1060,6 +1060,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// goes through: a target its owner's projection answers is answered
     /// with it here, before anything reads the target.
     ///
+    /// A `&` is no type, so one is answered with what it lends: the check of
+    /// the type `var` stands in then finds the `&` it does not write.
+    ///
     /// Refused where `answer` names `var`'s own class: one of its variables is
     /// already `var`, and a type holding one is no type at all.
     fn answer_infer_var(&mut self, var: TypeId, answer: TypeId) -> bool {
@@ -1067,6 +1070,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return false;
         }
         let answer = self.apply_infer_holes(answer);
+        let answer = self.tysys.type_table.borrow().peel_refs(answer);
         if self.holds_class_of(answer, var) {
             return false;
         }

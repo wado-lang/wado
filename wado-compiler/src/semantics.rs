@@ -728,19 +728,6 @@ impl Semantics {
         self.facts_at(ModuleSemantics::METHOD_DISPATCH, id)
     }
 
-    /// Whether an argument of the call at `id` settled a type parameter of the
-    /// callee to a reference.
-    pub(crate) fn binds_reference(&self, id: AstId) -> bool {
-        let calls = self.facts_at(ModuleSemantics::GENERIC_INSTANTIATIONS, id);
-        let methods = self.method_dispatches_at(id);
-        let statics = self.facts_at(ModuleSemantics::STATIC_METHOD_DISPATCH, id);
-        calls
-            .flat_map(|made| &made.type_args)
-            .chain(statics.flat_map(|dispatch| dispatch.method_type_args()))
-            .chain(methods.flat_map(|dispatch| &dispatch.method_type_args))
-            .any(|&arg| self.types.is_reference(arg))
-    }
-
     /// The parameter types the callee of the call at `id` takes, one list per
     /// walk that resolved it, with this call's type arguments substituted.
     /// A list may lead with the receiver where the call spells it as an

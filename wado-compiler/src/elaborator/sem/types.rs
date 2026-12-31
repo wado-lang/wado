@@ -1040,15 +1040,6 @@ impl StaticMethodDispatch {
             self_in_args: params.self_in_args,
         }
     }
-
-    /// The type arguments the call settled for the method itself. A call through
-    /// a bound carries them in the callee's name alone.
-    pub(crate) fn method_type_args(&self) -> &[TypeId] {
-        match &self.function_ref.monomorph_info {
-            Some(info) if self.type_args.is_empty() => &info.method_type_args,
-            _ => &self.type_args,
-        }
-    }
 }
 
 /// Generic-instantiation decision at a call, struct-literal, or
