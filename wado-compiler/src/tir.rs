@@ -3391,9 +3391,8 @@ impl DeclarationShape {
 }
 
 /// What a bodyless declaration stated, by parameter position, and what that
-/// implies for the questions its readers ask. Reify records it because a
-/// program keeps only the declarations it calls, and monomorphization drops the
-/// generic ones.
+/// implies for the questions its readers ask. Reify records it because
+/// monomorphization drops the generic declarations.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuiltinDeclaration {
     /// How many parameters the declaration takes.
@@ -4714,8 +4713,7 @@ pub struct TirModule {
     pub data_section: Option<String>,
     /// `#![wasm_module("name")]` — items in this module compile to a separate Wasm core module.
     pub wasm_module: Option<String>,
-    /// What the module's body-less declarations state, those `functions` does
-    /// not keep included.
+    /// What the module's body-less declarations state.
     pub declarations: Arc<ModuleDeclarations>,
 }
 
