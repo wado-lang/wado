@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798679259919,
+  "lastUpdate": 1798684100909,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107637,6 +107637,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/886841fcb646dcbcd10d567a21383172214a2186"
         },
         "date": 1798679258870,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c263f07dcbb3ef56475ed812b2a46ef0ad56aece",
+          "message": "Merge pull request #3429 from wado-lang/loam-long-functions\n\nrefactor(loam): read and change one rule of the longest functions without the rest",
+          "timestamp": "2026-12-31T01:23:13Z",
+          "tree_id": "d51dc953e3fb5ce666f4c7ddb490a27722010e7b",
+          "url": "https://github.com/wado-lang/wado/commit/c263f07dcbb3ef56475ed812b2a46ef0ad56aece"
+        },
+        "date": 1798684100347,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
