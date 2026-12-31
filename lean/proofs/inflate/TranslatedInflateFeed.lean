@@ -134,9 +134,8 @@ theorem new_fed (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bi
       Fed .Raw (fun x => inflateRun x 0 (2 ^ wb)) (2 ^ wb) E Q (fr + wide 5800) .empty .empty
         (TranslatedDecompress.newStream .Raw Q (winOut wb)) mem' := by
   obtain ⟨mem', Q, fr', hfr, e, hP⟩ := new_raw_ok wb h8 h15 mem F h hF hF2 hroom hall
-  have hw : 2 ^ wb ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) h15
   refine ⟨mem', Q, e, .empty, 0, winOut wb, 0, .empty, .empty, _, 0, .empty, rfl, rfl,
-    Nat.zero_le _, ⟨rfl, Nat.le_refl _, rfl, rfl, by omega, by decide⟩, fun more => ?_,
+    Nat.zero_le _, winOut_outq h15, fun more => ?_,
     Live.base_le (.inl hP) hfr⟩
   dsimp only
   rw [ByteArray.empty_append, Zlib.Resume.inflateRun_rest, Nat.zero_mul]

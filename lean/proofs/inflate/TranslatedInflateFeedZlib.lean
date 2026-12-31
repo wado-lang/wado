@@ -39,8 +39,9 @@ def Rejects (x : ByteArray) : Prop := 2 ≤ x.size ∧ ¬ HdrOk x[0]!.toNat x[1]
 instance (x : ByteArray) : Decidable (Rejects x) := by unfold Rejects; infer_instance
 
 /-- The spec's run of a zlib stream on `x`, past its header. A header the spec
-rejects stops it with an error other than running out of input; which one, and
-what the state holds, no failure `update` reports depends on. -/
+rejects stops it with an error other than running out of input, which `Fails`
+reads no further. Its state is the blocks' either way, so `specOut` counts what
+they write. -/
 def zrun (W : Nat) (x : ByteArray) : Zlib.Result Unit :=
   if Rejects x then .error .reservedBlockType (Result.state (zrest W x)) else zrest W x
 
@@ -71,22 +72,27 @@ theorem zrun_pre (W : Nat) (x y : ByteArray) :
   · rw [zrest, zrest, hdrWin_append _ _ _ (by omega)]
     exact Zlib.Prefix.rest_pre x y _ _
 
+/-- A run of `zrun` that ends ran on a header the spec reads, past it. -/
+theorem zrun_ok {W : Nat} {x : ByteArray} {st : Zlib.State} (h : zrun W x = .ok () st) :
+    ¬ Rejects x ∧ 2 < x.size ∧ zrest W x = .ok () st := by
+  unfold zrun at h
+  split at h
+  · cases h
+  · rename_i hr
+    refine ⟨hr, Nat.lt_of_not_le fun hx => ?_, h⟩
+    rw [zrest, rest_short _ hx] at h
+    cases h
+
 /-- A run of `zrun` that ends within `x` ends the same within `x` followed by
 any more. -/
 theorem zrun_ext (W : Nat) (x : ByteArray) (st : Zlib.State) (h : zrun W x = .ok () st) (y : ByteArray) :
     zrun W (x ++ y) = .ok () st := by
-  unfold zrun at h ⊢
-  split at h
-  · cases h
-  · rename_i hr
-    have hx : 2 < x.size := by
-      refine Nat.lt_of_not_le fun hx => ?_
-      rw [zrest, rest_short _ hx] at h
-      cases h
-    have hr' : ¬ Rejects (x ++ y) := by rwa [rejects_append _ _ (by omega)]
-    simp only [hr', ↓reduceIte]
-    rw [zrest, hdrWin_append _ _ _ (by omega)]
-    exact Zlib.Resume.rest_ext x y _ _ () st h
+  obtain ⟨hr, hx, h⟩ := zrun_ok h
+  have hr' : ¬ Rejects (x ++ y) := by rwa [rejects_append _ _ (by omega)]
+  unfold zrun
+  simp only [hr', ↓reduceIte]
+  rw [zrest, hdrWin_append _ _ _ (by omega)]
+  exact Zlib.Resume.rest_ext x y _ _ () st h
 
 /-- Where `zrun` ends on `x` with its trailer read as `Done` says, the spec's
 zlib stream at byte 0 writes what it wrote and ends past the trailer, if the
@@ -94,22 +100,14 @@ window the header declares is one `W` allows. -/
 theorem zrun_zlibAt {W : Nat} {x : ByteArray} {st : Zlib.State} {z : IS} (h : zrun W x = .ok () st)
     (hD : Done .Zlib x ((st.pos + 7) / 8) st.out z) (hw : 2 ^ (x[0]!.toNat / 16 + 8) ≤ W) :
     zlibAt x 0 = .ok (st.out, (st.pos + 7) / 8 + 4) := by
-  unfold zrun at h
-  split at h
-  · cases h
-  · rename_i hr
-    have hx : 2 < x.size := by
-      refine Nat.lt_of_not_le fun hx => ?_
-      rw [zrest, rest_short _ hx] at h
-      cases h
-    have hh : HdrOk x[0]!.toNat x[0 + 1]!.toNat := by
-      unfold Rejects at hr; exact Classical.not_not.mp fun h' => hr ⟨by omega, h'⟩
-    obtain ⟨-, hD | ⟨-, hq, hck⟩⟩ := hD
-    · cases hD
-    rw [zlibAt_run x 0 (by omega) hh, Zlib.Resume.inflateRun_rest]
-    rw [zrest, hdrWin, Nat.min_eq_left hw] at h
-    simp only [Nat.zero_add, h, u32be_ok x _ hq, chkOf] at hck ⊢
-    simp [← hck, bind, Except.bind, pure, Except.pure]
+  obtain ⟨hr, hx, h⟩ := zrun_ok h
+  have hh : HdrOk x[0]!.toNat x[0 + 1]!.toNat := Classical.not_not.mp fun h' => hr ⟨by omega, h'⟩
+  obtain ⟨-, hD | ⟨-, hq, hck⟩⟩ := hD
+  · cases hD
+  rw [zlibAt_run x 0 (by omega) hh, Zlib.Resume.inflateRun_rest]
+  rw [zrest, hdrWin, Nat.min_eq_left hw] at h
+  simp only [Nat.zero_add, h, u32be_ok x _ hq, chkOf] at hck ⊢
+  simp [← hck, bind, Except.bind, pure, Except.pure]
 
 /-! ## A stream before and past its header -/
 
@@ -218,7 +216,7 @@ theorem update_split_zlib (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
   obtain ⟨mem1, Q, fr', hfr, e, hP⟩ := new_zlib_ok wb h8 h15 mem F h hF (by omega) hroom hall
   have hW : 2 ^ wb ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) h15
   have h0 : FedZ (2 ^ wb) E Q (fr + wide 5800) .empty .empty (TranslatedDecompress.newStream .Zlib Q (winOut wb))
-      mem1 := .inl ⟨rfl, winOut wb, 0, ⟨rfl, Nat.le_refl _, rfl, rfl, by omega, by decide⟩, hP.base_le hfr⟩
+      mem1 := .inl ⟨rfl, winOut wb, 0, winOut_outq h15, hP.base_le hfr⟩
   obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok (fun hz hr => FedZ.update hW hFo hz hr) (fun hz => hz.going) ps
     h0 hfits
   refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok hwb => ?_⟩

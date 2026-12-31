@@ -17,6 +17,9 @@ namespace TranslatedInflateOpen
 /-- The output `InflateStream::new` opens with a window of `2 ^ wb` bytes. -/
 def winOut (wb : Nat) : Output := { newOut (clampMax 0) with window := Int32.ofNat (2 ^ wb) }
 
+theorem winOut_outq {wb : Nat} (h15 : wb ≤ 15) : Outq (winOut wb) .empty 0 0 (2 ^ wb) :=
+  ⟨rfl, Nat.le_refl _, rfl, rfl, Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) h15) (by decide), by decide⟩
+
 theorem new_eq {fmt : «core:deflate/Format»} (hfmt : fmt = .Raw ∨ fmt = .Zlib) (wb : Nat) (h8 : 8 ≤ wb)
     (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat} {fr : Nat}
     (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (Q : Nat) (mem' : Mem)
@@ -76,12 +79,14 @@ theorem new_raw_ok (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} 
       «core:deflate/core:deflate/InflateStream::new» .Raw (Int32.ofNat wb) mem F =
         .ok (newStream .Raw Q (winOut wb), mem') ∧
       Paused .Raw .empty 0 Q (winOut wb) fr' 0 0 (2 ^ wb) .empty E
-        (fun more => Zlib.Resume.rest ⟨more, 2 ^ wb⟩ ⟨0, .empty⟩) .empty 0 .empty (newStream .Raw Q (winOut wb)) mem' := by
+        (fun more => Zlib.Resume.rest ⟨more, 2 ^ wb⟩ ⟨0, .empty⟩) .empty 0 .empty (newStream .Raw Q (winOut wb))
+        mem' := by
   obtain ⟨mem', Q, fr', r2, e, hO⟩ := new_open (.inl rfl) wb h8 h15 mem F h hF hF2 hroom hall
   refine ⟨mem', Q, fr', r2, e, 0, (winOut wb).bytes, Nat.le_refl _,
     Nat.le_refl _, rfl, ⟨by simp [newStream], by simp, by simp⟩, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
     ⟨0, 0, Zlib.Resume.rest, rfl, ⟨rfl, rfl, rfl, ⟨⟨_, rfl, by simp⟩, ⟨_, rfl, by simp⟩⟩⟩,
-      (fun h => by cases h), by simp [FitsIn], Nat.le_refl _, by decide, rfl, fun more => by rw [ByteArray.empty_append]⟩,
+      (fun h => by cases h), by simp [FitsIn], Nat.le_refl _, by decide, rfl,
+      fun more => by rw [ByteArray.empty_append]⟩,
     hO⟩
 
 /-- `InflateStream::new` opens a zlib stream paused before its header on no
