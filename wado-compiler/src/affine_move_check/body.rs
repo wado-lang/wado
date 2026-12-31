@@ -1036,9 +1036,12 @@ impl<'t, 's> Walker<'t, 's> {
             let at = past_reinterprets(at);
             if let Some(value) = self.operand_kept(at) {
                 lent.push(value);
-            } else if self.place_of(at).is_some() {
                 continue;
-            } else if let Some(from) = lent_from(at, self.types()) {
+            }
+            if self.place_of(at).is_some() {
+                continue;
+            }
+            if let Some(from) = lent_from(at, self.types()) {
                 lent.extend(from);
             } else if let TirExprKind::ListViewOf { value, .. } = &at.kind {
                 lent.push(value);

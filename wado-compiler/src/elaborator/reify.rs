@@ -2156,7 +2156,7 @@ impl<'a> Reify<'a> {
             let reified = tail
                 .then(|| self.reify_tail_stmt(s, ctx, expected_type, tail_value))
                 .flatten()
-                .map(|reified| reified.of_source())
+                .map(TirStmt::of_source)
                 .or_else(|| self.reify_stmt(s, ctx));
             stmts.extend(reified);
         }
