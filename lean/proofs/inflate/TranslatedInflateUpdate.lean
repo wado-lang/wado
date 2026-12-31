@@ -298,26 +298,26 @@ theorem room_le {b base W j n mx v : Nat} (hb : b + W ≤ base + j * W) (hj : j 
   generalize 8 * (mx + 273) = m at h ⊢
   omega
 
-/-- `update`'s loop decodes all of its input, piece by piece, from a stream
-paused before it, as the spec goes on through it. -/
-theorem loop_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : Nat} {o : Output} {base s mx L w F : Nat}
+/-- `update`'s loop, with fuel `G` left, decodes the rest of its input piece by
+piece from the `k0`-th byte, as the spec goes on through it. -/
+theorem loopN_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : Nat} {o : Output} {base s mx L w F : Nat}
     {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {ret : Ret}
-    {z : IS} (hfmt : fmt = .Raw ∨ fmt = .Zlib) (r : Array UInt8) (a0 : Nat)
+    {z : IS} (hfmt : fmt = .Raw ∨ fmt = .Zlib) (r : Array UInt8) (a0 k0 G : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hk0 : k0 < input.size) (hT : (data ++ input).size < 2 ^ 30)
     (hpre : pre.size ≤ s) (oq : Outq o pre s mx w) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
     (hroom : base + input.size * wide (data ++ input).size + 8 * (min mx (s + L) + 273) + 1024 < 2 ^ 32)
-    (hFd : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hFn : input.size < F) :
-    Reaches F (Wado.loop (z, Int32.ofNat 0, ret)
+    (hFd : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hG : input.size - k0 < G) :
+    Reaches F (loopN
         («core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»
-          { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) }))
-      (Mid fmt data input 0 Q o base (wide (data ++ input).size) s mx w pre E run0 X t out z)
+          { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) }) G (z, Int32.ofNat k0, ret))
+      (Mid fmt data input k0 Q o base (wide (data ++ input).size) s mx w pre E run0 X t out z)
       (LoopOut fmt data input Q o base (wide (data ++ input).size) s mx w pre E run0 X t out ret) := by
   generalize hWd : wide (data ++ input).size = W at *
   have hsz : (data ++ input).size = data.size + input.size := ByteArray.size_append
-  refine fun mem hm => loop_measure _ (fun m st mem => ∃ k, m = input.size - k ∧ k < input.size ∧
+  refine fun mem hm => loopN_measure _ (fun m st mem => ∃ k, m = input.size - k ∧ k < input.size ∧
       st.2.1 = Int32.ofNat k ∧ st.2.2 = ret ∧ Mid fmt data input k Q o base W s mx w pre E run0 X t out st.1 mem) _ F
-    (fun m st => ?_) input.size _ hFn mem ⟨0, rfl, hn0, rfl, rfl, hm⟩
+    (fun m st => ?_) G (input.size - k0) _ hG mem ⟨k0, rfl, hk0, rfl, rfl, hm⟩
   obtain ⟨z, kk, ret'⟩ := st
   rintro mem ⟨k, rfl, hk, hkk, hret, c, y, b, hb, hP⟩
   dsimp only at hkk hret
@@ -379,6 +379,23 @@ theorem loop_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : Na
       rw [hj, ByteArray.append_assoc, hj] at hE
       rw [ByteArray.append_assoc (a := out)] at hout hO
       exact ⟨_, er, y ++ y', bytes, _, hL.2, hb', hr', hE.cat, hf, hout, hO⟩
+
+/-- `update`'s loop decodes all of its input, piece by piece, from a stream
+paused before it, as the spec goes on through it. -/
+theorem loop_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : Nat} {o : Output} {base s mx L w F : Nat}
+    {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {ret : Ret}
+    {z : IS} (hfmt : fmt = .Raw ∨ fmt = .Zlib) (r : Array UInt8) (a0 : Nat)
+    (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size < 2 ^ 30)
+    (hpre : pre.size ≤ s) (oq : Outq o pre s mx w) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
+    (hroom : base + input.size * wide (data ++ input).size + 8 * (min mx (s + L) + 273) + 1024 < 2 ^ 32)
+    (hFd : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hFn : input.size < F) :
+    Reaches F (Wado.loop (z, Int32.ofNat 0, ret)
+        («core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»
+          { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) }))
+      (Mid fmt data input 0 Q o base (wide (data ++ input).size) s mx w pre E run0 X t out z)
+      (LoopOut fmt data input Q o base (wide (data ++ input).size) s mx w pre E run0 X t out ret) :=
+  fun mem hm => loopN_ok hfmt r a0 0 F hd hb0 hr hn0 hT hpre oq hrest hroom hFd hFo (by omega) mem hm
 
 /-- A live stream is `Mid` before its loop consumes anything. -/
 theorem Mid.start {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q : Nat} {o : Output}
