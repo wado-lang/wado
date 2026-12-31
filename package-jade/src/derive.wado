@@ -36,7 +36,7 @@ pub struct SchemaGenerator {
     prefix: String,
     definitions: HashMap<String, Schema>,
     is_inlining: bool = false,
-    /// The names an inlining generator met again while building them.
+    /// The names met again once defined, or while being built.
     recursive: HashSet<String> = HashSet::new(),
 }
 
@@ -64,7 +64,7 @@ impl SchemaGenerator {
 
     /// Returns a `$ref` to the definition `name`, building it by `build` the
     /// first time. An anonymous type, named `""`, is built in place instead, and
-    /// so is every type `inlining` says.
+    /// so is one that does not hold itself where the generator is `inlining`.
     pub fn define(&mut self, name: String, build: fn(&mut SchemaGenerator) -> Schema) -> Schema {
         if name.is_empty() {
             return build(&mut self);

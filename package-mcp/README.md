@@ -57,15 +57,15 @@ impl Server for TextServer {
 
 ## Tools
 
-| Wado                  | What the client sees                                                                           |
-| --------------------- | ---------------------------------------------------------------------------------------------- |
-| a case's wire name    | the tool's name                                                                                |
-| a case's `///`        | its description, whose first paragraph is the title where it is one line and more text follows |
-| a case's payload      | its arguments: a struct whose fields all are `pub`, or nothing for a tool that takes none      |
-| a field's wire name   | the argument's name                                                                            |
-| a field's `///`       | the argument's description                                                                     |
-| a field's default     | the argument's default, and that it may be left out                                            |
-| an `Option<T> = null` | an argument of type `T` that may be left out                                                   |
+| Wado                  | What the client sees                                                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| a case's wire name    | the tool's name                                                                                 |
+| a case's `///`        | its description, whose first paragraph is the title where it is one line and more text follows  |
+| a case's payload      | its arguments: a struct as visible as each of its fields, or nothing for a tool that takes none |
+| a field's wire name   | the argument's name                                                                             |
+| a field's `///`       | the argument's description                                                                      |
+| a field's default     | the argument's default, and that it may be left out                                             |
+| an `Option<T> = null` | an argument of type `T` that may be left out                                                    |
 
 [Jade](../package-jade/README.md#deriving-a-schema) derives the schema, so a
 type with rules of its own, such as a number in a range, implements Jade's
