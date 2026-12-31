@@ -1,0 +1,20 @@
+// A loop holds what its walk is lent until it ends, so the body writes none of
+// the receiver.
+
+struct Bag { items: List<i32> }
+
+impl Bag {
+    fn all(&self) -> yield &i32 {
+        for let x of &self.items { yield &x; }
+    }
+}
+
+export fn run() {
+    let mut bag = Bag { items: [1, 2] };
+    for let x of bag.all() {
+        bag.items.push(x);
+    }
+}
+
+__DATA__
+{"compile_error": ":15:9: analysis error: `bag.items` is written while `&bag` is lent, until the loop ends", "compile_error_codes": ["LENT_PLACE_USE"]}

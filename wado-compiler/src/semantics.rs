@@ -814,6 +814,11 @@ impl Semantics {
         )
     }
 
+    /// Whether the `for` at `id` runs its body where a walk yields.
+    pub(crate) fn loops_over_walk(&self, id: AstId) -> bool {
+        self.fact_at(ModuleSemantics::DESUGARS, id) == Some(&DesugarKind::ForOfWalk)
+    }
+
     /// Whether a value of `type_id` is move-only in a body whose `affine` type
     /// parameters are `affine_params`.
     pub(crate) fn is_affine(&self, type_id: TypeId, affine_params: &[TypeId]) -> bool {

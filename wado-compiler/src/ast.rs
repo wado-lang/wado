@@ -3872,6 +3872,14 @@ impl Expr {
         }
     }
 
+    /// The call this expression marks `vouched`, or the expression itself.
+    pub fn past_vouched(&self) -> &Expr {
+        match self {
+            Expr::Unary(unary) if unary.op == UnaryOp::Vouched => &unary.expr,
+            _ => self,
+        }
+    }
+
     /// The places this expression writes by `=`, destructuring or a compound
     /// assignment, in the order it writes them; none for any other expression.
     pub fn assigned_places(&self) -> &[Expr] {

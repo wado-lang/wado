@@ -2411,6 +2411,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// How `expr`, already resolved, lends each element where it calls a walk.
     pub(super) fn walk_lends(&self, expr: &ast::Expr) -> Option<RefKind> {
+        let expr = expr.past_vouched();
         let types = &self.sem.types;
         let callee = match expr {
             ast::Expr::MethodCall(call) => types.method_dispatch.get(&call.id)?.method_def,

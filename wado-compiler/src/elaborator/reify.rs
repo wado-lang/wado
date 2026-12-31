@@ -101,7 +101,7 @@ use crate::tir::{
     impl_slot_end, reinterpret,
 };
 use crate::tir::{
-    FunctionKind, FunctionRef, InlineHint, MonomorphInfo, TemplateHole, TemplateShape,
+    FrameLocals, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     bool_block, bool_op, deref_to_held, deref_to_layers, deref_to_matched, hold_hole, to_layers_of,
     wrapped_reference,
@@ -10869,7 +10869,9 @@ fn split_unchecked_twin(
         info.mark_unchecked();
     }
     let call = call_with_params(func, &twin, type_table);
-    let forward = if func.return_type == TypeTable::UNIT {
+    let forward = if func.walks {
+        yield_each_of(func, call)
+    } else if func.return_type == TypeTable::UNIT {
         TirStmtKind::Expr(call)
     } else {
         TirStmtKind::Return { value: Some(call) }
@@ -10880,6 +10882,40 @@ fn split_unchecked_twin(
         .stmts
         .push(TirStmt::new(forward, func.span));
     twin
+}
+
+/// `for let v of walk { yield v; }` in `func`, where `walk` calls one, in the
+/// shape [`crate::walk`] finds.
+fn yield_each_of(func: &mut TirFunction, walk: TirExpr) -> TirStmtKind {
+    let (span, type_id) = (walk.span, walk.type_id);
+    let name = minted_name("yielded", func.locals.len());
+    let mut frame = FrameLocals::Function {
+        locals: &mut func.locals,
+        local_count: &mut func.local_count,
+    };
+    let local_index = frame.alloc(name.clone(), type_id, false);
+    let read = TirExprKind::Local {
+        index: local_index,
+        name: name.clone(),
+    };
+    let lent = TirExpr::new(read, type_id, span);
+    let turn = vec![
+        TirStmt::new(
+            TirStmtKind::Let {
+                name,
+                local_index,
+                is_mut: false,
+                type_id,
+                value: Some(walk),
+                storage: LetStorage::Planned,
+            },
+            span,
+        ),
+        TirStmt::new(TirStmtKind::Yield { value: lent }, span),
+    ];
+    TirStmtKind::Loop {
+        body: TirBlock::new(turn, span),
+    }
 }
 
 /// Bind an impl's `methods` to the `contract` clauses their trait declares.

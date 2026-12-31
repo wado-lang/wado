@@ -1,0 +1,21 @@
+// A loop holds the arguments its walk is lent as it does the receiver. A field
+// beside the lent one is free.
+
+struct Bag { items: List<i32>, sum: i32 }
+
+fn over(xs: &List<i32>) -> yield &i32 {
+    for let x of xs { yield &x; }
+}
+
+export fn run() {
+    let mut bag = Bag { items: [1, 2], sum: 0 };
+    for let x of over(&bag.items) {
+        bag.sum += x;
+    }
+    for let x of over(&bag.items) {
+        bag.items.push(x);
+    }
+}
+
+__DATA__
+{"compile_error": ":16:9: analysis error: `bag.items` is written while `&bag.items` is lent, until the loop ends", "compile_error_codes": ["LENT_PLACE_USE"]}
