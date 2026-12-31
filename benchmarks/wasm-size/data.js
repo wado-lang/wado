@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798716578974,
+  "lastUpdate": 1798717941993,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108253,6 +108253,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f48093f21111e1abfa2ab9ddc48aa27b38d2ee7e"
         },
         "date": 1798716577989,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5e65706314a1e7ef33d75573fb0261fe55be1a57",
+          "message": "Merge pull request #3443 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove InflateStream::update decodes a zlib stream fed in pieces as zlibAt does",
+          "timestamp": "2026-12-31T10:16:35Z",
+          "tree_id": "a282994e719c7e47784a63a388dd7a5c80a30c84",
+          "url": "https://github.com/wado-lang/wado/commit/5e65706314a1e7ef33d75573fb0261fe55be1a57"
+        },
+        "date": 1798717940885,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
