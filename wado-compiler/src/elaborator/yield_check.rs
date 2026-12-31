@@ -25,10 +25,14 @@ impl Reached {
         before: true,
         after: false,
     };
-    const YIELDED: Self = Self {
-        before: false,
-        after: true,
-    };
+
+    /// The states past a `yield` reached in these.
+    fn yielded(self) -> Self {
+        Self {
+            before: false,
+            after: self != Self::NEVER,
+        }
+    }
 
     fn or(self, other: Self) -> Self {
         Self {
@@ -90,11 +94,9 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
         block.stmts.iter().fold(at, |at, stmt| self.stmt(stmt, at))
     }
 
-    /// The states past `stmt`, entered at `at`.
+    /// The states past `stmt`, entered at `at`. A statement nothing reaches is
+    /// walked too: a `yield` inside an expression is a fault wherever it is.
     fn stmt(&mut self, stmt: &'a Stmt, at: Reached) -> Reached {
-        if at == Reached::NEVER {
-            return at;
-        }
         let past = match stmt {
             Stmt::Return(ret) => {
                 self.values(ret.value.iter(), at);
@@ -103,7 +105,7 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
                         if at.after {
                             self.report(YieldFault::Twice(ret.span));
                         }
-                        Reached::YIELDED
+                        at.yielded()
                     }
                     ReturnKeyword::Return | ReturnKeyword::Resume => Reached::NEVER,
                 }

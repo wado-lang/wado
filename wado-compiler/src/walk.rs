@@ -294,21 +294,18 @@ impl Splice<'_, '_, '_> {
     fn turn(&mut self, place: TirExpr, leave: TirBlock) -> TirStmtKind {
         let (name, type_id) = (self.expand.frame.local(self.lent)).expect("the loop binds it");
         let span = place.span;
-        let mut turn = self.turn.clone();
-        turn.stmts.insert(
-            0,
-            TirStmt::new(
-                TirStmtKind::Let {
-                    name: name.to_string(),
-                    local_index: self.lent,
-                    is_mut: self.expand.frame.is_mut(self.lent),
-                    type_id,
-                    value: Some(place),
-                    storage: LetStorage::Planned,
-                },
-                span,
-            ),
+        let bound = TirStmt::new(
+            TirStmtKind::Let {
+                name: name.to_string(),
+                local_index: self.lent,
+                is_mut: self.expand.frame.is_mut(self.lent),
+                type_id,
+                value: Some(place),
+                storage: LetStorage::Planned,
+            },
+            span,
         );
+        let mut turn = self.turn.clone();
         let label = self.expand.fresh("turn");
         Retarget {
             loops: 0,
@@ -323,6 +320,9 @@ impl Splice<'_, '_, '_> {
             copies: 0,
         }
         .visit_block(&mut turn);
+        // A jump in `place` is the walk's own, so the binding joins the turn
+        // once the loop's jumps are rewritten.
+        turn.stmts.insert(0, bound);
         if self.copies > 0 {
             self.expand.redeclare(&mut turn);
         }
