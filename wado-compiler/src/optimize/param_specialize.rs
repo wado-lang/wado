@@ -17,7 +17,7 @@ use crate::nir_arena::{
     Tracked,
 };
 use crate::nir_engine::{Engine, EngineBuffers};
-use crate::nir_package::{NirPackage, SpecializationCapHit};
+use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
 use crate::nir_visitor::reachable_exprs;
 use crate::niri::{
@@ -48,8 +48,8 @@ use crate::parallel::Executor;
 /// cannot trade unbounded code size for constant propagation;
 /// `--optimize-specializations` overrides it. Clones are minted first come,
 /// first served and a dead one still counts, so a cap a real program reaches
-/// decides by visit order which calls specialize. Reaching it is
-/// reported as a remark ([`SpecializationCapHit`]).
+/// decides by visit order which calls specialize. The `param_specialize`
+/// developer trace names each callee it turned down.
 pub(super) const MAX_TOTAL_SPECIALIZATIONS: usize = 4096;
 
 /// Largest callee body (expression nodes) worth cloning. A body this large
@@ -333,8 +333,6 @@ pub(super) struct SpecializationState {
     limit: usize,
     /// The callees a call would have had cloned past the limit.
     turned_down: IndexSet<FuncId>,
-    /// What the remark reports, from the first callee turned down.
-    cap_hit: Option<SpecializationCapHit>,
     /// Minted clones by identity.
     clones: IndexMap<SpecializationKey, FuncId>,
     /// Each clone's identity, which a clone of it extends.
@@ -367,7 +365,6 @@ impl SpecializationState {
         Self {
             limit,
             turned_down: IndexSet::default(),
-            cap_hit: None,
             clones: IndexMap::default(),
             identities: IndexMap::default(),
             recursive_values: IndexMap::default(),
@@ -383,31 +380,16 @@ impl SpecializationState {
         self.identities.len() >= self.limit
     }
 
-    /// Record that the limit kept `callee` from a clone a call asked for.
+    /// Trace, once a callee, that the limit kept it from a clone a call asked for.
     fn turn_down(&mut self, project: &NirPackage, callee: FuncId) {
-        if !self.turned_down.insert(callee) {
-            return;
+        if self.turned_down.insert(callee) {
+            compiler_trace!(
+                "param_specialize",
+                "reached the cap of {} clones: {} keeps its general version",
+                self.limit,
+                project.functions[callee.index()].borrow().diagnostic_name()
+            );
         }
-        let hit = self.cap_hit.get_or_insert_with(|| {
-            let func = project.functions[callee.index()].borrow();
-            let body = func
-                .body
-                .as_ref()
-                .expect("a specialization candidate has a body");
-            SpecializationCapHit {
-                limit: self.limit,
-                callee: func.diagnostic_name(),
-                module: func.module_source.clone(),
-                span: body.blocks[body.root()].span,
-                turned_down: 0,
-            }
-        });
-        hit.turned_down = self.turned_down.len();
-    }
-
-    /// What reaching the limit cost the run, if it did.
-    pub(super) fn cap_hit(&self) -> Option<SpecializationCapHit> {
-        self.cap_hit.clone()
     }
 
     /// The clones a later call may be pointed at again, which reachability

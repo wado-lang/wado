@@ -130,11 +130,27 @@ impl Asked<'_> {
             .chain(self.rest.split(' ').map(|x| if x == "_" { "" } else { x }))
             .collect();
         let given = ["S", "P", "E"];
-        let read = if self.at == 0 {
-            node("Cast", &["S"], &["Y"], &[to(INT64)])
-        } else {
-            node("Identity", &[given[self.at]], &["Y"], &[])
-        };
+        let mut nodes = vec![
+            node("Cast", &["A"], &["ids"], &[to(INT32)]),
+            node(self.op, &operands, &given[..=self.at], &attrs),
+        ];
+        let mut unfilled = Vec::new();
+        match self.at {
+            0 => nodes.push(node("Cast", &["S"], &["Y"], &[to(INT64)])),
+            2 => {
+                // -1e9 fills the scores no beam gives. Beside it every other
+                // score is within the conformance tests' tolerance of 0.
+                nodes.extend([
+                    node("Equal", &["E", "Fill"], &["filled"], &[]),
+                    node("Where", &["filled", "Under", "E"], &["Y"], &[]),
+                ]);
+                unfilled = vec![
+                    ("Fill", floats(&[], &[-1e9])),
+                    ("Under", floats(&[], &[-10.0])),
+                ];
+            }
+            at => nodes.push(node("Identity", &[given[at]], &["Y"], &[])),
+        }
         let own = [
             ("Table", drawn(self.seed)),
             ("Slope", floats(&[6], &[0.0, 0.1, -0.1, 0.05, 0.12, -0.02])),
@@ -142,18 +158,11 @@ impl Asked<'_> {
             ("One", int64(&[1], &[1])),
             ("Last", int64(&[1], &[2])),
         ];
-        Spec::new(
-            &[("A", int64(&[2, 3], &self.prompt))],
-            vec![
-                node("Cast", &["A"], &["ids"], &[to(INT32)]),
-                node(self.op, &operands, &given[..=self.at], &attrs),
-                read,
-            ],
-        )
-        .microsoft()
-        .inits(&[&own, self.held].concat())
-        .out(if self.at == 0 { INT64 } else { FLOAT })
-        .counted()
+        Spec::new(&[("A", int64(&[2, 3], &self.prompt))], nodes)
+            .microsoft()
+            .inits(&[&own, self.held, &unfilled].concat())
+            .out(if self.at == 0 { INT64 } else { FLOAT })
+            .counted()
     }
 }
 
@@ -374,10 +383,11 @@ fn beam_searches(add: &mut impl FnMut(&str, Spec)) {
         // The first prompt is over after four steps, the second before it. Of
         // what follows a prompt's end the documentation does not say.
         let mut stopped = asked(6, [2, 1], 0.3, &early, 2);
-        stopped.nodes.pop();
+        let every = stopped.nodes.last_mut().expect("the search writes Y");
+        every.outputs = vec!["Every".to_string()];
         stopped
             .nodes
-            .push(node("Slice", &["E", "From", "To"], &["Y"], &[]));
+            .push(node("Slice", &["Every", "From", "To"], &["Y"], &[]));
         let bounds = [("From", int64(&[2], &[0, 0])), ("To", int64(&[2], &[4, 1]))];
         stopped.inits.extend(named(&bounds));
         stopped

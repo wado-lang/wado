@@ -1,56 +1,16 @@
-//! Developer tracing. `WADO_TRACE` selects the targets (a comma-separated list,
-//! or `*`); the host selects where they land, by installing a [`TraceSink`].
-//! On `wasm32-unknown-unknown` the filter is always empty.
+//! Developer tracing. [`DeveloperOptions::trace`] selects a compile's targets;
+//! the host selects where they land, by installing a [`TraceSink`].
+//!
+//! [`DeveloperOptions::trace`]: crate::developer::DeveloperOptions::trace
 
 use std::fmt::Arguments;
 use std::sync::OnceLock;
 
-#[derive(Debug, Default)]
-pub struct TraceFilter {
-    all: bool,
-    targets: Vec<String>,
-}
+use crate::developer::with_active;
 
-impl TraceFilter {
-    /// Returns `true` when traces tagged with `target` are wanted.
-    pub fn enabled(&self, target: &str) -> bool {
-        self.all || self.targets.iter().any(|t| t == target)
-    }
-}
-
-static FILTER: OnceLock<TraceFilter> = OnceLock::new();
-
-/// Get the process-wide trace filter, parsing `WADO_TRACE` on first call.
-pub fn filter() -> &'static TraceFilter {
-    FILTER.get_or_init(|| parse_filter(std::env::var("WADO_TRACE").ok().as_deref()))
-}
-
-/// Parse a comma-separated env-var value, trimming each entry and dropping the
-/// empty ones. The trace filter and the `WADO_DUMP_PASS_*` checks share it.
-pub fn parse_env_list(raw: Option<&str>) -> Vec<String> {
-    raw.unwrap_or("")
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect()
-}
-
-fn parse_filter(raw: Option<&str>) -> TraceFilter {
-    let mut all = false;
-    let mut targets = Vec::new();
-    for part in raw.unwrap_or("").split(',') {
-        let p = part.trim();
-        if p.is_empty() {
-            continue;
-        }
-        if p == "*" {
-            all = true;
-        } else {
-            targets.push(p.to_string());
-        }
-    }
-    TraceFilter { all, targets }
+/// Whether the compile running on this thread prints traces tagged `target`.
+pub fn enabled(target: &str) -> bool {
+    with_active(|active| active.options.traces(target))
 }
 
 /// Where a developer trace lands. A host installs one with [`set_sink`].
@@ -76,15 +36,17 @@ pub fn write(line: &str) {
 }
 
 /// Write one trace line for `target`, which [`compiler_trace!`] found enabled.
+/// It names the entry compiled, since the compiles of one run share the sink.
 #[doc(hidden)]
 pub fn emit(target: &str, args: Arguments<'_>) {
-    debug_assert!(filter().enabled(target), "trace target `{target}` is off");
-    write(&format!("[{target}] {args}"));
+    debug_assert!(enabled(target), "trace target `{target}` is off");
+    let line = with_active(|active| format!("[{target}] {}: {args}", active.entry));
+    write(&line);
 }
 
-/// Emit a developer trace if the given target is enabled by `WADO_TRACE`.
+/// Emit a developer trace if the compile prints the given target.
 ///
-/// The filter is asked before the arguments are evaluated: `format_args!`
+/// The target is asked before the arguments are evaluated: `format_args!`
 /// evaluates them where it is written, and an argument that renders a type
 /// would otherwise run on every compile.
 ///
@@ -95,47 +57,8 @@ pub fn emit(target: &str, args: Arguments<'_>) {
 macro_rules! compiler_trace {
     ($target:expr, $($arg:tt)*) => {{
         let target = $target;
-        if $crate::trace::filter().enabled(target) {
+        if $crate::trace::enabled(target) {
             $crate::trace::emit(target, format_args!($($arg)*));
         }
     }};
-}
-
-#[cfg(test)]
-mod tests {
-    use super::parse_filter;
-
-    #[test]
-    fn empty_filter_enables_nothing() {
-        let f = parse_filter(None);
-        assert!(!f.enabled("anything"));
-    }
-
-    #[test]
-    fn star_enables_everything() {
-        let f = parse_filter(Some("*"));
-        assert!(f.enabled("anything"));
-        assert!(f.enabled("sroa_variant_return"));
-    }
-
-    #[test]
-    fn comma_separated_list() {
-        let f = parse_filter(Some("sroa_variant_return,inline"));
-        assert!(f.enabled("sroa_variant_return"));
-        assert!(f.enabled("inline"));
-        assert!(!f.enabled("dce"));
-    }
-
-    #[test]
-    fn whitespace_is_tolerated() {
-        let f = parse_filter(Some(" sroa_variant_return , inline "));
-        assert!(f.enabled("sroa_variant_return"));
-        assert!(f.enabled("inline"));
-    }
-
-    #[test]
-    fn empty_entries_are_dropped() {
-        let f = parse_filter(Some(",,sroa_variant_return,,"));
-        assert!(f.enabled("sroa_variant_return"));
-    }
 }

@@ -1381,8 +1381,8 @@ impl Interpreter<'_> {
         Some((site.func_id, site.operands().map(|(_, op)| op).collect()))
     }
 
-    /// What `WADO_TRACE=ctfe_call` says about one call, under the name its
-    /// author wrote. A self-call already holds the borrow, so it leaves the id.
+    /// What the `ctfe_call` developer trace says about one call, under the name
+    /// its author wrote. A self-call already holds the borrow, so it leaves the id.
     fn trace_call(&self, key: &CalleeKey, what: &str) {
         compiler_trace!(
             "ctfe_call",

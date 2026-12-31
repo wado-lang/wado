@@ -1901,6 +1901,46 @@ impl OperatorCase for LogSoftmaxFrontCase {
     }
 }
 
+use LogSoftmaxOverflowGraph from "../LogSoftmaxOverflow.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LogSoftmaxOverflowCase {
+}
+
+impl OperatorCase for LogSoftmaxOverflowCase {
+    fn oracle() -> String {
+        return #include_str("../LogSoftmaxOverflow.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = LogSoftmaxOverflowGraph::Model::new(LogSoftmaxOverflowGraph::Params::embedded(&mut backend));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LogSoftmaxOverflowGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LogSoftmaxOverflowGraph::Params::embedded(&mut cpu);
+        let output = LogSoftmaxOverflowGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use LogSoftmaxFarGraph from "../LogSoftmaxFar.onnx"
     with {
         type: "onnx",

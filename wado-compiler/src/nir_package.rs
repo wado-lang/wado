@@ -38,7 +38,6 @@ use crate::optimize::InlineLog;
 use crate::parallel::Executor;
 use crate::pgo::HeatMap;
 use crate::tir::{BuiltinDeclaration, BuiltinDeclarations, TypeId};
-use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::wir_build::component_plan::ComponentPlan;
 use crate::world_registry::{self, WorldInfo, WorldRegistry};
@@ -92,18 +91,6 @@ impl AmbientStream {
             .into_iter()
             .find(|stream| stream.write_intrinsic() == intrinsic)
     }
-}
-
-/// `param_specialize` reached its clone cap with calls it would still have cloned a
-/// callee for: the first such callee, where its body is, and how many callees
-/// were turned down.
-#[derive(Debug, Clone)]
-pub struct SpecializationCapHit {
-    pub limit: usize,
-    pub callee: String,
-    pub module: ModuleSource,
-    pub span: Span,
-    pub turned_down: usize,
 }
 
 /// Where a lending clone's result shares objects with its arguments: the
@@ -222,9 +209,6 @@ pub struct NirPackage {
     /// `array.new_data` data-segment repr and stay lazy. Set by `optimize` from
     /// the opt level (raised at `-O3`); see `optimize::string_inline_max_bytes`.
     pub string_inline_max_bytes: usize,
-    /// Set by `optimize` when `param_specialize` ran out of clones with calls left
-    /// to specialize, for the remark that says so.
-    pub specialization_cap: Option<SpecializationCapHit>,
     /// What the inliner decided each round, where `wado dump --inline-decisions`
     /// asked for it.
     pub inline_log: Option<InlineLog>,

@@ -1615,9 +1615,7 @@ exercising a `.g4`, follow the project rule from the top-level
 `wado-compiler/tests/fixtures/` first, fix the underlying compiler
 issue, _then_ update the descriptor triage. The `optimizer-debug`
 agent skill (`.claude/skills/optimizer-debug/`) documents the
-diagnostic environment variables (`WADO_TRACE`,
-`WADO_DUMP_PASS_BEFORE`, `WADO_DUMP_PASS_AFTER`) and the
-`compiler_trace!` macro.
+`--compiler-*` options and the `compiler_trace!` macro.
 
 ## See Also
 

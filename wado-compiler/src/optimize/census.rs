@@ -1,4 +1,4 @@
-//! Arena and value-pool census, printed under `WADO_TRACE=arena_census`. It
+//! Arena and value-pool census, the `arena_census` developer trace. It
 //! sizes the compile-speed items in the NIR optimizer architecture WEP.
 
 use std::cmp::Reverse;
@@ -7,7 +7,7 @@ use crate::compiler_trace;
 use crate::hashmap::IndexMap;
 use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand};
 use crate::nir_package::NirPackage;
-use crate::trace::filter;
+use crate::trace;
 
 const TARGET: &str = "arena_census";
 
@@ -60,7 +60,7 @@ fn resolvable_operand(body: &Body, op: Operand) -> bool {
 
 /// Report the census for `project` at the pipeline point named by `at`.
 pub(super) fn report(project: &NirPackage, at: &str) {
-    if !filter().enabled(TARGET) {
+    if !trace::enabled(TARGET) {
         return;
     }
     let mut census = Census::default();

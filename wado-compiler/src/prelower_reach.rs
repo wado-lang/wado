@@ -1,7 +1,7 @@
 //! What a program reaches over the TIR: the roots `monomorphize` walks from,
 //! and the prune that drops what no root reaches before `lower` translates it.
 //!
-//! `WADO_TRACE=prelower_reach` prints what it found. See WEP 2026-05-26.
+//! `--compiler-trace prelower_reach` prints what it found. See WEP 2026-05-26.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -27,7 +27,7 @@ use crate::type_table::TypeTable;
 const TRACE_TARGET: &str = "prelower_reach";
 
 fn enabled() -> bool {
-    trace::filter().enabled(TRACE_TARGET)
+    trace::enabled(TRACE_TARGET)
 }
 
 /// The identity `nir::FunctionRef::function_id` keys on. A mangled instance

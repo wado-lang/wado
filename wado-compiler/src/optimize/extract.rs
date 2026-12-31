@@ -12,7 +12,7 @@ use crate::hashmap::IndexMap;
 use crate::nir_arena::{ExprId, ExprKind, NodeRef, StmtKind};
 use crate::nir_engine::{Beside, Engine, EngineBuffers};
 use crate::nir_value_graph::{ValueId, ValueKind};
-use crate::trace::filter;
+use crate::trace;
 
 use super::census;
 use crate::const_eval::{Value, prim_of};
@@ -354,8 +354,8 @@ const TRACE_TARGET: &str = "freeze_refusals";
 const ANCHORED_VALUE: &str = "av";
 
 /// Per-run tally of what kept the pure kinds in the skeleton, printed under
-/// `WADO_TRACE=freeze_refusals`. It counts nothing with the target off — this
-/// runs once per candidate expression of every function.
+/// `--compiler-trace freeze_refusals`. It counts nothing with the target off:
+/// this runs once per candidate expression of every function.
 struct Refusals {
     enabled: bool,
     pure_kinds: usize,
@@ -368,7 +368,7 @@ struct Refusals {
 impl Refusals {
     fn new() -> Self {
         Self {
-            enabled: filter().enabled(TRACE_TARGET),
+            enabled: trace::enabled(TRACE_TARGET),
             pure_kinds: 0,
             frozen: 0,
             by_reason: IndexMap::default(),
@@ -441,7 +441,7 @@ struct FreezeCtx<'a> {
 }
 
 /// Why a candidate stayed in the skeleton. Tallied over the pure kinds under
-/// `WADO_TRACE=freeze_refusals`, which is how the gap between what the pool
+/// `--compiler-trace freeze_refusals`, which is how the gap between what the pool
 /// could hold and what it holds is sized.
 #[derive(Clone, Copy)]
 enum Refusal {

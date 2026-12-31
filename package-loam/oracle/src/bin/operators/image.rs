@@ -4,12 +4,6 @@ use loam_oracle::model::{Attr, FLOAT, INT32, node};
 
 use super::{Spec, T, decoded_images, f, float, floats, i, int64, ints, one, over_halves, s, to};
 
-/// What a sample may be off by where it rounds more than once. One by cubics
-/// over an image sums 16 terms of either sign, and the order it sums them in
-/// moves it by up to 1.2e-6. One between elements far apart moves by as many
-/// times its position's rounding.
-pub(super) const SAMPLED: f32 = 3e-6;
-
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     placements(add);
     interpolations(add);
@@ -83,8 +77,7 @@ fn placements(add: &mut impl FnMut(&str, Spec)) {
                 ),
             )
             .inits(&[("Z", int64(&[4], &sizes))])
-            .opset(19)
-            .summed_within(SAMPLED),
+            .opset(19),
         );
     }
     // The one row's place, "0.5 * (start_x + end_x) * (length_original - 1)", is
@@ -320,17 +313,12 @@ fn grids(add: &mut impl FnMut(&str, Spec)) {
                 if corners {
                     attrs.push(aligned.clone());
                 }
-                let spec = sampled(&places, &attrs);
                 add(
                     &format!(
                         "GridSample{kind}{outside}{}",
                         if corners { "Aligned" } else { "" }
                     ),
-                    if mode == "cubic" {
-                        spec.summed_within(SAMPLED)
-                    } else {
-                        spec
-                    },
+                    sampled(&places, &attrs),
                 );
             }
         }

@@ -8,7 +8,7 @@
 //! `#[TODO]` test, so the run lists where the two part.
 
 use { CpuBackend, RunError, Tensor } from "wado-lang:loam";
-use { TOLERANCE } from "./oracle.wado";
+use { assert_close } from "./oracle.wado";
 use CastWraps from "./semantics/CastWraps.onnx"
     with {
         type: "onnx",
@@ -217,16 +217,39 @@ fn counted<Axes>(first: f32, extents: List<i32>) -> Tensor<f32, Axes> {
     return Tensor { data: (0..<count).into_iter().map(|at| first + at as f32).collect(), extents };
 }
 
-/// Loam computes what onnxruntime does, which `onnx` states: `computed` is what
-/// it computes at a length. At one too short for the case it may give an error,
-/// but never traps.
+/// Loam computes exactly what onnxruntime does, which `onnx` states: `computed`
+/// is what it computes at a length. At one too short for the case it may give an
+/// error, but never traps.
 fn assert_agrees<T: Display, Axes>(onnx: String, computed: fn(i32) -> Result<Tensor<T, Axes>, RunError>) {
     let mut loam = "";
     for let n of LENGTHS {
         let got = computed(n).unwrap();
-        loam.push_str(`N = ${n}: extents [${joined(got.extents)}], data [${joined(got.data)}]\n`);
+        loam.push_str(`${heading(n, &got.extents)}${joined(got.data)}]\n`);
     }
-    assert agrees(&loam, &onnx);
+    assert loam == onnx;
+    runs_when_short(&computed);
+}
+
+/// `assert_agrees` for a case that rounds, each length's elements close to
+/// onnxruntime's.
+fn assert_agrees_closely<Axes>(onnx: String, computed: fn(i32) -> Result<Tensor<f32, Axes>, RunError>) {
+    let lines: List<String> = onnx.lines().map(|line| line.to_string()).collect();
+    assert lines.len() == LENGTHS.len();
+    for let [line, n] of lines.into_iter().zip(LENGTHS.into_iter()) {
+        let got = computed(n).unwrap();
+        let elements = line.strip_prefix(heading(n, &got.extents)).unwrap().strip_suffix("]").unwrap();
+        let want: List<f32> = elements.split(",").map(|v| f32::from_str(v).unwrap()).collect();
+        assert_close(&got.data, &want);
+    }
+    runs_when_short(&computed);
+}
+
+/// A case's line at length `n`, up to its elements.
+fn heading(n: i32, extents: &List<i32>) -> String {
+    return `N = ${n}: extents [${joined(extents)}], data [`;
+}
+
+fn runs_when_short<T, Axes>(computed: &fn(i32) -> Result<Tensor<T, Axes>, RunError>) {
     for let short of 0..<LENGTHS[0] {
         let _ = computed(short);
     }
@@ -235,60 +258,6 @@ fn assert_agrees<T: Display, Axes>(onnx: String, computed: fn(i32) -> Result<Ten
 fn joined<T: Display>(values: List<T>) -> String {
     let parts: List<String> = values.into_iter().map(|v| `${v}`).collect();
     return parts.join(",");
-}
-
-/// Whether Loam's lines, `got`, say what the oracle's, `want`, do: each the
-/// same but for its data, each element within `TOLERANCE` of the oracle's. The
-/// oracle writes an f32 as the f64 that holds it, and Loam as the shortest
-/// text that reads back as it.
-fn agrees(got: &String, want: &String) -> bool {
-    let [lines, wanted] = [
-        got.split("\n").collect::<List<String>>(),
-        want.split("\n").collect::<List<String>>(),
-    ];
-    if lines.len() != wanted.len() {
-        return false;
-    }
-    for let [at, line] of lines.into_iter().enumerate() {
-        if line == wanted[at] {
-            continue;
-        }
-        let [Some([head, data]), Some([want_head, want_data])] = [
-            data_of(&line),
-            data_of(&wanted[at]),
-        ] else {
-            return false;
-        };
-        if head != want_head || data.len() != want_data.len() {
-            return false;
-        }
-        for let [j, element] of data.into_iter().enumerate() {
-            let want_element = want_data[j];
-            let bound = TOLERANCE as f64 * f64::max(1.0, f64::abs(want_element));
-            if f64::abs(element - want_element) > bound {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-/// A line's text up to its data, and the data's elements.
-fn data_of(line: &String) -> Option<[String, List<f64>]> {
-    let marker = "data [";
-    let at = line.find(marker)?;
-    let head = line.substr_bytes(0, at);
-    let inner = line.substr_bytes(at + marker.len(), line.len() - 1);
-    let mut data: List<f64> = [];
-    if inner.len() > 0 {
-        for let element of inner.split(",") {
-            let Ok(v) = f64::from_str(element) else {
-                return null;
-            };
-            data.push(v);
-        }
-    }
-    return Option::Some([head, data]);
 }
 
 test "Slice to N takes the first N, clamping to the axis's end" {
@@ -516,7 +485,7 @@ test "ReduceMean over N divides by N" {
 }
 
 test "Softmax over N normalizes the N elements" {
-    assert_agrees(#include_str("./semantics/SoftmaxOverLength.txt"), |n| {
+    assert_agrees_closely(#include_str("./semantics/SoftmaxOverLength.txt"), |n| {
         let mut cpu = CpuBackend {};
         let mut model = SoftmaxOverLength::Model::new(SoftmaxOverLength::Params::embedded(&mut cpu));
         return SoftmaxOverLength::compute(&mut cpu, &x(n), &mut model);
