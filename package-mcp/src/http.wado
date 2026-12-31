@@ -11,6 +11,10 @@ use { answer, Reply, RequestHeaders, Server, Subscription } from "./protocol.wad
 /// processor time, of which Cloudflare's free plan gives a request 10 ms.
 global SUBSCRIPTION_LIFETIME: Duration = 90_000_000_000;
 
+/// The most bytes one read asks for, all of which it allocates, however short
+/// the request.
+global CHUNK_BYTES: i32 = 65_536;
+
 pub struct HttpOptions {
     /// Where the endpoint is. Every other path is answered 404.
     pub path: String = "/mcp",
@@ -120,12 +124,13 @@ fn read_within(stream: Stream<u8>, max: i32) -> Option<ByteList> with (Stream, W
     let mut rest = move stream;
     let mut all: ByteList = [];
     loop {
-        let [next, chunk] = (move rest).start_read(max - all.len() + 1).finish();
+        let [next, chunk] = (move rest).start_read(CHUNK_BYTES).finish();
         rest = move next;
-        all.extend(&(chunk.items as ByteList));
-        if all.len() > max {
+        let read = chunk.items as ByteList;
+        if read.len() > max - all.len() {
             return null;
         }
+        all.extend(&read);
         if chunk.result != CopyResult::Completed {
             return Option::Some(all);
         }

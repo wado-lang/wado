@@ -2,8 +2,9 @@
 //! and a call's arguments read back into the variant.
 
 use { HashMap } from "core:collections";
-use { Deserialize, Serialize, SerializeError, Serializer, wire_name } from "core:serde";
-use { from_value, Value } from "core:value";
+use { from_bytes, from_string } from "core:json";
+use { Deserialize, DeserializeError, Serialize, SerializeError, Serializer, wire_name } from "core:serde";
+use { Value } from "core:value";
 use {
     described,
     Document,
@@ -39,9 +40,18 @@ pub trait Tools with () {
     /// its name.
     fn definitions(hints: &fn(String) -> Hints) -> List<Definition>;
 
-    /// The tool `name` with `arguments`, or what is wrong with them. `None` where
-    /// there is no such tool.
-    fn read(name: &String, arguments: HashMap<String, Value>) -> Option<Result<Self, String>>;
+    /// The tool `name` with the arguments `given`, or what is wrong with them.
+    /// `None` where there is no such tool.
+    fn read(name: &String, given: &Given) -> Option<Result<Self, String>>;
+}
+
+/// The arguments of a `tools/call`.
+pub struct Given {
+    /// `None` where the call has none.
+    internal arguments: Option<HashMap<String, Value>>,
+    /// The whole message. The arguments are read from it, as a `Value` rounds an
+    /// integer past 2^53.
+    internal body: ByteList,
 }
 
 /// The arguments of a tool: a struct no field of which is less visible than the
@@ -107,8 +117,8 @@ internal fn definitions_of<T: Tools>(hints: &fn(String) -> Hints) -> List<Defini
     return T::definitions(&hints);
 }
 
-internal fn read_as<T: Tools>(name: &String, arguments: HashMap<String, Value>) -> Option<Result<T, String>> {
-    return T::read(&name, arguments);
+internal fn read_as<T: Tools>(name: &String, given: &Given) -> Option<Result<T, String>> {
+    return T::read(&name, &given);
 }
 
 impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Arguments> Tools for V {
@@ -129,34 +139,55 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Arguments> Tools for V {
         return all;
     }
 
-    fn read(name: &String, arguments: HashMap<String, Value>) -> Option<Result<V, String>> {
+    fn read(name: &String, given: &Given) -> Option<Result<V, String>> {
         let policy = Reflect::<V>::wire_name_policy();
         for let case of ReflectVariant::<V>::members() {
             if wire_name(&case, policy) == name {
-                return Option::Some(read_case(&case, arguments));
+                return Option::Some(read_case(&case, &given));
             }
         }
         return null;
     }
 }
 
-fn read_case<V, P: Arguments>(case: &VariantCase<V, P>, arguments: HashMap<String, Value>) -> Result<V, String> {
+fn read_case<V, P: Arguments>(case: &VariantCase<V, P>, given: &Given) -> Result<V, String> {
     // The derived `Deserialize` skips a key it does not know, and the caller
     // would never learn that it said nothing.
     let known = P::names();
-    for let [key, _] of arguments.entries() {
-        if !known.contains(&key) {
-            let expected = if known.is_empty() { "this tool takes none" } else { `expected ${known.join(", ")}` };
-            return Result::Err(`unknown argument: ${key}; ${expected}`);
+    if let Some(arguments) = &given.arguments {
+        for let [key, _] of arguments.entries() {
+            if !known.contains(&key) {
+                let expected = if known.is_empty() { "this tool takes none" } else { `expected ${known.join(", ")}` };
+                return Result::Err(`unknown argument: ${key}; ${expected}`);
+            }
         }
     }
     if case.is_unit() {
         return Result::Ok(case.make());
     }
-    return match from_value::<P>(&Value::Object(arguments)) {
+    return match read_payload::<P>(&given) {
         Ok(payload) => Result::Ok(case.construct(payload)),
-        Err(e) => Result::Err(`${e}`),
+        Err(e) => {
+            // The model wrote the arguments, not the message around them.
+            let path = e.path.trim_prefix("params.arguments").trim_prefix(".").to_string();
+            Result::Err(`${DeserializeError { ..e, path, offset: -1 }}`);
+        },
     };
+}
+
+fn read_payload<P: Deserialize>(given: &Given) -> Result<P, DeserializeError> {
+    struct Params<P> {
+        arguments: P,
+    }
+
+    struct Message<P> {
+        params: Params<P>,
+    }
+
+    if given.arguments matches { null } {
+        return from_string::<P>("{}");
+    }
+    return Result::Ok(from_bytes::<Message<P>>(given.body)?.params.arguments);
 }
 
 /// What the arguments of the tool `case` must be: an object with no key but its

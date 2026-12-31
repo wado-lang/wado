@@ -106,7 +106,7 @@ pub fn answer<S: Server>(server: &mut S, headers: &Option<RequestHeaders>, body:
         return failed(null, Failure { status: 400, code: INVALID_REQUEST, message: "Not a JSON-RPC request" });
     }
     let params = member(&message, "params").unwrap_or(Value::Null);
-    return match dispatch(&mut server, &headers, &id.unwrap(), &method.unwrap(), &params) {
+    return match dispatch(&mut server, &headers, &id.unwrap(), &method.unwrap(), &params, &body) {
         Ok(Result(result)) => Reply {
             status: 200,
             body: `{"jsonrpc":"2.0","id":${id.unwrap()},"result":${result}}`,
@@ -154,13 +154,14 @@ fn failed(id: Option<String>, failure: Failure) -> Reply {
     };
 }
 
-/// `id` is the JSON text of the request's id.
+/// `id` is the JSON text of the request's id, and `body` the whole request.
 fn dispatch<S: Server>(
     server: &mut S,
     headers: &Option<RequestHeaders>,
     id: &String,
     method: &String,
     params: &Value,
+    body: &ByteList,
 ) -> Result<Outcome, Failure> with _ {
     if method == "initialize" {
         // The handshake of the revisions before this one. A client that sends it
@@ -178,7 +179,7 @@ fn dispatch<S: Server>(
             let tools = definitions_of::<S::Tool>(&|name: String| S::hints(name));
             Result::Ok(Outcome::Result(listing(`"tools":${to_string(&tools).unwrap()}`, &about)));
         },
-        "tools/call" => call_tool(&mut server, &params).map(&|result| Outcome::Result(complete(result, &about))),
+        "tools/call" => call_tool(&mut server, &params, &body).map(&|result| Outcome::Result(complete(result, &about))),
         "subscriptions/listen" => subscribe(&id, &params).map(&|subscription| Outcome::Subscription(subscription)),
         _ => Result::Err(Failure { status: 404, code: METHOD_NOT_FOUND, message: `Method not found: ${method}` }),
     };
@@ -276,18 +277,18 @@ fn unwrapped(value: &String) -> String {
 }
 
 /// What `tools/call` answers, as the members of a JSON object.
-fn call_tool<S: Server>(server: &mut S, params: &Value) -> Result<String, Failure> with _ {
+fn call_tool<S: Server>(server: &mut S, params: &Value, body: &ByteList) -> Result<String, Failure> with _ {
     let Some(name) = text_at(&params, "name") else {
         return Result::Err(invalid_params(400, "params.name must be a string"));
     };
     let arguments = match member(&params, "arguments") {
-        Some(Object(entries)) => entries,
-        null => HashMap::<String, Value>::new(),
+        Some(Object(entries)) => Option::<HashMap<String, Value>>::Some(entries),
+        null => null,
         _ => {
             return Result::Err(invalid_params(200, "params.arguments must be an object"));
         },
     };
-    let Some(read) = read_as::<S::Tool>(&name, arguments) else {
+    let Some(read) = read_as::<S::Tool>(&name, &{ arguments, body }) else {
         return Result::Err(invalid_params(200, `Unknown tool: ${name}`));
     };
     let called = match read {

@@ -55,6 +55,9 @@ test "a call reads its arguments, the defaults filling in" {
     assert called(&mut shelf, "books.list", `{"order":"asAdded","matching":"b"}`) == [false, "b\nab"];
     assert called(&mut shelf, "books.add", `{"title":"c"}`) == [false, "added 1"];
     assert called(&mut shelf, "books.add", `{"title":"c"}`) == [true, "c is on the shelf already"];
+    assert called(&mut shelf, "books.add", `{"title":"d","copies":9007199254740993}`) == [
+        false, "added 9007199254740993",
+    ];
     assert called(&mut shelf, "books.clear", "{}") == [false, "cleared"];
     assert shelf.titles.is_empty();
 }
