@@ -1226,6 +1226,11 @@ test "a gather owes an element to each index, where it has one" {
     assert owed("0").is_empty() && owed("S").is_empty();
 }
 
+test "an ArgMax owes an element to rank" {
+    let source = `<ir_version: 8, opset_import: ["" : 19]> g (float[S, 2] X) => (int64[1, 2] Y) { Y = ArgMax(X) }`;
+    assert owed_by(source) == ["Y = ArgMax: an element must stand among the S it ranks (S - 1 >= 0)"] as List<String>;
+}
+
 test "a TopK keeps every axis but the one it ranks, along which it owes K elements" {
     let source = |k: String| `<ir_version: 8, opset_import: ["" : 24]> g (float[B, S, 4] X, float[T] Z) => (float[?, ?, ?] Y)
         <int64[1] Three = {3}> {

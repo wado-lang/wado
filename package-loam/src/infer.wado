@@ -1376,6 +1376,9 @@ fn typed_results(
                 ));
             }
             let mut axes = operand(0).axes;
+            let extent = axes[r.axis].extent.poly();
+            let beyond_one = difference(&origin, &extent, &Poly::constant(1))?;
+            owe(&origin, &mut scope.owed, beyond_one, `an element must stand among the ${extent} it ranks`)?;
             if r.keep {
                 // An index is no position along the axis it ranks, and an output
                 // sharing that axis's name would leave the name no single extent.
