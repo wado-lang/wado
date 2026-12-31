@@ -1808,8 +1808,13 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
             // body.
             | TirStmtKind::Yield { value, .. }
             | TirStmtKind::TaskReturn { value } => self.visit_expr(value),
-            TirStmtKind::WalkLoop { call, body, .. } => {
-                self.visit_expr(call);
+            TirStmtKind::Loop { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::VariadicForOf { .. } => {
+                let (entry, body) = stmt.kind.as_loop_mut().expect("each is a loop");
+                if let Some(entry) = entry {
+                    self.visit_expr(entry);
+                }
                 self.scope.enter_loop();
                 self.visit_block(body);
                 self.scope.leave_loop();
@@ -1823,17 +1828,6 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
                 }
             }
             TirStmtKind::Continue => {}
-            TirStmtKind::Loop { body } => {
-                self.scope.enter_loop();
-                self.visit_block(body);
-                self.scope.leave_loop();
-            }
-            TirStmtKind::VariadicForOf { iterable, body, .. } => {
-                self.visit_expr(iterable);
-                self.scope.enter_loop();
-                self.visit_block(body);
-                self.scope.leave_loop();
-            }
             TirStmtKind::LabeledBlock { label, block } => {
                 self.scope.enter_label(label);
                 self.visit_block(block);

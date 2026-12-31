@@ -8013,12 +8013,6 @@ struct EscapingJump {
 }
 
 impl EscapingJump {
-    fn in_loop(&mut self, body: &Block) {
-        self.loops += 1;
-        self.visit_block(body);
-        self.loops -= 1;
-    }
-
     fn in_label(&mut self, label: &str, body: &Block) {
         self.labels.push(label.to_string());
         self.visit_block(body);
@@ -8044,27 +8038,12 @@ impl AstVisitor<'_> for EscapingJump {
                 }
             }
             Stmt::Continue(cont) if self.loops == 0 => self.found = Some(("continue", cont.span)),
-            Stmt::While(w) => {
-                self.visit_condition(&w.condition);
-                self.in_loop(&w.body);
+            Stmt::While(_) | Stmt::For(_) | Stmt::ForOf(_) | Stmt::Loop(_) => {
+                ast::walk_loop_entry(self, stmt);
+                self.loops += 1;
+                ast::walk_loop_turns(self, stmt);
+                self.loops -= 1;
             }
-            Stmt::For(f) => {
-                if let Some(init) = &f.init {
-                    self.visit_stmt(init);
-                }
-                if let Some(cond) = &f.condition {
-                    self.visit_condition(cond);
-                }
-                if let Some(update) = &f.update {
-                    self.visit_expr(update);
-                }
-                self.in_loop(&f.body);
-            }
-            Stmt::ForOf(f) => {
-                self.visit_expr(&f.iterable);
-                self.in_loop(&f.body);
-            }
-            Stmt::Loop(l) => self.in_loop(&l.body),
             Stmt::LabeledBlock(lb) => self.in_label(&lb.label.name, &lb.block),
             _ => ast::walk_stmt(self, stmt),
         }

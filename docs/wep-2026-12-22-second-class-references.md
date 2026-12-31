@@ -507,6 +507,8 @@ examples there quote fixtures that compile.
 - Nothing judges a write to a cell or a `global` while it is lent. One that
   certainly reaches what is lent is no error, one that may does not warn, and a
   build that checks contracts traps at neither.
+- A closure lent to a projection is not judged past the projection's call. In
+  `for let _ of &noting(&xs, &mut |x| n += x)`, the body may use `n`.
 - A build that checks contracts does not trap at a `Borrow` whose handle number
   was given to another resource.
 - A projection that hands on a scalar or a `variant` it was lent, as

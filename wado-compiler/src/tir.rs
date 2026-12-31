@@ -2457,6 +2457,30 @@ pub fn block_result_type(tt: &TypeTable, block: &TirBlock) -> TypeId {
         .unwrap_or(TypeTable::UNIT)
 }
 
+impl TirStmtKind {
+    /// Where this is a loop, what it evaluates once, ahead of its first turn,
+    /// and the block each turn runs. A bare jump in the first is one of the code
+    /// around the loop.
+    pub fn as_loop(&self) -> Option<(Option<&TirExpr>, &TirBlock)> {
+        match self {
+            Self::Loop { body } => Some((None, body)),
+            Self::WalkLoop { call, body, .. } => Some((Some(call), body)),
+            Self::VariadicForOf { iterable, body, .. } => Some((Some(iterable), body)),
+            _ => None,
+        }
+    }
+
+    /// [`Self::as_loop`], to rewrite.
+    pub fn as_loop_mut(&mut self) -> Option<(Option<&mut TirExpr>, &mut TirBlock)> {
+        match self {
+            Self::Loop { body } => Some((None, body)),
+            Self::WalkLoop { call, body, .. } => Some((Some(call), body)),
+            Self::VariadicForOf { iterable, body, .. } => Some((Some(iterable), body)),
+            _ => None,
+        }
+    }
+}
+
 /// The loops and labeled blocks a walk has entered since the region it
 /// started at: a bare `break` / `continue` inside one of the loops, and a
 /// `break L` inside `L`, stay in the region.

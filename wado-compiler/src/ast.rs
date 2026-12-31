@@ -1034,28 +1034,10 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
                 v.visit_block(eb);
             }
         }
-        Stmt::While(s) => {
-            v.visit_condition(&s.condition);
-            v.visit_block(&s.body);
+        Stmt::While(_) | Stmt::For(_) | Stmt::ForOf(_) | Stmt::Loop(_) => {
+            walk_loop_entry(v, stmt);
+            walk_loop_turns(v, stmt);
         }
-        Stmt::For(s) => {
-            if let Some(init) = &s.init {
-                v.visit_stmt(init);
-            }
-            if let Some(cond) = &s.condition {
-                v.visit_condition(cond);
-            }
-            if let Some(update) = &s.update {
-                v.visit_expr(update);
-            }
-            v.visit_block(&s.body);
-        }
-        Stmt::ForOf(s) => {
-            v.visit_lendable_expr(&s.iterable);
-            v.visit_pattern(&s.binding);
-            v.visit_block(&s.body);
-        }
-        Stmt::Loop(s) => v.visit_block(&s.body),
         Stmt::Match(m) => v.visit_match_expr(m),
         Stmt::Break(s) => {
             walk_idents(v, &s.label);
@@ -1076,6 +1058,47 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
         }
         Stmt::Item(item) => v.visit_item(item),
         Stmt::Error(_) => {}
+    }
+}
+
+/// Walks what the loop `stmt` runs once, ahead of its first turn. An unlabeled
+/// jump there is one of the code around the loop.
+pub fn walk_loop_entry<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
+    match stmt {
+        Stmt::For(s) => {
+            if let Some(init) = &s.init {
+                v.visit_stmt(init);
+            }
+        }
+        Stmt::ForOf(s) => v.visit_lendable_expr(&s.iterable),
+        Stmt::While(_) | Stmt::Loop(_) => {}
+        _ => unreachable!("the statement is a loop"),
+    }
+}
+
+/// Walks what the loop `stmt` runs each turn. An unlabeled jump there is the
+/// loop's.
+pub fn walk_loop_turns<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
+    match stmt {
+        Stmt::While(s) => {
+            v.visit_condition(&s.condition);
+            v.visit_block(&s.body);
+        }
+        Stmt::For(s) => {
+            if let Some(cond) = &s.condition {
+                v.visit_condition(cond);
+            }
+            if let Some(update) = &s.update {
+                v.visit_expr(update);
+            }
+            v.visit_block(&s.body);
+        }
+        Stmt::ForOf(s) => {
+            v.visit_pattern(&s.binding);
+            v.visit_block(&s.body);
+        }
+        Stmt::Loop(s) => v.visit_block(&s.body),
+        _ => unreachable!("the statement is a loop"),
     }
 }
 

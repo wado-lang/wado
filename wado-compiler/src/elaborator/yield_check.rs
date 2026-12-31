@@ -331,8 +331,9 @@ impl<'a> AstVisitor<'a> for Inside<'a> {
             }
             Stmt::Continue(_) if self.loops == 0 => self.jumps.push((None, Jump::Continue)),
             Stmt::Loop(_) | Stmt::While(_) | Stmt::For(_) | Stmt::ForOf(_) => {
+                ast::walk_loop_entry(self, stmt);
                 self.loops += 1;
-                ast::walk_stmt(self, stmt);
+                ast::walk_loop_turns(self, stmt);
                 self.loops -= 1;
                 return;
             }

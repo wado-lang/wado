@@ -239,14 +239,10 @@ impl TypeSystem {
         methods: impl FnOnce(AstId) -> Option<DefId>,
         statics: impl FnOnce(AstId) -> Option<DefId>,
     ) -> Option<RefKind> {
-        let callee = match expr {
-            Expr::Ident(ident) => return names(ident.id),
-            Expr::MethodCall(call) => methods(call.id),
-            Expr::StaticMethodCall(call) => statics(call.id),
-            Expr::Call(call) => statics(call.id),
-            _ => None,
-        }?;
-        self.callee_lends(callee)
+        if let Expr::Ident(ident) = expr {
+            return names(ident.id);
+        }
+        self.callee_lends(called_by(expr, methods, statics)?)
     }
 
     /// How a call of `callee` lends its result, where it is a projection.
@@ -1078,6 +1074,22 @@ impl<K: Clone + Eq + Hash> ExpandingSteps<K> {
             .filter(|(writer, from, to)| reaches(steps, to.clone(), &(writer.clone(), *from)))
             .map(|(writer, _, _)| writer)
             .collect()
+    }
+}
+
+/// The declaration `expr` calls, where it is a call. `methods` and `statics`
+/// answer the declaration a dispatch recorded.
+pub(super) fn called_by(
+    expr: &Expr,
+    methods: impl FnOnce(AstId) -> Option<DefId>,
+    statics: impl FnOnce(AstId) -> Option<DefId>,
+) -> Option<DefId> {
+    match expr {
+        Expr::MethodCall(call) => methods(call.id),
+        Expr::StaticMethodCall(call) => statics(call.id),
+        Expr::Call(call) => statics(call.id),
+        Expr::TaggedTemplate(tagged) => statics(tagged.id),
+        _ => None,
     }
 }
 

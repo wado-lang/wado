@@ -136,7 +136,7 @@ fn expand(function: &mut TirFunction, walks: &Walks, serial: &mut u32) {
             locals: &mut function.locals,
             local_count: &mut function.local_count,
         },
-        address_taken: Some(&mut function.address_taken_locals),
+        address_taken: &mut function.address_taken_locals,
         serial,
     }
     .visit_block(&mut body);
@@ -147,8 +147,7 @@ fn expand(function: &mut TirFunction, walks: &Walks, serial: &mut u32) {
 struct Expand<'a, 'l> {
     walks: &'a Walks,
     frame: FrameLocals<'l>,
-    /// `None` in a closure, whose are found once its body is final.
-    address_taken: Option<&'l mut IndexSet<u32>>,
+    address_taken: &'l mut IndexSet<u32>,
     serial: &'a mut u32,
 }
 
@@ -158,6 +157,7 @@ impl TirMutVisitor for Expand<'_, '_> {
             params,
             body,
             body_locals,
+            address_taken_locals,
             ..
         } = &mut expr.kind
         {
@@ -167,7 +167,7 @@ impl TirMutVisitor for Expand<'_, '_> {
                     params,
                     body_locals,
                 },
-                address_taken: None,
+                address_taken: address_taken_locals,
                 serial: self.serial,
             }
             .visit_expr(body);
@@ -198,10 +198,8 @@ impl Expand<'_, '_> {
         let name = name.to_string();
         let is_mut = self.frame.is_mut(index);
         let copy = self.frame.alloc(name, type_id, is_mut);
-        if let Some(taken) = &mut self.address_taken
-            && taken.contains(&index)
-        {
-            taken.insert(copy);
+        if self.address_taken.contains(&index) {
+            self.address_taken.insert(copy);
         }
         copy
     }
@@ -230,9 +228,8 @@ impl Expand<'_, '_> {
             self.frame
                 .alloc(local.name.clone(), local.type_id, local.is_mut);
         }
-        if let Some(taken) = &mut self.address_taken {
-            taken.extend(walk.address_taken_locals.iter().map(|index| index + offset));
-        }
+        self.address_taken
+            .extend(walk.address_taken_locals.iter().map(|index| index + offset));
         let mut stmts: Vec<TirStmt> = (walk.params.iter().zip(args.into_vec()))
             .map(|(param, arg)| {
                 TirStmt::new(

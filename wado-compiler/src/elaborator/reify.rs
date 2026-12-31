@@ -3035,7 +3035,9 @@ impl<'a> Reify<'a> {
             ast::Expr::Range(range) => self.reify_range(range, ctx),
             ast::Expr::TemplateString(template) => self.reify_template_string(template, ctx),
             ast::Expr::TaggedTemplate(tagged) => {
-                self.reify_tagged_template(tagged, ctx, recorded_type)
+                self.lending_place(expr, recorded_type, |this, call_type| {
+                    this.reify_tagged_template(tagged, ctx, call_type)
+                })
             }
             ast::Expr::Matches(m) => self.reify_matches(m, ctx),
             ast::Expr::CompoundAssign(compound) => self.reify_compound_assign(compound, ctx),
@@ -3749,13 +3751,13 @@ impl<'a> Reify<'a> {
         info: ForOfIteratorInfo,
     ) -> TirStmt {
         let span = for_of.span;
-        let mut frame = ctx.enter_loop();
-        let ctx = &mut *frame;
         let unique_id = ctx.fresh_serial();
         let iter_var = minted_name("iter", unique_id);
         let label = minted_name("for_of", unique_id);
 
         let mut operand = self.reify_expr(&for_of.iterable, ctx, None);
+        let mut frame = ctx.enter_loop();
+        let ctx = &mut *frame;
         if operand.type_id != info.operand_type {
             operand = self.unwrapped_reference(operand);
             assert_eq!(
@@ -3924,8 +3926,6 @@ impl<'a> Reify<'a> {
     /// `for let v of walk() { body }` as a [`TirStmtKind::WalkLoop`].
     fn reify_walk_for_of(&mut self, for_of: &ast::ForOfStmt, ctx: &mut FunctionContext) -> TirStmt {
         let span = for_of.span;
-        let mut frame = ctx.enter_loop();
-        let ctx = &mut *frame;
         let place = self.reify_expr(&for_of.iterable, ctx, None);
         let TirExprKind::Unary {
             op: TirUnaryOp::Deref,
@@ -3935,7 +3935,8 @@ impl<'a> Reify<'a> {
             unreachable!("a call of a walk is the place it lends")
         };
         let type_id = call.type_id;
-        let mut scope = ctx.enter_scope();
+        let mut frame = ctx.enter_loop();
+        let mut scope = frame.enter_scope();
         let pattern =
             self.reify_binder_pattern(&for_of.binding, type_id, for_of.is_mut, span, &mut scope);
         let body = self.reify_block(&for_of.body, &mut scope, None);
@@ -3968,8 +3969,6 @@ impl<'a> Reify<'a> {
         walk: ForOfIndexWalk,
     ) -> TirStmt {
         let span = for_of.span;
-        let mut frame = ctx.enter_loop();
-        let ctx = &mut *frame;
         let label = minted_name("for_of", ctx.fresh_serial());
         let mut head = Vec::new();
         let operand = self.reify_expr(&for_of.iterable, ctx, None);
@@ -4434,10 +4433,9 @@ impl<'a> Reify<'a> {
         let span = f.span;
         let body_label = for_body_label(ctx.fresh_serial());
 
-        let mut frame = ctx.enter_loop();
-        let ctx = &mut frame.enter_scope();
-
-        let init = f.init.as_ref().and_then(|init| self.reify_stmt(init, ctx));
+        let mut scope = ctx.enter_scope();
+        let init = (f.init.as_ref()).and_then(|init| self.reify_stmt(init, &mut scope));
+        let ctx = &mut scope.enter_loop();
 
         // An always-true condition tests nothing: only a `break` leaves.
         let condition = f.condition.as_ref().filter(|c| !c.is_always_true());
@@ -11451,8 +11449,12 @@ impl TirMutVisitor for ExitStores<'_, '_> {
             TirStmtKind::Loop { .. }
             | TirStmtKind::WalkLoop { .. }
             | TirStmtKind::VariadicForOf { .. } => {
+                let (entry, body) = stmt.kind.as_loop_mut().expect("each is a loop");
+                if let Some(entry) = entry {
+                    self.visit_expr(entry);
+                }
                 self.scope.enter_loop();
-                self.walk_stmt(stmt);
+                self.visit_block(body);
                 self.scope.leave_loop();
             }
             TirStmtKind::LabeledBlock { label, block } => {
@@ -11512,8 +11514,12 @@ impl TirRefVisitor for ExitFinder {
             TirStmtKind::Loop { .. }
             | TirStmtKind::WalkLoop { .. }
             | TirStmtKind::VariadicForOf { .. } => {
+                let (entry, body) = stmt.kind.as_loop().expect("each is a loop");
+                if let Some(entry) = entry {
+                    self.visit_expr(entry);
+                }
                 self.scope.enter_loop();
-                self.walk_stmt(stmt);
+                self.visit_block(body);
                 self.scope.leave_loop();
             }
             TirStmtKind::LabeledBlock { label, block } => self.within_label(label, block),

@@ -1,0 +1,101 @@
+// What a loop evaluates once, before its first turn, is outside the loop: a
+// `break` or `continue` there leaves or continues the loop around it.
+
+struct Countdown { left: i32 }
+
+impl Iterator for Countdown {
+    type Item = i32;
+    fn next(&mut self) -> Option<i32> {
+        if self.left == 0 { return null; }
+        self.left -= 1;
+        return Some(1);
+    }
+}
+
+fn except(xs: &List<i32>, skipped: i32) -> yield &i32 {
+    for let x of xs { if x != skipped { yield &x; } }
+}
+
+#[timeout(seconds = 1)]
+test "`continue` in a walk's argument" {
+    let xs: List<i32> = [1, 2];
+    let mut n = 0;
+    for let mut i = 0; i < 4; i += 1 {
+        for let x of except(&xs, if i == 1 { continue; } else { 9 }) { n += x; }
+    }
+    assert n == 9;
+}
+
+#[timeout(seconds = 1)]
+test "`continue` in an indexed place" {
+    let rows: List<List<i32>> = [[1, 2]];
+    let mut n = 0;
+    for let mut i = 0; i < 4; i += 1 {
+        for let x of &rows[if i == 1 { continue; } else { 0 }] { n += x; }
+    }
+    assert n == 9;
+}
+
+#[timeout(seconds = 1)]
+test "`continue` in an iterator" {
+    let mut n = 0;
+    for let mut i = 0; i < 4; i += 1 {
+        for let x of (Countdown { left: if i == 1 { continue; } else { 2 } }) { n += x; }
+    }
+    assert n == 6;
+}
+
+#[timeout(seconds = 1)]
+test "`continue` in a tuple" {
+    let mut n = 0;
+    for let mut i = 0; i < 4; i += 1 {
+        for let x of [if i == 1 { continue; } else { 2 }, 1] { n += x; }
+    }
+    assert n == 9;
+}
+
+#[timeout(seconds = 1)]
+test "`continue` in an initializer" {
+    let mut n = 0;
+    for let mut i = 0; i < 4; i += 1 {
+        for let mut j = if i == 1 { continue; } else { 0 }; j < 2; j += 1 { n += 1; }
+    }
+    assert n == 6;
+}
+
+test "`break` past a payload that is stored back" {
+    let xs: List<i32> = [1, 2];
+    let mut held: Option<i32> = Some(1);
+    loop {
+        if let Some(mut v) = &mut held {
+            v += 10;
+            for let _ of except(&xs, if v > 5 { break; } else { 9 }) {}
+        }
+        break;
+    }
+    assert held == Some(11);
+}
+
+fn each_past<..T>(held: &mut Option<i32>, t: [..T]) {
+    loop {
+        if let Some(mut v) = &mut held {
+            v += 10;
+            for let _ of (if v > 5 { break; } else { t }) {}
+        }
+        break;
+    }
+}
+
+test "`break` in the pack a generic function walks" {
+    let mut held: Option<i32> = Some(1);
+    each_past(&mut held, [1, "a"]);
+    assert held == Some(11);
+}
+
+fn three(n: i32 = settled: { while (if true { break; } else { false }) {} 3 }) -> i32 {
+    return n;
+}
+
+test "a condition is in its own loop" {
+    assert three() == 3;
+}

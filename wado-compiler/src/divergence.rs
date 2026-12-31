@@ -35,18 +35,17 @@ fn stmt_always_exits(types: &impl ExprTypes, stmt: &ast::Stmt) -> bool {
         ast::Stmt::If(if_stmt) => {
             branches_always_exit(types, &if_stmt.then_block, if_stmt.else_block.as_ref())
         }
-        ast::Stmt::Loop(loop_stmt) => !loop_body_can_escape(&loop_stmt.body),
+        ast::Stmt::Loop(_) => !loop_can_escape(stmt),
         // `while true` is the same loop written differently: reify desugars it
         // to `loop { if !true { break } B }`, so only a `break` in `B` ends it.
-        ast::Stmt::While(w) if w.condition.is_always_true() => !loop_body_can_escape(&w.body),
-        // So is a C-style `for` with no condition, or one always true: its
-        // `init` and `update` cannot leave it.
+        ast::Stmt::While(w) if w.condition.is_always_true() => !loop_can_escape(stmt),
+        // So is a C-style `for` with no condition, or one always true.
         ast::Stmt::For(f)
             if f.condition
                 .as_ref()
                 .is_none_or(ast::Condition::is_always_true) =>
         {
-            !loop_body_can_escape(&f.body)
+            !loop_can_escape(stmt)
         }
         ast::Stmt::LabeledBlock(lb) => labeled_block_always_exits(types, &lb.block, &lb.label.name),
         ast::Stmt::Match(m) => arms_always_exit(types, &m.arms),
@@ -183,6 +182,9 @@ pub(crate) enum Step {
     Skip,
     /// Not matched here; continue descending into children.
     Descend,
+    /// A loop that binds what is searched for, so descend only into what it
+    /// runs ahead of its first turn.
+    LoopEntry,
 }
 
 /// `'t` is the tree's own lifetime, so a probe may keep what it visits.
@@ -193,8 +195,8 @@ pub(crate) trait AstTreeProbe<'t> {
     }
 }
 
-/// Searches a loop body for an unlabeled `break` the loop binds. A nested loop
-/// binds its own.
+/// Searches a loop's turns for an unlabeled `break` the loop binds. A nested
+/// loop binds its own.
 struct LoopEscape;
 
 impl AstTreeProbe<'_> for LoopEscape {
@@ -202,7 +204,7 @@ impl AstTreeProbe<'_> for LoopEscape {
         match stmt {
             ast::Stmt::Break(b) if b.label.is_none() => Step::Match,
             ast::Stmt::Loop(_) | ast::Stmt::While(_) | ast::Stmt::For(_) | ast::Stmt::ForOf(_) => {
-                Step::Skip
+                Step::LoopEntry
             }
             _ => Step::Descend,
         }
@@ -232,8 +234,8 @@ impl AstTreeProbe<'_> for BreakToLabel<'_> {
     }
 }
 
-fn loop_body_can_escape(body: &ast::Block) -> bool {
-    any_in_tree(body, &mut LoopEscape)
+fn loop_can_escape(stmt: &ast::Stmt) -> bool {
+    search(&mut LoopEscape, |search| ast::walk_loop_turns(search, stmt))
 }
 
 fn block_can_break_to_label(block: &ast::Block, label: &str) -> bool {
@@ -243,11 +245,15 @@ fn block_can_break_to_label(block: &ast::Block, label: &str) -> bool {
 /// Whether `probe` matches anywhere in `block`. The walk stops at a closure
 /// body and at a local item, which have control flow of their own.
 pub(crate) fn any_in_tree<'t, P: AstTreeProbe<'t>>(block: &'t ast::Block, probe: &mut P) -> bool {
+    search(probe, |search| search.visit_block(block))
+}
+
+fn search<'p, P>(probe: &'p mut P, walk: impl FnOnce(&mut Search<'p, P>)) -> bool {
     let mut search = Search {
         probe,
         found: false,
     };
-    search.visit_block(block);
+    walk(&mut search);
     search.found
 }
 
@@ -265,6 +271,7 @@ impl<'t, P: AstTreeProbe<'t>> AstVisitor<'t> for Search<'_, P> {
             Step::Match => self.found = true,
             Step::Skip => {}
             Step::Descend => ast::walk_stmt(self, stmt),
+            Step::LoopEntry => ast::walk_loop_entry(self, stmt),
         }
     }
 
@@ -277,6 +284,7 @@ impl<'t, P: AstTreeProbe<'t>> AstVisitor<'t> for Search<'_, P> {
             Step::Skip => {}
             Step::Descend if matches!(expr, ast::Expr::Closure(_)) => {}
             Step::Descend => ast::walk_expr(self, expr),
+            Step::LoopEntry => unreachable!("a loop is a statement"),
         }
     }
 
@@ -443,12 +451,18 @@ struct TirBreakSearch<'a> {
 
 impl TirRefVisitor for TirBreakSearch<'_> {
     fn visit_stmt(&mut self, stmt: &TirStmt) {
+        if self.label.is_none()
+            && let Some((entry, _)) = stmt.kind.as_loop()
+        {
+            if let Some(entry) = entry {
+                self.visit_expr(entry);
+            }
+            return;
+        }
         match &stmt.kind {
             TirStmtKind::Break { label, .. } if label.as_deref() == self.label => {
                 self.found = true;
             }
-            TirStmtKind::Loop { .. } if self.label.is_none() => {}
-            TirStmtKind::WalkLoop { call, .. } if self.label.is_none() => self.visit_expr(call),
             TirStmtKind::LabeledBlock { label, .. } if Some(label.as_str()) == self.label => {}
             _ => self.walk_stmt(stmt),
         }

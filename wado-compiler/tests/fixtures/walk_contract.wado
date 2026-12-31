@@ -16,6 +16,7 @@ struct Row { cells: List<i32> }
 
 impl Tail for Row {
     fn tail(&self, start: i32) -> yield &i32 {
+        if start < 0 { return; }    // only the clause refuses one
         for let x of from(&self.cells, start) { yield &x; }
     }
 }

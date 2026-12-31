@@ -1,0 +1,28 @@
+// A loop in the unrolled body over a tuple is judged for every element, not
+// only for the first one's method.
+
+struct Listed {}
+struct Walked {}
+
+impl Listed {
+    fn over(&self, xs: &List<i32>) -> List<i32> { return xs; }
+}
+
+impl Walked {
+    fn over(&self, xs: &List<i32>) -> yield &i32 {
+        for let x of xs { yield &x; }
+    }
+}
+
+test {
+    let mut xs: List<i32> = [1, 2, 3];
+    for let t of [Listed {}, Walked {}] {
+        for let _ of t.over(&xs) { xs = [9]; }
+    }
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":20:36: analysis error: `xs` is written while `&xs` is lent, until the loop ends"
+}

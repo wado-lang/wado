@@ -51,7 +51,7 @@ use crate::elaborator::scope;
 use crate::elaborator::scope::param_decl;
 use crate::elaborator::solver_bridge::{Commitment, Ordered};
 use crate::elaborator::types::{OverloadedCallForm, RequiredTrait, TraitLookup, TraitMethodMatch};
-use crate::elaborator::tysys::operator_compiler_item;
+use crate::elaborator::tysys::{called_by, operator_compiler_item};
 use crate::name::{FqTraitName, FqTypeName, UNIT_TYPE_NAME};
 use crate::resolve::Resolution;
 use crate::synthesis::template::blanket_settled_slots;
@@ -2412,14 +2412,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// How `expr`, already resolved, lends each element where it calls a walk.
     pub(super) fn walk_lends(&self, expr: &ast::Expr) -> Option<RefKind> {
         let types = &self.sem.types;
-        let callee = match expr.past_vouched() {
-            ast::Expr::MethodCall(call) => types.method_dispatch.get(&call.id)?.method_def,
-            ast::Expr::StaticMethodCall(call) => {
-                types.static_method_dispatch.get(&call.id)?.method_def
-            }
-            ast::Expr::Call(call) => types.static_method_dispatch.get(&call.id)?.method_def,
-            _ => None,
-        }?;
+        let callee = called_by(
+            expr.past_vouched(),
+            |id| types.method_dispatch.get(&id)?.method_def,
+            |id| types.static_method_dispatch.get(&id)?.method_def,
+        )?;
         self.tysys
             .callee_walks(callee)
             .then(|| self.tysys.callee_lends(callee))
