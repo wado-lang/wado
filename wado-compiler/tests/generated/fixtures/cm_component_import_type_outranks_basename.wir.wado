@@ -45,13 +45,13 @@ type "functype//wasi/$wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//./cm_component_import_type_outranks_basename.wado/$cm_binding__wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make" = fn() -> ref "./sub/wasm_import_cm_counter.wat//Counter";  // TypeId(13)
+type "functype//./cm_component_import_type_outranks_basename.wado/$cm_export__$test_0" = fn();  // TypeId(13)
 
-type "functype//./cm_component_import_type_outranks_basename.wado/$cm_export__$test_0" = fn();  // TypeId(14)
+type "functype//./cm_component_import_type_outranks_basename.wado/$test_0$cold0" = fn(u32);  // TypeId(14)
 
-type "functype//./cm_component_import_type_outranks_basename.wado/$test_0$cold0" = fn(u32);  // TypeId(15)
+type "functype//./cm_component_import_type_outranks_basename.wado/$test_0$cold1" = fn(u32);  // TypeId(15)
 
-type "functype//./cm_component_import_type_outranks_basename.wado/$test_0$cold1" = fn(u32);  // TypeId(16)
+type "functype//./sub/wasm_import_cm_counter.wat/$cm_binding__wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make" = fn() -> ref "./sub/wasm_import_cm_counter.wat//Counter";  // TypeId(16)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(17)
 
@@ -147,25 +147,14 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./cm_component_import_type_outranks_basename.wado/$cm_binding__wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make"() with $wado:counter/counter@0.1.0 {
-    let $flat_buf: i32;
-    let $flat: i32;
-    let $struct_result: ref "./sub/wasm_import_cm_counter.wat//Counter";
-    $flat = "wasi/$wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make"();
-    builtin::store_i32(local.tee $flat_buf("mem/realloc"(0, 0, 4, 4)), $flat);
-    $struct_result = struct.new "./sub/wasm_import_cm_counter.wat//Counter" { n: builtin::load_i32($flat_buf) };
-    drop("mem/realloc"($flat_buf, 4, 4, 0));
-    return $struct_result;
-}
-
 fn "./cm_component_import_type_outranks_basename.wado/$cm_export__$test_0"() {
     let $v_0: u32;
-    if @unlikely(local.tee $v_0("./cm_component_import_type_outranks_basename.wado/$cm_binding__wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make"().n) != 7) {
+    if @unlikely(local.tee $v_0("./sub/wasm_import_cm_counter.wat/$cm_binding__wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make"().n) != 7) {
         cold_path;
         "./cm_component_import_type_outranks_basename.wado/$test_0$cold1"($v_0);
         unreachable;
     }
-    if @unlikely(local.tee $v_0("./cm_component_import_type_outranks_basename.wado/$cm_binding__wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make"().n) != 7) {
+    if @unlikely(local.tee $v_0("./sub/wasm_import_cm_counter.wat/$cm_binding__wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make"().n) != 7) {
         cold_path;
         "./cm_component_import_type_outranks_basename.wado/$test_0$cold0"($v_0);
         unreachable;
@@ -187,6 +176,17 @@ fn "./cm_component_import_type_outranks_basename.wado/$test_0$cold1"($v_0) {
 condition: c.n == 7
 c.n: "), used: 108 }, "core:rt/core:rt/inspect_slot_value<u32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
+}
+
+fn "./sub/wasm_import_cm_counter.wat/$cm_binding__wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make"() with $wado:counter/counter@0.1.0 {
+    let $flat_buf: i32;
+    let $flat: i32;
+    let $struct_result: ref "./sub/wasm_import_cm_counter.wat//Counter";
+    $flat = "wasi/$wado:counter-dependency82f65e62c443ef41/counter@0.1.0#make"();
+    builtin::store_i32(local.tee $flat_buf("mem/realloc"(0, 0, 4, 4)), $flat);
+    $struct_result = struct.new "./sub/wasm_import_cm_counter.wat//Counter" { n: builtin::load_i32($flat_buf) };
+    drop("mem/realloc"($flat_buf, 4, 4, 0));
+    return $struct_result;
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

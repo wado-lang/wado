@@ -59,7 +59,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(24)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(25)
 
-type "functype//./hfs_match_let_value_non_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -170,16 +170,12 @@ fn "./hfs_match_let_value_non_unit.wado/run"() with Stdout {
     };
     sum = builtin::i32_wrap_i64(local.tee x_68("wasi/stream-new"()));
     i = builtin::i32_wrap_i64(x_68 >> 32_i64);
-    sum = "./hfs_match_let_value_non_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
+    sum = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
     builtin::array_copy<u8>(local.tee line_159(builtin::array_new<u8>($hfs_v_963 + 1)), 0, $sroa_out_repr_956, 0, $hfs_v_963);
     builtin::array_set<u8>(line_159, $hfs_v_963, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(i, line_159, $hfs_v_963 + 1);
     "wasi/stream-drop-writable"(i);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(sum);
-}
-
-fn "./hfs_match_let_value_non_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./hfs_match_let_value_non_unit.wado/$cm_export__run"() {
@@ -315,6 +311,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

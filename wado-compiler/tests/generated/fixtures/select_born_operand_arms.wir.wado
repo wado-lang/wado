@@ -101,7 +101,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(42)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(43)
 
-type "functype//./select_born_operand_arms.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(44)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(44)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -125,10 +125,6 @@ fn "./select_born_operand_arms.wado/opaque_bool"(x) {
 
 fn "./select_born_operand_arms.wado/opaque_i"(x) {
     return x;
-}
-
-fn "./select_born_operand_arms.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./select_born_operand_arms.wado/$cm_export__run"() {
@@ -245,7 +241,7 @@ fn "./select_born_operand_arms.wado/$cm_export__run"() {
     };
     c = builtin::i32_wrap_i64(local.tee x_121("wasi/stream-new"()));
     a = builtin::i32_wrap_i64(x_121 >> 32_i64);
-    c = "./select_born_operand_arms.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(c);
+    c = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(c);
     builtin::array_copy<u8>(local.tee line_26(builtin::array_new<u8>(x_1 + 1)), 0, $sroa_out_repr_922, 0, x_1);
     builtin::array_set<u8>(line_26, x_1, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(a, line_26, x_1 + 1);
@@ -462,6 +458,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

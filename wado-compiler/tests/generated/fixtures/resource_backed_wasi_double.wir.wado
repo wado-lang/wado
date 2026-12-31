@@ -123,7 +123,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(44)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(45)
 
-type "functype//./resource_backed_wasi_double.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(46)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(46)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -342,7 +342,7 @@ fn "./resource_backed_wasi_double.wado/run"($context) with Stdout {
     };
     $index_2_790 = builtin::i32_wrap_i64(local.tee $cm_pair_7_1251("wasi/stream-new"()));
     $licm_used_24_811 = builtin::i32_wrap_i64($cm_pair_7_1251 >> 32_i64);
-    $index_2_790 = "./resource_backed_wasi_double.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($index_2_790);
+    $index_2_790 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($index_2_790);
     builtin::array_copy<u8>(local.tee line_1262(builtin::array_new<u8>(end_824 + 1)), 0, $sroa_b_repr_16_830, 0, end_824);
     builtin::array_set<u8>(line_1262, end_824, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($licm_used_24_811, line_1262, end_824 + 1);
@@ -357,10 +357,10 @@ condition: this.is_backed_by::<Names>()
             unreachable;
         }
         if ref.is_null(f_2) == 0 {
-            $inline___resource_backed_wasi_double_wado__Closure_10___call_dae_self_0__14__$inline__effect_dispatch__wasi_http_types_wado_Fields__drop_2: block {
+            $inline___resource_backed_wasi_double_wado__Closure_10_run___call_dae_self_0__14__$inline__effect_dispatch__wasi_http_types_wado_Fields__drop_2: block {
                 if ref.is_null($load_269) == 0 {
                     $context_719 = struct.new "./resource_backed_wasi_double.wado//$Context" { wasi:http/types.wado/Fields: local.tee $local_1_715(ref.as_non_null($load_269)).outer };
-                    break $inline___resource_backed_wasi_double_wado__Closure_10___call_dae_self_0__14__$inline__effect_dispatch__wasi_http_types_wado_Fields__drop_2: call_ref "functype/$canonical_closure_fn_2"($indirect_call_13.func, local.tee $indirect_call_13($local_1_715.op_drop).env, f_2, $context_719);
+                    break $inline___resource_backed_wasi_double_wado__Closure_10_run___call_dae_self_0__14__$inline__effect_dispatch__wasi_http_types_wado_Fields__drop_2: call_ref "functype/$canonical_closure_fn_2"($indirect_call_13.func, local.tee $indirect_call_13($local_1_715.op_drop).env, f_2, $context_719);
                 } else {
                     if ref.is_null(f_2.backing) == 0 {
                     } else {
@@ -369,7 +369,7 @@ condition: this.is_backed_by::<Names>()
                         f_2.backing = ref.null eq;
                         "wasi/resource-drop:wasi:http/types.wado#Fields"($index_2_790);
                     }
-                    break $inline___resource_backed_wasi_double_wado__Closure_10___call_dae_self_0__14__$inline__effect_dispatch__wasi_http_types_wado_Fields__drop_2;
+                    break $inline___resource_backed_wasi_double_wado__Closure_10_run___call_dae_self_0__14__$inline__effect_dispatch__wasi_http_types_wado_Fields__drop_2;
                 }
             };
         }
@@ -395,16 +395,12 @@ condition: this.is_backed_by::<Names>()
     };
     $index_2_790 = builtin::i32_wrap_i64(local.tee $cm_pair_7_1251("wasi/stream-new"()));
     $licm_used_24_811 = builtin::i32_wrap_i64($cm_pair_7_1251 >> 32_i64);
-    $index_2_790 = "./resource_backed_wasi_double.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($index_2_790);
+    $index_2_790 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($index_2_790);
     builtin::array_copy<u8>(local.tee $sroa_b_repr_16_830(builtin::array_new<u8>(7)), 0, global:./resource_backed_wasi_double.wado::$const_obj_0, 0, 6);
     builtin::array_set<u8>($sroa_b_repr_16_830, 6, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($licm_used_24_811, $sroa_b_repr_16_830);
     "wasi/stream-drop-writable"($licm_used_24_811);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($index_2_790);
-}
-
-fn "./resource_backed_wasi_double.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./resource_backed_wasi_double.wado/$cm_export__run"() {
@@ -491,6 +487,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:prelude/traits.wado/wasi:http/types.wado/Fields^core:prelude/traits.wado/Backing::$contract$backing<./resource_backed_wasi_double.wado/Names>$contract_report0"(self, $site) {

@@ -53,9 +53,9 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(22)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(23)
 
-type "functype//./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get" = fn() -> i32;  // TypeId(24)
+type "functype//./sub/wasm_import_cm_types_only.wat/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get" = fn() -> i32;  // TypeId(24)
 
-type "functype//./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#value" = fn(i32) -> u32;  // TypeId(25)
+type "functype//./sub/wasm_import_cm_types_only.wat/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#value" = fn(i32) -> u32;  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -73,14 +73,6 @@ import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
-fn "./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get"() with Api {
-    return "wasi/$a:x-dependencyb0a997bb23294a43/api@0.1.0#get"();
-}
-
-fn "./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#value"(t) with Api {
-    return "wasi/$a:x-dependencyb0a997bb23294a43/api@0.1.0#value"(t);
-}
-
 fn "./cm_component_import_types_only_interface.wado/$cm_export__run"() {
     let pos: i32;
     let $sroa_t_h0_120: u32;
@@ -92,7 +84,7 @@ fn "./cm_component_import_types_only_interface.wado/$cm_export__run"() {
     let $sroa_out_repr_287: ref Array<u8>;
     let line: ref Array<u8>;
     let $sroa_write_back_289: ref "core:prelude/string.wado//String";
-    $sroa_t_h0_120 = "./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#value"(local.tee t_0("./cm_component_import_types_only_interface.wado/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get"()));
+    $sroa_t_h0_120 = "./sub/wasm_import_cm_types_only.wat/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#value"(local.tee t_0("./sub/wasm_import_cm_types_only.wat/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get"()));
     $sroa_out_repr_287 = builtin::array_new<u8>(16);
     $inline_core_prelude_string_wado_String__format___cm_component_import_types_only_interface_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_19: block {
         break $inline_core_prelude_string_wado_String__format___cm_component_import_types_only_interface_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_19;
@@ -162,6 +154,14 @@ fn "./cm_component_import_types_only_interface.wado/$cm_export__run"() {
         "wasi/resource-drop:./sub/wasm_import_cm_types_only.wat#Types::Thing"(t_0);
     }
     "wasi/task-return"(0);
+}
+
+fn "./sub/wasm_import_cm_types_only.wat/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#get"() with Api {
+    return "wasi/$a:x-dependencyb0a997bb23294a43/api@0.1.0#get"();
+}
+
+fn "./sub/wasm_import_cm_types_only.wat/$cm_binding__a:x-dependencyb0a997bb23294a43/api@0.1.0#value"(t) with Api {
+    return "wasi/$a:x-dependencyb0a997bb23294a43/api@0.1.0#value"(t);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

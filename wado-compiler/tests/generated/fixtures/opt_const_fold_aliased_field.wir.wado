@@ -123,7 +123,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(50)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(51)
 
-type "functype//./opt_const_fold_aliased_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(52)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(52)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -153,10 +153,6 @@ fn "./opt_const_fold_aliased_field.wado/via_call"(a, b) {
     return a.value;
 }
 
-fn "./opt_const_fold_aliased_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./opt_const_fold_aliased_field.wado/$cm_export__run"() {
     let $v_0: i32;
     let $sroa_$pattern_temp_0_1_29: i32;
@@ -175,7 +171,7 @@ fn "./opt_const_fold_aliased_field.wado/$cm_export__run"() {
     }
     $v_0 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $v_0 = "./opt_const_fold_aliased_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($v_0);
+    $v_0 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($v_0);
     builtin::array_copy<u8>(local.tee line_28(builtin::array_new<u8>(3)), 0, global:./opt_const_fold_aliased_field.wado::$const_obj_0, 0, 2);
     builtin::array_set<u8>(line_28, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, line_28);
@@ -384,6 +380,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

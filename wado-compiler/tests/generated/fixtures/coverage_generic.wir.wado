@@ -27,17 +27,17 @@ type "functype//wasi/$core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//./coverage_generic.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(11)
+type "functype//./coverage_generic.wado/$cm_export__$test_0_generic_and_default" = fn();  // TypeId(11)
 
-type "functype//./coverage_generic.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(12)
+type "functype//./coverage_generic.wado/$cm_export__$test_trap_1_traps_after_a_region" = fn();  // TypeId(12)
 
-type "functype//./coverage_generic.wado/$cm_export__$test_0_generic_and_default" = fn();  // TypeId(13)
+type "functype//./coverage_generic.wado/check$cold0$dae[n]" = fn();  // TypeId(13)
 
-type "functype//./coverage_generic.wado/$cm_export__$test_trap_1_traps_after_a_region" = fn();  // TypeId(14)
+type "functype//./coverage_generic.wado/$initialize_modules$cold0" = fn();  // TypeId(14)
 
-type "functype//./coverage_generic.wado/check$cold0$dae[n]" = fn();  // TypeId(15)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(15)
 
-type "functype//./coverage_generic.wado/$initialize_modules$cold0" = fn();  // TypeId(16)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(16)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(17)
 
@@ -108,14 +108,6 @@ global mut global:core:rt::COVERAGE_COUNTS: ref null Array<i64> = ref.null none;
 global mut global:./coverage_generic.wado::$modules_initialized: bool = 0;
 global global:./coverage_generic.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 101, 103, 97, 116, 105, 118, 101), used: 8 };
 
-fn "./coverage_generic.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
-}
-
-fn "./coverage_generic.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
-}
-
 fn "./coverage_generic.wado/$cm_export__$test_0_generic_and_default"() {
     let id: i32;
     let len_34: i32;
@@ -135,7 +127,7 @@ fn "./coverage_generic.wado/$cm_export__$test_0_generic_and_default"() {
         l1: loop {
             break_if b0 id >= len_34;
             if local.tee runs(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, id)) > 1_i64 {
-                "./coverage_generic.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
+                "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
             }
             id = id + 1;
             continue l1;
@@ -164,6 +156,14 @@ fn "./coverage_generic.wado/check$cold0$dae[n]"() {
 fn "./coverage_generic.wado/$initialize_modules$cold0"() {
     "core:rt/$initialize_module"();
     global:./coverage_generic.wado::$modules_initialized = 1;
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -310,7 +310,7 @@ fn "core:rt/coverage_probe$cold0"(id, len) {
         global:core:rt::COVERAGE_COUNTS = grown;
     }
     builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, id, 1_i64);
-    "./coverage_generic.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
+    "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
 }
 
 fn "core:rt/coverage_probe$specialized0$dae[id]"() {

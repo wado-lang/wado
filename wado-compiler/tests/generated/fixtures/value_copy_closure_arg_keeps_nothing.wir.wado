@@ -108,7 +108,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(43)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(44)
 
-type "functype//./value_copy_closure_arg_keeps_nothing.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(45)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(45)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -129,7 +129,7 @@ fn "./value_copy_closure_arg_keeps_nothing.wado/arms_with"(key) {
     let self_27: ref "core:prelude/list.wado//List<i32>";
     let elements_8: ref "Array<./value_copy_closure_arg_keeps_nothing.wado/Arm>";
     elements_8 = array.new_fixed<ref "./value_copy_closure_arg_keeps_nothing.wado//Arm">(struct.new "./value_copy_closure_arg_keeps_nothing.wado//Arm" { keys: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 } });
-    $fused_$inline_core_prelude_list_wado_List___value_copy_closure_arg_keeps_nothing_wado_Arm__core_prelude_slice_wado_Sequence__positionwith____Closure_0_sroa_return__2: block {
+    $fused_$inline_core_prelude_list_wado_List___value_copy_closure_arg_keeps_nothing_wado_Arm__core_prelude_slice_wado_Sequence__positionwith_____value_copy_closure_arg_keeps_nothing_wado__Closure_0_arms_with_sroa_return__2: block {
         i_14 = 0;
         b0: block {
             l1: loop {
@@ -141,19 +141,15 @@ fn "./value_copy_closure_arg_keeps_nothing.wado/arms_with"(key) {
                     }
                     builtin::array_set<i32>(self_27.repr, i_14, key);
                     self_27.used = i_14 + 1;
-                    break $fused_$inline_core_prelude_list_wado_List___value_copy_closure_arg_keeps_nothing_wado_Arm__core_prelude_slice_wado_Sequence__positionwith____Closure_0_sroa_return__2;
+                    break $fused_$inline_core_prelude_list_wado_List___value_copy_closure_arg_keeps_nothing_wado_Arm__core_prelude_slice_wado_Sequence__positionwith_____value_copy_closure_arg_keeps_nothing_wado__Closure_0_arms_with_sroa_return__2;
                 }
                 i_14 = i_14 + 1;
                 continue l1;
             };
         };
-        break $fused_$inline_core_prelude_list_wado_List___value_copy_closure_arg_keeps_nothing_wado_Arm__core_prelude_slice_wado_Sequence__positionwith____Closure_0_sroa_return__2;
+        break $fused_$inline_core_prelude_list_wado_List___value_copy_closure_arg_keeps_nothing_wado_Arm__core_prelude_slice_wado_Sequence__positionwith_____value_copy_closure_arg_keeps_nothing_wado__Closure_0_arms_with_sroa_return__2;
     };
     return elements_8, 1;
-}
-
-fn "./value_copy_closure_arg_keeps_nothing.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./value_copy_closure_arg_keeps_nothing.wado/$cm_export__run"() {
@@ -217,7 +213,7 @@ fn "./value_copy_closure_arg_keeps_nothing.wado/$cm_export__run"() {
     };
     $mv$arms$used = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_126 = builtin::i32_wrap_i64(x >> 32_i64);
-    $mv$arms$used = "./value_copy_closure_arg_keeps_nothing.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv$arms$used);
+    $mv$arms$used = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv$arms$used);
     builtin::array_copy<u8>(local.tee line_51(builtin::array_new<u8>(used + 1)), 0, $sroa_out_repr_507, 0, used);
     builtin::array_set<u8>(line_51, used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_126, line_51, used + 1);
@@ -389,6 +385,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

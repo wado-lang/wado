@@ -181,7 +181,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(70)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(71)
 
-type "functype//./inline_mutual_recursive_generic_visit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(72)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(72)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -198,10 +198,6 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./inline_mutual_recursive_generic_visit.wado::$const_obj_0: ref "core:prelude/list.wado//List<./inline_mutual_recursive_generic_visit.wado/Node>" = struct.new "core:prelude/list.wado//List<./inline_mutual_recursive_generic_visit.wado/Node>" { repr: array.new_fixed<ref "./inline_mutual_recursive_generic_visit.wado//Node">(struct.new "./inline_mutual_recursive_generic_visit.wado//Node::Leaf" { discriminant: 0, payload_0: struct.new "./inline_mutual_recursive_generic_visit.wado//LeafNode" { value: 1 } }, struct.new "./inline_mutual_recursive_generic_visit.wado//Node::Branch" { discriminant: 1, payload_0: struct.new "./inline_mutual_recursive_generic_visit.wado//BranchNode" { children: struct.new "core:prelude/list.wado//List<./inline_mutual_recursive_generic_visit.wado/Node>" { repr: array.new_fixed<ref "./inline_mutual_recursive_generic_visit.wado//Node">(struct.new "./inline_mutual_recursive_generic_visit.wado//Node::Leaf" { discriminant: 0, payload_0: struct.new "./inline_mutual_recursive_generic_visit.wado//LeafNode" { value: 2 } }, struct.new "./inline_mutual_recursive_generic_visit.wado//Node::Leaf" { discriminant: 0, payload_0: struct.new "./inline_mutual_recursive_generic_visit.wado//LeafNode" { value: 3 } }), used: 2 } } }), used: 2 };
-
-fn "./inline_mutual_recursive_generic_visit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./inline_mutual_recursive_generic_visit.wado/$cm_export__run"() {
     let $sroa_t_h0_166: i32;
@@ -266,7 +262,7 @@ fn "./inline_mutual_recursive_generic_visit.wado/$cm_export__run"() {
     };
     $sroa_t_h0_166 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_128 = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_t_h0_166 = "./inline_mutual_recursive_generic_visit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_166);
+    $sroa_t_h0_166 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_166);
     builtin::array_copy<u8>(local.tee line_53(builtin::array_new<u8>($sroa_out_used_512 + 1)), 0, $sroa_out_repr_511, 0, $sroa_out_used_512);
     builtin::array_set<u8>(line_53, $sroa_out_used_512, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_128, line_53, $sroa_out_used_512 + 1);
@@ -508,6 +504,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<./inline_mutual_recursive_generic_visit.wado/Node>"(value) {

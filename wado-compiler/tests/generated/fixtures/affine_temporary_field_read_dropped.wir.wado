@@ -47,7 +47,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(19)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(20)
 
-type "functype//./affine_temporary_field_read_dropped.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -67,10 +67,6 @@ global global:./affine_temporary_field_read_dropped.wado::$const_obj_1: ref "cor
 global global:./affine_temporary_field_read_dropped.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 61, 50), used: 3 };
 global global:./affine_temporary_field_read_dropped.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(100, 114, 111, 112, 32, 49), used: 6 };
 
-fn "./affine_temporary_field_read_dropped.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./affine_temporary_field_read_dropped.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_28_36: i32;
     let $sroa_$pattern_temp_0_1_29_37: i32;
@@ -80,7 +76,7 @@ fn "./affine_temporary_field_read_dropped.wado/$cm_export__run"() {
     "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_temporary_field_read_dropped.wado::$const_obj_3).repr, $mv_arg_1.used);
     $sroa_$pattern_temp_0_0_28_36 = builtin::i32_wrap_i64(local.tee $cm_pair_7_15("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_37 = builtin::i32_wrap_i64($cm_pair_7_15 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28_36 = "./affine_temporary_field_read_dropped.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_36);
+    $sroa_$pattern_temp_0_0_28_36 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_36);
     builtin::array_copy<u8>(local.tee line_26(builtin::array_new<u8>(4)), 0, global:./affine_temporary_field_read_dropped.wado::$const_obj_2.repr, 0, 3);
     builtin::array_set<u8>(line_26, 3, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29_37, line_26, 4);
@@ -89,7 +85,7 @@ fn "./affine_temporary_field_read_dropped.wado/$cm_export__run"() {
     "core:rt/debug_println"(local.tee $mv_arg_1(global:./affine_temporary_field_read_dropped.wado::$const_obj_1).repr, $mv_arg_1.used);
     $sroa_$pattern_temp_0_0_28_36 = builtin::i32_wrap_i64(local.tee $cm_pair_7_15("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_37 = builtin::i32_wrap_i64($cm_pair_7_15 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28_36 = "./affine_temporary_field_read_dropped.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_36);
+    $sroa_$pattern_temp_0_0_28_36 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_36);
     builtin::array_copy<u8>(local.tee line_26(builtin::array_new<u8>(4)), 0, global:./affine_temporary_field_read_dropped.wado::$const_obj_0, 0, 3);
     builtin::array_set<u8>(line_26, 3, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_37, line_26);
@@ -154,6 +150,10 @@ fn "core:rt/debug_println"($mv$message$repr, $mv$message$used) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

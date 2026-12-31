@@ -60,7 +60,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(24)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(25)
 
-type "functype//./range_check_widened_index_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -142,10 +142,6 @@ fn "./range_check_widened_index_wir.wado/count"($mv$xs$repr, $mv$xs$used) {
         };
     };
     return inside, outside, wide;
-}
-
-fn "./range_check_widened_index_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./range_check_widened_index_wir.wado/$cm_export__run"() {
@@ -244,7 +240,7 @@ fn "./range_check_widened_index_wir.wado/$cm_export__run"() {
     $sroa_write_back_1386 = struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1382, used: $sroa_out_used_1383 };
     $mv$$pattern_temp_0$0 = builtin::i32_wrap_i64(local.tee x_120("wasi/stream-new"()));
     $mv$$pattern_temp_0$1 = builtin::i32_wrap_i64(x_120 >> 32_i64);
-    $mv$$pattern_temp_0$0 = "./range_check_widened_index_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv$$pattern_temp_0$0);
+    $mv$$pattern_temp_0$0 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv$$pattern_temp_0$0);
     builtin::array_copy<u8>(local.tee $sroa_out_repr_1382(builtin::array_new<u8>($sroa_out_used_1383 + 1)), 0, $sroa_write_back_1386.repr, 0, $sroa_out_used_1383);
     builtin::array_set<u8>($sroa_out_repr_1382, $sroa_out_used_1383, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($mv$$pattern_temp_0$1, $sroa_out_repr_1382, $sroa_out_used_1383 + 1);
@@ -381,6 +377,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

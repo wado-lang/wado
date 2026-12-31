@@ -59,7 +59,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(25)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(26)
 
-type "functype//./opt_bce_len_minus_non_length_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -76,10 +76,6 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./opt_bce_len_minus_non_length_field.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(111, 107, 32);
-
-fn "./opt_bce_len_minus_non_length_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./opt_bce_len_minus_non_length_field.wado/$cm_export__run"() {
     let $dead_field_slot_3: i32;
@@ -211,7 +207,7 @@ fn "./opt_bce_len_minus_non_length_field.wado/f$sroa[s.n]$dae[return]"(s) with S
     };
     s = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     idx = builtin::i32_wrap_i64(x >> 32_i64);
-    s = "./opt_bce_len_minus_non_length_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(s);
+    s = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(s);
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_187(out_14.used) + 1)), 0, out_14.repr, 0, start_187);
     builtin::array_set<u8>(arr, start_187, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(idx, arr, start_187 + 1);
@@ -292,6 +288,10 @@ fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
