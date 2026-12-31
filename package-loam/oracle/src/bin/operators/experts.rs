@@ -6,8 +6,7 @@ use loam_oracle::model::{Attr, BOOL, Node, UINT8, node};
 use super::block_product::greatest;
 use super::contrib_attention::small;
 use super::{
-    QMOE, Spec, T, bytes, count, defined, f, float, floats, i, int64, integers, ints, named, one,
-    s, to,
+    Spec, T, bytes, count, defined, f, float, floats, i, int64, integers, ints, named, one, s, to,
 };
 
 const EXPERTS: i64 = 4;
@@ -383,7 +382,7 @@ fn quantized_cases(add: &mut impl FnMut(&str, Spec)) {
     ] {
         let attrs = [attrs, vec![normalized.clone()]].concat();
         let (spec, _) = coded(WIDE, given, &biases, &attrs);
-        add(&format!("QMoe{name}"), spec.summed_within(QMOE));
+        add(&format!("QMoe{name}"), spec);
     }
     let gated = |fusion: i64| {
         vec![
@@ -397,9 +396,9 @@ fn quantized_cases(add: &mut impl FnMut(&str, Spec)) {
     };
     let routed = [&biases[..], &["RW"]].concat();
     let (spec, _) = coded(2 * WIDE, codes(4, true, false), &routed, &gated(1));
-    add("QMoeRouterWeights", spec.summed_within(QMOE));
+    add("QMoeRouterWeights", spec);
     let (spec, _) = coded(WIDE, codes(4, false, false), &routed, &[]);
-    add("QMoeRouterWeightsAsGiven", spec.summed_within(QMOE));
+    add("QMoeRouterWeightsAsGiven", spec);
 
     // onnxruntime computes the rest on CUDA alone.
     let unchanged = vec![node("Identity", &["U"], &["M"], &[])];
@@ -412,7 +411,7 @@ fn quantized_cases(add: &mut impl FnMut(&str, Spec)) {
     let (spec, reals) = coded(WIDE, codes(4, true, false), &["B1"], &attrs);
     let mut sigmoid = by_nodes(spec, WIDE, &reals, unchanged);
     weigh_by_sigmoid(&mut sigmoid);
-    add("QMoeSigmoid", sigmoid.summed_within(QMOE));
+    add("QMoeSigmoid", sigmoid);
     let mixed = Codes {
         bits: [4, 8, 4],
         blocks: false,
@@ -424,28 +423,19 @@ fn quantized_cases(add: &mut impl FnMut(&str, Spec)) {
     ];
     let attrs = [kind("relu2"), normalized.clone()];
     let (spec, reals) = coded(WIDE, mixed, &["B1"], &attrs);
-    add(
-        "QMoeWidths",
-        by_nodes(spec, WIDE, &reals, squared).summed_within(QMOE),
-    );
+    add("QMoeWidths", by_nodes(spec, WIDE, &reals, squared));
 
     let mut attrs = gated(2);
     attrs.push(("swiglu_limit_after_activation", i(1)));
     let (spec, reals) = coded(2 * WIDE, codes(3, true, true), &["B1"], &attrs);
     let mut nodes = vec![halves()];
     nodes.extend(swiglu("L", "H", true));
-    add(
-        "QMoeThreeBits",
-        by_nodes(spec, WIDE, &reals, nodes).summed_within(QMOE),
-    );
+    add("QMoeThreeBits", by_nodes(spec, WIDE, &reals, nodes));
 
     let (spec, reals) = coded(WIDE, codes(3, false, true), &["B1", "C3", "B3"], &gated(0));
     let mut nodes = third_product();
     nodes.extend(swiglu("U", "UP", false));
-    add(
-        "QMoeApart",
-        by_nodes(spec, WIDE, &reals, nodes).summed_within(QMOE),
-    );
+    add("QMoeApart", by_nodes(spec, WIDE, &reals, nodes));
 }
 
 /// Weighs the picks of `by_nodes` by the sigmoid of their logits, "renormalized"

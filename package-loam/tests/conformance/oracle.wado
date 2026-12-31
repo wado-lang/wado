@@ -5,6 +5,7 @@
 use { HashMap } from "core:collections";
 use { Known, Stored } from "wado-lang:loam/src/graph.wado";
 use { known_tensor, read_tensor } from "wado-lang:loam/src/onnx_proto.wado";
+pub use { assert_close } from "wado-lang:loam/src/runtime/compare.wado";
 
 /// `bytes` as the one file `name` a `Params::load` reads.
 pub fn one_file(name: String, bytes: ByteList) -> HashMap<String, ByteList> {
@@ -39,40 +40,22 @@ fn known_of(bytes: ByteList) -> Known {
     return k;
 }
 
-/// How far a kernel may sit from ONNX's output: relative above 1, absolute
-/// below. A transcendental, or a long sum in another order, is where they part.
-pub global TOLERANCE: f32 = 1e-6;
-
-/// The tolerance of an operator that rounds no element it outputs: one that
-/// selects, moves or negates its operands' elements, or fills a value it is
-/// given. Each element is then onnxruntime's exactly.
-pub global EXACT: f32 = 0.0;
-
 /// The bytes one expert of `operators/QMoeLayers.onnx` stores: its two packed
 /// products, their scales and their biases.
 pub global QMOE_LAYERS_EXPERT_BYTES: i64 = 64 * 16 + 64 * 4 + 64 * 4 + 32 * 16 + 32 * 4 + 32 * 4;
 
-/// `Sqrt` of a negative element is NaN, and the two implementations agreeing
-/// means agreeing on where those sit, which `==` never reports. An infinity is
-/// equal or not close at all, since the difference of two is NaN. `tolerance` is
-/// relative to an element past 1, and `drift` is not, whatever the element.
-pub fn assert_close(got: &List<f32>, want: &List<f32>, tolerance: f32 = TOLERANCE, drift: f32 = 0.0) {
+/// `got` is `want` bit for bit, as an operator gives that rounds no element it
+/// outputs: one that selects, moves or negates its operands' elements, or fills
+/// a value it is given. Any NaN is any other.
+pub fn assert_exact(got: &List<f32>, want: &List<f32>) {
     assert got.len() == want.len();
-    for let mut i = 0; i < want.len(); i += 1 {
-        assert got[i].is_nan() == want[i].is_nan();
-        if want[i].is_nan() {
-            continue;
-        }
-        // `==` takes -0 for 0, which an exact case tells apart.
-        if tolerance == EXACT {
-            assert got[i].to_bits() == want[i].to_bits();
-        } else if got[i] != want[i] {
-            assert f32::abs(got[i] - want[i]) < f32::max(drift, tolerance * f32::max(1.0, f32::abs(want[i])));
-        }
+    for let i of 0..<want.len() {
+        // `==` takes -0 for 0.
+        assert got[i].to_bits() == want[i].to_bits() || got[i].is_nan() && want[i].is_nan();
     }
 }
 
 #[expect_trap]
 test "an exact comparison tells -0 from 0" {
-    assert_close(&[-0.0], &[0.0], EXACT);
+    assert_exact(&[-0.0], &[0.0]);
 }

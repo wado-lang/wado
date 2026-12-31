@@ -11,30 +11,26 @@ item leaves this file, and `design.md` states what it built.
 ## Roadmap
 
 The roadmap leads to onnxruntime parity: Loam runs every model onnxruntime's
-inference runs, computing what it computes within the tolerance. Training is
-out of scope (see Training).
+inference runs, computing what it computes within
+[the tolerance](./docs/design.md#the-tolerance). Training is out of scope (see
+Training).
 
 The devices keep in step. An item is finished on `CpuBackend`, `WebGpuBackend` and
 `PjrtBackend` alike, the last under the CPU plugin. A run on a TPU is measured
 beside the roadmap and holds no item up.
 
-1. A tolerance. What it is is open: for one operator and for a whole model,
-   and for a half graph, where onnxruntime computes some operators in f32 and
-   others in half. So is how a decoder's token check treats two logits the
-   tolerance cannot tell apart. Finished when `design.md` states the tolerance
-   and every oracle holds Loam to it.
-2. Several outputs per node. Of the core operations only `Split`, `If`, `Scan`
+1. Several outputs per node. Of the core operations only `Split`, `If`, `Scan`
    and `GroupQueryAttention` produce more than one; an operator written as a
    function of them gives each output its definition names. Finished when a node
    of any operator produces each output its definition gives.
-3. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
+2. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i8`, `u16`, `i16`, `u32`, `i64`, `i32` or `bool` (see Element types and
    precision), or as strings that the host alone computes over. Any other type stops the build naming it.
    Finished when each operator computes over every type onnxruntime computes it
    over but `double` (see Later): every integer width, the f8 and 4-bit types,
    and strings. Quantization beyond int4 (see Element types and precision) says
    how a block format's type is carried.
-4. The operators of ONNX's default domain. The operator tests list the
+3. The operators of ONNX's default domain. The operator tests list the
    ones Loam lowers. Any other operator stops the build naming itself. Each
    group is finished when the operator tests hold each of its operators to
    onnxruntime at every opset version the operator has, over each attribute
@@ -110,7 +106,7 @@ beside the roadmap and holds no item up.
      prime, in less memory than the square of that length.
    - Linear algebra: a `Det` of matrices whose size only the run knows or whose
      extent is over 64, which Loam refuses.
-5. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
+4. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
    onnxruntime at every opset version the operator has. These Loam lowers in
    part:
    - The models, without the double tensors an attribute may hold, and only of a
@@ -120,7 +116,7 @@ beside the roadmap and holds no item up.
    - `SVMClassifier` without support vectors, of one `rho` for all its labels,
      and without the probabilities of `prob_a` and `prob_b`.
    - `SVMRegressor`, without a `post_transform` where `one_class` is set.
-6. The operators onnxruntime defines beyond ONNX. The tests in
+5. The operators onnxruntime defines beyond ONNX. The tests in
    `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
    - `GroupQueryAttention`, without a cache of a float 8, one of int4 codes
@@ -290,7 +286,7 @@ beside the roadmap and holds no item up.
    `docs/ContribOperators.md` to onnxruntime in each form it documents, save
    the operators of training and those that hand a graph to one vendor's runtime,
    such as `EPContext` and `Snpe`, which are out of scope.
-7. Shapes the run computes. An output as long as a value the pass computes, as
+6. Shapes the run computes. An output as long as a value the pass computes, as
    `NonZero`'s is, or as a number it is given, as a `Reshape`'s target may be,
    builds ([Lengths the Run Counts](./docs/design.md#lengths-the-run-counts)),
    with these gaps:
@@ -305,7 +301,7 @@ beside the roadmap and holds no item up.
 
    Finished when such a graph builds and runs, its shapes checked where the run
    computes them.
-8. Every model file. Finished when each of these builds:
+7. Every model file. Finished when each of these builds:
    - ONNX local functions. The textual format lets a model carry its own
      function definitions and call them as operators, and the grammar covers
      neither, nor the `@name` attribute reference only a function body can
@@ -577,13 +573,6 @@ The backend is a trait, not an effect, because the trait's cost is known to be
 zero and the effect's is unmeasured. Whether it should be an effect is open. A
 device builds the graph once per shape class, so on one either cost falls only
 on a shape class's first call.
-
-### Experts held on demand
-
-- `tests/conformance/held_experts.wado` on an input that is not
-  ill-conditioned and that still reaches every product. Its second token moves
-  by 1.7e-4 with the order a held pass sums in, so the device tests hold it to
-  4e-4 rather than to `LOAM_TOLERANCE`.
 
 ### Devices
 

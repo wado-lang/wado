@@ -370,6 +370,12 @@ fn models(add: &mut impl FnMut(&str, Spec), whole: &T) {
     ends.push(("targets", i(3)));
     let case = learned("LinearRegressor", &given, &ends).exact(scored_exact);
     add("LinearRegressorPROBITEnds", case);
+    // Far from 0.5, where the approximation's constant tells the most.
+    let mut tail = sums(3, &[1e-4, 1e-3, 0.01], "PROBIT");
+    tail[0].1 = reals(&[0.0; 12]);
+    tail.push(("targets", i(3)));
+    let case = learned("LinearRegressor", &given, &tail).exact(scored_exact);
+    add("LinearRegressorPROBITTail", case);
 
     let binary = |transform: &str| {
         [
