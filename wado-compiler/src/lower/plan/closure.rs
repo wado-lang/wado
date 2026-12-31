@@ -843,6 +843,7 @@ impl ClosureLowerer {
                     .iter()
                     .map(|i| i + 1)
                     .collect(),
+                walks: false,
                 is_cm_binding: false,
                 is_cm_export: false,
                 inline_hint: InlineHint::Auto,
@@ -1069,6 +1070,7 @@ impl ClosureLowerer {
                 },
             ],
             address_taken_locals: IndexSet::default(),
+            walks: false,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
@@ -1227,6 +1229,7 @@ impl ClosureLowerer {
             local_count,
             locals: new_locals,
             address_taken_locals: callee.address_taken_locals.clone(),
+            walks: false,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: callee.inline_hint,

@@ -61,6 +61,16 @@ pub(super) fn faults(types: &impl ExprTypes, body: &Block) -> Vec<YieldFault> {
     walk.faults
 }
 
+/// What breaks the rule in `body`, a walk's, which yields any number of times.
+pub(super) fn walk_faults(types: &impl ExprTypes, body: &Block) -> Vec<YieldFault> {
+    let mut found = faults(types, body);
+    found.retain(|fault| match fault {
+        YieldFault::InExpression(_) => true,
+        YieldFault::Twice(_) | YieldFault::Missing => false,
+    });
+    found
+}
+
 /// A construct a `break` or `continue` lands at.
 struct Target<'a> {
     /// `None` for a loop.

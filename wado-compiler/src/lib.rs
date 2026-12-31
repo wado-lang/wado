@@ -100,6 +100,7 @@ mod stale_reference;
 pub mod stdlib;
 pub(crate) mod stdlib_snapshot;
 pub mod test_names;
+mod walk;
 mod write_check;
 mod write_sites;
 use crate::ast::{Item, Type, UseDecl, attrs_allow, inner_attrs_allow, lint};
@@ -2771,6 +2772,7 @@ fn build_after_load<H: CompilerHost>(
     // After monomorphize (which needs distinct Newtype/Flags types for trait dispatch)
     // and before lower/optimize/codegen (which expect Newtypes → base type; Flags → u32).
     flat.erase_newtypes_and_flags(param_roles);
+    walk::expand_walks(&mut flat, logger)?;
     lend_order::order_lends(&mut flat);
     projection::expand_projections(&mut flat, logger)?;
     // A cell is still a `Shared<T>` here, which Lean translates apart from a

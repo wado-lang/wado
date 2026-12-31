@@ -2568,7 +2568,15 @@ impl Parser {
             ));
         }
 
-        let return_type = self.parse_optional_return_type()?;
+        let walks = self.at_walk_result();
+        let return_type = if walks {
+            self.advance();
+            self.mark_contextual_keyword(self.peek().span);
+            self.advance();
+            Some(self.parse_type()?)
+        } else {
+            self.parse_optional_return_type()?
+        };
         let repeats = self.repeat_pack_params(&type_params, &params, return_type.as_ref());
         type_params.extend(repeats);
         self.bound_generic_params(&type_params, name_span)?;
@@ -2629,6 +2637,7 @@ impl Parser {
             params,
             params_span,
             return_type,
+            walks,
             effects,
             effects_source: if pure_override {
                 EffectsSource::Pure
@@ -2728,6 +2737,7 @@ impl Parser {
             params,
             params_span: lparen_span.merge(&rparen_span),
             return_type: None,
+            walks: false,
             effects: Vec::new(),
             effects_source: EffectsSource::Written,
             holds_contracts_of: Some(method.id),
@@ -5867,6 +5877,13 @@ impl Parser {
         }
         self.advance();
         Ok(Some(self.parse_type()?))
+    }
+
+    /// Whether `-> each &` is next. `each` is a word there alone.
+    fn at_walk_result(&self) -> bool {
+        self.check(&TokenKind::Arrow)
+            && self.peek_nth(1).kind.as_ident_name() == Some("each")
+            && self.peek_nth(2).kind == TokenKind::Ampersand
     }
 
     fn parse_optional_closure_return_type(&mut self) -> ParseResult<Option<ast::Type>> {

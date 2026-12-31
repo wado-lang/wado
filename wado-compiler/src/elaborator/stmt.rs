@@ -1338,6 +1338,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let span = ret_stmt.span;
         let misplaced = match ret_stmt.keyword {
             written if written == ctx.delivers => None,
+            ReturnKeyword::Return if ctx.walks && ret_stmt.value.is_none() => return,
             // Its value is still checked: the body has a result to hand over.
             ReturnKeyword::Return => {
                 let _ = self.emit(TypeError::ReturnsInstead {
@@ -2591,6 +2592,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // Resolve the iterable to determine its type
         let iterable_type_id = self.resolve_expr(actual_iterable, ctx, None);
+        if !is_enumerate && let Some(kind) = self.walk_lends(actual_iterable) {
+            self.record_desugar(for_of.id, DesugarKind::ForOfWalk);
+            let lent = (self.tysys.type_table.borrow_mut()).make_ref_of(kind, iterable_type_id);
+            let mut scope = ctx.enter_scope();
+            self.resolve_let_pattern(
+                &for_of.binding,
+                lent,
+                for_of.is_mut,
+                for_of.span,
+                BindingSite::ForOf,
+                &mut scope,
+            );
+            self.resolve_block(&for_of.body, &mut scope, None);
+            return;
+        }
         self.record_handed_out(actual_iterable, iterable_type_id, ctx);
 
         // A walk over a value already reported, or never reached, is judged no

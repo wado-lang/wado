@@ -1604,6 +1604,7 @@ impl<'a> Reify<'a> {
             local_count: ctx.local_count(),
             locals: ctx.locals.clone(),
             address_taken_locals: ctx.address_taken_locals,
+            walks: func.walks,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: extract_inline_hint_attr(&func.attrs),
@@ -1928,6 +1929,7 @@ impl<'a> Reify<'a> {
             local_count: ctx.local_count(),
             locals: ctx.locals.clone(),
             address_taken_locals: ctx.address_taken_locals,
+            walks: false,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
@@ -3652,6 +3654,7 @@ impl<'a> Reify<'a> {
         match self.ann_desugars(for_of.id) {
             Some(DesugarKind::ForOfTuple) => self.reify_tuple_for_of(for_of, ctx),
             Some(DesugarKind::ForOfVariadic) => self.reify_variadic_for_of(for_of, ctx),
+            Some(DesugarKind::ForOfWalk) => self.reify_walk_for_of(for_of, ctx),
             Some(DesugarKind::ForOfNever) => {
                 let (iterable, _) = split_enumerate(&for_of.iterable);
                 let iterable = self.reify_expr(iterable, ctx, None);
@@ -3855,6 +3858,74 @@ impl<'a> Reify<'a> {
             TirStmtKind::LabeledBlock {
                 label,
                 block: TirBlock::new(prefix, span),
+            },
+            span,
+        )
+    }
+
+    /// `for let v of walk() { body }` as `loop { let v = walk(); body }`, whose
+    /// head [`crate::walk`] finds.
+    fn reify_walk_for_of(&mut self, for_of: &ast::ForOfStmt, ctx: &mut FunctionContext) -> TirStmt {
+        let span = for_of.span;
+        let mut frame = ctx.enter_loop();
+        let ctx = &mut *frame;
+        let place = self.reify_expr(&for_of.iterable, ctx, None);
+        let TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: lent,
+        } = place.kind
+        else {
+            unreachable!("a call of a walk is the place it lends")
+        };
+        let mut scope = ctx.enter_scope();
+        let pattern = self.reify_binder_pattern(
+            &for_of.binding,
+            lent.type_id,
+            for_of.is_mut,
+            span,
+            &mut scope,
+        );
+        let body = self.reify_block(&for_of.body, &mut scope, None);
+        let turn = match pattern {
+            TirPattern::Binding {
+                name,
+                local_index,
+                type_id,
+            } => {
+                let head = TirStmtKind::Let {
+                    name,
+                    local_index,
+                    is_mut: for_of.is_mut,
+                    type_id,
+                    value: Some(*lent),
+                    storage: LetStorage::Planned,
+                };
+                let mut stmts = vec![TirStmt::new(head, span)];
+                stmts.extend(body.stmts);
+                stmts
+            }
+            pattern => {
+                let body_type = body.tail_expr().map_or(TypeTable::UNIT, |e| e.type_id);
+                let arm = TirMatchArm {
+                    pattern,
+                    guard: None,
+                    body: TirExpr::new(TirExprKind::Block(body), body_type, span),
+                    span,
+                    consumes: true,
+                };
+                let matched = TirExprKind::Match {
+                    expr: lent,
+                    arms: vec![arm],
+                };
+                vec![TirStmt::new(
+                    TirStmtKind::Expr(TirExpr::new(matched, body_type, span)),
+                    span,
+                )]
+            }
+        };
+        TirStmt::new(
+            TirStmtKind::Loop {
+                body: TirBlock::new(turn, span),
             },
             span,
         )

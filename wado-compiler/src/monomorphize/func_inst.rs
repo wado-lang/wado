@@ -1185,6 +1185,7 @@ impl Monomorphizer {
             local_count,
             locals,
             address_taken_locals,
+            walks: generic.walks,
             // Scratch local fields - computed by lower phase (after monomorphization)
             is_cm_binding: false,
             is_cm_export: false,

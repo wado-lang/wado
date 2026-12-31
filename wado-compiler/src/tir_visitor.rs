@@ -65,6 +65,7 @@ pub trait TirMutVisitor {
             local_count: _,
             locals,
             address_taken_locals: _,
+            walks: _,
             is_cm_binding: _,
             is_cm_export: _,
             inline_hint: _,

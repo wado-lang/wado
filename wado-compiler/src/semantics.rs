@@ -1033,6 +1033,7 @@ impl Semantics {
             DesugarKind::ForOfVariadic => "for_of_variadic",
             DesugarKind::ForOfIterator => "for_of_iterator",
             DesugarKind::ForOfNever => "for_of_never",
+            DesugarKind::ForOfWalk => "for_of_walk",
             DesugarKind::CStyleFor => "c_style_for",
             DesugarKind::While => "while",
             DesugarKind::WhileLetChain => "while_let_chain",

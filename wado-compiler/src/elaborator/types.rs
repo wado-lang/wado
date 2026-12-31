@@ -4055,6 +4055,8 @@ pub(super) struct FunctionContext {
     /// The keyword the body hands its result over with: `resume` in a method of
     /// an `impl Effect for Type` block, `yield` in a projection.
     pub(super) delivers: ReturnKeyword,
+    /// Whether the body is a walk's, which a bare `return` ends.
+    pub(super) walks: bool,
     /// One per-function serial behind every name a desugaring step mints: an
     /// `assert` label, a `for` body, an iterator local, a template's holes. Read
     /// through [`FunctionContext::fresh_serial`].
@@ -4370,6 +4372,7 @@ impl FunctionContext {
             active_labels: Vec::new(),
             function_name,
             delivers: ReturnKeyword::Return,
+            walks: false,
             next_internal: 0,
             for_continue_labels: Vec::new(),
             must_bind: None,
@@ -4414,6 +4417,7 @@ impl FunctionContext {
             function_name,
             // A closure returns, in a handler method and in a projection too.
             delivers: ReturnKeyword::Return,
+            walks: false,
             next_internal: 0,
             for_continue_labels: Vec::new(),
             must_bind: None,

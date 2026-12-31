@@ -1144,6 +1144,7 @@ impl<'a> Unparser<'a> {
                 && !ret.is_unit()
             {
                 s.output.push_str(" -> ");
+                s.emit_kw_if(f.walks, "each ");
                 s.unparse_type(ret);
             }
             unparse_effects_clause_into(f, &mut s.output);
@@ -4212,6 +4213,7 @@ pub fn unparse_function_signature_into(f: &Function, output: &mut String) {
         && !ret.is_unit()
     {
         output.push_str(" -> ");
+        emit_kw_if_into(f.walks, "each ", output);
         unparse_type_into(ret, output);
     }
     unparse_effects_clause_into(f, output);

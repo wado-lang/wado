@@ -274,6 +274,7 @@ pub fn inject_kiln_request_adapter(
                 ..effect
             })
             .collect(),
+        walks: false,
         effects_source,
         holds_contracts_of: None,
         body: Some(Block {

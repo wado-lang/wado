@@ -3172,6 +3172,9 @@ pub struct TirFunction {
     pub method_info: Option<LocalMethodName>,
     pub params: Vec<TirParam>,
     pub return_type: TypeId,
+    /// Whether this is a walk, which yields any number of times. `return_type`
+    /// is what one `yield` lends.
+    pub walks: bool,
     /// The result an `async fn` delivers through `task return`. `None` for a
     /// non-async fn and for a synthesized wrapper. The effect checker reads it
     /// to infer signature resources.
@@ -3937,6 +3940,7 @@ impl TirFunction {
             local_count: u32::try_from(locals.len()).expect("local count fits in u32"),
             locals,
             address_taken_locals: address_taken,
+            walks: false,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,

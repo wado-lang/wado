@@ -250,6 +250,8 @@ pub(crate) struct DeclSig {
     pub(crate) return_type: Option<TypeId>,
     /// How a projection lends its result. `None` for a function that returns.
     pub(crate) lends: Option<RefKind>,
+    /// Whether it is a walk, which only a `for` calls.
+    pub(crate) walks: bool,
     /// The declaration's own effect parameters, `_` among them: each use
     /// takes a fresh variable for one. An effect parameter of the enclosing
     /// impl is the receiver's to bind instead.

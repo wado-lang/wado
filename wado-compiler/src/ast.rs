@@ -3230,6 +3230,9 @@ pub struct Function {
     /// delimiters, not just the parameters, to know what a comment sits inside.
     pub params_span: Span,
     pub return_type: Option<Type>,
+    /// Whether the result is written `each T`, as a walk's is: it yields any
+    /// number of times.
+    pub walks: bool,
     pub effects: Vec<EffectName>,
     /// Where `effects` came from. The formatter prints what the source wrote.
     pub effects_source: EffectsSource,

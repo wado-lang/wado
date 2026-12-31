@@ -256,6 +256,11 @@ impl TypeSystem {
             .or_else(|| self.callee_decl(callee)?.lends)
     }
 
+    /// Whether a call of `callee` is a walk, which a `for` runs its body on.
+    pub(super) fn callee_walks(&self, callee: DefId) -> bool {
+        self.callee_decl(callee).is_some_and(|decl| decl.walks)
+    }
+
     /// The method declaration `callee` is called by: an impl's, or a trait's.
     fn callee_method_sig(&self, callee: DefId) -> Option<&MethodSig> {
         let trait_method = || {

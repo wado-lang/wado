@@ -2409,6 +2409,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             || (!self.crosses_cell(inner_type) && self.place_roots_at_immutable_ref(inner))
     }
 
+    /// How `expr`, already resolved, lends each element where it calls a walk.
+    pub(super) fn walk_lends(&self, expr: &ast::Expr) -> Option<RefKind> {
+        let types = &self.sem.types;
+        let callee = match expr {
+            ast::Expr::MethodCall(call) => types.method_dispatch.get(&call.id)?.method_def,
+            ast::Expr::StaticMethodCall(call) => {
+                types.static_method_dispatch.get(&call.id)?.method_def
+            }
+            ast::Expr::Call(call) => types.static_method_dispatch.get(&call.id)?.method_def,
+            _ => None,
+        }?;
+        self.tysys
+            .callee_walks(callee)
+            .then(|| self.lends(expr))
+            .flatten()
+    }
+
     /// How `expr`, already resolved, lends the place it names.
     pub(super) fn lends(&self, expr: &ast::Expr) -> Option<RefKind> {
         let types = &self.sem.types;

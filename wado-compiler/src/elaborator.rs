@@ -987,7 +987,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 return;
             }
             ast::ReturnKeyword::Yield => {
-                for fault in yield_check::faults(&self.ctrl_flow_ctx(), body) {
+                let types = &self.ctrl_flow_ctx();
+                let faults = if func.walks {
+                    yield_check::walk_faults(types, body)
+                } else {
+                    yield_check::faults(types, body)
+                };
+                for fault in faults {
                     let _ = self.emit(types::TypeError::BadYield {
                         fault,
                         function: func.name.clone(),

@@ -1,0 +1,116 @@
+// A walk yields any number of times, and a `for` runs its body on each.
+
+affine trait Walk with _ {
+    affine type Item;
+    fn walk(&self) -> each &Self::Item;
+}
+
+impl<affine T> Walk for List<T> {
+    type Item = T;
+    fn walk(&self) -> each &T {
+        for let mut i = 0; i < self.len(); i += 1 {
+            yield &self[i];
+        }
+    }
+}
+
+struct Mapped<W, F> { inner: W, f: F }
+
+impl<W: Walk, U, F: fn(&W::Item) -> U> Walk for Mapped<W, F> {
+    type Item = U;
+    fn walk(&self) -> each &U with _ {
+        for let x of self.inner.walk() {
+            yield &(self.f)(&x);
+        }
+    }
+}
+
+struct Filtered<W, F> { inner: W, keep: F }
+
+impl<W: Walk, F: fn(&W::Item) -> bool> Walk for Filtered<W, F> {
+    type Item = W::Item;
+    fn walk(&self) -> each &W::Item with _ {
+        for let x of self.inner.walk() {
+            if (self.keep)(&x) { yield &x; }
+        }
+    }
+}
+
+struct Tag { name: String, n: i32 }
+
+impl Tag {
+    // Two `yield`s, a loop between them and an early end.
+    fn steps(&self) -> each &i32 {
+        yield &self.n;
+        if self.n > 10 { return; }
+        for let k of 0..<3 {
+            if k == 1 { continue; }
+            yield &(self.n + k);
+        }
+    }
+
+    fn nothing(&self) -> each &i32 {}
+}
+
+fn first_over(xs: &List<i32>, limit: i32) -> Option<i32> {
+    for let x of xs.walk() {
+        if x > limit { return Option::Some(x); }
+    }
+    return null;
+}
+
+test "each element is lent in order" {
+    let tags: List<Tag> = [Tag { name: "a", n: 1 }, Tag { name: "b", n: 2 }];
+    let mut seen = "";
+    for let t of tags.walk() { seen.push_str(t.name); }
+    assert seen == "ab";
+}
+
+test "break, continue and return leave the walk" {
+    let xs: List<i32> = [1, 2, 3, 4, 5, 6];
+    let mut sum = 0;
+    for let x of xs.walk() {
+        if x == 2 { continue; }
+        if x == 5 { break; }
+        sum += x;
+    }
+    assert sum == 8;
+    assert first_over(&xs, 3) == Option::Some(4);
+    assert first_over(&xs, 9) == null;
+}
+
+test "a body is run at each yield" {
+    let mut seen: List<i32> = [];
+    for let n of (Tag { name: "", n: 5 }).steps() {
+        let twice = n * 2;
+        seen.push(twice);
+    }
+    assert seen == [10, 10, 14];
+    let mut count = 0;
+    for let _ of (Tag { name: "", n: 11 }).steps() { count += 1; }
+    for let _ of (Tag { name: "", n: 11 }).nothing() { count += 100; }
+    assert count == 1;
+}
+
+test "adapters hold no position" {
+    let xs: List<i32> = [1, 2, 3, 4];
+    let evens = Filtered { inner: Mapped { inner: xs, f: |x: &i32| x * 3 }, keep: |x: &i32| x % 2 == 0 };
+    let mut sum = 0;
+    for let x of evens.walk() { sum += x; }
+    for let x of evens.walk() { sum += x; }
+    assert sum == 36;
+}
+
+test "a label of the body is not the walk's" {
+    let xs: List<i32> = [1, 2, 3];
+    let mut pairs = 0;
+    outer: {
+        for let x of xs.walk() {
+            for let y of xs.walk() {
+                if x * y == 6 { break outer; }
+                pairs += 1;
+            }
+        }
+    }
+    assert pairs == 5;
+}

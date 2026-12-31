@@ -1,0 +1,15 @@
+fn numbers() -> each &i32 {
+    yield &1;
+    yield &2;
+}
+
+test {
+    let n = numbers();
+    assert n == 1;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":7:13: a walk is called where a `for` walks it, and nowhere else"
+}
