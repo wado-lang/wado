@@ -700,6 +700,50 @@ impl OperatorCase for NBitsQLoRAMlpAloneCase {
     }
 }
 
+use NBitsQLoRAMlpSumGraph from "../NBitsQLoRAMlpSum.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQLoRAMlpSumCase {
+}
+
+impl OperatorCase for NBitsQLoRAMlpSumCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQLoRAMlpSum.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = NBitsQLoRAMlpSumGraph::Model::new(NBitsQLoRAMlpSumGraph::Params::embedded(&mut backend));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                NBitsQLoRAMlpSumGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQLoRAMlpSumGraph::Params::embedded(&mut cpu);
+        let output = NBitsQLoRAMlpSumGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use NBitsQkvGraph from "../NBitsQkv.onnx"
     with {
         type: "onnx",
@@ -912,6 +956,46 @@ impl OperatorCase for NBitsQLoRAQkvCase {
     }
 }
 
+use NBitsQLoRAQkvKeyGraph from "../NBitsQLoRAQkvKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQLoRAQkvKeyCase {
+}
+
+impl OperatorCase for NBitsQLoRAQkvKeyCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQLoRAQkvKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = NBitsQLoRAQkvKeyGraph::Model::new(NBitsQLoRAQkvKeyGraph::Params::embedded(&mut backend));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NBitsQLoRAQkvKeyGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQLoRAQkvKeyGraph::Params::embedded(&mut cpu);
+        let output = NBitsQLoRAQkvKeyGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use NBitsQLoRAQkvValueGraph from "../NBitsQLoRAQkvValue.onnx"
     with {
         type: "onnx",
@@ -953,6 +1037,50 @@ impl OperatorCase for NBitsQLoRAQkvValueCase {
         let output = NBitsQLoRAQkvValueGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsQLoRAQkvSumGraph from "../NBitsQLoRAQkvSum.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsQLoRAQkvSumCase {
+}
+
+impl OperatorCase for NBitsQLoRAQkvSumCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsQLoRAQkvSum.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = NBitsQLoRAQkvSumGraph::Model::new(NBitsQLoRAQkvSumGraph::Params::embedded(&mut backend));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                NBitsQLoRAQkvSumGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsQLoRAQkvSumGraph::Params::embedded(&mut cpu);
+        let output = NBitsQLoRAQkvSumGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

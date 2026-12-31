@@ -2907,6 +2907,14 @@ fn layer_normalizations(add: &mut impl FnMut(&str, Spec)) {
         "LayerNormalizationFront",
         normalization("LayerNormalization", Some(1), true, &[]),
     );
+    for (name, outputs) in [
+        ("LayerNormalizationMean", &["R", "Y"][..]),
+        ("LayerNormalizationInverseDeviation", &["R", "M", "Y"]),
+    ] {
+        let mut case = normalization("LayerNormalization", Some(-2), true, &[]);
+        case.nodes[0].outputs = outputs.iter().map(ToString::to_string).collect();
+        add(name, case);
+    }
     add(
         "RMSNormalizationFront",
         normalization("RMSNormalization", Some(2), false, &[]),
@@ -4095,6 +4103,11 @@ fn untested_by(tests: &str, family: &Family) -> Vec<String> {
 }
 
 const GENERATED: &str = "#![generated(by = \"loam-oracle-operators\")]\n";
+
+/// The attribute giving each of a device's tests longer than `wado test` does. A
+/// device compiles a case's program inside the test, on the processors that
+/// compile the other tests' modules.
+const TIME_LIMIT: &str = "#[timeout(seconds = 60)]\n";
 
 /// The module of `family`: each case as an `OperatorCase`. Every model is a
 /// `use` of one module, so a test file compiles Loam's runtime once for them

@@ -3032,6 +3032,48 @@ impl OperatorCase for AttnLSTMBidirectionalCase {
     }
 }
 
+use AttnLSTMBidirectionalLastHGraph from "../AttnLSTMBidirectionalLastH.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct AttnLSTMBidirectionalLastHCase {
+}
+
+impl OperatorCase for AttnLSTMBidirectionalLastHCase {
+    fn oracle() -> String {
+        return #include_str("../AttnLSTMBidirectionalLastH.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = AttnLSTMBidirectionalLastHGraph::Model::new(AttnLSTMBidirectionalLastHGraph::Params::embedded(
+            &mut backend,
+        ));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(AttnLSTMBidirectionalLastHGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = AttnLSTMBidirectionalLastHGraph::Params::embedded(&mut cpu);
+        let output = AttnLSTMBidirectionalLastHGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use AttnLSTMReverseLastCGraph from "../AttnLSTMReverseLastC.onnx"
     with {
         type: "onnx",
