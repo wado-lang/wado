@@ -1115,17 +1115,12 @@ fn lower_with_handler_dispatch_in_modules(
     project: &mut Package,
     plans: &IndexMap<InstantiationKey, DispatchPlan>,
     impl_index: &IndexMap<HandlerImplKey, HandlerImplInfo>,
+    call_sites: &CmCallSites<'_>,
 ) {
     let entry_source = project.entry_module_source.clone();
-    let type_table = project.tir_modules[&entry_source].type_table.clone();
-    let call_sites = CmCallSites::new(
-        &project.cm_interface_registry,
-        &project.tir_modules,
-        type_table.borrow().defs(),
-    );
     for module in project.tir_modules.values_mut() {
         let env = DispatchEnv {
-            call_sites: &call_sites,
+            call_sites,
             plans,
             impl_index,
             type_table: module.type_table.clone(),
@@ -2773,7 +2768,10 @@ fn rewrite_call_children(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
 /// it, and desugar `WithHandler` into it, before `cm_binding::generate_adapters`.
 /// That ordering catches resource calls at their pre-adapter `cm_name`-tagged
 /// shape and lets the wrapper fallbacks emit that same shape.
-pub fn synthesize_pre_cm_binding(mut project: Package) -> Result<Package, String> {
+pub(super) fn synthesize_pre_cm_binding(
+    mut project: Package,
+    call_sites: &CmCallSites<'_>,
+) -> Result<Package, String> {
     let effect_index = build_effect_index(&project);
     let impl_index = build_handler_impl_index(&project, &effect_index);
     let mut active_effects = identify_active_effects(&project, &impl_index);
@@ -2801,7 +2799,7 @@ pub fn synthesize_pre_cm_binding(mut project: Package) -> Result<Package, String
         &open_effects,
     );
     rewrite_call_sites_to_wrappers(&mut project, &plans);
-    lower_with_handler_dispatch_in_modules(&mut project, &plans, &impl_index);
+    lower_with_handler_dispatch_in_modules(&mut project, &plans, &impl_index, call_sites);
     Ok(project)
 }
 

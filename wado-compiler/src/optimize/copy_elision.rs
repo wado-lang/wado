@@ -202,7 +202,7 @@ fn lend_returned_parts(
                 && !recursive[fi]
                 && f.body.is_some()
                 && !project.lending_clones.contains_key(&FuncId::new(fi))
-                && holds_reference(&type_table, f.return_type);
+                && holds_reference(&type_table, f.result());
             let minted = may_lend
                 .then(|| {
                     let mut clone = FunctionRef::from_resolved(&f, f.module_source.clone());

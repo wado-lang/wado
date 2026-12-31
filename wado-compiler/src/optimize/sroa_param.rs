@@ -1217,7 +1217,7 @@ fn mint_scalarized_clones(
                 })
                 .collect();
             assert!(
-                project.answers_calls(existing, &wanted, clone.return_type),
+                project.answers_calls(existing, &wanted, clone.result()),
                 "[NIR] sroa_param: {name} stands with another signature"
             );
             clones.insert(*key, existing);

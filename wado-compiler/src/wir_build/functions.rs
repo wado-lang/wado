@@ -428,7 +428,7 @@ fn register_methods(ctx: &mut WirContext<'_>) {
         }
 
         // Skip generic template methods
-        if type_table.contains_type_param(tir_func.return_type)
+        if type_table.contains_type_param(tir_func.result())
             || tir_func
                 .params
                 .iter()
@@ -495,10 +495,10 @@ fn register_single_function(
             .filter(|t| !matches!(t, WirType::Unit))
             .collect(),
         nir::ReturnAbi::Single => {
-            if type_table.is_stackless(tir_func.return_type) {
+            if type_table.is_stackless(tir_func.result()) {
                 Vec::new()
             } else {
-                vec![ctx.type_id_to_wir_type(type_table, tir_func.return_type)]
+                vec![ctx.type_id_to_wir_type(type_table, tir_func.result())]
             }
         }
     };

@@ -276,39 +276,6 @@ struct CollectedClosure {
     address_taken_locals: hashmap::IndexSet<u32>,
 }
 
-/// Signature of a top-level function or impl method, used by Phase 0 to
-/// turn a bare `FuncRef` into a forwarding zero-capture closure.
-struct FuncSig {
-    params: Vec<(String, TypeId)>,
-    return_type: TypeId,
-}
-
-impl FuncSig {
-    /// The signature of a generic function with no body, read as a value of the
-    /// function type `value_type`. No instance states one: its call carries the
-    /// type arguments. The handler context is the value's own, never passed on.
-    fn of_bodyless_generic(value_type: TypeId, type_table: &TypeTable) -> Self {
-        let ResolvedType::Function {
-            params,
-            return_type,
-            ..
-        } = type_table.get(value_type)
-        else {
-            unreachable!("a function read as a value has a function type");
-        };
-        let context = type_table.context();
-        Self {
-            params: params
-                .iter()
-                .filter(|&&ty| Some(ty) != context)
-                .enumerate()
-                .map(|(i, &ty)| (discarded_param_name(i), ty))
-                .collect(),
-            return_type: *return_type,
-        }
-    }
-}
-
 /// Identifies a specialised callee: its defining module and name plus the
 /// functor struct type bound at each fn-type parameter. Dedup key (Phase
 /// 2.5) and call-site lookup key (Phase 3). The module qualifies the name so
@@ -570,29 +537,19 @@ impl ClosureLowerer {
     /// zero-capture `Closure` nodes. This enables named functions to be passed as function-type
     /// arguments (e.g., `apply(double, 21)` or `apply(&double, 21)`).
     fn convert_func_refs_to_closures(&self, flat: &mut FlatPackage) {
-        // Every module's functions are in the flattened package, so one map
-        // covers imported function refs like `&println` from `core:cli`. Two
-        // modules may each declare a function of one name.
-        let mut func_sigs: FuncKeyMap<FuncSig> = FuncKeyMap::default();
+        let mut type_table = flat.type_table.borrow_mut();
+        let mut param_names: FuncKeyMap<Vec<String>> = FuncKeyMap::default();
         for func_rc in &flat.functions {
             let func = func_rc.borrow();
-            func_sigs.insert(
+            param_names.insert(
                 func.module_source.clone(),
                 func.name.clone(),
-                FuncSig {
-                    params: func
-                        .params
-                        .iter()
-                        .map(|p| (p.name.clone(), p.type_id))
-                        .collect(),
-                    return_type: func.return_type,
-                },
+                func.params.iter().map(|p| p.name.clone()).collect(),
             );
         }
 
-        let mut type_table = flat.type_table.borrow_mut();
         let mut rewriter = FuncRefToClosureRewriter {
-            func_sigs: &func_sigs,
+            param_names: &param_names,
             type_table: &mut type_table,
         };
         flat.visit_bodies_mut(&mut rewriter);
@@ -1355,15 +1312,14 @@ impl TirMutVisitor for CollectClosuresVisitor<'_> {
 /// zero-capture closure and the outer `Unary::Ref` stays put, producing a
 /// genuine `&fn(...)` reference value.
 struct FuncRefToClosureRewriter<'a> {
-    func_sigs: &'a FuncKeyMap<FuncSig>,
+    /// The parameters each function of the package declares, the handler context
+    /// among them where it takes one.
+    param_names: &'a FuncKeyMap<Vec<String>>,
     type_table: &'a mut TypeTable,
 }
 
 impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
-        // The monomorphizer has pointed a reference to a generic function at
-        // its instance, with no `type_args` left. A generic with no body has no
-        // instance, and its reference keeps them for the call.
         if let TirExprKind::FuncRef {
             name,
             module_source: func_module,
@@ -1371,51 +1327,52 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
             template: _,
         } = &expr.kind
         {
-            let bodyless;
-            let sig = if type_args.is_empty() {
-                (self.func_sigs.get(func_module, name))
-                    .expect("a function read as a value is declared or instantiated")
-            } else {
-                bodyless = FuncSig::of_bodyless_generic(expr.type_id, self.type_table);
-                &bodyless
+            let ResolvedType::Function {
+                params,
+                return_type,
+                ..
+            } = self.type_table.get(expr.type_id)
+            else {
+                unreachable!("a function read as a value has a function type");
             };
-            let type_args = type_args.clone();
+            let return_type = *return_type;
             let span = expr.span;
-            let func_name = name.clone();
-            let func_module = ModuleSource::clone(func_module);
-
-            let mut closure_params: Vec<TirLocal> = sig
-                .params
+            let mut closure_params: Vec<TirLocal> = params
                 .iter()
                 .enumerate()
-                .map(|(i, (orig_name, ty))| {
-                    // Reuse the function's declared parameter name so the
-                    // synthetic forwarder's body (`f(name)`) and its
-                    // pretty-printed form keep whatever information the
-                    // source carried — even compiler-synthesised names
-                    // like `$outptr` are useful in WIR dumps. The only
-                    // case that has to rename is a bare `_`, which can't
-                    // appear as an argument expression in the forwarder
-                    // call.
-                    assert!(
-                        !orig_name.is_empty(),
-                        "function parameter name should never be empty (function: {func_name}, index: {i})",
-                    );
-                    let name = if orig_name == WILDCARD {
-                        discarded_param_name(i)
-                    } else {
-                        orig_name.clone()
-                    };
-                    TirLocal {
-                        name,
-                        type_id: *ty,
-                        is_mut: false,
-                        span,
-                    }
+                .map(|(i, &type_id)| TirLocal {
+                    name: discarded_param_name(i),
+                    type_id,
+                    is_mut: false,
+                    span,
                 })
                 .collect();
-
-            let call_args: Vec<CallArg> = closure_params
+            let written = self
+                .type_table
+                .written_params(&closure_params, |p| p.type_id)
+                .len();
+            if let Some(context) = closure_params.get_mut(written) {
+                context.name = CONTEXT_LOCAL.to_string();
+            }
+            // Every function value takes the handler context, also where the
+            // function it calls needs none.
+            let passed = if let Some(names) = self.param_names.get(func_module, name) {
+                // `${f:#?}` shows the declared names. A bare `_` cannot be an
+                // argument, so it keeps the minted one.
+                for (param, declared) in closure_params.iter_mut().zip(names) {
+                    if declared != WILDCARD {
+                        param.name.clone_from(declared);
+                    }
+                }
+                names.len()
+            } else {
+                assert!(
+                    func_module.is_builtin(),
+                    "`{name}` is read as a value, and the package does not hold it"
+                );
+                written
+            };
+            let call_args: Vec<CallArg> = closure_params[..passed]
                 .iter()
                 .enumerate()
                 .map(|(i, param)| {
@@ -1436,35 +1393,18 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
             let body = TirExpr::new(
                 TirExprKind::Call {
                     func: Box::new(FunctionRef {
-                        module_source: func_module,
-                        name: func_name,
+                        module_source: ModuleSource::clone(func_module),
+                        name: name.clone(),
                         template: None,
                         monomorph_info: None,
                         method_info: None,
                     }),
-                    type_args,
+                    type_args: type_args.clone(),
                     args: CallArgs::free(call_args),
                 },
-                sig.return_type,
+                return_type,
                 span,
             );
-
-            // Every function value takes the handler context, also where the
-            // function it calls needs none.
-            if let Some(context) = self.type_table.context()
-                && closure_params.last().map(|p| p.type_id) != Some(context)
-            {
-                closure_params.push(TirLocal {
-                    name: CONTEXT_LOCAL.to_string(),
-                    type_id: context,
-                    is_mut: false,
-                    span,
-                });
-            }
-            let param_types: Vec<TypeId> = closure_params.iter().map(|p| p.type_id).collect();
-            let func_type = self
-                .type_table
-                .make_function(param_types, sig.return_type, Vec::new());
 
             expr.kind = TirExprKind::Closure {
                 params: closure_params,
@@ -1474,7 +1414,6 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
                 address_taken_locals: Box::default(),
                 body_locals: Vec::new(),
             };
-            expr.type_id = func_type;
             return;
         }
 

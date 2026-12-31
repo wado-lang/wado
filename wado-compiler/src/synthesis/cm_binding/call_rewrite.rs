@@ -9,14 +9,14 @@ use std::rc::Rc;
 
 use crate::call_args::CallArgs;
 use crate::component_model::{CmFunctionInfo, CmInterfaceRegistry, cm_payload_function_key};
-use crate::defs::{DefId, DefTable};
+use crate::defs::DefId;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::DeclaredHead;
+use crate::package::Package;
 use crate::tir::{
-    CallArg, FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, TirModule,
-    deref_to_layers,
+    CallArg, FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, deref_to_layers,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
@@ -24,6 +24,7 @@ use crate::type_table::TypeTable;
 use crate::synthesis::common::{builtin_call, cast, option_none};
 
 use super::callback_export::Callbacks;
+use super::entry_type_table;
 use super::import_adapter::is_gc_passthrough_param;
 use super::types::{cm_type_to_type_id, flatten_param_type, is_wasm_flat_type};
 
@@ -248,14 +249,13 @@ pub(in crate::synthesis) struct CmCallSites<'a> {
 }
 
 impl<'a> CmCallSites<'a> {
-    pub(in crate::synthesis) fn new(
-        registry: &'a CmInterfaceRegistry,
-        modules: &IndexMap<ModuleSource, TirModule>,
-        defs: &DefTable,
-    ) -> Self {
+    pub(in crate::synthesis) fn new(registry: &'a CmInterfaceRegistry, project: &Package) -> Self {
+        let type_table = entry_type_table(project);
+        let type_table = type_table.borrow();
+        let defs = type_table.defs();
         let mut operation_keys = IndexMap::default();
         let mut owners: IndexMap<String, IndexSet<DeclaredHead>> = IndexMap::default();
-        let declarations = modules.values().flat_map(|module| {
+        let declarations = project.tir_modules.values().flat_map(|module| {
             let effects = module.effects.iter().map(|e| (&e.head, &e.operations));
             effects.chain(module.resources.iter().map(|r| (&r.head, &r.operations)))
         });

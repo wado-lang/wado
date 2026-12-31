@@ -19,7 +19,6 @@ pub(crate) mod types;
 use std::cell::RefCell;
 use std::iter;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use crate::hashmap::{IndexMap, IndexSet};
 
@@ -428,8 +427,11 @@ fn named_decl_of(ty: &ResolvedType) -> Option<DefId> {
 ///
 /// Adapter functions flow through monomorphize → lower → optimize → codegen
 /// like any other function.
-pub fn generate_adapters(mut project: Package) -> Result<Package, Vec<SynthesisError>> {
-    let host_calls = generate_import_adapters(&mut project);
+pub(super) fn generate_adapters(
+    mut project: Package,
+    call_sites: &CmCallSites<'_>,
+) -> Result<Package, Vec<SynthesisError>> {
+    let host_calls = generate_import_adapters(&mut project, call_sites);
     synthesize_callback_exports(&mut project, &host_calls.callbacks);
     if host_calls.extern_slots {
         synthesize_extern_slot_exports(&mut project);
@@ -459,14 +461,9 @@ fn entry_type_table(project: &Package) -> Rc<RefCell<TypeTable>> {
 /// method call, add each to the module declaring what it binds, and rewrite
 /// effect-like call sites to target them. Answers the closure types those calls
 /// pass.
-fn generate_import_adapters(project: &mut Package) -> HostCalls {
-    let registry = Arc::clone(&project.cm_interface_registry);
+fn generate_import_adapters(project: &mut Package, call_sites: &CmCallSites<'_>) -> HostCalls {
+    let registry = call_sites.registry;
     let entry_type_table = entry_type_table(project);
-    let call_sites = CmCallSites::new(
-        &registry,
-        &project.tir_modules,
-        entry_type_table.borrow().defs(),
-    );
 
     let mut seen_effects: IndexSet<String> = IndexSet::default();
     for module in project.tir_modules.values() {

@@ -101,9 +101,8 @@ fn resolve_panic_ids(project: &NirPackage, type_table: &TypeTable) -> hashmap::I
             // unable to continue, which is what the type says. A name list would
             // miss `unwrap_failed` and the helper `cold_outline` moves a panic
             // guard into, and would claim a `panic_free_parse` that merely reads
-            // like one. `dce` retires the type slots only a dead function names,
-            // and a dead function is uncallable, so skipping one loses nothing.
-            f.id.filter(|_| !f.is_dead && type_table.is_never(f.return_type))
+            // like one.
+            f.id.filter(|_| f.diverges(type_table))
         })
         .collect()
 }

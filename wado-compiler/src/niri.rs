@@ -414,7 +414,7 @@ pub fn is_ctfe_runnable(func: &NirFunction) -> bool {
 /// reference, and the frame tests for that before it runs one.
 #[must_use]
 pub fn is_ctfe_eligible(func: &NirFunction) -> bool {
-    func.return_type != TypeTable::UNIT && is_ctfe_runnable(func)
+    is_ctfe_runnable(func) && func.result() != TypeTable::UNIT
 }
 
 /// The globals stored in one place and read only under it. One derivation for
@@ -1263,9 +1263,11 @@ mod tests {
         });
         func.body = Some(Body::empty());
         func.retains = vec!["p".to_string()];
-        if returns {
-            func.return_type = TypeTable::I32;
-        }
+        func.return_type = Some(if returns {
+            TypeTable::I32
+        } else {
+            TypeTable::UNIT
+        });
         func
     }
 

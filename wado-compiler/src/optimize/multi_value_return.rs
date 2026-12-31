@@ -141,7 +141,7 @@ pub fn classify_multi_value_returns(project: &mut NirPackage, exec: &Executor) -
         .iter()
         .filter_map(|f| {
             let f = f.borrow();
-            Some((f.id?, f.return_type))
+            Some((f.id?, f.return_type?))
         })
         .collect();
 
@@ -163,7 +163,7 @@ pub fn classify_multi_value_returns(project: &mut NirPackage, exec: &Executor) -
             .filter_map(|&idx| {
                 let func = project.functions[idx].borrow();
                 let id = func.id?;
-                tail_ok.contains_key(&id).then_some((id, func.return_type))
+                tail_ok.contains_key(&id).then_some((id, func.result()))
             })
             .collect();
         if survivors.len() == tail_ok.len() {
@@ -272,7 +272,7 @@ fn candidate_fields(
     }
 
     let body = func.body.as_ref()?;
-    let return_type = func.return_type;
+    let return_type = func.result();
 
     let (fields, is_struct_shape) = aggregate_fields(return_type, type_table, structs)?;
     if !(1..=MAX_RESULTS).contains(&fields.len()) {

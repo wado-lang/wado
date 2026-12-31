@@ -243,10 +243,10 @@ impl<'a> NirUnparser<'a> {
 
         self.delimited("(", ")", &f.params, NirUnparser::unparse_param);
 
-        if f.return_type != TypeTable::UNIT {
+        if let Some(return_type) = f.return_type.filter(|&ty| ty != TypeTable::UNIT) {
             self.output.push_str(" -> ");
             self.output
-                .push_str(&self.type_table.mangle_type_arg_for_generic(f.return_type));
+                .push_str(&self.type_table.mangle_type_arg_for_generic(return_type));
         }
 
         self.unparse_nir_with_clause(&f.effects);

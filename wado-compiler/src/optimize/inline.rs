@@ -2046,8 +2046,7 @@ fn never_spliced(func: &NirFunction, type_table: &TypeTable) -> Option<Basis> {
     }
     // A `!`-returning body is an error/abort path: never hot, nothing to gain.
     // `#[inline(always)]` overrides this one, which is why it is not a bare test.
-    (func.inline_hint != InlineHint::Always && type_table.is_never(func.return_type))
-        .then_some(Basis::Diverges)
+    (func.inline_hint != InlineHint::Always && func.diverges(type_table)).then_some(Basis::Diverges)
 }
 
 /// The threshold `func`'s own hint puts it under. An `#[inline]` hint raises it
@@ -3958,7 +3957,7 @@ fn build_inlined_labeled_block(
     };
     splice_block_into(caller, callee, callee.root(), &ctx, &mut block_stmts);
 
-    let result_type = candidate.return_type;
+    let result_type = candidate.result();
     // A function body's last statement is no value, but a block's is: a unit
     // callee ending in `1;` would hand the caller an `i32` where `()` is due.
     if result_type == TypeTable::UNIT

@@ -638,7 +638,7 @@ fn build_helper(
     helper.kind = FunctionKind::Regular;
     helper.scalarized_from = None;
     helper.inline_hint = InlineHint::default();
-    helper.return_type = region.return_type;
+    helper.return_type = Some(region.return_type);
     // The helper returns `()` or `!`, so an inherited `MultiValue` would put
     // result types on a signature nothing produces.
     helper.return_abi = ReturnAbi::Single;

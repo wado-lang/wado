@@ -73,7 +73,10 @@ fn is_eligible(func: &NirFunction, type_table: &TypeTable) -> bool {
     if func.module_source.is_builtin() {
         return false;
     }
-    if type_table.is_stackless(func.return_type) {
+    if func
+        .return_type
+        .is_none_or(|ty| type_table.is_stackless(ty))
+    {
         return false;
     }
     // A concrete trait-impl method is a plain function after monomorphization:
@@ -251,7 +254,7 @@ fn apply_drve(
             continue;
         }
         Reshape::of(&mut project.reshapes, &func).reshape_return(ReturnShape::Dropped);
-        func.return_type = TypeTable::UNIT;
+        func.return_type = Some(TypeTable::UNIT);
         if let Some(body) = func.body.as_mut() {
             void_returns(body);
         }

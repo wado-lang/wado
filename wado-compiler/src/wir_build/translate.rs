@@ -1655,7 +1655,7 @@ impl FunctionTranslator<'_, '_> {
         };
         let aggregate = self
             .ctx
-            .type_id_to_wir_type(self.type_table, self.tir_func.return_type);
+            .type_id_to_wir_type(self.type_table, self.tir_func.result());
         let WirType::Ref { type_id, .. } = &aggregate else {
             panic!(
                 "[WIR] the multi-value return of `{}` is not a struct reference",

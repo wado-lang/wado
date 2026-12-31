@@ -91,7 +91,7 @@ fn classify_array_method_sig(func: &NirFunction, type_table: &TypeTable) -> Opti
     let elem = mono.impl_type_args[0];
 
     let params: Vec<TypeId> = func.params.iter().map(|p| p.type_id).collect();
-    let ret = func.return_type;
+    let ret = func.return_type?;
 
     let is_t = |ty: TypeId| ty == elem;
     let is_ref_of_t =
@@ -439,7 +439,7 @@ fn build_method_catalog(
             .entry((element, sig_key.clone()))
             .or_insert(CatalogMethod {
                 id: func_id,
-                returns: func.return_type,
+                returns: func.result(),
             });
 
         // Classify this method by signature shape. A method family (same
@@ -789,7 +789,7 @@ fn signature_holders(
             .params
             .iter()
             .map(|p| p.type_id)
-            .chain(std::iter::once(f.return_type))
+            .chain(f.return_type)
             .flat_map(|t| held.of(t).to_vec())
             .collect();
         Some((id, met))

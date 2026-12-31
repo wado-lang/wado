@@ -316,7 +316,7 @@ fn returned_fields(
     if f.is_async || body.falls_through(body.root()) {
         return None;
     }
-    let owner = f.return_type;
+    let owner = f.result();
     if !matches!(
         type_table.get_pruned(owner),
         Some(ResolvedType::Struct { .. })

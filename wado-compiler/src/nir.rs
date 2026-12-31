@@ -400,7 +400,7 @@ struct Head {
     monomorph_info: Option<MonomorphInfo>,
     method_info: Option<LocalMethodName>,
     params: Vec<NirParam>,
-    return_type: TypeId,
+    return_type: Option<TypeId>,
     task_return_type: Option<TypeId>,
     effects: Vec<EffectRef>,
     retains: Vec<String>,
@@ -648,8 +648,12 @@ pub struct NirFunction {
     /// Parsed method info for methods (None for free functions)
     /// Contains `struct_name`, `trait_name`, and `method_name` extracted from the function name.
     pub method_info: Option<LocalMethodName>,
+    /// Empty for an [`Self::extern_stub`] too, whose parameters
+    /// `BuiltinDeclarations` states.
     pub params: Vec<NirParam>,
-    pub return_type: TypeId,
+    /// `None` for an [`Self::extern_stub`]: one generic builtin serves every type
+    /// it is called at, so only the call states its result.
+    pub return_type: Option<TypeId>,
     /// The result an `async fn` delivers through `task return`. `None` for a
     /// non-async fn and for a synthesized wrapper. The effect checker reads it
     /// to infer signature resources.
@@ -821,10 +825,27 @@ impl NirFunction {
         self.body.as_ref().is_some_and(|b| b.calls_any(callee))
     }
 
+    /// The type a function lowered from a declaration returns, which an
+    /// [`Self::extern_stub`] does not state.
+    pub fn result(&self) -> TypeId {
+        self.return_type.unwrap_or_else(|| {
+            panic!(
+                "[NIR] `{}` is a stub: its call states the result type",
+                self.name
+            )
+        })
+    }
+
+    /// Whether a call of this function never returns. A stub does not say, and
+    /// nothing calls a dead function, whose types `dce` retires.
+    pub fn diverges(&self, type_table: &TypeTable) -> bool {
+        !self.is_dead && self.return_type.is_some_and(|ty| type_table.is_never(ty))
+    }
+
     /// Bodyless stub for an extern / builtin callee (Phase 5 interning). It
-    /// states no signature: `params` is empty and `return_type` a placeholder,
-    /// since one generic builtin serves every type it is called at. The call
-    /// site states its types, and `BuiltinDeclarations` the parameters.
+    /// states no signature, since one generic builtin serves every type it is
+    /// called at. The call site states its types, and `BuiltinDeclarations` the
+    /// parameters.
     pub fn extern_stub(func_ref: &FunctionRef) -> Self {
         Self {
             id: None,
@@ -839,7 +860,7 @@ impl NirFunction {
             monomorph_info: func_ref.monomorph_info.clone(),
             method_info: func_ref.method_info.clone(),
             params: Vec::new(),
-            return_type: TypeTable::UNIT,
+            return_type: None,
             task_return_type: None,
             effects: Vec::new(),
             retains: Vec::new(),

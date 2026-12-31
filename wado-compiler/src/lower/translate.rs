@@ -803,7 +803,7 @@ impl Translator<'_> {
             monomorph_info: func.monomorph_info.as_ref().map(convert_monomorph_info),
             method_info: func.method_info.clone(),
             params,
-            return_type: func.return_type,
+            return_type: Some(func.return_type),
             task_return_type: func.task_return_type,
             effects: func.effects.clone(),
             retains: self.retained_param_names(func),
