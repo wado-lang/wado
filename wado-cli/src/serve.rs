@@ -26,7 +26,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo};
 use hyper_util::server::conn::auto;
 use lexopt::Arg::Value;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use wasmtime::component::{Accessor, Component};
 use wasmtime::{AsContextMut, Engine, GuestProfiler, UpdateDeadline};
@@ -40,8 +40,8 @@ use crate::build::build_for_driver;
 use crate::eval_host::{Caller, EvalHost, EvalSession};
 use crate::host_memory::FreedMemory;
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt,
-    RuntimeKnobs, cores,
+    CompileKnobOpt, CompileKnobs, DeveloperKnobOpt, GraphKnobOpt, GraphKnobs, HostKnobOpt,
+    HostKnobs, RuntimeKnobOpt, RuntimeKnobs, cores,
 };
 use crate::manifest;
 use crate::runtime::{self, Preopens, ProfileMode, WasiState};
@@ -53,7 +53,7 @@ use wado_host::worker_host::{WorkersCtx, available_parallelism};
 use wado_manifest::DevDependencies;
 
 /// First-byte timeout cuts off guests stuck in the host; the epoch
-/// deadline (see `worker_loop`) catches runaway pure-wasm loops.
+/// deadline (see `Worker::generation`) catches runaway pure-wasm loops.
 const DEFAULT_TIMEOUT_SECS: u64 = 30;
 
 /// Engine epoch is bumped every tick; deadlines count ticks, so this
@@ -238,6 +238,7 @@ fn format_usage() -> String {
             .add(HostKnobOpt::ALL, |o| o.spec())
             .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
+            .with_developer_knobs()
             .render()
     )
     .unwrap();
@@ -293,6 +294,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ServeOptions, CliExit> {
             runtime_knobs.apply(r, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(d) = args::match_opt(&arg, DeveloperKnobOpt::ALL, |d| d.spec()) {
+            knobs.apply_developer(d, &mut parser)?;
         } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
             graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
@@ -809,31 +812,12 @@ async fn shutdown_signal() {
     }
 }
 
-/// Why a worker's dispatch loop stopped.
-#[derive(Clone, Copy)]
-enum WorkerStop {
-    /// Recycle threshold reached: tear the instance down and rebuild.
-    Recycle,
-    /// The request channel closed: the server is shutting down.
-    Shutdown,
-}
-
 /// Shared guest-profiler handle for `--profile guest`. Component-scoped, so
 /// it outlives recycling and each new store re-registers against it.
 #[derive(Clone)]
 struct GuestProfilerHandle {
     profiler: Arc<Mutex<Option<GuestProfiler>>>,
     interval: Duration,
-}
-
-/// One step of a worker's dispatch loop.
-enum Step {
-    /// A job slot was produced into the loop's `job` local: `Some` is a
-    /// request to dispatch, `None` means the request channel closed.
-    Job,
-    /// Nothing to dispatch: an in-flight request finished, or the wait hit
-    /// the server tick. Either way the loop turned.
-    Turn,
 }
 
 /// What the accept loop turns on.
@@ -855,47 +839,87 @@ async fn drain_or_tick<S: Stream + Unpin>(inflight: &mut S, tick_rx: &mut watch:
     let _ = select(pin!(inflight.next()), tick).await;
 }
 
-/// Drives one worker: a long-lived component instance serving `job_rx`,
-/// rebuilt every `recycle_requests` requests and after a trap. It runs
-/// `max_inflight` requests at once and leaves the rest queued.
-async fn worker_loop(
+/// What a worker builds each generation of its instance from.
+struct Worker {
     engine: Engine,
     service_pre: Arc<ServicePre<WasiState>>,
     preopens: Arc<Preopens>,
     argv: Arc<[String]>,
-    mut job_rx: mpsc::Receiver<RequestJob>,
-    max_inflight: usize,
-    mut tick_rx: watch::Receiver<()>,
+    tick_rx: watch::Receiver<()>,
     recycle_requests: u64,
     timeout_secs: u64,
     profiler: Option<GuestProfilerHandle>,
     max_memory: Option<u64>,
     eval_host: Arc<EvalHost>,
     guest_workers: WorkersCtx,
-) {
-    // Grace over the client-facing timeout and the 1s tick granularity, so
-    // the first-byte 504 precedes the epoch trap. Under `--profile guest`
-    // every tick must reach the sampling callback, which turns the trap off
-    // for the session.
-    let epoch_ticks = if profiler.is_some() {
-        1
-    } else {
-        timeout_secs.saturating_add(5)
-    };
-    // Idle timeout handed to every `HandlerTask` for its body pump.
-    let request_timeout = Duration::from_secs(timeout_secs);
-    loop {
+    /// One permit per request in flight, whichever generation runs it.
+    slots: Arc<Semaphore>,
+    /// Held by a recycled generation until its last request ends. The next is
+    /// not recycled before that, so a worker has at most two instances however
+    /// long a response streams.
+    draining: Arc<Semaphore>,
+}
+
+impl Worker {
+    /// Serve `jobs`: a long-lived component instance, rebuilt every
+    /// `recycle_requests` requests and after a trap. A recycled generation
+    /// finishes its requests while the next one takes the new ones.
+    async fn run(self, mut jobs: mpsc::Receiver<RequestJob>) {
+        let worker = Arc::new(self);
+        let mut generations = JoinSet::new();
+        loop {
+            let (hand_on, mut handed) = oneshot::channel();
+            generations.spawn(Arc::clone(&worker).generation(jobs, hand_on));
+            let next = loop {
+                match select(&mut handed, pin!(next_joined(&mut generations))).await {
+                    Either::Left((next, _)) => break next,
+                    Either::Right(((), _)) => {}
+                }
+            };
+            match next {
+                Ok(next) => jobs = next,
+                // It kept the queue to its end: the server is shutting down, or
+                // cannot serve.
+                Err(_) => break,
+            }
+        }
+        while let Some(generation) = generations.join_next().await {
+            joined(generation);
+        }
+    }
+
+    /// One instance and the requests it serves. It hands `jobs` on where another
+    /// generation is to follow.
+    async fn generation(
+        self: Arc<Self>,
+        jobs: mpsc::Receiver<RequestJob>,
+        hand_on: oneshot::Sender<mpsc::Receiver<RequestJob>>,
+    ) {
+        // Declared before the store, so dropped after it.
+        let mut draining: Option<OwnedSemaphorePermit> = None;
+        let mut tick_rx = self.tick_rx.clone();
+        // Grace over the client-facing timeout and the 1s tick granularity, so
+        // the first-byte 504 precedes the epoch trap. Under `--profile guest`
+        // every tick must reach the sampling callback, which turns the trap off
+        // for the session.
+        let epoch_ticks = if self.profiler.is_some() {
+            1
+        } else {
+            self.timeout_secs.saturating_add(5)
+        };
+        // Idle timeout handed to every `HandlerTask` for its body pump.
+        let request_timeout = Duration::from_secs(self.timeout_secs);
         // Fresh instance for this generation. Guest module-init (Wado
         // `global` initializers, e.g. a router built at startup) runs
         // here — once per generation, not once per request.
-        let caller = Caller::of_entry(&argv[0], DevDependencies::Excluded);
-        let eval = EvalSession::for_program(Arc::clone(&eval_host), caller);
-        let state = WasiState::new_no_inherit_env_with_preopens(&preopens, &argv, eval);
-        let mut store = runtime::new_store(&engine, state, max_memory);
+        let caller = Caller::of_entry(&self.argv[0], DevDependencies::Excluded);
+        let eval = EvalSession::for_program(Arc::clone(&self.eval_host), caller);
+        let state = WasiState::new_no_inherit_env_with_preopens(&self.preopens, &self.argv, eval);
+        let mut store = runtime::new_store(&self.engine, state, self.max_memory);
         store
             .data_mut()
             .guest_mut()
-            .offer_workers(guest_workers.clone());
+            .offer_workers(self.guest_workers.clone());
         store.set_hostcall_fuel(HOSTCALL_FUEL);
         // Arm the epoch deadline. The dispatch loop refreshes it every
         // turn (see below), so a healthy worker never trips it; a guest
@@ -904,7 +928,7 @@ async fn worker_loop(
         // Under `--profile guest`, sample the profiler on every epoch
         // tick. The callback re-arms the deadline at 1 so it fires again
         // next tick.
-        if let Some(ref handle) = profiler {
+        if let Some(ref handle) = self.profiler {
             let profiler = Arc::clone(&handle.profiler);
             let interval = handle.interval;
             store.epoch_deadline_callback(move |store_ctx| {
@@ -914,7 +938,7 @@ async fn worker_loop(
                 Ok(UpdateDeadline::Continue(1))
             });
         }
-        let service = match service_pre.instantiate_async(&mut store).await {
+        let service = match self.service_pre.instantiate_async(&mut store).await {
             Ok(service) => Arc::new(service),
             Err(e) => {
                 // `Component::new` and `instantiate_pre` already succeeded at
@@ -928,42 +952,50 @@ async fn worker_loop(
         };
 
         // Outside the dispatch loop, so what ends the loop still leaves the
-        // reading here to report.
+        // reading here to report, and the queue to hand on.
         let mut reading: Option<FuelReading> = None;
+        let mut queue = Some((jobs, hand_on));
         let calls = HostCalls::default();
         let serving = store.run_concurrent(async |accessor| {
             let mut inflight = FuturesUnordered::new();
             let mut handled: u64 = 0;
-            let mut stopping: Option<WorkerStop> = None;
             loop {
-                if let Some(stop) = stopping
-                    && inflight.is_empty()
+                if self.recycle_requests != 0
+                    && handled >= self.recycle_requests
+                    && queue.is_some()
+                    && let Ok(permit) = Arc::clone(&self.draining).try_acquire_owned()
                 {
-                    return Ok(stop);
+                    draining = Some(permit);
+                    let (jobs, hand_on) = queue.take().expect("checked above");
+                    // Refused only where the worker itself is gone.
+                    let _ = hand_on.send(jobs);
                 }
 
-                let mut job: Option<RequestJob> = None;
-                let step = if inflight.len() >= max_inflight || stopping.is_some() {
-                    // At the bound, or draining towards a stop: take
-                    // nothing new, so the connections holding the queued
-                    // requests back-pressure.
-                    assert!(!inflight.is_empty());
-                    drain_or_tick(&mut inflight, &mut tick_rx).await;
-                    Step::Turn
-                } else if inflight.is_empty() {
-                    // Idle — only a new job can wake us.
-                    job = job_rx.recv().await;
-                    Step::Job
-                } else {
-                    // Accept new jobs and drain in-flight concurrently.
-                    let recv = pin!(job_rx.recv());
-                    let drain = pin!(drain_or_tick(&mut inflight, &mut tick_rx));
-                    match select(recv, drain).await {
-                        Either::Left((j, _drain)) => {
-                            job = j;
-                            Step::Job
+                // A request taken with its slot, or `None` where the loop only
+                // turned: a request in flight ended, or the server ticked.
+                let taken = match queue.as_mut() {
+                    None if inflight.is_empty() => return Ok(()),
+                    None => {
+                        drain_or_tick(&mut inflight, &mut tick_rx).await;
+                        None
+                    }
+                    Some((jobs, _)) => {
+                        // The slot first: at the bound nothing new is taken, so
+                        // the connections holding the queued requests
+                        // back-pressure.
+                        let next = pin!(async {
+                            let slot = Arc::clone(&self.slots).acquire_owned().await;
+                            (jobs.recv().await, slot.expect("never closed"))
+                        });
+                        if inflight.is_empty() {
+                            Some(next.await)
+                        } else {
+                            let drain = pin!(drain_or_tick(&mut inflight, &mut tick_rx));
+                            match select(next, drain).await {
+                                Either::Left((taken, _drain)) => Some(taken),
+                                Either::Right(((), _next)) => None,
+                            }
                         }
-                        Either::Right(((), _recv)) => Step::Turn,
                     }
                 };
 
@@ -981,36 +1013,35 @@ async fn worker_loop(
                     reading.report(spent, false);
                 }
 
-                match step {
-                    Step::Turn => {}
-                    Step::Job => match job {
-                        Some(job) => {
-                            if let Some(spent) = spent {
-                                assert!(
-                                    inflight.is_empty(),
-                                    "--report-fuel serves one request at a time"
-                                );
-                                reading = Some(FuelReading::open(spent, &job.wasi_req));
-                            }
-                            // The `JoinHandle` is kept in `inflight` so a
-                            // recycle can wait for the request to finish;
-                            // the task itself is driven by `run_concurrent`.
-                            let task = HandlerTask {
-                                service: Arc::clone(&service),
-                                job,
-                                idle_timeout: request_timeout,
-                            };
-                            inflight.push(
-                                accessor.spawn(async move |accessor| task.run(accessor).await)?,
+                match taken {
+                    None => {}
+                    // The request channel closed: the server is shutting down.
+                    Some((None, _)) => queue = None,
+                    Some((Some(job), slot)) => {
+                        if let Some(spent) = spent {
+                            assert!(
+                                inflight.is_empty(),
+                                "--report-fuel serves one request at a time"
                             );
-                            calls.started();
-                            handled += 1;
-                            if recycle_requests != 0 && handled >= recycle_requests {
-                                stopping = Some(WorkerStop::Recycle);
-                            }
+                            reading = Some(FuelReading::open(spent, &job.wasi_req));
                         }
-                        None => stopping = Some(WorkerStop::Shutdown),
-                    },
+                        // The `JoinHandle` is kept in `inflight` so a
+                        // recycle can wait for the request to finish;
+                        // the task itself is driven by `run_concurrent`.
+                        let task = HandlerTask {
+                            service: Arc::clone(&service),
+                            job,
+                            idle_timeout: request_timeout,
+                        };
+                        let handle =
+                            accessor.spawn(async move |accessor| task.run(accessor).await)?;
+                        inflight.push(async move {
+                            let _slot = slot;
+                            handle.await;
+                        });
+                        calls.started();
+                        handled += 1;
+                    }
                 }
             }
         });
@@ -1023,17 +1054,16 @@ async fn worker_loop(
             reading.report(spent, stop.is_err());
         }
 
-        match stop {
-            // Drop the old store (returns its pooling slots) and loop to
-            // build a fresh instance.
-            Ok(WorkerStop::Recycle) => {}
-            Ok(WorkerStop::Shutdown) => return,
-            Err(e) => {
-                // Rebuild so the worker self-heals. Requests in flight on the
-                // trapped store are lost; queued ones survive. The sleep
-                // bounds a guest that traps on every request.
-                eprintln!("Worker instance trapped; rebuilding: {e:?}");
-                tokio::time::sleep(Duration::from_millis(100)).await;
+        if let Err(e) = stop {
+            // Rebuild so the worker self-heals. Requests in flight on the
+            // trapped store are lost; queued ones survive. The sleep
+            // bounds a guest that traps on every request.
+            eprintln!("Worker instance trapped; rebuilding: {e:?}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            // Returns the store's pooling slots before the next is built.
+            drop(store);
+            if let Some((jobs, hand_on)) = queue {
+                let _ = hand_on.send(jobs);
             }
         }
     }
@@ -1062,10 +1092,11 @@ async fn run_http_server(
     // more add no parallelism. Each is an instance from the pool.
     let guest_workers_u32 = available_parallelism();
     let guest_workers = usize::try_from(guest_workers_u32).expect("a core count fits in a usize");
-    // Pool head-room: at most `workers` instances are live at once (a
-    // recycle drops the old instance before building the new), plus the
-    // guest's workers, plus slack.
+    // Pool head-room: at most two instances per worker are live at once (a
+    // recycled one finishes its requests beside the next), plus the guest's
+    // workers, plus slack.
     let max_instances = workers_u32
+        .saturating_mul(2)
         .saturating_add(guest_workers_u32)
         .saturating_add(8);
     // Two stacks per in-flight request: a cancelled handler returns its slot
@@ -1093,7 +1124,7 @@ async fn run_http_server(
 
     // Set up the guest profiler before the component handle is dropped.
     // The profiler is component-scoped; each worker store re-registers the
-    // sampling callback (see `worker_loop`).
+    // sampling callback (see `Worker::generation`).
     let profiler_handle = if let ProfileMode::Guest(guest) = &profile {
         let profiler = GuestProfiler::new_component(
             &engine,
@@ -1144,21 +1175,22 @@ async fn run_http_server(
     for _ in 0..workers {
         let (tx, rx) = mpsc::channel::<RequestJob>(per_worker_inflight);
         txs.push(tx);
-        background.spawn(worker_loop(
-            engine.clone(),
-            Arc::clone(&service_pre),
-            Arc::clone(&preopens),
-            Arc::clone(&argv),
-            rx,
-            per_worker_inflight,
-            tick_rx.clone(),
+        let worker = Worker {
+            engine: engine.clone(),
+            service_pre: Arc::clone(&service_pre),
+            preopens: Arc::clone(&preopens),
+            argv: Arc::clone(&argv),
+            tick_rx: tick_rx.clone(),
             recycle_requests,
-            timeout.as_secs().max(1),
-            profiler_handle.clone(),
-            runtime_knobs.max_memory,
-            Arc::clone(&eval_host),
-            guest_workers.clone(),
-        ));
+            timeout_secs: timeout.as_secs().max(1),
+            profiler: profiler_handle.clone(),
+            max_memory: runtime_knobs.max_memory,
+            eval_host: Arc::clone(&eval_host),
+            guest_workers: guest_workers.clone(),
+            slots: Arc::new(Semaphore::new(per_worker_inflight)),
+            draining: Arc::new(Semaphore::new(1)),
+        };
+        background.spawn(worker.run(rx));
     }
     let dispatch = Arc::new(Dispatch {
         txs,

@@ -1,0 +1,177 @@
+//! The tools, called over the protocol, with Bluesky's API answered from
+//! fixtures.
+
+use { from_string } from "core:json";
+use { Value } from "core:value";
+use { answer } from "wado-lang:mcp";
+use { Form, PostUri } from "../src/arguments.wado";
+use { Bluesky } from "../src/bluesky.wado";
+use { Skein } from "../src/skein.wado";
+
+/// Answers every query with one body, and keeps what it was asked.
+struct Canned {
+    body: String = "{}",
+    asked: List<String> = [],
+}
+
+impl Bluesky for Canned {
+    fn query(&mut self, nsid: String, params: List<[String, String]>) -> Result<Value, String> {
+        let pairs: List<String> = params.iter_value().map(|p| `${p.0}=${p.1}`).collect();
+        self.asked.push(`${nsid}?${pairs.join("&")}`);
+        resume Result::Ok(from_string::<Value>(self.body).unwrap());
+    }
+}
+
+fn request(api: &mut Canned, method: String, params: String) -> String {
+    let meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`;
+    let body = `{"jsonrpc":"2.0","id":7,"method":"${method}","params":{${params}${meta}}}`;
+    let mut skein = Skein {};
+    let reply = with Bluesky => &mut api do {
+        answer(&mut skein, &null, &body.bytes().collect());
+    };
+    assert reply.status == 200;
+    return reply.body;
+}
+
+/// The text a call returned to the model, after whether it failed.
+fn called(api: &mut Canned, name: String, arguments: String) -> [bool, String] {
+    struct Content {
+        text: String,
+    }
+
+    struct Result_ {
+        content: List<Content>,
+        #[wire(name = "isError")]
+        is_error: bool,
+    }
+
+    struct Message {
+        result: Result_,
+    }
+
+    let message = from_string::<Message>(request(&mut api, "tools/call", `"name":"${name}","arguments":${arguments},`)).unwrap();
+    return [message.result.is_error, message.result.content[0].text];
+}
+
+global POST: String = `{"uri":"at://did:plc:a/app.bsky.feed.post/1","cid":"c","likeCount":3,"author":{"did":"did:plc:a","handle":"a.example","displayName":""},"record":{"text":"hi","createdAt":"2026-12-30T00:00:00Z","embed":{"$type":"app.bsky.embed.recordWithMedia","record":{"record":{"uri":"at://q"}},"media":{"images":[{"alt":"a cat"},{"alt":""}]}}}}`;
+
+global POST_CUT: String = `{"uri":"at://did:plc:a/app.bsky.feed.post/1","author":"a.example","text":"hi","createdAt":"2026-12-30T00:00:00Z"}`;
+
+test "tools/list states the fields a tool offers and those it returns unasked" {
+    let mut api = Canned {};
+    let body = request(&mut api, "tools/list", "");
+    for let name of [
+        "feed.searchPosts", "feed.getPostThread", "feed.getAuthorFeed", "actor.searchActors", "actor.getProfile",
+    ] as List<String> {
+        assert body.contains(`"name":"${name}"`);
+    }
+    assert body.contains(`"default":["uri","author","text","createdAt"]`);
+    assert body.contains(`"required":["q"],"additionalProperties":false`);
+    assert body.contains(`"enum":["recent","top"],"default":"recent"`);
+    assert body.contains(`"enum":["posts_with_replies","posts_no_replies","posts_with_media"]`);
+    assert body.contains(`"minimum":1,"maximum":100,"default":10`);
+    // An empty list, or empty text in one, is refused.
+    assert body.contains(`"items":{"type":"string","minLength":1},"minItems":1`);
+    assert !body.contains("$ref") && !body.contains("anyOf");
+    // Each of the 5 tools and of their 24 arguments says what it is for.
+    assert body.split(`"description":`).count() - 1 == 5 + 24;
+}
+
+test "links are those of the text and of the card, each once" {
+    let mut api = Canned {
+        body: `{"posts":[{"record":{"facets":[{"features":[{"uri":"a"},{"tag":"t"}]},{"features":[{"uri":"b"}]}],"embed":{"external":{"uri":"b"},"media":{"external":{"uri":"c"}}}}}]}`,
+    };
+    let [failed, text] = called(&mut api, "feed.searchPosts", `{"query":"x","fields":["links"]}`);
+    assert !failed;
+    assert text == `{"items":[{"links":["a","b","c"]}]}`;
+}
+
+test "a search returns the default fields, and no cursor it could not take back" {
+    let mut api = Canned { body: `{"posts":[${POST}],"cursor":"next"}` };
+    let [failed, text] = called(&mut api, "feed.searchPosts", `{"query":"x","since":"2026-01-01"}`);
+    assert !failed;
+    assert text == `{"items":[${POST_CUT}]}`;
+    assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&sort=recent&since=2026-01-01&limit=10";
+}
+
+test "a list is sent as one parameter for each value" {
+    let mut api = Canned { body: `{"posts":[]}` };
+    let [failed, _] = called(
+        &mut api,
+        "feed.searchPosts",
+        `{"query":"x","sort":"top","domains":["a.example","b.example"],"excludeAuthors":["c.example"]}`,
+    );
+    assert !failed;
+    assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&sort=top&excludeAuthors=c.example&domains=a.example&domains=b.example&limit=10";
+}
+
+test "named fields replace the defaults, and an absent one is left out" {
+    let mut api = Canned { body: `{"feed":[{"post":${POST}}],"cursor":"next"}` };
+    let [failed, text] = called(
+        &mut api,
+        "feed.getAuthorFeed",
+        `{"actor":"a.example","fields":["likeCount","authorName","quotedUri","imageAlts"]}`,
+    );
+    assert !failed;
+    assert text == `{"items":[{"likeCount":3,"quotedUri":"at://q","imageAlts":["a cat"]}],"cursor":"next"}`;
+}
+
+test "a thread runs from the root down, its replies cut to the limit" {
+    let mut api = Canned {
+        body: `{"thread":{"post":${POST},"parent":{"post":{"uri":"p1"},"parent":{"post":{"uri":"p0"}}},"replies":[{"notFound":true},{"post":{"uri":"r1"}},{"post":{"uri":"r2"}},{"post":{"uri":"r3"}}]}}`,
+    };
+    let [failed, text] = called(
+        &mut api,
+        "feed.getPostThread",
+        `{"uri":"https://bsky.app/profile/a.example/post/1","limit":1,"fields":["uri"]}`,
+    );
+    assert !failed;
+    assert text == `{"parents":[{"uri":"p0"},{"uri":"p1"}],"post":{"uri":"at://did:plc:a/app.bsky.feed.post/1"},"replies":[{"uri":"r1"}],"repliesOmitted":2}`;
+    assert api.asked[0] == "app.bsky.feed.getPostThread?depth=1&parentHeight=20&uri=at://a.example/app.bsky.feed.post/1";
+}
+
+test "a bad argument is a tool error saying what would do, and asks nothing" {
+    let mut api = Canned {};
+    for let [arguments, reason] of [
+        [`{}`, "missing field: query"],
+        [`{"query":""}`, "query: must be a non-empty string"],
+        [`{"query":"x","authors":"a.example"}`, "authors: expected"],
+        [`{"query":"x","authors":[]}`, "authors: must not be empty"],
+        [`{"query":"x","authors":["a.example",""]}`, "authors[1]: must be a non-empty string"],
+        [`{"query":"x","limit":101}`, "limit: must be an integer from 1 to 100"],
+        [`{"query":"x","limit":1.5}`, "limit: expected integer, got float"],
+        [`{"query":"x","sort":"new"}`, "sort: unknown variant: new; expected recent, top"],
+        [`{"query":"x","count":5}`, "unknown argument: count; expected query, sort"],
+        [`{"query":"x","fields":["like"]}`, "fields[0]: unknown variant: like; expected uri, author"],
+        [`{"query":"x","fields":[]}`, "fields: must not be empty"],
+        [`{"query":"x","until":"last week"}`, "until: must be a date such as 2026-07-28"],
+        [`{"query":"x","since":"2026-06"}`, "since: must be a date such as 2026-07-28"],
+        [`{"query":"x","since":"20260728"}`, "since: must be a date such as 2026-07-28"],
+        [`{"query":"x","since":"2026-07-28T09:00:00"}`, "since: must be a date such as 2026-07-28"],
+    ] as List<[String, String]> {
+        let [failed, text] = called(&mut api, "feed.searchPosts", arguments);
+        assert failed;
+        assert text.starts_with(reason);
+    }
+    assert api.asked.is_empty();
+}
+
+test "a timestamp is sent in the one form the API is sure to read" {
+    for let since of ["2026-07-28T09:00:00+02:00", "2026-07-28T07:00:00Z", "2026-07-28T09:00:00,0+02:00[Europe/Paris]"] as List<String> {
+        let mut api = Canned { body: `{"posts":[]}` };
+        let [failed, _] = called(&mut api, "feed.searchPosts", `{"query":"x","since":"${since}"}`);
+        assert !failed;
+        assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&sort=recent&since=2026-07-28T07:00:00Z&limit=10";
+    }
+}
+
+test "a post is named by its URI or its link" {
+    let uri = Option::<String>::Some("at://a.example/app.bsky.feed.post/1");
+    assert PostUri::read(&"at://a.example/app.bsky.feed.post/1") == uri;
+    assert PostUri::read(&"https://bsky.app/profile/a.example/post/1") == uri;
+    assert PostUri::read(&"https://bsky.app/profile/a.example/post/1?ref_src=embed#x") == uri;
+    assert PostUri::read(&"https://bsky.app/profile/a.example/post/1/") == uri;
+    assert PostUri::read(&"at://a.example/app.bsky.feed.like/1") matches { null };
+    assert PostUri::read(&"https://bsky.app/profile/a.example") matches { null };
+    assert PostUri::read(&"a.example") matches { null };
+}

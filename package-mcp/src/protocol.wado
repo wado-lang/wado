@@ -1,0 +1,372 @@
+//! The Model Context Protocol, revision 2026-07-28 alone, over Streamable HTTP
+//! and stdio: one JSON-RPC message in, its answer out, and nothing kept between
+//! them. What a message must hold is
+//! https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+
+use { decode } from "core:base64";
+use { HashMap } from "core:collections";
+use { from_bytes, to_string } from "core:json";
+use { DeserializeError, DeserializeErrorKind, IgnoredAny } from "core:serde";
+use { definitions_of, Hints, read_as, Tools } from "./tools.wado";
+
+global VERSION: String = "2026-07-28";
+
+// JSON-RPC 2.0's codes.
+
+global PARSE_ERROR: i64 = -32700;
+global INVALID_REQUEST: i64 = -32600;
+global METHOD_NOT_FOUND: i64 = -32601;
+global INVALID_PARAMS: i64 = -32602;
+
+// MCP's own.
+
+global HEADER_MISMATCH: i64 = -32020;
+global UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
+
+/// What a server says of itself.
+pub struct About {
+    pub name: String,
+    pub version: String,
+    /// What a model should know before it calls any tool.
+    pub instructions: Option<String> = null,
+    /// How long a client may go on offering the tools of an earlier deployment.
+    pub ttl_ms: i64 = 300_000,
+}
+
+/// An MCP server. Nothing is kept between two requests but what the server
+/// itself keeps.
+pub trait Server with _ {
+    type Tool: Tools;
+
+    fn about(&self) -> About with ();
+
+    /// What a client may assume of the tool `name`.
+    fn hints(name: String) -> Hints with () {
+        return {};
+    }
+
+    /// Run `tool`: the text for the model, or a reason it can act on.
+    fn call(&mut self, tool: Self::Tool) -> Result<String, String>;
+}
+
+/// What the protocol reads from an HTTP request's headers.
+pub struct RequestHeaders {
+    pub protocol_version: Option<String> = null,
+    pub method: Option<String> = null,
+    pub name: Option<String> = null,
+}
+
+pub struct Reply {
+    /// The HTTP status.
+    pub status: u16,
+    /// One JSON-RPC message, or empty for none.
+    pub body: String = "",
+    /// In place of a body, a subscription to hold open.
+    pub subscription: Option<Subscription> = null,
+}
+
+/// Between its beginning and its end a subscription has nothing to say.
+pub struct Subscription {
+    pub beginning: List<String>,
+    /// What the server sends if it is the one to end it.
+    pub end: String,
+}
+
+struct Failure {
+    status: u16,
+    code: i64,
+    message: String,
+    /// JSON text.
+    data: Option<String> = null,
+}
+
+variant Outcome {
+    /// JSON text.
+    Result(String),
+    Subscription(Subscription),
+}
+
+// A message is read in parts, since each refuses a wrong one its own way.
+
+struct Envelope {
+    jsonrpc: String,
+    method: String,
+}
+
+/// A message whose id reads as an `Id`.
+struct Identified<Id> {
+    id: Id,
+}
+
+struct Parameterized {
+    params: Params = {},
+}
+
+/// The parameters of every method, each of which reads its own.
+#[wire(name_policy = "camelCase")]
+struct Params {
+    #[wire(name = "_meta")]
+    meta: Metadata = {},
+    /// Of `initialize`, which later revisions do not have.
+    protocol_version: Option<String> = null,
+    /// Of `tools/call`, as `arguments` is.
+    name: Option<String> = null,
+    arguments: Option<HashMap<String, IgnoredAny>> = null,
+    /// Of `subscriptions/listen`.
+    notifications: Option<Notifications> = null,
+}
+
+struct Metadata {
+    #[wire(name = "io.modelcontextprotocol/protocolVersion")]
+    protocol_version: Option<String> = null,
+    #[wire(name = "io.modelcontextprotocol/clientCapabilities")]
+    client_capabilities: Option<HashMap<String, IgnoredAny>> = null,
+}
+
+#[wire(name_policy = "camelCase")]
+struct Notifications {
+    tools_list_changed: bool = false,
+}
+
+/// Answer the JSON-RPC message in `body`. Only one sent over HTTP has `headers`.
+pub fn answer<S: Server>(server: &mut S, headers: &Option<RequestHeaders>, body: &ByteList) -> Reply with _ {
+    let id = request_id(&body);
+    let { jsonrpc, method } = match from_bytes::<Envelope>(body) {
+        Ok(envelope) => envelope,
+        Err(e) => {
+            return failed(id, unreadable(&e, &body));
+        },
+    };
+    let is_current = jsonrpc == "2.0";
+    let has_no_id = from_bytes::<Identified<IgnoredAny>>(body) matches { Err(e) && e.kind == DeserializeErrorKind::MissingField };
+    if is_current && has_no_id {
+        // A notification. The one a client sends cancels a request, and nothing is
+        // left to cancel: a request is answered before the next message is read,
+        // and a subscription that has begun says no more.
+        return Reply { status: 202 };
+    }
+    if !is_current || id matches { null } {
+        return failed(null, Failure { status: 400, code: INVALID_REQUEST, message: "Not a JSON-RPC request" });
+    }
+    let params = match from_bytes::<Parameterized>(body) {
+        Ok(message) => message.params,
+        Err(e) => {
+            return failed(id, invalid_params(400, `${e}`));
+        },
+    };
+    return match dispatch(&mut server, &headers, &id.unwrap(), &method, &params, &body) {
+        Ok(Result(result)) => Reply {
+            status: 200,
+            body: `{"jsonrpc":"2.0","id":${id.unwrap()},"result":${result}}`,
+        },
+        Ok(Subscription(subscription)) => Reply {
+            status: 200,
+            subscription: Option::<Subscription>::Some(subscription),
+        },
+        Err(failure) => failed(id, failure),
+    };
+}
+
+/// The JSON text of the message's id, a string or an integer. `core:json` would
+/// write an integer past 2^53 as a string.
+fn request_id(body: &ByteList) -> Option<String> {
+    if let Ok(message) = from_bytes::<Identified<String>>(body) {
+        return Option::Some(to_string(&message.id).unwrap());
+    }
+    if let Ok(message) = from_bytes::<Identified<i64>>(body) {
+        return Option::Some(`${message.id}`);
+    }
+    return null;
+}
+
+/// Why `body` was not read as an [`Envelope`].
+fn unreadable(e: &DeserializeError, body: &ByteList) -> Failure {
+    if let Err(malformed) = from_bytes::<IgnoredAny>(body) {
+        return Failure { status: 400, code: PARSE_ERROR, message: `Parse error: ${malformed}` };
+    }
+    return Failure { status: 400, code: INVALID_REQUEST, message: `Not a JSON-RPC request: ${e}` };
+}
+
+fn failed(id: Option<String>, failure: Failure) -> Reply {
+    let id_member = match id {
+        Some(text) => `"id":${text},`,
+        null => "",
+    };
+    let data_member = match failure.data {
+        Some(text) => `,"data":${text}`,
+        null => "",
+    };
+    let error = `{"code":${failure.code},"message":${to_string(&failure.message).unwrap()}${data_member}}`;
+    return Reply {
+        status: failure.status,
+        body: `{"jsonrpc":"2.0",${id_member}"error":${error}}`,
+    };
+}
+
+/// `id` is the JSON text of the request's id, and `body` the whole request.
+fn dispatch<S: Server>(
+    server: &mut S,
+    headers: &Option<RequestHeaders>,
+    id: &String,
+    method: &String,
+    params: &Params,
+    body: &ByteList,
+) -> Result<Outcome, Failure> with _ {
+    if method == "initialize" {
+        // The handshake of the revisions before this one. A client that sends it
+        // has only this error to show its user.
+        return Result::Err(unsupported(params.protocol_version.unwrap_or("unknown")));
+    }
+    if let Some(given) = &headers {
+        check_headers(&given, &method, &params)?;
+    }
+    check_metadata(&params.meta)?;
+    let about = server.about();
+    return match &method {
+        "server/discover" => Result::Ok(Outcome::Result(listing(discovered(&about), &about))),
+        "tools/list" => {
+            let tools = definitions_of::<S::Tool>(&|name: String| S::hints(name));
+            Result::Ok(Outcome::Result(listing(`"tools":${to_string(&tools).unwrap()}`, &about)));
+        },
+        "tools/call" => call_tool(&mut server, &params, &body).map(&|result| Outcome::Result(complete(result, &about))),
+        "subscriptions/listen" => subscribe(&id, &params.notifications).map(
+            &|subscription| Outcome::Subscription(subscription),
+        ),
+        _ => Result::Err(Failure { status: 404, code: METHOD_NOT_FOUND, message: `Method not found: ${method}` }),
+    };
+}
+
+/// What `server/discover` answers, as the members of a JSON object.
+fn discovered(about: &About) -> String {
+    let instructions = match about.instructions {
+        Some(text) => `,"instructions":${to_string(&text).unwrap()}`,
+        null => "",
+    };
+    return `"supportedVersions":["${VERSION}"],"capabilities":{"tools":{"listChanged":true}}${instructions}`;
+}
+
+/// The subscription `id`. The tools change only with the server itself, which
+/// ends every subscription. So the client opening one may hold an earlier
+/// server's tools, and is told at once that they changed.
+fn subscribe(id: &String, notifications: &Option<Notifications>) -> Result<Subscription, Failure> {
+    let Some(wanted) = notifications else {
+        return Result::Err(invalid_params(400, "params.notifications must be an object"));
+    };
+    let meta = `"_meta":{"io.modelcontextprotocol/subscriptionId":${id}}`;
+    let agreed = if wanted.tools_list_changed { `{"toolsListChanged":true}` } else { "{}" };
+    let mut beginning: List<String> = [
+        `{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged","params":{${meta},"notifications":${agreed}}}`,
+    ];
+    if wanted.tools_list_changed {
+        beginning.push(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{${meta}}}`);
+    }
+    return Result::Ok(Subscription {
+        beginning,
+        end: `{"jsonrpc":"2.0","id":${id},"result":{"resultType":"complete",${meta}}}`,
+    });
+}
+
+/// Hold the headers to the body. What the body lacks is left for whoever reads
+/// it to refuse.
+fn check_headers(headers: &RequestHeaders, method: &String, params: &Params) -> Result<(), Failure> {
+    if let Some(version) = &params.meta.protocol_version {
+        check_header("MCP-Protocol-Version", &headers.protocol_version, &version)?;
+    }
+    check_header("Mcp-Method", &headers.method, &method)?;
+    if method == "tools/call" && let Some(name) = &params.name {
+        check_header("Mcp-Name", &headers.name.map(&|n| unwrapped(&n)), &name)?;
+    }
+    return Result::Ok(());
+}
+
+fn check_metadata(meta: &Metadata) -> Result<(), Failure> {
+    let Some(version) = meta.protocol_version else {
+        return Result::Err(invalid_params(
+            400,
+            `_meta must hold io.modelcontextprotocol/protocolVersion; this server supports ${VERSION}`,
+        ));
+    };
+    if meta.client_capabilities matches { null } {
+        return Result::Err(invalid_params(400, "_meta must hold io.modelcontextprotocol/clientCapabilities"));
+    }
+    if version != VERSION {
+        return Result::Err(unsupported(version));
+    }
+    return Result::Ok(());
+}
+
+fn check_header(name: String, given: &Option<String>, expected: &String) -> Result<(), Failure> {
+    let message = match &given {
+        Some(value) => {
+            if value == expected {
+                return Result::Ok(());
+            }
+            `Header mismatch: ${name} is '${value}' and the body says '${expected}'`;
+        },
+        null => `Header mismatch: ${name} is missing`,
+    };
+    return Result::Err(Failure { status: 400, code: HEADER_MISMATCH, message });
+}
+
+/// A header value a client may have wrapped as `=?base64?…?=`.
+fn unwrapped(value: &String) -> String {
+    if let Some(rest) = value.strip_prefix("=?base64?")
+        && let Some(encoded) = rest.strip_suffix("?=")
+        && let Some(bytes) = decode(&encoded.to_string())
+        && let Ok(text) = String::try_from_utf8(bytes) {
+        return text;
+    }
+    return value;
+}
+
+/// What `tools/call` answers, as the members of a JSON object.
+fn call_tool<S: Server>(server: &mut S, params: &Params, body: &ByteList) -> Result<String, Failure> with _ {
+    let Some(name) = params.name else {
+        return Result::Err(invalid_params(400, "params.name must be a string"));
+    };
+    let Some(read) = read_as::<S::Tool>(&name, &{ arguments: params.arguments, body }) else {
+        return Result::Err(invalid_params(200, `Unknown tool: ${name}`));
+    };
+    let called = match read {
+        Ok(tool) => server.call(tool),
+        Err(reason) => Result::Err(reason),
+    };
+    let [text, is_error] = match called {
+        Ok(text) => [text, false],
+        Err(reason) => [reason, true],
+    };
+    return Result::Ok(`"content":[{"type":"text","text":${to_string(&text).unwrap()}}],"isError":${is_error}`);
+}
+
+/// A result of `members`, the text of an object's members, with those every
+/// result carries.
+fn complete(members: String, about: &About) -> String {
+    let server = `{"name":${to_string(&about.name).unwrap()},"version":${to_string(&about.version).unwrap()}}`;
+    return `{${members},"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":${server}}}`;
+}
+
+/// [`complete`] as one that any client or gateway may cache for any user.
+fn listing(members: String, about: &About) -> String {
+    return complete(`${members},"ttlMs":${about.ttl_ms},"cacheScope":"public"`, &about);
+}
+
+fn unsupported(requested: String) -> Failure {
+    struct Versions {
+        supported: List<String>,
+        requested: String,
+    }
+
+    return Failure {
+        status: 400,
+        code: UNSUPPORTED_PROTOCOL_VERSION,
+        message: `Unsupported protocol version: this server supports ${VERSION}`,
+        data: Option::Some(to_string(&Versions {
+            supported: [VERSION],
+            requested,
+        }).unwrap()),
+    };
+}
+
+fn invalid_params(status: u16, message: String) -> Failure {
+    return Failure { status, code: INVALID_PARAMS, message };
+}

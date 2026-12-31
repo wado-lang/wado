@@ -1,6 +1,7 @@
-// `edited` changed after the profile was recorded (`x < 0` became `x <= 0`),
-// so its hash no longer matches and its counts are discarded, with a remark.
-// `kept` still matches, so its `then`, which never ran, is marked cold.
+// `edited` and `also_edited` changed after the profile was recorded (`x < 0`
+// became `x <= 0`), so their hashes no longer match and their counts are
+// discarded, with one warning for both. `kept` still matches, so its `then`,
+// which never ran, is marked cold.
 use { println, Stdout } from "core:cli";
 
 fn edited(x: i32) -> i32 {
@@ -17,24 +18,24 @@ fn kept(x: i32) -> i32 {
     return x;
 }
 
+fn also_edited(x: i32) -> i32 {
+    if x <= 0 {
+        return 1;
+    }
+    return x;
+}
+
 export fn run() with Stdout {
-    println(`${edited(1) + kept(1)}`);
+    println(`${edited(1) + kept(1) + also_edited(1)}`);
 }
 
 __DATA__
 {
   "profile": "testdata/pgo_stale_function.pgo",
-  "marked_regions": ["./pgo_stale_function.wado:14:14 then unlikely cold"],
-  "remarks": {
-    "O2": [
-      {
-        "contains": [
-          "/pgo_stale_function.wado:6:4 remark: the profile has no counts for `edited` as it stands, though it measured a function of that name here: it is new or changed since the recording, so record the workloads again"
-        ],
-        "count": 1
-      },
-      {"contains": ["remark:"], "count": 1}
-    ]
-  },
-  "stdout": "2\n"
+  "marked_regions": ["./pgo_stale_function.wado:15:14 then unlikely cold"],
+  "warnings": [
+    {"contains": ["the profile is out of date; run `wado test --pgo`"], "count": 1}
+  ],
+  "remarks": {"O2": [{"contains": ["remark:"], "count": 0}]},
+  "stdout": "3\n"
 }

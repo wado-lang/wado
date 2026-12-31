@@ -13,6 +13,12 @@ every self-describing format (`core:json`, `core:cbor`). It implements
 between a typed value and a `Value` directly, and `merge` overlays one
 `Value` on another, as layered configuration does.
 
+Use it only where the program cannot know the shape of the data. Where it
+knows even a part, declare a struct with those fields and read that: the
+rest is skipped, a wrong type is an error naming the field, and an integer
+is read exactly, while JSON read into a `Value` rounds one past 2^53. To ask
+only which keys are there, read a `HashMap<String, IgnoredAny>`.
+
 It is a general dynamic value, so it deliberately contains no
 format-specific concepts (no CBOR `Tag`, no `Simple`): a single opaque
 escape hatch, `Unknown`, carries the raw encoded bytes of anything the

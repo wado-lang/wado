@@ -294,7 +294,7 @@ impl Deserialize for Color;
 test "enum unknown variant" {
     let r = from_string::<Color>(`"Yellow"`);
     if let Err(e) = r {
-        assert e.message == "unknown variant";
+        assert e.message == "unknown variant: Yellow; expected Red, Green, Blue";
     } else {
         panic("expected error for unknown variant");
     }

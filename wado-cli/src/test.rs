@@ -35,8 +35,8 @@ use crate::eval_host::{EvalHost, EvalSession};
 use crate::fuel_report;
 use crate::host_memory::FreedMemory;
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt,
-    RuntimeKnobs, cores,
+    CompileKnobOpt, CompileKnobs, DeveloperKnobOpt, GraphKnobOpt, GraphKnobs, HostKnobOpt,
+    HostKnobs, RuntimeKnobOpt, RuntimeKnobs, cores,
 };
 use crate::manifest::package_root;
 use crate::markdown_examples;
@@ -428,6 +428,7 @@ fn format_usage() -> String {
             .add(HostKnobOpt::ALL, |o| o.spec())
             .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
+            .with_developer_knobs()
             .render()
     )
     .unwrap();
@@ -586,6 +587,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             runtime_knobs.apply(r, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.get_or_insert_default().apply(h);
+        } else if let Some(d) = args::match_opt(&arg, DeveloperKnobOpt::ALL, |d| d.spec()) {
+            knobs.apply_developer(d, &mut parser)?;
         } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
             graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {

@@ -13,7 +13,7 @@ use { Area } from "./numbers.wado";
 use { Orientation } from "./orientation.wado";
 use { Plane, PlaneAxis, color_raster, gray_raster } from "./plane.wado";
 use { Raster } from "./raster.wado";
-use { ByteOrder, Reader } from "./reader.wado";
+use { ByteOrder, Reader, is_marked } from "./reader.wado";
 
 /// The second bytes of the markers the decoder reads.
 global SOF0: i32 = 0xC0;
@@ -37,8 +37,16 @@ global APP14: i32 = 0xEE;
 /// one, since an end-of-band run may pass over them without a bit.
 global TABLE_WORK: i64 = 1 << 12;
 
-/// The image of a file that begins with an SOI marker.
-internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
+/// An SOI marker, and the byte that every marker after it begins with.
+global SIGNATURE: ByteList = b"\xff\xd8\xff";
+
+internal fn is_jpeg(file: &ByteSlice) -> bool {
+    return is_marked(&file, &SIGNATURE);
+}
+
+internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError>
+    contract is_jpeg(&bytes)
+{
     let mut tables = Tables::unset();
     let mut frames: List<Frame> = [];
     let mut orientation: Option<Orientation> = null;

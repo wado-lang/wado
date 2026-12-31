@@ -9,7 +9,7 @@ use { ImageError, malformed } from "./error.wado";
 use { Image } from "./image.wado";
 use { Area, packed_number } from "./numbers.wado";
 use { Raster, finished } from "./raster.wado";
-use { ByteOrder, Reader } from "./reader.wado";
+use { ByteOrder, Reader, is_marked } from "./reader.wado";
 use { Sample, is_deep, to_sample } from "./sample.wado";
 
 global FILE_HEADER: i64 = 14;
@@ -17,8 +17,15 @@ global CORE_HEADER: i64 = 12;
 global INFO_HEADER: i64 = 40;
 global V4_HEADER: i64 = 108;
 
-/// The image of a file that begins with `BM`.
-internal fn read_bmp(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
+global SIGNATURE: ByteList = b"BM";
+
+internal fn is_bmp(file: &ByteSlice) -> bool {
+    return is_marked(&file, &SIGNATURE);
+}
+
+internal fn read_bmp(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError>
+    contract is_bmp(&bytes)
+{
     let mut file = Reader::of(&bytes, ByteOrder::LeastFirst);
     file.take(10)?;
     let pixels_at = file.long(4)?;

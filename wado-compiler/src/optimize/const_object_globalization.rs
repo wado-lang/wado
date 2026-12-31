@@ -112,7 +112,7 @@ impl CandidateKind {
         }
     }
 
-    /// What the candidate hoists, for `WADO_TRACE`.
+    /// What the candidate hoists, for the developer trace.
     fn what(&self) -> String {
         match self {
             CandidateKind::LetBinding { local_index, .. } => format!("local {local_index}"),
@@ -1901,7 +1901,8 @@ fn is_readonly_body(body: &Body, aliases: &Aliases, idx: u32, gate: &Gate<'_>) -
     readonly_body_violation(body, aliases, idx, gate).is_none()
 }
 
-/// [`is_readonly_body`], naming the check that rejected `idx` for `WADO_TRACE`.
+/// [`is_readonly_body`], naming for the developer trace the check that rejected
+/// `idx`.
 fn readonly_body_violation(
     body: &Body,
     aliases: &Aliases,

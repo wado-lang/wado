@@ -432,7 +432,7 @@ A rigid dispatch is the case that does not resolve. In `fn count<S: Source>(s: S
 
 A bare head is not neutral. It reads as `with _`, so it publishes an open contract, and deciding it later is a breaking change: a downstream `with _` that forwarded the trait's effects has nothing left to forward once the head says `with ()`.
 
-So the compiler says the head is undecided, at the severity the trait's visibility calls for. A file-private or `internal` trait gets a remark, which is the state a trait is in while it is being written. A `pub` or `export` trait gets a warning, because publishing an undecided contract is the defect. Both are waived per declaration or per module with `allow`, the way `shadowed_name` is, and only user-authored modules are diagnosed.
+So the compiler says the head is undecided, at the severity the trait's visibility calls for. A file-private or `internal` trait gets an info, which is the state a trait is in while it is being written. A `pub` or `export` trait gets a warning, because publishing an undecided contract is the defect. Both are waived per declaration or per module with `allow`, the way `shadowed_name` is, and only user-authored modules are diagnosed.
 
 So nobody has to predict a trait's effects on the day they write it, and nobody publishes one without saying.
 

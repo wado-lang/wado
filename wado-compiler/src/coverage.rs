@@ -551,8 +551,6 @@ pub(crate) struct PlannedModule {
     /// The region each region runs inside, `None` for a function's body: a
     /// region runs only while its parent does.
     pub parents: Vec<Option<u32>>,
-    /// Where each function's name, or a closure, is written.
-    pub names: Vec<Span>,
     /// Each cold marker, with the region whose runs reach it.
     pub markers: Vec<(SourceMarker, Span, u32)>,
 }
@@ -575,7 +573,6 @@ pub(crate) fn plan_module(
         rt_unreachable_calls,
         sites: Vec::new(),
         parents: Vec::new(),
-        names: Vec::new(),
         markers: Vec::new(),
         function: 0,
         region: None,
@@ -596,7 +593,6 @@ pub(crate) fn plan_module(
         mut plan,
         sites,
         parents,
-        names,
         markers,
         for_of_bodies,
         texts,
@@ -618,7 +614,6 @@ pub(crate) fn plan_module(
         sites,
         for_of_bodies,
         parents,
-        names,
         markers,
     }
 }
@@ -628,7 +623,6 @@ struct Planner<'a> {
     rt_unreachable_calls: &'a IndexSet<AstId>,
     sites: Sites,
     parents: Vec<Option<u32>>,
-    names: Vec<Span>,
     markers: Vec<(SourceMarker, Span, u32)>,
     function: u32,
     /// The innermost region the walk is in, `None` outside a function.
@@ -792,7 +786,6 @@ impl Planner<'_> {
             start: Pos::start(at),
             declared,
         });
-        self.names.push(at);
         let region = self.new_region(kind, Pos::start(body), Pos::end(body), None);
         self.parents[region as usize] = None;
         region

@@ -1950,7 +1950,9 @@ test "a malformed object fails the look-ahead for its tag" {
 
 test "an internal tag must be present, name a case, and stand under a key" {
     assert from_string::<Tagged>(`{"pattern":"x"}`) matches { Err(e) && e.kind == DeserializeErrorKind::MissingField };
-    assert from_string::<Tagged>(`{"type":"Join"}`) matches { Err(e) && e.kind == DeserializeErrorKind::UnknownVariant };
+    let unknown = from_string::<Tagged>(`{"type":"Join"}`).unwrap_err();
+    assert unknown.kind == DeserializeErrorKind::UnknownVariant && unknown.path == "type";
+    assert unknown.message == "unknown variant: Join; expected Split, Empty";
     assert from_string::<Tagged>(`{type:"Empty"}`) matches { Err(e) && e.kind == DeserializeErrorKind::UnexpectedType };
     assert from_bytes::<Tagged>(b"{\"\xff\":1}") matches { Err(e) && e.kind == DeserializeErrorKind::MalformedInput };
 }

@@ -111,9 +111,9 @@ A function the workloads never entered is not judged: workloads are tests, so a
 build's own entry, and whatever only it reaches, never runs under them. Nor is
 one whose hash the profile does not give. Where the profile lists a function of
 the same name in the same module, under any version of its package, the
-function is new or changed since the recording, and the compile says so at
-`--log-level info`. Each is compiled as without a profile, with the markers its
-source states.
+function is new or changed since the recording, and the compile warns once that
+the profile is out of date, however many such functions there are. Each is
+compiled as without a profile, with the markers its source states.
 
 ### Markers
 

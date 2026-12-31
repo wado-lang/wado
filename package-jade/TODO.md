@@ -19,7 +19,9 @@ done. Every other entry is a gap.
 - **B's per-instantiation definition names, once `TypeInfo` lands.** A
   definition's name comes from `Reflect::decl_name()`, which names the
   declaration alone: `Pair<i32>` and `Pair<String>` get one name, and so do two
-  `Point`s from different modules. Done when each gets a definition of its own.
+  `Point`s from different modules. An inlining generator takes a type inside
+  another of its name, such as `Pair<Pair<i32>>`, for one that holds itself.
+  Done when each gets a definition of its own.
 - **D's refined types, once refined types land.** Done when every assertion
   keyword a standard library clause type carries is generated as that clause,
   and B gives it back.

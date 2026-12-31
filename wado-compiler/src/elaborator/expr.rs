@@ -5070,7 +5070,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 {
                     return Some(elems);
                 }
-                let mut table = self.tysys.type_table.borrow_mut();
+                let table = self.tysys.type_table.borrow();
                 let elems = table.as_tuple(ty)?;
                 let runs: Vec<usize> = (0..elems.len())
                     .filter(|&i| table.is_pack_like(elems[i]))

@@ -629,7 +629,7 @@ constant divide/modulo" idea in guest code.
 
 Lifting `value_copy_demote`'s variant-deep-copy gate is a no-op: the candidate
 set grows from 26 helpers to 44 and demotes the same 3, for byte-identical Wasm
-(`WADO_TRACE=demote`). It retargets only a `let x = $value_copy$T(arg)` binding,
+(`--compiler-trace demote`). It retargets only a `let x = $value_copy$T(arg)` binding,
 and gale's `List<Element>` copies — 9.6% of the profile — are struct fields
 (`SllConfig { ..*c, pos }`).
 

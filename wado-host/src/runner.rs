@@ -31,10 +31,10 @@ use crate::guest::create_config;
 use crate::guest::run_config;
 use crate::guest::{GuestState, fuel_spent, host_linker, new_store};
 use crate::options::{
-    CliExit, CompileKnobOpt, DirGrants, GraphKnobOpt, HELP_SPEC, HostKnobOpt, LogLevel,
-    NO_DIR_SPEC, OptLevel, OptSpec, OptsHelp, ParamOpt, ProfileMode, RuntimeKnobOpt, RuntimeKnobs,
-    match_opt, next_arg, parse_log_level_arg, parse_opt_level_arg, parse_profile, require_string,
-    require_value, unexpected_arg,
+    CliExit, CompileKnobOpt, DeveloperKnobOpt, DirGrants, GraphKnobOpt, HELP_SPEC, HostKnobOpt,
+    LogLevel, NO_DIR_SPEC, OptLevel, OptSpec, OptsHelp, ParamOpt, ProfileMode, RuntimeKnobOpt,
+    RuntimeKnobs, match_opt, next_arg, parse_log_level_arg, parse_opt_level_arg, parse_profile,
+    require_string, require_value, unexpected_arg,
 };
 use crate::path_search::find_program;
 use crate::process_host::ProcessGrant;
@@ -125,6 +125,7 @@ pub enum CompileOpt {
     Param(ParamOpt),
     Host(HostKnobOpt),
     Graph(GraphKnobOpt),
+    Developer(DeveloperKnobOpt),
 }
 
 impl CompileOpt {
@@ -134,6 +135,7 @@ impl CompileOpt {
             Self::Param(param) => param.spec(),
             Self::Host(host) => host.spec(),
             Self::Graph(graph) => graph.spec(),
+            Self::Developer(developer) => developer.spec(),
         }
     }
 }
@@ -150,6 +152,7 @@ pub fn run_options_help(extra: &[OptSpec]) -> String {
         .add(HostKnobOpt::ALL, |o| o.spec())
         .add(GraphKnobOpt::ALL, |o| o.spec())
         .add(ParamOpt::ALL, |o| o.spec())
+        .with_developer_knobs()
         .render()
 }
 
@@ -215,7 +218,10 @@ pub fn parse_run_command(
             .map(CompileOpt::Knob)
             .or_else(|| match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()).map(CompileOpt::Host))
             .or_else(|| match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()).map(CompileOpt::Graph))
-            .or_else(|| match_opt(&arg, ParamOpt::ALL, |p| p.spec()).map(CompileOpt::Param));
+            .or_else(|| match_opt(&arg, ParamOpt::ALL, |p| p.spec()).map(CompileOpt::Param))
+            .or_else(|| {
+                match_opt(&arg, DeveloperKnobOpt::ALL, |d| d.spec()).map(CompileOpt::Developer)
+            });
         if let Some(opt) = matched {
             compile(opt, parser)?;
         } else if let Some(r) = match_opt(&arg, RuntimeKnobOpt::ALL, |r| r.spec()) {

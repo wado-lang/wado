@@ -93,6 +93,7 @@ pub(crate) fn parse_runner(
         |opt, parser| match opt {
             CompileOpt::Knob(knob) => knobs.apply(knob, parser),
             CompileOpt::Param(param) => args::apply_param_opt(&mut knobs.params, param, parser),
+            CompileOpt::Developer(knob) => knobs.apply_developer(knob, parser),
             CompileOpt::Host(knob) => {
                 host.apply(knob);
                 Ok(())

@@ -21,7 +21,9 @@ use wasmtime::{Engine, OptLevel};
 use crate::args;
 use crate::build::{KNOBS, build_for_driver};
 use crate::cache::user_cache_dir;
-use crate::knobs::{CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs};
+use crate::knobs::{
+    CompileKnobs, DeveloperKnobOpt, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs,
+};
 use crate::manifest::{self, EntryPointKind, ResolvedInput};
 
 pub struct ExeOptions {
@@ -75,6 +77,7 @@ fn format_usage() -> String {
             .add(HostKnobOpt::ALL, |o| o.spec())
             .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
+            .with_developer_knobs()
             .render()
     )
     .unwrap();
@@ -94,6 +97,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ExeOptions, CliExit> {
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(d) = args::match_opt(&arg, DeveloperKnobOpt::ALL, |d| d.spec()) {
+            knobs.apply_developer(d, &mut parser)?;
         } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
             graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {

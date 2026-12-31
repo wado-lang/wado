@@ -484,6 +484,14 @@ theorem take_u16 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int
   rw [e, TranslatedAllocator.bind_ok _ _ _ _ _ _ hl]
   rfl
 
+theorem take_u16_short (z : IS) {t : Nat} (hn : z.state.next = Int32.ofNat t)
+    (he : z.state.«end» = Int32.ofNat data.size) (ht : t ≤ data.size) (hs : data.size < t + 2)
+    (hds : data.size < 2 ^ 31) :
+    «core:deflate/core:deflate/InflateStream::take_field<u16>» z input = pure (.Err .TruncatedDeflateData, z) := by
+  have := hds
+  wado_step [«core:deflate/core:deflate/InflateStream::take_field<u16>», Builtin.size_of, hn, he,
+    show Bits.width UInt16 = 2 from rfl]
+
 theorem take_u32 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
     {t : Nat} (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size)
     (ht : t + 4 ≤ data.size) (hds : data.size < 2 ^ 31) :
@@ -785,15 +793,20 @@ theorem zlib_window_eq (c f : UInt8) : ∃ r, «core:deflate/zlib_window» c f =
 def zlibOpened (z : IS) (w : Nat) : IS :=
   { skip z 2 with output := { z.output with window := Int32.ofNat w } }
 
-/-- `read_header` on a zlib stream at `t`: its header, read as the spec
-reads it. -/
+/-- The window a header the spec reads declares is at most 2^15 bytes. -/
+theorem hdr_window_le {c f : Nat} (hh : HdrOk c f) : 2 ^ (c / 16 + 8) ≤ 32768 :=
+  Nat.pow_le_pow_right (n := 2) (by decide) (show c / 16 + 8 ≤ 15 by have := hh.2.1; omega)
+
+/-- `read_header` on a zlib stream at `t` that allows a window of `W`: its
+header, read as the spec reads it, and the window the fewer of `W` and what
+the header declares. -/
 theorem read_header_zlib {input : Input} {data : ByteArray} {Pi F : Nat} (hpi : input.block.ptr = Int32.ofNat Pi)
-    (hil : input.len = Int32.ofNat data.size) (z : IS) {t : Nat} (hf : z.format = .Zlib)
+    (hil : input.len = Int32.ofNat data.size) (z : IS) {t W : Nat} (hf : z.format = .Zlib)
     (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size) (ht : t + 2 ≤ data.size)
-    (hds : data.size < 2 ^ 31) (hw : z.window = 32768) :
+    (hds : data.size < 2 ^ 31) (hw : z.window = Int32.ofNat W) (hW : W ≤ 32768) :
     ∃ r, Returns F («core:deflate/core:deflate/InflateStream::read_header» z input) r (Holds Pi data 0 data.size) ∧
       (HdrOk data[t]!.toNat data[t + 1]!.toNat →
-        r = (.Ok .Body, zlibOpened z (2 ^ (data[t]!.toNat / 16 + 8)))) ∧
+        r = (.Ok .Body, zlibOpened z (min (2 ^ (data[t]!.toNat / 16 + 8)) W))) ∧
       (¬ HdrOk data[t]!.toNat data[t + 1]!.toNat → ∃ e, r = (.Err e, skip z 2) ∧ e ≠ .TruncatedDeflateData) := by
   obtain ⟨r, hr1, hok, hbad⟩ := zlib_window_eq data[t]! data[t + 1]!
   have hfz : (z.format == .Zlib) = true := by rw [hf]; rfl
@@ -804,13 +817,11 @@ theorem read_header_zlib {input : Input} {data : ByteArray} {Pi F : Nat} (hpi : 
     rw [show (8 : UInt16) = UInt16.ofNat 8 from rfl, u16_shr _ _ hv (by decide), cast_u16_u8, lev_two, u8_byte1]
   by_cases hh : HdrOk data[t]!.toNat data[t + 1]!.toNat
   · refine ⟨_, fun mem hm => ?_, fun _ => rfl, fun h => absurd hh h⟩
-    have hw15 : 2 ^ (data[t]!.toNat / 16 + 8) ≤ 32768 :=
-      Nat.pow_le_pow_right (n := 2) (by decide) (show data[t]!.toNat / 16 + 8 ≤ 15 by have := hh.2.1; omega)
+    have hw15 := hdr_window_le hh
     simp only [«core:deflate/core:deflate/InflateStream::read_header», hfz, ↓reduceIte]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (take_u16 hpi hil z hn he ht hds mem hm)]
-    simp only [hcast, hcast', hr1, hok hh, pure_bind, skip, hw, show (32768 : Int32) = Int32.ofNat 32768 from rfl,
-      TranslatedStep.i32_min (2 ^ (data[t]!.toNat / 16 + 8)) 32768 (by omega) (by omega), Nat.min_eq_left hw15,
-      zlibOpened]
+    simp only [hcast, hcast', hr1, hok hh, pure_bind, skip, hw,
+      TranslatedStep.i32_min (2 ^ (data[t]!.toNat / 16 + 8)) W (by omega) (by omega), zlibOpened]
     rfl
   · obtain ⟨e, rfl, hne⟩ := hbad hh
     refine ⟨_, fun mem hm => ?_, fun h => absurd h hh, fun _ => ⟨e, rfl, hne⟩⟩
@@ -925,10 +936,16 @@ section
 variable {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s mx Lc F : Nat} {pre : ByteArray}
   {E : List (Nat × Nat)}
 
-/-- The loop's frame, with the window a zlib header declares. -/
-theorem loop_withWin {a : Nat} (L : Loop input data a Pi mi Q o base s mx Lc 32768 F pre) {w : Nat}
-    (hw : w ≤ 32768) : Loop input data a Pi mi Q (withWin o (Int32.ofNat w)) base s mx Lc w F pre :=
-  { L with oq := ⟨L.oq.hs, L.oq.hpre, L.oq.hm, rfl, by omega, L.oq.hmx⟩ }
+/-- The output's frame, with any window up to the one it had, as a zlib header
+sets it. -/
+theorem _root_.TranslatedInflateGrow.Outq.withWin {o : Output} {pre : ByteArray} {s mx W : Nat}
+    (oq : Outq o pre s mx W) {w : Nat} (hw : w ≤ W) : Outq (withWin o (Int32.ofNat w)) pre s mx w :=
+  ⟨oq.hs, oq.hpre, oq.hm, rfl, by have := oq.hw31; omega, oq.hmx⟩
+
+/-- The loop's frame, with any window up to the one it had. -/
+theorem loop_withWin {a W : Nat} (L : Loop input data a Pi mi Q o base s mx Lc W F pre) {w : Nat}
+    (hw : w ≤ W) : Loop input data a Pi mi Q (withWin o (Int32.ofNat w)) base s mx Lc w F pre :=
+  { L with oq := L.oq.withWin hw }
 
 /-- A stream that stopped short of its member's end, as `WDone` reads it. -/
 theorem stopped {z z' : IS} {O : Output} (hf : z'.format = z.format) (hw : z'.window = z.window)
@@ -965,13 +982,14 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
   refine decode_whole_of L.hil (by rw [fr.hfmt]; simpa [least] using ht) hds (decode_parts_of ?_)
   have hf0 : (startAt z t data.size).format = .Zlib := fr.hfmt
   obtain ⟨r, hy, hok, hbad⟩ := read_header_zlib (F := F) L.hpi L.hil (startAt z t data.size) hf0 rfl rfl
-    (by omega) hds fr.hwin
+    (by omega) hds fr.hwin (Nat.le_refl _)
   have hP : ∀ mem, OutG base s pre (blks Pi mi Q) E (Kept data 0 Pi Q st) bytes .empty mem →
       Holds Pi data 0 data.size mem := fun _ h => (OutG.fr h).whole
   by_cases hh : HdrOk data[t]!.toNat data[t + 1]!.toNat
-  · obtain rfl := hok hh
-    have hw : 2 ^ (data[t]!.toNat / 16 + 8) ≤ 32768 :=
-      Nat.pow_le_pow_right (n := 2) (by decide) (show data[t]!.toNat / 16 + 8 ≤ 15 by have := hh.2.1; omega)
+  · have hw : 2 ^ (data[t]!.toNat / 16 + 8) ≤ 32768 := hdr_window_le hh
+    have hr := hok hh
+    rw [Nat.min_eq_left hw] at hr
+    subst hr
     have hspec := zlibAt_run data t (by omega) hh
     generalize 2 ^ (data[t]!.toNat / 16 + 8) = w at hc hy hw hspec
     have L' := loop_withWin L hw

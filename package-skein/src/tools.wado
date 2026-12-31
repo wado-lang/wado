@@ -1,601 +1,244 @@
-//! The tools: what each one takes, which API query it runs, and which fields
-//! of the answer it can return.
-//!
-//! A tool is a table. Its input schema, the check of a call's arguments, and
-//! the cut of the API's answer are all read from that one table.
+//! The tools: what each one takes, and which fields of the API's answer it can
+//! return.
 
-use { HashMap } from "core:collections";
-use { to_string } from "core:json";
-use { Instant, PlainDate } from "core:temporal";
-use { Value } from "core:value";
-use { Bluesky } from "./bluesky.wado";
-use { at, default_names, Field, project } from "./projection.wado";
+use { AtLeastOne, Bounds, Count, Date, Filled, PostUri, Text } from "./arguments.wado";
+use { Field, name_of, one, Source } from "./projection.wado";
 
-variant ParamKind {
+/// A tool is named after the API query it runs, `app.bsky.` and a version left
+/// out, and its arguments after that query's.
+pub variant Tool {
+    /// Search Bluesky posts
+    ///
+    /// Search public Bluesky posts of all time; for a recent topic, give `since`.
+    /// For older hits, search again with `until` set to the last `createdAt`,
+    /// sorted by `recent`. Read the replies of a hit by passing its `uri` to
+    /// feed.getPostThread.
+    #[wire(name = "feed.searchPosts")]
+    SearchPosts(SearchPosts),
+    /// Read a Bluesky thread
+    ///
+    /// Read a Bluesky post, the posts it replies to (oldest first), and its direct
+    /// replies. For the replies to a reply, call again with that reply's `uri`.
+    #[wire(name = "feed.getPostThread")]
+    GetPostThread(GetPostThread),
+    /// Read a Bluesky account's posts
+    ///
+    /// List a Bluesky account's posts, newest first. A repost is listed too, under
+    /// its original `author`.
+    #[wire(name = "feed.getAuthorFeed")]
+    GetAuthorFeed(GetAuthorFeed),
+    /// Search Bluesky accounts
+    ///
+    /// Find Bluesky accounts by name, handle or profile text. Follower counts are
+    /// in actor.getProfile.
+    #[wire(name = "actor.searchActors")]
+    SearchActors(SearchActors),
+    /// Read a Bluesky profile
+    ///
+    /// Read one Bluesky account's profile.
+    #[wire(name = "actor.getProfile")]
+    GetProfile(GetProfile),
+}
+
+#[wire(name_policy = "camelCase")]
+pub struct SearchPosts {
+    // Required, since the API takes the other filters alone but refuses a date.
+
+    /// Words, all of which must match. Quote a phrase, write a hashtag as `#tag`,
+    /// and put `-` before a word to exclude it.
+    pub query: Text<Filled>,
+    /// Newest first, or by the search's ranking. The API's own default is `top`.
+    pub sort: Sort = Sort::Recent,
+    /// Only posts by any of these handles or DIDs.
+    pub authors: Option<AtLeastOne<Text<Filled>>> = null,
+    /// No posts by these handles or DIDs.
+    pub exclude_authors: Option<AtLeastOne<Text<Filled>>> = null,
+    /// Only posts linking to any of these domains, such as `example.com`.
+    pub domains: Option<AtLeastOne<Text<Filled>>> = null,
+    /// Only posts in any of these languages, such as `ja`.
+    pub languages: Option<AtLeastOne<Text<Filled>>> = null,
+    /// Earliest date or timestamp, such as `2026-07-28`.
+    pub since: Option<Text<Date>> = null,
+    /// Date or timestamp to stop at.
+    pub until: Option<Text<Date>> = null,
+    /// How many to return.
+    pub limit: Count<LongPage> = Count::<LongPage>::new(10),
+    /// Exactly the fields to return. Ask for no more than you need.
+    pub fields: AtLeastOne<PostField> = default_post_fields(),
+}
+
+#[wire(name_policy = "camelCase")]
+pub enum Sort {
+    Recent,
+    Top,
+}
+
+pub struct GetPostThread {
+    /// The post's `at://` URI, or its https://bsky.app link.
+    pub uri: Text<PostUri>,
+    /// How many replies to return.
+    pub limit: Count<Replies> = Count::<Replies>::new(10),
+    /// Exactly the fields to return. Ask for no more than you need.
+    pub fields: AtLeastOne<PostField> = default_post_fields(),
+}
+
+pub struct GetAuthorFeed {
+    /// Handle such as `bsky.app`, or DID.
+    pub actor: Text<Filled>,
+    /// Which posts to list.
+    pub filter: Filter = Filter::PostsWithReplies,
+    /// How many to return.
+    pub limit: Count<Page> = Count::<Page>::new(10),
+    /// The `cursor` of the previous page, to read the next one.
+    pub cursor: Option<Text<Filled>> = null,
+    /// Exactly the fields to return. Ask for no more than you need.
+    pub fields: AtLeastOne<PostField> = default_post_fields(),
+}
+
+#[wire(name_policy = "snake_case")]
+pub enum Filter {
+    PostsWithReplies,
+    PostsNoReplies,
+    PostsWithMedia,
+}
+
+pub struct SearchActors {
+    /// What to search for.
+    pub q: Text<Filled>,
+    /// How many to return.
+    pub limit: Count<Page> = Count::<Page>::new(10),
+    /// The `cursor` of the previous page, to read the next one.
+    pub cursor: Option<Text<Filled>> = null,
+    /// Exactly the fields to return. Ask for no more than you need.
+    pub fields: AtLeastOne<ActorField> = AtLeastOne::new(
+        [ActorField::Handle, ActorField::DisplayName, ActorField::Description],
+    ),
+}
+
+pub struct GetProfile {
+    /// Handle such as `bsky.app`, or DID.
+    pub actor: Text<Filled>,
+    /// Exactly the fields to return. Ask for no more than you need.
+    pub fields: AtLeastOne<ProfileField> = AtLeastOne::new(
+        [ProfileField::Handle, ProfileField::DisplayName, ProfileField::Description],
+    ),
+}
+
+pub struct Page {
+}
+
+impl Bounds for Page {
+    fn bounds() -> [i32, i32] {
+        return [1, 50];
+    }
+}
+
+pub struct LongPage {
+}
+
+impl Bounds for LongPage {
+    fn bounds() -> [i32, i32] {
+        return [1, 100];
+    }
+}
+
+pub struct Replies {
+}
+
+impl Bounds for Replies {
+    fn bounds() -> [i32, i32] {
+        return [0, 100];
+    }
+}
+
+#[wire(name_policy = "camelCase")]
+pub enum PostField {
+    Uri,
+    Author,
     Text,
-    /// An `at://` URI, or the `bsky.app` link people paste.
-    PostUri,
-    /// A date, or a timestamp with its offset. The API ignores one it cannot
-    /// read, and answers as if none was given.
-    Date,
-    OneOf(List<String>),
-    Integer(IntegerRange),
+    CreatedAt,
+    AuthorName,
+    AuthorDid,
+    LikeCount,
+    RepostCount,
+    ReplyCount,
+    QuoteCount,
+    ReplyTo,
+    QuotedUri,
+    Links,
+    ImageAlts,
+    Langs,
 }
 
-struct IntegerRange {
-    min: i64,
-    max: i64,
-    default: i64,
+fn default_post_fields() -> AtLeastOne<PostField> {
+    return AtLeastOne::new([PostField::Uri, PostField::Author, PostField::Text, PostField::CreatedAt]);
 }
 
-struct Param {
-    /// The query parameter it is sent as.
-    name: String,
-    kind: ParamKind,
-    description: String,
-    required: bool = false,
-    /// Read here and not sent: the API has no such parameter.
-    is_local: bool = false,
-}
-
-/// Where a tool's items are in the API's answer.
-variant Shape {
-    /// The answer is the item.
-    Item,
-    /// The key of the list, and the path of the item inside an element, empty
-    /// where the element is the item.
-    Page([String, String]),
-    /// A post, the posts above it, and the replies below it.
-    Thread,
-}
-
-pub struct Tool {
-    title: String,
-    description: String,
-    /// The API query it runs, which names the tool, `app.bsky.` left out.
-    nsid: String,
-    fixed: List<[String, String]> = [],
-    params: List<Param>,
-    shape: Shape,
-    fields: List<Field>,
-}
-
-global POST_FIELDS: List<Field> = [
-    Field {
-        name: "uri",
-        paths: ["uri"],
-        is_default: true,
-    },
-    Field {
-        name: "author",
-        paths: ["author.handle"],
-        is_default: true,
-    },
-    Field {
-        name: "text",
-        paths: ["record.text"],
-        is_default: true,
-    },
-    Field {
-        name: "createdAt",
-        paths: ["record.createdAt"],
-        is_default: true,
-    },
-    Field {
-        name: "authorName",
-        paths: ["author.displayName"],
-    },
-    Field {
-        name: "authorDid",
-        paths: ["author.did"],
-    },
-    Field {
-        name: "likeCount",
-        paths: ["likeCount"],
-    },
-    Field {
-        name: "repostCount",
-        paths: ["repostCount"],
-    },
-    Field {
-        name: "replyCount",
-        paths: ["replyCount"],
-    },
-    Field {
-        name: "quoteCount",
-        paths: ["quoteCount"],
-    },
-    Field {
-        name: "replyTo",
-        paths: ["record.reply.parent.uri"],
-    },
-    Field {
-        name: "quotedUri",
-        paths: ["record.embed.record.uri", "record.embed.record.record.uri"],
-    },
-    Field {
-        name: "links",
-        paths: ["record.facets.*.features.*.uri", "record.embed.external.uri", "record.embed.media.external.uri"],
-        is_list: true,
-    },
-    Field {
-        name: "imageAlts",
-        paths: ["record.embed.images.*.alt", "record.embed.media.images.*.alt"],
-        is_list: true,
-    },
-    Field {
-        name: "langs",
-        paths: ["record.langs.*"],
-        is_list: true,
-    },
-];
-
-global ACTOR_FIELDS: List<Field> = [
-    Field {
-        name: "handle",
-        paths: ["handle"],
-        is_default: true,
-    },
-    Field {
-        name: "displayName",
-        paths: ["displayName"],
-        is_default: true,
-    },
-    Field {
-        name: "description",
-        paths: ["description"],
-        is_default: true,
-    },
-    Field {
-        name: "did",
-        paths: ["did"],
-    },
-    Field {
-        name: "createdAt",
-        paths: ["createdAt"],
-    },
-    Field {
-        name: "avatar",
-        paths: ["avatar"],
-    },
-];
-
-global PROFILE_FIELDS: List<Field> = joined(ACTOR_FIELDS, [
-    Field {
-        name: "followersCount",
-        paths: ["followersCount"],
-    },
-    Field {
-        name: "followsCount",
-        paths: ["followsCount"],
-    },
-    Field {
-        name: "postsCount",
-        paths: ["postsCount"],
-    },
-    Field {
-        name: "pinnedPost",
-        paths: ["pinnedPost.uri"],
-    },
-]);
-
-fn joined(first: List<Field>, second: List<Field>) -> List<Field> {
-    let mut all = first;
-    for let field of second {
-        all.push(field);
-    }
-    return all;
-}
-
-global CURSOR: Param = Param {
-    name: "cursor",
-    kind: ParamKind::Text,
-    description: "The `cursor` of the previous page, to read the next one.",
-};
-
-global LIMIT: Param = Param {
-    name: "limit",
-    kind: ParamKind::Integer(IntegerRange { min: 1, max: 50, default: 10 }),
-    description: "How many to return.",
-};
-
-/// Every tool, in the order `tools/list` gives them.
-pub global TOOLS: List<Tool> = [
-    Tool {
-        title: "Search Bluesky posts",
-        description: "Search public Bluesky posts. All words must match; quote a phrase, and write a hashtag as `#tag`. " + "For older hits, search again with `until` set to the last `createdAt`. " + "Read the replies of a hit by passing its `uri` to feed.getPostThread.",
-        nsid: "app.bsky.feed.searchPosts",
-        params: [
-            Param {
-                name: "q",
-                kind: ParamKind::Text,
-                description: "What to search for.",
-                required: true,
+impl Field for PostField {
+    fn source(&self) -> Source {
+        return match self {
+            _::Uri | _::LikeCount | _::RepostCount | _::ReplyCount | _::QuoteCount => one(name_of(&self)),
+            _::Text | _::CreatedAt => one(`record.${name_of(&self)}`),
+            _::Author => one("author.handle"),
+            _::AuthorName => one("author.displayName"),
+            _::AuthorDid => one("author.did"),
+            _::ReplyTo => one("record.reply.parent.uri"),
+            _::QuotedUri => Source {
+                paths: ["record.embed.record.uri", "record.embed.record.record.uri"],
             },
-            Param {
-                name: "sort",
-                kind: ParamKind::OneOf(["latest", "top"]),
-                description: "Default `latest`.",
+            _::Links => Source {
+                paths: [
+                    "record.facets.*.features.*.uri", "record.embed.external.uri", "record.embed.media.external.uri",
+                ],
+                is_list: true,
             },
-            Param {
-                name: "author",
-                kind: ParamKind::Text,
-                description: "Only posts by this handle or DID.",
+            _::ImageAlts => Source {
+                paths: ["record.embed.images.*.alt", "record.embed.media.images.*.alt"],
+                is_list: true,
             },
-            Param {
-                name: "lang",
-                kind: ParamKind::Text,
-                description: "Only posts in this language, such as `ja`.",
-            },
-            Param {
-                name: "since",
-                kind: ParamKind::Date,
-                description: "Earliest date or timestamp, such as `2026-07-28`.",
-            },
-            Param {
-                name: "until",
-                kind: ParamKind::Date,
-                description: "Date or timestamp to stop at.",
-            },
-            Param {
-                ..LIMIT,
-                kind: ParamKind::Integer(IntegerRange { min: 1, max: 100, default: 10 }),
-            },
-        ],
-        shape: Shape::Page(["posts", ""]),
-        fields: POST_FIELDS,
-    },
-    Tool {
-        title: "Read a Bluesky thread",
-        description: "Read a Bluesky post, the posts it replies to (oldest first), and its direct replies. " + "For the replies to a reply, call again with that reply's `uri`.",
-        nsid: "app.bsky.feed.getPostThread",
-        fixed: [
-            ["depth", "1"],
-            ["parentHeight", "20"],
-        ],
-        params: [
-            Param {
-                name: "uri",
-                kind: ParamKind::PostUri,
-                description: "The post's `at://` URI, or its https://bsky.app link.",
-                required: true,
-            },
-            Param {
-                name: "limit",
-                is_local: true,
-                kind: ParamKind::Integer(IntegerRange { min: 0, max: 100, default: 10 }),
-                description: "How many replies to return.",
-            },
-        ],
-        shape: Shape::Thread,
-        fields: POST_FIELDS,
-    },
-    Tool {
-        title: "Read a Bluesky account's posts",
-        description: "List a Bluesky account's posts, newest first. A repost is listed too, under its original `author`.",
-        nsid: "app.bsky.feed.getAuthorFeed",
-        params: [
-            Param {
-                name: "actor",
-                kind: ParamKind::Text,
-                description: "Handle such as `bsky.app`, or DID.",
-                required: true,
-            },
-            Param {
-                name: "filter",
-                kind: ParamKind::OneOf(["posts_with_replies", "posts_no_replies", "posts_with_media"]),
-                description: "Default `posts_with_replies`.",
-            },
-            LIMIT,
-            CURSOR,
-        ],
-        shape: Shape::Page(["feed", "post"]),
-        fields: POST_FIELDS,
-    },
-    Tool {
-        title: "Search Bluesky accounts",
-        description: "Find Bluesky accounts by name, handle or profile text. Follower counts are in actor.getProfile.",
-        nsid: "app.bsky.actor.searchActors",
-        params: [
-            Param {
-                name: "q",
-                kind: ParamKind::Text,
-                description: "What to search for.",
-                required: true,
-            },
-            LIMIT,
-            CURSOR,
-        ],
-        shape: Shape::Page(["actors", ""]),
-        fields: ACTOR_FIELDS,
-    },
-    Tool {
-        title: "Read a Bluesky profile",
-        description: "Read one Bluesky account's profile.",
-        nsid: "app.bsky.actor.getProfile",
-        params: [
-            Param {
-                name: "actor",
-                kind: ParamKind::Text,
-                description: "Handle such as `bsky.app`, or DID.",
-                required: true,
-            },
-        ],
-        shape: Shape::Item,
-        fields: PROFILE_FIELDS,
-    },
-];
-
-pub fn find_tool(name: &String) -> Option<Tool> {
-    return TOOLS.iter_value().find(&|t| t.name() == name);
-}
-
-fn strings(items: &List<String>) -> Value {
-    return Value::List(items.iter_value().map(|s| Value::String(s)).collect());
-}
-
-impl Param {
-    fn schema(&self) -> Value {
-        let description = Value::String(self.description);
-        match &self.kind {
-            _::Text | _::PostUri | _::Date => {
-                return { type: "string", description };
-            },
-            OneOf(choices) => {
-                return { type: "string", enum: strings(&choices), description };
-            },
-            Integer(r) => {
-                return {
-                    type: "integer",
-                    minimum: Value::Int(r.min),
-                    maximum: Value::Int(r.max),
-                    default: Value::Int(r.default),
-                    description,
-                };
-            },
-        }
-    }
-
-    /// `given` as the text of a query parameter, or what is wrong with it.
-    fn read(&self, given: &Value) -> Result<String, String> {
-        return match &self.kind {
-            _::Text => match &given {
-                String(text) && !text.trim_ascii().is_empty() => Result::Ok(text),
-                _ => Result::Err(`\`${self.name}\` must be a non-empty string`),
-            },
-            _::PostUri => rewritten(&given, &post_uri).ok_or(
-                `\`${self.name}\` must look like at://<handle or DID>/app.bsky.feed.post/<id> or https://bsky.app/profile/<handle or DID>/post/<id>`,
-            ),
-            _::Date => rewritten(&given, &api_date).ok_or(
-                `\`${self.name}\` must be a date such as 2026-07-28, or 2026-07-28T09:00:00Z`,
-            ),
-            OneOf(choices) => match &given {
-                String(text) && choices.contains(&text) => Result::Ok(text),
-                _ => Result::Err(`\`${self.name}\` must be one of ${choices.join(", ")}`),
-            },
-            Integer(r) => match integer(&given) {
-                Some(n) && r.min <= n <= r.max => Result::Ok(`${n}`),
-                _ => Result::Err(`\`${self.name}\` must be an integer from ${r.min} to ${r.max}`),
+            _::Langs => Source {
+                paths: ["record.langs.*"],
+                is_list: true,
             },
         };
     }
 }
 
-/// The integer `value` holds. JSON has one number type, so it is read as a float.
-fn integer(value: &Value) -> Option<i64> {
-    return match &value {
-        Int(n) => Option::Some(n),
-        Float(x) && x as i64 as f64 == x => Option::Some(x as i64),
-        _ => null,
-    };
+#[wire(name_policy = "camelCase")]
+pub enum ActorField {
+    Handle,
+    DisplayName,
+    Description,
+    Did,
+    CreatedAt,
+    Avatar,
 }
 
-/// The text `given` holds, put by `rewrite` in the form the API takes.
-fn rewritten(given: &Value, rewrite: &fn(&String) -> Option<String>) -> Option<String> {
-    return match &given {
-        String(text) => rewrite(&text),
-        _ => null,
-    };
-}
-
-/// `text` in a form the API reads, which takes fewer than ISO 8601 has: a
-/// timestamp in UTC, or a date as it stands. A timestamp without an offset
-/// names no instant, so it is neither.
-fn api_date(text: &String) -> Option<String> {
-    if let Ok(instant) = Instant::from_str(text) {
-        return Option::Some(`${instant}`);
-    }
-    if let Ok(date) = PlainDate::from_str(text) && `${date}` == text {
-        return Option::Some(text);
-    }
-    return null;
-}
-
-/// The `at://` URI of a post, given as that or as a `bsky.app` link.
-pub fn post_uri(text: &String) -> Option<String> {
-    let [rest, collection] = if let Some(rest) = text.strip_prefix("at://") {
-        [rest, "app.bsky.feed.post"];
-    } else if let Some(rest) = text.strip_prefix("https://bsky.app/profile/") {
-        // A copied link may carry a query, a fragment or a trailing slash.
-        [rest.split("?").next().unwrap().split("#").next().unwrap().trim_suffix("/"), "post"];
-    } else {
-        return null;
-    };
-    let parts: List<String> = rest.split("/").map(|p| p.to_string()).collect();
-    if parts.len() != 3 || parts[0].is_empty() || parts[1] != collection || parts[2].is_empty() {
-        return null;
-    }
-    return Option::Some(`at://${parts[0]}/app.bsky.feed.post/${parts[2]}`);
-}
-
-impl Tool {
-    fn name(&self) -> String {
-        return self.nsid.trim_prefix("app.bsky.").to_string();
-    }
-
-    /// The tool as `tools/list` describes it.
-    pub fn definition(&self) -> Value {
-        let mut properties = HashMap::<String, Value>::new();
-        let mut required: List<String> = [];
-        for let param of &self.params {
-            properties[param.name] = param.schema();
-            if param.required {
-                required.push(param.name);
-            }
-        }
-        properties["fields"] = {
-            type: "array",
-            items: { type: "string", enum: strings(&self.field_names()) },
-            default: strings(&default_names(&self.fields)),
-            description: "Exactly the fields to return. Ask for no more than you need.",
-        };
-        return {
-            name: Value::String(self.name()),
-            title: Value::String(self.title),
-            description: Value::String(self.description),
-            inputSchema: {
-                type: "object",
-                properties: Value::Object(properties),
-                required: strings(&required),
-                additionalProperties: false,
-            },
-            annotations: { readOnlyHint: true, openWorldHint: true },
-        };
-    }
-
-    fn field_names(&self) -> List<String> {
-        return self.fields.iter_value().map(|f| f.name).collect();
-    }
-
-    /// Run the tool: the JSON text for the model, or a reason it can act on.
-    pub fn call(&self, arguments: &HashMap<String, Value>) -> Result<String, String> with Bluesky {
-        for let [name, _] of arguments.entries() {
-            if name != "fields" && !self.takes(name) {
-                let known: List<String> = self.params.iter_value().map(|p| p.name).collect();
-                return Result::Err(`unknown argument \`${name}\`; this tool takes ${known.join(", ")}, fields`);
-            }
-        }
-        let names = self.requested_fields(&arguments)?;
-        let mut query = self.fixed;
-        let mut limit = 0;
-        for let param of &self.params {
-            let given = match arguments.get(param.name) {
-                Some(value) => value,
-                null => match &param.kind {
-                    Integer(r) => Value::Int(r.default),
-                    _ => {
-                        if param.required {
-                            return Result::Err(`\`${param.name}\` is required`);
-                        }
-                        continue;
-                    },
-                },
-            };
-            let text = param.read(&given)?;
-            if param.kind matches { Integer(_) } {
-                limit = i32::from_str(text).unwrap();
-            }
-            if !param.is_local {
-                query.push([param.name, text]);
-            }
-        }
-        let answer = Bluesky::query(self.nsid, query)?;
-        let cut = |item: &Value| project(&item, &self.fields, &names);
-        let result = match &self.shape {
-            _::Item => cut(&answer),
-            Page([key, item]) => page(&answer, &key, &item, self.takes("cursor"), &cut),
-            _::Thread => thread(&answer, limit, &cut)?,
-        };
-        return Result::Ok(to_string(&result).unwrap());
-    }
-
-    fn takes(&self, name: String) -> bool {
-        return self.params.iter_value().any(&|p| p.name == name);
-    }
-
-    fn requested_fields(&self, arguments: &HashMap<String, Value>) -> Result<List<String>, String> {
-        let known = self.field_names();
-        let Some(given) = arguments.get("fields") else {
-            return Result::Ok(default_names(&self.fields));
-        };
-        let mut names: List<String> = [];
-        if let List(items) = &given {
-            for let item of &items {
-                if let String(name) = &item && known.contains(&name) {
-                    names.push(name);
-                } else {
-                    return Result::Err(`unknown field ${to_string(&item).unwrap()}; the fields are ${known.join(", ")}`);
-                }
-            }
-        }
-        if names.is_empty() {
-            return Result::Err(`\`fields\` must be a non-empty list of ${known.join(", ")}`);
-        }
-        return Result::Ok(names);
+impl Field for ActorField {
+    fn source(&self) -> Source {
+        return one(name_of(&self));
     }
 }
 
-/// The elements of the list `key` holds, none where it holds no list.
-fn elements(source: &Value, key: &String) -> List<Value> {
-    return match at(&source, &key) {
-        Some(List(items)) => items,
-        _ => [],
-    };
+#[wire(name_policy = "camelCase")]
+pub enum ProfileField {
+    Handle,
+    DisplayName,
+    Description,
+    Did,
+    CreatedAt,
+    Avatar,
+    FollowersCount,
+    FollowsCount,
+    PostsCount,
+    PinnedPost,
 }
 
-/// The items of a page. Its cursor goes only to a tool that takes one back:
-/// signed out, `feed.searchPosts` hands a cursor out and then refuses it.
-fn page(answer: &Value, key: &String, item: &String, takes_cursor: bool, cut: &fn(&Value) -> Value) -> Value {
-    let mut items: List<Value> = [];
-    for let element of &elements(&answer, &key) {
-        if item.is_empty() {
-            items.push(cut(&element));
-        } else if let Some(inner) = at(&element, &item) {
-            items.push(cut(&inner));
-        }
+impl Field for ProfileField {
+    fn source(&self) -> Source {
+        return one(match self {
+            _::PinnedPost => "pinnedPost.uri",
+            _ => name_of(&self),
+        });
     }
-    let mut out = HashMap::<String, Value>::new();
-    out["items"] = Value::List(items);
-    if takes_cursor && let Some(cursor) = at(&answer, &"cursor") {
-        out["cursor"] = cursor;
-    }
-    return Value::Object(out);
-}
-
-/// A thread's `post`, the `parents` above it and at most `limit` `replies`. A
-/// post deleted or blocked is left out.
-fn thread(answer: &Value, limit: i32, cut: &fn(&Value) -> Value) -> Result<Value, String> {
-    let Some(post) = at(&answer, &"thread.post") else {
-        return Result::Err("this post is deleted or hidden from signed-out readers");
-    };
-    let mut parents: List<Value> = [];
-    let mut above = at(&answer, &"thread.parent");
-    while let Some(node) = above {
-        if let Some(parent) = at(&node, &"post") {
-            parents.push(cut(&parent));
-        }
-        above = at(&node, &"parent");
-    }
-    parents.reverse();
-    let mut replies: List<Value> = [];
-    let mut omitted = 0;
-    for let node of &elements(&answer, &"thread.replies") {
-        if let Some(reply) = at(&node, &"post") {
-            if replies.len() < limit {
-                replies.push(cut(&reply));
-            } else {
-                omitted += 1;
-            }
-        }
-    }
-    let mut out = HashMap::<String, Value>::new();
-    if !parents.is_empty() {
-        out["parents"] = Value::List(parents);
-    }
-    out["post"] = cut(&post);
-    out["replies"] = Value::List(replies);
-    if omitted > 0 {
-        out["repliesOmitted"] = Value::Int(omitted as i64);
-    }
-    return Result::Ok(Value::Object(out));
 }
