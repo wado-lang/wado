@@ -2,6 +2,7 @@
 //! publishes, `spec/schema.json`.
 
 use { from_string } from "core:json";
+use { IgnoredAny } from "core:serde";
 use { Document, Schema, SchemaObject, Validator } from "wado-lang:jade";
 use { Reply } from "../src/lib.wado";
 
@@ -11,6 +12,7 @@ global SPEC: Validator = compiled();
 
 struct Request {
     method: String,
+    id: Option<IgnoredAny> = null,
 }
 
 struct Answer {
@@ -35,6 +37,7 @@ pub fn checked(request: &String, reply: Reply) -> Reply {
         return reply;
     }
     if reply.body.is_empty() {
+        assert from_string::<Request>(request).unwrap().id matches { null }, "only a notification goes unanswered";
         return reply;
     }
     if let Some(failure) = from_string::<Answer>(reply.body).unwrap().error {
@@ -91,19 +94,52 @@ fn compiled() -> Validator {
 }
 
 /// `schema`, its objects admitting only the members they name. The
-/// specification's admit any other, so a misspelled optional one would pass. A
-/// branch of an `allOf` stays open, since it names a part of the members.
+/// specification's admit any other, so a misspelled optional one would pass.
 fn closed(schema: Schema) -> Schema {
-    let mut object = schema.into_object();
-    for let [name, property] of object.properties.entries() {
-        object.properties[name] = closed(property);
-    }
-    object.items = object.items.map(&|items| closed(items));
-    for let branch of &mut object.any_of {
-        branch = closed(branch);
-    }
+    let mut object = closed_within(schema);
     if !object.properties.is_empty() && object.additional_properties matches { null } {
         object.additional_properties = Option::Some(Schema::Bool(false));
     }
     return Schema::Object(object);
+}
+
+/// `schema`, closed but for its own members. That is all a branch of an `allOf`
+/// can be, since it names a part of them.
+fn closed_within(schema: Schema) -> SchemaObject {
+    let mut object = schema.into_object();
+    for let [name, property] of object.properties.entries() {
+        object.properties[name] = closed(property);
+    }
+    object.additional_properties = object.additional_properties.map(&|other| closed(other));
+    object.items = object.items.map(&|items| closed(items));
+    for let branch of &mut object.any_of {
+        branch = closed(branch);
+    }
+    for let branch of &mut object.all_of {
+        branch = Schema::Object(closed_within(branch));
+    }
+    return object;
+}
+
+global REQUEST: String = `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`;
+
+fn unsupported(data: String) -> Reply {
+    return Reply {
+        status: 400,
+        body: `{"jsonrpc":"2.0","id":1,"error":{"code":-32022,"message":"","data":{"requested":"1","supported":[]${data}}}}`,
+    };
+}
+
+test "an error is held to the definition of its code" {
+    checked(&REQUEST, unsupported(""));
+}
+
+#[expect_trap]
+test "a member of an error's data that the definition does not name is refused" {
+    checked(&REQUEST, unsupported(`,"suported":[]`));
+}
+
+#[expect_trap]
+test "a request is owed an answer" {
+    checked(&REQUEST, Reply { status: 200 });
 }
