@@ -456,7 +456,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some((found_trait, method_info_result)) = {
             self.find_method_in_trait_bounds(
                 Some(call.id),
-                false,
                 method_name,
                 type_param_type_id,
                 call.span,

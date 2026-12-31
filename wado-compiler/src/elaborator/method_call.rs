@@ -10,8 +10,7 @@ use crate::defs::{DefId, DefKind};
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTypeName, LocalMethodName, Receiver, RefKind, UNIT_TYPE_NAME,
-    display_generic_name,
+    ARRAY_TYPE_NAME, FqTypeName, LocalMethodName, UNIT_TYPE_NAME, display_generic_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::tir::{
@@ -26,10 +25,10 @@ use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiation};
-use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl};
+use super::method_lookup::MethodInferenceInput;
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
-use super::sem::types::{CalleeParams, StaticMethodDispatch, impl_self_layers};
+use super::sem::types::{CalleeParams, StaticMethodDispatch};
 use super::sig::MethodSig;
 use super::solver_bridge::Reach;
 use super::static_call::ReceiverId;
@@ -44,12 +43,11 @@ use crate::elaborator::ast::Expr;
 use crate::elaborator::expr::MemberOwner;
 use crate::elaborator::method_lookup::adjusted_receiver_type;
 use crate::elaborator::synth::{ArgProbe, ArgSource};
-use crate::elaborator::trait_env::BlanketReceiver;
 use crate::elaborator::types::{ImplMemberKind, RequiredTrait};
 use crate::name::FqTraitName;
 use crate::resolve::Resolution;
 use crate::source_place::Write;
-use crate::synthesis::template::{blanket_impl_args, ref_blanket_instance};
+use crate::synthesis::template::blanket_impl_args;
 use crate::unparse::unparse_type_into;
 
 /// A static call named the way [symbol notation] writes it — the receiver's
@@ -90,7 +88,6 @@ pub(super) fn primitive_receiver_type(key: &ImplTargetKey) -> Option<TypeId> {
         ImplTargetKey::Builtin(name) => TypeTable::primitive_by_name(name),
         ImplTargetKey::Decl(_)
         | ImplTargetKey::Undeclared(..)
-        | ImplTargetKey::Ref(_)
         | ImplTargetKey::TypeParam { .. }
         | ImplTargetKey::Function { .. } => None,
     }
@@ -113,17 +110,6 @@ pub(super) enum Qualifier<'a> {
     /// `Type::method(recv, …)`: what `recv.method(…)` selects, `recv` being of
     /// that type.
     Type(&'a ReceiverId),
-}
-
-/// The nearest link among `found`, with every block answering there.
-fn nearest_link(found: Vec<(u32, Vec<DefId>)>) -> Option<(u32, Vec<DefId>)> {
-    let nearest = found.iter().map(|(link, _)| *link).min()?;
-    let blocks = found
-        .into_iter()
-        .filter(|(link, _)| *link == nearest)
-        .flat_map(|(_, blocks)| blocks)
-        .collect();
-    Some((nearest, blocks))
 }
 
 /// The instance a blanket's static call on a generic type spelled without its
@@ -409,10 +395,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         });
         // A qualified call names one trait, so the inherent-method step — a
         // different namespace — is skipped; only that trait's impls may
-        // answer. The ref-impl priority step still runs (with the filter):
-        // it is trait-impl lookup too, and skipping it would send
-        // `IntoIterator::into_iter(&list)` to the base type's impl where
-        // `(&list).into_iter()` selects `impl IntoIterator for &List<T>`.
+        // answer.
         let required_trait = required_trait.as_ref().or(declared_trait.as_ref());
 
         // The handle argument-directed selection classifies through (WEP
@@ -438,15 +421,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut blanket_binder: Option<FqTypeName> = None;
         let mut trait_impl_struct_name: Option<FqTypeName> = None;
         let mut matched_impl_decl: Option<DefId> = None;
-        // `Some` when the ref-priority path below adopts a `&T` / `&mut T` impl,
-        // so `base_struct_name` (then `"&"` / `"&mut"`) keys back to its typed
-        // `Receiver::Ref` without re-inspecting the string.
-        let mut matched_ref_kind: Option<RefKind> = None;
-        let is_ref = self
-            .tysys
-            .type_table
-            .borrow()
-            .is_spelled_reference(receiver);
 
         // An inherent method shadows the trait impls at its link of the
         // newtype chain and every link past it; a trait impl at a nearer link
@@ -458,123 +432,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } else {
             None
         };
-        let trait_answers_nearer = |this: &Self, through_ref: Option<bool>| match &inherent {
-            None => true,
-            Some((link, _)) => {
-                this.trait_answers_before(base_type_id, through_ref, method_name, *link)
-            }
-        };
 
-        // If receiver is a reference type, try ref-type trait impls first.
-        // e.g., impl IntoIterator for &List<T> takes priority over impl IntoIterator for List<T>.
-        // A blanket over references (`impl Inspect for &T`) is preferred only
-        // where `answers_reference_receiver` says it answers this receiver.
-        // A default body's call whose author reached the bound's subject
-        // through a reference reads the subject, so the reference the author
-        // wrote selects no `&T` impl. The subject may be a reference itself,
-        // where `Self` is the `&T` an impl was written for.
-        let subject = if selection.as_ref().is_some_and(|s| s.through_ref) {
-            self.tysys.type_table.borrow().spelled_ref_pointee(receiver)
-        } else {
-            Some(receiver)
-        };
-        let subject_ref_kind = subject
-            .and_then(|s| RefKind::from_resolved(&self.tysys.type_table.borrow().get(s).clone()));
-        // A lookup that reported why it cannot answer leaves the call nothing
-        // more to report.
-        let mut reported = false;
         // A call that cannot choose its impl yet waits for the receiver to
         // settle, typed by the trait's declaration meanwhile. It waits only
         // where its dispatch is recorded, for the sweep to rewrite, and where
         // no trait is named, which a qualified call would have to keep to.
         let mut waits_for_selection = false;
         let can_wait = call_id.is_some() && required_trait.is_none();
-        // A reference blanket's `&self` method, which answers where the
-        // referent has no method of the name: both would read the same value,
-        // and the referent's is the direct one. A `&mut self` one is not
-        // adopted: it would write to a copy of the reference.
-        let mut behind_referent = None;
-        // The same of a choice among such methods the lookup left undecided:
-        // the call waits for it only where the referent has no method.
-        let mut undecided_behind_referent = None;
-        if let Some(ref_kind) = subject_ref_kind
-            && trait_answers_nearer(self, Some(ref_kind == RefKind::Mut))
-        {
-            let result = self.find_trait_method_for_type(
-                &ImplTargetKey::Ref(ref_kind),
-                method_name,
-                receiver_type_args_for_trait.as_deref(),
-                Some(base_type_id),
-                span,
-                required_trait,
-                Some(ArgSource::Exprs(&mut probe)),
-            );
-            let subject = subject.expect("a reference kind is read off the subject");
-            let ref_depth = self.tysys.type_table.borrow().spelled_ref_depth(subject);
-            let result = if ref_depth == 1 && self.undecided_behind_referent(&result, method_name) {
-                undecided_behind_referent = Some((ref_kind, subject, result));
-                TraitLookup::Missing
-            } else {
-                result
-            };
-            let result = match self.wait_or_decide(
-                result,
-                can_wait,
-                subject,
-                base_type_id,
-                method_name,
-                span,
-            ) {
-                Ok((declared, mut info)) => {
-                    waits_for_selection = true;
-                    info.is_ref_impl = true;
-                    trait_name = Some(declared);
-                    matched_ref_kind = Some(ref_kind);
-                    method_info = Some(info);
-                    TraitLookup::Missing
-                }
-                Err(result) => result,
-            };
-            reported |= matches!(result, TraitLookup::Reported);
-            if let Some(trait_match) = result.found() {
-                if trait_match.answers_reference_receiver(ref_depth) {
-                    let adopted = self.adopt_ref_match(trait_match, base_type_id);
-                    matched_impl_decl = adopted.matched_impl_decl;
-                    trait_impl_struct_name = adopted.trait_impl_struct_name;
-                    matched_ref_kind = Some(ref_kind);
-                    trait_name = Some(adopted.trait_name);
-                    method_info = Some(adopted.info);
-                    trait_impl_module_source = adopted.trait_impl_module_source;
-                    blanket_binder = adopted.blanket_binder;
-                } else if ref_depth == 1 && trait_match.answers_behind_referent() {
-                    behind_referent = Some((ref_kind, trait_match));
-                }
-            }
-        }
 
         // Reachable through both the `extends` chain and a trait impl: picking
         // either side rebinds call sites when the other grows the name. Asked
-        // of the receiver alone, so no resolution order can hide one of them —
-        // a `&T` impl resolves first, and is keyed by its reference kind
-        // rather than by the receiver's declaration, so both keys are asked.
+        // of the receiver alone, so no resolution order can hide one of them.
         // The qualified forms have returned above.
-        let colliding_trait = |this: &Self| {
-            let value_key = this.impl_target_of(base_type_id);
-            this.tysys
-                .trait_impl_declaring(&value_key, method_name)
-                .or_else(|| {
-                    let kind = RefKind::from_resolved(
-                        &this.tysys.type_table.borrow().get(receiver).clone(),
-                    )?;
-                    this.tysys
-                        .trait_impl_declaring(&ImplTargetKey::Ref(kind), method_name)
-                })
-        };
         if required_trait.is_none()
             && let Some(def) = self.tysys.type_table.borrow().nominal_def(base_type_id)
             && self.tysys.type_table.borrow().is_unrestricted_resource(def)
             && let Some((declaring, _)) = self.tysys.resource_instance_method(def, method_name)
-            && let Some(trait_name) = colliding_trait(self)
+            && let Some(trait_name) = self
+                .tysys
+                .trait_impl_declaring(&self.impl_target_of(base_type_id), method_name)
         {
             let _ = self.emit(TypeError::AmbiguousResourceMethod {
                 method: method_name.to_string(),
@@ -584,16 +460,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
         }
 
-        // Look up method info based on receiver type (inherent + base type trait methods)
-        if method_info.is_none() && inherent.is_some() && !trait_answers_nearer(self, None) {
-            method_info = inherent.map(|(_, info)| info);
-            if let Some(def) = method_info.as_ref().and_then(|info| info.impl_block) {
+        if let Some((link, info)) = inherent
+            && !self.trait_answers_before(base_type_id, method_name, link)
+        {
+            if let Some(def) = info.impl_block {
                 self.require_selected_impl_bounds(def, base_type_id, span);
             }
+            method_info = Some(info);
         }
 
-        // Fall back to base type trait methods
-        let lookup = if method_info.is_none() && !reported {
+        let lookup = if method_info.is_none() {
             self.find_trait_method_for_type(
                 &self.impl_target_of(base_type_id),
                 method_name,
@@ -606,14 +482,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } else {
             TraitLookup::Missing
         };
-        let lookup = match self.wait_or_decide(
-            lookup,
-            can_wait,
-            base_type_id,
-            base_type_id,
-            method_name,
-            span,
-        ) {
+        let lookup = match self.wait_or_decide(lookup, can_wait, base_type_id, method_name, span) {
             Ok((declared, info)) => {
                 waits_for_selection = true;
                 trait_name = Some(declared);
@@ -622,7 +491,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             Err(lookup) => lookup,
         };
-        reported |= matches!(lookup, TraitLookup::Reported);
+        // A lookup that reported why it cannot answer leaves the call nothing
+        // more to report.
+        let reported = matches!(lookup, TraitLookup::Reported);
         if let Some(trait_match) = lookup.found() {
             let adopted = self.adopt_trait_match(trait_match, base_type_id, required_trait);
             matched_impl_decl = adopted.matched_impl_decl;
@@ -638,7 +509,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if method_info.is_none()
             && let Some((found_trait, info)) = self.find_method_in_trait_bounds(
                 call_id,
-                is_ref,
                 method_name,
                 base_type_id,
                 span,
@@ -648,44 +518,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             trait_name = Some(found_trait);
             method_info = Some(info);
-        }
-
-        if method_info.is_none()
-            && !reported
-            && let Some((ref_kind, trait_match)) = behind_referent
-        {
-            for tie in &trait_match.tie_behind_referent {
-                let _ = self.emit(tie.clone());
-            }
-            let adopted = self.adopt_ref_match(trait_match, base_type_id);
-            matched_impl_decl = adopted.matched_impl_decl;
-            trait_impl_struct_name = adopted.trait_impl_struct_name;
-            matched_ref_kind = Some(ref_kind);
-            trait_name = Some(adopted.trait_name);
-            method_info = Some(adopted.info);
-            trait_impl_module_source = adopted.trait_impl_module_source;
-            blanket_binder = adopted.blanket_binder;
-        }
-        if method_info.is_none()
-            && !reported
-            && let Some((ref_kind, subject, lookup)) = undecided_behind_referent
-        {
-            match self.wait_or_decide(lookup, can_wait, subject, base_type_id, method_name, span) {
-                Ok((declared, mut info)) => {
-                    waits_for_selection = true;
-                    info.is_ref_impl = true;
-                    trait_name = Some(declared);
-                    matched_ref_kind = Some(ref_kind);
-                    method_info = Some(info);
-                }
-                Err(decided) => {
-                    assert!(
-                        matches!(decided, TraitLookup::Reported),
-                        "an undecided lookup that cannot wait is reported"
-                    );
-                    reported = true;
-                }
-            }
         }
 
         // Selection is over; the classes come out of the probe so the arguments
@@ -716,7 +548,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             param_is_mut,
             owner,
             cm_name,
-            is_ref_impl,
             method_type_param_ids,
             method_own_params,
             impl_module: inherent_impl_module,
@@ -766,7 +597,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // on.
         if let Some(place) = receiver_ast
             && self_kind == ast::SelfKind::MutRef
-            && !is_ref_impl
         {
             self.resolve_written(Write::Receiver(place), ctx);
         }
@@ -907,18 +737,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .cloned()
             .zip(param_defaults.iter().cloned())
             .collect();
-        // The selected impl's own target: a `&A` impl's `Self` is the
-        // reference it matched over the base type, which a receiver read
-        // through more references than that does not spell.
-        let self_type = match matched_ref_kind {
-            Some(kind) => self
-                .tysys
-                .type_table
-                .borrow_mut()
-                .make_ref_of(kind, base_type_id),
-            None => base_type_id,
-        };
-        let self_binding = SelfBinding::of_static(self_type, method_trait);
+        let self_binding = SelfBinding::of_static(base_type_id, method_trait);
         // Solved only where the call leaves a default out. `Iterator::collect`
         // would otherwise resolve `= List<Self::Item>` here, before the call's
         // own inference settles the receiver.
@@ -1024,20 +843,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // has no node to mark, since `resolve_ident` answers with a type.
 
         if self_kind == ast::SelfKind::MutRef
-            && !is_ref_impl
             && let Some(place) = receiver_ast
         {
             self.record_write(place, ctx);
         }
 
-        // An impl the reference lookup adopted is for `&X`, whose `Self` holds
-        // one reference.
-        receiver = adjusted_receiver_type(
-            receiver,
-            self_kind,
-            usize::from(is_ref_impl),
-            &self.tysys.type_table,
-        );
+        receiver = adjusted_receiver_type(receiver, self_kind, &self.tysys.type_table);
 
         let solve_args = InheritedFrame::solved_at(inherited, &self.tysys, &args);
         let (method_type_args, subst_ctx) = self.bind_method_type_args(
@@ -1131,7 +942,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             method_name,
             trait_name,
             matched_impl_decl,
-            matched_ref_kind,
             trait_impl_struct_name,
             trait_impl_module_source,
             inherent_impl_module,
@@ -1140,7 +950,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             dispatched_method_def,
             dispatched_impl_block,
             from_concrete_impl,
-            is_ref_impl,
             cm_name,
             impl_slot_args,
             trait_args,
@@ -1195,7 +1004,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     call: call_id.expect("a call waits only where its dispatch is recorded"),
                     method_id,
                     receiver: base_type_id,
-                    ref_kind: matched_ref_kind,
                     method_name: method_name.to_string(),
                     args,
                     classes: synthesized
@@ -1226,49 +1034,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The function `site` names through a blanket over a reference
-    /// (`impl<T: Bound> Tr for &T`), which its pointee names: the name
-    /// monomorphization gives the same call in a generic body.
-    fn ref_blanket_function_ref(&self, site: &DispatchSite<'_>) -> Option<FunctionRef> {
-        let block = site.dispatched_impl_block?;
-        let blanket = self.tysys.trait_env.blanket_of_block(block)?;
-        if !matches!(blanket.receiver, BlanketReceiver::Ref { .. }) {
-            return None;
-        }
-        let generic = LocalMethodName::new_ref(
-            site.matched_ref_kind?,
-            site.trait_name.clone(),
-            site.method_name.to_string(),
-        );
-        let (info, monomorph_info) = ref_blanket_instance(
-            generic,
-            site.base_type_id,
-            self.apply_infer_holes_each(&site.trait_args),
-            self.apply_infer_holes_each(&site.method_type_args),
-            &self.tysys.type_table.borrow(),
-        );
-        Some(FunctionRef {
-            module_source: blanket.module.clone(),
-            name: info.to_mangled_name(),
-            template: self.tysys.trait_env.call_template(block, &info),
-            monomorph_info: Some(monomorph_info),
-            method_info: Some(info),
-        })
-    }
-
     /// The function a call dispatches to once its declaration is chosen,
     /// named after the receiver and the impl that answers it.
     pub(super) fn dispatch_function_ref(&mut self, site: DispatchSite<'_>) -> FunctionRef {
-        if let Some(func) = self.ref_blanket_function_ref(&site) {
-            return func;
-        }
         let DispatchSite {
             owner,
             base_type_id,
             method_name,
             trait_name,
             matched_impl_decl,
-            matched_ref_kind,
             trait_impl_struct_name,
             trait_impl_module_source,
             inherent_impl_module,
@@ -1277,7 +1051,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             dispatched_method_def,
             dispatched_impl_block,
             from_concrete_impl,
-            is_ref_impl,
             cm_name,
             impl_slot_args,
             trait_args,
@@ -1364,9 +1137,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         };
 
-        // A trait impl on a head the owner does not name (a `&T` impl, or one
-        // no newtype link of the receiver carries) names the call after the
-        // impl's target.
+        // A trait impl on a head no newtype link of the receiver carries names
+        // the call after the impl's target.
         if let Some(impl_name) = trait_impl_struct_name {
             receiver_struct_name.clone_from(&impl_name);
             base_struct_name = impl_name;
@@ -1437,12 +1209,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
 
         // Build method_info with base struct name, then apply impl and method type args
-        let base_receiver = match matched_ref_kind {
-            Some(kind) => Receiver::of_ref_impl(kind, &receiver_struct_name),
-            None => Receiver::Type(base_struct_name),
-        };
         let mut method_info =
-            LocalMethodName::of(base_receiver, trait_name, method_name.to_string())
+            LocalMethodName::new(base_struct_name, trait_name, method_name.to_string())
                 .with_type_args(&impl_type_arg_names, &method_type_arg_names);
         // A receiver that is a type parameter is dispatched again at each
         // instance, and the trait arguments set the slots of the block found
@@ -1456,7 +1224,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &trait_args,
             );
         }
-        method_info.is_ref_impl = is_ref_impl;
         method_info.cm_name = cm_name;
 
         let template = match (dispatched_method_def, dispatched_impl_block) {
@@ -1838,37 +1605,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         in_scope == (reach == Reach::InScope)
     }
 
-    /// [`SolverBridge::nearest_impls`] at `ty`, by value and through each
-    /// reference. A reference blanket (`impl<T: B> Tr for &T`) answers a
-    /// reference receiver only, so a spelled type reaches the impls written
-    /// for a reference to it and none of those.
+    /// [`SolverBridge::nearest_impls`] at `ty`.
     fn ordered_impls(
         &self,
         ty: TypeId,
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        let bridge = self.tysys.selection_solver()?;
-        let module = self.frame_module();
-        nearest_link(
-            [None, Some(false), Some(true)]
-                .into_iter()
-                .filter_map(|through_ref| {
-                    let (link, mut blocks) = bridge.nearest_impls(
-                        &self.tysys,
-                        &self.annotate_ctx,
-                        module,
-                        ty,
-                        through_ref,
-                        method_name,
-                        reach,
-                    )?;
-                    blocks.retain(|block| {
-                        !is_blanket_ref_impl(&self.tysys.trait_env.impl_headers[block])
-                    });
-                    (!blocks.is_empty()).then_some((link, blocks))
-                })
-                .collect(),
+        self.tysys.selection_solver()?.nearest_impls(
+            &self.tysys,
+            &self.annotate_ctx,
+            self.frame_module(),
+            ty,
+            method_name,
+            reach,
         )
     }
 
@@ -1880,14 +1630,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        // A link keyed by no declaration (`&Point`) is told apart by its whole
-        // type, which the chain declares.
+        // A link keyed by no declaration is told apart by its whole type,
+        // which the chain declares.
         let (mut key, mut declared) = (receiver.key().clone(), receiver.ty());
         for link in 0.. {
             let blocks: Vec<DefId> = self
                 .trait_impls_for_receiver(&ReceiverId::keyed(key.clone(), declared), &[])
                 .into_iter()
-                .chain(self.ref_impls_of_head(&key))
                 .filter(|&block| {
                     self.block_takes_receiver(block, method_name).is_some()
                         && self.block_in_reach(block, reach)
@@ -1900,28 +1649,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             (key, declared) = (next, Some(ty));
         }
         unreachable!("a chain ends")
-    }
-
-    /// The trait impls written for a reference to `key`'s declaration, at any
-    /// instance: `impl<T> Tr for &Pair<T>` for `Pair`.
-    fn ref_impls_of_head(&self, key: &ImplTargetKey) -> Vec<DefId> {
-        let Some(decl) = key.decl() else {
-            return Vec::new();
-        };
-        let defs = self.tysys.resolutions.defs();
-        let table = self.tysys.type_table.borrow();
-        [RefKind::ImmutableReference, RefKind::Mut]
-            .into_iter()
-            .flat_map(|kind| {
-                self.tysys
-                    .trait_env
-                    .entries_by_receiver_vec(&ImplTargetKey::Ref(kind).receiver(defs))
-            })
-            .filter(|&block| {
-                table.nominal_def(table.peel_spelled_refs(table.impl_target_whole(block)))
-                    == Some(decl)
-            })
-            .collect()
     }
 
     /// Whether the declaration that impl block `block` answers `method_name`
@@ -1947,7 +1674,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ImplTargetKey::Decl(def) => self.declared_self_type(*def),
             ImplTargetKey::Builtin(name) => TypeTable::primitive_by_name(name),
             ImplTargetKey::Undeclared(..)
-            | ImplTargetKey::Ref(_)
             | ImplTargetKey::TypeParam { .. }
             | ImplTargetKey::Function { .. } => None,
         })
@@ -2059,13 +1785,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn trait_answers_before(
         &self,
         receiver: TypeId,
-        through_ref: Option<bool>,
         method_name: &str,
         inherent_link: u32,
     ) -> bool {
         inherent_link > 0
             && self
-                .trait_answering_link(receiver, through_ref, method_name, None)
+                .trait_answering_link(receiver, method_name, None)
                 .is_some_and(|link| link < inherent_link)
     }
 
@@ -2075,7 +1800,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     pub(super) fn trait_answering_link(
         &self,
         receiver: TypeId,
-        through_ref: Option<bool>,
         method_name: &str,
         trait_: Option<DefId>,
     ) -> Option<u32> {
@@ -2084,7 +1808,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &self.annotate_ctx,
             self.frame_module(),
             receiver,
-            through_ref,
             method_name,
             trait_,
         )
@@ -2230,38 +1953,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ctx,
         );
         if let (Some(dispatched), Some(sig)) = (outcome.dispatch, outcome.signature) {
-            // `self` as the method declares it, which a reference's own impl
-            // (`impl IntoIterator for &List<T>`) takes one layer deeper.
-            let self_layers = impl_self_layers(
-                &dispatched.func,
-                receiver_type,
-                &self.tysys.type_table.borrow(),
-            );
-            // The mode may be spelled against `Self`, which such an impl's own
-            // reference is part of: `Tr::m(r)` passes `r: &P` by value to an
-            // `impl Tr for &P`'s `fn m(self)`.
-            let as_self = (0..self_layers).fold(receiver_type, |ty, _| {
-                self.tysys
-                    .type_table
-                    .borrow()
-                    .spelled_ref_pointee(ty)
-                    .unwrap_or(ty)
-            });
-            if !self.receiver_mode_fits(sig.self_kind, as_self) {
-                self.check_trait_qualified_receiver_mode(
-                    &qualifier_display,
-                    method_name,
-                    sig.self_kind,
-                    receiver_type,
-                    receiver_ast.span(),
-                );
-            }
-            let self_type = adjusted_receiver_type(
-                receiver_type,
+            self.check_trait_qualified_receiver_mode(
+                &qualifier_display,
+                method_name,
                 sig.self_kind,
-                self_layers,
-                &self.tysys.type_table,
+                receiver_type,
+                receiver_ast.span(),
             );
+            let self_type =
+                adjusted_receiver_type(receiver_type, sig.self_kind, &self.tysys.type_table);
             let (type_args, params) = sig.into_dispatch_parts(self_type);
             self.record_call_param_types(call_id, params.param_types.clone());
             self.sem.types.static_method_dispatch.insert(
@@ -2645,13 +2345,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let link_fq = self.qualified_receiver_name(&link_name, link);
             return (link_name, link_fq);
         }
-        let table = self.tysys.type_table.borrow();
-        // `impl … for &Point` hosts its functions under the whole reference,
-        // which the base's head leaves out.
-        if RefKind::from_resolved(table.get(link)).is_some() {
-            return (table.name(link), table.fq_type_name(link));
-        }
-        drop(table);
         let link_name = self.tysys.get_ultimate_base_struct_name(link);
         (link_name, self.tysys.fq_receiver_head(link))
     }
@@ -2679,13 +2372,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .iter()
             .partition(|&&k| *defs.module(k) == self.current_module_source);
         keys.extend(elsewhere);
-        // A key naming no declaration holds blocks of different shapes (`&A`
-        // and `&B`, `[..T]` and `[A, B, A]`), which no declaration's arguments
-        // tell apart, so the receiver is matched against each whole target.
-        assert!(
-            target.ref_kind().is_none() || receiver_type.is_some(),
-            "a reference key is asked with the reference it keys"
-        );
+        // A key naming no declaration holds blocks of different shapes (`[..T]`
+        // and `[A, B, A]`), which no declaration's arguments tell apart, so the
+        // receiver is matched against each whole target.
         let shaped = target.decl().is_none().then_some(receiver_type).flatten();
         keys.retain(|key| {
             !self.impl_at_other_instantiation(*key, receiver_args)

@@ -185,15 +185,13 @@ compare(d1, d2);  // OK: Duration satisfies Ord bound
 
 `for-of` desugars to `IntoIterator`, a trait, so a newtype over an iterable
 inherits it. The associated iterator/item types resolve against the base's type
-args (peeled from the newtype), and a `&newtype` receiver reaches the base's
-by-reference impl (`impl IntoIterator for &List<T>`, `Item = &T`):
+args (peeled from the newtype):
 
 ```wado
 type ByteList = List<u8>;
 
 let bytes: ByteList = ...;
-for let b of bytes {  b: u8   }   // impl IntoIterator for List<u8>
-for let b of &bytes { b: &u8  }   // impl IntoIterator for &List<u8>
+for let b of bytes { b: u8 }   // impl IntoIterator for List<u8>
 ```
 
 ### Cast Rules

@@ -1717,7 +1717,7 @@ mod tests {
         };
         impls("impl A", "impl B");
         impls("impl P for A", "impl Q for A");
-        impls("impl<T> P for &T", "impl<T> P for &mut T");
+        impls("impl<T> P for A<T>", "impl<T> P for [..T]");
         let closures = hashes(
             "fn f() -> i32 { let c = |x: i32| x + 1; return c(1); }\n\
              fn g() -> i32 { let c = |x: i32| x + 1; return c(1); }\n\

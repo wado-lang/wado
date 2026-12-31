@@ -25,8 +25,8 @@ use crate::trait_solver::{
     ArgDefault, Asked, Asking, AssocId, CLAUSE_SELF, CallScope, Candidate, Candidates,
     CoherenceError, Declaration, DerivationRequest, Env, Fact, ImplBinding, ImplDef, ImplId,
     ImplOrigin, MemberBound, MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound,
-    ParamDef, Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId,
-    TypeDef, TypeList, Var, Verdict, WrittenArgs, answering_link, args_at_members,
+    ParamDef, Program, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef,
+    TypeList, Var, Verdict, WrittenArgs, answering_link, args_at_members,
     blanket_applies_at_itself, bound_candidates, bound_candidates_at_any_args, candidates,
     cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
     instance_candidates, mark_rejected, member, members_refuted, names_unanswered, newtype_base,
@@ -35,7 +35,7 @@ use crate::trait_solver::{
 use crate::type_table::{AnonStructId, DeclaredAsk, DeclaredBound, DeclaredMember, TypeTable};
 
 use super::scope::ScopedBound;
-use super::trait_env::{BlanketReceiver, ImplHeader, ImplTargetKey, TraitDeclHeader};
+use super::trait_env::{ImplHeader, ImplTargetKey, TraitDeclHeader};
 use super::trait_query::{OnBoundTrait, primitive_has_operator};
 use super::tysys::TypeSystem;
 use crate::elaborator::scope;
@@ -1422,12 +1422,11 @@ impl SolverBridge {
             .filter_map(|item| tysys.compiler_trait_def(item))
             .flat_map(|trait_| tysys.trait_env.blankets_of(trait_))
             .filter(|blanket| {
-                blanket.receiver == BlanketReceiver::Value
-                    && tysys
-                        .trait_env
-                        .impl_headers
-                        .own()
-                        .contains_key(&blanket.def)
+                tysys
+                    .trait_env
+                    .impl_headers
+                    .own()
+                    .contains_key(&blanket.def)
             })
             .filter_map(|blanket| {
                 let kind =
@@ -1703,8 +1702,7 @@ impl SolverBridge {
         (defaults, assoc_bounds)
     }
 
-    /// Each trait's supertraits, argument defaults and reference rule;
-    /// `Inspect` holds for all.
+    /// Each trait's supertraits and argument defaults; `Inspect` holds for all.
     fn state_traits(
         tysys: &TypeSystem,
         table: &TypeTable,
@@ -1719,8 +1717,6 @@ impl SolverBridge {
             let id = lowering.trait_decl(inspect);
             program.traits.entry(id).or_default().holds_for_all = true;
         }
-        // A reference copies whatever it points to.
-        let copyable = tysys.compiler_trait_def(CompilerItem::Copyable);
         for (&trait_, header) in headers {
             let id = lowering.trait_decl(trait_);
             let own = tysys.trait_env.trait_type_params(trait_);
@@ -1731,13 +1727,6 @@ impl SolverBridge {
                     assoc_bounds[&lowering.assoc(id, &assoc.name)].push(ParamBound::bare(copyable));
                 }
             }
-            let on_ref = if copyable == Some(trait_) {
-                RefRule::Always
-            } else if tysys.ref_denies_bound(tysys.on_bound_of(trait_), trait_) {
-                RefRule::Never
-            } else {
-                RefRule::Inherits
-            };
             let (reserved, methods): (Vec<_>, Vec<_>) =
                 header.methods.iter().partition(|m| m.is_reserved);
             let methods = methods.iter().map(|m| lowering.method(&m.name)).collect();
@@ -1745,7 +1734,6 @@ impl SolverBridge {
             let def = program.traits.entry(id).or_default();
             def.arg_defaults = defaults;
             def.pack = own.iter().position(|p| p.is_pack);
-            def.on_ref = on_ref;
             def.methods = methods;
             def.reserved = reserved;
             def.assoc_bounds = assoc_bounds;
@@ -2908,7 +2896,6 @@ impl SolverBridge {
         ctx: &scope::Scope,
         module: &ModuleSource,
         type_id: TypeId,
-        through_ref: Option<bool>,
         method_name: &str,
         required_trait: Option<DefId>,
         required_args: &[TypeId],
@@ -2918,7 +2905,6 @@ impl SolverBridge {
             ctx,
             module,
             type_id,
-            through_ref,
             method_name,
             required_trait,
             required_args,
@@ -2986,21 +2972,19 @@ impl SolverBridge {
         ctx: &scope::Scope,
         module: &ModuleSource,
         type_id: TypeId,
-        through_ref: Option<bool>,
         method_name: &str,
         required_trait: Option<DefId>,
     ) -> Option<u32> {
-        let (found, q) = self.call_candidates(
+        let found = self.call_candidates(
             tysys,
             ctx,
             module,
             type_id,
-            through_ref,
             method_name,
             required_trait,
             &[],
         )?;
-        answering_link(&self.program, &q.env, &q.ty, &found.in_scope).map(|(link, _)| link)
+        answering_link(&found.in_scope).map(|(link, _)| link)
     }
 
     /// Whether an impl of a trait in scope may answer `method_name` on
@@ -3020,74 +3004,61 @@ impl SolverBridge {
             ctx,
             module,
             type_id,
-            None,
             method_name,
             required_trait,
             required_args,
         )
-        .is_some_and(|(found, _)| !found.in_scope.is_empty())
+        .is_some_and(|found| !found.in_scope.is_empty())
     }
 
     /// The impl blocks answering `method_name` on `type_id` at the nearest
     /// link any does, with that link, among those `reach` names. A block
     /// answers whether its declaration takes a receiver or not, so the caller
-    /// reads which kind it names.
+    /// reads which kind it names. `None` where only a derived impl, which no
+    /// block writes, answers there.
     pub(super) fn nearest_impls(
         &self,
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         module: &ModuleSource,
         type_id: TypeId,
-        through_ref: Option<bool>,
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        let (found, q) = self.call_candidates(
-            tysys,
-            ctx,
-            module,
-            type_id,
-            through_ref,
-            method_name,
-            None,
-            &[],
-        )?;
+        let found = self.call_candidates(tysys, ctx, module, type_id, method_name, None, &[])?;
         let set = match reach {
             Reach::InScope => &found.in_scope,
             Reach::OutOfScope => &found.out_of_scope,
         };
-        let (link, at) = answering_link(&self.program, &q.env, &q.ty, set)?;
-        let blocks = at
+        let (link, at) = answering_link(set)?;
+        let blocks: Vec<DefId> = at
             .into_iter()
             .filter_map(|i| self.impl_def_of(set[i].impl_))
             .collect();
-        Some((link, blocks))
+        (!blocks.is_empty()).then_some((link, blocks))
     }
 
-    /// The candidates [`Self::select`] ranks, with the receiver they were
-    /// collected on.
+    /// The candidates [`Self::select`] ranks.
     fn call_candidates(
         &self,
         tysys: &TypeSystem,
         ctx: &scope::Scope,
         module: &ModuleSource,
         type_id: TypeId,
-        through_ref: Option<bool>,
         method_name: &str,
         required_trait: Option<DefId>,
         required_args: &[TypeId],
-    ) -> Option<(Candidates, CallQuestion)> {
+    ) -> Option<Candidates> {
         let q = self.call_question(
             tysys,
             ctx,
             module,
             type_id,
-            through_ref,
             method_name,
             required_trait,
             required_args,
         )?;
-        Some((self.question_candidates(tysys, &q), q))
+        Some(self.question_candidates(tysys, &q))
     }
 
     /// The question [`Self::call_candidates`] asks, as the solver reads it.
@@ -3097,7 +3068,6 @@ impl SolverBridge {
         ctx: &scope::Scope,
         module: &ModuleSource,
         type_id: TypeId,
-        through_ref: Option<bool>,
         method_name: &str,
         required_trait: Option<DefId>,
         required_args: &[TypeId],
@@ -3121,13 +3091,6 @@ impl SolverBridge {
                 },
             )
             .ok()?;
-        let ty = match through_ref {
-            Some(is_mut) => SolverType::Ref {
-                is_mut,
-                inner: Box::new(ty),
-            },
-            None => ty,
-        };
         let scope = match required {
             Some(trait_) => CallScope::Trait(trait_),
             None => CallScope::Module(self.lowering.known_module(module)?),
@@ -3153,7 +3116,6 @@ impl SolverBridge {
             scope,
             module: module.clone(),
             asked,
-            through_ref,
         })
     }
 
@@ -3166,7 +3128,6 @@ impl SolverBridge {
             scope,
             module,
             asked,
-            through_ref,
             binders: _,
         } = q;
         let mut found = candidates(&self.program, env, ty, *method, *scope, asked);
@@ -3176,27 +3137,6 @@ impl SolverBridge {
         found
             .out_of_scope
             .retain(|c| defs.nameable_from(self.lowering.trait_def_of(c.trait_), module));
-        // The caller asks a reference receiver in two passes — its `&T` impls
-        // first, the pointee's after (`method_call.rs`) — so the reference pass
-        // answers with a reference level only nearer than every pointee level
-        // that answers: `&N`, `N`, `&B`, `B` takes `N`'s impl before `&B`'s.
-        if through_ref.is_some() {
-            let on_ref = |c: &Candidate| {
-                matches!(
-                    self.program.impls()[&c.impl_].target,
-                    SolverType::Ref { .. }
-                )
-            };
-            for list in [&mut found.in_scope, &mut found.out_of_scope] {
-                let pointee_from = list
-                    .iter()
-                    .filter(|c| !on_ref(c))
-                    .map(|c| c.depth)
-                    .min()
-                    .unwrap_or(u32::MAX);
-                list.retain(|c| on_ref(c) && c.depth < pointee_from);
-            }
-        }
         found
     }
 
@@ -3871,11 +3811,8 @@ impl SolverBridge {
         block: DefId,
         instance: TypeId,
     ) -> bool {
-        table
-            .impl_instance_positions(block, instance)
-            .is_some_and(|positions| {
-                self.impl_reaches_at(table, frame, block, ImplAsk::Positions(&positions))
-            })
+        let positions = table.impl_instance_positions(block, instance);
+        self.impl_reaches_at(table, frame, block, ImplAsk::Positions(&positions))
     }
 
     /// What each slot of the written impl block `block` binds to at the
@@ -4436,7 +4373,6 @@ struct CallQuestion {
     scope: CallScope,
     module: ModuleSource,
     asked: ParamArgs,
-    through_ref: Option<bool>,
 }
 
 /// An impl a call committed to while its receiver held inference variables,

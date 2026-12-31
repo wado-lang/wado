@@ -43,7 +43,7 @@ use crate::elaborator::types::{ImplMemberKind, ParamSlot, StructFieldInfo};
 use crate::elaborator::util::reserve_float_pattern_locals;
 use crate::hashmap::IndexSet;
 use crate::name::{
-    Receiver, constant_pattern_local_name, for_body_label, mangle_local_item_name, minted_name,
+    constant_pattern_local_name, for_body_label, mangle_local_item_name, minted_name,
     namespace_member_alias, range_local_name,
 };
 use crate::primitive::PrimitiveType;
@@ -2702,8 +2702,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let through_mut = mut_pointee.filter(|&pointee| {
                 implements(self, pointee, CompilerItem::Iterator)
                     && !implements(self, iterable_type_id, CompilerItem::Iterator)
-                    && !self.reference_states(iterable_type_id, CompilerItem::ForOf)
-                    && !self.reference_states(iterable_type_id, CompilerItem::IntoIterator)
             });
             let in_place = in_place.or(through_mut.map(|_| InPlaceWalk::EachTurn));
             let walks = |ty: TypeId| {
@@ -2998,41 +2996,35 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let label = minted_name("for_of", unique_id);
 
         let iterator = self.tysys.compiler_trait(CompilerItem::Iterator);
-        let reference_starts_its_walk =
-            self.reference_states(into_iter_receiver_type, CompilerItem::ForOf);
-        let reference_states_its_walk = reference_starts_its_walk
-            || self.reference_states(into_iter_receiver_type, CompilerItem::IntoIterator);
         // A loop walks an iterator as it stands, a reference advancing what
         // it points to.
         let walks_operand = in_place.is_some()
-            || !reference_states_its_walk
-                && iterator.as_ref().is_some_and(|trait_| {
-                    self.tysys.type_implements_trait(
-                        &self.annotate_ctx,
-                        into_iter_receiver_type,
-                        trait_,
-                    )
-                });
+            || iterator.as_ref().is_some_and(|trait_| {
+                self.tysys.type_implements_trait(
+                    &self.annotate_ctx,
+                    into_iter_receiver_type,
+                    trait_,
+                )
+            });
         // An affine value moves into the loop through `ForOf::start`, so the
         // loop owns what it walks. A copyable one walks its `IntoIterator`,
         // whose iterator shares the operand's storage where a moved one would
         // cost a copy of a list read after the loop (WEP: Affine Types).
-        let walks_value = reference_starts_its_walk
-            || !walks_operand
-                && self.tysys.is_affine(
-                    into_iter_receiver_type,
-                    &self.annotate_ctx.trait_ctx.affine_params(),
-                )
-                && self
-                    .tysys
-                    .compiler_trait(CompilerItem::ForOf)
-                    .is_some_and(|trait_| {
-                        self.tysys.type_implements_trait(
-                            &self.annotate_ctx,
-                            into_iter_receiver_type,
-                            &trait_,
-                        )
-                    });
+        let walks_value = !walks_operand
+            && self.tysys.is_affine(
+                into_iter_receiver_type,
+                &self.annotate_ctx.trait_ctx.affine_params(),
+            )
+            && self
+                .tysys
+                .compiler_trait(CompilerItem::ForOf)
+                .is_some_and(|trait_| {
+                    self.tysys.type_implements_trait(
+                        &self.annotate_ctx,
+                        into_iter_receiver_type,
+                        &trait_,
+                    )
+                });
         let start_item = if walks_value {
             CompilerItem::ForOf
         } else {
@@ -3299,75 +3291,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-    /// Whether an `IntoIterator` or `ForOf` (`item`) written for the reference
-    /// `operand` itself says what a walk of it is. It answers first, as a
-    /// reference's own impl always does. A newtype inherits its base's, a link
-    /// at a time.
-    fn reference_states(&self, operand: TypeId, item: CompilerItem) -> bool {
-        let tt = self.tysys.type_table.borrow();
-        let walk_trait = self.tysys.compiler_trait_def(item);
-        tt.spelled_ref_kind(operand)
-            .zip(tt.spelled_ref_pointee(operand))
-            .zip(walk_trait)
-            .is_some_and(|((kind, referent), trait_)| {
-                std::iter::successors(Some(referent), |&link| match tt.get(link) {
-                    ResolvedType::Newtype { base_type, .. } => Some(*base_type),
-                    _ => None,
-                })
-                .map(|link| tt.fq_type_name(link))
-                .filter(|name| name.binder_name().is_none())
-                .any(|name| {
-                    self.tysys
-                        .trait_env
-                        .methodful_impls_by_receiver(
-                            &Receiver::RefTo(kind, name.head_only()),
-                            trait_,
-                        )
-                        .any(|entry| {
-                            self.tysys
-                                .impl_reaches_instance(&self.annotate_ctx, entry, operand)
-                        })
-                })
-            })
-    }
-
-    /// The walk `for let v of &c` or `of &mut c` takes by index where the
-    /// reference states no walk of its own and `c`, read through every
-    /// reference, is `Indexed`, for `&mut` with an `IndexMut` at an `i32`: each
-    /// element is lent for one turn.
+    /// The walk `for let v of &c` or `of &mut c` takes by index where `c` is
+    /// `Indexed`, for `&mut` with an `IndexMut` at an `i32`: each element is
+    /// lent for one turn.
     fn index_walk(
         &mut self,
         operand: TypeId,
         span: Span,
         ctx: &mut FunctionContext,
     ) -> Option<ForOfIndexWalk> {
-        let (kind, container) = {
-            let tt = self.tysys.type_table.borrow();
-            if !tt.is_spelled_reference(operand) {
-                return None;
-            }
-            let (layers, _) = tt.reference_path(operand);
-            let kind = if layers.contains(&RefKind::ImmutableReference) {
-                RefKind::ImmutableReference
-            } else {
-                RefKind::Mut
-            };
-            (kind, tt.peel_spelled_refs(operand))
-        };
-        let states_its_walk = [CompilerItem::IntoIterator, CompilerItem::ForOf]
-            .into_iter()
-            .any(|item| {
-                self.reference_states(operand, item)
-                    && self.tysys.compiler_trait(item).is_some_and(|trait_| {
-                        self.tysys
-                            .type_implements_trait(&self.annotate_ctx, operand, &trait_)
-                    })
-            });
+        let (kind, container) = self.tysys.type_table.borrow().reference(operand)?;
         let indexed = self.tysys.compiler_trait(CompilerItem::Indexed)?;
-        if states_its_walk
-            || !self
-                .tysys
-                .type_implements_trait(&self.annotate_ctx, container, &indexed)
+        if !self
+            .tysys
+            .type_implements_trait(&self.annotate_ctx, container, &indexed)
         {
             return None;
         }

@@ -1,8 +1,8 @@
 //! The instance a call reaches: the one answer collection queues and the call
 //! rewrite looks up, keyed by the template the call recorded.
 
-use crate::elaborator::trait_env::{BlanketImpl, BlanketParamSource, BlanketReceiver};
-use crate::name::{FqTypeName, LocalMethodName, mangle_effect_args};
+use crate::elaborator::trait_env::{BlanketImpl, BlanketParamSource};
+use crate::name::{FqTypeName, LocalMethodName, TypeHead, mangle_effect_args};
 use crate::tir::{
     CallArg, EffectRef, FunctionRef, InstantiationKey, MonomorphInfo, ResolvedType, RowVar,
     TemplateId, TirExpr, TirExprKind, TirFunction, TypeArgMap, TypeId, canonicalize_row,
@@ -21,8 +21,6 @@ struct CallSite<'a> {
     template: &'a TemplateId,
     monomorph: Option<&'a MonomorphInfo>,
     type_args: &'a [TypeId],
-    /// The arguments of the trait a method call dispatches through.
-    trait_args: &'a [TypeId],
     receiver: Option<TypeId>,
     args: &'a [CallArg],
 }
@@ -38,7 +36,6 @@ impl<'a> CallSite<'a> {
                 let FunctionRef {
                     template: Some(template),
                     monomorph_info,
-                    method_info,
                     ..
                 } = &**func
                 else {
@@ -50,9 +47,6 @@ impl<'a> CallSite<'a> {
                     template,
                     monomorph: monomorph_info.as_ref(),
                     type_args,
-                    trait_args: method_info
-                        .as_ref()
-                        .map_or(&[], |info| info.trait_type_args.as_slice()),
                     receiver,
                     args,
                 })
@@ -65,7 +59,6 @@ impl<'a> CallSite<'a> {
                 template,
                 monomorph: None,
                 type_args,
-                trait_args: &[],
                 receiver: None,
                 args: &[],
             }),
@@ -189,7 +182,7 @@ impl Monomorphizer {
         };
         let info = template.method_info.as_ref()?;
         let function_position = info
-            .receiver()
+            .receiver
             .is_function()
             .then(|| type_table.function_position(receiver))
             .flatten();
@@ -231,10 +224,8 @@ impl Monomorphizer {
         }
     }
 
-    /// A blanket's impl arguments: the receiver it serves, or the pointee a
-    /// call through a blanket over a reference records, then what its bounds
-    /// project off it and the call's trait arguments settle. A written
-    /// receiver beats a recorded outer newtype link.
+    /// A blanket's impl arguments: the receiver it serves, then what its bounds
+    /// project off it. A written receiver beats a recorded outer newtype link.
     fn blanket_args_at(
         &self,
         blanket: &BlanketImpl,
@@ -242,57 +233,28 @@ impl Monomorphizer {
         recorded: Option<&[TypeId]>,
         type_table: &mut TypeTable,
     ) -> Option<Vec<TypeId>> {
-        match blanket.receiver {
-            BlanketReceiver::Ref { .. } => {
-                let pointee = match recorded {
-                    Some(&[pointee]) => pointee,
-                    // A slot only the trait arguments set (`R` in
-                    // `impl<T: Add<R>, R> Add<&R> for &T`) shows in no
-                    // receiver, so the call recorded every slot.
-                    Some(recorded)
-                        if type_table.impl_trait_sets_params(blanket.def)
-                            && recorded.len() == blanket.param_sources.len() =>
-                    {
-                        return Some(recorded.to_vec());
-                    }
-                    Some(recorded) => {
-                        unreachable!("a `&T` blanket call records its pointee, not {recorded:?}")
-                    }
-                    None => match type_table.get(site.receiver?) {
-                        ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => *inner,
-                        _ => return None,
-                    },
-                };
-                blanket_impl_args(blanket, pointee, site.trait_args, type_table)
+        let slot = blanket
+            .param_sources
+            .iter()
+            .position(|source| matches!(source, BlanketParamSource::Receiver))
+            .expect("a blanket's receiver is one of its type parameters");
+        let from_record = recorded.and_then(|args| match args {
+            [only] => Some(*only),
+            _ => args.get(slot).copied(),
+        });
+        let receiver = (site.receiver).map(|receiver| type_table.peel_spelled_refs(receiver));
+        let subject = match (from_record, receiver) {
+            (Some(recorded), Some(receiver))
+                if is_newtype_link_above(recorded, receiver, type_table) =>
+            {
+                receiver
             }
-            BlanketReceiver::Value => {
-                let slot = blanket
-                    .param_sources
-                    .iter()
-                    .position(|source| matches!(source, BlanketParamSource::Receiver))
-                    .expect("a value blanket's receiver is one of its type parameters");
-                let from_record = recorded.and_then(|args| match args {
-                    [only] => Some(*only),
-                    _ => args.get(slot).copied(),
-                });
-                let subject = match (from_record, site.receiver) {
-                    (Some(recorded), Some(receiver))
-                        if is_newtype_link_above(
-                            recorded,
-                            type_table.peel_spelled_refs(receiver),
-                            type_table,
-                        ) =>
-                    {
-                        type_table.peel_spelled_refs(receiver)
-                    }
-                    (Some(recorded), _) => recorded,
-                    (None, Some(receiver)) => type_table.peel_spelled_refs(receiver),
-                    (None, None) => return None,
-                };
-                blanket_impl_args(blanket, subject, &[], type_table)
-                    .or_else(|| recorded.map(<[TypeId]>::to_vec))
-            }
-        }
+            (Some(recorded), _) => recorded,
+            (None, Some(receiver)) => receiver,
+            (None, None) => return None,
+        };
+        blanket_impl_args(blanket, subject, &[], type_table)
+            .or_else(|| recorded.map(<[TypeId]>::to_vec))
     }
 }
 
@@ -349,7 +311,7 @@ pub(super) fn keyed_by_elements(template: &TirFunction, type_table: &TypeTable) 
     template
         .method_info
         .as_ref()
-        .is_some_and(|info| info.receiver().is_tuple())
+        .is_some_and(|info| matches!(info.receiver.head(), TypeHead::Tuple))
         && !template
             .impl_origin
             .is_some_and(|block| type_table.impl_trait_sets_params(block))

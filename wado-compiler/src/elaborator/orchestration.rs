@@ -55,7 +55,7 @@ use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
     NamespaceImports, TraitEnv, impl_coherence_violations, inherent_impl_overlaps, is_user_local,
-    namespace_imports_of, written_arg_nodes, written_type_source,
+    namespace_imports_of, written_arg_nodes,
 };
 use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
@@ -1436,58 +1436,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
         }
     }
 
-    /// Reports each operator impl written outside the prelude that gives a
-    /// reference an operator: one for `&T` or `&mut T`, since the prelude's
-    /// blanket impls are the only operators a reference has, and one taking a
-    /// reference as its operand, since a reference paired with a value has
-    /// none.
-    fn report_operator_impls_on_references(&self) {
-        let Self {
-            type_table,
-            resolutions,
-            trait_env,
-            logger,
-            ..
-        } = *self;
-        let operators: Vec<DefId> = {
-            let table = type_table.borrow();
-            [CompilerItem::Eq, CompilerItem::Ord]
-                .into_iter()
-                .chain(CompilerItem::OPERATORS)
-                .filter_map(|item| table.compiler_items().trait_def(item))
-                .collect()
-        };
-        for header in trait_env.impl_headers.values() {
-            if header.module.is_prelude() {
-                continue;
-            }
-            let Some(trait_) = header.trait_def().filter(|t| operators.contains(t)) else {
-                continue;
-            };
-            let trait_name = resolutions.defs().name(trait_).to_string();
-            let error = if header.target.ref_kind().is_some() {
-                TypeError::OperatorImplOnReference {
-                    trait_name,
-                    target: written_type_source(&header.ty),
-                    span: header.span,
-                }
-            } else if let Some(written) = header.trait_.as_ref().filter(|written| {
-                written
-                    .arg_ids
-                    .iter()
-                    .any(|arg| !arg.references().is_empty())
-            }) {
-                TypeError::OperatorImplWithReferenceOperand {
-                    trait_ref: written_type_source(&written.ty),
-                    span: header.span,
-                }
-            } else {
-                continue;
-            };
-            let _ = logger.error_in(&header.module, error);
-        }
-    }
-
     /// Reports each bound whose associated-type binding is invalid. A bound
     /// binding one (`I: Iterator<Item = u8>`) names one its trait declares,
     /// and one taking no parameters: a family is no type until a projection
@@ -1859,7 +1807,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
 
         passes.report_impls_of_sealed_traits();
-        passes.report_operator_impls_on_references();
         passes.report_invalid_assoc_type_bindings();
         passes.report_impls_disagreeing_with_trait();
 

@@ -31,14 +31,13 @@ impl Head {
     }
 
     /// The head an impl of `target` waits for. `None` for a target any
-    /// program may hold a type of: a blanket's parameter, a reference, a
-    /// function, a tuple.
+    /// program may hold a type of: a blanket's parameter, a function, a
+    /// tuple.
     pub(super) fn of_target(target: &ImplTargetKey) -> Option<Self> {
         match target {
             ImplTargetKey::Decl(def) => Some(Self::Decl(*def)),
             ImplTargetKey::Builtin(name) => PrimitiveType::from_name(name).map(Self::Primitive),
             ImplTargetKey::Undeclared(..)
-            | ImplTargetKey::Ref(_)
             | ImplTargetKey::TypeParam { .. }
             | ImplTargetKey::Function { .. } => None,
         }

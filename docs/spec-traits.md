@@ -376,9 +376,7 @@ a user trait that happens to declare `eq`. In a generic body the named trait mus
 be among the receiver's bounds, implied ones included, and a same-named trait of
 another module does not answer for it.
 
-A qualified call selects the impl the method form would:
-`IntoIterator::into_iter(&list)` takes `impl IntoIterator for &List<T>`, as
-`(&list).into_iter()` does.
+A qualified call selects the impl the method form would.
 
 `Type::method(…)` names what the type answers `method` with, whichever kind it
 is, in the order above: the nearest link of the type's chain, and there the
@@ -988,9 +986,8 @@ A bound may pin an associated type (`T: Mul<Output = T>`). The impl that answers
 it must bind that type as the pin says, wherever the bound is written: a
 supertrait clause's pin is owed by every impl of the subtrait, and an associated
 type's declared bound by every impl's binding of it. Each impl reads `Self` in
-the clause as itself: its target as written, `&A` on `impl … for &A`, and
-`Self::X` as its own binding, whatever other arguments the target implements the
-trait at.
+the clause as itself: its target as written, and `Self::X` as its own binding,
+whatever other arguments the target implements the trait at.
 
 ### Bounding an Associated Type
 

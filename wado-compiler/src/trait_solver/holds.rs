@@ -5,7 +5,7 @@ use super::candidates::{bound_candidates, bound_candidates_at_any_args, preceden
 use super::open::{OpenQuestions, Question};
 use super::program::{
     Asked, AssocId, DerivationRequest, Env, Fact, ImplDef, ImplId, ImplOrigin, ParamArgs,
-    ParamBound, ParamDef, Program, RefRule, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var,
+    ParamBound, ParamDef, Program, Said, SolverType, Source, TraitDeclId, TypeDeclId, Var,
     WrittenArgs,
 };
 use super::rank::{Selection, rank};
@@ -600,6 +600,15 @@ impl<'a> Query<'a> {
         if trait_def.is_some_and(|def| def.holds_for_all) {
             return Verdict::Holds(Holds::default());
         }
+        // A lent name is the place itself, so it holds what the place does. A
+        // view copies the storage it refers to, whatever that holds.
+        if let SolverType::Ref { inner, .. } = ty {
+            return if program.copyable == Some(trait_) {
+                Verdict::Holds(Holds::default())
+            } else {
+                self.holds(inner, trait_, args)
+            };
+        }
         // A projection a pin or an impl answers is that answer, which holds
         // more than the bounds on the projection say.
         if matches!(ty, SolverType::Projection { .. }) {
@@ -626,9 +635,7 @@ impl<'a> Query<'a> {
     }
 
     /// [`Self::decide`]'s rules in order, the first to answer deciding: `ty`'s
-    /// own level, then the levels past it in the order a call visits them. A
-    /// reference visits its pointee's own level before the reference to the
-    /// pointee's base: `&N`, `N`, `&B`, `B`.
+    /// own level, then its base's.
     fn decide_by_rules(
         &mut self,
         ty: &SolverType,
@@ -639,37 +646,26 @@ impl<'a> Query<'a> {
         may_fail: &mut bool,
     ) -> Verdict {
         let program = self.program;
-        let pointee = pointee_answering(program, trait_, ty);
         if let Some(answer) = self.decide_at_level(ty, trait_, args, subject, may_hold) {
             return answer;
         }
-        if let Some(inner) = pointee
-            && stated_base(program, inner).is_some()
-            && let Some(answer) = self.decide_at_level(inner, trait_, args, None, may_hold)
-        {
-            return answer;
+        if self.at_itself.as_ref() == Some(ty) {
+            return Verdict::Fails;
         }
-        // The base's levels are every level left, the pointee's base among
-        // them, so its answer, a tie included, is the last word.
-        if self.at_itself.as_ref() != Some(ty)
-            && let Some((newtype, base, asked)) =
-                newtype_base_through_ref(program, self.frame(), ty)
-        {
-            if program.hash == Some(trait_) {
-                match written_comparison_reaches(program, self.frame(), newtype) {
-                    Verdict::Holds(()) => return Verdict::Fails,
-                    Verdict::Unknown => *may_fail = true,
-                    Verdict::Fails => {}
-                }
+        let Some(base) = newtype_base(program, self.frame(), ty) else {
+            return Verdict::Fails;
+        };
+        if program.hash == Some(trait_) {
+            match written_comparison_reaches(program, self.frame(), ty) {
+                Verdict::Holds(()) => return Verdict::Fails,
+                Verdict::Unknown => *may_fail = true,
+                Verdict::Fails => {}
             }
-            return self
-                .holds_at(&asked, trait_, args, subject.or(Some(ty)))
-                .map(|held| held.inherited_by(&base, newtype, args));
         }
-        match pointee {
-            Some(inner) => self.holds(inner, trait_, args),
-            None => Verdict::Fails,
-        }
+        // The base's levels are every level left, so its answer, a tie
+        // included, is the last word.
+        self.holds_at(&base, trait_, args, subject.or(Some(ty)))
+            .map(|held| held.inherited_by(&base, ty, args))
     }
 
     /// The rules that answer at `ty` itself, before any level past it. `None`
@@ -684,11 +680,6 @@ impl<'a> Query<'a> {
         may_hold: &mut bool,
     ) -> Option<Verdict> {
         let program = self.program;
-        let trait_def = program.traits.get(&trait_);
-        let on_ref = trait_def.map_or(RefRule::default(), |def| def.on_ref);
-        if matches!(ty, SolverType::Ref { .. }) && on_ref == RefRule::Always {
-            return Some(Verdict::Holds(Holds::default()));
-        }
         if let Some(holds) = never_holds(program, self.frame(), ty, trait_) {
             return Some(Verdict::Holds(holds));
         }
@@ -729,8 +720,8 @@ impl<'a> Query<'a> {
         // impl of `trait_` beside it, and where that is missing the subtrait's
         // impl is the error, not this answer.
         // They are tried in the order `rank` prefers them, so what the answer
-        // binds is what the impl selection picks binds: `impl Out for &Plain`
-        // before `impl<T: Tagged> Out for &T`. The impls answering at the first
+        // binds is what the impl selection picks binds: `impl Out for Plain`
+        // before `impl<T: Tagged> Out for T`. The impls answering at the first
         // precedence any does are what `rank` reads: two at one argument list
         // tie, which leaves the bound with no impl to answer it, as a call
         // reports; at two lists they are an overload set, which holds with no
@@ -836,12 +827,6 @@ impl<'a> Query<'a> {
         let Some(implemented) = def.trait_ else {
             return Verdict::Fails;
         };
-        // A value blanket answers no reference; `&T` reaches it through the
-        // pointee.
-        let value_blanket = matches!(def.target, SolverType::Param(_));
-        if value_blanket && matches!(ty, SolverType::Ref { .. }) {
-            return Verdict::Fails;
-        }
         let Some(TargetMatch {
             mut bindings,
             mut deferred,
@@ -2194,23 +2179,8 @@ pub(super) fn impl_applies(
         .map(|answer| answer.args)
 }
 
-/// The pointee `ty` reaches `trait_` through: a reference holds what its
-/// pointee does, but for a trait with a rule of its own on references.
-fn pointee_answering<'t>(
-    program: &Program,
-    trait_: TraitDeclId,
-    ty: &'t SolverType,
-) -> Option<&'t SolverType> {
-    let on_ref = (program.traits.get(&trait_)).map_or(RefRule::default(), |def| def.on_ref);
-    match ty {
-        SolverType::Ref { inner, .. } if on_ref == RefRule::Inherits => Some(&**inner),
-        _ => None,
-    }
-}
-
 /// Whether value blanket `id` applies to `ty` itself, at any arguments of its
-/// trait, a reference reaching it through the pointee. A newtype whose base
-/// alone meets a bound does not meet it here.
+/// trait. A newtype whose base alone meets a bound does not meet it here.
 pub fn blanket_applies_at_itself(
     program: &Program,
     env: &Env,
@@ -2218,11 +2188,10 @@ pub fn blanket_applies_at_itself(
     ty: &SolverType,
 ) -> Verdict {
     let def = program.impl_def(id);
-    let trait_ = def.trait_.expect("a value blanket implements a trait");
-    let mut ty = ty;
-    while let Some(pointee) = pointee_answering(program, trait_, ty) {
-        ty = pointee;
-    }
+    let ty = match ty {
+        SolverType::Ref { inner, .. } => inner,
+        _ => ty,
+    };
     Query::new(program, env)
         .answers_at_itself(
             id,
@@ -2384,27 +2353,6 @@ fn stated_base(program: &Program, ty: &SolverType) -> Option<SolverType> {
         base.map_params(&|i| args.get(i as usize).cloned())
             .unwrap_or_else(|| panic!("{base:?} mentions a parameter {ty:?} has no argument for")),
     )
-}
-
-/// The newtype `ty` is or refers to, its [`newtype_base`], and `ty` with the
-/// base in the newtype's place: `&N` inherits what `&Base` implements as `N`
-/// inherits `Base`'s, and withholds what `N` withholds.
-fn newtype_base_through_ref<'t>(
-    program: &Program,
-    asking: Asking<'_>,
-    ty: &'t SolverType,
-) -> Option<(&'t SolverType, SolverType, SolverType)> {
-    if let SolverType::Ref { is_mut, inner } = ty {
-        let base = newtype_base(program, asking, inner)?;
-        let asked = SolverType::Ref {
-            is_mut: *is_mut,
-            inner: Box::new(base.clone()),
-        };
-        Some((&**inner, base, asked))
-    } else {
-        let base = newtype_base(program, asking, ty)?;
-        Some((ty, base.clone(), base))
-    }
 }
 
 /// `ty` with every newtype level peeled. A newtype copies where its base does,
@@ -3719,38 +3667,22 @@ mod tests {
         );
     }
 
-    /// `&T` holds a bound `T` holds, by auto-deref at the call — unless the
-    /// trait says otherwise: the `Ref` markers hold of every reference, and
-    /// `Ord` of none. A reference's own impl is asked first.
+    /// `&T` holds what `T` holds, a blanket's bound included, and is copyable
+    /// whatever `T` is.
     #[test]
-    fn a_reference_answers_by_the_trait_s_reference_rule() {
+    fn a_reference_holds_what_its_referent_does() {
         let mut p = Builder::default()
             .concrete(ALPHA, decl(POINT))
-            .concrete(BETA, decl(POINT))
-            .concrete(SUB, ref_to(decl(I32)))
+            .bounded(BETA, SolverType::Param(0), vec![ALPHA])
             .build();
-        p.traits.insert(
-            BETA,
-            TraitDef {
-                on_ref: RefRule::Never,
-                ..TraitDef::default()
-            },
-        );
-        p.traits.insert(
-            MARKER,
-            TraitDef {
-                on_ref: RefRule::Always,
-                ..TraitDef::default()
-            },
-        );
+        p.copyable = Some(MARKER);
         let ask = |ty: SolverType, trait_: TraitDeclId| holds(&p, &Env::default(), &ty, trait_);
-        assert_eq!(ask(ref_to(decl(POINT)), ALPHA), Some(Holds::default()));
-        assert_eq!(ask(ref_to(decl(I32)), ALPHA), None);
-        assert_eq!(ask(ref_to(decl(POINT)), BETA), None);
+        for trait_ in [ALPHA, BETA] {
+            assert_eq!(ask(ref_to(decl(POINT)), trait_), Some(Holds::default()));
+            assert_eq!(ask(ref_to(decl(I32)), trait_), None);
+        }
         assert_eq!(ask(ref_to(decl(I32)), MARKER), Some(Holds::default()));
         assert_eq!(ask(decl(I32), MARKER), None);
-        assert_eq!(ask(ref_to(decl(I32)), SUB), Some(Holds::default()));
-        assert_eq!(ask(decl(I32), SUB), None);
     }
 
     /// `impl<T: Alpha> Beta for T` answers `Point: Beta` exactly when
@@ -3877,23 +3809,6 @@ mod tests {
             holds(&p, &Env::default(), &pair(decl(I32), decl(POINT)), ALPHA),
             None
         );
-    }
-
-    #[test]
-    fn a_reference_impl_answers_only_for_a_reference() {
-        let p = Builder::default()
-            .bounded(ALPHA, ref_to(SolverType::Param(0)), vec![])
-            .build();
-        assert_eq!(
-            holds(&p, &Env::default(), &ref_to(decl(POINT)), ALPHA),
-            Some(Holds::default())
-        );
-        assert_eq!(holds(&p, &Env::default(), &decl(POINT), ALPHA), None);
-        let mut_ref = SolverType::Ref {
-            is_mut: true,
-            inner: Box::new(decl(POINT)),
-        };
-        assert_eq!(holds(&p, &Env::default(), &mut_ref, ALPHA), None);
     }
 
     /// `impl Serialize for Handler;` is written to make the pair exist where no
@@ -4674,27 +4589,5 @@ mod tests {
             })
         );
         assert_eq!(holds(&p, &Env::default(), &decl(I32), ARBITRARY), None);
-    }
-
-    /// `impl<T: Alpha> Beta for T` answers no reference of its own: `&Point`
-    /// is `Beta` through `Point` only where `Beta` lets a reference inherit.
-    #[test]
-    fn a_value_blanket_does_not_answer_for_a_reference() {
-        let mut p = Builder::default()
-            .bounded(BETA, SolverType::Param(0), vec![ALPHA])
-            .concrete(ALPHA, decl(POINT))
-            .build();
-        assert_eq!(
-            holds(&p, &Env::default(), &ref_to(decl(POINT)), BETA),
-            Some(Holds::default())
-        );
-        p.traits.insert(
-            BETA,
-            TraitDef {
-                on_ref: RefRule::Never,
-                ..TraitDef::default()
-            },
-        );
-        assert_eq!(holds(&p, &Env::default(), &ref_to(decl(POINT)), BETA), None);
     }
 }

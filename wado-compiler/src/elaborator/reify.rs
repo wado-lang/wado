@@ -21,8 +21,8 @@ use crate::lower::plan::value_copy::place::{is_place, is_source_place};
 use crate::lower::wide_int_literal::{create_literal, method_ref};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FqTypeName, Receiver, RefKind, TypeHead, contract_owner_name, global_init_function,
-    global_name, unchecked_twin_name,
+    FqTypeName, RefKind, TypeHead, contract_owner_name, global_init_function, global_name,
+    unchecked_twin_name,
 };
 use crate::tir::{
     self as tir, CallArg, CaptureSource, GlobalInit, InstancePattern, LetStorage, LocalFrame,
@@ -63,7 +63,7 @@ use crate::elaborator::sem::types::{
     DefaultSite, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts,
     InPlaceWalk, IndirectCallee, KeyValueCoercionFacts, ListViewConversion, LiteralCallee,
     LiteralConversion, LiteralFromCall, MethodDispatch, MethodNames, OperatorDispatch,
-    SequenceCoercionFacts, StaticMethodDispatch, impl_self_layers, site_params, with_body_facts,
+    SequenceCoercionFacts, StaticMethodDispatch, site_params, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -1837,12 +1837,11 @@ impl<'a> Reify<'a> {
         let display_name = method_names.display;
         let mut mangled_name = method_names.mangled;
         let mut method_info = {
-            let mut info = LocalMethodName::of(
-                facts.receiver.clone(),
+            let mut info = LocalMethodName::new(
+                facts.struct_name.clone(),
                 facts.trait_name.clone(),
                 func.name.clone(),
             );
-            info.is_ref_impl = facts.is_ref_impl;
             // Carry the impl's trait type args (`impl Future<i32> for …`
             // → `[i32]`), which the method's mangled trait spells.
             info.trait_type_args.clone_from(&facts.trait_type_args);
@@ -3714,8 +3713,7 @@ impl<'a> Reify<'a> {
             }
             let walked = match &info.start {
                 Some(start) => {
-                    let receiver =
-                        self.adjust_receiver_for(operand, start.self_kind, &start.func, ctx);
+                    let receiver = self.adjust_receiver(operand, start.self_kind, ctx);
                     build_tir_method_call(
                         receiver,
                         start.func.clone(),
@@ -3752,7 +3750,7 @@ impl<'a> Reify<'a> {
 
         let ctx = &mut ctx.enter_label(label.clone());
 
-        let next_receiver = self.adjust_receiver_for(walked, info.next_self_kind, &info.next, ctx);
+        let next_receiver = self.adjust_receiver(walked, info.next_self_kind, ctx);
         let mut next_args = Vec::new();
         let (next_receiver, prelude) = self.reify_apply_receiver_defaults(
             next_receiver,
@@ -3881,8 +3879,7 @@ impl<'a> Reify<'a> {
         let (_, index) = bind_mut(ctx, "index", i32_const(0), LetStorage::Planned, &mut head);
         let ctx = &mut ctx.enter_label(label.clone());
 
-        let len_receiver =
-            self.adjust_receiver_for(container.clone(), walk.len.self_kind, &walk.len.func, ctx);
+        let len_receiver = self.adjust_receiver(container.clone(), walk.len.self_kind, ctx);
         let len = build_tir_method_call(
             len_receiver,
             walk.len.func.clone(),
@@ -4716,17 +4713,8 @@ impl<'a> Reify<'a> {
             !matches!(dispatch.self_kind, ast::SelfKind::MutRef),
             "a binary operator trait takes `&self`, so its receiver needs no box"
         );
-        let self_layers = impl_self_layers(
-            &dispatch.function_ref,
-            left.type_id,
-            &self.tysys.type_table.borrow(),
-        );
-        let receiver = adjust_receiver_for_self_kind(
-            left,
-            dispatch.self_kind,
-            self_layers,
-            &self.tysys.type_table,
-        );
+        let receiver =
+            adjust_receiver_for_self_kind(left, dispatch.self_kind, &self.tysys.type_table);
         let call_args: Vec<CallArg> = std::iter::once(right)
             .zip(dispatch.arg_ref_wraps.iter().copied())
             .map(|(arg, wrap)| {
@@ -5665,40 +5653,25 @@ impl<'a> Reify<'a> {
         &self,
         receiver: TirExpr,
         self_kind: ast::SelfKind,
-        self_layers: usize,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        if self_layers == 0
-            && matches!(self_kind, ast::SelfKind::MutRef)
+        if matches!(self_kind, ast::SelfKind::MutRef)
             && self.tysys.mut_self_receiver_needs_box(receiver.type_id)
             && let TirExprKind::Local { index, .. } = &receiver.kind
         {
             ctx.address_taken_locals.insert(*index);
         }
-        adjust_receiver_for_self_kind(receiver, self_kind, self_layers, &self.tysys.type_table)
+        adjust_receiver_for_self_kind(receiver, self_kind, &self.tysys.type_table)
     }
 
-    /// [`Self::adjust_receiver`] for a call of `func`, whose impl says how many
-    /// references its `Self` holds.
-    fn adjust_receiver_for(
-        &self,
-        receiver: TirExpr,
-        self_kind: ast::SelfKind,
-        func: &FunctionRef,
-        ctx: &mut FunctionContext,
-    ) -> TirExpr {
-        let self_layers = impl_self_layers(func, receiver.type_id, &self.tysys.type_table.borrow());
-        self.adjust_receiver(receiver, self_kind, self_layers, ctx)
-    }
-
-    /// [`Self::adjust_receiver_for`] the receiver of an operator's impl.
+    /// [`Self::adjust_receiver`] for the receiver of an operator's impl.
     fn adjust_operator_receiver(
         &self,
         receiver: TirExpr,
         dispatch: &OperatorDispatch,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        self.adjust_receiver_for(receiver, dispatch.self_kind, &dispatch.function_ref, ctx)
+        self.adjust_receiver(receiver, dispatch.self_kind, ctx)
     }
 
     /// `[c[i], c[j]] = [c[j], c[i]]` as `{ let $da_N = j; c.index_swap(i, $da_N) }`,
@@ -7750,9 +7723,7 @@ impl<'a> Reify<'a> {
         };
         func.module_source == *module_source
             && func.method_info.as_ref().is_some_and(|info| {
-                info.trait_name.is_none()
-                    && info.method_name == *name
-                    && info.receiver == Receiver::Type(owner.clone())
+                info.trait_name.is_none() && info.method_name == *name && info.receiver == *owner
             })
     }
 
@@ -8191,12 +8162,7 @@ impl<'a> Reify<'a> {
             })
             .collect();
 
-        let adjusted_receiver = self.adjust_receiver_for(
-            raw_receiver,
-            dispatch.self_kind,
-            &dispatch.function_ref,
-            ctx,
-        );
+        let adjusted_receiver = self.adjust_receiver(raw_receiver, dispatch.self_kind, ctx);
         let (adjusted_receiver, prelude) = self.reify_apply_receiver_defaults(
             adjusted_receiver,
             &mut args,
@@ -10418,23 +10384,19 @@ fn arg_is_unannotated_closure(arg: &ast::Expr) -> bool {
     matches!(arg, ast::Expr::Closure(c) if c.params.iter().any(|p| p.ty.is_none()))
 }
 
-/// The receiver node a `self_kind` method of an impl whose `Self` holds
-/// `self_layers` references asks for, typed as the body walk's own answer
-/// ([`super::method_lookup::adjusted_receiver_type`]): the layers that answer
-/// keeps read through, and the reference it adds taken.
+/// The receiver node a `self_kind` method asks for, typed as the body walk's
+/// own answer ([`super::method_lookup::adjusted_receiver_type`]).
 fn adjust_receiver_for_self_kind(
     receiver: TirExpr,
     self_kind: ast::SelfKind,
-    self_layers: usize,
     type_table: &std::cell::RefCell<TypeTable>,
 ) -> TirExpr {
-    let target = adjusted_receiver_type(receiver.type_id, self_kind, self_layers, type_table);
-    let tt = type_table.borrow();
-    let held = tt.spelled_ref_depth(target);
-    if tt.spelled_ref_layers(receiver.type_id, held) == target {
-        return deref_to_layers(receiver, held, &tt);
+    let target = adjusted_receiver_type(receiver.type_id, self_kind, type_table);
+    if receiver.type_id == target {
+        return receiver;
     }
-    to_layers_of(deref_to_layers(receiver, held - 1, &tt), target, &tt)
+    let tt = type_table.borrow();
+    to_layers_of(deref_to_layers(receiver, 0, &tt), target, &tt)
 }
 
 /// What a branch of a construct yielding `recorded` is reified against: the

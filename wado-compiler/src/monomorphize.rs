@@ -25,7 +25,7 @@ use crate::elaborator::TypeError;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::name::{FunctionId, LocalMethodName, TypeHead, display_fn_type};
+use crate::name::{FunctionId, TypeHead, display_fn_type};
 use crate::prelower_reach::{
     Callee, Entry, Roots, callees, expr_callees, expr_types, function_key, init_types, type_head,
 };
@@ -795,7 +795,7 @@ impl Monomorphizer {
                 .borrow()
                 .method_info
                 .as_ref()
-                .map(LocalMethodName::fq_base_struct_name);
+                .map(|info| info.receiver.clone());
             let Some(&shape) = head.and_then(|head| self.structs.open_shape_heads.get(&head))
             else {
                 return true;

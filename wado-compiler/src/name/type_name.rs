@@ -1048,6 +1048,12 @@ impl FqTypeName {
         }
     }
 
+    /// Whether this name is a function type.
+    #[must_use]
+    pub fn is_function(&self) -> bool {
+        matches!(self.head, TypeHead::Function { .. })
+    }
+
     /// The binder this name is, `None` for a name that is not one.
     #[must_use]
     pub fn binder_name(&self) -> Option<&str> {

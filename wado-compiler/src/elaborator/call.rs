@@ -1861,25 +1861,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ));
         }
         let mut callee_kind = self.tysys.classify_call_callee(&self.annotate_ctx, ident);
-        // A reference has no declaration name to spell the call under, so a
-        // `Self::m()` or `T::m()` standing for `&A` goes to the static path,
-        // which keys an `impl … for &A` by its reference kind.
-        if pretyped_args.is_none()
-            && let CalleeIdentKind::Rewritten { receiver, .. } = callee_kind
-            && self
-                .tysys
-                .type_table
-                .borrow()
-                .is_spelled_reference(receiver)
-            && let [head, method] = ident.segments.as_slice()
-        {
-            return ControlFlow::Break(self.resolve_static_method_call_restricted_to_trait(
-                &static_call_on_head(call, head, method),
-                (None, &[]),
-                ctx,
-                expected_type,
-            ));
-        }
         // A bare case constructs (`Some(x)`) only where the expected type
         // supplies it, and then ahead of any function of that name.
         if let CalleeIdentKind::AsIs(bare) = callee_kind

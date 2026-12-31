@@ -1301,22 +1301,6 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// An operator impl for a reference written outside the prelude,
-    /// whose blanket impls are the only operators one has.
-    OperatorImplOnReference {
-        trait_name: String,
-        target: String,
-        span: Span,
-    },
-
-    /// An operator impl taking a reference as its operand: one
-    /// paired with a value has no operator (spec-standard-traits.md §
-    /// Arithmetic Operator Traits).
-    OperatorImplWithReferenceOperand {
-        trait_ref: String,
-        span: Span,
-    },
-
     /// An `impl` for `!` or a newtype over it, which holds every trait already
     /// (spec-types.md § Trait Bounds on `!`).
     ImplForNever {
@@ -3018,24 +3002,6 @@ impl TypeError {
                 ),
                 *span,
             ),
-            TypeError::OperatorImplOnReference {
-                trait_name,
-                target,
-                span,
-            } => (
-                Code::OrphanRule,
-                format!(
-                    "cannot implement `{trait_name}` for `{target}`: a reference has only the prelude's operators, which answer as its referent does; implement `{trait_name}` for the referent"
-                ),
-                *span,
-            ),
-            TypeError::OperatorImplWithReferenceOperand { trait_ref, span } => (
-                Code::OrphanRule,
-                format!(
-                    "cannot implement `{trait_ref}`: a reference paired with a value has no operator; take the referent, and the caller writes `*r`"
-                ),
-                *span,
-            ),
             TypeError::ImplForNever { type_name, span } => (
                 Code::OrphanRule,
                 format!(
@@ -3881,9 +3847,6 @@ pub(super) struct MethodInfo {
     pub(super) owner: MethodOwner,
     /// CM canonical name from `#[cm("...")]` on resource methods.
     pub(super) cm_name: Option<String>,
-    /// True when the method was found on a reference type impl (e.g., `impl Trait for &T`).
-    /// The receiver needs an additional auto-ref for `&self` methods (Self is &T, so &self is &&T).
-    pub(super) is_ref_impl: bool,
     /// The method's own slots, in declaration order, as the signature dispatch
     /// selected holds them. Empty where the method declares none.
     pub(super) method_type_param_ids: Vec<TypeId>,
@@ -3950,7 +3913,6 @@ impl MethodInfo {
             param_names: vec![],
             owner: MethodOwner::Receiver,
             cm_name: None,
-            is_ref_impl: false,
             method_type_param_ids: vec![],
             method_own_params: vec![],
             impl_module: None,
@@ -4807,54 +4769,6 @@ pub(super) struct TraitMethodMatch {
     /// The type that has the impl, as the receiver form its methods were
     /// defined under. Not the receiver's when found through the newtype chain.
     pub(super) impl_struct_fq: FqTypeName,
-    /// True for blanket ref impls like `impl<T: Inspect> Inspect for &T` where
-    /// the inner type is a type parameter. False for specific ref impls like
-    /// `impl IntoIterator for &List<T>` where the inner type is a concrete generic.
-    pub(super) is_blanket_ref_impl: bool,
-    /// The pointee a concrete reference impl targets (`impl Trait for &Inner` →
-    /// `Inner`). A reference impl buckets by kind, so nothing else names the
-    /// link a newtype inherits it through.
-    pub(super) ref_impl_target: Option<TypeId>,
-    /// The reports of the tie this match stands for, among reference blankets
-    /// that answer only where the referent has no method of the name: the
-    /// call adopting the match makes them.
-    pub(super) tie_behind_referent: Vec<TypeError>,
-}
-
-impl TraitMethodMatch {
-    /// Whether this match, found among the impls for a reference, answers a
-    /// call on one ahead of the referent's own method. An impl for a named
-    /// referent does. A blanket one (`impl<T: Bound> Trait for &T`) does for a
-    /// by-value `self` alone, which takes the reference where the referent's
-    /// method would take the referent out of it; through `&self` both read
-    /// the same value, and the referent's is the direct one.
-    ///
-    /// The blanket answers a receiver holding one reference. Past that its
-    /// parameter would stand for a reference, which the lookup does not hand
-    /// over, so the referent's method is asked and the move check refuses it
-    /// where a `&mut` is among the layers.
-    pub(super) fn answers_reference_receiver(&self, receiver_ref_depth: usize) -> bool {
-        !self.is_blanket_ref_impl
-            || (self.method_info.self_kind == ast::SelfKind::Value && receiver_ref_depth == 1)
-    }
-
-    /// Whether this is a reference blanket's `&self` method, which answers
-    /// only where the referent has no method of the name.
-    pub(super) fn answers_behind_referent(&self) -> bool {
-        self.is_blanket_ref_impl && self.method_info.self_kind == ast::SelfKind::Ref
-    }
-
-    /// The owner a call on `receiver_base` dispatches with: a newtype inherits
-    /// a reference impl the way it inherits a value one, so its signature
-    /// re-types to the receiver.
-    pub(super) fn owner_for(&self, receiver_base: TypeId, types: &TypeTable) -> MethodOwner {
-        match self.ref_impl_target {
-            Some(link) if types.newtype_chain_reaches(receiver_base, link) => {
-                MethodOwner::InheritedFrom(link)
-            }
-            _ => self.method_info.owner,
-        }
-    }
 }
 
 /// One type-parameter slot as a declaration-level resolver sees it.

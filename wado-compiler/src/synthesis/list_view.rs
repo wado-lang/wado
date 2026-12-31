@@ -86,7 +86,6 @@ fn list_view_ref(
         &[element],
         view_ref,
         vec![],
-        false,
         trait_env,
         module_source,
         tt,

@@ -14,7 +14,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::ast::{NamePolicy, Visibility};
 use crate::compiler_item::CompilerItems;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, FqTypeName, LocalMethodName, Receiver, TypeHead, minted_name};
+use crate::name::{FqTraitName, FqTypeName, LocalMethodName, TypeHead, minted_name};
 use crate::package::Package;
 use crate::tir;
 use crate::tir::{
@@ -100,11 +100,10 @@ pub fn synthesize_serde(project: &mut Package) {
         let Some(module) = project.tir_modules.get_mut(module_source) else {
             continue;
         };
-        let receiver = Receiver::Type(name.clone());
         // An impl reaching only some instances leaves the rest to the
         // derivation.
         let written = traits.iter().any(|&trait_| {
-            trait_env.has_covering_methodful_impl_by_receiver(&receiver, trait_, None, |block| {
+            trait_env.has_covering_methodful_impl_by_receiver(name, trait_, None, |block| {
                 solver.impl_covers_every_instance(block)
             })
         });

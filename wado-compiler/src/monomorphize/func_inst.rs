@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
-use crate::elaborator::trait_env::{BlanketReceiver, TraitEnv};
+use crate::elaborator::trait_env::TraitEnv;
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTypeName, LocalMethodName, Receiver, RefKind, minted_name, minted_what};
+use crate::name::{FqTypeName, LocalMethodName, TypeHead, minted_name, minted_what};
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InstantiationKey, LetStorage, MonomorphInfo, ResolvedType,
     RowVar, ShapeSubstitution, StructDef, TemplateId, TemplateShape, TirBinaryOp, TirBlock,
@@ -31,8 +31,7 @@ use crate::name::FqTraitName;
 use crate::synthesis::common::bare_cast;
 use crate::synthesis::template::{
     blanket_impl_args, blanket_is_reflect_keyed, has_reflect_kind, method_template_at,
-    ranked_ref_blanket, ranked_value_blanket, ref_blanket_instance, trait_call_template,
-    written_impl_at, written_newtype_link,
+    ranked_blanket, trait_call_template, written_impl_at, written_newtype_link,
 };
 use crate::token::Span;
 
@@ -112,20 +111,6 @@ fn recorded_method_type_args(func: &FunctionRef) -> Vec<TypeId> {
         .iter()
         .flat_map(|m| m.method_type_args.iter().copied())
         .collect()
-}
-
-/// The call `method` of `trait_name` names through the universal `&T`
-/// blanket, before its pointee keys it.
-fn ref_blanket_generic(
-    ref_kind: RefKind,
-    trait_name: &FqTraitName,
-    method: &LocalMethodName,
-) -> LocalMethodName {
-    LocalMethodName::new_ref(
-        ref_kind,
-        Some(trait_name.clone()),
-        method.method_name.clone(),
-    )
 }
 
 /// Collects function instantiation sites by traversing TIR with `TirRefVisitor`.
@@ -796,8 +781,7 @@ impl Monomorphizer {
         let trait_env = &self.functions.trait_env;
         let blanket = template
             .block()
-            .and_then(|block| trait_env.blanket_of_block(block))
-            .filter(|blanket| blanket.receiver == BlanketReceiver::Value);
+            .and_then(|block| trait_env.blanket_of_block(block));
         if let Some(blanket) = blanket {
             return blanket_impl_args(blanket, receiver, trait_args, type_table)
                 .unwrap_or_else(|| vec![receiver]);
@@ -898,7 +882,7 @@ impl Monomorphizer {
         if let Some(link) = written_newtype_link(trait_env, trait_name, tid, type_table) {
             return link;
         }
-        if ranked_value_blanket(trait_env, trait_name, tid, type_table).is_some() {
+        if ranked_blanket(trait_env, trait_name, tid, type_table).is_some() {
             return tid;
         }
         base
@@ -1134,7 +1118,7 @@ impl Monomorphizer {
         self.current_impl_receiver = generic
             .method_info
             .as_ref()
-            .map(LocalMethodName::fq_base_struct_name);
+            .map(|info| info.receiver.clone());
         let mut address_taken_locals = generic.address_taken_locals.clone();
         let body = generic.body.as_ref().map(|b| {
             let mut new_body = b.clone();
@@ -1500,7 +1484,7 @@ impl Monomorphizer {
                         (mi.impl_type_args.clone(), mi.method_type_args.clone())
                     } else if !self.current_impl_type_params.is_empty()
                         && info.struct_type_args.is_empty()
-                        && self.current_impl_receiver.as_ref() == Some(&info.fq_base_struct_name())
+                        && self.current_impl_receiver.as_ref() == Some(&info.receiver)
                     {
                         // The callee has no monomorph_info, but the outer function
                         // has impl-level type params AND the callee's struct matches
@@ -1635,7 +1619,6 @@ impl Monomorphizer {
             } => {
                 let (receiver, args) = args.split_mut();
                 let receiver = &mut receiver.expect("the arm above takes a free call").expr;
-                let written_layers = type_table.spelled_ref_depth(receiver.type_id);
                 self.substitute_types_in_expr(
                     receiver,
                     substitution,
@@ -1677,22 +1660,6 @@ impl Monomorphizer {
                     returns,
                     span,
                 );
-                // A type parameter bound to a reference dispatches to its
-                // pointee's impl, which takes the receiver with the layers the
-                // generic body wrote over the parameter, not the reference's too.
-                // A cell is a `Self` of its own, so its layers stay.
-                if type_param_method.is_some()
-                    && method_func
-                        .method_info
-                        .as_ref()
-                        .is_some_and(|info| info.ref_receiver().is_none())
-                {
-                    let substituted = receiver.take();
-                    let own = type_table
-                        .spelled_ref_depth(type_table.peel_spelled_refs(substituted.type_id));
-                    *receiver = deref_to_layers(substituted, written_layers + own, type_table);
-                }
-
                 // Primitives use direct Wasm instructions, not trait methods.
                 // Convert back to a binary op when monomorphization concretized to a primitive.
                 if let Some(method) = type_param_method {
@@ -2186,96 +2153,6 @@ impl Monomorphizer {
         }
     }
 
-    /// A type-param receiver whose param resolves to a *reference*
-    /// (`..F::inspect()` on a `&List<i32>` struct field), or to a newtype over
-    /// one, dispatches through the ref/mutref blanket
-    /// (`impl<T: Inspect> Inspect for &T`), named by shape.
-    /// The general path peels every ref off the auto-`&self`'d receiver, which
-    /// would collapse `&List<i32>^Inspect` to `List<i32>::inspect` and drop the
-    /// leading `&`. Resolve the param's own value (ref intact) and, if the order
-    /// selects a `&T` blanket for it, route to that blanket in its own module
-    /// and report `true`. Otherwise leave `method_func` untouched.
-    fn try_ref_blanket_shortcut(
-        &self,
-        method_func: &mut FunctionRef,
-        info: &LocalMethodName,
-        substitution: &TypeArgMap,
-        type_table: &mut TypeTable,
-    ) -> bool {
-        if !info.is_type_param_receiver {
-            return false;
-        }
-        let Some(self_tid) = self.receiver_substitution_tid(info, substitution, type_table) else {
-            return false;
-        };
-        let Some(trait_fq) = info.trait_name.as_ref() else {
-            return false;
-        };
-        let Some((blanket, reference)) =
-            ranked_ref_blanket(&self.functions.trait_env, trait_fq, self_tid, type_table)
-        else {
-            return false;
-        };
-        let (ref_kind, inner) = match type_table.get(reference) {
-            ResolvedType::Ref(inner) => (RefKind::ImmutableReference, *inner),
-            ResolvedType::MutRef(inner) => (RefKind::Mut, *inner),
-            other => unreachable!("a blanket over a reference answers {other:?}"),
-        };
-        let method_type_args = recorded_method_type_args(method_func);
-        let (ref_info, monomorph_info) = ref_blanket_instance(
-            ref_blanket_generic(ref_kind, trait_fq, info),
-            inner,
-            self.trait_args_at_instance(info, substitution, type_table),
-            method_type_args,
-            type_table,
-        );
-        *method_func = FunctionRef {
-            module_source: blanket.module.clone(),
-            name: ref_info.to_mangled_name(),
-            template: self.functions.trait_env.call_template(blanket.def, info),
-            monomorph_info: Some(monomorph_info),
-            method_info: Some(ref_info),
-        };
-        true
-    }
-
-    /// A call through a universal `&T` blanket at this instance: the `&` head
-    /// stays, and the pointee it is named by is the one its recorded args name.
-    fn substitute_ref_blanket_pointee(
-        &self,
-        method_func: &mut FunctionRef,
-        info: &LocalMethodName,
-        substitution: &TypeArgMap,
-        type_table: &mut TypeTable,
-    ) {
-        let [pointee] = method_func
-            .monomorph_info
-            .as_ref()
-            .expect("a `&T` blanket call records its pointee")
-            .impl_type_args[..]
-        else {
-            panic!("a call written on a reference records one pointee");
-        };
-        let ref_kind = info
-            .ref_receiver()
-            .expect("a `&T` blanket call has a ref receiver");
-        let trait_name = info
-            .trait_name
-            .as_ref()
-            .expect("a `&T` blanket call names its trait");
-        let method_type_args = recorded_method_type_args(method_func);
-        let (ref_info, monomorph_info) = ref_blanket_instance(
-            ref_blanket_generic(ref_kind, trait_name, info),
-            pointee,
-            self.trait_args_at_instance(info, substitution, type_table),
-            method_type_args,
-            type_table,
-        );
-        method_func.name = ref_info.to_mangled_name();
-        method_func.monomorph_info = Some(monomorph_info);
-        method_func.method_info = Some(ref_info);
-    }
-
     /// The name with the template's type parameters replaced in the trait's
     /// arguments: `T^Add<T>::add` under `T = Meters` names `Add<Meters>`, and
     /// `T^Make<T::Base>::make` under `T = UserName` names `Make<String>`.
@@ -2404,62 +2281,10 @@ impl Monomorphizer {
         Some(trait_env.spelled_trait_args(block, trait_))
     }
 
-    /// The impl written on the reference a type-param receiver binds
-    /// (`impl Show for &Wrap<T>` under `T = &Wrap<bool>`), where the order
-    /// selects one: the call named as it names itself, and the template it
-    /// instantiates. A reference to a newtype inherits the impl written on the
-    /// same reference to a base down its chain, after the newtype's own level.
-    fn ref_impl_at_instance(
-        &self,
-        info: &LocalMethodName,
-        substitution: &TypeArgMap,
-        type_table: &TypeTable,
-    ) -> Option<(LocalMethodName, TemplateId)> {
-        let bound = self.receiver_param_answer(info, substitution, type_table)?;
-        let kind = RefKind::from_resolved(type_table.get(bound))?;
-        let referent = type_table.peel_spelled_refs(bound);
-        let trait_env = &self.functions.trait_env;
-        let trait_fq = info.trait_name.as_ref()?;
-        let trait_ = trait_env.trait_def_of_fq(trait_fq)?;
-        let InstanceOrder::One(InstanceImpl {
-            body: InstanceBody::Block(block),
-            ..
-        }) =
-            type_table
-                .solver()
-                .instance_order_named(type_table, bound, trait_, trait_fq.args())?
-        else {
-            return None;
-        };
-        let on_ref = matches!(
-            type_table.get(type_table.impl_target_whole(block)),
-            ResolvedType::Ref(_) | ResolvedType::MutRef(_)
-        );
-        if !on_ref || trait_env.blanket_of_block(block).is_some() {
-            return None;
-        }
-        let link = type_table.link_at_impl_target(block, referent);
-        let at_bound = info.at_owner(&type_table.fq_type_name(link).with_reference(kind));
-        let named = at_bound.with_trait_type_args(trait_env.spelled_trait_args(block, trait_));
-        let template = trait_env.call_template(block, &named)?;
-        Some((named, template))
-    }
-
-    fn is_universal_ref_blanket_call(&self, func: &FunctionRef) -> bool {
-        let Some(block) = func.template.as_ref().and_then(TemplateId::block) else {
-            return false;
-        };
-        self.functions
-            .trait_env
-            .blanket_of_block(block)
-            .is_some_and(|blanket| matches!(blanket.receiver, BlanketReceiver::Ref { .. }))
-    }
-
     /// Resolve a method call in a generic body to its concrete target after
-    /// substitution, delegating by receiver kind: a reference type-param to
-    /// [`Self::try_ref_blanket_shortcut`], a type-param (`T^Ord::cmp` →
-    /// `i32^Ord::cmp`) to [`Self::resolve_type_param_dispatch`], anything else
-    /// (`List<T>::len` → `List<i32>::len`) to [`Self::resolve_generic_dispatch`].
+    /// substitution: a type-param receiver (`T^Ord::cmp` → `i32^Ord::cmp`), or
+    /// anything else (`List<T>::len` → `List<i32>::len`), which
+    /// [`Self::resolve_generic_dispatch`] answers.
     fn resolve_method_call_substitution(
         &self,
         method_func: &mut FunctionRef,
@@ -2507,22 +2332,6 @@ impl Monomorphizer {
             return;
         }
 
-        // An impl written for the reference itself outranks the `&T` blanket.
-        let (ref_impl, ref_impl_template) = info
-            .is_type_param_receiver
-            .then(|| self.ref_impl_at_instance(&info, substitution, type_table))
-            .flatten()
-            .unzip();
-        if ref_impl.is_none()
-            && self.try_ref_blanket_shortcut(method_func, &info, substitution, type_table)
-        {
-            return;
-        }
-        if self.is_universal_ref_blanket_call(method_func) {
-            self.substitute_ref_blanket_pointee(method_func, &info, substitution, type_table);
-            return;
-        }
-
         // Check if the struct actually needs type arg substitution.
         // Skip for non-generic structs (e.g., String::push_str from template strings)
         // that happen to appear inside a generic impl block.
@@ -2565,9 +2374,7 @@ impl Monomorphizer {
         // Compute the new method info with concrete type names.
         // If the struct is a type param (e.g., T^Ord::cmp), substitute the struct
         // name directly instead of adding type args.
-        let mut new_info = if let Some(ref_impl) = ref_impl {
-            ref_impl
-        } else if info.is_type_param_receiver && !type_args.is_empty() {
+        let mut new_info = if info.is_type_param_receiver && !type_args.is_empty() {
             // Use the (already-substituted) receiver type to find the concrete name.
             let inner = type_table.peel_spelled_refs(receiver_type_id);
             // The link of the receiver's chain the order selects names the
@@ -2596,15 +2403,7 @@ impl Monomorphizer {
             // Resolve through newtypes so the receiver matches the TraitEnv key
             // for the template's home module (issue #1110).
             let resolved_recv = type_table.object_kind(receiver_type_id);
-            let mut new_info = info.at_owner(&type_table.fq_type_name(resolved_recv));
-            // For ref-type impls (e.g., impl IntoIterator for &List<T>), preserve
-            // the ref receiver (`&` / `&mut`) so that the monomorphizer selects the
-            // correct generic function template ("&List^IntoIterator::into_iter" instead
-            // of "List^IntoIterator::into_iter").
-            if info.is_ref_impl {
-                new_info.receiver = info.receiver.clone();
-            }
-            new_info
+            info.at_owner(&type_table.fq_type_name(resolved_recv))
         } else {
             info.clone()
         };
@@ -2618,16 +2417,13 @@ impl Monomorphizer {
 
         if info.is_type_param_receiver {
             let receiver = type_table.peel_spelled_refs(receiver_type_id);
-            let template = ref_impl_template.or_else(|| {
-                trait_call_template(
-                    &self.functions.trait_env,
-                    &new_info,
-                    receiver,
-                    &method_func.module_source,
-                    type_table,
-                )
-            });
-            if let Some(template) = template {
+            if let Some(template) = trait_call_template(
+                &self.functions.trait_env,
+                &new_info,
+                receiver,
+                &method_func.module_source,
+                type_table,
+            ) {
                 self.point_at_answer(
                     method_func,
                     new_info,
@@ -2672,9 +2468,7 @@ impl Monomorphizer {
     /// Every slot of `template`'s block at `receiver`, where its trait reference
     /// binds one the receiver does not show (`G` in `impl<G: Back> Shown<G> for
     /// i32`): read off `asked`, the arguments the bound dispatched through names
-    /// at this instance. A block written on a reference is matched at that
-    /// reference to `receiver`'s referent, however many references the dispatch
-    /// went through.
+    /// at this instance.
     ///
     /// `None` where another reading keys the instance: `receiver`'s own
     /// arguments where they show every slot, a tuple's elements where the block
@@ -2687,8 +2481,7 @@ impl Monomorphizer {
         type_table: &mut TypeTable,
     ) -> Option<Vec<TypeId>> {
         let block = template.block()?;
-        let blanket = self.functions.trait_env.blanket_of_block(block);
-        if blanket.is_some_and(|blanket| blanket.receiver == BlanketReceiver::Value) {
+        if self.functions.trait_env.blanket_of_block(block).is_some() {
             return None;
         }
         let template = self.functions.templates.get(template)?.borrow();
@@ -2699,7 +2492,7 @@ impl Monomorphizer {
         let referent = type_table.peel_spelled_refs(receiver);
         let mut slots = open_slots(&template, &receiver_args, type_table)?;
         let ask = ImplAsk::Whole {
-            receiver: Some(type_table.receiver_at_impl_target(block, referent)),
+            receiver: Some(referent),
             trait_args: asked,
         };
         let solver = type_table.solver();
@@ -2737,7 +2530,7 @@ impl Monomorphizer {
         if !has_reflect_kind(receiver, type_table) {
             return false;
         }
-        ranked_value_blanket(&self.functions.trait_env, trait_name, receiver, type_table)
+        ranked_blanket(&self.functions.trait_env, trait_name, receiver, type_table)
             .is_some_and(|blanket| blanket_is_reflect_keyed(blanket, type_table))
     }
 
@@ -3541,7 +3334,8 @@ pub(super) fn instance_substitution(
     // A block whose trait reference sets a slot is keyed by every slot.
     let keyed_by_slot =
         (generic.impl_origin).is_some_and(|block| type_table.impl_trait_sets_params(block));
-    let one_arg_per_param = keyed_by_slot || receiver.is_some_and(Receiver::is_declared_type);
+    let one_arg_per_param = keyed_by_slot
+        || receiver.is_some_and(|receiver| matches!(receiver.head(), TypeHead::Declared(_)));
     // A target writing its positions is keyed by them, read structurally: a
     // slot nested in one (`T` in `Pair<List<T>, i32>` or `[u8, List<T>]`) is
     // no key position.

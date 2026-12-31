@@ -13,7 +13,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
     DEFAULT_SITE_FILE, DEFAULT_SITE_FUNCTION, DEFAULT_SITE_LINE, DeclaredHead, FqTraitName,
-    FqTypeName, LocalMethodName, Receiver,
+    FqTypeName, LocalMethodName,
 };
 use crate::tir;
 use crate::tir::{EffectRef, FunctionRef, TirEffectOp, TirTypeParam, TypeId};
@@ -22,9 +22,8 @@ use crate::type_table::TypeTable;
 
 /// Method-dispatch decision for a [`crate::ast::MethodCallExpr`]:
 /// `function_ref` is the resolved target, so reify emits the call without
-/// re-running trait lookup or mangling, and `self_kind` plus its impl
-/// ([`impl_self_layers`]) are what `adjust_receiver_for_self_kind` needs.
-/// Short-circuiting paths leave no
+/// re-running trait lookup or mangling, and `self_kind` is what
+/// `adjust_receiver_for_self_kind` needs. Short-circuiting paths leave no
 /// entry: they rewrite the call into a shape reify reads off the receiver type.
 #[derive(Clone)]
 pub(crate) struct MethodDispatch {
@@ -1239,21 +1238,9 @@ pub(crate) struct ImplFacts {
     /// `LocalMethodName::trait_type_args`, and the instantiation the
     /// effect-dispatch synthesis builds a generic effect's infrastructure for.
     pub(crate) trait_type_args: Vec<tir::TypeId>,
-    /// True iff the impl target is `&T` / `&mut T`, whose `&self` holds two
-    /// layers over the pointee.
-    pub(crate) is_ref_impl: bool,
-    /// Mangled struct name the elaborator feeds into
-    /// [`crate::name::LocalMethodName::format_local`] when naming the impl's methods.
-    /// Reify reads it verbatim rather than rebuilding it from [`Self::self_type`],
-    /// which would mean re-encoding the `&` / `&mut` / tuple cases and the
-    /// `&T`-blanket carve-out that `get_type_name` already handles.
+    /// The receiver the impl's methods are named under, which reify reads
+    /// verbatim rather than rebuilding.
     pub(crate) struct_name: FqTypeName,
-    /// The impl target's typed receiver, decided from the AST type at record
-    /// time (`Receiver::Ref` for `&T` / `&mut T`, `Receiver::Type` otherwise).
-    /// Reify builds the method's `LocalMethodName` from this so a ref impl's
-    /// receiver stays typed end-to-end — no string is re-inspected to recover
-    /// the `&` shape. `head_key()` reproduces [`Self::struct_name`].
-    pub(crate) receiver: Receiver,
     /// Per-instantiation owner name (`"List<u8>"`) when this impl is a fully
     /// concrete generic instantiation (`impl List<u8>`, `impl Tag for
     /// List<u8>`) — `None` otherwise. Reify names such methods
@@ -1277,8 +1264,8 @@ pub(crate) struct OperatorDispatch {
     pub(crate) function_ref: FunctionRef,
     /// The declaration the dispatch selected.
     pub(crate) method_def: Option<DefId>,
-    /// Self-kind of the trait method's receiver, which reify feeds with
-    /// [`impl_self_layers`] into `adjust_receiver_for_self_kind`.
+    /// Self-kind of the trait method's receiver, which reify feeds into
+    /// `adjust_receiver_for_self_kind`.
     pub(crate) self_kind: ast::SelfKind,
     /// Per-argument flag: `true` when the operator's trait parameter
     /// is declared as `&T` / `&mut T` and reify must wrap the
@@ -1291,21 +1278,6 @@ pub(crate) struct OperatorDispatch {
     /// here so reify reads it without re-running impl-table lookups. A
     /// subscript's is the reference to the element that `expr[i]` reads.
     pub(crate) return_type: TypeId,
-}
-
-/// How many references the `Self` of the impl `func` belongs to holds over
-/// `receiver`'s pointee: a value's impl none, one for `&X`'s, and every one
-/// `receiver` holds for a blanket `&T`'s, whose `T` takes the rest.
-pub(crate) fn impl_self_layers(
-    func: &FunctionRef,
-    receiver: TypeId,
-    type_table: &TypeTable,
-) -> usize {
-    match func.method_info.as_ref().map(|info| &info.receiver) {
-        None | Some(Receiver::Type(_)) => 0,
-        Some(Receiver::RefTo(..)) => 1,
-        Some(Receiver::Ref(_)) => type_table.spelled_ref_depth(receiver),
-    }
 }
 
 /// How a loop reaches the iterator a place holds, each turn.

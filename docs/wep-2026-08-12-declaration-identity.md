@@ -709,11 +709,9 @@ A bound therefore selects only an impl at that instantiation, and the
 associated type it pins is what the impl the solver selects there binds it to
 ([WEP: Trait Resolution](./wep-2026-09-01-trait-resolution.md)), a concrete
 impl's and a generic one's alike. Reading only one kind of impl is what let a
-widening `impl<T> Mul for W<T>` satisfy `Mul<Output = T>`. An impl on the
-reference itself answers before the reference is looked through.
+widening `impl<T> Mul for W<T>` satisfy `Mul<Output = T>`.
 
 Fixtures: `assoc_type_per_trait_args.wado`,
-`reference_impl_assoc_type_projects.wado`,
 `impl_writes_default_trait_arg.wado`,
 `error_bound_needs_default_instantiation.wado`,
 `error_blanket_pinned_assoc_generic_impl.wado`.
@@ -845,22 +843,13 @@ Answering a block's associated types without it reads
 `impl Kind for List<u8>`'s `Out` at `List<String>` too. The last impl in build
 order then decides both, which is the pick this WEP forbids.
 
-A reference target is where a reading comes apart most easily. Every impl on one
-is filed under a single receiver key, so the written arguments are what choose
-between them. `impl_target_args` reads through the reference to the pointee's
-arguments, and `ImplParamSlots` numbers the block's parameters by those
-positions, so that is what a receiver supplies there.
-`TypeSystem::impl_position_args` is the one answer. A caller handing the pointee
-whole instead makes the match contradict the binding.
-
-A blanket `impl<T: Bound> Trait for &T` writes no position at all, so its `T`
-stands for the receiver's pointee rather than for an argument of it. The bound is
-checked against that pointee, read off the receiver rather than off a position a
-caller filled.
+`impl_target_args` reads the arguments a target writes, and `ImplParamSlots`
+numbers the block's parameters by those positions, so that is what a receiver
+supplies there. `TypeSystem::impl_position_args` is the one answer. A caller
+handing the receiver whole instead makes the match contradict the binding.
 
 Fixtures: `assoc_type_per_receiver_args.wado`,
 `assoc_type_binder_at_target_position.wado`,
-`impl_on_reference_to_generic_head.wado`,
 `bound_arg_behind_fn_bound_param.wado`,
 `impl_target_nested_param_inherent.wado`,
 `impl_target_nested_param_operator.wado`,

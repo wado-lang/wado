@@ -22,8 +22,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DROP_GLUE_PREFIX, Receiver, checked_function_name, drop_glue_name, is_contract_holder,
-    minted_name,
+    DROP_GLUE_PREFIX, checked_function_name, drop_glue_name, is_contract_holder, minted_name,
 };
 use crate::package::Package;
 use crate::synthesis::cm_binding::resource_drop_call;
@@ -905,10 +904,7 @@ fn drop_impl_of(func: &TirFunction, tt: &TypeTable) -> Option<DefId> {
     if tt.implemented_item(info) != Some(CompilerItem::Drop) {
         return None;
     }
-    let Receiver::Type(implementor) = info.receiver() else {
-        unreachable!("an impl names the type it implements a trait for");
-    };
-    implementor.head().def()
+    info.receiver.head().def()
 }
 
 /// Whether lowering copies `func` to each caller, so it owns no parameter: a

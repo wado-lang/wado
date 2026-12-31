@@ -21,9 +21,7 @@ use super::stmt::collect_ast_pattern_binding_ids;
 use super::typecheck::{TypeCheckResult, check_assignable};
 use super::types::{FunctionContext, KeyCandidate, MethodOwner, OverloadedCallForm, TypeError};
 use super::tysys::TypeSystem;
-use crate::elaborator::trait_env::ImplTargetKey;
 use crate::lexer::defaults_to_float;
-use crate::name::RefKind;
 use crate::tir::StructDef;
 use crate::token::Span;
 
@@ -941,10 +939,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The declared return type of `receiver.method(…)`, read in the order the
-    /// real dispatch uses — a concrete ref impl, the inherent method, the base
-    /// type's trait impls. Another order would answer with a signature the call
-    /// never selects. `classes` is what the call's own arguments select by,
-    /// among one trait's argument lists, as the real dispatch selects.
+    /// real dispatch uses: the inherent method, then the trait impls. Another
+    /// order would answer with a signature the call never selects. `classes` is
+    /// what the call's own arguments select by, among one trait's argument
+    /// lists, as the real dispatch selects.
     fn method_return_type(
         &mut self,
         receiver: TypeId,
@@ -952,12 +950,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         classes: &[ArgClass],
         span: Span,
     ) -> Option<TypeId> {
-        let selecting = || {
-            Some(ArgSource::Classes {
-                classes: classes.to_vec(),
-                expected: None,
-            })
-        };
         let base = self.tysys.get_base_type(receiver);
         if !self.tysys.has_struct_head(base) {
             return None;
@@ -968,45 +960,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .instance_parts(base)
             .map(|(_, args)| args.to_vec());
-        let ref_kind =
-            RefKind::from_resolved(&self.tysys.type_table.borrow().get(receiver).clone());
-        let inherent = self.lookup_method_info(receiver, method);
-        // A reference blanket's `&self` method answers behind the referent.
-        let mut behind_referent = None;
-        if let Some(ref_kind) = ref_kind
-            && inherent.as_ref().is_none_or(|info| {
-                let link = self.inherent_link(base, info.owner);
-                self.trait_answers_before(base, Some(ref_kind == RefKind::Mut), method, link)
-            })
-            && let Some(found) = {
-                let lookup = self.find_trait_method_for_type(
-                    &ImplTargetKey::Ref(ref_kind),
-                    method,
-                    type_args.as_deref(),
-                    Some(base),
-                    span,
-                    None,
-                    selecting(),
-                );
-                self.decide_now(lookup, base, method, span).found()
-            }
-        {
-            let ref_depth = self.tysys.type_table.borrow().spelled_ref_depth(receiver);
-            let owner = found.owner_for(base, &self.tysys.type_table.borrow());
-            let return_type = found.method_info.return_type;
-            if found.answers_reference_receiver(ref_depth) {
-                return Some(self.return_type_for_receiver(return_type, owner, receiver));
-            }
-            // A tie the call's arguments have yet to break names no one
-            // signature, so the class stays open.
-            if ref_depth == 1
-                && found.answers_behind_referent()
-                && found.tie_behind_referent.is_empty()
-            {
-                behind_referent = Some((return_type, owner));
-            }
-        }
-        if let Some(info) = inherent {
+        if let Some(info) = self.lookup_method_info(receiver, method) {
             return Some(self.return_type_for_receiver(info.return_type, info.owner, receiver));
         }
         let target = self.impl_target_of(base);
@@ -1017,13 +971,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some(base),
             span,
             None,
-            selecting(),
+            Some(ArgSource::Classes {
+                classes: classes.to_vec(),
+                expected: None,
+            }),
         );
-        let (return_type, owner) = match self.decide_now(lookup, base, method, span).found() {
-            Some(found) => (found.method_info.return_type, found.method_info.owner),
-            None => behind_referent?,
-        };
-        Some(self.return_type_for_receiver(return_type, owner, receiver))
+        let found = self.decide_now(lookup, base, method, span).found()?;
+        Some(self.return_type_for_receiver(
+            found.method_info.return_type,
+            found.method_info.owner,
+            receiver,
+        ))
     }
 
     /// A method inherited through a newtype returns the newtype, not the base

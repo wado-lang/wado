@@ -21,7 +21,7 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::module_source::{CmNamespace, ModuleSource};
 use crate::name;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, LocalMethodName, NEVER_TYPE_NAME, Receiver, RefKind,
+    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, LocalMethodName, NEVER_TYPE_NAME, RefKind,
     TUPLE_TYPE_NAME, TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name,
     assoc_type_projection_name, display_assoc_type_projection, display_generic_name,
     display_tuple_type, format_type_name, mangle_declared, mangle_generic_name,
@@ -4461,26 +4461,6 @@ impl TypeTable {
             || self.any_constituent(ty, &mut |t| self.mentions_param(t, param))
     }
 
-    /// [`Self::mentions_param`], where an associated type projected off
-    /// `param` itself does not count, though its arguments do.
-    pub fn mentions_param_unprojected(&self, ty: TypeId, param: TypeParamId) -> bool {
-        if let ResolvedType::AssocTypeProjection {
-            param_id,
-            args,
-            trait_args,
-            assoc_type_bindings,
-            ..
-        } = self.get(ty)
-            && self.type_param_id(*param_id) == Some(param)
-        {
-            return projection_arguments(args, trait_args)
-                .chain(assoc_type_bindings.iter().map(|(_, t)| *t))
-                .any(|t| self.mentions_param_unprojected(t, param));
-        }
-        self.type_param_id(ty) == Some(param)
-            || self.any_constituent(ty, &mut |t| self.mentions_param_unprojected(t, param))
-    }
-
     /// `id` again, as a parameter its declaration already made.
     pub fn type_param_of(&mut self, id: TypeParamId) -> TypeId {
         self.declared(id);
@@ -5958,14 +5938,6 @@ impl TypeTable {
         }
     }
 
-    /// Whether `link` is a base anywhere in `id`'s newtype chain, rather than
-    /// one peel down, which a longer chain steps past.
-    #[must_use]
-    pub fn newtype_chain_reaches(&self, id: TypeId, link: TypeId) -> bool {
-        self.newtype_link_owning(id, |tid| self.get_newtype_base(tid) == Some(link))
-            .is_some()
-    }
-
     /// The declaration a newtype inherits from: its chain peeled to what it
     /// wraps, any other type unchanged (WEP 2026-01-29). That is where its
     /// impls live, and so where a `Reflect*` kind reads its members.
@@ -5994,7 +5966,7 @@ impl TypeTable {
     }
 
     /// `id` and every type its newtype chain wraps, nearest first.
-    fn newtype_chain(&self, id: TypeId) -> impl Iterator<Item = TypeId> {
+    pub fn newtype_chain(&self, id: TypeId) -> impl Iterator<Item = TypeId> {
         std::iter::successors(Some(id), |&current| match self.get(current) {
             ResolvedType::Newtype { base_type, .. } => Some(*base_type),
             _ => None,
@@ -6498,6 +6470,23 @@ impl TypeTable {
         }
     }
 
+    /// The name a call of `trait_name`'s `method` on a value of type `receiver`
+    /// is made under, its trait reached at `trait_args`. A head that awaits
+    /// substitution is left for monomorphization to name again.
+    pub fn method_name_on(
+        &self,
+        receiver: TypeId,
+        trait_name: &FqTraitName,
+        trait_args: &[TypeId],
+        method: String,
+    ) -> LocalMethodName {
+        let named = self.fq_type_name(receiver);
+        let mut info = LocalMethodName::new(named.head_only(), Some(trait_name.clone()), method)
+            .with_struct_type_args(named.args());
+        self.mark_receiver(&mut info, receiver, trait_args);
+        info
+    }
+
     /// Mark `info` as received by a value of type `receiver`, its trait reached
     /// at `trait_args`: whether its head awaits substitution, and if so the
     /// type it is. Monomorphization names such a call's trait from these
@@ -6984,22 +6973,19 @@ impl TypeTable {
         }
     }
 
-    /// The receiver `id`'s impl blocks are indexed under, with the reference
-    /// kind lifted out.
+    /// The head `id`'s impl blocks are indexed under; a reference's, under which
+    /// none is written, is its kind.
     ///
     /// The head carries its declaring module, so two modules declaring the same
-    /// simple name index apart. Consumers pick the namespace they need:
-    /// [`Receiver::decl_key`] for the name an `impl` header writes,
-    /// [`Receiver::head_key`] for the mangled identity.
+    /// simple name index apart.
     #[must_use]
-    pub fn impl_receiver_key(&self, id: TypeId) -> Receiver {
-        let declared = |def: DefId| Receiver::Type(FqTypeName::declared(&self.defs, def));
-        let builtin = |name: &str| Receiver::Type(FqTypeName::builtin(name));
+    pub fn impl_receiver_key(&self, id: TypeId) -> FqTypeName {
+        let declared = |def: DefId| FqTypeName::declared(&self.defs, def);
+        let builtin = FqTypeName::builtin;
         match self.get(id) {
-            resolved @ (ResolvedType::Ref(_) | ResolvedType::MutRef(_)) => Receiver::Ref(
-                RefKind::from_resolved(resolved).expect("a reference has a reference kind"),
-            ),
-            ResolvedType::Struct { def, .. } => Receiver::Type(self.fq_struct_head(*def)),
+            ResolvedType::Ref(_) => builtin(RefKind::ImmutableReference.prefix()),
+            ResolvedType::MutRef(_) => builtin(RefKind::Mut.prefix()),
+            ResolvedType::Struct { def, .. } => self.fq_struct_head(*def),
             // The head is the declaration, arguments never spelled into it — an
             // `impl` header writes `MyArray`, not `MyArray<i32>`, and
             // `impl Stream<T>`, not `Stream<u8>`. A call keyed the other way
@@ -7010,15 +6996,13 @@ impl TypeTable {
             | ResolvedType::Resource { def, .. }
             | ResolvedType::Newtype { def, .. } => declared(*def),
             ResolvedType::Tuple(_) => declared(self.tuple_def()),
-            ResolvedType::TypeParam { id } => Receiver::Type(FqTypeName::binder_of(
-                &self.defs,
-                id.owner,
-                self.param_name(*id),
-            )),
+            ResolvedType::TypeParam { id } => {
+                FqTypeName::binder_of(&self.defs, id.owner, self.param_name(*id))
+            }
             ResolvedType::BuiltinArray(_) => builtin(ARRAY_TYPE_NAME),
             ResolvedType::Unit => builtin(UNIT_TYPE_NAME),
             ResolvedType::Primitive(prim) => builtin(prim.as_str()),
-            ResolvedType::Function { .. } => Receiver::Type(self.fn_receiver_name(self.get(id))),
+            ResolvedType::Function { .. } => self.fn_receiver_name(self.get(id)),
             _ => builtin(&self.base_type_name(id)),
         }
     }
@@ -7326,10 +7310,8 @@ fn spell<K: Hash + Eq>(names: &mut IndexMap<K, String>, id: K, name: String) {
 /// What an impl block's target writes.
 #[derive(Debug, Clone)]
 struct ImplTarget {
-    /// The target as a whole, its reference included.
     whole: TypeId,
-    /// The arguments of the head it names past any reference, a binder as its
-    /// own `TypeParam`.
+    /// The arguments of the head it names, a binder as its own `TypeParam`.
     args: Vec<TypeId>,
     /// The arguments the block's trait reference writes, empty for an
     /// inherent block.
@@ -7451,13 +7433,13 @@ impl TypeTable {
         self.impl_targets.contains_key(&def)
     }
 
-    /// Impl block `def`'s target as a whole, its reference included.
+    /// Impl block `def`'s target as a whole.
     pub fn impl_target_whole(&self, def: DefId) -> TypeId {
         self.impl_target(def).whole
     }
 
-    /// The arguments of the head impl block `def`'s target names past any
-    /// reference, a binder as its own `TypeParam`; empty for a non-generic one.
+    /// The arguments of the head impl block `def`'s target names, a binder as
+    /// its own `TypeParam`; empty for a non-generic one.
     pub fn impl_target_args(&self, def: DefId) -> &[TypeId] {
         &self.impl_target(def).args
     }
@@ -7508,15 +7490,17 @@ impl TypeTable {
         )
     }
 
-    /// Whether impl block `def` targets a tuple, past any reference.
+    /// Whether impl block `def` targets a tuple.
     pub fn impl_targets_tuple(&self, def: DefId) -> bool {
-        let target = self.peel_spelled_refs(self.impl_target_whole(def));
-        matches!(self.get(target), ResolvedType::Tuple(_))
+        matches!(
+            self.get(self.impl_target_whole(def)),
+            ResolvedType::Tuple(_)
+        )
     }
 
-    /// The declaration impl block `def` targets, past any reference.
+    /// The declaration impl block `def` targets.
     pub fn impl_target_decl(&self, def: DefId) -> Option<DefId> {
-        self.nominal_def(self.peel_spelled_refs(self.impl_target(def).whole))
+        self.nominal_def(self.impl_target_whole(def))
     }
 
     /// `receiver`'s arguments as declaration `decl` names them, read at the
@@ -7537,17 +7521,6 @@ impl TypeTable {
         }
     }
 
-    /// `receiver` as impl block `def`'s target asks it: a block on a reference
-    /// at that reference to the link of the referent's newtype chain it names,
-    /// whether or not `receiver` is the reference itself.
-    pub fn receiver_at_impl_target(&mut self, def: DefId, receiver: TypeId) -> TypeId {
-        let Some(kind) = self.spelled_ref_kind(self.impl_target_whole(def)) else {
-            return receiver;
-        };
-        let link = self.link_at_impl_target(def, self.peel_spelled_refs(receiver));
-        self.make_ref_of(kind, link)
-    }
-
     /// The link of `receiver`'s newtype chain that impl block `def`'s target
     /// names, the level a newtype inheriting the block is matched at; the
     /// receiver itself where no link is the declaration the target names.
@@ -7557,7 +7530,7 @@ impl TypeTable {
         };
         let mut link = receiver;
         loop {
-            if self.nominal_def(self.peel_spelled_refs(link)) == Some(decl) {
+            if self.nominal_def(link) == Some(decl) {
                 return link;
             }
             let ResolvedType::Newtype { base_type, .. } = self.get(link) else {
@@ -7613,45 +7586,29 @@ impl TypeTable {
     /// block targets a function type: [`Self::function_position`]. `None` for a
     /// block targeting anything else, even a newtype a function type underlies.
     pub fn function_target_position(&self, def: DefId, receiver: TypeId) -> Option<TypeId> {
-        let target = self.peel_spelled_refs(self.impl_target_whole(def));
-        matches!(self.get(target), ResolvedType::Function { .. })
-            .then(|| self.function_position(receiver))
-            .flatten()
+        matches!(
+            self.get(self.impl_target_whole(def)),
+            ResolvedType::Function { .. }
+        )
+        .then(|| self.function_position(receiver))
+        .flatten()
     }
 
     /// The positions impl block `def`'s target reads off the receiver type
-    /// `instance`, or `None` where a reference target's referent names another
-    /// declaration than any link of the receiver's referent does: reference
-    /// targets share one `&` head, so their referents' heads must agree too.
-    pub fn impl_instance_positions(&self, def: DefId, instance: TypeId) -> Option<Vec<TypeId>> {
-        let target = self.impl_target(def);
+    /// `instance`.
+    pub fn impl_instance_positions(&self, def: DefId, instance: TypeId) -> Vec<TypeId> {
         // A binder takes what stands at it whole.
-        if self.type_param_id(target.whole).is_some() {
-            return Some(vec![instance]);
-        }
-        if let ResolvedType::Ref(written) | ResolvedType::MutRef(written) = self.get(target.whole)
-            && let ResolvedType::Ref(asked) | ResolvedType::MutRef(asked) = self.get(instance)
-        {
-            if self.type_param_id(*written).is_some() {
-                return Some(vec![*asked]);
-            }
-            let head = self.impl_receiver_key(*written);
-            let mut link = self.peel_spelled_refs(*asked);
-            while self.impl_receiver_key(link) != head {
-                let ResolvedType::Newtype { base_type, .. } = self.get(link) else {
-                    return None;
-                };
-                link = *base_type;
-            }
+        if self.type_param_id(self.impl_target_whole(def)).is_some() {
+            return vec![instance];
         }
         let instance = self.peel_spelled_refs(instance);
-        Some(match self.function_target_position(def, instance) {
+        match self.function_target_position(def, instance) {
             Some(function) => vec![function],
             None => match self.get(instance) {
                 ResolvedType::Struct { type_args, .. } => type_args.clone(),
                 _ => self.declared_type_args(instance).unwrap_or_default(),
             },
-        })
+        }
     }
 
     /// `binding` with each pack's run held in its slot as one tuple.

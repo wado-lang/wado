@@ -13,7 +13,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_type_bridge,
+    FunctionId, LocalMethodName, TypeHead, global_init_function, is_type_bridge,
     is_variant_tag_helper,
 };
 use crate::nir::builtin_type_args;
@@ -218,10 +218,7 @@ fn bridged_head(func: &TirFunction, type_table: &TypeTable) -> Option<TypeHead> 
 /// The head an impl method's receiver writes. `None` for a blanket impl's,
 /// which any type may take.
 fn receiver_head(method: Option<&LocalMethodName>) -> Option<TypeHead> {
-    match &method?.receiver {
-        Receiver::Type(fq) | Receiver::RefTo(_, fq) => settled(fq.head().clone()),
-        Receiver::Ref(_) => None,
-    }
+    settled(method?.receiver.head().clone())
 }
 
 fn settled(head: TypeHead) -> Option<TypeHead> {

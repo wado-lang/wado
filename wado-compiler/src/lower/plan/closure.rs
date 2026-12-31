@@ -241,7 +241,6 @@ fn build_specialized_method_info(info: &LocalMethodName, functor_suffix: &str) -
     LocalMethodName {
         method_name: format!("{}{}", info.full_method_name(), functor_suffix),
         method_type_args: Vec::new(),
-        is_ref_impl: false,
         ..info.clone()
     }
 }
@@ -1846,7 +1845,7 @@ fn fn_inspect_method<'f>(
     type_table: &TypeTable,
 ) -> Option<&'f LocalMethodName> {
     let info = func.method_info.as_ref()?;
-    (info.receiver().is_function()
+    (info.receiver.is_function()
         && type_table.implemented_item(info) == Some(CompilerItem::Inspect))
     .then_some(info)
 }

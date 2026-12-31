@@ -2941,7 +2941,7 @@ impl TemplateId {
         Self::Synthesized {
             module,
             name: LocalMethodName::new(
-                info.fq_base_struct_name(),
+                info.receiver.clone(),
                 info.trait_name.clone(),
                 info.method_name.clone(),
             )

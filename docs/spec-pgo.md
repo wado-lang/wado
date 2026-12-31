@@ -57,7 +57,7 @@ so an edit above a function leaves the function's entry as it was.
 The hash covers the function's source text from its name to the end of its
 body, a CRLF read as LF, and its regions' kinds and positions relative to it.
 It also covers where the function is declared. For a method, that is the head
-of its `impl`, written out as `impl<T: Eq> Eq for &T`, or the trait, interface
+of its `impl`, written out as `impl<T: Eq> Eq for List<T>`, or the trait, interface
 or resource it is declared in. For a closure, it is the hash of the function
 the closure is written in, the line the closure starts at relative to that
 function's start, and its column.
