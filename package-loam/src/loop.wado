@@ -185,13 +185,14 @@ impl Scan {
                     is_list: false,
                 },
             ],
+            written_for: Option::Some(node.origin()),
         };
         let mut own = scope;
         // What the scan refuses, the loop the host runs may take.
         if interpret(&counted, &mut own) matches { Err(_) } {
             return null;
         }
-        let Ok(Some(operation)) = scanned_where(&scan, &node.origin(), &mut own, &suits) else {
+        let Ok(Some(operation)) = scanned_where(&scan, &mut own, &suits) else {
             return null;
         };
         return Option::Some([
