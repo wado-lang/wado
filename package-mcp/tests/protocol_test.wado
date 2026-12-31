@@ -2,6 +2,7 @@
 
 use { answer, Reply, RequestHeaders } from "../src/lib.wado";
 use { Shelf } from "./shelf.wado";
+use { checked } from "./spec.wado";
 
 global META: String = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`;
 
@@ -15,7 +16,7 @@ fn headers(method: String, name: Option<String> = null) -> RequestHeaders {
 
 fn send(given: RequestHeaders, body: String) -> Reply {
     let mut shelf = Shelf {};
-    return answer(&mut shelf, &Option::<RequestHeaders>::Some(given), &body.bytes().collect());
+    return checked(&body, answer(&mut shelf, &Option::<RequestHeaders>::Some(given), &body.bytes().collect()));
 }
 
 fn list(meta: String) -> String {
