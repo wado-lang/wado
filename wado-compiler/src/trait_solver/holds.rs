@@ -1815,7 +1815,7 @@ fn reached_by(
     }
     any_of(
         program
-            .impls_for(trait_, ty)
+            .impls_from(origins, trait_, ty)
             .filter(|(_, def)| at_self(program, def, trait_, origins))
             .map(|(_, def)| reaches_target(program, asking.clone(), def, ty)),
     )
@@ -2001,7 +2001,7 @@ fn comparison_row_at(
     };
     let written = |trait_| -> Verdict<ImplId> {
         let mut reaching = Vec::new();
-        for (id, def) in program.impls_for(trait_, ty) {
+        for (id, def) in program.impls_from(&[ImplOrigin::Written], trait_, ty) {
             if !at_self(program, def, trait_, &[ImplOrigin::Written]) {
                 continue;
             }

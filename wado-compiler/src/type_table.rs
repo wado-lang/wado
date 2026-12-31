@@ -4061,7 +4061,7 @@ impl TypeTable {
         effects: &[EffectRef],
         read: &mut impl FnMut(RowVar),
     ) -> Vec<EffectRef> {
-        let mut row = solve_row(effects, &self.early_effect_rows, read);
+        let mut row = solve_row(effects, |var| self.early_effect_rows.get(&var), read);
         canonicalize_row(&mut row);
         row
     }
@@ -5852,7 +5852,7 @@ impl TypeTable {
         // is solved to, or for nothing where it is solved nowhere.
         rows.iter()
             .map(|(var, solution)| {
-                let mut solved = solve_row(solution, &rows, &mut |_| {});
+                let mut solved = solve_row(solution, |var| rows.get(&var), &mut |_| {});
                 solved.retain(|effect| !effect.is_var());
                 (*var, solved)
             })
@@ -6807,7 +6807,7 @@ impl TypeTable {
                 // A variable shows as what it is solved to so far. One not
                 // solved yet is nothing the source wrote, so nothing to show.
                 let effect_names: Vec<String> =
-                    solve_row(effects, &self.early_effect_rows, &mut |_| {})
+                    solve_row(effects, |var| self.early_effect_rows.get(&var), &mut |_| {})
                         .iter()
                         .filter(|e| !e.is_var())
                         .map(|e| e.display_name(qualified))
