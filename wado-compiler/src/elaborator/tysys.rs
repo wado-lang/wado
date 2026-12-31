@@ -697,16 +697,6 @@ impl TypeSystem {
             || eq_from_written_cmp(trait_, link, tt).is_some_and(|paired| admits(paired.block))
     }
 
-    /// Whether [`Self::impl_link`]'s walk from `type_id` crosses a reference
-    /// before `link`: the method found there is the reference's own call, which
-    /// re-types nothing to the receiver.
-    pub(crate) fn link_behind_reference(&self, type_id: TypeId, link: TypeId) -> bool {
-        let tt = self.type_table.borrow();
-        links(&tt, type_id)
-            .take_while(|&tid| tid != link)
-            .any(|tid| tt.is_spelled_reference(tid))
-    }
-
     /// [`Self::impl_link`], stopping above a scalar base: a primitive's
     /// operator impl *is* the instruction, not one a newtype inherits.
     pub(crate) fn own_impl_link(&self, type_id: TypeId, trait_: DefId) -> Option<TypeId> {

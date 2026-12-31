@@ -29,7 +29,7 @@ use super::instantiate::{InstanceKind, Instantiation};
 use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl};
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
-use super::sem::types::{CalleeParams, SelfCopiedOut, StaticMethodDispatch, impl_self_layers};
+use super::sem::types::{CalleeParams, StaticMethodDispatch, impl_self_layers};
 use super::sig::MethodSig;
 use super::solver_bridge::Reach;
 use super::static_call::ReceiverId;
@@ -350,59 +350,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-    /// The reference a newtype `receiver` wraps, where the nearest link
-    /// `answering` names is not one of the newtypes above it: the call is then
-    /// the reference's own, made on that reference (`spec-types`, "A Newtype
-    /// over a Reference"). `None` for any other receiver.
-    pub(super) fn wrapped_reference_view(
-        &mut self,
-        receiver: TypeId,
-        answering: impl FnOnce(&mut Self) -> Option<u32>,
-    ) -> Option<TypeId> {
-        // Behind a spelled `&`, the reference the newtype wraps does not
-        // answer for the one around it, so only the newtype itself is viewed.
-        if !self.tysys.wraps_reference(receiver) {
-            return None;
-        }
-        // Each newtype is a link, and the reference it reaches shares the
-        // link past the last of them.
-        let (wrapped, wrapped_link) = {
-            let tt = self.tysys.type_table.borrow();
-            let mut link = receiver;
-            let mut count = 0;
-            loop {
-                link = tt
-                    .link_below(link)
-                    .expect("a newtype over a reference reaches it");
-                count += 1;
-                if tt.is_spelled_reference(link) {
-                    break (link, count);
-                }
-            }
-        };
-        match answering(self) {
-            Some(link) if link < wrapped_link => None,
-            _ => Some(wrapped),
-        }
-    }
-
-    /// [`Self::wrapped_reference_view`] for `receiver.method_name(…)`: the
-    /// reference the call is made on, where neither an inherent method nor an
-    /// impl answers at one of the newtype's own links.
-    pub(super) fn method_receiver_view(
-        &mut self,
-        receiver: TypeId,
-        method_name: &str,
-    ) -> Option<TypeId> {
-        self.wrapped_reference_view(receiver, |this| {
-            let inherent = this
-                .lookup_method_info(receiver, method_name)
-                .map(|info| this.inherent_link(receiver, info.owner));
-            let traits = this.trait_answering_link(receiver, None, method_name, None);
-            inherent.into_iter().chain(traits).min()
-        })
-    }
-
     /// Dispatch a method call from an already-resolved receiver TIR. See
     /// [`MethodCallInput`] for the contract.
     pub(super) fn resolve_method_call_with(
@@ -430,19 +377,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if self.type_has_infer_hole(receiver) {
             self.run_obligations();
             receiver = self.apply_infer_holes(receiver);
-        }
-
-        // A diagnostic names the receiver as written. A qualified call takes
-        // no newtype for its receiver, so only a method call views one.
-        let named_receiver = receiver;
-        let wrapped = if required_trait.is_none() {
-            self.method_receiver_view(receiver, method_name)
-        } else {
-            None
-        };
-        let through_wrapped = wrapped.is_some();
-        if let Some(wrapped) = wrapped {
-            receiver = wrapped;
         }
 
         // Base (non-ref) type for method lookup. `mut`: deferred-inference may
@@ -1240,47 +1174,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && consumes_self
             && let Some(ast::Expr::Ident(name)) = receiver_ast
             && self.sem.types.lent_names.contains_key(&name.id)
-            && self.tysys.type_table.borrow().is_function(named_receiver)
+            && self.tysys.type_table.borrow().is_function(receiver)
         {
             let _ = self.emit(TypeError::LentFunctionCopied { span: name.span });
         }
         let dispatch = if method_found {
-            // The receiver, a reference, where that `self` is read out of what
-            // it points to: the method is the referent's, not one of an impl
-            // written for the reference.
-            let self_out_of_reference = (consumes_self
-                && !is_ref_impl
-                && self
-                    .tysys
-                    .type_table
-                    .borrow()
-                    .ref_kind(named_receiver)
-                    .is_some())
-            .then_some(named_receiver);
-            let self_copied_out = self_out_of_reference.and_then(|receiver| {
-                let (kinds, referent) = self.tysys.type_table.borrow().reference_path(receiver);
-                let copies = kinds.contains(&RefKind::Mut)
-                    && !self
-                        .tysys
-                        .is_affine(referent, &self.annotate_ctx.trait_ctx.affine_params());
-                copies.then(|| SelfCopiedOut {
-                    method: method_name.to_string(),
-                    receiver,
-                    at: receiver_ast.map_or(span, ast::Expr::span),
-                })
-            });
             self.record_method_dispatch(
                 call_id,
                 dispatched_method_def,
                 &func,
                 self_kind,
-                through_wrapped || matches!(owner, MethodOwner::Referent(_)),
                 param_is_mut,
                 defaults,
                 substituted_param_types.clone(),
                 return_type,
                 method_type_args,
-                self_copied_out,
             );
             if waits_for_selection {
                 self.wait_for_selection(PendingCall {
@@ -1592,12 +1500,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The link of `receiver`'s newtype chain whose inherent impl declares the
-    /// method `owner` says answered: 0 for the receiver's own. A reference a
-    /// newtype wraps is no link of its own.
+    /// method `owner` says answered: 0 for the receiver's own.
     pub(super) fn inherent_link(&self, receiver: TypeId, owner: MethodOwner) -> u32 {
         let declaring = match owner {
             MethodOwner::Receiver => return 0,
-            MethodOwner::InheritedFrom(ty) | MethodOwner::Referent(ty) => Some(ty),
+            MethodOwner::InheritedFrom(ty) => Some(ty),
             // A resource ends its newtype chain.
             MethodOwner::Ancestor(_) => None,
         };
@@ -1612,7 +1519,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             else {
                 return link;
             };
-            ty = self.tysys.get_base_type(base_type);
+            ty = base_type;
             link += 1;
         }
     }

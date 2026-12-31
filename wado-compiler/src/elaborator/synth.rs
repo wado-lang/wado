@@ -16,7 +16,6 @@ use crate::type_table::TypeTable;
 use super::Elaborator;
 use super::callee::CalleeRef;
 use super::coercion::{PendingLiterals, is_primitive_literal_target};
-use super::expr::IndexAccess;
 use super::infer::{infer_var_answers, unify};
 use super::stmt::collect_ast_pattern_binding_ids;
 use super::typecheck::{TypeCheckResult, check_assignable};
@@ -959,9 +958,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 expected: None,
             })
         };
-        let receiver = self
-            .method_receiver_view(receiver, method)
-            .unwrap_or(receiver);
         let base = self.tysys.get_base_type(receiver);
         if !self.tysys.has_struct_head(base) {
             return None;
@@ -1069,9 +1065,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // leaves the element type unknown.
             return ArgClass::Opaque(OpaqueReason::Inference);
         };
-        let base = self
-            .tysys
-            .index_subject(container, IndexAccess::Read.routes());
+        let base = self.tysys.through_ref(container);
         if !self.tysys.has_struct_head(base) {
             return ArgClass::Opaque(OpaqueReason::Inference);
         }
@@ -1270,7 +1264,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         container: TypeId,
         access: KeyedAccess,
     ) -> Vec<KeyCandidate> {
-        let base = self.tysys.index_subject(container, access.serving());
+        let base = self.tysys.through_ref(container);
         if !self.tysys.has_struct_head(base) {
             return Vec::new();
         }

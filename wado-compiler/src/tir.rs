@@ -748,21 +748,6 @@ pub fn to_layers_of(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> Ti
     })
 }
 
-/// The reference the newtype `expr` holds wraps (`type H = &mut T`): `expr`'s
-/// own references dereferenced away, then the newtype cast to the reference it
-/// is represented as.
-pub fn wrapped_reference(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
-    let mut expr = deref_to_layers(expr, 0, type_table);
-    while type_table.spelled_ref_pointee(expr.type_id).is_none() {
-        let ResolvedType::Newtype { base_type, .. } = *type_table.get(expr.type_id) else {
-            unreachable!("the caller passes a newtype over a reference");
-        };
-        let span = expr.span;
-        expr = reinterpret(expr, base_type, span);
-    }
-    expr
-}
-
 /// A written shape a substituted one is made from, and the substitution that
 /// makes it, over every parameter the origin mentions: what instantiating the
 /// origin's methods applies. Binding the two shapes again cannot recover it

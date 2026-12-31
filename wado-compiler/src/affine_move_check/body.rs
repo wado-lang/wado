@@ -31,7 +31,6 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveErro
     judged_bodies(sem, |module, function, twin, judged| {
         check_function(sem, drops, module, function, twin, judged, &mut out);
     });
-    refuse_self_copied_out(sem, &mut out);
     note_fallbacks(sem, &mut out);
     let mut seen = IndexSet::default();
     out.retain(|error| seen.insert(format!("{error:?}")));
@@ -78,34 +77,6 @@ pub(crate) fn judged_bodies(
                 judge(module, &function, twin.as_deref(), judged);
             }
         }
-    }
-}
-
-/// Refuse each by-value `self` a call reads out of a `&mut` to a copyable
-/// value: the call would act on a copy, where the `&mut` names the value.
-fn refuse_self_copied_out(sem: &Semantics, out: &mut Vec<AffineMoveError>) {
-    for id in sem.iter_method_dispatch() {
-        let Some(module) = sem.module_of_id(id) else {
-            continue;
-        };
-        if sem.snapshot_modules.contains(module) {
-            continue;
-        }
-        let Some(copied) = sem
-            .method_dispatches_at(id)
-            .find_map(|dispatch| dispatch.self_copied_out.as_ref())
-        else {
-            continue;
-        };
-        out.push(AffineMoveError {
-            kind: MoveError::SelfCopiedOutOfMutReference {
-                method: copied.method.clone(),
-                receiver: sem.types.name(copied.receiver),
-            },
-            span: copied.at,
-            module: module.source_path(),
-            note: None,
-        });
     }
 }
 

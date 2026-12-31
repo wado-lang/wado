@@ -295,7 +295,7 @@ impl ArgvDeserializer {
     /// The next value token, converted with `LenientFromStr`.
     fn lenient<T: LenientFromStr>(&mut self) -> Result<T, DeserializeError> {
         let tok = self.take_value()?;
-        if let Ok(v) = T::from_str_lenient(&tok) {
+        if let Ok(v) = T::from_str_lenient(tok.as_str_slice()) {
             return Result::Ok(v);
         }
         return Result::Err(self.invalid_value(tok));

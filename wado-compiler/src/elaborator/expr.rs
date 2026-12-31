@@ -1937,8 +1937,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
 
         let part = self.part_read_through(&field_access.expr, expr_type, field_type);
-        // A view's `#[shared_storage]` field names the storage it shares.
-        self.tysys.pointee_of(part).unwrap_or(part)
+        self.tysys.type_table.borrow().field_value(part)
     }
 
     /// The type a part of type `part_type` reads as, out of `base` of
@@ -2304,7 +2303,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.resolve_expr(&index.index, ctx, None);
             return expr_type;
         }
-        let base_type_id = self.tysys.index_subject(expr_type, access.routes());
+        let base_type_id = self.tysys.through_ref(expr_type);
         let base_type = self.tysys.type_table.borrow().get(base_type_id).clone();
 
         // Handle tuple indexing: t[0] is equivalent to t.0
@@ -2429,7 +2428,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         access: IndexAccess,
         index_type: TypeId,
     ) -> TypeId {
-        let base_type_id = self.tysys.index_subject(receiver, access.routes());
+        let base_type_id = self.tysys.through_ref(receiver);
         let find = |this: &mut Self, base: TypeId, item: CompilerItem| {
             let lookup = this.tysys.newtype_base_lookup(base);
             this.index_lookup_or_newtype_base(base, lookup, |s, t| {
@@ -2477,9 +2476,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> TypeId {
         let recv_type = self.resolve_expr(&index_expr.expr, ctx, None);
-        let read = self
-            .tysys
-            .index_subject(recv_type, IndexAccess::Read.routes());
+        let read = self.tysys.through_ref(recv_type);
         if !self.tysys.has_struct_head(read) {
             return self.resolve_expr(&index_expr.index, ctx, None);
         }

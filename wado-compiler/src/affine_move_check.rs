@@ -41,9 +41,6 @@ enum MoveError {
     MovesNoVariable,
     /// A `move` of a global holding a copyable value.
     MovesGlobal { name: String },
-    /// A by-value `self` called on a `&mut` to a copyable value: the call
-    /// would act on a copy, where `&mut` names the value itself.
-    SelfCopiedOutOfMutReference { method: String, receiver: String },
     /// A closure body moving a binding it captured.
     CapturedMove { name: String },
     /// A guard moving a binding of its arm, which it sees by reference.
@@ -118,13 +115,6 @@ impl From<AffineMoveError> for Diagnostic {
             MoveError::MovesGlobal { name } => (
                 Code::TypeMismatch,
                 format!("cannot move global `{name}`, which every body reads"),
-            ),
-            MoveError::SelfCopiedOutOfMutReference { method, receiver } => (
-                Code::ReceiverMismatch,
-                format!(
-                    "`{method}` takes `self` by value, and the receiver is lent as `{receiver}`; \
-                     write it without the marker to copy it"
-                ),
             ),
             MoveError::CapturedMove { name } => (
                 Code::TypeMismatch,

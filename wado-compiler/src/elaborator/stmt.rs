@@ -2628,25 +2628,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             } else {
                 iterable_type_id
             };
-        // A newtype over a reference walks as that reference, unless a walk
-        // answers at one of its own links.
-        let iterable_type_id = self
-            .wrapped_reference_view(iterable_type_id, |this| {
-                WALK_TRAITS
-                    .into_iter()
-                    .filter_map(|item| {
-                        let trait_ = this.tysys.compiler_trait_def(item)?;
-                        let method = match item {
-                            CompilerItem::Iterator => {
-                                this.tysys.item_method_name(CompilerItem::IteratorNext)
-                            }
-                            single => this.tysys.trait_method_name(single),
-                        };
-                        this.trait_answering_link(iterable_type_id, None, &method, Some(trait_))
-                    })
-                    .min()
-            })
-            .unwrap_or(iterable_type_id);
 
         // Check if it's a tuple type — looking through a single `&`/`&mut`
         // wrapper. A reference iterable (`&[..T]`) iterates element-by-ref
@@ -3198,7 +3179,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_for_of_iterator(
                 for_of.id,
                 ForOfIteratorInfo {
-                    operand_type: into_iter_receiver_type,
                     in_place: in_place.map(|(walk, _)| walk),
                     start: start.map(|start| ForOfStart {
                         def: start.method_def,

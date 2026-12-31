@@ -1054,13 +1054,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         method_def: Option<DefId>,
         function_ref: &tir::FunctionRef,
         self_kind: ast::SelfKind,
-        through_referent: bool,
         param_is_mut: Vec<bool>,
         param_defaults: Vec<(String, Option<ast::Expr>)>,
         param_types: Vec<TypeId>,
         return_type: TypeId,
         method_type_args: Vec<TypeId>,
-        self_copied_out: Option<sem::types::SelfCopiedOut>,
     ) {
         let Some(ast_id) = ast_id else { return };
         let key = ast_id;
@@ -1070,13 +1068,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 method_def,
                 function_ref: function_ref.clone(),
                 self_kind,
-                through_referent,
                 param_is_mut,
                 param_defaults,
                 param_types,
                 return_type,
                 method_type_args,
-                self_copied_out,
                 selection: None,
             },
         );

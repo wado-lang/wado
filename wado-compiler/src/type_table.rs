@@ -399,7 +399,21 @@ impl TypeTable {
 
     /// The id `ty` interns to; from erasure on, the id of what it erases to,
     /// the only one the IR holds.
+    ///
+    /// A `&` lends a place and is no type, so a reference to one and a newtype
+    /// over one are the error type: what wrote either is refused where it is
+    /// written ([`crate::lend_positions`]).
     pub fn intern(&mut self, mut ty: ResolvedType) -> TypeId {
+        if let ResolvedType::Ref(inner)
+        | ResolvedType::MutRef(inner)
+        | ResolvedType::Newtype {
+            base_type: inner, ..
+        } = &ty
+            && !self.cells_erased
+            && self.spelled_ref_kind(*inner).is_some()
+        {
+            return Self::ERROR;
+        }
         if let ResolvedType::Function { effects, .. } = &mut ty {
             canonicalize_row(effects);
         }
@@ -3614,6 +3628,16 @@ impl TypeTable {
         match self.get(type_id) {
             ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Some(*inner),
             _ => None,
+        }
+    }
+
+    /// What reading a field typed `field` gives: a view's `#[shared_storage]`
+    /// field, the one kind typed as a `&`, names the storage it shares, and any
+    /// other field its own value. An erased cell, a `&mut`, is a value too.
+    pub fn field_value(&self, field: TypeId) -> TypeId {
+        match self.get(field) {
+            ResolvedType::Ref(storage) => *storage,
+            _ => field,
         }
     }
 
@@ -7495,15 +7519,6 @@ impl TypeTable {
         self.nominal_def(self.peel_spelled_refs(self.impl_target(def).whole))
     }
 
-    /// Whether impl block `def` is written for a newtype on `receiver`'s
-    /// chain: the newtype's own, not one of what it is represented as.
-    pub fn impl_on_newtype_link(&self, def: DefId, receiver: TypeId) -> bool {
-        let decl = self.impl_target_decl(def);
-        self.newtype_chain(receiver).any(|link| {
-            matches!(self.get(link), ResolvedType::Newtype { .. }) && self.nominal_def(link) == decl
-        })
-    }
-
     /// `receiver`'s arguments as declaration `decl` names them, read at the
     /// link of its newtype chain that `decl` declares: a newtype's own impls
     /// take the newtype's arguments, its base's impls the base's, and a
@@ -8873,14 +8888,10 @@ mod tests {
         let mut table = TypeTable::new();
         let shared = table.make_ref(TypeTable::I32);
         let mutable = table.make_mut_ref(TypeTable::I32);
-        let deep_shared = table.make_ref(shared);
-        let deep_mutable = table.make_ref(mutable);
 
         assert_ne!(shared, mutable);
         assert_eq!(table.cell_payload(mutable), Some(TypeTable::I32));
         assert_eq!(table.cell_key(shared), table.cell_key(mutable));
-        assert_eq!(table.cell_key(deep_shared), table.cell_key(deep_mutable));
-        assert_ne!(table.cell_key(shared), table.cell_key(deep_shared));
         assert_eq!(table.heap_object_key(mutable), Some(table.cell_key(shared)));
         assert_ne!(table.cell_key(shared), TypeTable::I32);
         assert_eq!(table.heap_object_key(TypeTable::I32), None);

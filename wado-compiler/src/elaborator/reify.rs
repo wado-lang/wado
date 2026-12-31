@@ -63,8 +63,7 @@ use crate::elaborator::sem::types::{
     DefaultSite, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts,
     InPlaceWalk, IndirectCallee, KeyValueCoercionFacts, ListViewConversion, LiteralCallee,
     LiteralConversion, LiteralFromCall, MethodDispatch, MethodNames, OperatorDispatch,
-    SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_newtype, impl_self_layers,
-    site_params, with_body_facts,
+    SequenceCoercionFacts, StaticMethodDispatch, impl_self_layers, site_params, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -104,7 +103,6 @@ use crate::tir::{
     FunctionKind, FunctionRef, InlineHint, MonomorphInfo, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     bool_block, bool_op, deref_to_held, deref_to_layers, deref_to_matched, hold_hole, to_layers_of,
-    wrapped_reference,
 };
 use crate::tir_place::{
     PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
@@ -3378,7 +3376,10 @@ impl<'a> Reify<'a> {
     /// The `Inspect` text of `value`, which is read where it lies. The `&` is
     /// not recorded in `address_taken_locals`: the report only reads, so a slot
     /// needs no cell to be written through.
+    ///
+    /// A slot of a lend, `f(&x)`'s argument, reports the place it lends.
     fn inspect_slot(&self, value: TirExpr, string_type: TypeId, span: Span) -> TirExpr {
+        let value = deref_to_layers(value, 0, &self.tysys.type_table.borrow());
         let ty = value.type_id;
         let by_ref =
             self.tysys.carries_affine(ty) || self.tysys.type_table.borrow().hole_held_by_ref(ty);
@@ -3694,14 +3695,7 @@ impl<'a> Reify<'a> {
         let iter_var = minted_name("iter", unique_id);
         let label = minted_name("for_of", unique_id);
 
-        let mut operand = self.reify_expr(&for_of.iterable, ctx, None);
-        if operand.type_id != info.operand_type {
-            operand = self.unwrapped_reference(operand);
-            assert_eq!(
-                operand.type_id, info.operand_type,
-                "only a newtype over a reference walks as another type"
-            );
-        }
+        let operand = self.reify_expr(&for_of.iterable, ctx, None);
         let iter_type = info.iter_type;
         let mut prefix = Vec::new();
         let walked = if let Some(walk) = info.in_place {
@@ -3883,7 +3877,6 @@ impl<'a> Reify<'a> {
         let label = minted_name("for_of", ctx.fresh_serial());
         let mut head = Vec::new();
         let operand = self.reify_expr(&for_of.iterable, ctx, None);
-        let operand = self.unwrapped_reference(operand);
         let container = bind_fresh(ctx, "walked", operand, &mut head);
         let (_, index) = bind_mut(ctx, "index", i32_const(0), LetStorage::Planned, &mut head);
         let ctx = &mut ctx.enter_label(label.clone());
@@ -4007,7 +4000,6 @@ impl<'a> Reify<'a> {
 
         let (actual_iterable, is_enumerate) = split_enumerate(&for_of.iterable);
         let iterable = self.reify_expr(actual_iterable, ctx, None);
-        let iterable = self.unwrapped_reference(iterable);
         let tuple_type_id = iterable.type_id;
         // Look through a `&`/`&mut` wrapper: `for v of &tuple` binds each
         // element by reference (`&T_k`), mirroring `resolve_tuple_for_of`.
@@ -4711,16 +4703,6 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// `expr` as the reference it is represented as, where its type is a
-    /// newtype over one; itself otherwise.
-    fn unwrapped_reference(&self, expr: TirExpr) -> TirExpr {
-        if self.tysys.wraps_reference(expr.type_id) {
-            wrapped_reference(expr, &self.tysys.type_table.borrow())
-        } else {
-            expr
-        }
-    }
-
     /// The trait-method call `left.method(right)` an operator dispatched to, each
     /// side adjusted as the method declares it.
     fn binary_operator_call(
@@ -4734,16 +4716,6 @@ impl<'a> Reify<'a> {
             !matches!(dispatch.self_kind, ast::SelfKind::MutRef),
             "a binary operator trait takes `&self`, so its receiver needs no box"
         );
-        // An impl for a reference answers a newtype over one with the
-        // reference it wraps.
-        let (left, right) = if dispatch.is_ref_impl() {
-            (
-                self.unwrapped_reference(left),
-                self.unwrapped_reference(right),
-            )
-        } else {
-            (left, right)
-        };
         let self_layers = impl_self_layers(
             &dispatch.function_ref,
             left.type_id,
@@ -5719,25 +5691,13 @@ impl<'a> Reify<'a> {
         self.adjust_receiver(receiver, self_kind, self_layers, ctx)
     }
 
-    /// [`Self::adjust_receiver_for`] the receiver of an operator's impl. A
-    /// newtype over a reference is the reference it wraps, unless the impl is
-    /// its own.
+    /// [`Self::adjust_receiver_for`] the receiver of an operator's impl.
     fn adjust_operator_receiver(
         &self,
         receiver: TirExpr,
         dispatch: &OperatorDispatch,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        let own = dispatched_on_newtype(
-            &dispatch.function_ref,
-            receiver.type_id,
-            &self.tysys.type_table.borrow(),
-        );
-        let receiver = if own {
-            receiver
-        } else {
-            self.unwrapped_reference(receiver)
-        };
         self.adjust_receiver_for(receiver, dispatch.self_kind, &dispatch.function_ref, ctx)
     }
 
@@ -6972,23 +6932,10 @@ impl<'a> Reify<'a> {
             };
             let handler = self.reify_expr(&binding.handler, ctx, None);
             for entry in &facts.effects {
-                // A newtype over a reference answers by its own impl, else as
-                // the reference it wraps.
-                let own = entry.impl_def.is_some_and(|block| {
-                    self.tysys
-                        .type_table
-                        .borrow()
-                        .impl_on_newtype_link(block, handler.type_id)
-                });
-                let handler = if own {
-                    handler.clone()
-                } else {
-                    self.unwrapped_reference(handler.clone())
-                };
                 bindings.push(TirHandlerBinding {
                     effect: entry.effect.clone(),
                     trait_type_args: entry.trait_type_args.clone(),
-                    handler,
+                    handler: handler.clone(),
                     handler_type: facts.handler_type,
                     impl_def: entry.impl_def,
                     span: binding.span,
@@ -8150,23 +8097,16 @@ impl<'a> Reify<'a> {
         // Reify emits the direct TIR shape. See WEP §"Synthetic call sites
         // stay annotation-free by design".
         if matches!(method_call.method.as_str(), "len" | "zip") {
-            // The elaborator met the tuple through the reference a newtype
-            // wraps, and through `&`/`&mut`. The receiver keeps its
-            // references for field access, which auto-derefs.
-            let receiver = self.unwrapped_reference(raw_receiver);
-            let base_type_id = self
-                .tysys
-                .type_table
-                .borrow()
-                .peel_spelled_refs(receiver.type_id);
-            let is_tuple_receiver = self.tysys.type_table.borrow().is_tuple(base_type_id);
-            if is_tuple_receiver {
+            // The elaborator met the tuple through a `&` or `&mut`, which the
+            // receiver keeps for field access, which auto-derefs.
+            let tuple_type = self.tysys.through_ref(receiver_type);
+            if self.tysys.type_table.borrow().is_tuple(tuple_type) {
                 return match method_call.method.as_str() {
                     // Lowering reads the arity, which a `..T` pack's is not
                     // until monomorphization.
                     "len" => TirExpr::new(
                         TirExprKind::TupleLen {
-                            expr: Box::new(receiver),
+                            expr: Box::new(raw_receiver),
                         },
                         TypeTable::I32,
                         method_call.span,
@@ -8176,7 +8116,7 @@ impl<'a> Reify<'a> {
                         // Bound ahead of the branch so the deferred expansion
                         // inherits it: the monomorphizer allocates no locals.
                         let mut stmts = Vec::new();
-                        let receiver = self.hoist_once(ctx, receiver, "zip", &mut stmts);
+                        let receiver = self.hoist_once(ctx, raw_receiver, "zip", &mut stmts);
                         // A concrete tuple-of-tuples transposes inline here;
                         // only a type-pack receiver defers expansion to the
                         // monomorphiser via `TupleZip`. Non-generic bodies
@@ -8187,7 +8127,7 @@ impl<'a> Reify<'a> {
                             .tysys
                             .type_table
                             .borrow()
-                            .contains_type_pack(base_type_id)
+                            .contains_type_pack(tuple_type)
                         {
                             TirExpr::new(
                                 TirExprKind::TupleZip {
@@ -8251,11 +8191,6 @@ impl<'a> Reify<'a> {
             })
             .collect();
 
-        let raw_receiver = if dispatch.through_referent {
-            wrapped_reference(raw_receiver, &self.tysys.type_table.borrow())
-        } else {
-            raw_receiver
-        };
         let adjusted_receiver = self.adjust_receiver_for(
             raw_receiver,
             dispatch.self_kind,

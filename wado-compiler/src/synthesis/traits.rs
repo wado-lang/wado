@@ -514,7 +514,7 @@ fn collect_reflect_targets(module: &TirModule) -> Vec<ReflectTarget> {
                 .iter()
                 .map(|f| ReflectFieldInfo {
                     name: f.name.clone(),
-                    type_id: f.type_id,
+                    type_id: tt.field_value(f.type_id),
                     index: f.index,
                     wire_name_override: f.wire_name_override.clone(),
                     is_secret: f.is_secret,
@@ -1082,7 +1082,7 @@ pub(super) fn generate_field_bridge_helpers(
             key: *index,
             index: *index,
             field_type: *field_type,
-            value_type: *field_type,
+            value_type: type_table.borrow().field_value(*field_type),
         })
         .collect();
     generate_value_and_ref_bridges(

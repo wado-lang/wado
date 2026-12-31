@@ -267,11 +267,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && link != base_type_id
             && info.owner == MethodOwner::Receiver
         {
-            info.owner = if self.tysys.link_behind_reference(base_type_id, link) {
-                MethodOwner::Referent(link)
-            } else {
-                MethodOwner::InheritedFrom(link)
-            };
+            info.owner = MethodOwner::InheritedFrom(link);
         } else if trait_match.impl_struct_fq.head()
             != self.tysys.fq_receiver_head(base_type_id).head()
         {

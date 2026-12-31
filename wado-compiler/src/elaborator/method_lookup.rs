@@ -335,31 +335,13 @@ fn target_arg_names(arg: &Type, name: &str) -> bool {
 }
 
 impl TypeSystem {
-    /// What a reference type spelled as one refers to, `None` for anything
-    /// else, a newtype over a reference included: the receiver whose own
-    /// impls answer before its base's.
+    /// What a reference refers to, `None` for anything else.
     pub(crate) fn pointee_of(&self, id: TypeId) -> Option<TypeId> {
-        self.type_table.borrow().spelled_ref_pointee(id)
-    }
-
-    /// Whether `id` is a newtype over a reference (`type H = &mut T`).
-    pub(crate) fn wraps_reference(&self, id: TypeId) -> bool {
-        let tt = self.type_table.borrow();
-        matches!(tt.get(id), ResolvedType::Newtype { .. }) && tt.is_reference(id)
-    }
-
-    /// The reference a newtype over one wraps, or `id` itself.
-    pub(crate) fn wrapped_ref_type(&self, id: TypeId) -> TypeId {
-        if self.wraps_reference(id) {
-            self.type_table.borrow().representation_head(id)
-        } else {
-            id
-        }
+        self.type_table.borrow().referent(id)
     }
 
     /// `id` as a holder of a `&` to it sees it: a `&mut T` is a `&T`, since a
-    /// `&` grants reading alone to everything reached through it. A newtype
-    /// over a `&mut T` is one too, and reads as the `&T` it wraps.
+    /// `&` grants reading alone to everything reached through it.
     pub(crate) fn shared_view(&self, id: TypeId) -> TypeId {
         let reference = self.type_table.borrow().reference(id);
         match reference {
@@ -368,36 +350,10 @@ impl TypeSystem {
         }
     }
 
-    /// `id` read through one reference, if it is represented as one: a newtype
-    /// over a reference is that reference.
+    /// `id` read through its reference, if it is one: the type whose impls
+    /// answer it.
     pub(crate) fn through_ref(&self, id: TypeId) -> TypeId {
-        self.type_table.borrow().referent(id).unwrap_or(id)
-    }
-
-    /// The type whose impl of one of `traits` answers `id`: `id` read through
-    /// a spelled reference, where it or a newtype on its chain above the
-    /// reference it wraps writes one; else `id` read through one reference.
-    pub(crate) fn impl_subject(&self, id: TypeId, traits: &[DefId]) -> TypeId {
-        let own = self.pointee_of(id).unwrap_or(id);
-        let writes_one = traits.iter().any(|&trait_| {
-            self.impl_link(own, trait_)
-                .is_some_and(|link| !self.link_behind_reference(own, link))
-        });
-        if writes_one {
-            own
-        } else {
-            self.through_ref(id)
-        }
-    }
-
-    /// [`Self::impl_subject`] for a subscript that the indexing traits `items`
-    /// serve.
-    pub(crate) fn index_subject(&self, id: TypeId, items: &[CompilerItem]) -> TypeId {
-        let traits: Vec<DefId> = items
-            .iter()
-            .filter_map(|&item| self.compiler_trait_def(item))
-            .collect();
-        self.impl_subject(id, &traits)
+        self.pointee_of(id).unwrap_or(id)
     }
 
     /// What the indexing trait `route` hands out of an `element`: the `&` or
@@ -409,15 +365,6 @@ impl TypeSystem {
             other => panic!("`{other}` lends no element"),
         };
         self.type_table.borrow_mut().make_ref_of(kind, element)
-    }
-
-    /// Whether `id` reaches `subject` through a `&`, spelled or represented by
-    /// a newtype: a write to what `subject` holds is then refused.
-    pub(crate) fn reaches_through_shared_ref(&self, id: TypeId, subject: TypeId) -> bool {
-        let tt = self.type_table.borrow();
-        std::iter::successors(Some(id), |&link| tt.referent(link))
-            .take_while(|&link| link != subject)
-            .any(|link| tt.ref_kind(link) == Some(RefKind::ImmutableReference))
     }
 
     /// What a receiver fills the positions [`impl_target_args`] reads, a
@@ -1225,12 +1172,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // Only set if not already set (for chained newtypes like C -> B -> A -> Point,
                 // we want to keep the innermost base type where the method is defined)
                 if method_info.owner == MethodOwner::Receiver {
-                    let referent = self.tysys.get_base_type(base_type_id);
-                    method_info.owner = if referent == base_type_id {
-                        MethodOwner::InheritedFrom(base_type_id)
-                    } else {
-                        MethodOwner::Referent(referent)
-                    };
+                    method_info.owner = MethodOwner::InheritedFrom(base_type_id);
                 }
                 return Some(method_info);
             }

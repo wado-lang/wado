@@ -41,9 +41,6 @@ use crate::elaborator::tysys::operator_compiler_item;
 use crate::name::FqTraitName;
 use crate::source_place::{self, Write, landing_subscripts, reachable_subscripts};
 
-/// The indexing traits that write an element `xs[i] = v` assigns.
-const ELEMENT_WRITES: &[CompilerItem] = &[CompilerItem::IndexAssign, CompilerItem::IndexMut];
-
 /// An operand whose operators come from its bounds.
 struct BoundedOperand {
     /// What the dispatched method is named at; monomorphization substitutes it.
@@ -566,20 +563,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         origin: Option<ast::AstId>,
     ) -> TypeId {
-        // A newtype over a reference with no comparison impl of its own
-        // compares as that reference, whose operators are the impls written
-        // for references.
-        let own_impl = operator_compiler_item(&op)
-            .and_then(|item| self.tysys.compiler_trait_def(item))
-            .and_then(|trait_| self.tysys.own_impl_link(left, trait_));
-        let (left, right) = if op.is_comparison() && own_impl.is_none() {
-            (
-                self.tysys.wrapped_ref_type(left),
-                self.tysys.wrapped_ref_type(right),
-            )
-        } else {
-            (left, right)
-        };
         // Check if this is a comparison operation on a non-primitive type
         // Non-primitives use Eq/Ord traits instead of direct Wasm instructions
         let left_type = self.tysys.type_table.borrow().get(left).clone();
@@ -1422,12 +1405,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ) {
             return Err(Some(DestructuringFallback::Rebindable));
         }
-        let base_type_id = self
-            .tysys
-            .index_subject(container_type, &[CompilerItem::IndexSwap]);
-        if self
-            .tysys
-            .reaches_through_shared_ref(container_type, base_type_id)
+        let base_type_id = self.tysys.through_ref(container_type);
+        if self.tysys.type_table.borrow().ref_kind(container_type)
+            == Some(RefKind::ImmutableReference)
             || self.place_roots_at_immutable_ref(container)
             || self
                 .place_roots_at_immutable_binding(container, ctx)
@@ -1686,7 +1666,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         target: &ast::Expr,
         ctx: &mut FunctionContext,
     ) -> Option<Result<WritePlace, ()>> {
-        let base = self.tysys.index_subject(indexed, ELEMENT_WRITES);
+        let base = self.tysys.through_ref(indexed);
         if self.bounded_operand(base).is_some() {
             return self.index_assign_through_bounds(index, base, ctx);
         }

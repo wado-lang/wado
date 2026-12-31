@@ -16,7 +16,7 @@ use crate::name::{
     FqTypeName, LocalMethodName, Receiver,
 };
 use crate::tir;
-use crate::tir::{EffectRef, FunctionRef, ResolvedType, TirEffectOp, TirTypeParam, TypeId};
+use crate::tir::{EffectRef, FunctionRef, TirEffectOp, TirTypeParam, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -33,10 +33,6 @@ pub(crate) struct MethodDispatch {
     pub(crate) method_def: Option<DefId>,
     pub(crate) function_ref: FunctionRef,
     pub(crate) self_kind: ast::SelfKind,
-    /// True when the method is the referent's, reached through the reference
-    /// a newtype wraps (`type H = &mut T`): the receiver passes that
-    /// reference, not one taken to the newtype.
-    pub(crate) through_referent: bool,
     /// Per-argument `is_mut` flag off the dispatched method's own signature.
     /// Reify zips this with the reified argument exprs to build
     /// [`crate::tir::CallArg`]s with the same `is_mut` shape annotate produced.
@@ -63,23 +59,9 @@ pub(crate) struct MethodDispatch {
     /// `function_ref.monomorph_info.method_type_args`, which the blanket-impl
     /// branch leaves empty even for a turbofish call.
     pub(crate) method_type_args: Vec<TypeId>,
-    /// Where the method takes `self` by value and reads it out of what a
-    /// receiver reference points to, a copyable value reached through a
-    /// `&mut`: the call would act on a copy, where the `&mut` names the value
-    /// itself.
-    pub(crate) self_copied_out: Option<SelfCopiedOut>,
     /// The pending selection this call waits on, whose dispatch the body's
     /// sweep writes over `method_def` and `function_ref`.
     pub(crate) selection: Option<usize>,
-}
-
-/// A by-value `self` read out of a `&mut` to a copyable value.
-#[derive(Clone, Debug)]
-pub(crate) struct SelfCopiedOut {
-    pub(crate) method: String,
-    /// The receiver as written, a reference.
-    pub(crate) receiver: TypeId,
-    pub(crate) at: Span,
 }
 
 /// Which sub-coercion [`super::super::Elaborator::try_coerce`] applied at
@@ -1061,6 +1043,15 @@ impl StaticMethodDispatch {
             self_in_args: params.self_in_args,
         }
     }
+
+    /// The type arguments the call settled for the method itself. A call through
+    /// a bound carries them in the callee's name alone.
+    pub(crate) fn method_type_args(&self) -> &[TypeId] {
+        match &self.function_ref.monomorph_info {
+            Some(info) if self.type_args.is_empty() => &info.method_type_args,
+            _ => &self.type_args,
+        }
+    }
 }
 
 /// Generic-instantiation decision at a call, struct-literal, or
@@ -1302,17 +1293,6 @@ pub(crate) struct OperatorDispatch {
     pub(crate) return_type: TypeId,
 }
 
-impl OperatorDispatch {
-    /// Whether the answering impl is written for a reference (`impl Eq for
-    /// &T`).
-    pub(crate) fn is_ref_impl(&self) -> bool {
-        self.function_ref
-            .method_info
-            .as_ref()
-            .is_some_and(|info| info.ref_receiver().is_some())
-    }
-}
-
 /// How many references the `Self` of the impl `func` belongs to holds over
 /// `receiver`'s pointee: a value's impl none, one for `&X`'s, and every one
 /// `receiver` holds for a blanket `&T`'s, whose `T` takes the rest.
@@ -1326,26 +1306,6 @@ pub(crate) fn impl_self_layers(
         Some(Receiver::RefTo(..)) => 1,
         Some(Receiver::Ref(_)) => type_table.spelled_ref_depth(receiver),
     }
-}
-
-/// Whether `func` is an impl written for the newtype over a reference that
-/// `receiver` is, or for a newtype on its chain above the reference.
-pub(crate) fn dispatched_on_newtype(
-    func: &FunctionRef,
-    receiver: TypeId,
-    type_table: &TypeTable,
-) -> bool {
-    let Some(written) = func.method_info.as_ref().map(|info| &info.receiver) else {
-        return false;
-    };
-    let mut link = receiver;
-    while let ResolvedType::Newtype { base_type, .. } = *type_table.get(link) {
-        if *written == type_table.impl_receiver_key(link) {
-            return true;
-        }
-        link = base_type;
-    }
-    false
 }
 
 /// How a loop reaches the iterator a place holds, each turn.
@@ -1368,9 +1328,6 @@ pub(crate) enum InPlaceWalk {
 /// without re-dispatching.
 #[derive(Clone)]
 pub(crate) struct ForOfIteratorInfo {
-    /// What the loop walks the operand as: a newtype over a reference is
-    /// walked as the reference.
-    pub(crate) operand_type: TypeId,
     /// The call that turns the operand into what the loop walks. `None` where
     /// the loop walks the operand as it stands: an iterator.
     pub(crate) start: Option<ForOfStart>,

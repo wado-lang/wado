@@ -2103,7 +2103,8 @@ impl SolverBridge {
                 continue;
             }
             let head = lowering.declared_type(def);
-            let members = channel(&mut info.fields.iter().map(|(_, ty, _)| *ty));
+            let fields = info.fields.iter();
+            let members = channel(&mut fields.map(|(_, ty, _)| table.field_value(*ty)));
             let closed = info.closure(defs.reaches()).is_some();
             let named = members.as_ref().map_or_else(
                 || {

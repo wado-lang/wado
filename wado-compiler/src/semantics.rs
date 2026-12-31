@@ -741,8 +741,10 @@ impl Semantics {
     pub(crate) fn binds_reference(&self, id: AstId) -> bool {
         let calls = self.facts_at(ModuleSemantics::GENERIC_INSTANTIATIONS, id);
         let methods = self.method_dispatches_at(id);
+        let statics = self.facts_at(ModuleSemantics::STATIC_METHOD_DISPATCH, id);
         calls
             .flat_map(|made| &made.type_args)
+            .chain(statics.flat_map(|dispatch| dispatch.method_type_args()))
             .chain(methods.flat_map(|dispatch| &dispatch.method_type_args))
             .any(|&arg| self.types.is_reference(arg))
     }
