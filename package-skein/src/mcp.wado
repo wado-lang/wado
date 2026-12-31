@@ -1,7 +1,7 @@
-//! The Model Context Protocol over Streamable HTTP, revision 2026-07-28 alone:
-//! one POST, one JSON-RPC request, one JSON answer, and nothing kept between
-//! them. What the headers and the body must hold is
-//! https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http
+//! The Model Context Protocol, revision 2026-07-28 alone, over Streamable HTTP
+//! and stdio: one JSON-RPC message in, its answer out, and nothing kept between
+//! them. What a message must hold is
+//! https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 
 use { decode } from "core:base64";
 use { HashMap } from "core:collections";
@@ -32,7 +32,7 @@ global INVALID_PARAMS: i64 = -32602;
 global HEADER_MISMATCH: i64 = -32020;
 global UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
 
-/// What the protocol reads from a request's headers.
+/// What the protocol reads from an HTTP request's headers.
 pub struct RequestHeaders {
     pub protocol_version: Option<String> = null,
     pub method: Option<String> = null,
@@ -40,9 +40,13 @@ pub struct RequestHeaders {
 }
 
 pub struct Reply {
+    /// The HTTP status.
     pub status: u16,
-    /// JSON, or empty for no body.
+    /// One JSON-RPC message, or empty for none.
     pub body: String = "",
+    /// In place of a body, the messages that begin a subscription. It then stays
+    /// open with nothing more to say, until the client or the server ends it.
+    pub subscription: List<String> = [],
 }
 
 struct Failure {
@@ -52,8 +56,13 @@ struct Failure {
     data: Option<Value> = null,
 }
 
-/// Answer the JSON-RPC message in `body`.
-pub fn answer(headers: &RequestHeaders, body: &ByteList) -> Reply with Bluesky {
+variant Outcome {
+    Result(Value),
+    Subscription(List<String>),
+}
+
+/// Answer the JSON-RPC message in `body`. Only one sent over HTTP has `headers`.
+pub fn answer(headers: &Option<RequestHeaders>, body: &ByteList) -> Reply with Bluesky {
     let message = match from_bytes::<Value>(body) {
         Ok(message) => message,
         Err(e) => {
@@ -64,18 +73,21 @@ pub fn answer(headers: &RequestHeaders, body: &ByteList) -> Reply with Bluesky {
     let is_request = text_at(&message, "jsonrpc") matches { Some("2.0") } && method matches { Some(_) };
     let id = request_id(&message, &body);
     if is_request && member(&message, "id") matches { null } {
-        // A notification. This revision defines none over HTTP.
+        // A notification. The one a client sends cancels a request, and nothing is
+        // left to cancel: a request is answered before the next message is read,
+        // and a subscription that has begun says no more.
         return Reply { status: 202 };
     }
     if !is_request || id matches { null } {
         return failed(null, Failure { status: 400, code: INVALID_REQUEST, message: "Not a JSON-RPC request" });
     }
     let params = member(&message, "params").unwrap_or(Value::Null);
-    return match dispatch(&headers, &method.unwrap(), &params) {
-        Ok(result) => Reply {
+    return match dispatch(&headers, &id.unwrap(), &method.unwrap(), &params) {
+        Ok(Result(result)) => Reply {
             status: 200,
             body: `{"jsonrpc":"2.0","id":${id.unwrap()},"result":${to_string(&result).unwrap()}}`,
         },
+        Ok(Subscription(messages)) => Reply { status: 200, subscription: messages },
         Err(failure) => failed(id, failure),
     };
 }
@@ -115,34 +127,80 @@ fn failed(id: Option<String>, failure: Failure) -> Reply {
     };
 }
 
-fn dispatch(headers: &RequestHeaders, method: &String, params: &Value) -> Result<Value, Failure> with Bluesky {
+/// `id` is the JSON text of the request's id.
+fn dispatch(
+    headers: &Option<RequestHeaders>,
+    id: &String,
+    method: &String,
+    params: &Value,
+) -> Result<Outcome, Failure> with Bluesky {
     if method == "initialize" {
         // The handshake of the revisions before this one. A client that sends it
         // has only this error to show its user.
         return Result::Err(unsupported(text_at(&params, "protocolVersion").unwrap_or("unknown")));
     }
-    check_metadata(&headers, &params)?;
-    check_header("Mcp-Method", &headers.method, &method)?;
+    if let Some(given) = &headers {
+        check_headers(&given, &method, &params)?;
+    }
+    check_metadata(&params)?;
     return match &method {
-        "server/discover" => Result::Ok(listing({
+        "server/discover" => Result::Ok(Outcome::Result(listing({
             supportedVersions: [Value::String(VERSION)],
-            capabilities: { tools: {} },
+            capabilities: {
+                tools: { listChanged: true },
+            },
             instructions: Value::String(INSTRUCTIONS),
-        })),
-        "tools/list" => Result::Ok(listing({
+        }))),
+        "tools/list" => Result::Ok(Outcome::Result(listing({
             tools: Value::List(TOOLS.iter_value().map(|t| t.definition()).collect()),
-        })),
-        "tools/call" => call_tool(&headers, &params),
+        }))),
+        "tools/call" => call_tool(&params).map(&|result| Outcome::Result(result)),
+        "subscriptions/listen" => begin_subscription(&id, &params).map(&|messages| Outcome::Subscription(messages)),
         _ => Result::Err(Failure { status: 404, code: METHOD_NOT_FOUND, message: `Method not found: ${method}` }),
     };
 }
 
-/// Hold the request to its protocol version, named in a header and in `_meta`.
-fn check_metadata(headers: &RequestHeaders, params: &Value) -> Result<(), Failure> {
+/// The messages that begin the subscription `id`. The tools change only with the
+/// server itself, which ends every subscription. So the client opening one may
+/// hold an earlier server's tools, and is told at once that they changed.
+fn begin_subscription(id: &String, params: &Value) -> Result<List<String>, Failure> {
+    let Some(wanted) = member(&params, "notifications") else {
+        return Result::Err(invalid_params(400, "params.notifications must be an object"));
+    };
+    let is_wanted = member(&wanted, "toolsListChanged") matches { Some(Bool(true)) };
+    let meta = `"_meta":{"io.modelcontextprotocol/subscriptionId":${id}}`;
+    let agreed = if is_wanted { `{"toolsListChanged":true}` } else { "{}" };
+    let mut messages: List<String> = [
+        `{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged","params":{${meta},"notifications":${agreed}}}`,
+    ];
+    if is_wanted {
+        messages.push(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{${meta}}}`);
+    }
+    return Result::Ok(messages);
+}
+
+/// The protocol version a request names in its metadata.
+fn version_of(params: &Value) -> Option<String> {
+    return text_at(&member(&params, "_meta")?, "io.modelcontextprotocol/protocolVersion");
+}
+
+/// Hold the headers to the body. What the body lacks is left for whoever reads
+/// it to refuse.
+fn check_headers(headers: &RequestHeaders, method: &String, params: &Value) -> Result<(), Failure> {
+    if let Some(version) = version_of(&params) {
+        check_header("MCP-Protocol-Version", &headers.protocol_version, &version)?;
+    }
+    check_header("Mcp-Method", &headers.method, &method)?;
+    if method == "tools/call" && let Some(name) = text_at(&params, "name") {
+        check_header("Mcp-Name", &headers.name.map(&|n| unwrapped(&n)), &name)?;
+    }
+    return Result::Ok(());
+}
+
+fn check_metadata(params: &Value) -> Result<(), Failure> {
     let meta = member(&params, "_meta").unwrap_or(Value::Null);
-    let version = text_at(&meta, "io.modelcontextprotocol/protocolVersion");
     let capabilities = member(&meta, "io.modelcontextprotocol/clientCapabilities");
-    let Some(version) = version else {
+    let Some(version) = version_of(&params) else {
         return Result::Err(invalid_params(
             400,
             `_meta must hold io.modelcontextprotocol/protocolVersion; this server supports ${VERSION}`,
@@ -151,7 +209,6 @@ fn check_metadata(headers: &RequestHeaders, params: &Value) -> Result<(), Failur
     if !capabilities matches { Some(Object(_)) } {
         return Result::Err(invalid_params(400, "_meta must hold io.modelcontextprotocol/clientCapabilities"));
     }
-    check_header("MCP-Protocol-Version", &headers.protocol_version, &version)?;
     if version != VERSION {
         return Result::Err(unsupported(version));
     }
@@ -182,11 +239,10 @@ fn unwrapped(value: &String) -> String {
     return value;
 }
 
-fn call_tool(headers: &RequestHeaders, params: &Value) -> Result<Value, Failure> with Bluesky {
+fn call_tool(params: &Value) -> Result<Value, Failure> with Bluesky {
     let Some(name) = text_at(&params, "name") else {
         return Result::Err(invalid_params(400, "params.name must be a string"));
     };
-    check_header("Mcp-Name", &headers.name.map(&|n| unwrapped(&n)), &name)?;
     let Some(tool) = find_tool(&name) else {
         return Result::Err(invalid_params(200, `Unknown tool: ${name}`));
     };

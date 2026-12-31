@@ -78,6 +78,22 @@ function bodyOf(request) {
   })();
 }
 
+// The guest's writes as they come. Dropping the stream once the client leaves
+// is what the guest's next write learns it from.
+function streamed(body) {
+  const parts = chunks(body);
+  return new ReadableStream({
+    async pull(controller) {
+      const { value, done } = await parts.next();
+      if (done) controller.close();
+      else controller.enqueue(value);
+    },
+    async cancel() {
+      await body.return();
+    },
+  });
+}
+
 async function collect(stream) {
   const parts = [];
   let total = 0;
@@ -135,6 +151,11 @@ export default {
     // `consume-body` answers `null` for a response built without contents, and
     // a status in NULL_BODY refuses a body at all — including an empty one.
     const [body, trailers] = WasiResponse.consumeBody(response, Promise.resolve(undefined));
+    if (out.get("content-type") === "text/event-stream") {
+      trailers.catch(() => {});
+      ctx.waitUntil(release(instance));
+      return new Response(streamed(body), { status, headers: out });
+    }
     const bytes = body ? await collect(body) : null;
     // A Worker cannot send trailers, but the guest writes them, so wait for them.
     await trailers.catch(() => {});

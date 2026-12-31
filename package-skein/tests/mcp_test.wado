@@ -33,14 +33,14 @@ fn headers(method: String, name: Option<String> = null) -> RequestHeaders {
 fn send(given: RequestHeaders, body: String) -> Reply {
     let mut api = Canned {};
     return with Bluesky => &mut api do {
-        answer(&given, &body.bytes().collect());
+        answer(&Option::<RequestHeaders>::Some(given), &body.bytes().collect());
     };
 }
 
 fn call(api: &mut Canned, name: String, arguments: String) -> String {
     let body = `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"${name}","arguments":${arguments},${META}}}`;
     let reply = with Bluesky => &mut api do {
-        answer(&headers("tools/call", Option::<String>::Some(name)), &body.bytes().collect());
+        answer(&null, &body.bytes().collect());
     };
     assert reply.status == 200;
     return reply.body;
@@ -94,6 +94,23 @@ test "tools/list states the fields a tool offers and those it returns unasked" {
     assert reply.body.contains(`"default":["uri","author","text","createdAt"]`);
     assert reply.body.contains(`"required":["q"],"additionalProperties":false`);
     assert reply.body.contains(`"enum":["recent","top"],"default":"recent"`);
+}
+
+test "a subscription is acknowledged, then told that the tools changed" {
+    let listen = |id: String, wanted: String| {
+        let body = `{"jsonrpc":"2.0","id":${id},"method":"subscriptions/listen","params":{${META}${wanted}}}`;
+        return send(headers("subscriptions/listen"), body);
+    };
+    let reply = listen(`"a"`, `,"notifications":{"toolsListChanged":true,"promptsListChanged":true}`);
+    assert reply.status == 200 && reply.body.is_empty();
+    assert reply.subscription == [
+        `{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged","params":{"_meta":{"io.modelcontextprotocol/subscriptionId":"a"},"notifications":{"toolsListChanged":true}}}`,
+        `{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{"_meta":{"io.modelcontextprotocol/subscriptionId":"a"}}}`,
+    ] as List<String>;
+    let unwanted = listen("1", `,"notifications":{}`);
+    assert unwanted.subscription.len() == 1;
+    assert unwanted.subscription[0].contains(`"io.modelcontextprotocol/subscriptionId":1},"notifications":{}`);
+    assert listen("1", "").status == 400;
 }
 
 test "an initialize handshake is told which version to speak" {

@@ -48,5 +48,5 @@ location counts its own.
 - **`-f no-wide-arithmetic`.** No V8 implements the proposal that Wado's float
   formatting emits.
 
-`shims/clocks.js` reads `Date.now()`, which a Worker advances only on I/O, and
-its waits return at once.
+`shims/clocks.js` reads `Date.now()`, which a Worker advances only on I/O. A
+body is sent whole, except an event stream, which is sent as the guest writes it.

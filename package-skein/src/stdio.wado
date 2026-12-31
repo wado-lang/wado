@@ -1,0 +1,45 @@
+//! Serves MCP over stdin and stdout, for a client that starts the server itself.
+//! https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio
+
+use { println, Stdin, Stdout } from "core:cli";
+use { Client } from "wasi:http";
+use { AppView, Bluesky } from "./bluesky.wado";
+use { answer } from "./mcp.wado";
+
+global READ_BYTES: i32 = 65_536;
+
+export fn run() with (Stdin, Stdout, Client) {
+    let api = AppView {};
+    with Bluesky => &api do {
+        serve();
+    };
+}
+
+/// Answer each line of stdin on stdout, until stdin closes.
+pub fn serve() with (Stdin, Stdout, Bluesky) {
+    let [mut stdin, done] = Stdin::read_via_stream();
+    let mut line: ByteList = [];
+    loop {
+        let [rest, chunk] = (move stdin).start_read(READ_BYTES).finish();
+        stdin = move rest;
+        for let byte of chunk.items {
+            if byte != b'\n' {
+                line.push(byte);
+                continue;
+            }
+            let reply = answer(&null, &line);
+            line = [];
+            if !reply.body.is_empty() {
+                println(reply.body);
+            }
+            for let message of reply.subscription {
+                println(message);
+            }
+        }
+        if chunk.result != CopyResult::Completed {
+            break;
+        }
+    }
+    (move stdin).drop();
+    (move done).drop();
+}

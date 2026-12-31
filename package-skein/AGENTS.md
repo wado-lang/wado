@@ -1,8 +1,8 @@
 # Skein
 
-Skein is an MCP server for Bluesky's public data, served by `wado serve` or a
-Cloudflare Worker. The `wado-package-standard` skill says where each kind of
-file goes.
+Skein is an MCP server for Bluesky's public data, over stdio, under `wado serve`
+or on a Cloudflare Worker. The `wado-package-standard` skill says where each kind
+of file goes.
 
 - The protocol follows the text of the MCP specification's 2026-07-28 revision,
   not an SDK.

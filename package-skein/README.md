@@ -21,6 +21,20 @@ for a busy thread runs to 300 KB, most of which a model has no use for.
 
 ## Run
 
+Over stdio, the client starts the server itself:
+
+```sh
+claude mcp add skein -- wado run "$PWD/src/stdio.wado"
+```
+
+Each start compiles what changed, so **Reconnect** in `/mcp` is all an edit
+needs.
+
+Over HTTP, the server runs on its own. A client that subscribed to changes, as
+Claude Code's interactive session does, reads the tools again once a new server
+takes the old one's place. `wado serve` told to stop waits for a subscription to
+end, up to 35 seconds; `kill -9` does not wait.
+
 ```sh
 wado serve --addr 127.0.0.1:8080
 claude mcp add --transport http bluesky http://127.0.0.1:8080/mcp
@@ -33,8 +47,13 @@ serve it from a Cloudflare Worker.
 
 The server speaks revision
 [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28) alone,
-over Streamable HTTP at `/mcp`. A client that opens with the `initialize`
-handshake of an earlier revision gets an error naming the supported version.
+over stdio, and over Streamable HTTP at `/mcp`. A client that opens with the
+`initialize` handshake of an earlier revision gets an error naming the supported
+version.
+
+`subscriptions/listen` reports `notifications/tools/list_changed` once, as the
+subscription begins: the tools change only with the server, so a client that has
+just subscribed may hold an earlier server's.
 
 A request with an `Origin` header is refused, so a web page cannot call the
 server.
