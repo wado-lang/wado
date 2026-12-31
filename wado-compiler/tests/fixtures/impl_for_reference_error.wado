@@ -1,0 +1,17 @@
+// An impl is written for a type, and a `&` is none.
+struct Plain {
+    n: i32,
+}
+
+trait Counted with () {
+    fn count(&self) -> i32;
+}
+
+impl Counted for &Plain {
+    fn count(&self) -> i32 {
+        return self.n;
+    }
+}
+
+__DATA__
+{"compile_error": ":10:18: parse error: an impl is written for a type, and a `&` is none: write it for the type itself"}

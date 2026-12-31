@@ -38,11 +38,6 @@ pub(crate) fn lend_position_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
                      projection returns; hold the value, or a `Shared` where it has several \
                      holders"
                 ),
-                What::Argument(op) => {
-                    format!(
-                        "this parameter takes a value, so the argument is written without `{op}`"
-                    )
-                }
             },
             span: Some(DiagnosticSpan::from_span(
                 &span,
@@ -56,8 +51,6 @@ pub(crate) fn lend_position_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
 enum What {
     Value(&'static str),
     Type(&'static str),
-    /// An argument of a parameter that takes a value of any type.
-    Argument(&'static str),
 }
 
 /// The lends of one module written where none goes.
@@ -99,16 +92,6 @@ fn lent_type(ty: &Type) -> Option<(&'static str, &Type)> {
         | Type::TypePackSpread(_)
         | Type::Infer(_)
         | Type::Error(_) => None,
-    }
-}
-
-/// The call `expr` is, and its arguments.
-fn arguments(expr: &Expr) -> Option<(AstId, &[Expr])> {
-    match expr {
-        Expr::Call(call) => Some((call.id, &call.args)),
-        Expr::MethodCall(call) => Some((call.id, &call.args)),
-        Expr::StaticMethodCall(call) => Some((call.id, &call.args)),
-        _ => None,
     }
 }
 
@@ -167,12 +150,6 @@ impl<'ast> AstVisitor<'ast> for Misplaced<'_> {
             self.found.push((What::Value(op), span));
             self.visit_lent(expr);
             return;
-        }
-        if let Some((call, args)) = arguments(expr)
-            && self.sem.binds_reference(call)
-        {
-            let lent = args.iter().filter_map(lend);
-            (self.found).extend(lent.map(|(op, span)| (What::Argument(op), span)));
         }
         walk_expr(self, expr);
     }

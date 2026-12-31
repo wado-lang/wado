@@ -374,10 +374,9 @@ implBlock
     : 'impl' genericParams? implTarget ('for' implTarget)? ('{' implMember* '}' | ';')
     ;
 
-// A type or one reference to it, never a reference to a reference.
+// A type itself: a `&` is none.
 implTarget
-    : '&' 'mut'? typeAtom
-    | name implTargetArgs
+    : name implTargetArgs
     | typeAtom
     ;
 

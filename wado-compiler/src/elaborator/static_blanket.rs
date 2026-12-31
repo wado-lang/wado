@@ -33,7 +33,6 @@ use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::elaborator::call::slot_type_bindings;
 use crate::elaborator::trait_env::BlanketImpl;
-use crate::elaborator::trait_env::BlanketReceiver;
 use crate::module_source::ModuleSource;
 use crate::name::FqTraitName;
 use crate::name::FqTypeName;
@@ -617,7 +616,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Vec<(&'e BlanketImpl, MethodSig)> {
         trait_env
             .blankets()
-            .filter(|blanket| blanket.receiver == BlanketReceiver::Value)
             .filter_map(|blanket| {
                 Some((
                     blanket,

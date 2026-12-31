@@ -996,7 +996,7 @@ fn parse_integral<T: FromStr<Err = ParseIntError>>(
     start: i64,
 ) -> Result<T, DeserializeError> {
     let digits = integral_digits(&n, &input, type_name, start)?;
-    return match T::from_str(&digits) {
+    return match T::from_str(digits) {
         Ok(v) => Result::Ok(v),
         Err(e) => {
             builtin::cold_path();

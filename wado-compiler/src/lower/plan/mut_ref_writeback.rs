@@ -607,7 +607,7 @@ impl WriteBack<'_> {
                 return false;
             }
         }
-        if !self.type_table.is_spelled_reference(sibling.type_id) {
+        if !self.type_table.is_reference(sibling.type_id) {
             return false;
         }
         place_root(sibling) == Some(root)
@@ -1037,7 +1037,7 @@ impl PatternBindings<'_> {
     fn bind(&mut self, pattern: &TirPattern, scrutinee: &TirExpr, span: Span) {
         let type_table = self.type_table;
         let whole = Slot {
-            ty: Some(type_table.reference_path(scrutinee.type_id).1),
+            ty: Some(type_table.peel_refs(scrutinee.type_id)),
             kind: PlaceKind::Storage,
         };
         let detached = &mut self.detached;
