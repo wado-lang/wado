@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798689274939,
+  "lastUpdate": 1798691514415,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107813,6 +107813,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/76ff2f8fbb07e9db228fa9a1c8da3e4cca61d1a8"
         },
         "date": 1798689273933,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f6e765138409febc4ed8c5817c839d8f05f87877",
+          "message": "Merge pull request #3433 from wado-lang/gfx/gracious-meitner-miqgfy\n\ndocs(wep): say what each surviving mutant asks for, and settle both 2026-12-30 proposals",
+          "timestamp": "2026-12-31T03:29:45Z",
+          "tree_id": "3dd836f2e0fd5ec6a4029da1ce843540b59af5bc",
+          "url": "https://github.com/wado-lang/wado/commit/f6e765138409febc4ed8c5817c839d8f05f87877"
+        },
+        "date": 1798691514133,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
