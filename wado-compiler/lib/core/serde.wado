@@ -1652,18 +1652,26 @@ fn case_key<affine D: Deserializer>(d: &mut D, va: &mut D::VariantAccess) -> Res
     return Result::Ok(CaseKey::Name(name));
 }
 
-/// `known` holds the wire names of the cases there are.
 fn unknown_case_error(key: &CaseKey, known: [..String]) -> DeserializeError {
+    return match key {
+        CaseKey::Disc(_) => DeserializeError {
+            kind: DeserializeErrorKind::UnknownVariant,
+            message: "unknown variant discriminant",
+            offset: -1,
+        },
+        CaseKey::Name(name) => unknown_name_error("variant", &name, known),
+    };
+}
+
+/// `name` is none of `known`, the wire names of a type's `what`s.
+fn unknown_name_error(what: String, name: &String, known: [..String]) -> DeserializeError {
     let mut names: List<String> = [];
-    for let name of known {
-        names.push(name);
+    for let each of known {
+        names.push(each);
     }
     return DeserializeError {
         kind: DeserializeErrorKind::UnknownVariant,
-        message: match key {
-            CaseKey::Disc(_) => "unknown variant discriminant",
-            CaseKey::Name(name) => `unknown variant: ${name}; expected ${names.join(", ")}`,
-        },
+        message: `unknown ${what}: ${name}; expected ${names.join(", ")}`,
         offset: -1,
     };
 }
@@ -1758,12 +1766,8 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Deserialize> Deserialize for 
                     return Result::Ok(case.construct(payload));
                 }
             }
-            return Result::Err(DeserializeError {
-                kind: DeserializeErrorKind::UnknownVariant,
-                message: `unknown variant: ${name}`,
-                offset: -1,
-                path: tag,
-            });
+            let unknown = unknown_name_error("variant", &name, [for let case of members { wire_name(&case, policy) }]);
+            return Result::Err(unknown.within_field(tag));
         }
         let mut va = d.begin_variant(Reflect::<V>::decl_name(), members.len())?;
         let key = case_key(&mut d, &mut va)?;
@@ -1837,11 +1841,11 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Deserialize for L {
                     }
                 }
                 if !found {
-                    return Result::Err(DeserializeError {
-                        kind: DeserializeErrorKind::UnknownVariant,
-                        message: `unknown flag: ${name}`,
-                        offset: -1,
-                    });
+                    return Result::Err(unknown_name_error(
+                        "flag",
+                        &name,
+                        [for let bit of ReflectFlags::<L>::members() { wire_name(&bit, policy) }],
+                    ));
                 }
             } else {
                 seq.end(&mut d)?;
