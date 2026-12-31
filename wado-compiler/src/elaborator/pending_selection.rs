@@ -688,7 +688,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Report that `call` reaches, on the `receiver` it settled to, another
     /// declaration than the one it was typed by.
-    fn report_retyped_selection(&mut self, call: &PendingCall, receiver: TypeId) {
+    fn report_retyped_selection(&self, call: &PendingCall, receiver: TypeId) {
         let method = &call.method_name;
         let name = self.tysys.type_table.borrow().name(receiver);
         let _ = self.emit(TypeError::CannotInferType {
