@@ -21,7 +21,10 @@ pub struct Text<F> {
 
 impl<F: Form> JsonSchema for Text<F> {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
-        return String::json_schema(&mut gen);
+        return Schema::Object(SchemaObject {
+            type: JsonTypes::String,
+            min_length: Option::Some(1),
+        });
     }
 }
 
@@ -179,7 +182,9 @@ impl<T> AtLeastOne<T> {
 
 impl<T: JsonSchema> JsonSchema for AtLeastOne<T> {
     fn json_schema(gen: &mut SchemaGenerator) -> Schema {
-        return List::<T>::json_schema(&mut gen);
+        let mut schema = List::<T>::json_schema(&mut gen).into_object();
+        schema.min_items = Option::Some(1);
+        return Schema::Object(schema);
     }
 }
 

@@ -70,6 +70,8 @@ test "tools/list states the fields a tool offers and those it returns unasked" {
     assert body.contains(`"enum":["recent","top"],"default":"recent"`);
     assert body.contains(`"enum":["posts_with_replies","posts_no_replies","posts_with_media"]`);
     assert body.contains(`"minimum":1,"maximum":100,"default":10`);
+    // An empty list, or empty text in one, is refused.
+    assert body.contains(`"items":{"type":"string","minLength":1},"minItems":1`);
     assert !body.contains("$ref") && !body.contains("anyOf");
     // Each of the 5 tools and of their 24 arguments says what it is for.
     assert body.split(`"description":`).count() - 1 == 5 + 24;
