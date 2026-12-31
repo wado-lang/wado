@@ -305,6 +305,12 @@ fields it was built with.
 
 ### A by-value `self` is a parameter like any other
 
+> Superseded in part by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md): a
+> lent name used plainly is copied, so a copyable value lent by `&mut` is copied
+> for the call as one lent by `&` is, and no reference implements a trait. The
+> first of the four rules stands.
+
 A by-value `self` is copied when its type is copyable and moved when it is
 affine, as every by-value parameter is. Four rules follow, and nothing else is
 special about a receiver.
