@@ -1,6 +1,7 @@
 //! A method call or comparison whose impl depends on what the receiver's
 //! variables settle to. The call is typed by the trait's declaration of the
-//! method, with `Self` the receiver, and its selection waits as an
+//! method, with `Self` the receiver, or by the one inherent method that may
+//! answer, and its selection waits as an
 //! [`Obligation::Pending`]. Once the body ends the receiver is settled as far as
 //! it will be: the selection is made there, the impl's signature is held to what
 //! the call was typed with, and the recorded dispatch is pointed at the impl.
@@ -15,12 +16,13 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
+use super::call::DefaultTypeBinding;
 use super::expr::IndexAccess;
 use super::infer_hole::Obligation;
 use super::method_call::InheritedFrame;
+use super::named_method::{MethodAnswer, MethodAsk, SelectedMethod, UndecidedMethod};
 use super::static_call::ReceiverId;
 use super::synth::{ArgClass, ArgSource};
-use super::trait_env::ImplTargetKey;
 use super::types::{
     MethodInfo, MethodOwner, RequiredTrait, TraitLookup, TraitMethodMatch, TypeError,
 };
@@ -51,17 +53,6 @@ pub(super) struct DispatchSite<'a> {
     pub(super) impl_slot_args: Vec<TypeId>,
     pub(super) trait_args: Vec<TypeId>,
     pub(super) method_type_args: Vec<TypeId>,
-}
-
-/// What a trait match found on a receiver's value gives its call to dispatch
-/// with.
-pub(super) struct AdoptedMatch {
-    pub(super) info: MethodInfo,
-    pub(super) trait_name: FqTraitName,
-    pub(super) matched_impl_decl: Option<DefId>,
-    pub(super) trait_impl_struct_name: Option<FqTypeName>,
-    pub(super) trait_impl_module_source: Option<ModuleSource>,
-    pub(super) blanket_binder: Option<FqTypeName>,
 }
 
 /// A call waiting for its receiver to settle before it selects.
@@ -167,17 +158,21 @@ pub(super) struct PendingCall {
     pub(super) call: AstId,
     /// The method name's token, whose use→def edge names the selected method.
     pub(super) method_id: Option<AstId>,
-    /// The receiver's value, as the lookup reads it.
+    /// The receiver as written, references included.
     pub(super) receiver: TypeId,
-    /// Set where the impls waited on were written for `&T` / `&mut T`, which
-    /// the selection asks before those for the value.
-    pub(super) ref_kind: Option<RefKind>,
     pub(super) method_name: String,
     pub(super) args: Vec<TypeId>,
     /// Each argument as the call's own selection classed it. A literal keeps
     /// its class, which admits what the type it defaulted to does not.
     pub(super) classes: Vec<ArgClass>,
-    /// What the call was typed with, from the trait's declaration.
+    /// The trait or the inherent method whose declaration typed the call. The
+    /// receiver's mode, the defaults and the method's reach were read off it,
+    /// so no other declaration may answer.
+    pub(super) typed_by: DefId,
+    /// What the parameters of `typed_by`'s inherent block stood for.
+    pub(super) block_bindings: Vec<DefaultTypeBinding>,
+    pub(super) method_type_args: Vec<TypeId>,
+    /// What the call was typed with, from `typed_by`.
     pub(super) param_types: Vec<TypeId>,
     pub(super) return_type: TypeId,
     /// What the call's context expects of its result.
@@ -200,18 +195,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &self,
         trait_match: TraitMethodMatch,
         base_type_id: TypeId,
-    ) -> AdoptedMatch {
+        ref_kind: RefKind,
+    ) -> SelectedMethod {
         let owner = trait_match.owner_for(base_type_id, &self.tysys.type_table.borrow());
         let mut info = trait_match.method_info;
         info.is_ref_impl = true;
         info.owner = owner;
-        AdoptedMatch {
+        SelectedMethod {
             info,
-            trait_name: trait_match.trait_name,
+            trait_name: Some(trait_match.trait_name),
             matched_impl_decl: trait_match.impl_struct_fq.head().def(),
             trait_impl_struct_name: Some(trait_match.impl_struct_fq),
             trait_impl_module_source: Some(trait_match.impl_module_source),
             blanket_binder: trait_match.blanket_binder,
+            ref_kind: Some(ref_kind),
         }
     }
 
@@ -221,7 +218,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         trait_match: TraitMethodMatch,
         base_type_id: TypeId,
         required_trait: Option<&RequiredTrait>,
-    ) -> AdoptedMatch {
+    ) -> SelectedMethod {
         let mut info = trait_match.method_info;
         // A blanket answers a parameter's call only until the instance names
         // its type, where an impl written for that type outranks it. So a call
@@ -243,14 +240,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             };
             info.impl_slot_args = Vec::new();
             info.trait_args = asked;
-            return AdoptedMatch {
-                info,
-                trait_name: trait_match.trait_name.with_args(names),
-                matched_impl_decl: None,
-                trait_impl_struct_name: None,
-                trait_impl_module_source: None,
-                blanket_binder: None,
-            };
+            let trait_name = trait_match.trait_name.with_args(names);
+            return SelectedMethod::unmatched(Some(trait_name), info);
         }
         let trait_name = trait_match.trait_name;
         let mut trait_impl_struct_name = None;
@@ -277,13 +268,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             trait_impl_struct_name = Some(trait_match.impl_struct_fq.clone());
         }
-        AdoptedMatch {
+        SelectedMethod {
             info,
-            trait_name,
+            trait_name: Some(trait_name),
             matched_impl_decl: trait_match.impl_struct_fq.head().def(),
             trait_impl_struct_name,
             trait_impl_module_source: Some(trait_match.impl_module_source),
             blanket_binder: trait_match.blanket_binder,
+            ref_kind: None,
         }
     }
 
@@ -593,51 +585,42 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             })
             .collect();
-        let value_target = self.impl_target_of(receiver);
-        let lookup_at = |this: &mut Self, target: &ImplTargetKey| {
-            this.find_trait_method_for_type(
-                target,
-                &call.method_name,
-                this.tysys.impl_position_args(receiver).as_deref(),
-                Some(receiver),
-                call.span,
-                None,
-                Some(ArgSource::Classes {
-                    classes: classes.clone(),
-                    expected: call.expected,
-                }),
-            )
-        };
-        // As an immediate call asks: the impls written for the reference
-        // first, then those for the value it points at, which answers ahead
-        // of a reference blanket's `&self` method.
-        let (lookup, ref_kind) = match call.ref_kind {
-            Some(kind) => match lookup_at(self, &ImplTargetKey::Ref(kind)) {
-                TraitLookup::Missing => (lookup_at(self, &value_target), None),
-                TraitLookup::Found(found) if found.answers_behind_referent() => {
-                    match lookup_at(self, &value_target) {
-                        TraitLookup::Missing => {
-                            for tie in &found.tie_behind_referent {
-                                let _ = self.emit(tie.clone());
-                            }
-                            (TraitLookup::Found(found), Some(kind))
-                        }
-                        at_value => (at_value, None),
-                    }
-                }
-                lookup => (lookup, Some(kind)),
+        let named = self.named_method(
+            MethodAsk {
+                receiver,
+                method_name: &call.method_name,
+                span: call.span,
+                // A call reached through a bound names its trait, so none waits.
+                call: None,
+                required_trait: None,
             },
-            None => (lookup_at(self, &value_target), None),
-        };
-        match lookup {
-            TraitLookup::Undecided(_) => return Some(call),
-            TraitLookup::AwaitsClosureRow { .. } => {
-                unreachable!("a waiting call classes its closures by their types")
+            ArgSource::Classes {
+                classes,
+                expected: call.expected,
+            },
+        );
+        let receiver = self.tysys.get_base_type(named.receiver);
+        match named.answer {
+            MethodAnswer::Undecided(undecided) => {
+                assert!(
+                    !matches!(
+                        undecided,
+                        UndecidedMethod::Impls {
+                            lookup: TraitLookup::AwaitsClosureRow { .. },
+                            ..
+                        }
+                    ),
+                    "a waiting call classes its closures by their types"
+                );
+                return Some(call);
             }
-            TraitLookup::Found(found) => {
-                self.select_pending(id, &call, &args, ref_kind, receiver, *found);
+            MethodAnswer::Selected(selected) if selected.declaration() != Some(call.typed_by) => {
+                self.report_retyped_selection(&call, receiver);
             }
-            TraitLookup::Missing => {
+            MethodAnswer::Selected(selected) => {
+                self.select_pending(id, &call, &args, receiver, *selected);
+            }
+            MethodAnswer::Missing => {
                 if !self.report_unmet_impl_bound(receiver, call.span, |s, def| {
                     s.impl_offers_method(def, &call.method_name, None)
                 }) {
@@ -650,7 +633,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     });
                 }
             }
-            TraitLookup::Reported => {}
         }
         None
     }
@@ -704,29 +686,48 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         None
     }
 
-    /// Point pending selection `id` at the impl `found` answers it with, and
-    /// hold the impl's signature to what the call was typed with.
+    /// Report that `call` reaches, on the `receiver` it settled to, another
+    /// declaration than the one it was typed by.
+    fn report_retyped_selection(&self, call: &PendingCall, receiver: TypeId) {
+        let method = &call.method_name;
+        let name = self.tysys.type_table.borrow().name(receiver);
+        let _ = self.emit(TypeError::CannotInferType {
+            message: format!(
+                "the receiver settles to `{name}` only after this call, and another declaration answers `{method}` there; annotate it"
+            ),
+            span: call.span,
+        });
+    }
+
+    /// Point pending selection `id` at the method `selected`, and hold its
+    /// signature to what the call was typed with. `receiver` is the value the
+    /// method was found on.
     fn select_pending(
         &mut self,
         id: usize,
         selection: &PendingCall,
         args: &[TypeId],
-        ref_kind: Option<RefKind>,
         receiver: TypeId,
-        found: TraitMethodMatch,
+        selected: SelectedMethod,
     ) {
-        let ref_owner =
-            ref_kind.map(|_| found.owner_for(receiver, &self.tysys.type_table.borrow()));
-        let impl_struct_fq = found.impl_struct_fq.clone();
-        let mut adopted = self.adopt_trait_match(found, receiver, None);
-        if let Some(owner) = ref_owner {
-            adopted.info.is_ref_impl = true;
-            adopted.info.owner = owner;
-            adopted.trait_impl_struct_name = Some(impl_struct_fq);
-        }
-        let info = adopted.info;
+        let info = selected.info;
         let mut param_types = info.param_types.clone();
         let mut return_type = info.return_type;
+        for typed in &selection.block_bindings {
+            let selected = (info.impl_type_bindings.iter())
+                .find(|selected| selected.param == typed.param)
+                .expect("one block binds one list of parameters");
+            self.equate(typed.settled.type_arg(), selected.settled.type_arg());
+        }
+        let method_type_args = self.apply_infer_holes_each(&selection.method_type_args);
+        if !method_type_args.is_empty() {
+            let own = (self.tysys.type_table.borrow())
+                .bind_params(&info.method_type_param_ids, &method_type_args);
+            for param in &mut param_types {
+                *param = self.substitute_map_in_frame(&own, *param);
+            }
+            return_type = self.substitute_map_in_frame(&own, return_type);
+        }
         if let Some(base) = info.owner.newtype_base() {
             let frame = InheritedFrame {
                 base,
@@ -764,14 +765,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             owner: info.owner,
             base_type_id: receiver,
             method_name: &selection.method_name,
-            trait_name: Some(adopted.trait_name),
-            matched_impl_decl: adopted.matched_impl_decl,
-            matched_ref_kind: ref_kind,
-            trait_impl_struct_name: adopted.trait_impl_struct_name,
-            trait_impl_module_source: adopted.trait_impl_module_source,
+            trait_name: selected.trait_name,
+            matched_impl_decl: selected.matched_impl_decl,
+            matched_ref_kind: selected.ref_kind,
+            trait_impl_struct_name: selected.trait_impl_struct_name,
+            trait_impl_module_source: selected.trait_impl_module_source,
             inherent_impl_module: info.impl_module,
             struct_module,
-            blanket_binder: adopted.blanket_binder,
+            blanket_binder: selected.blanket_binder,
             dispatched_method_def: info.method_def,
             dispatched_impl_block: info.impl_block,
             from_concrete_impl: info.from_concrete_impl,
@@ -779,7 +780,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             cm_name: info.cm_name,
             impl_slot_args: info.impl_slot_args,
             trait_args: info.trait_args,
-            method_type_args: Vec::new(),
+            method_type_args,
         });
         self.infer_holes.select(
             id,
