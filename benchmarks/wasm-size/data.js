@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798688145241,
+  "lastUpdate": 1798689274939,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107769,6 +107769,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/0f97c93cc61b83882575a937273162c684f16abb"
         },
         "date": 1798688144464,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "76ff2f8fbb07e9db228fa9a1c8da3e4cca61d1a8",
+          "message": "Merge pull request #3426 from wado-lang/gfx/generated-code-by-declaration\n\nfix(compiler): code the compiler writes into a module works whatever names the module declares",
+          "timestamp": "2026-12-31T02:43:49Z",
+          "tree_id": "87180892575359a58904483a130bb4c15da26933",
+          "url": "https://github.com/wado-lang/wado/commit/76ff2f8fbb07e9db228fa9a1c8da3e4cca61d1a8"
+        },
+        "date": 1798689273933,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
