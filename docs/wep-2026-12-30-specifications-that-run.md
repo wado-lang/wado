@@ -1,6 +1,6 @@
 # WEP: Specifications That Run
 
-Status: draft. The [open questions](#open-questions) are not decided.
+Status: adopted.
 
 ## Context
 
@@ -102,12 +102,10 @@ tell apart everything the specification does.
 ### It is judged by mutation testing
 
 A specification is finished when each mutant of the implementation it covers is
-killed or explained: the mutant is equivalent, or it is in what the
-specification leaves out. Any other survivor is one of two things. An input is
-missing, or the behaviour is not decided, and then a person decides it.
-
-`wado test` will make the mutants itself, as
-[WEP: Mutation Testing](./wep-2026-12-30-mutation-testing.md) says.
+killed or explained.
+[WEP: Mutation Testing](./wep-2026-12-30-mutation-testing.md#what-a-survivor-asks-for)
+says what a survivor can mean and what to do about it. With that proposal,
+`wado test` makes the mutants itself.
 
 ### A person walks it
 
@@ -136,18 +134,12 @@ inputs, and by a proof. Each step costs more than the one before. A proof is for
 where a rare mistake costs much, as in `core:deflate`, which `lean/` holds to
 its RFCs.
 
-## Open Questions
-
-### Should a `test` take parameters?
-
-A test today builds its own inputs. Unidiff's needed 98 lines to enumerate and
-draw them, and WebSocket's needed a search over states instead. A `test` that
-declares what it needs could leave the enumerating, the drawing, the seed and
-the shortening of a failure to the runner. Two trials that share no code are too
-few to say what such a test would declare.
-
 ## Known Gaps
 
+- A `test` takes no parameters, so each specification writes the code that
+  enumerates and draws its inputs. Unidiff's took 98 lines, WebSocket's searches
+  states instead, and the two share nothing. A random input that fails is not
+  shortened.
 - A specification of a package is not quoted by its documents, as `rules/` is by
   the language's specification. A document may restate it and drift.
 - The visibility rule has not been judged by mutation testing of the compiler.
