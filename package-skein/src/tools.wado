@@ -19,8 +19,13 @@ variant ParamKind {
     /// A date, or a timestamp with its offset. The API ignores one it cannot
     /// read, and answers as if none was given.
     Date,
-    OneOf(List<String>),
+    OneOf(Choice),
     Integer(IntegerRange),
+}
+
+struct Choice {
+    names: List<String>,
+    default: String,
 }
 
 struct IntegerRange {
@@ -205,7 +210,7 @@ global LIMIT: Param = Param {
 pub global TOOLS: List<Tool> = [
     Tool {
         title: "Search Bluesky posts",
-        description: "Search public Bluesky posts of all time; for a recent topic, give `since`. " + "For older hits, sort by `recent` and search again with `until` set to the last `createdAt`. " + "Read the replies of a hit by passing its `uri` to feed.getPostThread.",
+        description: "Search public Bluesky posts of all time; for a recent topic, give `since`. " + "For older hits, search again with `until` set to the last `createdAt`, sorted by `recent`. " + "Read the replies of a hit by passing its `uri` to feed.getPostThread.",
         nsid: "app.bsky.feed.searchPostsV2",
         // Without it the API searches recent posts alone, and does not say so.
         fixed: [
@@ -221,8 +226,11 @@ pub global TOOLS: List<Tool> = [
             },
             Param {
                 name: "sort",
-                kind: ParamKind::OneOf(["recent", "top"]),
-                description: "Default `top`.",
+                kind: ParamKind::OneOf(Choice {
+                    names: ["recent", "top"],
+                    default: "recent",
+                }),
+                description: "Newest first, or by the search's ranking. The API's own default is `top`.",
             },
             Param {
                 name: "authors",
@@ -300,8 +308,11 @@ pub global TOOLS: List<Tool> = [
             },
             Param {
                 name: "filter",
-                kind: ParamKind::OneOf(["posts_with_replies", "posts_no_replies", "posts_with_media"]),
-                description: "Default `posts_with_replies`.",
+                kind: ParamKind::OneOf(Choice {
+                    names: ["posts_with_replies", "posts_no_replies", "posts_with_media"],
+                    default: "posts_with_replies",
+                }),
+                description: "Which posts to list.",
             },
             LIMIT,
             CURSOR,
@@ -365,8 +376,13 @@ impl Param {
                     description,
                 };
             },
-            OneOf(choices) => {
-                return { type: "string", enum: strings(&choices), description };
+            OneOf(choice) => {
+                return {
+                    type: "string",
+                    enum: strings(&choice.names),
+                    default: Value::String(choice.default),
+                    description,
+                };
             },
             Integer(r) => {
                 return {
@@ -392,9 +408,11 @@ impl Param {
                 "look like at://<handle or DID>/app.bsky.feed.post/<id> or https://bsky.app/profile/<handle or DID>/post/<id>",
             ],
             _::Date => [rewritten(&given, &api_date).map(&one), "be a date such as 2026-07-28, or 2026-07-28T09:00:00Z"],
-            OneOf(choices) => [
-                rewritten(&given, &|text| if choices.contains(&text) { Option::Some(text) } else { null }).map(&one),
-                `be one of ${choices.join(", ")}`,
+            OneOf(choice) => [
+                rewritten(&given, &|text| if choice.names.contains(&text) { Option::Some(text) } else { null }).map(
+                    &one,
+                ),
+                `be one of ${choice.names.join(", ")}`,
             ],
             Integer(r) => [
                 match integer(&given) {
@@ -525,6 +543,7 @@ impl Tool {
             let given = match arguments.get(param.name) {
                 Some(value) => value,
                 null => match &param.kind {
+                    OneOf(choice) => Value::String(choice.default),
                     Integer(r) => Value::Int(r.default),
                     _ => {
                         if param.required {

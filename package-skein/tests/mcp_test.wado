@@ -93,6 +93,7 @@ test "tools/list states the fields a tool offers and those it returns unasked" {
     }
     assert reply.body.contains(`"default":["uri","author","text","createdAt"]`);
     assert reply.body.contains(`"required":["q"],"additionalProperties":false`);
+    assert reply.body.contains(`"enum":["recent","top"],"default":"recent"`);
 }
 
 test "an initialize handshake is told which version to speak" {
@@ -189,7 +190,7 @@ test "a search returns the default fields, and no cursor it could not take back"
     let [failed, text] = called(&mut api, "feed.searchPosts", `{"query":"x","since":"2026-01-01"}`);
     assert !failed;
     assert text == `{"items":[${POST_CUT}]}`;
-    assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&since=2026-01-01&limit=10";
+    assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&sort=recent&since=2026-01-01&limit=10";
 }
 
 test "a list is sent as one parameter for each value" {
@@ -197,10 +198,10 @@ test "a list is sent as one parameter for each value" {
     let [failed, _] = called(
         &mut api,
         "feed.searchPosts",
-        `{"query":"x","domains":["a.example","b.example"],"excludeAuthors":["c.example"]}`,
+        `{"query":"x","sort":"top","domains":["a.example","b.example"],"excludeAuthors":["c.example"]}`,
     );
     assert !failed;
-    assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&excludeAuthors=c.example&domains=a.example&domains=b.example&limit=10";
+    assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&sort=top&excludeAuthors=c.example&domains=a.example&domains=b.example&limit=10";
 }
 
 test "named fields replace the defaults, and an absent one is left out" {
@@ -259,7 +260,7 @@ test "a timestamp is sent in the one form the API is sure to read" {
         let mut api = Canned { body: `{"posts":[]}` };
         let [failed, _] = called(&mut api, "feed.searchPosts", `{"query":"x","since":"${since}"}`);
         assert !failed;
-        assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&since=2026-07-28T07:00:00Z&limit=10";
+        assert api.asked[0] == "app.bsky.feed.searchPostsV2?allTime=true&query=x&sort=recent&since=2026-07-28T07:00:00Z&limit=10";
     }
 }
 
