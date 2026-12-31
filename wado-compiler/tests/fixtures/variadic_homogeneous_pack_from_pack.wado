@@ -1,0 +1,42 @@
+//! A call settles the length of `[..X]` from a tuple whose own length is the
+//! caller's pack, as from one written out.
+//! See docs/spec-functions.md § Homogeneous Packs.
+
+fn total(texts: [..String]) -> i32 {
+    let mut n = 0;
+    for let text of texts { n += text.len(); }
+    return n;
+}
+
+fn first<T>(ahead: T, rest: [..T]) -> List<T> {
+    let mut out = [ahead] as List<T>;
+    for let item of rest { out.push(item); }
+    return out;
+}
+
+fn doubled(values: [..i32]) -> [..i32] {
+    return [for let v of values { v * 2 }];
+}
+
+fn forwarded(texts: [..String]) -> i32 { return total(texts); }
+
+fn mapped<..F: Inspect>(t: [..F]) -> i32 { return total([for let v of t { `${v:?}` }]); }
+
+fn listed<..F: Inspect>(t: [..F]) -> List<String> {
+    return List::from_tuple([for let v of t { `${v:?}` }]);
+}
+
+fn behind<..F: Inspect>(t: [..F]) -> List<String> {
+    return first("0", [for let v of t { `${v:?}` }]);
+}
+
+fn quadrupled(values: [..i32]) -> [..i32] { return doubled(doubled(values)); }
+
+test {
+    assert forwarded(["a", "bc"]) == 3;
+    assert mapped([1, true]) == 5;
+    assert mapped([]) == 0;
+    assert listed([1, true]) == ["1", "true"];
+    assert behind([1, true]) == ["0", "1", "true"];
+    assert quadrupled([1, 2]) == [4, 8];
+}
