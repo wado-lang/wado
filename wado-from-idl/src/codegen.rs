@@ -2,11 +2,24 @@
 
 use std::fmt::Write;
 
+use wado_compiler::attribute::COMPILER_ITEM;
+use wado_compiler::compiler_item::CompilerItem;
+use wado_compiler::kiln::request_adapter::KILN_TYPES_INTERFACE;
+
 use crate::ir::{
     WadoConstant, WadoEnum, WadoFlags, WadoFunction, WadoInterface, WadoModule, WadoParam,
     WadoResource, WadoStruct, WadoType, WadoTypeDef, WadoVariant, WadoWorld, WadoWorldExport,
     WadoWorldExportFn, WadoWorldExportInterface, WadoWorldImport,
 };
+
+/// The compiler item the type with the `#[cm("…")]` path `cm` is, if it is one:
+/// a generated module takes no mark by hand.
+fn compiler_item_of(cm: &str) -> Option<CompilerItem> {
+    match cm.split_once('#')? {
+        (KILN_TYPES_INTERFACE, "input-file") => Some(CompilerItem::KilnInputFile),
+        _ => None,
+    }
+}
 
 pub struct WadoCodeGenerator {
     output: String,
@@ -164,6 +177,9 @@ impl WadoCodeGenerator {
         self.write_doc_comment(s.doc_comment.as_ref());
         if let Some(ref attr) = s.cm_attr {
             self.writeln(&format!("#[cm(\"{attr}\")]"));
+            if let Some(item) = compiler_item_of(attr) {
+                self.writeln(&format!("#[{COMPILER_ITEM}(\"{}\")]", item.attr_name()));
+            }
         }
         let affine = if s.is_affine { "affine " } else { "" };
         self.writeln(&format!("pub {affine}struct {} {{", s.name));

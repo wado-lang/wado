@@ -1,0 +1,11 @@
+// A Kiln generator claiming a compiler item, which only the standard library
+// may.
+
+use { Request, Response, Error } from "core:kiln";
+
+#[compiler_item("list")]
+fn claimed() {}
+
+export fn generate(_req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response { files: [] });
+}

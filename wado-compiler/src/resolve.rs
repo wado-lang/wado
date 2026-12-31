@@ -478,6 +478,9 @@ impl Resolutions {
         };
         let unwalked: Vec<_> = judged_modules(modules, served).collect();
         for &(module_source, module) in &unwalked {
+            for (&site, &decl) in module.decl_refs() {
+                own.refs.insert(site, Resolution::Def(defs.def_at(decl)));
+            }
             let mut resolver = Resolver {
                 module: module_source,
                 symbols,
@@ -487,6 +490,7 @@ impl Resolutions {
                 locals: Vec::new(),
                 bindings: Vec::new(),
                 scopes: &scopes,
+                decl_refs: module.decl_refs(),
                 walked: &mut own,
                 used_imports: hashmap::IndexSet::default(),
                 namespaces: namespace_import_names(module).collect(),
@@ -1058,6 +1062,8 @@ struct Resolver<'a> {
     /// not here.
     bindings: Vec<IndexMap<String, Span>>,
     scopes: &'a Scopes,
+    /// The sites the compiler wrote by declaration, answered ahead of the walk.
+    decl_refs: &'a IndexMap<AstId, AstId>,
     /// Where the walk files what it finds.
     walked: &'a mut Walked,
     /// This module's imports, by local name, that answered one of its sites. A
@@ -1238,6 +1244,9 @@ impl Resolver<'_> {
 
     /// Resolve `key` as a type-position name written at `site`, and record it.
     fn record_name(&mut self, site: AstId, key: &str) {
+        if self.decl_refs.contains_key(&site) {
+            return;
+        }
         let answer = self.resolve_name(key);
         self.record(site, key, answer);
     }

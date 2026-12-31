@@ -60,9 +60,9 @@ pub fn namespace_member_alias(namespace: &str, member: &str) -> String {
 }
 
 /// Split a `ns$member` alias into its namespace and member. The member is an
-/// identifier, so the last separator splits them, a minted `$ns` included. A
-/// minted name holds its one `$` first, so it splits off no namespace and is
-/// no alias: `$a:x/trip::Inner` is a type of the interface minted `$a:x/trip`.
+/// identifier, so the last separator splits them. A minted name holds its one
+/// `$` first, so it splits off no namespace and is no alias:
+/// `$a:x/trip::Inner` is a type of the interface minted `$a:x/trip`.
 pub fn split_namespace_member(name: &str) -> Option<(&str, &str)> {
     name.rsplit_once(NAMESPACE_MEMBER_SEP)
         .filter(|(namespace, _)| !namespace.is_empty())
@@ -1344,17 +1344,6 @@ pub const MODULES_INIT_FUNCTION: &str = "$initialize_modules";
 /// The global [`MODULES_INIT_FUNCTION`] sets once, so a second entry into the
 /// component re-runs no initializer.
 pub const MODULES_INIT_FLAG: &str = "$modules_initialized";
-
-/// The namespace a Kiln generator's request adapter imports `core:kiln` under,
-/// so what it names cannot meet a name the generator declares or imports.
-pub const KILN_ADAPTER_NAMESPACE: &str = "$kiln";
-
-/// `item` of `core:kiln`, as the request adapter spells it: the alias the
-/// namespace import registers, which a type name resolves by as any name does.
-#[must_use]
-pub fn kiln_adapter_path(item: &str) -> String {
-    namespace_member_alias(KILN_ADAPTER_NAMESPACE, item)
-}
 
 /// The export a Kiln generator provides, and the name its author gives it.
 pub const KILN_GENERATE: &str = "generate";

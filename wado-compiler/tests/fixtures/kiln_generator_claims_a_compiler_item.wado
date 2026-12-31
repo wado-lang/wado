@@ -1,0 +1,14 @@
+// A generator cannot claim a compiler item, and one that tries is told so: the
+// request adapter takes `List` from the standard library alone.
+
+use { total } from "./sub/kiln/value.schema"
+    with {
+        generator: { module: "./sub/kiln/compiler_item_generator.wado" },
+    };
+
+export fn run() {
+    assert total() == 1;
+}
+
+__DATA__
+{"compile_error": "compiler_item_generator.wado:6:1: error: `compiler_item` is valid only in the standard library"}
