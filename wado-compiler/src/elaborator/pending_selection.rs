@@ -185,54 +185,6 @@ pub(crate) struct SelectedDispatch {
 }
 
 impl<H: CompilerHost> Elaborator<'_, H> {
-<<<<<<< HEAD
-||||||| 9a91cf207b6
-    /// What `trait_match`, found among the impls for a reference to
-    /// `base_type_id`, dispatches a call with.
-    pub(super) fn adopt_ref_match(
-        &self,
-        trait_match: TraitMethodMatch,
-        base_type_id: TypeId,
-    ) -> AdoptedMatch {
-        let owner = trait_match.owner_for(base_type_id, &self.tysys.type_table.borrow());
-        let mut info = trait_match.method_info;
-        info.is_ref_impl = true;
-        info.owner = owner;
-        AdoptedMatch {
-            info,
-            trait_name: trait_match.trait_name,
-            matched_impl_decl: trait_match.impl_struct_fq.head().def(),
-            trait_impl_struct_name: Some(trait_match.impl_struct_fq),
-            trait_impl_module_source: Some(trait_match.impl_module_source),
-            blanket_binder: trait_match.blanket_binder,
-        }
-    }
-
-=======
-    /// What `trait_match`, found among the impls for a reference to
-    /// `base_type_id`, dispatches a call with.
-    pub(super) fn adopt_ref_match(
-        &self,
-        trait_match: TraitMethodMatch,
-        base_type_id: TypeId,
-        ref_kind: RefKind,
-    ) -> SelectedMethod {
-        let owner = trait_match.owner_for(base_type_id, &self.tysys.type_table.borrow());
-        let mut info = trait_match.method_info;
-        info.is_ref_impl = true;
-        info.owner = owner;
-        SelectedMethod {
-            info,
-            trait_name: Some(trait_match.trait_name),
-            matched_impl_decl: trait_match.impl_struct_fq.head().def(),
-            trait_impl_struct_name: Some(trait_match.impl_struct_fq),
-            trait_impl_module_source: Some(trait_match.impl_module_source),
-            blanket_binder: trait_match.blanket_binder,
-            ref_kind: Some(ref_kind),
-        }
-    }
-
->>>>>>> origin/main
     /// What `trait_match` dispatches a call on `base_type_id` with.
     pub(super) fn adopt_trait_match(
         &self,
@@ -292,7 +244,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             trait_impl_struct_name,
             trait_impl_module_source: Some(trait_match.impl_module_source),
             blanket_binder: trait_match.blanket_binder,
-            ref_kind: None,
         }
     }
 
@@ -602,65 +553,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
             })
             .collect();
-<<<<<<< HEAD
-        let lookup = self.find_trait_method_for_type(
-            &self.impl_target_of(receiver),
-            &call.method_name,
-            self.tysys.impl_position_args(receiver).as_deref(),
-            Some(receiver),
-            call.span,
-            None,
-            Some(ArgSource::Classes {
-                classes,
-                expected: call.expected,
-            }),
-        );
-        match lookup {
-            TraitLookup::Undecided(_) => return Some(call),
-            TraitLookup::AwaitsClosureRow { .. } => {
-                unreachable!("a waiting call classes its closures by their types")
-||||||| 9a91cf207b6
-        let value_target = self.impl_target_of(receiver);
-        let lookup_at = |this: &mut Self, target: &ImplTargetKey| {
-            this.find_trait_method_for_type(
-                target,
-                &call.method_name,
-                this.tysys.impl_position_args(receiver).as_deref(),
-                Some(receiver),
-                call.span,
-                None,
-                Some(ArgSource::Classes {
-                    classes: classes.clone(),
-                    expected: call.expected,
-                }),
-            )
-        };
-        // As an immediate call asks: the impls written for the reference
-        // first, then those for the value it points at, which answers ahead
-        // of a reference blanket's `&self` method.
-        let (lookup, ref_kind) = match call.ref_kind {
-            Some(kind) => match lookup_at(self, &ImplTargetKey::Ref(kind)) {
-                TraitLookup::Missing => (lookup_at(self, &value_target), None),
-                TraitLookup::Found(found) if found.answers_behind_referent() => {
-                    match lookup_at(self, &value_target) {
-                        TraitLookup::Missing => {
-                            for tie in &found.tie_behind_referent {
-                                let _ = self.emit(tie.clone());
-                            }
-                            (TraitLookup::Found(found), Some(kind))
-                        }
-                        at_value => (at_value, None),
-                    }
-                }
-                lookup => (lookup, Some(kind)),
-            },
-            None => (lookup_at(self, &value_target), None),
-        };
-        match lookup {
-            TraitLookup::Undecided(_) => return Some(call),
-            TraitLookup::AwaitsClosureRow { .. } => {
-                unreachable!("a waiting call classes its closures by their types")
-=======
         let named = self.named_method(
             MethodAsk {
                 receiver,
@@ -675,32 +567,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 expected: call.expected,
             },
         );
-        let receiver = self.tysys.get_base_type(named.receiver);
+        let receiver = self.tysys.get_base_type(receiver);
         match named.answer {
             MethodAnswer::Undecided(undecided) => {
                 assert!(
                     !matches!(
                         undecided,
-                        UndecidedMethod::Impls {
-                            lookup: TraitLookup::AwaitsClosureRow { .. },
-                            ..
-                        }
+                        UndecidedMethod::Impls(TraitLookup::AwaitsClosureRow { .. })
                     ),
                     "a waiting call classes its closures by their types"
                 );
                 return Some(call);
->>>>>>> origin/main
             }
-<<<<<<< HEAD
-            TraitLookup::Found(found) => {
-                self.select_pending(id, &call, &args, receiver, *found);
-||||||| 9a91cf207b6
-            TraitLookup::Found(found) => {
-                self.select_pending(id, &call, &args, ref_kind, receiver, *found);
-=======
             MethodAnswer::Selected(selected) if selected.declaration() != Some(call.typed_by) => {
                 self.report_retyped_selection(&call, receiver);
->>>>>>> origin/main
             }
             MethodAnswer::Selected(selected) => {
                 self.select_pending(id, &call, &args, receiver, *selected);
@@ -795,23 +675,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: TypeId,
         selected: SelectedMethod,
     ) {
-<<<<<<< HEAD
-        let adopted = self.adopt_trait_match(found, receiver, None);
-        let info = adopted.info;
-||||||| 9a91cf207b6
-        let ref_owner =
-            ref_kind.map(|_| found.owner_for(receiver, &self.tysys.type_table.borrow()));
-        let impl_struct_fq = found.impl_struct_fq.clone();
-        let mut adopted = self.adopt_trait_match(found, receiver, None);
-        if let Some(owner) = ref_owner {
-            adopted.info.is_ref_impl = true;
-            adopted.info.owner = owner;
-            adopted.trait_impl_struct_name = Some(impl_struct_fq);
-        }
-        let info = adopted.info;
-=======
         let info = selected.info;
->>>>>>> origin/main
         let mut param_types = info.param_types.clone();
         let mut return_type = info.return_type;
         for typed in &selection.block_bindings {
@@ -866,24 +730,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             owner: info.owner,
             base_type_id: receiver,
             method_name: &selection.method_name,
-<<<<<<< HEAD
-            trait_name: Some(adopted.trait_name),
-            matched_impl_decl: adopted.matched_impl_decl,
-            trait_impl_struct_name: adopted.trait_impl_struct_name,
-            trait_impl_module_source: adopted.trait_impl_module_source,
-||||||| 9a91cf207b6
-            trait_name: Some(adopted.trait_name),
-            matched_impl_decl: adopted.matched_impl_decl,
-            matched_ref_kind: ref_kind,
-            trait_impl_struct_name: adopted.trait_impl_struct_name,
-            trait_impl_module_source: adopted.trait_impl_module_source,
-=======
             trait_name: selected.trait_name,
             matched_impl_decl: selected.matched_impl_decl,
-            matched_ref_kind: selected.ref_kind,
             trait_impl_struct_name: selected.trait_impl_struct_name,
             trait_impl_module_source: selected.trait_impl_module_source,
->>>>>>> origin/main
             inherent_impl_module: info.impl_module,
             struct_module,
             blanket_binder: selected.blanket_binder,

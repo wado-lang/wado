@@ -25,14 +25,8 @@ use super::callee::StaticMethodRef;
 use super::coercion::ExpectedReturn;
 use super::infer_hole::WrittenHole;
 use super::instantiate::{InstanceKind, Instantiation};
-<<<<<<< HEAD
 use super::method_lookup::MethodInferenceInput;
-||||||| 9a91cf207b6
-use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl};
-=======
-use super::method_lookup::{MethodInferenceInput, is_blanket_ref_impl};
 use super::named_method::{MethodAnswer, MethodAsk, NamedMethod, SelectedMethod};
->>>>>>> origin/main
 use super::pending_selection::{DispatchSite, PendingCall};
 use super::reflect::ReflectDispatch;
 use super::sem::types::{CalleeParams, StaticMethodDispatch};
@@ -372,36 +366,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             receiver = self.apply_infer_holes(receiver);
         }
 
-<<<<<<< HEAD
-||||||| 9a91cf207b6
-        // A diagnostic names the receiver as written. A qualified call takes
-        // no newtype for its receiver, so only a method call views one.
-        let named_receiver = receiver;
-        let wrapped = if required_trait.is_none() {
-            self.method_receiver_view(receiver, method_name)
-        } else {
-            None
-        };
-        let through_wrapped = wrapped.is_some();
-        if let Some(wrapped) = wrapped {
-            receiver = wrapped;
-        }
-
-=======
         // The handle argument-directed selection classifies through (WEP
         // 2026-07-31). Constructing it costs nothing: a class is synthesized
         // only if the candidate set turns out to be an overload set.
         let mut probe = ArgProbe::new(args_ast, ctx, expected_type);
-        // A diagnostic names the receiver as written.
-        let named_receiver = receiver;
         let NamedMethod {
-            mut receiver,
-            through_wrapped,
             declared_trait,
             answer,
         } = self.named_method(
             MethodAsk {
-                receiver: named_receiver,
+                receiver,
                 method_name,
                 span,
                 call: call_id,
@@ -411,7 +385,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         let required_trait = required_trait.as_ref().or(declared_trait.as_ref());
 
->>>>>>> origin/main
         // Base (non-ref) type for method lookup. `mut`: deferred-inference may
         // concretise the receiver below.
         let mut base_type_id = self.tysys.get_base_type(receiver);
@@ -423,67 +396,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return MethodCallOutcome::no_dispatch(error);
         }
 
-<<<<<<< HEAD
-        // A default body's author reached this call through a bound, which
-        // names its trait as a qualified call names one.
-        let selection = match (&required_trait, call_id) {
-            (None, Some(call)) => self.abstract_selection(call),
-            _ => None,
-        };
-        let declared_trait = selection.as_ref().map(|s| {
-            let mut required = self.tysys.required_trait(s.trait_decl);
-            let args = match &s.trait_args {
-                Some(args) => self.at_impl_frame(args),
-                None => self.annotate_ctx.trait_ctx.self_trait_args.clone(),
-            };
-            if !args.is_empty() {
-                required.args = Some(args);
-            }
-            required
-        });
-        // A qualified call names one trait, so the inherent-method step — a
-        // different namespace — is skipped; only that trait's impls may
-        // answer.
-        let required_trait = required_trait.as_ref().or(declared_trait.as_ref());
-
-        // The handle argument-directed selection classifies through (WEP
-        // 2026-07-31). Constructing it costs nothing: a class is synthesized
-        // only if the candidate set turns out to be an overload set.
-        let mut probe = ArgProbe::new(args_ast, ctx, expected_type);
-
-||||||| 9a91cf207b6
-        // A default body's author reached this call through a bound, which
-        // names its trait as a qualified call names one.
-        let selection = match (&required_trait, call_id) {
-            (None, Some(call)) => self.abstract_selection(call),
-            _ => None,
-        };
-        let declared_trait = selection.as_ref().map(|s| {
-            let mut required = self.tysys.required_trait(s.trait_decl);
-            let args = match &s.trait_args {
-                Some(args) => self.at_impl_frame(args),
-                None => self.annotate_ctx.trait_ctx.self_trait_args.clone(),
-            };
-            if !args.is_empty() {
-                required.args = Some(args);
-            }
-            required
-        });
-        // A qualified call names one trait, so the inherent-method step — a
-        // different namespace — is skipped; only that trait's impls may
-        // answer. The ref-impl priority step still runs (with the filter):
-        // it is trait-impl lookup too, and skipping it would send
-        // `IntoIterator::into_iter(&list)` to the base type's impl where
-        // `(&list).into_iter()` selects `impl IntoIterator for &List<T>`.
-        let required_trait = required_trait.as_ref().or(declared_trait.as_ref());
-
-        // The handle argument-directed selection classifies through (WEP
-        // 2026-07-31). Constructing it costs nothing: a class is synthesized
-        // only if the candidate set turns out to be an overload set.
-        let mut probe = ArgProbe::new(args_ast, ctx, expected_type);
-
-=======
->>>>>>> origin/main
         // Where the receiver is declared, which is where its inherent methods live.
         // `v128` has no prelude impl block of its own, and lookup finds its
         // `core:simd` methods by name from this key anyway.
@@ -494,159 +406,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .impl_home(base_type_id)
             .unwrap_or_else(|| self.current_module_source.clone());
 
-<<<<<<< HEAD
-        let receiver_type_args_for_trait = self.tysys.impl_position_args(base_type_id);
-
-        let mut method_info: Option<MethodInfo> = None;
-        let mut trait_name: Option<FqTraitName> = None;
-        let mut trait_impl_module_source: Option<ModuleSource> = None;
-        let mut blanket_binder: Option<FqTypeName> = None;
-        let mut trait_impl_struct_name: Option<FqTypeName> = None;
-        let mut matched_impl_decl: Option<DefId> = None;
-
-        // An inherent method shadows the trait impls at its link of the
-        // newtype chain and every link past it; a trait impl at a nearer link
-        // answers instead. A qualified call names a trait, which no inherent
-        // method answers for.
-        let inherent = if required_trait.is_none() {
-            self.lookup_method_info(receiver, method_name)
-                .map(|info| (self.inherent_link(base_type_id, info.owner), info))
-        } else {
-            None
-        };
-
-        // A call that cannot choose its impl yet waits for the receiver to
-        // settle, typed by the trait's declaration meanwhile. It waits only
-        // where its dispatch is recorded, for the sweep to rewrite, and where
-        // no trait is named, which a qualified call would have to keep to.
-        let mut waits_for_selection = false;
-        let can_wait = call_id.is_some() && required_trait.is_none();
-
-||||||| 9a91cf207b6
-        let receiver_type_args_for_trait = self.tysys.impl_position_args(base_type_id);
-
-        let mut method_info: Option<MethodInfo> = None;
-        let mut trait_name: Option<FqTraitName> = None;
-        let mut trait_impl_module_source: Option<ModuleSource> = None;
-        let mut blanket_binder: Option<FqTypeName> = None;
-        let mut trait_impl_struct_name: Option<FqTypeName> = None;
-        let mut matched_impl_decl: Option<DefId> = None;
-        // `Some` when the ref-priority path below adopts a `&T` / `&mut T` impl,
-        // so `base_struct_name` (then `"&"` / `"&mut"`) keys back to its typed
-        // `Receiver::Ref` without re-inspecting the string.
-        let mut matched_ref_kind: Option<RefKind> = None;
-        let is_ref = self
-            .tysys
-            .type_table
-            .borrow()
-            .is_spelled_reference(receiver);
-
-        // An inherent method shadows the trait impls at its link of the
-        // newtype chain and every link past it; a trait impl at a nearer link
-        // answers instead. A qualified call names a trait, which no inherent
-        // method answers for.
-        let inherent = if required_trait.is_none() {
-            self.lookup_method_info(receiver, method_name)
-                .map(|info| (self.inherent_link(base_type_id, info.owner), info))
-        } else {
-            None
-        };
-        let trait_answers_nearer = |this: &Self, through_ref: Option<bool>| match &inherent {
-            None => true,
-            Some((link, _)) => {
-                this.trait_answers_before(base_type_id, through_ref, method_name, *link)
-            }
-        };
-
-        // If receiver is a reference type, try ref-type trait impls first.
-        // e.g., impl IntoIterator for &List<T> takes priority over impl IntoIterator for List<T>.
-        // A blanket over references (`impl Inspect for &T`) is preferred only
-        // where `answers_reference_receiver` says it answers this receiver.
-        // A default body's call whose author reached the bound's subject
-        // through a reference reads the subject, so the reference the author
-        // wrote selects no `&T` impl. The subject may be a reference itself,
-        // where `Self` is the `&T` an impl was written for.
-        let subject = if selection.as_ref().is_some_and(|s| s.through_ref) {
-            self.tysys.type_table.borrow().spelled_ref_pointee(receiver)
-        } else {
-            Some(receiver)
-        };
-        let subject_ref_kind = subject
-            .and_then(|s| RefKind::from_resolved(&self.tysys.type_table.borrow().get(s).clone()));
-        // A lookup that reported why it cannot answer leaves the call nothing
-        // more to report.
-        let mut reported = false;
-        // A call that cannot choose its impl yet waits for the receiver to
-        // settle, typed by the trait's declaration meanwhile. It waits only
-        // where its dispatch is recorded, for the sweep to rewrite, and where
-        // no trait is named, which a qualified call would have to keep to.
-        let mut waits_for_selection = false;
-        let can_wait = call_id.is_some() && required_trait.is_none();
-        // A reference blanket's `&self` method, which answers where the
-        // referent has no method of the name: both would read the same value,
-        // and the referent's is the direct one. A `&mut self` one is not
-        // adopted: it would write to a copy of the reference.
-        let mut behind_referent = None;
-        // The same of a choice among such methods the lookup left undecided:
-        // the call waits for it only where the referent has no method.
-        let mut undecided_behind_referent = None;
-        if let Some(ref_kind) = subject_ref_kind
-            && trait_answers_nearer(self, Some(ref_kind == RefKind::Mut))
-        {
-            let result = self.find_trait_method_for_type(
-                &ImplTargetKey::Ref(ref_kind),
-                method_name,
-                receiver_type_args_for_trait.as_deref(),
-                Some(base_type_id),
-                span,
-                required_trait,
-                Some(ArgSource::Exprs(&mut probe)),
-            );
-            let subject = subject.expect("a reference kind is read off the subject");
-            let ref_depth = self.tysys.type_table.borrow().spelled_ref_depth(subject);
-            let result = if ref_depth == 1 && self.undecided_behind_referent(&result, method_name) {
-                undecided_behind_referent = Some((ref_kind, subject, result));
-                TraitLookup::Missing
-            } else {
-                result
-            };
-            let result = match self.wait_or_decide(
-                result,
-                can_wait,
-                subject,
-                base_type_id,
-                method_name,
-                span,
-            ) {
-                Ok((declared, mut info)) => {
-                    waits_for_selection = true;
-                    info.is_ref_impl = true;
-                    trait_name = Some(declared);
-                    matched_ref_kind = Some(ref_kind);
-                    method_info = Some(info);
-                    TraitLookup::Missing
-                }
-                Err(result) => result,
-            };
-            reported |= matches!(result, TraitLookup::Reported);
-            if let Some(trait_match) = result.found() {
-                if trait_match.answers_reference_receiver(ref_depth) {
-                    let adopted = self.adopt_ref_match(trait_match, base_type_id);
-                    matched_impl_decl = adopted.matched_impl_decl;
-                    trait_impl_struct_name = adopted.trait_impl_struct_name;
-                    matched_ref_kind = Some(ref_kind);
-                    trait_name = Some(adopted.trait_name);
-                    method_info = Some(adopted.info);
-                    trait_impl_module_source = adopted.trait_impl_module_source;
-                    blanket_binder = adopted.blanket_binder;
-                } else if ref_depth == 1 && trait_match.answers_behind_referent() {
-                    behind_referent = Some((ref_kind, trait_match));
-                }
-            }
-        }
-
-=======
->>>>>>> origin/main
         // Reachable through both the `extends` chain and a trait impl: picking
         // either side rebinds call sites when the other grows the name. Asked
         // of the receiver alone, so no resolution order can hide one of them.
@@ -667,19 +426,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
         }
 
-<<<<<<< HEAD
-        if let Some((link, info)) = inherent
-            && !self.trait_answers_before(base_type_id, method_name, link)
-        {
-            if let Some(def) = info.impl_block {
-                self.require_selected_impl_bounds(def, base_type_id, span);
-||||||| 9a91cf207b6
-        // Look up method info based on receiver type (inherent + base type trait methods)
-        if method_info.is_none() && inherent.is_some() && !trait_answers_nearer(self, None) {
-            method_info = inherent.map(|(_, info)| info);
-            if let Some(def) = method_info.as_ref().and_then(|info| info.impl_block) {
-                self.require_selected_impl_bounds(def, base_type_id, span);
-=======
         // A call that cannot choose its impl yet waits for the receiver to
         // settle, typed by a declaration meanwhile. It waits only
         // where its dispatch is recorded, for the sweep to rewrite, and where
@@ -697,167 +443,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 waits_for_selection = declared.is_some();
                 reported = declared.is_none();
                 declared
->>>>>>> origin/main
             }
-<<<<<<< HEAD
-            method_info = Some(info);
-        }
-
-        let lookup = if method_info.is_none() {
-            self.find_trait_method_for_type(
-                &self.impl_target_of(base_type_id),
-                method_name,
-                receiver_type_args_for_trait.as_deref(),
-                Some(base_type_id),
-                span,
-                required_trait,
-                Some(ArgSource::Exprs(&mut probe)),
-            )
-        } else {
-            TraitLookup::Missing
-||||||| 9a91cf207b6
-        }
-
-        // Fall back to base type trait methods
-        let lookup = if method_info.is_none() && !reported {
-            self.find_trait_method_for_type(
-                &self.impl_target_of(base_type_id),
-                method_name,
-                receiver_type_args_for_trait.as_deref(),
-                Some(base_type_id),
-                span,
-                required_trait,
-                Some(ArgSource::Exprs(&mut probe)),
-            )
-        } else {
-            TraitLookup::Missing
-=======
             MethodAnswer::Missing => None,
->>>>>>> origin/main
         };
-<<<<<<< HEAD
-        let lookup = match self.wait_or_decide(lookup, can_wait, base_type_id, method_name, span) {
-            Ok((declared, info)) => {
-                waits_for_selection = true;
-                trait_name = Some(declared);
-                method_info = Some(info);
-                TraitLookup::Missing
-            }
-            Err(lookup) => lookup,
-        };
-        // A lookup that reported why it cannot answer leaves the call nothing
-        // more to report.
-        let reported = matches!(lookup, TraitLookup::Reported);
-        if let Some(trait_match) = lookup.found() {
-            let adopted = self.adopt_trait_match(trait_match, base_type_id, required_trait);
-            matched_impl_decl = adopted.matched_impl_decl;
-            trait_impl_struct_name = adopted.trait_impl_struct_name;
-            trait_name = Some(adopted.trait_name);
-            method_info = Some(adopted.info);
-            trait_impl_module_source = adopted.trait_impl_module_source;
-            blanket_binder = adopted.blanket_binder;
-        }
-
-        // `T: Ord` gives `T` its `cmp`, and `type Seq: SerializeSeq` gives
-        // `S::Seq` its `element`.
-        if method_info.is_none()
-            && let Some((found_trait, info)) = self.find_method_in_trait_bounds(
-                call_id,
-                method_name,
-                base_type_id,
-                span,
-                required_trait,
-                ArgSource::Exprs(&mut probe),
-            )
-        {
-            trait_name = Some(found_trait);
-            method_info = Some(info);
-        }
-||||||| 9a91cf207b6
-        let lookup = match self.wait_or_decide(
-            lookup,
-            can_wait,
-            base_type_id,
-            base_type_id,
-            method_name,
-            span,
-        ) {
-            Ok((declared, info)) => {
-                waits_for_selection = true;
-                trait_name = Some(declared);
-                method_info = Some(info);
-                TraitLookup::Missing
-            }
-            Err(lookup) => lookup,
-        };
-        reported |= matches!(lookup, TraitLookup::Reported);
-        if let Some(trait_match) = lookup.found() {
-            let adopted = self.adopt_trait_match(trait_match, base_type_id, required_trait);
-            matched_impl_decl = adopted.matched_impl_decl;
-            trait_impl_struct_name = adopted.trait_impl_struct_name;
-            trait_name = Some(adopted.trait_name);
-            method_info = Some(adopted.info);
-            trait_impl_module_source = adopted.trait_impl_module_source;
-            blanket_binder = adopted.blanket_binder;
-        }
-
-        // `T: Ord` gives `T` its `cmp`, and `type Seq: SerializeSeq` gives
-        // `S::Seq` its `element`.
-        if method_info.is_none()
-            && let Some((found_trait, info)) = self.find_method_in_trait_bounds(
-                call_id,
-                is_ref,
-                method_name,
-                base_type_id,
-                span,
-                required_trait,
-                ArgSource::Exprs(&mut probe),
-            )
-        {
-            trait_name = Some(found_trait);
-            method_info = Some(info);
-        }
-
-        if method_info.is_none()
-            && !reported
-            && let Some((ref_kind, trait_match)) = behind_referent
-        {
-            for tie in &trait_match.tie_behind_referent {
-                let _ = self.emit(tie.clone());
-            }
-            let adopted = self.adopt_ref_match(trait_match, base_type_id);
-            matched_impl_decl = adopted.matched_impl_decl;
-            trait_impl_struct_name = adopted.trait_impl_struct_name;
-            matched_ref_kind = Some(ref_kind);
-            trait_name = Some(adopted.trait_name);
-            method_info = Some(adopted.info);
-            trait_impl_module_source = adopted.trait_impl_module_source;
-            blanket_binder = adopted.blanket_binder;
-        }
-        if method_info.is_none()
-            && !reported
-            && let Some((ref_kind, subject, lookup)) = undecided_behind_referent
-        {
-            match self.wait_or_decide(lookup, can_wait, subject, base_type_id, method_name, span) {
-                Ok((declared, mut info)) => {
-                    waits_for_selection = true;
-                    info.is_ref_impl = true;
-                    trait_name = Some(declared);
-                    matched_ref_kind = Some(ref_kind);
-                    method_info = Some(info);
-                }
-                Err(decided) => {
-                    assert!(
-                        matches!(decided, TraitLookup::Reported),
-                        "an undecided lookup that cannot wait is reported"
-                    );
-                    reported = true;
-                }
-            }
-        }
-
-=======
->>>>>>> origin/main
 
         // Selection is over; the classes come out of the probe so the arguments
         // can be elaborated (which needs `ctx` mutably) and then checked. A
@@ -870,78 +458,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let synthesized = probe.take_classes();
         let typed_by = selected.as_ref().and_then(SelectedMethod::declaration);
 
-<<<<<<< HEAD
-        // Get method info (error if method not found)
-        // Track whether the lookup actually found a real method. The
-        // error-recovery branch below fabricates a placeholder MethodInfo
-        // so resolution can continue past a diagnostic, but the
-        // FunctionRef we then build mangles a non-existent method
-        // against the receiver's struct module — we MUST NOT record that
-        // as a successful dispatch in `sem.types.method_dispatch`, or
-        // reify would try to lower a call to a function that does not exist.
-        let method_found = method_info.is_some();
-        let MethodInfo {
-            method_def: dispatched_method_def,
-            impl_block: dispatched_impl_block,
-            mut return_type,
-            self_kind,
-            param_types,
-            param_is_mut,
-            owner,
-            cm_name,
-            method_type_param_ids,
-            method_own_params,
-            impl_module: inherent_impl_module,
-            from_concrete_impl,
-            param_defaults,
-            param_names,
-            consumes_self,
-            inherent,
-            defaults_module,
-            impl_type_bindings,
-            inferred_impl_slots,
-            impl_slot_args,
-            trait_args,
-        } = if let Some(info) = method_info {
-            info
-        } else {
-||||||| 9a91cf207b6
-        // Get method info (error if method not found)
-        // Track whether the lookup actually found a real method. The
-        // error-recovery branch below fabricates a placeholder MethodInfo
-        // so resolution can continue past a diagnostic, but the
-        // FunctionRef we then build mangles a non-existent method
-        // against the receiver's struct module — we MUST NOT record that
-        // as a successful dispatch in `sem.types.method_dispatch`, or
-        // reify would try to lower a call to a function that does not exist.
-        let method_found = method_info.is_some();
-        let MethodInfo {
-            method_def: dispatched_method_def,
-            impl_block: dispatched_impl_block,
-            mut return_type,
-            self_kind,
-            param_types,
-            param_is_mut,
-            owner,
-            cm_name,
-            is_ref_impl,
-            method_type_param_ids,
-            method_own_params,
-            impl_module: inherent_impl_module,
-            from_concrete_impl,
-            param_defaults,
-            param_names,
-            consumes_self,
-            inherent,
-            defaults_module,
-            impl_type_bindings,
-            inferred_impl_slots,
-            impl_slot_args,
-            trait_args,
-        } = if let Some(info) = method_info {
-            info
-        } else {
-=======
         let Some(SelectedMethod {
             info:
                 MethodInfo {
@@ -953,7 +469,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     param_is_mut,
                     owner,
                     cm_name,
-                    is_ref_impl,
                     method_type_param_ids,
                     method_own_params,
                     impl_module: inherent_impl_module,
@@ -973,10 +488,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             trait_impl_struct_name,
             trait_impl_module_source,
             blanket_binder,
-            ref_kind: matched_ref_kind,
         }) = selected
         else {
->>>>>>> origin/main
             if !reported
                 && !self.report_unmet_impl_bound(receiver, span, |s, def| {
                     s.impl_offers_method(def, method_name, required_trait)
@@ -1401,143 +914,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             let _ = self.emit(TypeError::LentFunctionCopied { span: name.span });
         }
-<<<<<<< HEAD
-        let dispatch = if method_found {
-            self.record_method_dispatch(
-                call_id,
-                dispatched_method_def,
-                &func,
-                self_kind,
-                param_is_mut,
-                defaults,
-                substituted_param_types.clone(),
-                return_type,
-                method_type_args,
-            );
-            if waits_for_selection {
-                self.wait_for_selection(PendingCall {
-                    call: call_id.expect("a call waits only where its dispatch is recorded"),
-                    method_id,
-                    receiver: base_type_id,
-                    method_name: method_name.to_string(),
-                    args,
-                    classes: synthesized
-                        .into_iter()
-                        .map(|class| class.expect("a waiting call classed every argument"))
-                        .collect(),
-                    param_types: substituted_param_types,
-                    return_type,
-                    expected: expected_type,
-                    span,
-                });
-            }
-            // The `method_found` gate keeps the error-recovery placeholder
-            // from leaking into the returned dispatch.
-            Some(DispatchedMethod {
-                self_kind,
-                func,
-                method_def: dispatched_method_def,
-||||||| 9a91cf207b6
-        let dispatch = if method_found {
-            // The receiver, a reference, where that `self` is read out of what
-            // it points to: the method is the referent's, not one of an impl
-            // written for the reference.
-            let self_out_of_reference = (consumes_self
-                && !is_ref_impl
-                && self
-                    .tysys
-                    .type_table
-                    .borrow()
-                    .ref_kind(named_receiver)
-                    .is_some())
-            .then_some(named_receiver);
-            let self_copied_out = self_out_of_reference.and_then(|receiver| {
-                let (kinds, referent) = self.tysys.type_table.borrow().reference_path(receiver);
-                let copies = kinds.contains(&RefKind::Mut)
-                    && !self
-                        .tysys
-                        .is_affine(referent, &self.annotate_ctx.trait_ctx.affine_params());
-                copies.then(|| SelfCopiedOut {
-                    method: method_name.to_string(),
-                    receiver,
-                    at: receiver_ast.map_or(span, ast::Expr::span),
-                })
-            });
-            self.record_method_dispatch(
-                call_id,
-                dispatched_method_def,
-                &func,
-                self_kind,
-                through_wrapped || matches!(owner, MethodOwner::Referent(_)),
-                param_is_mut,
-                defaults,
-                substituted_param_types.clone(),
-                return_type,
-                method_type_args,
-                self_copied_out,
-            );
-            if waits_for_selection {
-                self.wait_for_selection(PendingCall {
-                    call: call_id.expect("a call waits only where its dispatch is recorded"),
-                    method_id,
-                    receiver: base_type_id,
-                    ref_kind: matched_ref_kind,
-                    method_name: method_name.to_string(),
-                    args,
-                    classes: synthesized
-                        .into_iter()
-                        .map(|class| class.expect("a waiting call classed every argument"))
-                        .collect(),
-                    param_types: substituted_param_types,
-                    return_type,
-                    expected: expected_type,
-                    span,
-                });
-            }
-            // The `method_found` gate keeps the error-recovery placeholder
-            // from leaking into the returned dispatch.
-            Some(DispatchedMethod {
-                self_kind,
-                func,
-                method_def: dispatched_method_def,
-=======
-        // The receiver, a reference, where that `self` is read out of what
-        // it points to: the method is the referent's, not one of an impl
-        // written for the reference.
-        let self_out_of_reference = (consumes_self
-            && !is_ref_impl
-            && self
-                .tysys
-                .type_table
-                .borrow()
-                .ref_kind(named_receiver)
-                .is_some())
-        .then_some(named_receiver);
-        let self_copied_out = self_out_of_reference.and_then(|receiver| {
-            let (kinds, referent) = self.tysys.type_table.borrow().reference_path(receiver);
-            let copies = kinds.contains(&RefKind::Mut)
-                && !self
-                    .tysys
-                    .is_affine(referent, &self.annotate_ctx.trait_ctx.affine_params());
-            copies.then(|| SelfCopiedOut {
-                method: method_name.to_string(),
-                receiver,
-                at: receiver_ast.map_or(span, ast::Expr::span),
->>>>>>> origin/main
-            })
-        });
         self.record_method_dispatch(
             call_id,
             dispatched_method_def,
             &func,
             self_kind,
-            through_wrapped || matches!(owner, MethodOwner::Referent(_)),
             param_is_mut,
             defaults,
             substituted_param_types.clone(),
             return_type,
             method_type_args.clone(),
-            self_copied_out,
         );
         if waits_for_selection {
             self.wait_for_selection(PendingCall {
@@ -1546,7 +932,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 typed_by: typed_by.expect("a declaration types a waiting call"),
                 block_bindings,
                 method_type_args,
-                receiver: named_receiver,
+                receiver,
                 method_name: method_name.to_string(),
                 args,
                 classes: synthesized
