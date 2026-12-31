@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798726778907,
+  "lastUpdate": 1798728023788,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108473,6 +108473,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7ed5db84073c6292289fa18c4b328ca438dcd628"
         },
         "date": 1798726778251,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bb92b2cf6fd94fac3d4a3a8e34b01392b8834145",
+          "message": "Merge pull request #3451 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove update decodes a gzip member fed in any split as gzipAt does",
+          "timestamp": "2026-12-31T13:59:06Z",
+          "tree_id": "76f78aabf6fe13cfe5142eded65d2f34b771fe72",
+          "url": "https://github.com/wado-lang/wado/commit/bb92b2cf6fd94fac3d4a3a8e34b01392b8834145"
+        },
+        "date": 1798728023221,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
