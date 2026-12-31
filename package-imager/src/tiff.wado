@@ -46,7 +46,7 @@ global UNASSOCIATED_ALPHA: i64 = 2;
 internal fn read_tiff(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
     let order = tiff_order(&file).ok_or(ImageError::Malformed)?;
     let directory = Directory::first(&file, order)?;
-    let orientation = Orientation::read(&directory)?;
+    let orientation = Orientation::read(&directory);
     let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;
     let layout = Layout::read(&directory, area)?;
     // A palette is of 16 bits whatever it was made of, and one that was made of 8

@@ -15,6 +15,12 @@ pub struct Image {
 }
 
 impl Image {
+    /// How many samples the size and the color ask for, which may be more than any
+    /// list holds.
+    internal fn stated_samples(&self) -> i64 {
+        return self.width as i64 * self.height as i64 * self.color.channels() as i64;
+    }
+
     /// Where the samples of the pixel at `x` and `y` start.
     pub fn index_of(&self, x: i32, y: i32) -> i32
         contract 0 <= x < self.width && 0 <= y < self.height

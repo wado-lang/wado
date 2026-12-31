@@ -39,6 +39,11 @@ test "the smallest PNG" {
     assert (file.slice(16, 29).to_list() as ByteList).to_hex() == "00000001000000011000000000";
 }
 
+#[expect_trap]
+test "a size whose pixels pass 32 bits is not that of no samples" {
+    encode_png(&Image { width: 65536, height: 65536, color: Color::Gray, samples: Samples::U8([]) });
+}
+
 test "filters make a gradient of 64 KiB small" {
     let samples = (0..<65536).into_iter().map(|i| (i % 256 * 7 + i / 256 * 13 & 0xFF) as u8).collect::<List<u8>>();
     let image = Image { width: 256, height: 256, color: Color::Gray, samples: Samples::U8(samples) };

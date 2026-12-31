@@ -139,11 +139,16 @@ fn raster_of<S: Sample>(
 ) -> Result<Raster<S>, ImageError> {
     let mut image = drawn::<S>(&codestream, &channels, &sources, form.color, &mut budget)?;
     if form.is_ycc {
+        let middles = [
+            channels.middle::<S>(&codestream, sources[1]).ok_or(ImageError::Malformed)?,
+            channels.middle::<S>(&codestream, sources[2]).ok_or(ImageError::Malformed)?,
+        ];
         for let mut i = 0; i < image.samples.len(); i += sources.len() {
             [image.samples[i], image.samples[i + 1], image.samples[i + 2]] = rgb_of_ycbcr(
                 image.samples[i],
                 image.samples[i + 1],
                 image.samples[i + 2],
+                middles,
             );
         }
     }
@@ -379,6 +384,13 @@ impl Channels {
             return Option::Some(self.palette?.get(column)?.most);
         }
         return Option::Some(most_of(codestream.components[component].depth));
+    }
+
+    /// The sample of the middle number of a channel from `source`, where a chroma
+    /// has no color: 128 of 255, and 512 of 1023.
+    fn middle<S: Sample>(&self, codestream: &Codestream, source: [i32, Option<i32>]) -> Option<S> {
+        let most = self.most(&codestream, source)?;
+        return Option::Some(to_sample::<S>((most + 1) / 2, most));
     }
 
     /// What each value of the component of `source` stands for: itself, or what the

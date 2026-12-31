@@ -24,23 +24,20 @@ impl Orientation {
         return Orientation { is_transposed: false, from_right: false, from_bottom: false };
     }
 
-    /// The one that `directory` states: "Default is 1."
-    internal fn read(directory: &Directory) -> Result<Orientation, ImageError> {
-        let number = directory.number(ORIENTATION, 1)?;
+    /// The one that `directory` states: "Default is 1." The pixels are whole
+    /// without it, so where it is damaged the image is shown as it is.
+    internal fn read(directory: &Directory) -> Orientation {
+        let number = directory.number(ORIENTATION, 1).unwrap_or(1);
         // "1 = The 0th row represents the visual top of the image, and the 0th
         // column represents the visual left-hand side." A number that has no
         // meaning is taken as this one.
         if !(1 <= number <= 8) {
-            return Result::Ok(Orientation::upright());
+            return Orientation::upright();
         }
         // The 0th row or column is the visual right-hand side in 2, 3, 6 and 7,
         // and the visual bottom in 3, 4, 7 and 8. The 0th row is a side in 5 to 8.
         let corner = (number - 1) % 4;
-        return Result::Ok(Orientation {
-            is_transposed: number > 4,
-            from_right: 1 <= corner <= 2,
-            from_bottom: corner >= 2,
-        });
+        return Orientation { is_transposed: number > 4, from_right: 1 <= corner <= 2, from_bottom: corner >= 2 };
     }
 
     /// The one that `exif` states, without the "Exif ID code" of a JPEG. Exif is
@@ -52,7 +49,7 @@ impl Orientation {
         let Ok(directory) = Directory::first(&exif, order) else {
             return Orientation::upright();
         };
-        return Orientation::read(&directory).unwrap_or(Orientation::upright());
+        return Orientation::read(&directory);
     }
 
     /// The image of `stored`, whose pixels are as the file stores them, as it is to

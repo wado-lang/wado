@@ -104,6 +104,18 @@ test "the orientation of a TIFF turns it" {
     }
 }
 
+test "a TIFF whose orientation cannot be read is shown as it is" {
+    let samples = letters().samples as ByteList;
+    let mut file = tiff(3, 2, &samples, [
+        [277, 2],
+        [338, 2],
+        [274, 6],
+    ]);
+    // The count of the last field, before its value and the end of the directory.
+    file[file.len() - 12] = 0;
+    assert shown(&ByteImage::of(&file)) == turned()[0];
+}
+
 test "samples of 16 bits turn as those of 8 do" {
     let image = letters().image();
     let deep = Image { ..image, samples: Samples::U16(image.samples.to_u16()) };

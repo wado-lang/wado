@@ -1,7 +1,7 @@
 use { Format, compress, crc32, crc32_init } from "core:deflate";
 use { Color, Samples, decode } from "../src/lib.wado";
 use { hex } from "./hex.wado";
-use { ByteImage, codestream, joined, segment, tiff, tile_part, webp } from "./parts.wado";
+use { ByteImage, codestream, joined, segment, square, tiff, tile_part, webp } from "./parts.wado";
 
 /// The image `file` holds without its opacity, a gray one as `color` has it.
 fn decoded(file: &ByteList, color: Color = Color::Rgb) -> ByteImage {
@@ -1416,6 +1416,18 @@ test "a JP2 file of sYCC takes time by its pixels" {
     let image = decoded(&file);
     assert image.width == 512 && image.height == 512;
     assert image.samples.into_iter().all(&|v| v == 128);
+}
+
+test "the middle of a chroma of 10 bits has no color" {
+    // Three components of a pixel, and a tile without a packet, so each sample is
+    // the middle one: 512 of 1023.
+    let deep = b"\x09\x01\x01";
+    let file = joined([
+        b"\x00\x00\x00\x0cjP  \r\n\x87\n",
+        file_box(b"jp2h", &file_box(b"colr", &b"\x01\x00\x00\x00\x00\x00\x12")),
+        file_box(b"jp2c", &codestream(&square(1, 1, [deep, deep, deep]), &COLUMN_CODING, [tile_part(0, &b"", &b"")])),
+    ]);
+    assert decode(&file).unwrap().samples == Samples::U16([32800, 32800, 32800]);
 }
 
 test "a box that states a long length, or none" {

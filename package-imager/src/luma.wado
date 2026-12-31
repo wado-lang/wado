@@ -22,13 +22,13 @@ internal global STUDIO: LumaForm = LumaForm {
 };
 
 /// The red, the green and the blue as `FULL_RANGE` has them, which samples of 16
-/// bits follow over their own range.
-internal fn rgb_of_ycbcr<S: Sample>(y: S, cb: S, cr: S) -> [S, S, S] {
+/// bits follow over their own range. `middles` are what the chroma of the blue and
+/// of the red have where there is no color.
+internal fn rgb_of_ycbcr<S: Sample>(y: S, cb: S, cr: S, middles: [S, S]) -> [S, S, S] {
     let most = S::most();
-    let middle = ((most + 1) / 2) as f64;
     let luma = y.value() as f64;
-    let blue = BLUE_WEIGHT * (cb.value() as f64 - middle);
-    let red = RED_WEIGHT * (cr.value() as f64 - middle);
+    let blue = BLUE_WEIGHT * (cb.value() - middles.0.value()) as f64;
+    let red = RED_WEIGHT * (cr.value() - middles.1.value()) as f64;
     // To add a half and truncate rounds to the nearest.
     let nearest = |v: f64| S::of(i64::clamp((v + 0.5) as i64, 0, most));
     return [
