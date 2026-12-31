@@ -55,7 +55,7 @@ pub(super) fn unify(
         // meeting one stands for what it lends.
         //
         // `or_insert` prevents later fields with self-referential types
-        // (like `List<&Node<K>>`) from overwriting earlier correct
+        // (like `List<Node<K>>`) from overwriting earlier correct
         // mappings (like `K -> String`) with incorrect ones (`K -> K`).
         (ResolvedType::TypeParam { .. } | ResolvedType::InferVar(_), _) => {
             let actual = type_table.borrow().peel_refs(actual);
