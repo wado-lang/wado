@@ -2462,6 +2462,8 @@ impl ExitScope {
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Loop { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::LeaveWalk { .. }
             | TirStmtKind::LabeledBlock { .. }
             | TirStmtKind::LetDestructure { .. }
             | TirStmtKind::VariadicForOf { .. } => false,
@@ -2586,9 +2588,27 @@ pub enum TirStmtKind {
     },
     /// `yield &place;` — lends the place to the projection's caller, which
     /// runs the statements past it once its use of the place ends.
-    /// Eliminated by [`crate::projection`] before lowering.
+    /// Eliminated by [`crate::projection`] before lowering, and a walk's by
+    /// [`crate::walk`].
     Yield {
         value: TirExpr,
+        /// What a walk's caller runs where its loop leaves the walk here: the
+        /// drops of the walk's own locals. Empty in a projection, whose caller
+        /// always runs the statements past the `yield`.
+        leave: Box<TirBlock>,
+    },
+    /// `for let v of walk(args) { body }`: `call`, whose arguments are evaluated
+    /// once, then `body` with the local `lent` bound to each place it yields.
+    /// Eliminated by [`crate::walk`], as is [`Self::LeaveWalk`].
+    WalkLoop {
+        call: TirExpr,
+        lent: u32,
+        body: Box<TirBlock>,
+    },
+    /// Stands ahead of a jump out of the [`Self::WalkLoop`] that binds `lent`,
+    /// where the `leave` of the `yield` it is run from goes.
+    LeaveWalk {
+        lent: u32,
     },
     /// `task return expr;` — delivers the async task result without terminating the function.
     /// Eliminated by `synthesis::cm_binding` before lower/optimize phases.

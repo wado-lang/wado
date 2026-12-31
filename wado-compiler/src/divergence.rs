@@ -297,8 +297,11 @@ pub(crate) fn tir_stmt_always_exits(tt: &TypeTable, stmt: &TirStmt) -> bool {
         // A projection goes on past its `yield`.
         TirStmtKind::LetDestructure { value, .. }
         | TirStmtKind::Expr(value)
-        | TirStmtKind::Yield { value }
-        | TirStmtKind::TaskReturn { value } => tir_expr_always_exits(tt, value),
+        | TirStmtKind::Yield { value, .. }
+        | TirStmtKind::TaskReturn { value }
+        // A walk may yield nothing.
+        | TirStmtKind::WalkLoop { call: value, .. } => tir_expr_always_exits(tt, value),
+        TirStmtKind::LeaveWalk { .. } => false,
         TirStmtKind::VariadicForOf { iterable, .. } => tir_expr_always_exits(tt, iterable),
         TirStmtKind::Return { .. } | TirStmtKind::Break { .. } | TirStmtKind::Continue => true,
         TirStmtKind::If {
@@ -445,6 +448,7 @@ impl TirRefVisitor for TirBreakSearch<'_> {
                 self.found = true;
             }
             TirStmtKind::Loop { .. } if self.label.is_none() => {}
+            TirStmtKind::WalkLoop { call, .. } if self.label.is_none() => self.visit_expr(call),
             TirStmtKind::LabeledBlock { label, .. } if Some(label.as_str()) == self.label => {}
             _ => self.walk_stmt(stmt),
         }

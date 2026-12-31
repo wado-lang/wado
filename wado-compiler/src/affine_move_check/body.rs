@@ -2233,10 +2233,20 @@ impl<'t, 's> Walker<'t, 's> {
                 }
                 true
             }
-            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
+            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value, .. } => {
                 self.walk_value(value);
                 false
             }
+            TirStmtKind::WalkLoop { call, lent, body } => {
+                self.walk_value(call);
+                let owners = self.owners_of(call);
+                let binding = Var::Local {
+                    frame: self.frame,
+                    index: *lent,
+                };
+                self.visit_loop(body, Some((binding, owners)))
+            }
+            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
             TirStmtKind::If {
                 condition,
                 then_block,

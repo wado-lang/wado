@@ -4971,11 +4971,35 @@ impl<'a> TirUnparser<'a> {
                 }
                 self.output.push_str(";\n");
             }
-            TirStmtKind::Yield { value } => {
+            TirStmtKind::Yield { value, leave } => {
                 self.write_indent();
                 self.output.push_str("yield ");
                 self.unparse_expr(value);
-                self.output.push_str(";\n");
+                if leave.stmts.is_empty() {
+                    self.output.push_str(";\n");
+                } else {
+                    self.output.push_str(" leave {\n");
+                    self.indent_level += 1;
+                    self.unparse_block(leave);
+                    self.indent_level -= 1;
+                    self.write_indent();
+                    self.output.push_str("}\n");
+                }
+            }
+            TirStmtKind::WalkLoop { call, lent, body } => {
+                self.write_indent();
+                self.output.push_str(&format!("for let #{lent} of "));
+                self.unparse_expr(call);
+                self.output.push_str(" {\n");
+                self.indent_level += 1;
+                self.unparse_block(body);
+                self.indent_level -= 1;
+                self.write_indent();
+                self.output.push_str("}\n");
+            }
+            TirStmtKind::LeaveWalk { lent } => {
+                self.write_indent();
+                self.output.push_str(&format!("leave #{lent};\n"));
             }
             TirStmtKind::TaskReturn { value } => {
                 self.write_indent();

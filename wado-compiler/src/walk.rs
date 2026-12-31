@@ -1,16 +1,17 @@
 //! Puts the body of a walk where a loop calls it.
 //!
-//! A `for` over a walk reaches here as `loop { let v = walk(args); body }`. The
-//! loop becomes the walk's own body, with `{ let v = place; body }` where it
-//! yields `place`:
+//! A `for` over a walk reaches here as a [`TirStmtKind::WalkLoop`]. The loop
+//! becomes the walk's own body, with `{ let v = place; body }` where it yields
+//! `place`:
 //!
 //! ```text
 //! $walk: { let params = args; …; $turn: { let v = place; body }; … }
 //! ```
 //!
 //! A `break` of the loop breaks `$walk`, a `continue` breaks `$turn`, and a
-//! `return` of the walk breaks `$walk`. A walk looping over another is expanded
-//! first, so a chain of them ends up as one loop.
+//! `return` of the walk breaks `$walk`. Ahead of a jump out of the loop, a
+//! [`TirStmtKind::LeaveWalk`] becomes the drops the `yield` lists. A walk looping
+//! over another is expanded first, so a chain of them ends up as one loop.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -200,34 +201,11 @@ impl TirMutVisitor for Expand<'_, '_> {
 
     fn visit_stmt(&mut self, stmt: &mut TirStmt) {
         self.walk_stmt(stmt);
-        let TirStmtKind::Loop { body } = &mut stmt.kind else {
+        let TirStmtKind::WalkLoop { call, lent, body } = &mut stmt.kind else {
             return;
         };
-        let Some(head) = head_mut(body) else {
-            return;
-        };
-        let TirExprKind::Call { func, .. } = &head.kind else {
-            return;
-        };
-        let walks = self.walks;
-        if let Some(walk) = walks.get(&func.function_id()) {
-            let call = head.take();
-            let turn = std::mem::replace(body, TirBlock::empty(stmt.span));
-            stmt.kind = self.expansion(walk, call, turn);
-        }
-    }
-}
-
-/// What a loop evaluates first, where its body has the shape of one over a
-/// walk.
-fn head_mut(body: &mut TirBlock) -> Option<&mut TirExpr> {
-    match &mut body.stmts.first_mut()?.kind {
-        TirStmtKind::Let { value, .. } => value.as_mut(),
-        TirStmtKind::Expr(TirExpr {
-            kind: TirExprKind::Match { expr, .. },
-            ..
-        }) => Some(expr),
-        _ => None,
+        let turn = std::mem::replace(&mut **body, TirBlock::empty(stmt.span));
+        stmt.kind = self.expansion(call.take(), *lent, turn);
     }
 }
 
@@ -251,11 +229,25 @@ impl Expand<'_, '_> {
         copy
     }
 
-    /// `walk` run with the arguments of `call`, and `turn` where it yields.
-    fn expansion(&mut self, walk: &TirFunction, call: TirExpr, turn: TirBlock) -> TirStmtKind {
-        let TirExprKind::Call { args, .. } = call.kind else {
-            unreachable!("the caller matched it")
+    /// Give every local `copy` declares a slot of its own, apart from the block
+    /// it was copied from.
+    fn redeclare(&mut self, copy: &mut TirBlock) {
+        let mut declared = Declared::default();
+        declared.visit_block(copy);
+        let slots: IndexMap<u32, u32> = (declared.0.into_iter())
+            .map(|index| (index, self.duplicate(index)))
+            .collect();
+        remap_block_locals(copy, |index| *slots.get(&index).unwrap_or(&index));
+    }
+
+    /// The walk `call` calls, run with its arguments, and `turn` with the local
+    /// `lent` bound where it yields.
+    fn expansion(&mut self, call: TirExpr, lent: u32, turn: TirBlock) -> TirStmtKind {
+        let TirExprKind::Call { func, args, .. } = call.kind else {
+            unreachable!("a `for` walks a call")
         };
+        let walks = self.walks;
+        let walk = &walks[&func.function_id()];
         let offset = self.frame.next_index();
         for local in &walk.locals {
             self.frame
@@ -284,6 +276,7 @@ impl Expand<'_, '_> {
         let label = self.fresh("walk");
         Splice {
             expand: self,
+            lent,
             turn,
             copies: 0,
             label: label.clone(),
@@ -301,6 +294,8 @@ impl Expand<'_, '_> {
 /// Runs the loop's `turn` where the walk's body yields.
 struct Splice<'e, 'a, 'l> {
     expand: &'e mut Expand<'a, 'l>,
+    /// The local `turn` reads the place lent from.
+    lent: u32,
     turn: TirBlock,
     /// How many times `turn` is written out already.
     copies: u32,
@@ -320,19 +315,26 @@ impl Splice<'_, '_, '_> {
         self.labels.pop();
     }
 
-    /// The loop's body, run on `lent`.
-    fn turn(&mut self, lent: TirExpr) -> TirStmtKind {
+    /// The loop's body, run on `place`, with `leave` ahead of each jump out of
+    /// the loop.
+    fn turn(&mut self, place: TirExpr, leave: TirBlock) -> TirStmtKind {
+        let (name, type_id) = (self.expand.frame.local(self.lent)).expect("the loop binds it");
+        let span = place.span;
         let mut turn = self.turn.clone();
-        if self.copies > 0 {
-            let mut declared = Declared::default();
-            declared.visit_block(&turn);
-            let copies: IndexMap<u32, u32> = (declared.0.into_iter())
-                .map(|index| (index, self.expand.duplicate(index)))
-                .collect();
-            remap_block_locals(&mut turn, |index| *copies.get(&index).unwrap_or(&index));
-        }
-        self.copies += 1;
-        *head_mut(&mut turn).expect("the loop had a head") = lent;
+        turn.stmts.insert(
+            0,
+            TirStmt::new(
+                TirStmtKind::Let {
+                    name: name.to_string(),
+                    local_index: self.lent,
+                    is_mut: self.expand.frame.is_mut(self.lent),
+                    type_id,
+                    value: Some(place),
+                    storage: LetStorage::Planned,
+                },
+                span,
+            ),
+        );
         let label = self.expand.fresh("turn");
         Retarget {
             loops: 0,
@@ -340,7 +342,52 @@ impl Splice<'_, '_, '_> {
             continued: &label,
         }
         .visit_block(&mut turn);
+        Leave {
+            expand: self.expand,
+            lent: self.lent,
+            leave,
+            copies: 0,
+        }
+        .visit_block(&mut turn);
+        if self.copies > 0 {
+            self.expand.redeclare(&mut turn);
+        }
+        self.copies += 1;
         TirStmtKind::LabeledBlock { label, block: turn }
+    }
+}
+
+/// Puts what a walk drops where a turn leaves it.
+struct Leave<'e, 'a, 'l> {
+    expand: &'e mut Expand<'a, 'l>,
+    /// The local that names the loop left.
+    lent: u32,
+    leave: TirBlock,
+    /// How many times `leave` is written out already.
+    copies: u32,
+}
+
+impl TirMutVisitor for Leave<'_, '_, '_> {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        if !matches!(expr.kind, TirExprKind::Closure { .. }) {
+            self.walk_expr(expr);
+        }
+    }
+
+    fn visit_block(&mut self, block: &mut TirBlock) {
+        self.walk_block(block);
+        for stmt in std::mem::take(&mut block.stmts) {
+            if !matches!(stmt.kind, TirStmtKind::LeaveWalk { lent } if lent == self.lent) {
+                block.stmts.push(stmt);
+                continue;
+            }
+            let mut leave = self.leave.clone();
+            if self.copies > 0 {
+                self.expand.redeclare(&mut leave);
+            }
+            self.copies += 1;
+            block.stmts.extend(leave.stmts);
+        }
     }
 }
 
@@ -368,9 +415,9 @@ impl TirMutVisitor for Splice<'_, '_, '_> {
                     value: None,
                 };
             }
-            TirStmtKind::Yield { value } => {
-                let lent = value.take();
-                stmt.kind = self.turn(lent);
+            TirStmtKind::Yield { value, leave } => {
+                let leave = std::mem::replace(&mut **leave, TirBlock::empty(stmt.span));
+                stmt.kind = self.turn(value.take(), leave);
             }
             TirStmtKind::Break {
                 label: Some(label), ..

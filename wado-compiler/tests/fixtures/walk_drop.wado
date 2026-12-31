@@ -1,0 +1,113 @@
+// Leaving a loop drops the locals of the walk it leaves: after the body's own,
+// before what the loop stands in.
+
+global mut LOG: String = "";
+
+affine struct Guard { n: i32 }
+
+impl Drop for Guard {
+    fn drop(self) { LOG.push_str(`d${self.n}`); }
+}
+
+impl Guard {
+    fn turns(&self) -> yield &i32 {
+        for let i of 0..<self.n { yield &i; LOG.push_str("."); }
+    }
+}
+
+fn inner(n: i32) -> yield &i32 {
+    let _g = Guard { n: 100 + n };
+    for let i of 0..<n { yield &i; }
+}
+
+fn outer(n: i32) -> yield &i32 {
+    let _a = Guard { n: 1 };
+    for let x of inner(n) {
+        let _b = Guard { n: 2 };
+        yield &x;
+        yield &(x + 10);
+    }
+}
+
+fn run_to(k: i32) -> String {
+    LOG = "";
+    let _o = Guard { n: 9 };
+    for let x of outer(2) {
+        let _t = Guard { n: 3 };
+        LOG.push_str(`[${x}]`);
+        if x == k { return LOG; }
+        if x == 0 { continue; }
+    }
+    return LOG;
+}
+
+test "a return, a continue and the end" {
+    assert run_to(0) == "[0]";
+    assert LOG == "[0]d3d2d102d1d9";
+    assert run_to(11) == "[0]d3[10]d3d2[1]d3[11]";
+    assert LOG == "[0]d3[10]d3d2[1]d3[11]d3d2d102d1d9";
+    assert run_to(5) == "[0]d3[10]d3d2[1]d3[11]d3d2d102d1";
+    assert LOG == "[0]d3[10]d3d2[1]d3[11]d3d2d102d1d9";
+}
+
+fn first(o: Option<i32>) -> Result<i32, String> {
+    for let x of inner(2) { return Result::Ok(o.ok_or("none")? + x); }
+    return Result::Ok(0);
+}
+
+test "a break and a `?`" {
+    LOG = "";
+    for let x of inner(5) { if x == 1 { break; } }
+    assert first(null).is_err();
+    assert LOG == "d105d102";
+}
+
+test "in a closure" {
+    LOG = "";
+    let find = |k: i32| {
+        for let x of outer(1) { if x == k { return x; } }
+        return -1;
+    };
+    assert find(10) == 10;
+    assert LOG == "d2d101d1";
+}
+
+fn make(n: i32) -> Guard { LOG.push_str("m"); return Guard { n }; }
+
+test "a temporary lent to a walk lives as long as the loop" {
+    LOG = "";
+    for let x of make(2).turns() { LOG.push_str(`${x}`); }
+    assert LOG == "m0.1.d2";
+}
+
+fn over(g: Guard) -> yield &i32 {
+    for let i of 0..<g.n { yield &i; }
+}
+
+fn each<affine T>(xs: List<T>) -> yield &T {
+    for let x of &xs { yield &x; }
+}
+
+test "an argument given to a walk is the walk's" {
+    LOG = "";
+    let g = Guard { n: 2 };
+    for let x of over(move g) { LOG.push_str(`${x}`); }
+    for let x of over(Guard { n: 3 }) { LOG.push_str(`${x}`); break; }
+    assert LOG == "01d20d3";
+    LOG = "";
+    let gs = [Guard { n: 1 }, Guard { n: 2 }] as List<Guard>;
+    for let g of each(move gs) { if g.n == 1 { break; } }
+    assert LOG == "d1d2";
+}
+
+fn checked(g: Guard) -> yield &i32 contract g.n > 0 {
+    yield &g.n;
+    yield &0;
+}
+
+test "a contract hands the argument on" {
+    LOG = "";
+    for let x of checked(Guard { n: 4 }) { LOG.push_str(`${x}`); break; }
+    for let x of vouched checked(Guard { n: 5 }) { LOG.push_str(`${x}`); }
+    assert LOG == "4d450d5";
+}

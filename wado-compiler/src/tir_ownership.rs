@@ -304,10 +304,17 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                     self.expr(value, mode);
                 }
             }
-            TirStmtKind::Yield { value } => {
+            TirStmtKind::Yield { value, leave } => {
+                assert!(leave.stmts.is_empty(), "drops are elaborated after this");
                 let mode = self.expected(value);
                 self.expr(value, mode);
             }
+            TirStmtKind::WalkLoop { call, body, .. } => {
+                let mode = self.expected(call);
+                self.expr(call, mode);
+                self.valued_block(body, Mode::Discard);
+            }
+            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
             TirStmtKind::TaskReturn { value } => self.expr(value, Mode::Consume),
             TirStmtKind::Break { label, value } => {
                 if let Some(value) = value {

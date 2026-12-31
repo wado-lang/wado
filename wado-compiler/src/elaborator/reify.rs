@@ -2459,7 +2459,7 @@ impl<'a> Reify<'a> {
                     .as_ref()
                     .map(|e| self.reify_expr(e, ctx, Some(ctx.return_type)));
                 let kind = match (ret_stmt.keyword, value) {
-                    (ast::ReturnKeyword::Yield, Some(value)) => TirStmtKind::Yield { value },
+                    (ast::ReturnKeyword::Yield, Some(value)) => yield_of(value),
                     (_, value) => TirStmtKind::Return { value },
                 };
                 TirStmt::new(kind, ret_stmt.span)
@@ -3913,8 +3913,7 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// `for let v of walk() { body }` as `loop { let v = walk(); body }`, whose
-    /// head [`crate::walk`] finds.
+    /// `for let v of walk() { body }` as a [`TirStmtKind::WalkLoop`].
     fn reify_walk_for_of(&mut self, for_of: &ast::ForOfStmt, ctx: &mut FunctionContext) -> TirStmt {
         let span = for_of.span;
         let mut frame = ctx.enter_loop();
@@ -3922,23 +3921,34 @@ impl<'a> Reify<'a> {
         let place = self.reify_expr(&for_of.iterable, ctx, None);
         let TirExprKind::Unary {
             op: TirUnaryOp::Deref,
-            expr: lent,
+            expr: call,
         } = place.kind
         else {
             unreachable!("a call of a walk is the place it lends")
         };
+        let type_id = call.type_id;
         let mut scope = ctx.enter_scope();
         let pattern = self.reify_binder_pattern(
             &for_of.binding,
-            lent.type_id,
+            type_id,
             for_of.is_mut,
             span,
             &mut scope,
         );
         let body = self.reify_block(&for_of.body, &mut scope, None);
+        let (lent, body) = if let TirPattern::Binding { local_index, .. } = pattern {
+            (local_index, body)
+        } else {
+            let name = minted_name("lent", scope.fresh_serial());
+            let lent = scope.add_local(name.clone(), type_id, false, None);
+            let read = local_ref(lent, &name, type_id);
+            (lent, turn_of(for_of, pattern, read, body))
+        };
         TirStmt::new(
-            TirStmtKind::Loop {
-                body: turn_of(for_of, pattern, *lent, body),
+            TirStmtKind::WalkLoop {
+                call: *call,
+                lent,
+                body: Box::new(body),
             },
             span,
         )
@@ -10884,37 +10894,34 @@ fn split_unchecked_twin(
     twin
 }
 
-/// `for let v of walk { yield v; }` in `func`, where `walk` calls one, in the
-/// shape [`crate::walk`] finds.
-fn yield_each_of(func: &mut TirFunction, walk: TirExpr) -> TirStmtKind {
-    let (span, type_id) = (walk.span, walk.type_id);
+/// `yield value;`, as written.
+fn yield_of(value: TirExpr) -> TirStmtKind {
+    let leave = Box::new(TirBlock::empty(value.span));
+    TirStmtKind::Yield { value, leave }
+}
+
+/// `for let v of call { yield v; }` in `func`, where `call` hands a walk every
+/// parameter of `func`.
+fn yield_each_of(func: &mut TirFunction, mut call: TirExpr) -> TirStmtKind {
+    let (span, type_id) = (call.span, call.type_id);
+    let TirExprKind::Call { args, .. } = &mut call.kind else {
+        unreachable!("`call_with_params` builds a call")
+    };
+    for arg in args.iter_mut() {
+        arg.expr = arg.expr.take().moved();
+    }
     let name = minted_name("yielded", func.locals.len());
     let mut frame = FrameLocals::Function {
         locals: &mut func.locals,
         local_count: &mut func.local_count,
     };
-    let local_index = frame.alloc(name.clone(), type_id, false);
-    let read = TirExprKind::Local {
-        index: local_index,
-        name: name.clone(),
-    };
-    let lent = TirExpr::new(read, type_id, span);
-    let turn = vec![
-        TirStmt::new(
-            TirStmtKind::Let {
-                name,
-                local_index,
-                is_mut: false,
-                type_id,
-                value: Some(walk),
-                storage: LetStorage::Planned,
-            },
-            span,
-        ),
-        TirStmt::new(TirStmtKind::Yield { value: lent }, span),
-    ];
-    TirStmtKind::Loop {
-        body: TirBlock::new(turn, span),
+    let lent = frame.alloc(name.clone(), type_id, false);
+    let read = TirExprKind::Local { index: lent, name };
+    let turn = yield_of(TirExpr::new(read, type_id, span));
+    TirStmtKind::WalkLoop {
+        call,
+        lent,
+        body: Box::new(TirBlock::new(vec![TirStmt::new(turn, span)], span)),
     }
 }
 
@@ -11445,7 +11452,9 @@ impl TirMutVisitor for ExitStores<'_, '_> {
 
     fn visit_stmt(&mut self, stmt: &mut TirStmt) {
         match &mut stmt.kind {
-            TirStmtKind::Loop { .. } | TirStmtKind::VariadicForOf { .. } => {
+            TirStmtKind::Loop { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::VariadicForOf { .. } => {
                 self.scope.enter_loop();
                 self.walk_stmt(stmt);
                 self.scope.leave_loop();
@@ -11455,6 +11464,7 @@ impl TirMutVisitor for ExitStores<'_, '_> {
                 self.visit_block(block);
                 self.scope.leave_label();
             }
+            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
             TirStmtKind::Let { .. }
             | TirStmtKind::Expr(_)
             | TirStmtKind::Return { .. }
@@ -11503,12 +11513,15 @@ impl TirRefVisitor for ExitFinder {
             TirStmtKind::Loop { body } if !self.breaks_only && !breaks_out(body) => {
                 self.found = true;
             }
-            TirStmtKind::Loop { .. } | TirStmtKind::VariadicForOf { .. } => {
+            TirStmtKind::Loop { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::VariadicForOf { .. } => {
                 self.scope.enter_loop();
                 self.walk_stmt(stmt);
                 self.scope.leave_loop();
             }
             TirStmtKind::LabeledBlock { label, block } => self.within_label(label, block),
+            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
             TirStmtKind::Let { .. }
             | TirStmtKind::Expr(_)
             | TirStmtKind::Return { .. }

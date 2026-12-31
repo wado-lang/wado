@@ -562,7 +562,7 @@ impl Uses<'_, '_> {
                     }
                 }
             }
-            TirStmtKind::LetDestructure { value, .. } | TirStmtKind::Yield { value } => {
+            TirStmtKind::LetDestructure { value, .. } | TirStmtKind::Yield { value, .. } => {
                 self.place(value);
                 if self.open.len() > outer {
                     self.lay_ahead(value, out);
@@ -601,6 +601,9 @@ impl Uses<'_, '_> {
             TirStmtKind::LabeledBlock { label, block } => self.target(Some(label.clone()), block),
             TirStmtKind::VariadicForOf { .. } => {
                 unreachable!("monomorphization expands a walk over a pack")
+            }
+            TirStmtKind::WalkLoop { .. } | TirStmtKind::LeaveWalk { .. } => {
+                unreachable!("`walk` runs before this phase")
             }
         }
         out.push(stmt);

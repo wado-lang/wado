@@ -1792,7 +1792,7 @@ impl Builder<'_> {
                 }
                 None
             }
-            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
+            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value, .. } => {
                 if let Some(v) = self.eval(value) {
                     self.g.copy(v, self.return_to);
                 }
@@ -1837,6 +1837,9 @@ impl Builder<'_> {
                 self.eval(iterable);
                 self.block_value(body);
                 None
+            }
+            TirStmtKind::WalkLoop { .. } | TirStmtKind::LeaveWalk { .. } => {
+                unreachable!("`walk` runs before this phase")
             }
         }
     }

@@ -80,6 +80,9 @@ impl Live {
 /// of its statements owns.
 struct Scope {
     lives: Vec<Live>,
+    /// The `lent` of the [`TirStmtKind::WalkLoop`] this scope stands around the
+    /// turns of: a jump out of it leaves the walk, whose locals then drop.
+    walk: Option<u32>,
 }
 
 /// What owns the temporaries spilled while it is open.
@@ -93,10 +96,12 @@ enum Owner {
 }
 
 /// Where a `break` or `continue` lands: a labeled block, or a loop
-/// (`label: None`). Leaving for it drops every scope from `depth` up.
+/// (`label: None`). A `break` drops every scope from `broken` up, and a
+/// `continue` every one from `continued` up.
 struct BreakTarget {
     label: Option<String>,
-    depth: usize,
+    broken: usize,
+    continued: usize,
 }
 
 struct Cx<'a> {
@@ -124,6 +129,8 @@ struct Cx<'a> {
     /// The holders whose drop is being expanded, outermost first.
     expanding: Vec<TypeId>,
     glue: &'a mut DropGlue,
+    /// Whether a loop may leave the function at its `yield`s, as it may a walk.
+    walks: bool,
     /// The module of the function being elaborated.
     module: ModuleSource,
     /// The `self` of a `Drop::drop` body, which drops what it still holds field
@@ -185,31 +192,35 @@ impl Cx<'_> {
     }
 
     fn open_scope(&mut self, lives: Vec<Live>) -> usize {
-        self.scopes.push(Scope { lives });
+        self.scopes.push(Scope { lives, walk: None });
         self.scopes.len() - 1
     }
 
-    /// How many scopes are open outside the target a `break label` (or, with
-    /// `None`, a `break` or `continue`) lands on.
-    fn target_depth(&self, label: Option<&str>) -> usize {
+    /// The target a `break label` (or, with `None`, a `break` or `continue`)
+    /// lands on.
+    fn target(&self, label: Option<&str>) -> &BreakTarget {
         self.targets
             .iter()
             .rev()
             .find(|target| target.label.as_deref() == label)
             .expect("a `break` or `continue` lands in an enclosing loop or labeled block")
-            .depth
     }
 
     /// The statements that drop every local the scopes from `depth` up
     /// declared, innermost first. A temporary lives in the scope holding its
     /// owner, so these are the ones whose owner the jump leaves.
     fn drop_scopes_from(&mut self, depth: usize) -> Vec<TirStmt> {
-        let lives: Vec<Live> = self.scopes[depth..]
-            .iter()
-            .rev()
-            .flat_map(|scope| scope.lives.iter().rev().cloned())
-            .collect();
-        drop_lives(&lives, self)
+        let mut drops = Vec::new();
+        for at in (depth..self.scopes.len()).rev() {
+            let scope = &self.scopes[at];
+            let walk = scope.walk;
+            let lives: Vec<Live> = scope.lives.iter().rev().cloned().collect();
+            drops.extend(drop_lives(&lives, self));
+            drops.extend(
+                walk.map(|lent| TirStmt::new(TirStmtKind::LeaveWalk { lent }, synth_span())),
+            );
+        }
+        drops
     }
 }
 
@@ -715,6 +726,7 @@ fn build_drop_glue(
         targets: Vec::new(),
         expanding: Vec::new(),
         glue,
+        walks: false,
         module: entry.clone(),
         drop_self: None,
         moved_locals: IndexSet::default(),
@@ -831,6 +843,7 @@ fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &
         local_count,
         module_source,
         return_type,
+        walks,
         ..
     } = func
     else {
@@ -868,6 +881,7 @@ fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &
         targets: Vec::new(),
         expanding: Vec::new(),
         glue,
+        walks: *walks,
         module: module_source.clone(),
         drop_self,
         moved_locals: moved_locals(|v| v.visit_block(body)),
@@ -932,7 +946,8 @@ fn copied_to_callers(func: &TirFunction) -> bool {
 }
 
 /// Cheap pre-check: does the body produce or bind any affine
-/// value? Lets the pass skip the (vast majority of) functions that touch no
+/// value, or loop over a walk, whose locals a jump out of the loop drops? Lets
+/// the pass skip the (vast majority of) functions that touch no
 /// `affine_types`.
 fn body_has_affine(block: &TirBlock, affine_types: AffineTypes) -> bool {
     let mut probe = AffineProbe {
@@ -949,6 +964,11 @@ struct AffineProbe<'a> {
 }
 
 impl TirRefVisitor for AffineProbe<'_> {
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        self.found |= matches!(stmt.kind, TirStmtKind::WalkLoop { .. });
+        self.walk_stmt(stmt);
+    }
+
     fn visit_expr(&mut self, expr: &TirExpr) {
         if self.found {
             return;
@@ -1461,12 +1481,28 @@ fn elab_target_body(block: &mut TirBlock, label: Option<String>, tail: Tail, cx:
     } else {
         ScopeKind::Block
     };
+    let depth = cx.scopes.len();
     cx.targets.push(BreakTarget {
         label,
-        depth: cx.scopes.len(),
+        broken: depth,
+        continued: depth,
     });
     elab_scope(block, Vec::new(), kind, tail, cx);
     cx.targets.pop();
+}
+
+/// Elaborate the `body` of the walk loop binding `lent`.
+fn elab_walk_body(body: &mut TirBlock, lent: u32, cx: &mut Cx) {
+    let broken = cx.open_scope(Vec::new());
+    cx.scopes[broken].walk = Some(lent);
+    cx.targets.push(BreakTarget {
+        label: None,
+        broken,
+        continued: broken + 1,
+    });
+    elab_scope(body, Vec::new(), ScopeKind::Iteration, Tail::Discarded, cx);
+    cx.targets.pop();
+    cx.scopes.pop();
 }
 
 /// Elaborate one statement, appending the result to `out`.
@@ -1570,11 +1606,30 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             out.push(TirStmt::new(TirStmtKind::TaskReturn { value }, span));
         }
 
-        // What the scope owns drops where the scope ends, past the use.
-        TirStmtKind::Yield { value } => {
+        // What the scope owns drops where the scope ends, past the use. A walk
+        // that is left here never reaches that end.
+        TirStmtKind::Yield { value, mut leave } => {
             let value = elab_value_expr(value, cx);
-            out.push(TirStmt::new(TirStmtKind::Yield { value }, span));
+            if cx.walks {
+                leave.stmts = cx.drop_scopes_from(0);
+            }
+            out.push(TirStmt::new(TirStmtKind::Yield { value, leave }, span));
         }
+
+        TirStmtKind::WalkLoop {
+            call,
+            lent,
+            mut body,
+        } => {
+            let call = elab_value_expr(call, cx);
+            elab_walk_body(&mut body, lent, cx);
+            out.push(TirStmt::new(
+                TirStmtKind::WalkLoop { call, lent, body },
+                span,
+            ));
+        }
+
+        TirStmtKind::LeaveWalk { .. } => unreachable!("this pass alone emits it"),
 
         TirStmtKind::Return { value } => {
             let value = value.map(|v| elab_value_expr(v, cx));
@@ -1621,7 +1676,7 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
         TirStmtKind::Break { label, value } => {
             let value = value.map(|v| elab_value_expr(v, cx));
             // `break` drops what every scope it leaves declared.
-            let depth = cx.target_depth(label.as_deref());
+            let depth = cx.target(label.as_deref()).broken;
             let drops = cx.drop_scopes_from(depth);
             leave_after_drops(value, drops, span, cx, out, |value| TirStmtKind::Break {
                 label,
@@ -1630,7 +1685,7 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
         }
 
         TirStmtKind::Continue => {
-            let depth = cx.target_depth(None);
+            let depth = cx.target(None).continued;
             let drops = cx.drop_scopes_from(depth);
             leave_after_drops(None, drops, span, cx, out, |_| TirStmtKind::Continue);
         }
@@ -2331,6 +2386,7 @@ fn elab_closure(
         targets: Vec::new(),
         expanding: Vec::new(),
         glue: cx.glue,
+        walks: false,
         module: cx.module.clone(),
         drop_self: None,
         moved_locals: moved_locals(|v| v.visit_expr(body)),
