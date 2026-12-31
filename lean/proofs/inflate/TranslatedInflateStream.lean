@@ -502,6 +502,14 @@ theorem take_u16 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int
   rw [e, TranslatedAllocator.bind_ok _ _ _ _ _ _ hl]
   rfl
 
+theorem take_u16_short (z : IS) {t : Nat} (hn : z.state.next = Int32.ofNat t)
+    (he : z.state.«end» = Int32.ofNat data.size) (ht : t ≤ data.size) (hs : data.size < t + 2)
+    (hds : data.size < 2 ^ 31) :
+    «core:deflate/core:deflate/InflateStream::take_field<u16>» z input = pure (.Err .TruncatedDeflateData, z) := by
+  have := hds
+  wado_step [«core:deflate/core:deflate/InflateStream::take_field<u16>», Builtin.size_of, hn, he,
+    show Bits.width UInt16 = 2 from rfl]
+
 theorem take_u32 (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat data.size) (z : IS)
     {t : Nat} (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size)
     (ht : t + 4 ≤ data.size) (hds : data.size < 2 ^ 31) :

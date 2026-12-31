@@ -184,6 +184,22 @@ theorem decode_parts_body_resumes {input : Input} {data : ByteArray} {a Pi mi Q 
     · exact .inl h
     · exact .inr ⟨z', hD, .inr ⟨hfmt, q, hn, hq, hT⟩⟩
 
+/-- `decode_parts` on a zlib stream before its header, on a buffer `D` short of
+the header's two bytes, pauses as it was, the memory as it was. -/
+theorem decode_parts_header_short {input : Input} {D : ByteArray} {F : Nat} (z : IS) (hfmt : z.format = .Zlib)
+    (hpart : z.part = .Header)
+    (hn : z.state.next = 0) (he : z.state.«end» = Int32.ofNat D.size) (hs : D.size < 2) (hF : 1 ≤ F)
+    {P : Mem → Prop} :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_parts» z input) P
+      (fun r mem => P mem ∧ r = (.Err .TruncatedDeflateData, z)) := by
+  have hfz : (z.format == .Zlib) = true := by rw [hfmt]; rfl
+  refine decode_parts_of (loopN_step' (S' := fun _ _ => False) hF ?_ fun _ _ h => h.elim)
+  rw [parts_header input z default hpart]
+  simp only [«core:deflate/core:deflate/InflateStream::read_header», hfz, ↓reduceIte,
+    take_u16_short (input := input) z (t := 0) hn he (Nat.zero_le _) hs (by omega), pure_bind,
+    nextPart]
+  exact reaches_pure fun mem hm => ⟨rfl, hm, rfl⟩
+
 /-- The window a zlib stream that allows `W` keeps once it reads the header
 `D` starts with: the fewer of `W` and what the header declares. -/
 def hdrWin (D : ByteArray) (W : Nat) : Nat := min (2 ^ (D[0]!.toNat / 16 + 8)) W
