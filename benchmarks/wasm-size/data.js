@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798691514415,
+  "lastUpdate": 1798692488898,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107857,6 +107857,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f6e765138409febc4ed8c5817c839d8f05f87877"
         },
         "date": 1798691514133,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "583fefbc1d24f6e8552677d26e173345d65dc23b",
+          "message": "Merge pull request #3431 from wado-lang/loam-input-traps\n\nfix(loam): keep a bad input from taking down an inference server",
+          "timestamp": "2026-12-31T03:48:59Z",
+          "tree_id": "5a64a882a26db06e8c3652056f0d390c37052e3f",
+          "url": "https://github.com/wado-lang/wado/commit/583fefbc1d24f6e8552677d26e173345d65dc23b"
+        },
+        "date": 1798692487893,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
