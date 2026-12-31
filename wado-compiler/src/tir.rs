@@ -2328,6 +2328,26 @@ impl TirBlock {
     }
 }
 
+/// The [`TirStmtKind::WalkLoop`] over `iterable`, a call of a walk. A block that
+/// evaluates something ahead of the call holds the loop in the call's place, so
+/// what it declares lasts as long as the loop.
+pub fn walk_loop(mut iterable: TirExpr, lent: u32, body: Box<TirBlock>) -> TirStmtKind {
+    if let TirExprKind::Block(block) = &mut iterable.kind {
+        let last = block.stmts.last_mut().expect("the block has a value");
+        let TirStmtKind::Expr(call) = &mut last.kind else {
+            unreachable!("the block's value is a call of a walk")
+        };
+        last.kind = walk_loop(call.take(), lent, body);
+        iterable.type_id = TypeTable::UNIT;
+        return TirStmtKind::Expr(iterable);
+    }
+    TirStmtKind::WalkLoop {
+        call: iterable,
+        lent,
+        body,
+    }
+}
+
 /// `value` after `stmts`, as a block of `value`'s type, or `value` alone when
 /// there are none.
 pub fn hoist_block(value: TirExpr, mut stmts: Vec<TirStmt>) -> TirExpr {

@@ -2605,7 +2605,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (actual_iterable, is_enumerate) = util::split_enumerate(&for_of.iterable);
 
         // Resolve the iterable to determine its type
-        let iterable_type_id = self.resolve_expr(actual_iterable, ctx, None);
+        let iterable = (!is_enumerate).then(|| actual_iterable.past_vouched().id());
+        let (iterable_type_id, _) = util::replaced(
+            self,
+            |e| &mut e.annotate_ctx.iterable,
+            iterable,
+            |this| this.resolve_expr(actual_iterable, ctx, None),
+        );
         if !is_enumerate && let Some(kind) = self.walk_lends(actual_iterable) {
             self.record_desugar(for_of.id, DesugarKind::ForOfWalk);
             let lent = (self.tysys.type_table.borrow_mut()).make_ref_of(kind, iterable_type_id);

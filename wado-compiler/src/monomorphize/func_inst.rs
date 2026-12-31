@@ -1334,7 +1334,13 @@ impl Monomorphizer {
             }
             TirStmtKind::Yield { value, leave } => {
                 self.substitute_types_in_expr(value, substitution, type_table, local_count, locals);
-                self.substitute_types_in_block(leave, substitution, type_table, local_count, locals);
+                self.substitute_types_in_block(
+                    leave,
+                    substitution,
+                    type_table,
+                    local_count,
+                    locals,
+                );
             }
             TirStmtKind::WalkLoop { call, body, .. } => {
                 self.substitute_types_in_expr(call, substitution, type_table, local_count, locals);

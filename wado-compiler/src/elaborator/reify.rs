@@ -29,7 +29,7 @@ use crate::tir::{
     PackWalk, ResolvedType, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase, TirExpr,
     TirExprKind, TirFlags, TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype,
     TirPattern, TirStmt, TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId,
-    assign_stmt, hoist_block, reinterpreted_value, transpose_tuple_expr,
+    assign_stmt, hoist_block, reinterpreted_value, transpose_tuple_expr, walk_loop,
 };
 use crate::tir_ownership::{self, OwnershipFacts, Root};
 use crate::type_table::TypeTable;
@@ -3928,13 +3928,8 @@ impl<'a> Reify<'a> {
         };
         let type_id = call.type_id;
         let mut scope = ctx.enter_scope();
-        let pattern = self.reify_binder_pattern(
-            &for_of.binding,
-            type_id,
-            for_of.is_mut,
-            span,
-            &mut scope,
-        );
+        let pattern =
+            self.reify_binder_pattern(&for_of.binding, type_id, for_of.is_mut, span, &mut scope);
         let body = self.reify_block(&for_of.body, &mut scope, None);
         let (lent, body) = if let TirPattern::Binding { local_index, .. } = pattern {
             (local_index, body)
@@ -3944,14 +3939,7 @@ impl<'a> Reify<'a> {
             let read = local_ref(lent, &name, type_id);
             (lent, turn_of(for_of, pattern, read, body))
         };
-        TirStmt::new(
-            TirStmtKind::WalkLoop {
-                call: *call,
-                lent,
-                body: Box::new(body),
-            },
-            span,
-        )
+        TirStmt::new(walk_loop(*call, lent, Box::new(body)), span)
     }
 
     /// `for let v of &mut c` walked by index, as `for let v of &c` is through

@@ -1038,6 +1038,23 @@ fn unless_moved(place: TirExpr, drops: Vec<TirStmt>) -> Vec<TirStmt> {
     )]
 }
 
+/// The local whose value `stmt` drops, where it is what [`unless_moved`] makes.
+pub(crate) fn dropped_local(stmt: &TirStmt) -> Option<u32> {
+    if let TirStmtKind::If { condition, .. } = &stmt.kind
+        && let TirExprKind::Unary {
+            op: TirUnaryOp::Not,
+            expr: moved,
+        } = &condition.kind
+        && let TirExprKind::Call { func, args, .. } = &moved.kind
+        && func.is_intrinsic(Intrinsic::IsMoved)
+        && let [place] = &args[..]
+        && let TirExprKind::Local { index, .. } = place.expr.kind
+    {
+        return Some(index);
+    }
+    None
+}
+
 /// Drop a value nothing keeps: one discarded in statement position, or handed
 /// to `builtin::drop`. Anything but a local is spilled first: a structural drop reads its scrutinee once per
 /// field, which would evaluate the expression again each time.

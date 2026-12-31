@@ -14,10 +14,11 @@ use crate::logger::{Bail, ErrorSink};
 use crate::lower::plan::value_copy::reach::ClosureCaptures;
 use crate::lower::plan::value_copy::retention::RefCarrying;
 use crate::name::{FunctionId, minted_name};
+use crate::synthesis::affine_drop::dropped_local;
 use crate::synthesis::common::{assign, ref_expr};
 use crate::tir::{
     CallArg, FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirMatchArm,
-    TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access, hoist_block,
+    TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access, hoist_block,
 };
 use crate::tir_place::{Step, is_literal, past_reinterprets, step, take_reborrowed};
 use crate::tir_visitor::TirMutVisitor;
@@ -59,6 +60,7 @@ pub(super) fn finish_uses(
         },
         address_taken: &mut function.address_taken_locals,
         open: Vec::new(),
+        declared: IndexSet::default(),
         targets: Vec::new(),
         kept: None,
     };
@@ -87,6 +89,10 @@ struct Open<'a> {
     /// The local holding its frame.
     local: u32,
     name: String,
+    /// How many locals were declared by the time it opened.
+    declared: usize,
+    /// Whether its finish has run on the way to the statement at hand.
+    finished: bool,
 }
 
 /// What a `break` or a `continue` leaves, and how many projections were open
@@ -113,6 +119,8 @@ struct Uses<'a, 'l> {
     address_taken: &'l mut IndexSet<u32>,
     /// Outermost first.
     open: Vec<Open<'a>>,
+    /// The locals declared so far, but for the parameters.
+    declared: IndexSet<u32>,
     targets: Vec<Target>,
     /// The first borrow kept past the use that lent it.
     kept: Option<Span>,
@@ -124,6 +132,10 @@ impl TirMutVisitor for Uses<'_, '_> {
     }
     fn visit_block(&mut self, block: &mut TirBlock) {
         self.block(block, Tail::Sealed);
+    }
+    fn visit_pattern(&mut self, pattern: &mut TirPattern) {
+        (self.declared).extend(pattern.declared_local().map(|(local, _)| local));
+        self.walk_pattern(pattern);
     }
 }
 
@@ -220,6 +232,7 @@ impl Uses<'_, '_> {
                     },
                     address_taken: address_taken_locals,
                     open: Vec::new(),
+                    declared: IndexSet::default(),
                     targets: Vec::new(),
                     kept: None,
                 };
@@ -263,6 +276,8 @@ impl Uses<'_, '_> {
             framed,
             local,
             name,
+            declared: self.declared.len(),
+            finished: false,
         };
         let lent = field_access(open.frame(span), 0, framed.lent, span, &self.table.borrow());
         let stmts = vec![
@@ -436,11 +451,26 @@ impl Uses<'_, '_> {
         local_at(local, name, type_id, span)
     }
 
-    /// The calls finishing the projections past the first `outer`, the last
-    /// opened first.
+    /// Finish ahead of the drop of `local` each projection opened since `local`
+    /// was declared: one may be lent it, and was lent nothing declared later.
+    fn finish_before_drop(&mut self, local: u32, span: Span, out: &mut Vec<TirStmt>) {
+        let since = self.declared.get_index_of(&local);
+        let outer = (self.open).partition_point(|open| since.is_some_and(|at| open.declared <= at));
+        out.extend(self.finishes(outer, span));
+        for open in &mut self.open[outer..] {
+            open.finished = true;
+        }
+    }
+
+    /// The calls finishing the projections past the first `outer` not finished
+    /// yet, the last opened first.
     fn finishes(&mut self, outer: usize, span: Span) -> Vec<TirStmt> {
         let mut finishes = Vec::new();
-        for open in self.open[outer..].iter().rev() {
+        for open in self.open[outer..]
+            .iter()
+            .rev()
+            .filter(|open| !open.finished)
+        {
             self.address_taken.insert(open.local);
             let frame_ref = self.table.borrow_mut().make_ref(open.framed.frame);
             let frame = ref_expr(open.frame(span), frame_ref, span);
@@ -461,6 +491,14 @@ impl Uses<'_, '_> {
     /// Walk `block`, which ends what its own temporaries borrowed, unless its
     /// value lends that on.
     fn block(&mut self, block: &mut TirBlock, tail: Tail) {
+        let finished: Vec<bool> = self.open.iter().map(|open| open.finished).collect();
+        self.block_stmts(block, tail);
+        for (open, finished) in self.open.iter_mut().zip(finished) {
+            open.finished = finished;
+        }
+    }
+
+    fn block_stmts(&mut self, block: &mut TirBlock, tail: Tail) {
         let outer = self.open.len();
         let stmts = std::mem::take(&mut block.stmts);
         let last = stmts.len().checked_sub(1);
@@ -509,6 +547,9 @@ impl Uses<'_, '_> {
         let outer = self.open.len();
         let from = out.len();
         let span = stmt.span;
+        if let Some(local) = dropped_local(&stmt) {
+            self.finish_before_drop(local, span, out);
+        }
         match &mut stmt.kind {
             TirStmtKind::Expr(expr) => match tail {
                 Some(tail) if !matches!(expr.kind, TirExprKind::Assign { .. }) => {
@@ -544,16 +585,21 @@ impl Uses<'_, '_> {
             // A desugaring's temporary, here and above, stands for the borrow
             // in the statements after it.
             TirStmtKind::Let {
-                value: Some(value), ..
+                value: Some(value),
+                local_index,
+                ..
             } if stmt.source.is_none() => {
                 self.value(value);
+                self.declared.insert(*local_index);
                 if self.open.len() > outer {
                     self.lay_ahead(value, out);
                 }
                 out.push(stmt);
                 return;
             }
-            TirStmtKind::Let { value, .. } => {
+            TirStmtKind::Let {
+                value, local_index, ..
+            } => {
                 if let Some(value) = value {
                     self.place(value);
                     if self.open.len() > outer {
@@ -561,8 +607,16 @@ impl Uses<'_, '_> {
                         self.lay_ahead(value, out);
                     }
                 }
+                self.declared.insert(*local_index);
             }
-            TirStmtKind::LetDestructure { value, .. } | TirStmtKind::Yield { value, .. } => {
+            TirStmtKind::LetDestructure { pattern, value } => {
+                self.place(value);
+                if self.open.len() > outer {
+                    self.lay_ahead(value, out);
+                }
+                self.visit_pattern(pattern);
+            }
+            TirStmtKind::Yield { value, .. } => {
                 self.place(value);
                 if self.open.len() > outer {
                     self.lay_ahead(value, out);

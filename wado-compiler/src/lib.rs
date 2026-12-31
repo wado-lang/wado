@@ -2772,8 +2772,8 @@ fn build_after_load<H: CompilerHost>(
     // After monomorphize (which needs distinct Newtype/Flags types for trait dispatch)
     // and before lower/optimize/codegen (which expect Newtypes → base type; Flags → u32).
     flat.erase_newtypes_and_flags(param_roles);
-    walk::expand_walks(&mut flat, logger)?;
     lend_order::order_lends(&mut flat);
+    walk::expand_walks(&mut flat, logger)?;
     projection::expand_projections(&mut flat, logger)?;
     // A cell is still a `Shared<T>` here, which Lean translates apart from a
     // `&mut`; every later phase holds it as the `&mut T` it is stored as.

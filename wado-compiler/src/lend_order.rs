@@ -10,8 +10,8 @@
 use crate::flat_package::FlatPackage;
 use crate::name::minted_name;
 use crate::tir::{
-    FrameLocals, LetStorage, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind, TirUnaryOp,
-    hoist_block,
+    FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
+    TirUnaryOp, hoist_block, walk_loop,
 };
 use crate::tir_place::{is_literal, past_reinterprets, step};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
@@ -71,6 +71,14 @@ impl TirMutVisitor for Order<'_, '_> {
             _ => arguments_mut(expr).map_or_else(Vec::new, |args| self.settle_arguments(args)),
         };
         *expr = hoist_block(expr.take(), ahead);
+    }
+
+    fn visit_stmt(&mut self, stmt: &mut TirStmt) {
+        self.walk_stmt(stmt);
+        if let TirStmtKind::WalkLoop { call, lent, body } = &mut stmt.kind {
+            let body = std::mem::replace(body, Box::new(TirBlock::empty(stmt.span)));
+            stmt.kind = walk_loop(call.take(), *lent, body);
+        }
     }
 }
 

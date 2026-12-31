@@ -1709,6 +1709,11 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// A call of a walk that is not what a `for` iterates.
+    WalkOutsideFor {
+        span: Span,
+    },
+
     /// A method that hands its result over another way than the trait's
     /// declaration does.
     HandsOverUnlikeTrait {
@@ -3602,6 +3607,11 @@ impl TypeError {
                     *span,
                 ),
             },
+            TypeError::WalkOutsideFor { span } => (
+                Code::ProjectionInvalid,
+                "a walk is called where a `for` walks it, and nowhere else".to_string(),
+                *span,
+            ),
             TypeError::HandsOverUnlikeTrait {
                 trait_name,
                 method_name,

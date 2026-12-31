@@ -1155,7 +1155,10 @@ fn lower_dispatch_in_stmt(stmt: &mut TirStmt, env: &DispatchEnv, ctx: &mut Lower
         TirStmtKind::Expr(value) | TirStmtKind::TaskReturn { value } => {
             lower_dispatch_in_expr(value, env, ctx);
         }
-        TirStmtKind::Yield { value, leave: block }
+        TirStmtKind::Yield {
+            value,
+            leave: block,
+        }
         | TirStmtKind::WalkLoop {
             call: value,
             body: block,
@@ -2533,7 +2536,10 @@ fn rewrite_calls_in_stmt(stmt: &mut TirStmt, ctx: &RewriteCtx<'_>) {
         TirStmtKind::Expr(value) | TirStmtKind::TaskReturn { value } => {
             rewrite_calls_in_expr(value, ctx);
         }
-        TirStmtKind::Yield { value, leave: block }
+        TirStmtKind::Yield {
+            value,
+            leave: block,
+        }
         | TirStmtKind::WalkLoop {
             call: value,
             body: block,

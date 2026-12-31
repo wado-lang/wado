@@ -20,7 +20,6 @@ use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::{Bail, ErrorSink};
-use crate::module_source::ModuleSource;
 use crate::name::{FunctionId, minted_name};
 use crate::tir::{
     FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirPattern, TirStmt,
@@ -60,20 +59,7 @@ pub fn expand_walks(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Result<()
     }
     flat.functions.retain(|function| !function.borrow().walks);
     for function in &flat.functions {
-        let mut function = function.borrow_mut();
-        expand(&mut function, &walks, &mut serial);
-        let mut calls = Calls::to(&declared);
-        if let Some(body) = &function.body {
-            calls.visit_block(body);
-        }
-        if let Some((_, span)) = calls.found.first() {
-            return Err(refuse(
-                "a walk is called where a `for` walks it, and nowhere else",
-                &function.module_source,
-                *span,
-                errors,
-            ));
-        }
+        expand(&mut function.borrow_mut(), &walks, &mut serial);
     }
     Ok(())
 }
@@ -96,11 +82,14 @@ fn settle(
     calls.visit_block(walk.body.as_ref().expect("a walk has a body"));
     for (callee, span) in calls.found {
         if open.contains(&callee) {
-            return Err(refuse(
-                "a walk that calls itself is not supported yet",
+            return Err(errors.fatal_in(
                 &walk.module_source,
-                span,
-                errors,
+                Diagnostic {
+                    severity: Severity::Error,
+                    code: Code::ProjectionInvalid,
+                    message: "a walk that calls itself is not supported yet".to_string(),
+                    span: Some(DiagnosticSpan::from_span(&span, None)),
+                },
             ));
         }
         settle(&callee, declared, open, walks, serial, errors)?;
@@ -109,18 +98,6 @@ fn settle(
     open.shift_remove(id);
     walks.insert(id.clone(), walk);
     Ok(())
-}
-
-fn refuse(message: &str, module: &ModuleSource, span: Span, errors: &dyn ErrorSink) -> Bail {
-    errors.fatal_in(
-        module,
-        Diagnostic {
-            severity: Severity::Error,
-            code: Code::ProjectionInvalid,
-            message: message.to_string(),
-            span: Some(DiagnosticSpan::from_span(&span, None)),
-        },
-    )
 }
 
 /// The calls of a walk a body holds.

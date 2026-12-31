@@ -111,3 +111,24 @@ test "a contract hands the argument on" {
     for let x of vouched checked(Guard { n: 5 }) { LOG.push_str(`${x}`); }
     assert LOG == "4d450d5";
 }
+
+impl Guard {
+    fn lend(&mut self) -> &mut i32 {
+        yield &mut self.n;
+        LOG.push_str("fin;");
+    }
+}
+
+fn lending() -> yield &i32 {
+    let mut g = Guard { n: 7 };
+    yield &g.lend();
+}
+
+test "a projection finishes before what it was lent from drops" {
+    LOG = "";
+    for let _ of lending() { break; }
+    assert LOG == "fin;d7";
+    LOG = "";
+    for let _ of lending() { }
+    assert LOG == "fin;d7";
+}
