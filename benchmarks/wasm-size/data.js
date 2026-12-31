@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798717941993,
+  "lastUpdate": 1798719811068,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108297,6 +108297,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5e65706314a1e7ef33d75573fb0261fe55be1a57"
         },
         "date": 1798717940885,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9a91cf207b6a63d5c7430c5824634823445cdec3",
+          "message": "Merge pull request #3447 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove a gzip member resumed in its body or trailer decodes on as the spec does, CRC-32 and ISIZE checked",
+          "timestamp": "2026-12-31T11:57:30Z",
+          "tree_id": "bced2d6d8f52c391912d2aa6d2ce70971f892003",
+          "url": "https://github.com/wado-lang/wado/commit/9a91cf207b6a63d5c7430c5824634823445cdec3"
+        },
+        "date": 1798719810050,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
