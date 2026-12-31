@@ -230,12 +230,12 @@ identifier
     | 'from' | 'of' | 'type' | 'matches' | 'world'
     | 'interface' | 'resource' | 'import' | 'export'
     | 'forward' | 'trap' | 'effect' | 'flags' | 'variant'
-    | 'test' | 'do' | 'task' | 'extends' | 'contract' | 'each'
+    | 'test' | 'do' | 'task' | 'extends' | 'contract'
     ;
 
 // A declared or type name. The compiler lexes `resume` and `yield` as names and
 // refuses each only once bound; it is `resume value;` or `yield place;` only
-// where a statement begins.
+// where a statement begins, and `yield` marks a walk's result.
 name
     : IDENTIFIER
     | 'resume' | 'yield' | clauseKeyword
@@ -243,7 +243,7 @@ name
 
 // A keyword only where a declaration or a clause reads it, and a name elsewhere.
 clauseKeyword
-    : 'from' | 'of' | 'type' | 'flags' | 'extends' | 'each'
+    : 'from' | 'of' | 'type' | 'flags' | 'extends'
     ;
 
 bindingName
@@ -278,7 +278,7 @@ selfParam
 
 returnType
     : '->' typeRef
-    | '->' 'each' '&' 'mut'? typeRef
+    | '->' 'yield' '&' 'mut'? typeRef
     ;
 
 withClause
@@ -523,7 +523,7 @@ memberKeyword
     | 'import' | 'export' | 'assert' | 'global' | 'const' | 'matches'
     | 'true' | 'false' | 'null' | 'trap' | 'forward' | 'Self'
     | 'test' | 'do' | 'task' | 'extends' | 'internal' | 'resume' | 'yield' | 'self'
-    | 'contract' | 'each' | 'unchecked' | 'vouched' | 'move' | 'affine'
+    | 'contract' | 'unchecked' | 'vouched' | 'move' | 'affine'
     ;
 
 // A lone `;` is an empty statement.

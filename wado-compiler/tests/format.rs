@@ -565,16 +565,12 @@ fn test_format_yield_statement_roundtrips() {
     );
 }
 
-/// `each` is a word in a walk's result, and a name everywhere else.
+/// A walk's result keeps its `yield`.
 #[test]
 fn test_format_walk_result_roundtrips() {
     let source = concat!(
         "trait Walk {\n",
-        "    fn walk(&self) -> each &Self::Item with _;\n",
-        "}\n",
-        "\n",
-        "fn each(each: each) -> each {\n",
-        "    return each;\n",
+        "    fn walk(&self) -> yield &Self::Item with _;\n",
         "}\n"
     );
     assert_format_preserves_ast(source);

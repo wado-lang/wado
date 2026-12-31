@@ -70,7 +70,6 @@
 (typeAtom "type" @type)
 (typeAtom "flags" @type)
 (typeAtom "extends" @type)
-(typeAtom "each" @type)
 (typeAtom "resume" @type)
 (typeAtom "yield" @type)
 (namedBound (IDENTIFIER) @type)
@@ -79,7 +78,6 @@
 (namedBound "type" @type)
 (namedBound "flags" @type)
 (namedBound "extends" @type)
-(namedBound "each" @type)
 (namedBound "resume" @type)
 (namedBound "yield" @type)
 (implTarget (IDENTIFIER) @type)
@@ -88,7 +86,6 @@
 (implTarget "type" @type)
 (implTarget "flags" @type)
 (implTarget "extends" @type)
-(implTarget "each" @type)
 (implTarget "resume" @type)
 (implTarget "yield" @type)
 (genericParam (IDENTIFIER) @type)
@@ -97,7 +94,6 @@
 (genericParam "type" @type)
 (genericParam "flags" @type)
 (genericParam "extends" @type)
-(genericParam "each" @type)
 (genericParam "resume" @type)
 (genericParam "yield" @type)
 ; `.method()`, and `.field` with a field's name wherever it is declared or
@@ -147,7 +143,6 @@
 (identifier "task" @variable)
 (identifier "extends" @variable)
 (identifier "contract" @variable)
-(identifier "each" @variable)
 ; `resume` and `yield` declare a name wherever no expression begins.
 (typeName "resume" @type)
 (typeName "yield" @type)
@@ -156,7 +151,6 @@
 (withItem "type" @type)
 (withItem "flags" @type)
 (withItem "extends" @type)
-(withItem "each" @type)
 (withItem "resume" @type)
 (withItem "yield" @type)
 (name "resume" @variable)
@@ -169,7 +163,6 @@
 (typeName "type" @type)
 (typeName "flags" @type)
 (typeName "extends" @type)
-(typeName "each" @type)
 (clauseKeyword) @variable
 
 ; Operators, matching the compiler's `is_highlight_operator` set. `&` / `|`
@@ -226,7 +219,6 @@
 "continue" @keyword
 "contract" @keyword
 "do" @keyword
-"each" @keyword
 "effect" @keyword
 "else" @keyword
 "enum" @keyword

@@ -5879,10 +5879,10 @@ impl Parser {
         Ok(Some(self.parse_type()?))
     }
 
-    /// Whether `-> each &` is next. `each` is a word there alone.
+    /// Whether `-> yield &` is next.
     fn at_walk_result(&self) -> bool {
         self.check(&TokenKind::Arrow)
-            && self.peek_nth(1).kind.as_ident_name() == Some("each")
+            && self.peek_nth(1).kind.as_ident_name() == Some(ReturnKeyword::Yield.as_str())
             && self.peek_nth(2).kind == TokenKind::Ampersand
     }
 

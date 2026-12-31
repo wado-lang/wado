@@ -2,12 +2,12 @@
 
 affine trait Walk with _ {
     affine type Item;
-    fn walk(&self) -> each &Self::Item;
+    fn walk(&self) -> yield &Self::Item;
 }
 
 impl<affine T> Walk for List<T> {
     type Item = T;
-    fn walk(&self) -> each &T {
+    fn walk(&self) -> yield &T {
         for let mut i = 0; i < self.len(); i += 1 {
             yield &self[i];
         }
@@ -18,7 +18,7 @@ struct Mapped<W, F> { inner: W, f: F }
 
 impl<W: Walk, U, F: fn(&W::Item) -> U> Walk for Mapped<W, F> {
     type Item = U;
-    fn walk(&self) -> each &U with _ {
+    fn walk(&self) -> yield &U with _ {
         for let x of self.inner.walk() {
             yield &(self.f)(&x);
         }
@@ -29,7 +29,7 @@ struct Filtered<W, F> { inner: W, keep: F }
 
 impl<W: Walk, F: fn(&W::Item) -> bool> Walk for Filtered<W, F> {
     type Item = W::Item;
-    fn walk(&self) -> each &W::Item with _ {
+    fn walk(&self) -> yield &W::Item with _ {
         for let x of self.inner.walk() {
             if (self.keep)(&x) { yield &x; }
         }
@@ -40,7 +40,7 @@ struct Tag { name: String, n: i32 }
 
 impl Tag {
     // Two `yield`s, a loop between them and an early end.
-    fn steps(&self) -> each &i32 {
+    fn steps(&self) -> yield &i32 {
         yield &self.n;
         if self.n > 10 { return; }
         for let k of 0..<3 {
@@ -49,7 +49,7 @@ impl Tag {
         }
     }
 
-    fn nothing(&self) -> each &i32 {}
+    fn nothing(&self) -> yield &i32 {}
 }
 
 fn first_over(xs: &List<i32>, limit: i32) -> Option<i32> {

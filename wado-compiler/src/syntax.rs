@@ -245,7 +245,6 @@ pub const CONTEXTUAL_KEYWORDS: &[(&str, KeywordCategory)] = &[
     ("forward", KeywordCategory::Control),
     ("test", KeywordCategory::Other),
     ("contract", KeywordCategory::Other),
-    ("each", KeywordCategory::Other),
     ("self", KeywordCategory::Constant),
     ("Self", KeywordCategory::StorageType),
 ];
