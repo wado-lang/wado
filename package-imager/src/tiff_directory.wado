@@ -1,0 +1,94 @@
+//! The fields of a TIFF file, which Exif holds a file of as well: "attribute
+//! information patterned after the TIFF structure".
+
+use { ImageError, malformed } from "./error.wado";
+use { ByteOrder, Reader, is_marked } from "./reader.wado";
+
+/// The byte order, "II" or "MM", and then 42 in that order.
+global LEAST_FIRST_SIGNATURE: ByteList = b"II*\x00";
+global MOST_FIRST_SIGNATURE: ByteList = b"MM\x00*";
+
+/// The order of the numbers of `file`, or null where it does not begin as a TIFF
+/// file does.
+internal fn tiff_order(file: &ByteSlice) -> Option<ByteOrder> {
+    if is_marked(&file, &LEAST_FIRST_SIGNATURE) {
+        return Option::Some(ByteOrder::LeastFirst);
+    }
+    return if is_marked(&file, &MOST_FIRST_SIGNATURE) { Option::Some(ByteOrder::MostFirst) } else { null };
+}
+
+/// The first image file directory.
+pub struct Directory {
+    file: Reader,
+    fields: List<Field>,
+}
+
+/// An entry of a directory.
+struct Field {
+    tag: i32,
+    kind: i32,
+    count: i64,
+    /// The numbers of the field, where its 4 bytes hold them, or else the place
+    /// in the file where they are.
+    value: Reader,
+}
+
+impl Directory {
+    internal fn first(file: &ByteSlice, order: ByteOrder) -> Result<Directory, ImageError> {
+        let file = Reader::of(&file, order);
+        let start = file.from(4)?.long(4)?;
+        let mut entries = file.from(start)?;
+        let mut fields: List<Field> = [];
+        for let _ of 0..<entries.number(2)? {
+            fields.push(Field {
+                tag: entries.number(2)?,
+                kind: entries.number(2)?,
+                count: entries.long(4)?,
+                value: Reader::of(&entries.take(4)?, order),
+            });
+        }
+        return Result::Ok(Directory { file, fields });
+    }
+
+    internal fn has(&self, tag: i32) -> bool {
+        return self.field(tag) matches { Some(_) };
+    }
+
+    fn field(&self, tag: i32) -> Option<Field> {
+        return self.fields.into_iter().find(&|f| f.tag == tag);
+    }
+
+    /// The numbers of the field `tag`, or `default` where the file lacks it.
+    /// "TIFF readers should accept BYTE, SHORT, or LONG values for any unsigned
+    /// integer field", and "should skip over fields containing an unexpected
+    /// field type".
+    internal fn numbers(&self, tag: i32, default: List<i64>) -> Result<List<i64>, ImageError> {
+        let Some(field) = self.field(tag) else {
+            return Result::Ok(default);
+        };
+        let size = match field.kind {
+            1 => 1,
+            3 => 2,
+            4 => 4,
+            _ => {
+                return Result::Ok(default);
+            },
+        };
+        let bytes = field.count * size as i64;
+        let mut value = field.value;
+        let mut held = if bytes <= 4 { value } else { self.file.from(value.long(4)?)? };
+        if bytes > held.left() as i64 {
+            return malformed();
+        }
+        let mut numbers: List<i64> = [];
+        for let _ of 0..<field.count {
+            numbers.push(held.long(size)?);
+        }
+        return Result::Ok(numbers);
+    }
+
+    /// The first number of the field `tag`.
+    internal fn number(&self, tag: i32, default: i64) -> Result<i64, ImageError> {
+        return self.numbers(tag, [default])?.get(0).ok_or(ImageError::Malformed);
+    }
+}

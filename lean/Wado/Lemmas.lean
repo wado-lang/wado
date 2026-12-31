@@ -219,6 +219,25 @@ theorem Reaches.of_runs {F : Nat} {m : M α} {a : α} {P Q : Mem → Prop} {S : 
     (h : Runs F m a P Q) (hS : ∀ mem, Q mem → S a mem) : Reaches F m P S :=
   fun mem hm => by obtain ⟨mem', e, hq⟩ := h mem hm; exact ⟨a, mem', e, hS mem' hq⟩
 
+/-- `loop_measure` on the passes a loop has left, with fuel `G` above the measure. -/
+theorem loopN_measure (body : σ → M (Step σ)) (I : Nat → σ → Mem → Prop) (Q : Nat × σ → Mem → Prop) (F : Nat)
+    (hstep : ∀ n s, Reaches F (body s) (I n s) (fun r mem => match r with
+      | .next s' => ∃ n', n' < n ∧ I n' s' mem
+      | .done e z => Q (e, z) mem)) :
+    ∀ G n s, n < G → Reaches F (loopN body G s) (I n s) Q := by
+  intro G
+  induction G with
+  | zero => intro n s h; omega
+  | succ G ih =>
+    intro n s hG mem hm
+    obtain ⟨r, mem1, e1, h1⟩ := hstep n s mem hm
+    simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind, e1]
+    cases r with
+    | next s' =>
+      obtain ⟨n', hn', hi⟩ := h1
+      exact ih n' s' (by omega) mem1 hi
+    | done e z => exact ⟨(e, z), mem1, rfl, h1⟩
+
 /-- A loop whose passes each lower a measure below the fuel ends where its
 invariant `I` says: each pass from a state `I` holds of either continues to
 one of lower measure, or leaves with what `Q` holds of. -/
@@ -226,22 +245,8 @@ theorem loop_measure (body : σ → M (Step σ)) (I : Nat → σ → Mem → Pro
     (hstep : ∀ n s, Reaches F (body s) (I n s) (fun r mem => match r with
       | .next s' => ∃ n', n' < n ∧ I n' s' mem
       | .done e z => Q (e, z) mem))
-    (n : Nat) (s : σ) (hn : n < F) : Reaches F (Wado.loop s body) (I n s) Q := by
-  have : ∀ G n s, n < G → Reaches F (loopN body G s) (I n s) Q := by
-    intro G
-    induction G with
-    | zero => intro n s h; omega
-    | succ G ih =>
-      intro n s hG mem hm
-      obtain ⟨r, mem1, e1, h1⟩ := hstep n s mem hm
-      simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind, e1]
-      cases r with
-      | next s' =>
-        obtain ⟨n', hn', hi⟩ := h1
-        exact ih n' s' (by omega) mem1 hi
-      | done e z => exact ⟨(e, z), mem1, rfl, h1⟩
-  intro mem hm
-  exact this F n s hn mem hm
+    (n : Nat) (s : σ) (hn : n < F) : Reaches F (Wado.loop s body) (I n s) Q :=
+  fun mem hm => loopN_measure body I Q F hstep F n s hn mem hm
 
 /-! ## Folds over a byte range -/
 

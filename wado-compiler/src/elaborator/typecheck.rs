@@ -551,29 +551,42 @@ fn fixed_around_packs(a: &[TypeId], e: &[TypeId], type_table: &TypeTable) -> Aro
     }
     if !a_packs.is_empty() && !e_packs.is_empty() && a.len() == e.len() && a_packs == e_packs {
         // A pack variable facing a pack is answered with it, a variable
-        // facing a variable joins it.
+        // facing a variable joins it. One that repeats a type is answered only
+        // by a pack that repeats one, and the two types meet.
         let mut fixed = Vec::new();
         let mut run = None;
         for (&a, &e) in a.iter().zip(e) {
-            match (type_table.pack_var_list(a), type_table.pack_var_list(e)) {
-                (Some(a_var), Some(e_var)) => fixed.push((a_var, e_var)),
-                (Some(var), None) if a_packs.len() == 1 => {
-                    run = Some(PackRun {
-                        var,
-                        elems: vec![e],
-                    });
+            if !type_table.is_pack_like(a) {
+                fixed.push((a, e));
+                continue;
+            }
+            let lists = (type_table.pack_var_list(a), type_table.pack_var_list(e));
+            let answered = if lists == (None, None) {
+                let (Some(a_each), Some(e_each)) =
+                    (type_table.run_element(a), type_table.run_element(e))
+                else {
+                    continue;
+                };
+                fixed.push((a_each, e_each));
+                let var = |pack| type_table.pack_var_run(pack).map(|(var, _)| var);
+                (var(a), var(e))
+            } else {
+                lists
+            };
+            let (var, pack) = match answered {
+                (Some(a_var), Some(e_var)) => {
+                    fixed.push((a_var, e_var));
+                    continue;
                 }
-                (None, Some(var)) if a_packs.len() == 1 => {
-                    run = Some(PackRun {
-                        var,
-                        elems: vec![a],
-                    });
-                }
-                (Some(_) | None, Some(_) | None) => {
-                    if !type_table.is_pack_like(a) {
-                        fixed.push((a, e));
-                    }
-                }
+                (Some(var), None) => (var, e),
+                (None, Some(var)) => (var, a),
+                (None, None) => continue,
+            };
+            if a_packs.len() == 1 {
+                run = Some(PackRun {
+                    var,
+                    elems: vec![pack],
+                });
             }
         }
         return AroundPacks { fixed, run };

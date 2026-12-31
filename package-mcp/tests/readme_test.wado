@@ -1,0 +1,51 @@
+use { About, answer, Server } from "wado-lang:mcp";
+
+/// Each case is a tool, and its payload the arguments.
+pub variant Tool {
+    /// Count a text
+    ///
+    /// Count the words or the characters of a text.
+    #[wire(name = "text.count")]
+    Count(Count),
+}
+
+pub struct Count {
+    /// The text to read.
+    pub text: String,
+    /// What to count.
+    pub unit: Unit = Unit::Words,
+}
+
+#[wire(name_policy = "camelCase")]
+pub enum Unit {
+    Words,
+    Characters,
+}
+
+pub struct TextServer {
+}
+
+impl Server for TextServer {
+    type Tool = Tool;
+
+    fn about(&self) -> About {
+        return About { name: "text", version: "1" };
+    }
+
+    fn call(&mut self, tool: Tool) -> Result<String, String> {
+        let Count({ text, unit }) = tool;
+        if text.is_empty() {
+            return Result::Err("`text` is empty");
+        }
+        return Result::Ok(match unit {
+            _::Words => `${text.split_whitespace().count()} words`,
+            _::Characters => `${text.chars().count()} characters`,
+        });
+    }
+}
+
+test {
+    let body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"text.count","arguments":{"text":"to be or not"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`;
+    let mut server = TextServer {};
+    assert answer(&mut server, &null, &body.bytes().collect()).body.contains(`"text":"4 words"`);
+}

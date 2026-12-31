@@ -4321,16 +4321,10 @@ impl TypeTable {
     /// Where `pack` is a mapped pack whose element is the same at each step,
     /// the identity pack driving its length and the one type every element is.
     pub fn repeated_element(&mut self, pack: TypeId) -> Option<(TypeId, TypeId)> {
-        let ResolvedType::TypePack {
-            mapped_elem: Some(element),
-            ..
-        } = *self.get(pack)
-        else {
-            return None;
-        };
-        if self.varies_by_step(pack, element) {
+        if !self.is_type_pack(pack) {
             return None;
         }
+        let element = self.run_element(pack)?;
         Some((self.plain_pack(pack), element))
     }
 
@@ -4432,11 +4426,9 @@ impl TypeTable {
 
     /// The one type every element of the run `pack` stands for is, where the
     /// run repeats one: a declared repeat, or a variable standing for it.
-    pub fn run_element(&mut self, pack: TypeId) -> Option<TypeId> {
-        if let Some((_, element)) = self.repeated_element(pack) {
-            return Some(element);
-        }
-        self.pack_var_run(pack).and_then(|(_, element)| element)
+    pub fn run_element(&self, pack: TypeId) -> Option<TypeId> {
+        self.mapped_elem(pack)
+            .filter(|&element| !self.varies_by_step(pack, element))
     }
 
     /// Whether `ty` (recursively) mentions parameter `param`, projections

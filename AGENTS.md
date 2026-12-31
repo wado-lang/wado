@@ -116,7 +116,7 @@ mise run format          # format Rust, Markdown, and Wado files
 - A compiler bug is always P0 — no exceptions. The instant you suspect one, stop all other work, and as the top priority write a minimal reproducible e2e fixture and fix it.
 - A pre-existing issue must be fixed, with TDD when practical.
 - Use plain `cargo build` / `cargo run` / `cargo test` (the `dev` profile) for iteration. `Cargo.toml` raises `opt-level` on `wado-compiler`, `wado-dev-tools`, and deps so dev-build runtime is close to release for the parts that matter. Only a binary to distribute takes `--release`, with the `dist` feature (§ The CLI), and so does a benchmark whose time is in the host rather than the guest (`http_routing`). Any other benchmark, an A/B arm included, does not: the dev profile builds wasmtime optimized too.
-- Merge origin/main only through the `git-upstream-sync` skill, conflicts or not; a clean merge still ends with its sanity check.
+- Merge origin/main only through the `git-upstream-sync` skill, conflicts or not; a clean merge still ends with the tests it needs.
 - A failure that shows only in CI is usually not the environment: a pull request's test jobs run on the branch merged with `main`, not on the branch head. Sync first with the `git-upstream-sync` skill and reproduce on the merged tree before suspecting anything else. `tidy` is the exception, checking out the head ref.
 - Test the language from an e2e fixture. The fixtures state nearly everything the language does, diagnostics included; `wado-compiler/AGENTS.md` says how to write one.
 - Write an integration test only for what no fixture can state. Put it in `tests/integration/` and declare it in that directory's `main.rs`. Each test target statically links the compiler and wasmtime for another ~150 MB, so a file in `wado-cli/tests/` becomes one, and one in `wado-compiler/tests/` is not compiled at all: that package lists its targets.
@@ -213,9 +213,10 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-imager/` — decodes PNG, JPEG, WebP, TIFF, BMP, JPEG 2000 and Netpbm images, and encodes PNG.
 - `package-jade/` — a JSON Schema 2020-12 validator in Wado.
 - `package-marl/` — a CommonMark subset in Wado.
+- `package-mcp/` — a server framework for the Model Context Protocol: one variant declares the tools, served over stdio or HTTP.
 - `package-re/` — linear-time regular expressions in ECMA-262's syntax.
 - `package-rill/` — fine-grained reactivity: signals, and the DOM bound to them, on `package-web`.
-- `package-skein/` — an MCP server that reads public Bluesky posts and profiles, for `wado serve` or a Cloudflare Worker.
+- `package-skein/` — an MCP server that reads public Bluesky posts and profiles, over stdio, under `wado serve` or on a Cloudflare Worker.
 - `package-loam/` — a tensor compiler in Wado: an ONNX graph becomes Wado source, shapes checked at build time.
 - `package-wado/` — the Wado language as a package: `Wado.g4`, the grammar of Wado's whole syntax, and the parser Gale builds from it; the seed of a self-hosted compiler.
 - `package-wadopoet/` — builders for generated Wado source, and the reserved vocabulary a minted name must avoid.

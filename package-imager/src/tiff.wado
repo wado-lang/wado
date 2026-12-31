@@ -1,16 +1,19 @@
 //! TIFF files, the first image of each, as TIFF 6.0 defines them: gray, palette
 //! and RGB images in strips or tiles. Deflate is the compression scheme that
-//! Adobe added to those of the specification. The pixels are in the order the
-//! file has them, whatever its `Orientation`, and of the extra samples only the
+//! Adobe added to those of the specification. Of the extra samples only the
 //! opacity is kept.
 
 use { Format, InflateStream } from "core:deflate";
 use { Budget } from "./budget.wado";
 use { Color } from "./color.wado";
 use { ImageError, malformed, unsupported } from "./error.wado";
-use { Image, Sample, to_sample } from "./image.wado";
-use { Area, packed_number } from "./numbers.wado";
-use { ByteOrder, Reader } from "./reader.wado";
+use { Image } from "./image.wado";
+use { Area, most_of, packed_number } from "./numbers.wado";
+use { Orientation } from "./orientation.wado";
+use { Raster } from "./raster.wado";
+use { ByteOrder } from "./reader.wado";
+use { Sample, is_deep, sample_bytes, to_sample } from "./sample.wado";
+use { Directory, tiff_order } from "./tiff_directory.wado";
 
 global IMAGE_WIDTH: i32 = 256;
 global IMAGE_LENGTH: i32 = 257;
@@ -34,23 +37,53 @@ global SAMPLE_FORMAT: i32 = 339;
 
 /// The values of `ExtraSamples` that are an opacity: "Associated alpha data
 /// (with pre-multiplied color)" and "Unassociated alpha data".
+/// The "PhotometricInterpretation" of the places in a `ColorMap`.
+global PALETTE: i64 = 3;
+
 global ASSOCIATED_ALPHA: i64 = 1;
 global UNASSOCIATED_ALPHA: i64 = 2;
 
-/// The image of `file`, whose numbers are in `order`.
-internal fn read_tiff<S: Sample>(
-    file: &ByteSlice,
-    order: ByteOrder,
-    budget: &mut Budget,
-) -> Result<Image<S>, ImageError> {
+internal fn is_tiff(file: &ByteSlice) -> bool {
+    return tiff_order(&file) matches { Some(_) };
+}
+
+internal fn read_tiff(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError>
+    contract is_tiff(&file)
+{
+    let order = tiff_order(&file).unwrap();
     let directory = Directory::first(&file, order)?;
+    let orientation = Orientation::read(&directory);
     let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;
     let layout = Layout::read(&directory, area)?;
+    // A palette is of 16 bits whatever it was made of, and one that was made of 8
+    // has each of them widened to a multiple of 257.
+    let has_deep = if directory.number(PHOTOMETRIC, -1)? == PALETTE {
+        directory.numbers(COLOR_MAP, [])?.into_iter().any(&|v| v % 257 != 0);
+    } else {
+        is_deep(most_of(layout.depth));
+    };
+    return Result::Ok(
+        if has_deep {
+            orientation.shown(read_raster::<u16>(&file, order, &directory, area, &layout, &mut budget)?);
+        } else {
+            orientation.shown(read_raster::<u8>(&file, order, &directory, area, &layout, &mut budget)?);
+        },
+    );
+}
+
+fn read_raster<S: Sample>(
+    file: &ByteSlice,
+    order: ByteOrder,
+    directory: &Directory,
+    area: Area,
+    layout: &Layout,
+    budget: &mut Budget,
+) -> Result<Raster<S>, ImageError> {
     let colors = Colors::<S>::read(&directory, layout.depth)?;
     let taken = Taken::read(&directory, &layout, if colors matches { _::Rgb } { 3 } else { 1 })?;
     let is_gray = colors matches { _::Gray | _::Inverted };
     let color = Color::of(is_gray, taken.has_alpha());
-    let canvas = budget.canvas(area, color)?;
+    let canvas = budget.canvas::<S>(area, color)?;
     // The planes follow one another, each in as many pieces as the image.
     let covering = layout.across * layout.down;
     let mut unpacked: List<ByteList> = [];
@@ -58,8 +91,8 @@ internal fn read_tiff<S: Sample>(
     // A tile may be larger than the image, and a pixel have samples that the
     // image leaves out.
     let pixels = if layout.is_tiled { covering as i64 * layout.size.pixels() as i64 } else { area.pixels() as i64 };
-    let stored = pixels * (planes.len() * layout.interleaved()) as i64;
-    budget.hold(i64::max(stored - area.pixels() as i64 * color.channels() as i64, 0))?;
+    let stored = pixels * (planes.len() * layout.interleaved() * layout.depth.div_ceil(8)) as i64;
+    budget.hold(i64::max(stored - area.pixels() as i64 * (color.channels() * sample_bytes::<S>()) as i64, 0))?;
     for let plane of planes {
         for let place of 0..<covering {
             let count = layout.row_bytes() * layout.rows_of(place, area) as i64;
@@ -67,7 +100,7 @@ internal fn read_tiff<S: Sample>(
             unpacked.push(piece.unpacked(&file, layout.compression, count, &mut budget)?);
         }
     }
-    let mut image = Image::<S>::over(canvas);
+    let mut image = Raster::<S>::over(canvas);
     // By place, as `enumerate` copies what it walks.
     for let i of 0..<unpacked.len() {
         let samples = taken.of_plane(&layout, i / covering);
@@ -76,7 +109,7 @@ internal fn read_tiff<S: Sample>(
     if taken.is_associated {
         image.unmultiply();
     }
-    return Result::Ok(image);
+    return Result::Ok(move image);
 }
 
 /// The samples of a pixel that the image takes.
@@ -134,7 +167,7 @@ struct PieceSample {
 
 /// Draw the piece at `place` of a plane, whose bytes are `bytes`, onto `image`.
 fn draw<S: Sample>(
-    image: &mut Image<S>,
+    image: &mut Raster<S>,
     bytes: &ByteList,
     place: i32,
     taken: &List<PieceSample>,
@@ -142,7 +175,7 @@ fn draw<S: Sample>(
     colors: &Colors<S>,
     order: ByteOrder,
 ) {
-    let most = (1 as i64 << layout.depth as i64) - 1;
+    let most = most_of(layout.depth);
     let alpha_channel = image.color.channels() - 1;
     let [left, top] = [
         place % layout.across * layout.size.width(),
@@ -180,7 +213,7 @@ impl<S: Sample> Colors<S> {
             0 => Result::Ok(Colors::<S>::Inverted),
             1 => Result::Ok(Colors::<S>::Gray),
             2 => Result::Ok(Colors::<S>::Rgb),
-            3 => {
+            == PALETTE => {
                 let map = directory.numbers(COLOR_MAP, [])?;
                 if map.len() != 3 << depth || map.into_iter().any(&|v| v > 65535) {
                     return malformed();
@@ -196,7 +229,7 @@ impl<S: Sample> Colors<S> {
 
     /// Write the color of the pixel at `to` of `image` that `number`, of
     /// `0..=most`, is sample `channel` of.
-    fn put(&self, image: &mut Image<S>, to: i32, channel: i32, number: i64, most: i64) {
+    fn put(&self, image: &mut Raster<S>, to: i32, channel: i32, number: i64, most: i64) {
         match self {
             _::Gray | _::Rgb => {
                 image.samples[to + channel] = to_sample::<S>(number, most);
@@ -296,7 +329,7 @@ impl Layout {
         if !is_planar && samples * depth > 64 {
             return unsupported("a TIFF of more than 8 bytes a pixel");
         }
-        let is_tiled = directory.field(TILE_WIDTH) matches { Some(_) };
+        let is_tiled = directory.has(TILE_WIDTH);
         let size = if is_tiled {
             Area::of(directory.number(TILE_WIDTH, 0)?, directory.number(TILE_LENGTH, 0)?)?;
         } else {
@@ -503,76 +536,4 @@ fn unpacked_lzw(stored: &ByteSlice, count: i64) -> Option<ByteList> {
         last = Option::Some([start, bytes.len() - start]);
     }
     return Option::Some(bytes);
-}
-
-/// The first image file directory.
-struct Directory {
-    file: Reader,
-    fields: List<Field>,
-}
-
-/// An entry of a directory.
-struct Field {
-    tag: i32,
-    kind: i32,
-    count: i64,
-    /// The numbers of the field, where its 4 bytes hold them, or else the place
-    /// in the file where they are.
-    value: Reader,
-}
-
-impl Directory {
-    fn first(file: &ByteSlice, order: ByteOrder) -> Result<Directory, ImageError> {
-        let file = Reader::of(&file, order);
-        let start = file.from(4)?.long(4)?;
-        let mut entries = file.from(start)?;
-        let mut fields: List<Field> = [];
-        for let _ of 0..<entries.number(2)? {
-            fields.push(Field {
-                tag: entries.number(2)?,
-                kind: entries.number(2)?,
-                count: entries.long(4)?,
-                value: Reader::of(&entries.take(4)?, order),
-            });
-        }
-        return Result::Ok(Directory { file, fields });
-    }
-
-    fn field(&self, tag: i32) -> Option<Field> {
-        return self.fields.into_iter().find(&|f| f.tag == tag);
-    }
-
-    /// The numbers of the field `tag`, or `default` where the file lacks it.
-    /// "TIFF readers should accept BYTE, SHORT, or LONG values for any unsigned
-    /// integer field", and "should skip over fields containing an unexpected
-    /// field type".
-    fn numbers(&self, tag: i32, default: List<i64>) -> Result<List<i64>, ImageError> {
-        let Some(field) = self.field(tag) else {
-            return Result::Ok(default);
-        };
-        let size = match field.kind {
-            1 => 1,
-            3 => 2,
-            4 => 4,
-            _ => {
-                return Result::Ok(default);
-            },
-        };
-        let bytes = field.count * size as i64;
-        let mut value = field.value;
-        let mut held = if bytes <= 4 { value } else { self.file.from(value.long(4)?)? };
-        if bytes > held.left() as i64 {
-            return malformed();
-        }
-        let mut numbers: List<i64> = [];
-        for let _ of 0..<field.count {
-            numbers.push(held.long(size)?);
-        }
-        return Result::Ok(numbers);
-    }
-
-    /// The first number of the field `tag`.
-    fn number(&self, tag: i32, default: i64) -> Result<i64, ImageError> {
-        return self.numbers(tag, [default])?.get(0).ok_or(ImageError::Malformed);
-    }
 }

@@ -18,6 +18,7 @@ use {
     absent,
     at_node,
     default_attr,
+    operand_absent,
     rank_apart,
 } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
@@ -111,7 +112,7 @@ impl Decomposed {
     /// Operand `index`, which the documentation calls required.
     internal fn required(&self, index: i32) -> Result<String, String> {
         if !self.node.has_operand(index) {
-            return Result::Err(`${self.node.site()}: is given no operand ${index}, which it needs`);
+            return Result::Err(`${self.node.site()}: ${operand_absent(index)}`);
         }
         return Result::Ok(self.node.inputs[index]);
     }
@@ -126,9 +127,13 @@ impl Decomposed {
         return if index >= 0 && self.node.has_operand(index) { Option::Some(self.node.inputs[index]) } else { null };
     }
 
-    /// The operands from `index` on.
-    internal fn operands_from(&self, index: i32) -> List<String> {
-        return self.node.inputs.into_iter().skip(index).collect();
+    /// The operands from `index` on, a list that leaves none of them out.
+    internal fn operands_from(&self, index: i32) -> Result<List<String>, String> {
+        let mut operands: List<String> = [];
+        for let i of index..<self.node.inputs.len() {
+            operands.push(self.required(i)?);
+        }
+        return Result::Ok(operands);
     }
 
     /// Output `index`, where the node names it.

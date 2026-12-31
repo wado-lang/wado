@@ -3,11 +3,11 @@
 //! do runs into its timeout.
 
 use { Format, compress } from "core:deflate";
-use { decode } from "../src/lib.wado";
+use { Samples, decode } from "../src/lib.wado";
 use { codestream, joined, overlapping_strips, segment, square, tile_part } from "./parts.wado";
 
 fn is_too_large(file: &ByteList) -> bool {
-    return decode::<u8>(&file, 1024 * 1024 * 16) matches { Err(_::TooLarge) };
+    return decode(&file, 1024 * 1024 * 16) matches { Err(_::TooLarge) };
 }
 
 /// A code table of the kind and place `target`, whose only code is `0`.
@@ -53,7 +53,7 @@ test "a scan of a JPEG that refines it again" {
     ]);
     let end: ByteList = b"\xff\xd9";
     let few = joined([progressive(2048), first, again, again, end]);
-    assert decode::<u8>(&few) matches { Ok(image) && image.samples[0] == 128 };
+    assert decode(&few) matches { Ok(image) && image.samples.to_u8()[0] == 128 };
     let many = joined([
         progressive(2048),
         first,
@@ -73,7 +73,7 @@ test "a table of a JPEG that no scan reads" {
 test "a strip of a TIFF that spells nothing for long" {
     // A PackBits "No operation" is the byte 0x80.
     let data = joined([ByteList::filled(100000, 0x80), b"\x00\x07"]);
-    assert decode::<u8>(&overlapping_strips(20000, 32773, &data)) matches { Err(_::Malformed) };
+    assert decode(&overlapping_strips(20000, 32773, &data)) matches { Err(_::Malformed) };
 }
 
 /// The coding of a JPEG 2000 of `layers`, without decomposition, in precincts of
@@ -94,7 +94,7 @@ test "the packet headers of a JPEG 2000 in many marker segments" {
     let headers = joined(List::<ByteList>::filled(40000, segment(0x60, &b"\x00\x00")));
     // Four bytes of them state the length of those of the tile-part, 0.
     let file = codestream(&square(8, 8, [GRAY]), &joined([undivided(1, 3), headers]), [tile_part(0, &b"", &b"")]);
-    assert decode::<u8>(&file) matches { Ok(image) && image.samples[0] == 128 };
+    assert decode(&file) matches { Ok(image) && image.samples.to_u8()[0] == 128 };
 }
 
 test "a progression of a JPEG 2000 that has no packet" {
@@ -119,13 +119,13 @@ test "a tile of a JPEG 2000 in many parts" {
     let headers = segment(0x61, &joined([b"\x00", ByteList::filled(60000, 0)]));
     let parts = joined(List::<ByteList>::filled(40000, tile_part(0, &b"", &b"")));
     let file = codestream(&square(8, 8, [GRAY]), &undivided(1, 3), [tile_part(0, &headers, &b""), parts]);
-    assert decode::<u8>(&file) matches { Ok(image) && image.samples[0] == 128 };
+    assert decode(&file) matches { Ok(image) && image.samples.to_u8()[0] == 128 };
 }
 
 test "a strip of a TIFF that inflates to far more than its rows" {
     let data = compress(&ByteList::filled(1000000, 7), Format::Zlib);
-    let few = decode::<u8>(&overlapping_strips(3, 8, &data)).unwrap();
-    assert few.samples == [7, 7, 7] as List<u8>;
+    let few = decode(&overlapping_strips(3, 8, &data)).unwrap();
+    assert few.samples == Samples::U8([7, 7, 7]);
     assert is_too_large(&overlapping_strips(20000, 8, &data));
 }
 
@@ -137,7 +137,7 @@ test "the rows of a JPEG 2000 component without a column" {
     size.push_be(16 as u16);
     size.extend(&joined(List::<ByteList>::filled(16, b"\x07\xff\x01")));
     let file = codestream(&size, &undivided(1, 3), [tile_part(0, &b"", &b"")]);
-    assert decode::<u8>(&file) matches { Err(_) };
+    assert decode(&file) matches { Err(_) };
 }
 
 test "the steps of a JPEG 2000 that no sub-band has" {
@@ -147,6 +147,6 @@ test "the steps of a JPEG 2000 that no sub-band has" {
     ]);
     let parts = [tile_part(0, &b"", &b"")] as List<ByteList>;
     // "4 to 197", a length that 32 decomposition levels take.
-    assert decode::<u8>(&codestream(&square(8, 8, [GRAY]), &of(97), parts)) matches { Ok(_) };
-    assert decode::<u8>(&codestream(&square(8, 8, [GRAY]), &of(98), parts)) matches { Err(_::Malformed) };
+    assert decode(&codestream(&square(8, 8, [GRAY]), &of(97), parts)) matches { Ok(_) };
+    assert decode(&codestream(&square(8, 8, [GRAY]), &of(98), parts)) matches { Err(_::Malformed) };
 }

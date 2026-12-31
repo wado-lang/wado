@@ -31,10 +31,8 @@ internal fn scan(op: ScanOp, decomposed: &mut Decomposed, body: &mut FunctionBod
         names.len(),
     ];
     let sequences = decomposed.positive("num_scan_inputs", num_scan_inputs)?;
-    if operands.into_iter().any(&|x| x == "") || sequences > given as i64 {
-        return Result::Err(
-            `${site}: is given ${decomposed.node.leading_operands()} operands, and scans ${sequences}`,
-        );
+    if sequences > given as i64 {
+        return Result::Err(`${site}: is given ${given} operands, and scans ${sequences}`);
     }
     let states = given - sequences as i32;
     if graph.inputs.len() != given || graph.outputs.len() != returned || returned < states {

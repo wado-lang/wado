@@ -1,35 +1,45 @@
 //! Picks the fields a caller asked for out of an API response.
 
 use { HashMap } from "core:collections";
-use { Value } from "core:value";
+use { Serialize } from "core:serde";
+use { to_value, Value } from "core:value";
 
-/// One field a tool can return.
-pub struct Field {
-    pub name: String,
-    /// Where the value may be: object keys joined with `.`, a `*` standing for
-    /// every element of a list.
+/// A field a tool can return, named to the caller by its wire name.
+pub trait Field: Serialize with () {
+    fn source(&self) -> Source;
+}
+
+/// Where a field's value is in an API response.
+pub struct Source {
+    /// Object keys joined with `.`, a `*` standing for every element of a list.
     pub paths: List<String>,
     /// Whether the value is a list of what every path finds, each once. If not,
     /// it is the first thing a path finds.
     pub is_list: bool = false,
-    /// Returned when the caller names no fields.
-    pub is_default: bool = false,
 }
 
-pub fn default_names(fields: &List<Field>) -> List<String> {
-    return fields.iter_value().filter(|f| f.is_default).map(|f| f.name).collect();
+/// The one value at `path`.
+pub fn one(path: String) -> Source {
+    return Source {
+        paths: [path],
+    };
 }
 
-/// `source` reduced to the fields `names` lists, in the order of `fields`. One
-/// the source lacks is left out.
-pub fn project(source: &Value, fields: &List<Field>, names: &List<String>) -> Value {
+/// The name a caller asks for `field` by.
+pub fn name_of<F: Field>(field: &F) -> String {
+    let String(name) = to_value(&field).unwrap() else {
+        unreachable();
+    };
+    return name;
+}
+
+/// `source` reduced to `fields`. One the source lacks is left out.
+pub fn project<F: Field>(source: &Value, fields: &List<F>) -> Value {
     let mut out = HashMap::<String, Value>::new();
     for let field of &fields {
-        if !names.contains(&field.name) {
-            continue;
-        }
+        let Source { paths, is_list } = field.source();
         let mut found: List<Value> = [];
-        for let path of &field.paths {
+        for let path of &paths {
             for let value of find_all(&source, &path) {
                 if !found.contains(&value) {
                     found.push(value);
@@ -37,7 +47,7 @@ pub fn project(source: &Value, fields: &List<Field>, names: &List<String>) -> Va
             }
         }
         if !found.is_empty() {
-            out[field.name] = if field.is_list { Value::List(found) } else { found[0] };
+            out[name_of(&field)] = if is_list { Value::List(found) } else { found[0] };
         }
     }
     return Value::Object(out);

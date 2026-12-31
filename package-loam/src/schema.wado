@@ -110,6 +110,19 @@ pub fn operator_form(op: OnnxOp, opset: Option<i64>) -> Option<OperatorForm> {
     return found;
 }
 
+/// The operands a node of `op` naming `given` of them cannot leave out by the
+/// name `""`, at whatever opset it was written. One an older form wrote as an
+/// attribute is not among them, and each of a variadic list is.
+pub fn needed_operands(op: OnnxOp, given: i32) -> List<i32> {
+    let forms = BY_OP[op];
+    let needs = |form: &OperatorForm, i: i32| {
+        let [fewest, most] = form.inputs;
+        return if i < fewest { !form.omissible.contains(&i) } else { most < 0 && i < given };
+    };
+    let bound = i32::max(given, forms[0].inputs.0);
+    return (0..<bound).into_iter().filter(|i| forms.into_iter().all(&|f| needs(&f, i))).collect();
+}
+
 /// Every attribute any form of `op` declares, in the order they first appear.
 pub fn declared_attributes(op: OnnxOp) -> List<String> {
     let mut names: List<String> = [];

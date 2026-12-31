@@ -1,0 +1,142 @@
+//! What the protocol answers, over a server of the tests' own.
+
+use { answer, Reply, RequestHeaders } from "../src/lib.wado";
+use { Shelf } from "./shelf.wado";
+
+global META: String = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`;
+
+fn headers(method: String, name: Option<String> = null) -> RequestHeaders {
+    return RequestHeaders {
+        protocol_version: Option::<String>::Some("2026-07-28"),
+        method: Option::<String>::Some(method),
+        name,
+    };
+}
+
+fn send(given: RequestHeaders, body: String) -> Reply {
+    let mut shelf = Shelf {};
+    return answer(&mut shelf, &Option::<RequestHeaders>::Some(given), &body.bytes().collect());
+}
+
+fn list(meta: String) -> String {
+    return `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{${meta}}}`;
+}
+
+test "server/discover names the one version, and may be cached" {
+    let reply = send(
+        headers("server/discover"),
+        `{"jsonrpc":"2.0","id":"d","method":"server/discover","params":{${META}}}`,
+    );
+    assert reply.status == 200;
+    assert reply.body.contains(`"id":"d"`);
+    assert reply.body.contains(`"supportedVersions":["2026-07-28"]`);
+    assert reply.body.contains(`"resultType":"complete"`);
+    assert reply.body.contains(`"cacheScope":"public"`);
+    assert reply.body.contains(`"ttlMs":300000`);
+    assert reply.body.contains(`"io.modelcontextprotocol/serverInfo":{"name":"shelf","version":"7"}`);
+    assert !reply.body.contains("instructions");
+}
+
+test "a subscription is acknowledged, then told that the tools changed" {
+    let listen = |id: String, wanted: String| {
+        let body = `{"jsonrpc":"2.0","id":${id},"method":"subscriptions/listen","params":{${META}${wanted}}}`;
+        return send(headers("subscriptions/listen"), body);
+    };
+    let reply = listen(`"a"`, `,"notifications":{"toolsListChanged":true,"promptsListChanged":true}`);
+    assert reply.status == 200 && reply.body.is_empty();
+    let subscription = reply.subscription.unwrap();
+    assert subscription.beginning == [
+        `{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged","params":{"_meta":{"io.modelcontextprotocol/subscriptionId":"a"},"notifications":{"toolsListChanged":true}}}`,
+        `{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{"_meta":{"io.modelcontextprotocol/subscriptionId":"a"}}}`,
+    ] as List<String>;
+    assert subscription.end == `{"jsonrpc":"2.0","id":"a","result":{"resultType":"complete","_meta":{"io.modelcontextprotocol/subscriptionId":"a"}}}`;
+    let unwanted = listen("1", `,"notifications":{}`).subscription.unwrap().beginning;
+    assert unwanted.len() == 1;
+    assert unwanted[0].contains(`"io.modelcontextprotocol/subscriptionId":1},"notifications":{}`);
+    assert listen("1", "").status == 400;
+    for let wrong of ["null", "true", `["toolsListChanged"]`] as List<String> {
+        let refused = listen("1", `,"notifications":${wrong}`);
+        assert refused.status == 400 && refused.body.contains(`"id":1,"error":{"code":-32602`);
+    }
+}
+
+test "an initialize handshake is told which version to speak" {
+    let reply = send(
+        RequestHeaders {},
+        `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{}}}`,
+    );
+    assert reply.status == 400;
+    assert reply.body.contains(`"code":-32022`);
+    assert reply.body.contains(`"data":{"supported":["2026-07-28"],"requested":"2025-11-25"}`);
+}
+
+test "headers that disagree with the body are refused" {
+    for let wrong of [
+        RequestHeaders {},
+        headers("tools/call"),
+        RequestHeaders {
+            ..headers("tools/list"),
+            protocol_version: Option::<String>::Some("2025-11-25"),
+        },
+    ] as List<RequestHeaders> {
+        let reply = send(wrong, list(META));
+        assert reply.status == 400;
+        assert reply.body.contains(`"code":-32020`);
+    }
+}
+
+test "a request for another version is refused" {
+    let reply = send(
+        RequestHeaders {
+            ..headers("tools/list"),
+            protocol_version: Option::<String>::Some("2099-01-01"),
+        },
+        list(
+            `"_meta":{"io.modelcontextprotocol/protocolVersion":"2099-01-01","io.modelcontextprotocol/clientCapabilities":{}}`,
+        ),
+    );
+    assert reply.status == 400;
+    assert reply.body.contains(`"code":-32022`);
+}
+
+test "a request without its metadata is refused" {
+    let reply = send(headers("tools/list"), list(""));
+    assert reply.status == 400;
+    assert reply.body.contains(`"code":-32602`);
+}
+
+test "what is no request gets the JSON-RPC error for it" {
+    for let text of ["{", "tools/list", `{"jsonrpc":"2.0","id":1,"method":1,`] as List<String> {
+        let parse = send(RequestHeaders {}, text);
+        assert parse.status == 400 && parse.body.contains(`"code":-32700`);
+    }
+    let batch = send(RequestHeaders {}, "[]");
+    assert batch.status == 400 && batch.body.contains(`"code":-32600`);
+    let null_id = send(RequestHeaders {}, `{"jsonrpc":"2.0","id":null,"method":"tools/list"}`);
+    assert null_id.status == 400 && null_id.body.contains(`"code":-32600`);
+    let unknown = send(headers("ping"), `{"jsonrpc":"2.0","id":1,"method":"ping","params":{${META}}}`);
+    assert unknown.status == 404 && unknown.body.contains(`"code":-32601`);
+    let two_ids = send(RequestHeaders {}, `{"jsonrpc":"2.0","id":1,"id":2,"method":"tools/list"}`);
+    assert two_ids.status == 400 && two_ids.body.contains(`"code":-32600`);
+    for let params of ["", `,"params":{"name":1}`] as List<String> {
+        let notification = send(RequestHeaders {}, `{"jsonrpc":"2.0","method":"notifications/cancelled"${params}}`);
+        assert notification.status == 202 && notification.body.is_empty();
+    }
+}
+
+test "Mcp-Name is compared once unwrapped, and must be there" {
+    let body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"books.list",${META}}}`;
+    assert send(headers("tools/call", Option::<String>::Some("=?base64?Ym9va3MubGlzdA==?=")), body).status == 200;
+    assert send(headers("tools/call"), body).status == 400;
+    assert send(headers("tools/call", Option::<String>::Some("books.add")), body).status == 400;
+}
+
+test "an answer carries the id as sent" {
+    for let id of ["9007199254740993", "-1", `"9007199254740993"`] as List<String> {
+        let reply = send(headers("tools/list"), `{"jsonrpc":"2.0","id":${id},"method":"tools/list","params":{${META}}}`);
+        assert reply.status == 200;
+        assert reply.body.starts_with(`{"jsonrpc":"2.0","id":${id},`);
+    }
+    let fraction = send(headers("tools/list"), `{"jsonrpc":"2.0","id":1.5,"method":"tools/list","params":{${META}}}`);
+    assert fraction.status == 400;
+}
