@@ -6,10 +6,6 @@ use super::{
     Elements, Named, Spec, T, Values, f, float, floated, floats, i, int64, one, only_operand,
 };
 
-/// How far a transform may sit from onnxruntime's: each of its elements is a sum
-/// of as many rounded products as the transform is long.
-const TRANSFORMED: f32 = 2e-5;
-
 /// `HammingWindow` of 6 at opset 29, which onnxruntime does not run: "`w[n] =
 /// alpha - beta * cos(2 * pi * n / D)`", of 0.75 and 0.25.
 fn weighed_exact(_: &Spec, _: &Named) -> Values {
@@ -149,7 +145,6 @@ fn transforms(add: &mut impl FnMut(&str, Spec)) {
         Spec::new(&[("A", a)], one("DFT", &names, attrs))
             .inits(&inits)
             .opset(20)
-            .summed_within(TRANSFORMED)
     };
     let onesided = ("onesided", i(1));
     let inverse = ("inverse", i(1));
@@ -187,11 +182,7 @@ fn transforms(add: &mut impl FnMut(&str, Spec)) {
         ),
     );
     // Long enough that Loam splits it by its factors.
-    let long = |a: T, attrs: &[(&str, Attr)]| {
-        dft(a, [None, Some(1)], attrs)
-            .exact(long_exact)
-            .summed_within(1e-4)
-    };
+    let long = |a: T, attrs: &[(&str, Attr)]| dft(a, [None, Some(1)], attrs).exact(long_exact);
     add("DFTSplit", long(float(&[1, 600, 2]), &[]));
     add("DFTSplitOnesided", long(float(&[1, 600, 1]), &[onesided]));
     add("DFTSplitInverse", long(float(&[1, 600, 2]), &[inverse]));
@@ -216,14 +207,11 @@ fn transforms(add: &mut impl FnMut(&str, Spec)) {
                 node("Unsqueeze", &["A", "LAST"], &["AU"], &[]),
                 node("DFT", &["AU"], &["Y"], &[("onesided", i(1))]),
             ],
-        )
-        .summed_within(TRANSFORMED),
+        ),
     );
     add(
         "DFTBefore20",
-        Spec::new(&[("A", float(&[2, 4, 3, 1]))], one("DFT", &["A"], &[]))
-            .opset(17)
-            .summed_within(TRANSFORMED),
+        Spec::new(&[("A", float(&[2, 4, 3, 1]))], one("DFT", &["A"], &[])).opset(17),
     );
 }
 
@@ -241,7 +229,6 @@ fn frames(add: &mut impl FnMut(&str, Spec)) {
         Spec::new(&[("A", a)], one("STFT", names, attrs))
             .inits(&inits)
             .opset(17)
-            .summed_within(TRANSFORMED)
     };
     add("STFT", stft(float(&[2, 16, 1]), &["A", "P", "W"], &[]));
     add(

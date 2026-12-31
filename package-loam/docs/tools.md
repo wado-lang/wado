@@ -109,14 +109,10 @@ index, the greatest integer. What they give is not compared. The test only holds
 the model to [not trapping](../AGENTS.md#traps).
 
 The task writes the devices' tests too, `operators/<family>_pjrt_test.wado` and
-`operators/<family>_webgpu_test.wado`. A device is held only to what its
+`operators/<family>_webgpu_test.wado`. Every backend is held to
+[one tolerance](./design.md#the-tolerance), and a device only to the cases its
 specification settles:
 
-- On WebGPU, the oracle derives a case's tolerance from the accuracy WGSL gives
-  each operator's functions.
-- On either device, a case whose output moves with the order of its sums, or with
-  whether a product is rounded before the sum that takes it, states a tolerance of
-  its own. The larger of the two holds.
 - WebGPU runs no case fed a NaN, every one of `IsNaN` and `IsInf` among them,
   and compares no element onnxruntime computes as a NaN.
 - Neither device runs a case whose rounding decides whether the output is a NaN.

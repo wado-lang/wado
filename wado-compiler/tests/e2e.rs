@@ -26,9 +26,7 @@ use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 use wado_host::engine::guest_store;
 use wado_host::fingerprint::hex32;
-use wado_host::input_cache::{
-    InputCache, Lookup, component_imports, outcome_deciding_import, wado_env,
-};
+use wado_host::input_cache::{InputCache, Lookup, component_imports, outcome_deciding_import};
 use wado_host::read_log::{ReadLog, file_input, read_key};
 use wasmtime::component::Component;
 use wasmtime_wasi_http::p3::Request;
@@ -36,7 +34,8 @@ use wasmtime_wasi_http::p3::bindings::Service;
 
 use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{Branch, Coverage, read_from_component, render_plan};
-use wado_compiler::{CompilerOptions, OptLevel, OptOverrides};
+use wado_compiler::developer::DeveloperOptions;
+use wado_compiler::{CompilerOptions, OptLevel};
 use wado_host::fixture::{
     CompileInputs, CoverageSpec, FIXTURE_THREADS, GOLDEN_OPT_LEVEL, compile_inputs, data_section,
     has_wir_golden, wir_golden,
@@ -171,6 +170,10 @@ struct TestSpec {
     /// a false-positive guard (e.g. a used item must not be reported dead).
     #[serde(default)]
     warnings_not_contains: Vec<String>,
+
+    /// Compile-time warning messages, for a warning whose number matters.
+    #[serde(default)]
+    warnings: Vec<TextMatch>,
 
     /// Whether the program is expected to trap — CLI world
     #[serde(default)]
@@ -313,10 +316,11 @@ struct TestSpec {
     wir_lines: indexmap::IndexMap<String, Vec<TextMatch>>,
 
     /// The passes and decisions whose work the WIR expectations under each
-    /// level (`"O2"`) are, named as `WADO_LIST_PASSES` lists them. The run
-    /// compiles again with them skipped, where each of those expectations must
-    /// fail with all of them skipped or with one alone, unless a twin under
-    /// `wir_contrast` fails it: one that holds anyway measures nothing.
+    /// level (`"O2"`) are, named as `--compiler-list-optimizer-passes` lists
+    /// them. The run compiles again with them skipped, where each of those
+    /// expectations must fail with all of them skipped or with one alone,
+    /// unless a twin under `wir_contrast` fails it: one that holds anyway
+    /// measures nothing.
     #[serde(default)]
     wir_pass: indexmap::IndexMap<String, Vec<String>>,
 
@@ -352,7 +356,7 @@ struct TestSpec {
     compile_only: bool,
 }
 
-/// One text the compiler emits, a WAT line or a remark: the substrings it
+/// One text the compiler emits, such as a WAT line or a remark: the substrings it
 /// holds, and how many such texts there must be.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1250,10 +1254,9 @@ fn pass_cache() -> Option<&'static InputCache> {
     static CACHE: LazyLock<Option<InputCache>> = LazyLock::new(|| {
         let read_by_a_script =
             |name: &str| name == "WADO_PREBUILT" || name.starts_with("WADO_CACHE_");
-        let asks_for_a_run = wado_env()
-            .into_iter()
+        let asks_for_a_run = std::env::vars_os()
             .map(|(name, _)| name.to_string_lossy().into_owned())
-            .find(|name| !read_by_a_script(name))
+            .find(|name| name.starts_with("WADO_") && !read_by_a_script(name))
             .or_else(|| {
                 let coverage = "LLVM_PROFILE_FILE";
                 std::env::var_os(coverage).map(|_| coverage.to_string())
@@ -1434,6 +1437,10 @@ fn run_with_allocator(
             warning_text()
         );
     }
+    let messages: Vec<&str> = warnings.iter().map(|w| w.message.as_str()).collect();
+    for wanted in &spec.warnings {
+        wanted.assert_in(&messages, "warning", test_id, &warning_text());
+    }
 
     for name in spec.remarks.keys() {
         assert!(
@@ -1557,9 +1564,9 @@ fn run_with_allocator(
             fixture_path.to_path_buf(),
             source,
             CompilerOptions {
-                opt: OptOverrides {
-                    skip_passes: skip.to_vec(),
-                    ..skip_base.opt.clone()
+                developer: DeveloperOptions {
+                    skip_optimizer_passes: skip.to_vec(),
+                    ..DeveloperOptions::default()
                 },
                 retain_wir: true,
                 ..skip_base.clone()

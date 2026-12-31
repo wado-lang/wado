@@ -146,10 +146,6 @@ fn four_bit_floats(add: &mut impl FnMut(&str, Spec)) {
     );
 }
 
-/// How far a fused projection may sit from its definition, as the sums its
-/// product takes cancel.
-const FUSED: f32 = 1e-5;
-
 /// The columns of every weight.
 const WIDTH: i64 = 32;
 
@@ -351,7 +347,6 @@ fn fusion(
         .inits(&inits)
         .microsoft()
         .by(&[], nodes)
-        .summed_within(FUSED)
 }
 
 fn fused(add: &mut impl FnMut(&str, Spec)) {

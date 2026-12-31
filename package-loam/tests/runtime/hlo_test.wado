@@ -35,6 +35,7 @@ use {
     strided_gather,
     written_at,
 } from "../../src/runtime/hlo.wado";
+use { assert_close } from "../../src/runtime/compare.wado";
 use { Attention, CpuBackend, CpuTensor, Float, Holds, Tensor } from "../../src/runtime/tensor.wado";
 use { HostWeight } from "../../src/runtime/weight.wado";
 
@@ -1076,13 +1077,6 @@ fn noise(n: i32, seed: i32) -> List<f32> {
     return out;
 }
 
-fn assert_near(got: &List<f32>, want: &List<f32>) {
-    assert got.len() == want.len();
-    for let i of 0..<want.len() {
-        assert f32::abs(got[i] - want[i]) < 1e-5 * f32::max(1.0, f32::abs(want[i]));
-    }
-}
-
 struct Bt {
 }
 
@@ -1304,7 +1298,7 @@ test "the attention composite decomposes to what the direct attention computes" 
             &options,
         );
         assert got.0.value().extents == want.0.extents;
-        assert_near(&got.0.value().data, &want.0.data);
+        assert_close(&got.0.value().data, &want.0.data);
         assert got.1.value().data == want.1.data;
         assert got.2.value().data == want.2.data;
     }
@@ -1392,7 +1386,7 @@ test "a past of fixed capacity takes the new positions at its valid length, and 
             &options,
         );
         assert got.1.value().extents == [batch, kv, capacity, d] as List<i32>;
-        assert_near(&prefix(&mut g, &got.0, 1, s).value().data, &want.0.value().data);
+        assert_close(&prefix(&mut g, &got.0, 1, s).value().data, &want.0.value().data);
         assert prefix(&mut g, &got.1, 2, past + s).value().data == want.1.value().data;
         assert prefix(&mut g, &got.2, 2, past + s).value().data == want.2.value().data;
     }
@@ -1479,7 +1473,7 @@ test "each row attends over its own past, and writes its new positions after it"
                 },
                 &options,
             );
-            assert_near(&row_of(&mut g, &got.0, r).value().data, &want.0.value().data);
+            assert_close(&row_of(&mut g, &got.0, r).value().data, &want.0.value().data);
             assert row_of(&mut g, &got.1, r).value().data == want.1.value().data;
             assert row_of(&mut g, &got.2, r).value().data == want.2.value().data;
         }

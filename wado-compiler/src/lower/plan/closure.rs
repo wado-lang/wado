@@ -4,6 +4,7 @@ use std::rc::Rc;
 use crate::OptOverrides;
 use crate::call_args::CallArgs;
 use crate::compiler_item::{CompilerItem, FormatterField};
+use crate::compiler_trace;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
@@ -2017,6 +2018,18 @@ impl SpecializationReach<'_> {
             let reached = self.reached(&shared);
             let over = self.over_limit(&reached.made, &reached.in_loop, max_clones);
             if over.is_empty() {
+                for callee @ (module, name) in &shared {
+                    let wanted = reached
+                        .shared
+                        .iter()
+                        .filter(|key| key.callee() == *callee && !reached.in_loop.contains(*key));
+                    compiler_trace!(
+                        "closure_specialize",
+                        "{}/{name} is compiled once, not {} times: the limit is {max_clones}",
+                        module.source_path(),
+                        wanted.count()
+                    );
+                }
                 return reached.made;
             }
             // One of them can be over the limit only through what another's

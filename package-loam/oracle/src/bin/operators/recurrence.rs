@@ -21,10 +21,6 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     scans(add);
 }
 
-/// How far a state quantized over a range that leaves out a row past its end
-/// moves an output of the rows that go on.
-const ENDED_ROW: f32 = 1e-4;
-
 /// The steps, the batch, the input's size and the hidden size of every layer.
 const SIZES: [i64; 4] = [4, 2, 3, 2];
 
@@ -358,11 +354,9 @@ fn quantized(add: &mut impl FnMut(&str, Spec)) {
         );
     }
     // onnxruntime quantizes the state of a row that has just ended with the
-    // rows that go on. Loam leaves it out of the range, as it is of no use.
-    add(
-        "DynamicQuantizeLSTMLengths",
-        two_way("BLHC", 0).summed_within(ENDED_ROW),
-    );
+    // rows that go on. Loam leaves it out of the range, as it is of no use,
+    // which moves the output by 1.4e-4 of its largest element.
+    add("DynamicQuantizeLSTMLengths", two_way("BLHC", 0));
     add(
         "DynamicQuantizeLSTMByColumn",
         extended(op, 1, "BHCP", &operands(INT8, 1, 4 * hidden, 0), &[], 0),

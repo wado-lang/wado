@@ -12,15 +12,18 @@ behaviour" or as "the codegen finds an invalid Wasm module" deep in the
 final emitter. The debug hooks below let you diff the IR around any
 single pass without sprinkling `eprintln!` through pass internals.
 
-All three are env-var-driven so they work uniformly across `wado compile`,
-`wado test`, `wado run`, and Kiln invocations from `package-gale`.
+Each is a `--compiler-*` option, which every subcommand that compiles takes, and
+which reaches the compiles of Kiln generators and `core:eval` programs too. A
+run given one reuses no earlier compile. Skipping a pass makes another generator
+of one, so it runs again and rewrites its outputs' record, as the next run
+without the option does.
 
 ## Quick recipes
 
 ### Which pass changed the IR?
 
 ```sh
-WADO_LIST_PASSES=1 cargo run --bin wado --quiet -- compile -O1 file.wado -o scratchpad/out.wasm 2>&1 | grep '\[pass\]'
+wado compile -O1 --compiler-list-optimizer-passes file.wado -o scratchpad/out.wasm 2>&1 | grep '\[pass\]'
 ```
 
 Prints every pass name in execution order. Lets you correlate the order
@@ -30,8 +33,8 @@ under your `-Ox` choice.
 ### What does pass X produce?
 
 ```sh
-WADO_DUMP_PASS_AFTER=wir/flatten_variant_slots \
-  cargo run --bin wado --quiet -- compile -O1 file.wado -o scratchpad/out.wasm 2>scratchpad/after.log
+wado compile -O1 --compiler-dump-after-optimizer-pass wir/flatten_variant_slots \
+  file.wado -o scratchpad/out.wasm 2>scratchpad/after.log
 ```
 
 `scratchpad/after.log` holds the full WIR (or NIR, depending on the pass) right
@@ -41,8 +44,8 @@ after the named pass, framed by `=== WIR after <name> ===` /
 ### What does pass X consume?
 
 ```sh
-WADO_DUMP_PASS_BEFORE=wir/flatten_variant_slots \
-  cargo run --bin wado --quiet -- compile -O1 file.wado -o scratchpad/out.wasm 2>scratchpad/before.log
+wado compile -O1 --compiler-dump-before-optimizer-pass wir/flatten_variant_slots \
+  file.wado -o scratchpad/out.wasm 2>scratchpad/before.log
 ```
 
 Same framing, before the pass runs. `diff` the two logs to see exactly
@@ -50,26 +53,25 @@ what the pass rewrote.
 
 ### Multiple passes at once
 
-The variables accept a comma-separated list:
+Each value is a comma-separated list, and each option may be repeated:
 
 ```sh
-WADO_DUMP_PASS_AFTER=nir/inline,wir/flatten_variant_slots \
-  cargo run --bin wado --quiet -- compile -O1 file.wado -o scratchpad/out.wasm 2>scratchpad/dump.log
+wado compile -O1 --compiler-dump-after-optimizer-pass nir/inline,wir/flatten_variant_slots \
+  file.wado -o scratchpad/out.wasm 2>scratchpad/dump.log
 ```
 
 ### Bisect by skipping a pass
 
 ```sh
-WADO_SKIP_PASS=nir/licm cargo run --bin wado --quiet -- compile -O3 file.wado -o scratchpad/out.wasm
+wado compile -O3 --compiler-skip-optimizer-pass nir/licm file.wado -o scratchpad/out.wasm
 ```
 
-Same comma-separated list as `WADO_DUMP_PASS_*`, with one extra
-convenience: a `@N` suffix targets the Nth invocation of a pass within
-one compile (1-based), for a bug that depends on the iteration. A Kiln
-generator's compile counts its own.
+A `@N` suffix targets the Nth invocation of a pass within one compile
+(1-based), for a bug that depends on the iteration. A Kiln generator's
+compile counts its own.
 
 Passes and the optimization decisions made outside them are skippable;
-`WADO_LIST_PASSES=1` names them all. A rule of the peephole session is
+`--compiler-list-optimizer-passes` names them all. A rule of the peephole session is
 `nir/peephole/<rule>`, and `nir/peephole` skips the whole session. A decision
 is listed once per compile and takes no `@N`: the optimizer's threads ask it
 in no fixed order.
@@ -77,7 +79,7 @@ in no fixed order.
 When a pass is the only one whose skipping makes the bug go away that
 just narrows the _participants_ in the buggy interaction — it does not
 prove the pass is itself buggy. Pair the skip-bisection result with
-`WADO_DUMP_PASS_AFTER` on the same pass to compare its output across
+`--compiler-dump-after-optimizer-pass` on the same pass to compare its output across
 the working vs. broken configuration before concluding.
 
 ### Trace pass-internal decisions
@@ -86,12 +88,13 @@ For developer-only messages from inside a pass. The crate denies `eprintln!`,
 so use `compiler_trace!`, which writes to the sink the host installed:
 
 ```sh
-WADO_TRACE=sroa_return cargo run --bin wado --quiet -- compile -O1 file.wado -o scratchpad/out.wasm 2>&1 | grep '\[sroa_return\]'
+wado compile -O1 --compiler-trace sroa_return file.wado -o scratchpad/out.wasm 2>&1 | grep '\[sroa_return\]'
 ```
 
-Output is framed `[target] message`. Targets are passed verbatim to
+Output is framed `[target] entry: message`. The entry names the program being
+compiled, since a run may compile Kiln generators too. Targets are passed verbatim to
 `compiler_trace!(target, ...)` calls inside the compiler. Use
-`WADO_TRACE='*'` to enable every target at once.
+`--compiler-trace '*'` to enable every target at once.
 
 To add a new tracing call inside a pass:
 
@@ -108,14 +111,15 @@ compiler_trace!("sroa_return", "rewriting return at {span:?}");
 iteration(s)" or "hit the N-iteration cap without converging", the latter
 naming the passes still reporting changes. From there:
 
-1. `WADO_TRACE=opt_loop` lists, per iteration, every pass that reported a
+1. `--compiler-trace opt_loop` lists, per iteration, every pass that reported a
    change. The tail of that list is the culprit set.
-2. `WADO_TRACE=const_fold` names each function `const_fold` changed, so a
+2. `--compiler-trace const_fold` names each function `const_fold` changed, so a
    pass that keeps reporting a change points at the body it keeps rewriting.
    `wado dump --inline-decisions ''` names, per round, the callees spliced
    into each caller: a late round splicing small helpers is a callee that only
    shrank under the threshold once its own callees were spliced.
-3. `WADO_DUMP_PASS_BEFORE`/`_AFTER=<pass>` around a late round, diffed, says
+3. `--compiler-dump-before-optimizer-pass` and
+   `--compiler-dump-after-optimizer-pass` around a late round, diffed, say
    which of three it is: nothing rewritten at all (the pass reports a change it
    did not make), a rewrite a later pass deletes (two passes fighting), or real
    work that tapers (the pass takes one step per round where its own fixed
@@ -124,7 +128,7 @@ naming the passes still reporting changes. From there:
 ## Workflow for output that is far larger than the level below it
 
 `-O3` emitting several times `-O2`'s wasm is the inliner, not the loop —
-check the iteration count first (`WADO_TRACE=opt_loop`) and stop suspecting
+check the iteration count first (`--compiler-trace opt_loop`) and stop suspecting
 convergence once it is small.
 
 1. Sweep `--optimize-inline-threshold`. A cliff rather than a curve means one
@@ -135,7 +139,7 @@ convergence once it is small.
    size far over it is one the cold discount admitted, and it grows the unit
    by its size times its sites less one. A handful of such callees accounting
    for most of a round's growth is that pattern.
-3. `WADO_TRACE=cold_outline` says why such a callee was not split: control
+3. `--compiler-trace cold_outline` says why such a callee was not split: control
    leaving the region, or a local the call cannot hand over.
 4. `--optimize-inline-growth <pct>` caps unit growth, and `--log-level debug`
    then names what the cap turned down, with both of the callee's prices.
@@ -149,7 +153,7 @@ recognise, and the second pass is the one to fix.
 1. Bisect on the knob, not the source — `--optimize-inline-threshold` one step
    at a time until the expectation flips. One step is one callee, so the
    before/after `dump --nir` diff is small enough to read.
-2. `WADO_TRACE=<pass>` for the pass that stopped firing.
+2. `--compiler-trace <pass>` for the pass that stopped firing.
 3. Read the declined shape in the NIR. A shape that is accepted in one syntactic
    position and rejected in another is the hole; the knob just moved it from
    the first to the second.
@@ -162,7 +166,8 @@ Walk the pass pipeline like this:
 
 1. Get the failing fixture compiling at `-O0` first to confirm it is an
    optimization-introduced bug (not a lower/codegen bug).
-2. List the passes that run at the failing `-Ox` level with `WADO_LIST_PASSES`.
+2. List the passes that run at the failing `-Ox` level with
+   `--compiler-list-optimizer-passes`.
 3. Bisect: pick a pass roughly mid-pipeline, dump after it, and check
    whether the IR is already broken. If it is, the bug is at or before
    that pass; otherwise it is later.
@@ -187,8 +192,8 @@ A `#![wasm_module]` core module (the allocator, `mem`) runs the WIR list as a
 package of its own, under `wir/<module>:<name>` — so `wir/run_peephole` stays
 the main module's and `wir/mem:run_peephole` targets the allocator.
 
-`WADO_LIST_PASSES=1` is the source of truth — names there match exactly
-the strings the env vars want.
+`--compiler-list-optimizer-passes` is the source of truth — names there match
+exactly the strings the other options want.
 
 ## When to NOT reach for these
 
@@ -198,13 +203,13 @@ the strings the env vars want.
   optimization phase. Add `tracing` calls in `annotate.rs` directly.
 - For monomorphization or lowering issues, dump the pre-optimize IR with
   `wado dump --tir-resolved` / `--tir-monomorphized` (TIR, before lowering)
-  or `--nir-lowered` (NIR, right after lowering) instead; those are exposed
-  as proper CLI flags.
+  or `--nir-lowered` (NIR, right after lowering) instead.
 
 ## See also
 
-- `wado-compiler/src/trace.rs` — `compiler_trace!` macro and filter
-  parsing (with unit tests).
+- `wado-compiler/src/developer.rs` — `DeveloperOptions`, and how they stay in
+  force over one compile.
+- `wado-compiler/src/trace.rs` — `compiler_trace!` macro.
 - `wado-compiler/src/optimize.rs` — `run_pass` for NIR passes; defines
-  the env-var hook implementation in `mod pass_dump`.
+  the hook implementation in `mod pass_dump`.
 - `wado-compiler/src/wir_optimize.rs` — `wir_pass` for WIR passes.

@@ -100,25 +100,19 @@ test "MatMulNBits packs 4 bits by default" {
     agrees_on_cpu::<cases::NBitsDefaultBitsCase>();
 }
 
-/// A `QMoE` around a zero point of 8 sums terms of either sign to values far
-/// smaller than the terms, so in f32 onnxruntime's sits up to 2.3e-6 from the
-/// value computed in f64, and Loam's up to 2.6e-6. Held to onnxruntime, Loam
-/// may part from it by their sum.
-global QMOE_TOLERANCE: f32 = 5e-6;
-
 test "QMoE over more picks than experts weighs each expert's rows" {
-    agrees_on_cpu::<cases::QMoePromptCase>(QMOE_TOLERANCE);
+    agrees_on_cpu::<cases::QMoePromptCase>();
 }
 
 test "QMoE of one token runs the experts it picks" {
-    agrees_on_cpu::<cases::QMoeStepCase>(QMOE_TOLERANCE);
+    agrees_on_cpu::<cases::QMoeStepCase>();
 }
 
 // onnxruntime weighs the picks as normalized whether or not
 // `normalize_routing_weights` is set, so the case holds Loam to the definition.
 
 test "QMoE without normalized routing weighs each pick by its softmax over every expert" {
-    agrees_on_cpu::<cases::QMoeUnnormalizedCase>(QMOE_TOLERANCE);
+    agrees_on_cpu::<cases::QMoeUnnormalizedCase>();
 }
 
 test "QMoE reads each block less its packed zero point" {
@@ -133,13 +127,8 @@ test "QMoE of one token of halves" {
     agrees_on_cpu::<cases::QMoeHalfStepCase>();
 }
 
-/// Over two `QMoE` layers onnxruntime sits up to 4e-4 from the value computed
-/// in f64, so `QMoeLayers` holds Loam to that value, from which Loam's f32 sits
-/// up to 6.5e-6.
-global QMOE_LAYERS_TOLERANCE: f32 = 1e-5;
-
 test "QMoE layers sharing pools that hold 6 of their 8 experts" {
-    agrees_on_cpu::<cases::QMoeLayersCase>(QMOE_LAYERS_TOLERANCE);
+    agrees_on_cpu::<cases::QMoeLayersCase>();
 }
 
 test "GatherBlockQuantized dequantizes the rows it takes, an index past the table reading zeros" {

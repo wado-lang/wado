@@ -1667,7 +1667,7 @@ fn run<T: Tick>(t: &mut T) -> i32 with _ { return t.tick(); }
 // `run(&mut loud)` requires Stdout at the call; `run(&mut quiet)` requires none
 
 // A head that writes nothing reads as `with _`, and is diagnosed (a `pub`
-// trait warns, a private one remarks). Waive it while deciding:
+// trait warns, a private one reports an info). Waive it while deciding:
 #[allow(undecided_effects)]
 trait Undecided { fn tick(&mut self) -> i32; }
 

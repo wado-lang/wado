@@ -8,10 +8,6 @@ use super::{
     over_halves, to,
 };
 
-/// How far an attention over halves may sit from onnxruntime's, which rounds each
-/// step of it. A device may round once at the end.
-const HALF_ROUNDED: f32 = 2e-3;
-
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     attentions(add);
     masks(add);
@@ -97,8 +93,7 @@ fn attentions(add: &mut impl FnMut(&str, Spec)) {
                 node("Attention", &["AH", "KH", "VH"], &["M"], &[]),
             ]),
         )
-        .opset(23)
-        .summed_within(HALF_ROUNDED),
+        .opset(23),
     );
 }
 
@@ -460,7 +455,6 @@ fn flexible_attentions(add: &mut impl FnMut(&str, Spec)) {
             FLOAT,
             &[("softmax_precision", i(i64::from(FLOAT16)))],
             [Some(rooted(FLOAT16)), None],
-        )
-        .summed_within(HALF_ROUNDED),
+        ),
     );
 }

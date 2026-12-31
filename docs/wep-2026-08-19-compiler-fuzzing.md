@@ -194,8 +194,9 @@ each shape and payload reached.
 - [x] The profile stage: the calibrated corpus under its recorded profile and
   random ones (`WADO_EMI_PROFILES`, two by default), at every level.
 - [ ] Harvested-statement payload.
-- [ ] Name the pass behind a finding by bisecting `WADO_LIST_PASSES` with
-  `WADO_SKIP_PASS`, and write the reduced program out as a fixture.
+- [ ] Name the pass behind a finding by bisecting what
+  `--compiler-list-optimizer-passes` lists with
+  `--compiler-skip-optimizer-pass`, and write the reduced program out as a fixture.
 - [ ] Recompile determinism as a second oracle: compile each fixture twice and
   compare the Wasm byte for byte. Catches what no output comparison can see.
   Last, because the WIR goldens already show drift on every change.
