@@ -3,8 +3,7 @@
 
 use { HashMap } from "core:collections";
 use { from_bytes, from_string } from "core:json";
-use { Deserialize, DeserializeError, Serialize, SerializeError, Serializer, wire_name } from "core:serde";
-use { Value } from "core:value";
+use { Deserialize, DeserializeError, IgnoredAny, Serialize, SerializeError, Serializer, wire_name } from "core:serde";
 use {
     described,
     Document,
@@ -47,10 +46,10 @@ pub trait Tools with () {
 
 /// The arguments of a `tools/call`.
 pub struct Given {
-    /// `None` where the call has none.
-    internal arguments: Option<HashMap<String, Value>>,
-    /// The whole message. The arguments are read from it, as a `Value` rounds an
-    /// integer past 2^53.
+    /// `None` where the call has none. Only the names: the values wait for the
+    /// tool's own type to read them.
+    internal arguments: Option<HashMap<String, IgnoredAny>>,
+    /// The whole message, which the tool's type reads the arguments from.
     internal body: ByteList,
 }
 

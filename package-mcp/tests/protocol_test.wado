@@ -54,6 +54,10 @@ test "a subscription is acknowledged, then told that the tools changed" {
     assert unwanted.len() == 1;
     assert unwanted[0].contains(`"io.modelcontextprotocol/subscriptionId":1},"notifications":{}`);
     assert listen("1", "").status == 400;
+    for let wrong of ["null", "true", `["toolsListChanged"]`] as List<String> {
+        let refused = listen("1", `,"notifications":${wrong}`);
+        assert refused.status == 400 && refused.body.contains(`"id":1,"error":{"code":-32602`);
+    }
 }
 
 test "an initialize handshake is told which version to speak" {
@@ -102,8 +106,10 @@ test "a request without its metadata is refused" {
 }
 
 test "what is no request gets the JSON-RPC error for it" {
-    let parse = send(RequestHeaders {}, "{");
-    assert parse.status == 400 && parse.body.contains(`"code":-32700`);
+    for let text of ["{", "tools/list", `{"jsonrpc":"2.0","id":1,"method":1,`] as List<String> {
+        let parse = send(RequestHeaders {}, text);
+        assert parse.status == 400 && parse.body.contains(`"code":-32700`);
+    }
     let batch = send(RequestHeaders {}, "[]");
     assert batch.status == 400 && batch.body.contains(`"code":-32600`);
     let null_id = send(RequestHeaders {}, `{"jsonrpc":"2.0","id":null,"method":"tools/list"}`);
