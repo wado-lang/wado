@@ -4,8 +4,9 @@ import TranslatedInflateGzip
 # `InflateStream::decode_parts` resumes a stream on a piece of input
 
 A zlib stream or a gzip member resumed in its body decodes on as a raw stream
-does, then reads its trailer from the same piece. The trailer reads whole, fails its check, or is
-cut short, and a stream resumed in its trailer reads it the same way.
+does, then reads its trailer from the same piece. The trailer reads whole,
+fails its check, or is cut short, and a stream resumed in its trailer reads it
+the same way.
 -/
 
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateCodes TranslatedLinear TranslatedInflateBlocks
