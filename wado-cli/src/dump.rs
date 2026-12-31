@@ -8,7 +8,8 @@ use wado_lsp::host::discovery::Disk;
 use crate::args::{self, CliExit};
 use crate::compile::{Settled, entry_profile, load_nearest_manifest, load_source};
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs,
+    CompileKnobOpt, CompileKnobs, DeveloperKnobOpt, GraphKnobOpt, GraphKnobs, HostKnobOpt,
+    HostKnobs,
 };
 
 pub struct DumpOptions {
@@ -227,6 +228,7 @@ fn format_usage() -> String {
             .add(HostKnobOpt::ALL, |o| o.spec())
             .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
+            .with_developer_knobs()
             .render()
     )
     .unwrap();
@@ -260,6 +262,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<DumpOptions, CliExit> {
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(d) = args::match_opt(&arg, DeveloperKnobOpt::ALL, |d| d.spec()) {
+            knobs.apply_developer(d, &mut parser)?;
         } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
             graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {

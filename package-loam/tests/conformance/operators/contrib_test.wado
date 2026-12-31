@@ -1,7 +1,7 @@
 //! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
 //! not match yet is a `#[TODO]` test, so the run lists where the two part.
 
-use { CUBIC_TOLERANCE, agrees_on_cpu } from "../operator_case.wado";
+use { agrees_on_cpu } from "../operator_case.wado";
 use cases from "./cases/contrib.wado";
 
 test "SkipLayerNormalization standardizes the sum of its input, skip and bias" {
@@ -22,6 +22,7 @@ test "onnxruntime's Gelu is exact, and its FastGelu the tanh form" {
     agrees_on_cpu::<cases::ContribGeluHalfCase>();
     agrees_on_cpu::<cases::FastGeluCase>();
     agrees_on_cpu::<cases::FastGeluHalfCase>();
+    agrees_on_cpu::<cases::FastGeluHalfFarCase>();
 }
 
 test "BiasGelu and FastGelu add their bias before the activation" {
@@ -86,15 +87,14 @@ test "onnxruntime's Trilu keeps the upper triangle by default" {
 test "onnxruntime's GridSample and CropAndResize sample an image" {
     agrees_on_cpu::<cases::ContribGridSampleCase>();
     agrees_on_cpu::<cases::ContribGridSampleNearestCase>();
-    agrees_on_cpu::<cases::ContribGridSampleCubicCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::ContribGridSampleCubicCase>();
     agrees_on_cpu::<cases::CropAndResizeCase>();
     agrees_on_cpu::<cases::CropAndResizeOneCase>();
     agrees_on_cpu::<cases::CropAndResizeNearestCase>();
 }
 
 test "a crop of a whole image ends on its last element" {
-    // onnxruntime multiplies a rounded step by 18, 1.1e-6 off.
-    agrees_on_cpu::<cases::CropAndResizeWholeCase>(2e-6);
+    agrees_on_cpu::<cases::CropAndResizeWholeCase>();
 }
 
 test "onnxruntime's GatherND and Pad read as the default domain's do" {

@@ -379,30 +379,16 @@ fn a_profile_path_that_cannot_be_written_fails_before_the_run() {
     );
 }
 
-/// How far Loam's WebGPU backend may sit from its CPU one: a product summed
-/// in another order, and `erf` as WGSL approximates it.
-const LOAM_TOLERANCE: f32 = 1e-4;
+/// How far Loam's WebGPU backend may deviate from its CPU one: `TOLERANCE` of
+/// Loam's `src/runtime/compare.wado`.
+const LOAM_TOLERANCE: f32 = 1e-3;
 
-/// How far `held_experts.wado`'s held passes may sit from its whole ones. Its
-/// second token is ill-conditioned: its layers clamp and cancel, so the order
-/// a held pass sums its experts in moves it by up to 1.7e-4.
-const HELD_EXPERTS_TOLERANCE: f32 = 4e-4;
-
-/// How far a run whose host computes some of its experts may sit from the
-/// CPU's: the host quantizes their activations to 8 bits a block, each value
-/// within 1/254 of its block's largest, as `cpu_experts_test.wado` holds it.
+/// How far a run whose host computes some of its experts may deviate from the
+/// CPU's: `QUANTIZED` of Loam's `cpu_experts_test.wado`.
 const HOSTED_EXPERTS_TOLERANCE: f32 = 1e-2;
 
-/// How far `tan(1.5)`, the angle function's value WGSL leaves widest, may sit
-/// from the CPU's: it is `sin / cos`, each within 2^-11, where `cos` is 0.07.
-const ANGLE_TOLERANCE: f32 = 8e-3;
-
 fn loam_tolerance(line: &str) -> f32 {
-    if line.starts_with("angles") {
-        ANGLE_TOLERANCE
-    } else if line.starts_with("compiled experts held by half") {
-        HELD_EXPERTS_TOLERANCE
-    } else if line.starts_with("experts hosted") {
+    if line.starts_with("experts hosted") {
         HOSTED_EXPERTS_TOLERANCE
     } else {
         LOAM_TOLERANCE

@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use crate::common::{in_memory_host, runtime};
+use wado_compiler::developer::DeveloperOptions;
 use wado_compiler::{Code, CompilerOptions, LogLevel, OptLevel, Severity};
 
 const SOURCE: &str = r#"
@@ -205,11 +206,11 @@ fn forwarding_chain_folds_per_program_not_per_link() {
 /// small body for a large one.
 #[test]
 fn compacting_the_arenas_decides_nothing() {
-    let wasm_of = |source: &str, skip_passes: Vec<String>| {
+    let wasm_of = |source: &str, skip_optimizer_passes: Vec<String>| {
         let options = CompilerOptions {
             opt_level: OptLevel::O3,
-            opt: wado_compiler::OptOverrides {
-                skip_passes,
+            developer: DeveloperOptions {
+                skip_optimizer_passes,
                 ..Default::default()
             },
             ..Default::default()

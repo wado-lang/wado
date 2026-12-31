@@ -9,7 +9,7 @@
 
 use predicates::prelude::*;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::common::{wado_in, write_app, write_library, write_package};
 
@@ -964,6 +964,102 @@ export fn run() with Stdout {{
         .stderr(predicate::str::contains(
             "package `lib:schemas` exports no file `assets/hidden.idl`",
         ));
+}
+
+/// The package `app` under `root`, which may generate a module of
+/// [`greeting_generator`] from its `schema.idl`.
+fn app_on_greeting_generator(root: &Path) -> PathBuf {
+    greeting_generator(&root.join("gen"), "generated");
+    let app = root.join("app");
+    fs::create_dir_all(&app).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+         [build-dependencies]\n\"lib:gen\" = { path = \"../gen\" }\n",
+    )
+    .unwrap();
+    fs::write(app.join("schema.idl"), "anything\n").unwrap();
+    app
+}
+
+/// A `--compiler-*` option reaches a generator's compile, cached or not, and
+/// what a skipped pass builds is not taken for what a run without it builds.
+#[test]
+fn a_compiler_option_reaches_the_generators_compile() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = app_on_greeting_generator(tmp.path());
+    fs::write(
+        app.join("greet.wado"),
+        "use { greeting } from \"./schema.idl\" with { generator: { module: \"lib:gen\" } };\n\
+         pub fn hello() -> String { return greeting(); }\n",
+    )
+    .unwrap();
+    let check = |options: &[&str]| {
+        wado_in(&app)
+            .arg("check")
+            .args(options)
+            .arg("greet.wado")
+            .assert()
+            .success()
+    };
+    check(&[]);
+    let index = || fs::read(app.join("build/kiln/generators.json")).unwrap();
+    let recorded = index();
+    // `check` compiles the module itself at `-O0`, which inlines nothing, so
+    // only the generator's compile runs this pass.
+    let traced = check(&[
+        "--compiler-dump-after-optimizer-pass",
+        "nir/inline",
+        "--compiler-skip-optimizer-pass",
+        "nir/licm",
+    ]);
+    traced.stderr(predicate::str::contains("=== NIR after nir/inline ==="));
+    assert_eq!(recorded, index());
+    check(&["--log-level", "debug"]).stderr(predicate::str::contains("kiln/run"));
+    // A trace names its compile, or this one's would pass for the module's.
+    check(&["--compiler-trace", "*"]).stderr(predicate::str::contains("] generator.wado: "));
+}
+
+/// An option that only prints leaves what a generator wrote as it was: the
+/// record beside the outputs, and an edit made to one by hand.
+#[test]
+fn a_printing_compiler_option_leaves_the_generated_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = app_on_greeting_generator(tmp.path());
+    fs::write(
+        app.join("main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { greeting } from \"./schema.idl\" with { generator: { module: \"lib:gen\", output_dir: \"./out\" } };\n\
+         export fn run() with Stdout { println(greeting()); }\n",
+    )
+    .unwrap();
+    let run = |options: &[&str]| {
+        wado_in(&app)
+            .arg("run")
+            .args(options)
+            .arg("main.wado")
+            .assert()
+            .success()
+    };
+    run(&[]).stdout("generated\n");
+    let output = app.join("out/greeting.wado");
+    let edited = fs::read_to_string(&output)
+        .unwrap()
+        .replace("generated\"", "edited\"");
+    fs::write(&output, edited).unwrap();
+    let record = || {
+        fs::read_dir(app.join("out"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.to_string_lossy().ends_with(".kiln.json"))
+            .map(|path| fs::read(path).unwrap())
+            .expect("the record is beside the outputs")
+    };
+    let recorded = record();
+    run(&["--compiler-dump-after-optimizer-pass", "nir/inline"])
+        .stdout("edited\n")
+        .stderr(predicate::str::contains("=== NIR after nir/inline ==="));
+    assert_eq!(recorded, record());
 }
 
 /// A clause in a file no `wado.toml` governs has no `[build-dependencies]` to

@@ -13,8 +13,8 @@ unreported there while `wado compile` refused it.
 ## Decision
 
 Whether a diagnostic is reported never depends on what reaches the code or on
-the optimization level. A remark is not a diagnostic: it hints at what the
-optimizer did, not at whether the program is correct.
+the optimization level. A [remark](./spec-diagnostics.md#remarks) is not a
+diagnostic: it says what the optimizer left, not whether the program is correct.
 
 A compilation judges every function and global of its entry module, called or
 not, and what that module reaches. Monomorphization roots every body of the

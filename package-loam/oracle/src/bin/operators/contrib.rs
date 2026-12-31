@@ -4,10 +4,9 @@
 use loam_oracle::model::{Attr, BOOL, FLOAT, FLOAT16, INT32, INT64};
 
 use super::algebra::PIVOTED;
-use super::image::SAMPLED;
 use super::{
-    Elements, Named, Oracle, Spec, T, Values, defined, f, float, floats, halves, i, int32, int64,
-    integers, ints, node, one, operand, over_halves, s, to, without,
+    Elements, Named, Oracle, Spec, T, Values, defined, f, float, floats, gelu_far, gelu_tail,
+    halves, i, int32, int64, integers, ints, node, one, operand, over_halves, s, to, without,
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -540,7 +539,7 @@ fn samples(add: &mut impl FnMut(&str, Spec)) {
     );
     add(
         "ContribGridSampleCubic",
-        sampled(&[("mode", s("bicubic")), padding("reflection"), aligned]).summed_within(SAMPLED),
+        sampled(&[("mode", s("bicubic")), padding("reflection"), aligned]),
     );
 
     // Inside the image and halfway between its rows, flipped, past its sides,
@@ -588,8 +587,6 @@ fn samples(add: &mut impl FnMut(&str, Spec)) {
             ("I", integers(INT32, &[1], &[0])),
             ("Z", integers(INT32, &[2], &[22, 2])),
         ])
-        // onnxruntime multiplies a rounded step by 18, 1.1e-6 off.
-        .summed_within(2e-6)
         .microsoft(),
     );
     add(
@@ -676,23 +673,19 @@ fn gelus(add: &mut impl FnMut(&str, Spec)) {
     let of = |op: &str, attrs: &[(&str, Attr)], x: T| over(op, vec![x], attrs);
     let biased = |op: &str| {
         let nodes = one(&format!("com.microsoft.{op}"), &["A", "B"], &[]);
-        Spec::new(&[("A", float(&[2, 3]))], nodes)
+        Spec::new(&[("A", gelu_tail())], nodes)
             .inits(&[("B", floats(&[3], &[0.5, -1.0, 0.25]))])
             .microsoft()
     };
     let x = || float(&[2, 3]);
-    // Where `erf` or `tanh` nears -1, and where the cube passes a half's range.
-    // At -3.5 onnxruntime's `erf` is off by more than a device is held to.
-    let half = |op: &str| {
-        let far = floats(&[2, 3], &[-4.0, -4.5, -5.0, 3.0, 48.0, -48.0]);
-        over_halves(of(op, &[], far), &["A"])
-    };
-    add("ContribGelu", of("Gelu", &[], x()));
-    add("ContribGeluHalf", half("Gelu"));
+    let half = |op: &str, a: T| over_halves(of(op, &[], a), &["A"]);
+    add("ContribGelu", of("Gelu", &[], gelu_tail()));
+    add("ContribGeluHalf", half("Gelu", gelu_tail()));
     add("BiasGelu", biased("BiasGelu"));
-    add("FastGelu", of("FastGelu", &[], x()));
+    add("FastGelu", of("FastGelu", &[], gelu_tail()));
     add("FastGeluBias", biased("FastGelu"));
-    add("FastGeluHalf", half("FastGelu"));
+    add("FastGeluHalf", half("FastGelu", gelu_tail()));
+    add("FastGeluHalfFar", half("FastGelu", gelu_far()));
     add("QuickGelu", of("QuickGelu", &[("alpha", f(0.75))], x()));
     add("QuickGeluDefaultAlpha", of("QuickGelu", &[], x()));
 }

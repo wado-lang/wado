@@ -20,7 +20,7 @@
 //!   source at its commit, against an index the build's pins give its
 //!   dependencies.
 //!
-//! For `LocalPath`, `resolve` consults the cache (gated by `no_cache`) and
+//! For `LocalPath`, `resolve` consults the cache (gated by `reuses_compiles`) and
 //! falls back to a fresh [`wado_compiler::compile_with_options`] run on miss,
 //! always rewriting the cache so a subsequent run sees a warm tree.
 //!
@@ -50,6 +50,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use wado_compiler::developer::DeveloperOptions;
 use wado_compiler::kiln::inline::DEFAULT_INLINE_OUTPUT_DIR_PREFIX;
 use wado_compiler::kiln::{GeneratorModule, InvocationIndex, InvocationPath, OptionsDescriptor};
 use wado_compiler::loader::strip_kiln_scheme;
@@ -68,7 +69,7 @@ use crate::compiler_host::FilesystemCompilerHost;
 use crate::fingerprint::compiler_digest;
 use crate::git::materialize_pinned;
 use crate::kiln_wit::options_descriptor_from_component;
-use crate::knobs::cores;
+use crate::knobs::{cores, reuses_compiles};
 use crate::manifest::manifest_in;
 use crate::remote::locked_pin;
 use crate::run_cache::{IndexedBuild, RunCache};
@@ -135,6 +136,9 @@ pub struct CliGeneratorProvider {
     /// How loud the run is. Compiling a generator and running its own
     /// invocations are part of the build the user asked to see.
     log_level: LogLevel,
+    /// What each generator's compile is given. A component built with a pass
+    /// skipped is neither stored nor taken for one built without.
+    developer: DeveloperOptions,
 }
 
 impl CliGeneratorProvider {
@@ -149,7 +153,14 @@ impl CliGeneratorProvider {
             active: Arc::new(Mutex::new(Vec::new())),
             kiln_run: None,
             log_level: LogLevel::Warn,
+            developer: DeveloperOptions::default(),
         }
+    }
+
+    #[must_use]
+    pub fn with_developer_options(mut self, developer: DeveloperOptions) -> Self {
+        self.developer = developer;
+        self
     }
 
     /// Report a generator's compile and its own invocations at the run's level.
@@ -456,6 +467,7 @@ impl CliGeneratorProvider {
         let loaded = Arc::new(Mutex::new(Vec::<(String, [u8; 32])>::new()));
         let loaded_for_task = loaded.clone();
         let log_level = self.log_level;
+        let developer = self.developer.clone();
         let reads = self
             .run
             .as_ref()
@@ -482,6 +494,7 @@ impl CliGeneratorProvider {
                 };
                 let options = CompilerOptions {
                     log_level: Some(log_level),
+                    developer,
                     // Every file that uses the generator waits on this
                     // compile, so it takes the whole machine rather than the
                     // one-thread share `wado test` gives each file. The output
@@ -536,10 +549,23 @@ impl CliGeneratorProvider {
         // hash.
         recorded.push((entry_name.clone(), sha256_of(&entry_bytes)));
         let sources = dedup_sort_sources(make_relative_sources(&recording_base, recorded));
+        let source_hash = combined_sources_hash(&sources, &bindings.resolutions);
+        if self.developer.changes_code() {
+            // Another generator than the sources alone build, so what it writes
+            // is recorded as another's, and a run without the options writes it
+            // again.
+            let skipped = &self.developer.skip_optimizer_passes;
+            let identity = format!("{source_hash} {skipped:?}");
+            return Ok(ResolvedGenerator {
+                wasm,
+                descriptor,
+                source_hash: hex32(&sha256_of(identity.as_bytes())),
+            });
+        }
         let generator = ResolvedGenerator {
             wasm,
             descriptor,
-            source_hash: combined_sources_hash(&sources, &bindings.resolutions),
+            source_hash,
         };
 
         // Nothing vouches for a compile whose reads are untracked, so the next
@@ -1102,7 +1128,8 @@ impl CliGeneratorProvider {
         graph: Graph,
     ) -> Result<FilesystemCompilerHost, ProviderError> {
         let base = abs.parent().expect("a generator is a file").to_path_buf();
-        let mut host = FilesystemCompilerHost::with_log_level(base.clone(), self.log_level);
+        let mut host = FilesystemCompilerHost::with_log_level(base.clone(), self.log_level)
+            .with_developer_options(self.developer.clone());
         // The run's own cache, so the generated modules a nested pipeline
         // produces are marked as its output rather than read as a tree moving
         // under it, and so the AOT components the outer run holds are reused.
@@ -1159,24 +1186,23 @@ impl CliGeneratorProvider {
         let _entered = ActiveGenerator::enter(&self.active, &abs)?;
         let invocations = self.nested_invocations(&abs, &entry_name, &host).await?;
         let shared = GeneratedTree::of(&self.manifest_root, &host).holds(&invocations);
-        if !self.no_cache
-            && let Some(resolved) = self.try_read_cache(path.as_str(), &host)
-        {
+        let reuses = reuses_compiles(self.no_cache, &self.developer);
+        if reuses && let Some(resolved) = self.try_read_cache(path.as_str(), &host) {
             if shared {
                 self.record_build(&abs, path.as_str());
             }
             return Ok(resolved);
         }
         // Single-flight: a parallel `wado test` resolves this generator once
-        // per fixture, and every cold-cache miss would build it. `--no-cache`
-        // stays unlocked — serializing rebuilds that discard each other's
-        // result only adds wall time.
-        let entry_lock = (!self.no_cache).then(|| build_lock(&abs));
+        // per fixture, and every cold-cache miss would build it. A run that
+        // reuses none stays unlocked — serializing rebuilds that discard each
+        // other's result only adds wall time.
+        let entry_lock = reuses.then(|| build_lock(&abs));
         let _building = match entry_lock.as_ref() {
             Some(lock) => Some(lock.lock().await),
             None => None,
         };
-        if !self.no_cache {
+        if reuses {
             let cached = self.try_read_cache(path.as_str(), &host).or_else(|| {
                 shared
                     .then(|| self.try_read_other_build(&abs, path.as_str(), &host))

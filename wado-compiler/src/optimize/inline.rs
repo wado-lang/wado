@@ -57,7 +57,7 @@ use crate::parallel::{Executor, lock};
 use crate::pgo::{Heat, HeatMap};
 use crate::rarity::Rarity;
 use crate::token::Span;
-use crate::trace::filter;
+use crate::trace;
 
 /// Inline cost weights, in emitted Wasm instructions. The threshold is read in
 /// the same unit, so "`-O2` inlines a callee of up to N instructions" is a
@@ -2613,7 +2613,7 @@ impl InlineBudget {
     /// or the `opt_loop` trace that reports them. Taking them walks every body
     /// in the unit, so the default — no cap, no trace — should not pay for it.
     pub(super) fn prices_read(&self) -> bool {
-        self.growth.is_some() || filter().enabled("opt_loop")
+        self.growth.is_some() || trace::enabled("opt_loop")
     }
 
     /// What the inliner may still add, given the unit's size right now. Read

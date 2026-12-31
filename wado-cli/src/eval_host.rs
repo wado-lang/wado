@@ -145,6 +145,10 @@ impl EvalHost {
         for flag in &self.knobs.codegen_flags {
             hash_field(&mut hasher, flag.as_bytes());
         }
+        hash_field(
+            &mut hasher,
+            format!("{:?}", self.knobs.developer).as_bytes(),
+        );
         hasher.update(fuel.to_le_bytes());
         hasher.update((MEMORY_CEILING as u64).to_le_bytes());
         hash_field(&mut hasher, source.as_bytes());
@@ -223,7 +227,7 @@ impl EvalHost {
             .cache_dir
             .as_ref()
             .map(|dir| dir.join(format!("{}.json", hex32(&key))));
-        if !self.knobs.no_cache
+        if self.knobs.reuses_compiles()
             && let Some(path) = &path
             && let Some(entry) = std::fs::read(path)
                 .ok()
@@ -287,6 +291,7 @@ impl EvalHost {
         let options = CompilerOptions {
             opt_level: self.knobs.compiler_opt_level(),
             codegen_flags: self.knobs.codegen_flags.clone(),
+            developer: self.knobs.developer.clone(),
             // A failure carries its errors and a success nothing, so a level
             // that logs more has the compile work out remarks nobody reads.
             log_level: Some(LogLevel::Error),

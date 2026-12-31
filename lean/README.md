@@ -507,6 +507,8 @@ toolchain that the libraries the task builds import, those included.
   however either run ends.
 - `TranslatedInflateOpen.new_raw_ok`: `InflateStream::new` opens a raw stream
   paused on no input, the spec's run from its first bit still to come.
+  `new_zlib_ok`: it opens a zlib stream paused before its header
+  (`PausedH`).
 - `TranslatedInflateFeed.update_split`: from a raw stream `InflateStream::new`
   opens, `update` called on each piece in turn (`feedAll`) returns, call by
   call, what the spec writes from all the input so far, past what the calls
@@ -519,6 +521,14 @@ toolchain that the libraries the task builds import, those included.
   a call may write, the fewer of what its `max_output` allows and what the spec
   writes from all the input so far, so it covers any `max_output`, the default
   of `i32::MAX` included.
+- `TranslatedInflateFeedZlib.update_split_zlib`: the same for a zlib stream
+  `InflateStream::new` opens. The spec's run is `zrun`: an error where the
+  header is one the spec rejects, and otherwise the blocks from byte 2 under
+  the window the header declares, cut to the one the stream allows. Before the
+  header a stream is `PausedH`, past it `Fed` (`FedZ`). Where the calls end the
+  stream, none failing, all they returned is what `zlibAt` writes from all the
+  pieces, wherever the header declares a window the stream allows, as it always
+  does under a `window_bits` of 15.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),

@@ -34,8 +34,8 @@ use wado_compiler::ast::{
     walk_stmt,
 };
 use wado_compiler::coverage::{Coverage, CoverageScope, read_from_component};
+use wado_compiler::developer::comma_list;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
-use wado_compiler::trace::parse_env_list;
 use wado_compiler::{CompilerOptions, OptLevel, TestSelection, pgo};
 
 /// The levels both stages compare a mutant against its own baseline at. Each
@@ -65,7 +65,7 @@ fn selected<T: Copy>(
     named: impl Fn(T) -> &'static str,
     kind: &str,
 ) -> Vec<T> {
-    let wanted = parse_env_list(Some(spec));
+    let wanted = comma_list(spec);
     assert!(!wanted.is_empty(), "`{spec}` names no {kind}");
     wanted
         .iter()

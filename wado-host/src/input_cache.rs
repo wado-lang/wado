@@ -6,7 +6,6 @@
 //! caller names the file it lives in, so another binary's outcome replaces the
 //! entry rather than adding one beside it.
 
-use std::ffi::OsString;
 use std::fmt;
 use std::path::Path;
 use std::sync::Mutex;
@@ -71,18 +70,6 @@ pub fn component_imports(component: &[u8]) -> Vec<String> {
         }
     }
     names
-}
-
-/// The `WADO_*` environment, sorted. The compiler reads these itself
-/// (`WADO_SKIP_PASS`, say) rather than through its host,
-/// and they change what it emits.
-#[must_use]
-pub fn wado_env() -> Vec<(OsString, OsString)> {
-    let mut vars: Vec<_> = std::env::vars_os()
-        .filter(|(name, _)| name.as_encoded_bytes().starts_with(b"WADO_"))
-        .collect();
-    vars.sort();
-    vars
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]

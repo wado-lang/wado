@@ -16,16 +16,17 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use rayon::prelude::*;
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::optimize::pass_dump::SkipScope;
+use crate::developer::Scope;
 
-/// What enters, on the thread that calls it, the skip list of this thread.
-/// Called before `install`, which runs its closure on a pool thread. A visit
-/// enters it once per run of items a thread takes, not once per item: the list
-/// is shared, so entering it writes a count every thread writes.
+/// What puts in force, on the thread that calls it, this thread's
+/// [`DeveloperOptions`](crate::developer::DeveloperOptions). Called before
+/// `install`, which runs its closure on a pool thread. A visit enters it once
+/// per run of items a thread takes, not once per item: the options are shared,
+/// so entering them writes a count every thread writes.
 #[cfg(not(target_arch = "wasm32"))]
-fn carried_skips() -> impl Fn() -> SkipScope + Sync + Send {
-    let skips = SkipScope::current();
-    move || SkipScope::resume(&skips)
+fn carried_scope() -> impl Fn() -> Scope + Sync + Send {
+    let active = Scope::current();
+    move || Scope::resume(&active)
 }
 
 /// The stack of every thread that compiles, the optimizer's included: the
@@ -132,7 +133,7 @@ impl Executor {
     pub fn map<T: Sync, R: Send>(&self, items: &[T], f: impl Fn(&T) -> R + Sync + Send) -> Vec<R> {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(items.len()) {
-            let enter = carried_skips();
+            let enter = carried_scope();
             return pool.install(|| {
                 items
                     .par_iter()
@@ -154,7 +155,7 @@ impl Executor {
     ) -> Vec<R> {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(items.len()) {
-            let enter = carried_skips();
+            let enter = carried_scope();
             let entered = || {
                 let scope = enter();
                 (init(), scope)
@@ -174,7 +175,7 @@ impl Executor {
     pub fn map_indices<R: Send>(&self, len: usize, f: impl Fn(usize) -> R + Sync + Send) -> Vec<R> {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(len) {
-            let enter = carried_skips();
+            let enter = carried_scope();
             return pool.install(|| {
                 (0..len)
                     .into_par_iter()
@@ -207,7 +208,7 @@ impl Executor {
     pub fn for_each<T: Sync>(&self, items: &[T], f: impl Fn(&T) + Sync + Send) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(items.len()) {
-            let enter = carried_skips();
+            let enter = carried_scope();
             pool.install(|| {
                 items
                     .par_iter()
@@ -222,7 +223,7 @@ impl Executor {
     pub fn for_each_mut<T: Send>(&self, items: &mut [T], f: impl Fn(&mut T) + Sync + Send) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(items.len()) {
-            let enter = carried_skips();
+            let enter = carried_scope();
             pool.install(|| {
                 items
                     .par_iter_mut()
@@ -237,7 +238,7 @@ impl Executor {
     pub fn for_each_index(&self, len: usize, f: impl Fn(usize) + Sync + Send) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(pool) = self.pool_for(len) {
-            let enter = carried_skips();
+            let enter = carried_scope();
             pool.install(|| {
                 (0..len)
                     .into_par_iter()
@@ -276,6 +277,7 @@ impl Default for Executor {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+    use crate::developer::DeveloperOptions;
     use crate::optimize::pass_dump::decides;
 
     /// The pool a compile on a thread of its own fans out on, and whether that
@@ -303,7 +305,11 @@ mod tests {
 
     #[test]
     fn every_visit_skips_what_its_caller_skips() {
-        let _scope = SkipScope::enter(&["x".to_string()]);
+        let options = DeveloperOptions {
+            skip_optimizer_passes: vec!["x".to_string()],
+            ..DeveloperOptions::default()
+        };
+        let _scope = Scope::enter(&options, "main.wado");
         let executor = Executor::new(4);
         let mut items: Vec<u32> = (0..64).collect();
         let skips = |_: &u32| !decides("x");
