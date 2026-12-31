@@ -1963,6 +1963,22 @@ impl TypeTable {
         }
     }
 
+    /// The module a function synthesized for the type `id` belongs to: the one
+    /// declaring the type, whichever program asks.
+    ///
+    /// # Panics
+    /// If `id` is a type nothing declares, which no function is synthesized for.
+    #[must_use]
+    pub fn synthesized_home(&self, id: TypeId) -> ModuleSource {
+        match self.get(id) {
+            ResolvedType::BuiltinArray(_) => ModuleSource::array(),
+            _ => match self.nominal_head(id) {
+                Some((_, module)) => module,
+                None => panic!("`{}` is declared by no module", self.name(id)),
+            },
+        }
+    }
+
     pub fn register_decl_type(&mut self, key: AstId, type_id: TypeId) {
         self.type_by_symbol.insert(key, type_id);
         self.declared_by(type_id, key);

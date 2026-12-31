@@ -1129,7 +1129,7 @@ fn drop_through_glue(scrutinee: TirExpr, type_id: TypeId, cx: &mut Cx) -> Vec<Ti
         drop_glue_name(&tt.mangle_type_arg_for_generic(type_id))
     };
     cx.glue.called.entry(name.clone()).or_insert(type_id);
-    vec![expr_stmt(common::entry_call(
+    vec![expr_stmt(common::synthesized_call(
         &name,
         vec![scrutinee],
         TypeTable::UNIT,

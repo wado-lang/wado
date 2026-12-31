@@ -30,14 +30,12 @@ use super::types::{cm_type_to_type_id, flatten_param_type, is_wasm_flat_type};
 pub(super) fn rewrite_calls_in_block(
     block: &mut TirBlock,
     adapters: &IndexMap<String, Rc<RefCell<TirFunction>>>,
-    entry_source: &ModuleSource,
     call_sites: &CmCallSites,
     type_table: &Rc<RefCell<TypeTable>>,
     callbacks: &mut Callbacks,
 ) {
     CallRewriteWalker {
         adapters,
-        entry_source,
         call_sites,
         type_table,
         callbacks,
@@ -48,7 +46,6 @@ pub(super) fn rewrite_calls_in_block(
 /// Points every call of a CM import at its adapter.
 struct CallRewriteWalker<'a> {
     adapters: &'a IndexMap<String, Rc<RefCell<TirFunction>>>,
-    entry_source: &'a ModuleSource,
     call_sites: &'a CmCallSites<'a>,
     type_table: &'a Rc<RefCell<TypeTable>>,
     /// The type of every closure an import takes, which the host calls back.
@@ -204,10 +201,13 @@ impl CallRewriteWalker<'_> {
         adapter: &RefCell<TirFunction>,
         mut args: Vec<CallArg>,
     ) {
-        let func = Box::new(FunctionRef::from_resolved(
-            &adapter.borrow(),
-            self.entry_source.clone(),
-        ));
+        let func = {
+            let adapter = adapter.borrow();
+            Box::new(FunctionRef::from_resolved(
+                &adapter,
+                adapter.module_source.clone(),
+            ))
+        };
         for arg in &mut args {
             self.visit_expr(&mut arg.expr);
         }
@@ -243,6 +243,8 @@ pub(super) struct CmCallSites<'a> {
     owners: IndexMap<String, IndexSet<DeclaredHead>>,
     /// The key each bodyless world-import function binds.
     world_imports: IndexMap<DefId, String>,
+    /// The module declaring what each key binds.
+    homes: IndexMap<String, ModuleSource>,
 }
 
 impl<'a> CmCallSites<'a> {
@@ -271,12 +273,26 @@ impl<'a> CmCallSites<'a> {
         let world_imports = defs
             .iter()
             .filter_map(|def| Some((def, registry.world_import_key(defs.ast_id(def))?.to_owned())))
-            .collect();
+            .collect::<IndexMap<DefId, String>>();
+        let mut homes: IndexMap<String, ModuleSource> = IndexMap::default();
+        let declared = (owners.iter())
+            .flat_map(|(key, heads)| heads.iter().map(move |head| (key, head.def())))
+            .chain(world_imports.iter().map(|(&def, key)| (key, def)));
+        for (key, def) in declared {
+            let module = defs.module(def);
+            // A program may bind an operation the stdlib binds too, which moves
+            // no function the stdlib calls.
+            let home = (homes.entry(key.clone())).or_insert_with(|| module.clone());
+            if home.is_program() && !module.is_program() {
+                *home = module.clone();
+            }
+        }
         Self {
             registry,
             operation_keys,
             owners,
             world_imports,
+            homes,
         }
     }
 
@@ -284,6 +300,11 @@ impl<'a> CmCallSites<'a> {
     /// world import, which belongs to no interface.
     pub(super) fn owners(&self, key: &str) -> impl Iterator<Item = &DeclaredHead> {
         self.owners.get(key).into_iter().flatten()
+    }
+
+    /// The module the binding of `key` belongs to.
+    pub(super) fn home(&self, key: &str) -> &ModuleSource {
+        &self.homes[key]
     }
 
     /// The key of the CM function `expr` calls, bound or not.

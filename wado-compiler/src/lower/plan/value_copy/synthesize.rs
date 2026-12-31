@@ -39,11 +39,6 @@ pub fn synthesize_helpers(
     }
 
     let type_table_rc = project.type_table.clone();
-    // All synthesized helpers live under the entry module so the WIR-build
-    // function registration picks them up: `register_loaded_functions` skips
-    // anything in a `wasi:` module, which would orphan helpers for types
-    // declared in WASI interfaces (e.g. `wasi:http/types`).
-    let helper_module = project.entry_module_source.clone();
     let structs = project.listed_structs();
     let mut new_funcs: Vec<Rc<RefCell<TirFunction>>> = Vec::new();
 
@@ -57,7 +52,7 @@ pub fn synthesize_helpers(
     let mut generated_names: IndexSet<String> = IndexSet::default();
     let copies_owned = !pass_dump::decides("lower/value_copy/owned");
     while let Some(type_id) = worklist.pop() {
-        let (func, key) = generate_copy_function(type_id, &structs, &type_table_rc, &helper_module);
+        let (func, key) = generate_copy_function(type_id, &structs, &type_table_rc);
         if let Some(ref body) = func.body {
             let tt = type_table_rc.borrow();
             let mut sub = Collector {
@@ -133,10 +128,9 @@ fn generate_copy_function(
     type_id: TypeId,
     structs: &ListedStructs<'_>,
     type_table: &Rc<RefCell<TypeTable>>,
-    helper_module: &ModuleSource,
 ) -> (TirFunction, String) {
     let resolved = type_table.borrow().get(type_id).clone();
-    let module_source = helper_module.clone();
+    let module_source = type_table.borrow().synthesized_home(type_id);
     let span = dummy_span();
     let key = type_table.borrow().mangle_type_arg_for_generic(type_id);
     let name = value_copy_helper_name(&key);
