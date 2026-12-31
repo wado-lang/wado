@@ -3,11 +3,12 @@
 use { from_string } from "core:json";
 use { answer } from "../src/lib.wado";
 use { Shelf } from "./shelf.wado";
+use { checked } from "./spec.wado";
 
 fn request(shelf: &mut Shelf, method: String, params: String) -> String {
     let meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`;
     let body = `{"jsonrpc":"2.0","id":7,"method":"${method}","params":{${params}${meta}}}`;
-    let reply = answer(&mut shelf, &null, &body.bytes().collect());
+    let reply = checked(&body, answer(&mut shelf, &null, &body.bytes().collect()));
     assert reply.status == 200;
     return reply.body;
 }
