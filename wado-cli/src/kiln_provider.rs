@@ -69,7 +69,7 @@ use crate::compiler_host::FilesystemCompilerHost;
 use crate::fingerprint::compiler_digest;
 use crate::git::materialize_pinned;
 use crate::kiln_wit::options_descriptor_from_component;
-use crate::knobs::cores;
+use crate::knobs::{cores, reuses_compiles};
 use crate::manifest::manifest_in;
 use crate::remote::locked_pin;
 use crate::run_cache::{IndexedBuild, RunCache};
@@ -136,8 +136,8 @@ pub struct CliGeneratorProvider {
     /// How loud the run is. Compiling a generator and running its own
     /// invocations are part of the build the user asked to see.
     log_level: LogLevel,
-    /// What each generator's compile is given. A component built under any is
-    /// neither stored nor taken for one built without.
+    /// What each generator's compile is given. A component built with a pass
+    /// skipped is neither stored nor taken for one built without.
     developer: DeveloperOptions,
 }
 
@@ -197,11 +197,6 @@ impl CliGeneratorProvider {
     pub fn with_no_cache(mut self, no_cache: bool) -> Self {
         self.no_cache = no_cache;
         self
-    }
-
-    /// Whether a generator compiled earlier may stand in for compiling it.
-    fn reuses_compiles(&self) -> bool {
-        !self.no_cache && !self.developer.needs_compile()
     }
 
     /// Attach the pins, by lock id, a [`GeneratorModule::Spec`] names.
@@ -1191,7 +1186,7 @@ impl CliGeneratorProvider {
         let _entered = ActiveGenerator::enter(&self.active, &abs)?;
         let invocations = self.nested_invocations(&abs, &entry_name, &host).await?;
         let shared = GeneratedTree::of(&self.manifest_root, &host).holds(&invocations);
-        let reuses = self.reuses_compiles();
+        let reuses = reuses_compiles(self.no_cache, &self.developer);
         if reuses && let Some(resolved) = self.try_read_cache(path.as_str(), &host) {
             if shared {
                 self.record_build(&abs, path.as_str());

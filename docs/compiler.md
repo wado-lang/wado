@@ -183,8 +183,10 @@ writing a program takes it for theirs. Each subcommand that takes compile
 options takes them, and they reach every compile of the run, a Kiln generator's
 and a `core:eval` program's among them. What an earlier compile left prints
 nothing, so a run given one compiles everything again. What a generator wrote
-stays, unless a skipped pass makes it another generator. The compiler reads no environment variable
-for itself: the host passes what it is to do, so it runs on any platform.
+stays, unless a skipped pass makes it another generator.
+
+The compiler reads no environment variable for itself: the host passes what it
+is to do, so it runs on any platform.
 
 A finding belongs to the reader who can act on it. One that names a compiler
 limit, or no cause in the source, is a developer trace.

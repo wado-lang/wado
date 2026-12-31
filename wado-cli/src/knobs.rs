@@ -28,6 +28,12 @@ pub fn cores() -> usize {
     std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
 }
 
+/// Whether what an earlier compile produced may stand in for compiling.
+#[must_use]
+pub fn reuses_compiles(no_cache: bool, developer: &DeveloperOptions) -> bool {
+    !no_cache && !developer.needs_compile()
+}
+
 /// Every knob a compiling subcommand parses and forwards to the compile core.
 ///
 /// `allocator` stays `Option` so the target world picks the default
@@ -118,10 +124,10 @@ impl CompileKnobs {
         self.opt_threads.unwrap_or_else(cores)
     }
 
-    /// Whether what an earlier compile produced may stand in for compiling.
+    /// [`reuses_compiles`] under these knobs.
     #[must_use]
     pub fn reuses_compiles(&self) -> bool {
-        !self.no_cache && !self.developer.needs_compile()
+        reuses_compiles(self.no_cache, &self.developer)
     }
 
     /// The compiler options these knobs set, the rest at their defaults.
