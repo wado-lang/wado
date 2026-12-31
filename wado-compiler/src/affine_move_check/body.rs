@@ -18,7 +18,7 @@ use crate::tir::{
     TirMatchArm, TirModule, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, for_each_binding,
 };
 use crate::tir_ownership::held_elsewhere;
-use crate::tir_place::{Step, borrowed, past_deref, step};
+use crate::tir_place::{Step, borrowed, lent_from, past_deref, past_reinterprets, step};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -1031,32 +1031,22 @@ impl<'t, 's> Walker<'t, 's> {
     /// Refuse `value`, the `&` a default of a parameter yields, where it lends
     /// an affine temporary: the default's holder drops it as it returns.
     fn refuse_default_lend(&mut self, value: &'t TirExpr) {
-        let mut at = value;
-        loop {
+        let mut lent = vec![value];
+        while let Some(at) = lent.pop() {
+            let at = past_reinterprets(at);
             if let Some(value) = self.operand_kept(at) {
-                at = value;
+                lent.push(value);
+            } else if self.place_of(at).is_some() {
                 continue;
+            } else if let Some(from) = lent_from(at, self.types()) {
+                lent.extend(from);
+            } else if let TirExprKind::ListViewOf { value, .. } = &at.kind {
+                lent.push(value);
+            } else if let Some((_, base)) = step(at) {
+                lent.push(base);
+            } else if self.is_affine(at.type_id) {
+                self.report(MoveError::DefaultLendsTemporary, at.span);
             }
-            if self.place_of(at).is_some() {
-                return;
-            }
-            at = match &at.kind {
-                TirExprKind::Call { args, .. } if self.types().is_reference(at.type_id) => {
-                    let Some(receiver) = args.receiver() else {
-                        return;
-                    };
-                    &receiver.expr
-                }
-                _ => match step(at) {
-                    Some((_, base)) => base,
-                    None => {
-                        if self.is_affine(at.type_id) {
-                            self.report(MoveError::DefaultLendsTemporary, at.span);
-                        }
-                        return;
-                    }
-                },
-            };
         }
     }
 

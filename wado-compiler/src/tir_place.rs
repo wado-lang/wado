@@ -140,6 +140,22 @@ pub fn past_reinterprets(mut expr: &TirExpr) -> &TirExpr {
     expr
 }
 
+/// The arguments the place `expr` lends may lie in, where `expr` calls a
+/// projection: any lent to it.
+pub fn lent_from<'a>(
+    expr: &'a TirExpr,
+    types: &'a TypeTable,
+) -> Option<impl Iterator<Item = &'a TirExpr>> {
+    let TirExprKind::Call { args, .. } = &expr.kind else {
+        return None;
+    };
+    types.is_reference(expr.type_id).then(|| {
+        args.iter()
+            .map(|arg| &arg.expr)
+            .filter(|arg| types.is_reference(arg.type_id))
+    })
+}
+
 /// [`past_reinterprets`] over a mutable expression.
 pub fn past_reinterprets_mut(expr: &mut TirExpr) -> &mut TirExpr {
     match expr.kind {
