@@ -33,7 +33,9 @@ fn library_functions(file: &str, source: &str) -> BTreeMap<String, String> {
 
 const PLAIN: &str = r#"
 use { println, Stdout } from "core:cli";
-export fn run() with Stdout {
+use { MonotonicClock } from "wasi:clocks";
+export fn run() with (Stdout, MonotonicClock) {
+    MonotonicClock::wait_for(1);
     let bytes: List<u8> = [1, 2];
     println(`${bytes.len()} ${Option::Some("a"):?}`);
 }
@@ -42,8 +44,10 @@ export fn run() with Stdout {
 /// Reaches what `PLAIN` does, and names builtins and closures of its own.
 const BUSY: &str = r#"
 use { println, Stdout } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
 fn apply(f: fn(i32) -> i32) -> i32 { return f(1); }
-export fn run() with Stdout {
+export fn run() with (Stdout, MonotonicClock) {
+    MonotonicClock::wait_for(1);
     let base = apply(|x| x + 1) + apply(|x| x + 2);
     let raw = builtin::array_new::<u8>(base);
     println(`${builtin::array_len::<u8>(&raw)}`);
@@ -61,6 +65,7 @@ fn a_library_function_names_nothing_of_the_program() {
         "$value_copy$core:prelude/format.wado/Formatter",
         "fn \"$cm_binding__wasi:cli/stdout",
         "Array<u8>::len",
+        "/$Closure_0@$cm_binding__wasi:clocks/monotonic-clock",
     ] {
         assert!(
             plain.keys().any(|header| header.contains(needed)),

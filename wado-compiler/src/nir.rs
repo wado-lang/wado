@@ -97,14 +97,14 @@ impl FunctionRef {
         self.intrinsic() == Some(intrinsic)
     }
 
-    /// The `$call` of closure functor `functor_id`, under the mangled name
+    /// The `$call` of the functor struct `struct_name`, under the mangled name
     /// `lower` mints. Spelled a second way it would be a second key.
-    pub fn closure_call(module: &ModuleSource, functor_id: u32) -> Self {
+    pub fn closure_call(module: &ModuleSource, struct_name: &str) -> Self {
         Self {
             module_source: module.clone(),
-            name: closure_call_name(module, functor_id),
+            name: closure_call_name(module, struct_name),
             monomorph_info: None,
-            method_info: Some(closure_call_method_info(module, functor_id)),
+            method_info: Some(closure_call_method_info(module, struct_name)),
         }
     }
 
@@ -1417,9 +1417,9 @@ pub struct NirTest {
 #[derive(Debug, Clone)]
 pub struct ClosureFunctor {
     pub module_source: ModuleSource,
-    /// Unique closure ID (matches the order closures are visited in the module)
+    /// The closure's index in the package, in the order lowering meets them.
     pub id: u32,
-    /// Name of the generated functor struct (e.g., `$Closure_0`)
+    /// Name of the generated functor struct (e.g., `$Closure_0@run`)
     pub struct_name: String,
     /// Type ID of the generated functor struct (bare struct type for definitions)
     pub struct_type_id: TypeId,

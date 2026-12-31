@@ -2401,7 +2401,7 @@ impl FunctionTranslator<'_, '_> {
                         is_mut,
                     }),
             );
-            let func = nir::FunctionRef::closure_call(&functor.module_source, functor.id);
+            let func = nir::FunctionRef::closure_call(&functor.module_source, &functor.struct_name);
             let func_id = self.base.interner.borrow_mut().resolve(&func);
             return self.alloc_expr(
                 ExprKind::call(func_id, Vec::new(), nir_args),

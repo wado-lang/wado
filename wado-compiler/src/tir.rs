@@ -4594,9 +4594,9 @@ pub struct TirImpl {
 #[derive(Debug, Clone)]
 pub struct ClosureFunctor {
     pub module_source: ModuleSource,
-    /// Unique closure ID (matches the order closures are visited in the module)
+    /// The closure's index in the package, in the order lowering meets them.
     pub id: u32,
-    /// Name of the generated functor struct (e.g., `$Closure_0`)
+    /// Name of the generated functor struct (e.g., `$Closure_0@run`)
     pub struct_name: String,
     /// Type ID of the generated functor struct (bare struct type for definitions)
     pub struct_type_id: TypeId,
