@@ -99,3 +99,12 @@ fn three(n: i32 = settled: { while (if true { break; } else { false }) {} 3 }) -
 test "a condition is in its own loop" {
     assert three() == 3;
 }
+
+test "a condition in an unrolled loop is in its own loop" {
+    let mut n = 0;
+    for let _ of [1, "a"] {
+        while (if n > 9 { break; } else { true }) { n += 1; }
+        n += 10;
+    }
+    assert n == 30;
+}

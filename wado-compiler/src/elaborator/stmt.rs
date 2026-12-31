@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use crate::ast::{
     self, AstId, AstVisitor, Block, BreakStmt, Condition, ConditionElement, Expr, ExprStmt,
-    ForOfStmt, ForStmt, IfExpr, Item, LetStmt, Literal, Pattern, ReturnKeyword, ReturnStmt, Stmt,
-    TaskReturnStmt, Type, WhileStmt, for_each_pattern_name, walk_expr, walk_stmt,
+    ForOfStmt, ForStmt, IfExpr, LetStmt, Literal, Pattern, ReturnKeyword, ReturnStmt, Stmt,
+    TaskReturnStmt, Type, WhileStmt, for_each_pattern_name,
 };
 use crate::compiler_host::CompilerHost;
 use crate::elaborator::sig::AssocConstSig;
@@ -24,13 +24,14 @@ use super::orchestration::{NewtypeGraph, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
 use super::scope::BoundsOf;
 use super::type_resolution::slot_type_ids;
-use super::types::{BindingSite, FunctionContext, LendTaken, MustBind, TypeError};
+use super::types::{BindingSite, FunctionContext, LendTaken, LoopJump, MustBind, TypeError};
 use super::tysys::TypeSystem;
 use super::util;
 use super::{Elaborator, ForwardDefaults};
 use crate::ast::{BinaryOp, RangeKind, StructPatternField};
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
+use crate::elaborator::control_flow::find_unbound_loop_jump;
 use crate::elaborator::expr::MemberOwner;
 use crate::elaborator::float_literal::FloatFormat;
 use crate::elaborator::sem::types::{
@@ -3440,10 +3441,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Report a `break` or `continue` written in a for-of the compiler expands:
     /// the expansion leaves neither a loop to name. `kind` names the for-of.
     fn reject_expanded_control_flow(&self, body: &Block, kind: &str) -> bool {
-        let mut finder = LoopControlFlowFinder { found: None };
-        finder.visit_block(body);
-        let Some((written, span)) = finder.found else {
+        let Some((jump, span)) = find_unbound_loop_jump(body) else {
             return false;
+        };
+        let written = match jump {
+            LoopJump::Break => "break",
+            LoopJump::Continue => "continue",
         };
         let _ = self.emit(TypeError::InvalidPattern {
             message: format!(
@@ -3794,69 +3797,6 @@ pub(super) fn primitive_float_limit_owner(
     let owner = assoc_const_owner(qualifier, resolutions)?;
     let prim = resolutions.defs().primitive(owner)?;
     FloatFormat::of(prim)?.limit(const_name).map(|_| prim)
-}
-
-/// The first statement in a for-of's body that names the loop itself. The
-/// compiler expands such a loop, so no such name survives.
-struct LoopControlFlowFinder {
-    found: Option<(&'static str, Span)>,
-}
-
-impl AstVisitor<'_> for LoopControlFlowFinder {
-    fn visit_stmt(&mut self, stmt: &Stmt) {
-        if self.found.is_some() {
-            return;
-        }
-        match stmt {
-            Stmt::Break(b) if b.label.is_none() => self.found = Some(("break", b.span)),
-            Stmt::Continue(c) => self.found = Some(("continue", c.span)),
-            // A loop owns the `break` and `continue` its body writes. What
-            // drives the loop is still the enclosing block's, so the header is
-            // walked and the body is not.
-            Stmt::While(w) => self.visit_condition(&w.condition),
-            Stmt::For(f) => {
-                if let Some(init) = &f.init {
-                    self.visit_stmt(init);
-                }
-                if let Some(condition) = &f.condition {
-                    self.visit_condition(condition);
-                }
-                if let Some(update) = &f.update {
-                    self.visit_expr(update);
-                }
-            }
-            Stmt::ForOf(f) => self.visit_expr(&f.iterable),
-            Stmt::Loop(_) => {}
-            // `return` and `task return` leave the enclosing function and
-            // `break LABEL` leaves a labeled block. Expansion moves none of
-            // those targets, so each is walked for what it carries.
-            Stmt::Break(_)
-            | Stmt::Let(_)
-            | Stmt::Expr(_)
-            | Stmt::Return(_)
-            | Stmt::TaskReturn(_)
-            | Stmt::If(_)
-            | Stmt::Match(_)
-            | Stmt::Assert(_)
-            | Stmt::LabeledBlock(_)
-            | Stmt::Item(_)
-            | Stmt::Error(_) => walk_stmt(self, stmt),
-        }
-    }
-
-    fn visit_expr(&mut self, expr: &Expr) {
-        if self.found.is_some() {
-            return;
-        }
-        // A closure is a function boundary, so what it writes is its own.
-        if matches!(expr, Expr::Closure(_)) {
-            return;
-        }
-        walk_expr(self, expr);
-    }
-
-    /// A declaration written in the body carries its own bodies.
-    fn visit_item(&mut self, _item: &Item) {}
 }
 
 /// Whether the place `expr` is stored in an element, rather than reached
