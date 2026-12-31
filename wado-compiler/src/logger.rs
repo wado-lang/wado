@@ -433,10 +433,22 @@ impl<'a, H: CompilerHost> Logger<'a, H> {
         }
     }
 
+    /// Log an info carrying a source span, as [`Self::warn_at`] does a warning.
+    pub fn info_at(&self, code: Code, message: impl Into<String>, span: DiagnosticSpan) {
+        if self.should_log(Severity::Info) {
+            self.emit(Diagnostic {
+                severity: Severity::Info,
+                code,
+                message: message.into(),
+                span: Some(span),
+            });
+        }
+    }
+
     /// Emit an optimizer remark at info level, carrying a source span.
     ///
-    /// Remarks report residual costs that survived optimization (see WEP
-    /// `wep-2026-06-03-optimizer-remarks.md`). They are gated at `Info`
+    /// A remark tells whoever writes the program what the optimizer left (see
+    /// WEP `wep-2026-06-03-optimizer-remarks.md`). They are gated at `Info`
     /// severity; since the CLI is quiet by default (`warn`), seeing them takes
     /// `--log-level info`. The span lets the source location be rendered, and
     /// the `remark:` prefix is added here so call sites pass only the bare

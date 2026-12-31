@@ -502,10 +502,10 @@ what the benchmark and its workload cost. Rounds are cheap enough then to run
 six or ten of them, which is what it takes to resolve a delta near 1% out of
 this row's spread.
 
-`WADO_SKIP_PASS=<pass>` is a third arm off the same binary, which is how a
-regression is attributed to one pass without a third build. `WADO_BENCH_FLAGS`
-sweeps a knob the same way; the harness appends it to every `wado run` it
-issues.
+`WADO_BENCH_FLAGS` sweeps a knob off the same binary: the harness appends it to
+every `wado run` it issues. Set to `--compiler-skip-optimizer-pass <pass>`, it
+is a third arm, which attributes a regression to one pass without a third
+build.
 
 **Give a threshold a temporary env override and sweep it, rather than
 rebuilding per value** — and reach for it the moment a change looks like it only

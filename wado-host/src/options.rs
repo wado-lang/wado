@@ -233,6 +233,8 @@ fn format_opt_label(spec: &OptSpec) -> String {
 #[derive(Default)]
 pub struct OptsHelp {
     specs: Vec<OptSpec>,
+    /// Whether [`DeveloperKnobOpt`]'s options follow, under their own heading.
+    developer: bool,
 }
 
 impl OptsHelp {
@@ -243,12 +245,42 @@ impl OptsHelp {
         self
     }
 
+    /// End the block with the options for whoever develops the compiler.
+    #[must_use]
+    pub fn with_developer_knobs(mut self) -> Self {
+        self.developer = true;
+        self
+    }
+
     #[must_use]
     pub fn render(&self) -> String {
-        let labels: Vec<String> = self.specs.iter().map(format_opt_label).collect();
-        let max_w = labels.iter().map(String::len).max().unwrap_or(0);
+        let developer: Vec<OptSpec> = if self.developer {
+            DeveloperKnobOpt::ALL.iter().map(|o| o.spec()).collect()
+        } else {
+            Vec::new()
+        };
+        let max_w = self
+            .specs
+            .iter()
+            .chain(&developer)
+            .map(|s| format_opt_label(s).len())
+            .max()
+            .unwrap_or(0);
+        let mut buf = Self::render_specs(&self.specs, max_w);
+        if self.developer {
+            buf.push_str(
+                "\nFor developing the compiler itself (each value may be a comma-separated list,\n\
+                 and a run given any of these reuses no earlier compile):\n",
+            );
+            buf.push_str(&Self::render_specs(&developer, max_w));
+        }
+        buf
+    }
+
+    fn render_specs(specs: &[OptSpec], max_w: usize) -> String {
         let mut buf = String::new();
-        for (label, s) in labels.iter().zip(&self.specs) {
+        for s in specs {
+            let label = format_opt_label(s);
             let mut lines = s.desc.lines();
             if let Some(first) = lines.next() {
                 writeln!(buf, "  {label:<max_w$}  {first}").unwrap();
@@ -628,7 +660,7 @@ impl CompileKnobOpt {
                 long: Some("optimize-specializations"),
                 short: None,
                 value: Some("<n>"),
-                desc: "Override how many clones specializing a callee on constant\narguments may mint; reaching it is a remark (--log-level info)",
+                desc: "Override how many clones specializing a callee on constant\narguments may mint",
             },
             Self::ClosureSpecializations => OptSpec {
                 long: Some("optimize-closure-specializations"),
@@ -988,6 +1020,64 @@ impl HostKnobOpt {
                 short: None,
                 value: None,
                 desc: "Return the memory wado frees to the OS (undoes --retain-memory)",
+            },
+        }
+    }
+}
+
+/// A knob shared by the subcommands that compile, for whoever develops the
+/// compiler, used for both matching and help rendering. Each names the compiler
+/// in its prefix, so nobody writing a program takes it for theirs.
+#[derive(Clone, Copy)]
+pub enum DeveloperKnobOpt {
+    Trace,
+    ListOptimizerPasses,
+    SkipOptimizerPass,
+    DumpBeforeOptimizerPass,
+    DumpAfterOptimizerPass,
+}
+
+impl DeveloperKnobOpt {
+    pub const ALL: &[Self] = &[
+        Self::Trace,
+        Self::ListOptimizerPasses,
+        Self::SkipOptimizerPass,
+        Self::DumpBeforeOptimizerPass,
+        Self::DumpAfterOptimizerPass,
+    ];
+
+    #[must_use]
+    pub const fn spec(self) -> OptSpec {
+        match self {
+            Self::Trace => OptSpec {
+                long: Some("compiler-trace"),
+                short: None,
+                value: Some("<target>"),
+                desc: "Print what a pass decided; '*' for every target",
+            },
+            Self::ListOptimizerPasses => OptSpec {
+                long: Some("compiler-list-optimizer-passes"),
+                short: None,
+                value: None,
+                desc: "Print each pass as it runs",
+            },
+            Self::SkipOptimizerPass => OptSpec {
+                long: Some("compiler-skip-optimizer-pass"),
+                short: None,
+                value: Some("<name>"),
+                desc: "Skip a pass, or its nth run as <name>@<n>",
+            },
+            Self::DumpBeforeOptimizerPass => OptSpec {
+                long: Some("compiler-dump-before-optimizer-pass"),
+                short: None,
+                value: Some("<name>"),
+                desc: "Print the IR before a pass",
+            },
+            Self::DumpAfterOptimizerPass => OptSpec {
+                long: Some("compiler-dump-after-optimizer-pass"),
+                short: None,
+                value: Some("<name>"),
+                desc: "Print the IR after a pass",
             },
         }
     }

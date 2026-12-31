@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use wado_host::fingerprint::{Input, abbreviated, hash_field, hex32};
-use wado_host::input_cache::{InputCache, Lookup, Miss, wado_env};
+use wado_host::input_cache::{InputCache, Lookup, Miss};
 use wado_lsp::host::discovery::{Disk, absolute};
 
 use crate::cache::BuildOwner;
@@ -36,11 +36,11 @@ impl OwnedCache {
         let mut keyed = flags.clone();
         // `--no-cache` only skips reading, so it is no part of the key.
         keyed.knobs.no_cache = false;
-        let options = format!("{keyed:?} {context:?} {:?}", wado_env());
-        let lookup = if flags.knobs.no_cache {
-            Lookup::Skip
-        } else {
+        let options = format!("{keyed:?} {context:?}");
+        let lookup = if flags.knobs.reuses_compiles() {
             Lookup::Answer
+        } else {
+            Lookup::Skip
         };
         Self {
             kind,

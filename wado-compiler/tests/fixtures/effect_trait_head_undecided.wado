@@ -1,5 +1,6 @@
 // A `pub` trait whose head decides nothing publishes an open contract, so it
-// warns. `allow` waives it, and a file-private trait only remarks.
+// warns. `allow` waives it. A file-private trait only reports an info, which is
+// no remark: it judges the source, not what the optimizer left.
 use { println, Stdout } from "core:cli";
 
 pub trait Undecided {
@@ -57,5 +58,6 @@ __DATA__
 {
     "stdout": "1\n",
     "warnings_contains": ["`Undecided` says nothing about the effects"],
-    "warnings_not_contains": ["`Deciding`", "`Private`", "`Settled`"]
+    "warnings_not_contains": ["`Deciding`", "`Private`", "`Settled`"],
+    "remarks": {"O2": [{"contains": ["says nothing about the effects"], "count": 0}]}
 }

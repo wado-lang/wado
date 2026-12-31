@@ -39,8 +39,8 @@ use crate::dep_component::{
 use crate::git::materialize_pinned;
 use crate::kiln_provider::CliGeneratorProvider;
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, GraphKnobOpt, GraphKnobs, HostKnobOpt,
-    HostKnobs,
+    CompileKnobOpt, CompileKnobs, DeveloperKnobOpt, EmbedOpt, EmbedOptions, GraphKnobOpt,
+    GraphKnobs, HostKnobOpt, HostKnobs,
 };
 use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
@@ -285,6 +285,7 @@ fn format_usage() -> String {
             .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(EmbedOpt::WIT_ONLY, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
+            .with_developer_knobs()
             .render()
     )
     .unwrap();
@@ -307,6 +308,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<CompileOptions, CliExit>
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(d) = args::match_opt(&arg, DeveloperKnobOpt::ALL, |d| d.spec()) {
+            knobs.apply_developer(d, &mut parser)?;
         } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
             graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
@@ -1410,6 +1413,7 @@ async fn prepare_kiln(
             ..run.clone()
         })
         .with_log_level(host.log_level())
+        .with_developer_options(host.developer_options().clone())
         .with_generators(generators);
     let kiln_host = host.rebased(manifest_root.clone());
     Ok(Some(KilnSetup {
@@ -1488,7 +1492,7 @@ pub(crate) async fn maybe_run_pipeline_for(
     settled: &mut Settled,
 ) -> Result<PipelineOutcome, PipelineError> {
     let run = KilnRun::entry(project, no_cache, host);
-    let outcome = generate(entry_file, entry_identity, host, &run, settled).await?;
+    let outcome = Box::pin(generate(entry_file, entry_identity, host, &run, settled)).await?;
     host.settle_pins();
     Ok(outcome)
 }
@@ -1676,7 +1680,14 @@ pub(crate) async fn run_nested_pipeline(
     };
     // Its own root, so nothing the outer walk settled.
     let settled = &mut Settled::default();
-    let outcome = generate(entry_file, Some(entry_identity), host, run, settled).await?;
+    let outcome = Box::pin(generate(
+        entry_file,
+        Some(entry_identity),
+        host,
+        run,
+        settled,
+    ))
+    .await?;
     Ok(outcome.invocations)
 }
 

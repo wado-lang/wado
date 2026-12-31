@@ -426,7 +426,7 @@ fn times(runs: i64) -> String {
 }
 
 /// Where a profile marks a compile's code rare, the source's markers it
-/// overrides, and the remarks applying it makes.
+/// overrides, and what applying it says of the profile and of them.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct MarkMap {
     /// The sites reify puts a marker at.
@@ -436,7 +436,10 @@ pub(crate) struct MarkMap {
     overridden: IndexSet<AstId>,
     /// Each region marked, as `module:line:column kind mark`.
     marked: Vec<String>,
+    /// A remark on each marker the profile overrides.
     remarks: Vec<(Span, String)>,
+    /// Whether the profile measured some function only under another hash.
+    outdated: bool,
     /// The price each measured region sets on a call site, for the inliner.
     heat: HeatMap,
 }
@@ -551,31 +554,17 @@ impl MarkMap {
             plan,
             sites,
             parents,
-            names,
             markers,
             ..
         } = planned;
         let mut counts: Vec<Option<i64>> = vec![None; plan.regions.len()];
         let listed = profile.names_in(&plan.name);
-        for ((function, ids), &name) in plan
-            .functions
-            .iter()
-            .zip(plan.regions_by_function())
-            .zip(&names)
-        {
+        for (function, ids) in plan.functions.iter().zip(plan.regions_by_function()) {
             let Some(recorded) = profile.counts.get(&function.hash) else {
                 // A name may stand for more than one function, so a listed
                 // one says only that the profile is behind this module.
                 if listed.contains(profile_function_name(&function.name).as_str()) {
-                    self.remarks.push((
-                        name,
-                        format!(
-                            "the profile has no counts for `{}` as it stands, though it measured \
-                             a function of that name here: it is new or changed since the \
-                             recording, so record the workloads again",
-                            function.name
-                        ),
-                    ));
+                    self.outdated = true;
                 }
                 continue;
             };
@@ -723,12 +712,17 @@ impl MarkMap {
         self.heat
     }
 
-    /// What applying the profile says about its counts: a function's
-    /// discarded, a source's marker overridden by a measurement that
-    /// disagrees with it.
+    /// Each marker of the source a measurement that disagrees overrides.
     #[must_use]
     pub(crate) fn remarks(&self) -> &[(Span, String)] {
         &self.remarks
+    }
+
+    /// Whether the profile is behind the source: it lists a function the
+    /// compile holds only in another form.
+    #[must_use]
+    pub(crate) fn is_outdated(&self) -> bool {
+        self.outdated
     }
 }
 
