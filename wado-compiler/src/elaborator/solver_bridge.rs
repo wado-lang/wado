@@ -811,7 +811,7 @@ impl Lowering {
                 said(elems.iter().map(elem)).map(SolverType::Tuple)
             }
             ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Ok(SolverType::Ref {
-                is_mut: table.is_spelled_mut_ref(id),
+                is_mut: table.is_mut_ref(id),
                 inner: Box::new(lower(*inner)?),
             }),
             ResolvedType::TypeParam { id, .. } => placed(*id).map(SolverType::Param),

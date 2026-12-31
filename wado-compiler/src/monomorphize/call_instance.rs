@@ -78,9 +78,10 @@ impl Monomorphizer {
     ) -> Option<InstantiationKey> {
         let site = CallSite::of(expr)?;
         let template = templates.get(site.template)?.borrow();
-        if site.receiver.is_some_and(|r| {
-            type_table.receiver_head_awaits_substitution(type_table.peel_spelled_refs(r))
-        }) {
+        if site
+            .receiver
+            .is_some_and(|r| type_table.receiver_head_awaits_substitution(type_table.peel_refs(r)))
+        {
             return None;
         }
         let impl_type_args =
@@ -172,7 +173,7 @@ impl Monomorphizer {
                 .receiver
                 .and_then(|receiver| {
                     // A newtype over a tuple dispatches to the tuple's impl.
-                    type_table.tuple_representation(type_table.peel_spelled_refs(receiver))
+                    type_table.tuple_representation(type_table.peel_refs(receiver))
                 })
                 // An empty tuple records no elements.
                 .or_else(|| site.monomorph.map(|m| m.impl_type_args.clone()));
@@ -242,7 +243,7 @@ impl Monomorphizer {
             [only] => Some(*only),
             _ => args.get(slot).copied(),
         });
-        let receiver = (site.receiver).map(|receiver| type_table.peel_spelled_refs(receiver));
+        let receiver = (site.receiver).map(|receiver| type_table.peel_refs(receiver));
         let subject = match (from_record, receiver) {
             (Some(recorded), Some(receiver))
                 if is_newtype_link_above(recorded, receiver, type_table) =>
@@ -419,12 +420,12 @@ fn method_args_at(
         .params
         .iter()
         .skip(receiver_slots)
-        .map(|param| type_table.peel_spelled_refs(param.type_id))
+        .map(|param| type_table.peel_refs(param.type_id))
         .collect();
     let concrete: Vec<TypeId> = site
         .args
         .iter()
-        .map(|arg| type_table.peel_spelled_refs(arg.expr.type_id))
+        .map(|arg| type_table.peel_refs(arg.expr.type_id))
         .collect();
     let mut bound = TypeArgMap::default();
     type_table.bind_each_into(&written, &concrete, &mut bound);

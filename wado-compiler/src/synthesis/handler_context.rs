@@ -388,7 +388,7 @@ fn callees<'a>(
 
 /// The function type `ty` is, whatever references hold it.
 fn function_type(table: &TypeTable, ty: TypeId) -> TypeId {
-    table.peel_spelled_refs(ty)
+    table.peel_refs(ty)
 }
 
 /// The call graph, from each node to those running it.

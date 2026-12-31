@@ -410,7 +410,7 @@ impl TypeTable {
             base_type: inner, ..
         } = &ty
             && !self.cells_erased
-            && self.spelled_ref_kind(*inner).is_some()
+            && self.ref_kind(*inner).is_some()
         {
             return Self::ERROR;
         }
@@ -1303,7 +1303,7 @@ impl TypeTable {
             return false;
         };
         self.is_boxed_reference_target(referent)
-            && !self.is_spelled_mut_ref(referent)
+            && !self.is_mut_ref(referent)
             && !self.holds_affine_resource(referent)
     }
 
@@ -1314,7 +1314,7 @@ impl TypeTable {
     /// are struct-backed but immutable, so their storage may be shared and is
     /// never written. A reference names storage rather than holding a value.
     pub fn is_in_place_aggregate(&self, ty: TypeId) -> bool {
-        if self.is_spelled_reference(ty) {
+        if self.is_reference(ty) {
             return false;
         }
         match self.get(ty) {
@@ -2037,7 +2037,7 @@ impl TypeTable {
     /// `Node<i32>` and `Node<String>` answer with the one `Node` they were
     /// spelled from; a `Node` in another module answers with a different id.
     pub fn decl_of_type(&self, type_id: TypeId) -> Option<AstId> {
-        let type_id = self.peel_spelled_refs(type_id);
+        let type_id = self.peel_refs(type_id);
         if let Some(key) = self.symbol_by_type.get(type_id) {
             return Some(*key);
         }
@@ -2448,7 +2448,7 @@ impl TypeTable {
         // A dead declaration's body is cleared in place and its signature types
         // go with the prune, so an optimizer pass reading one off a function
         // record holds an id this table no longer carries.
-        let Some(id) = self.try_peel_spelled_refs(id) else {
+        let Some(id) = self.try_peel_refs(id) else {
             return false;
         };
         self.nominal_def(id)
@@ -2810,7 +2810,7 @@ impl TypeTable {
         if let Some(elems) = self.as_tuple(id) {
             return Some((elems, false));
         }
-        let peeled = self.peel_spelled_refs(id);
+        let peeled = self.peel_refs(id);
         if peeled != id
             && let Some(elems) = self.as_tuple(peeled)
         {
@@ -3475,25 +3475,6 @@ impl TypeTable {
         )
     }
 
-    /// The referents a cast of `source` to `target` reads through, outermost
-    /// first: a cast to anything but a reference converts what its operand's
-    /// references point at, and the last of these is the type it converts.
-    #[must_use]
-    pub fn cast_read_through(&self, source: TypeId, target: TypeId) -> Vec<TypeId> {
-        let mut referents = Vec::new();
-        if RefKind::from_resolved(self.get(self.representation_head(target))).is_some() {
-            return referents;
-        }
-        let mut operand = source;
-        while let ResolvedType::Ref(referent) | ResolvedType::MutRef(referent) =
-            self.get(self.representation_head(operand))
-        {
-            operand = *referent;
-            referents.push(operand);
-        }
-        referents
-    }
-
     /// Whether `type_id` is a `Shared<T>`, or a newtype over one: a struct a
     /// copy of which is the same object. Every rule the mark carries asks this.
     #[must_use]
@@ -3501,27 +3482,23 @@ impl TypeTable {
         self.cell_value(type_id).is_some()
     }
 
-    /// The type a cast of `source` to `target` converts: the last referent it
-    /// reads through, or `source` itself.
+    /// The type a cast of `source` to `target` converts: that of the place
+    /// `source` names, or `source` itself where the cast is to a reference.
     #[must_use]
     pub fn cast_operand_type(&self, source: TypeId, target: TypeId) -> TypeId {
-        self.cast_read_through(source, target)
-            .last()
-            .copied()
-            .unwrap_or(source)
+        if self.is_reference(target) {
+            source
+        } else {
+            self.peel_refs(source)
+        }
     }
 
     /// The reference `type_id` is: its kind and what it points at, or `None`
     /// for any other type, a cell included.
     ///
-    /// Every question about what a reference is asks this. A newtype over a
-    /// reference is that reference here, at any depth of either (`spec-types`,
-    /// "A Newtype over a Reference"). The `spelled_` questions below stop at
-    /// such a newtype instead, for the two callers that must: a method lookup
-    /// trying the newtype's own impls first, and the TIR, whose `Ref` and
-    /// `Deref` add or remove a reference spelled as one.
+    /// Every question about what a reference is asks this.
     pub fn reference(&self, type_id: TypeId) -> Option<(RefKind, TypeId)> {
-        match self.get(self.representation_head(type_id)) {
+        match self.get(type_id) {
             ResolvedType::Ref(inner) => Some((RefKind::ImmutableReference, *inner)),
             ResolvedType::MutRef(inner) => Some((RefKind::Mut, *inner)),
             _ => None,
@@ -3534,24 +3511,14 @@ impl TypeTable {
         self.reference(type_id).map(|(_, inner)| inner)
     }
 
-    /// What `type_id` points at through every reference. A cell is a type of
-    /// its own here, as the receiver its own impls are written for.
+    /// The type of the place `type_id` names, or `type_id` itself where it is
+    /// no reference. A cell is a type of its own here until it is erased to a
+    /// `&mut`, which a `&` may then hold, so it peels every one.
     pub fn peel_refs(&self, mut type_id: TypeId) -> TypeId {
         while let Some(inner) = self.referent(type_id) {
             type_id = inner;
         }
         type_id
-    }
-
-    /// Whether any reference layer of `type_id` is a `&mut`.
-    pub fn crosses_mut_ref(&self, mut type_id: TypeId) -> bool {
-        while let Some((kind, inner)) = self.reference(type_id) {
-            if kind == RefKind::Mut {
-                return true;
-            }
-            type_id = inner;
-        }
-        false
     }
 
     /// Whether `type_id` is a reference to a function, which may be a closure
@@ -3569,25 +3536,9 @@ impl TypeTable {
         )
     }
 
-    /// What `type_id` points at through every `&` and `&mut` spelled as one,
-    /// stopping at a newtype over a reference: the receiver whose own impls a
-    /// method lookup tries before its base's.
-    pub fn peel_spelled_refs(&self, mut type_id: TypeId) -> TypeId {
-        while let ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) = self.get(type_id) {
-            type_id = *inner;
-        }
-        type_id
-    }
-
     /// Which reference `type_id` is, or `None` for a non-reference.
     pub fn ref_kind(&self, type_id: TypeId) -> Option<RefKind> {
         self.reference(type_id).map(|(kind, _)| kind)
-    }
-
-    /// Which reference spelled as one `type_id` is, or `None` for any other
-    /// type, a newtype over a reference included.
-    pub fn spelled_ref_kind(&self, type_id: TypeId) -> Option<RefKind> {
-        RefKind::from_resolved(self.get(type_id))
     }
 
     /// Whether `type_id` is a `&mut`, the one handle a holder can write through.
@@ -3595,39 +3546,11 @@ impl TypeTable {
         self.ref_kind(type_id) == Some(RefKind::Mut)
     }
 
-    /// Whether `type_id` is a `&mut` spelled as one; `false` for a newtype
-    /// over one.
-    pub fn is_spelled_mut_ref(&self, type_id: TypeId) -> bool {
-        self.spelled_mut_referent(type_id).is_some()
-    }
-
-    /// What the `&mut` spelled as one `type_id` is points at; `None` for any
-    /// other type, a newtype over one included.
-    pub fn spelled_mut_referent(&self, type_id: TypeId) -> Option<TypeId> {
-        match self.get(type_id) {
-            ResolvedType::MutRef(inner) => Some(*inner),
-            _ => None,
-        }
-    }
-
-    /// The references holding `type_id`'s pointee, outermost first, and the
-    /// pointee: `&&mut X` is `[ImmutableReference, Mut]` and `X`.
-    pub fn reference_path(&self, mut type_id: TypeId) -> (Vec<RefKind>, TypeId) {
-        let mut kinds = Vec::new();
-        while let Some((kind, inner)) = self.reference(type_id) {
-            kinds.push(kind);
-            type_id = inner;
-        }
-        (kinds, type_id)
-    }
-
-    /// What a reference spelled as one points at, and `None` at a newtype over
-    /// one: the type whose own impls answer before what the newtype is
-    /// represented as.
-    pub fn spelled_ref_pointee(&self, type_id: TypeId) -> Option<TypeId> {
-        match self.get(type_id) {
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Some(*inner),
-            _ => None,
+    /// What the `&mut` `type_id` points at; `None` for any other type.
+    pub fn mut_referent(&self, type_id: TypeId) -> Option<TypeId> {
+        match self.reference(type_id)? {
+            (RefKind::Mut, inner) => Some(inner),
+            (RefKind::ImmutableReference, _) => None,
         }
     }
 
@@ -3647,51 +3570,9 @@ impl TypeTable {
         self.single_arg_of(self.representation_head(type_id), CompilerItem::Shared)
     }
 
-    /// How many references spelled as one hold the pointee:
-    /// `&&mut X` → 2. A `Ref` or `Deref` in the TIR adds or removes one of
-    /// these, so this counts what those operations reach; a newtype over a
-    /// reference is a layer of none, unwrapped by a cast.
-    pub fn spelled_ref_depth(&self, mut type_id: TypeId) -> usize {
-        let mut depth = 0;
-        while let Some(inner) = self.spelled_ref_pointee(type_id) {
-            type_id = inner;
-            depth += 1;
-        }
-        depth
-    }
-
-    /// The types a value of `type_id` passes for through its references
-    /// spelled as one, outermost first, each with the dereferences reaching
-    /// it: every layer, and after a `&mut` layer the `&` to its pointee.
-    /// `&&mut X` → `(0, &&mut X)`, `(1, &mut X)`, `(1, &X)`, `(2, X)`.
-    pub fn spelled_reference_layers(&mut self, mut type_id: TypeId) -> Vec<(usize, TypeId)> {
-        let mut layers = vec![(0, type_id)];
-        while let Some(pointee) = self.spelled_ref_pointee(type_id) {
-            let depth = layers.last().expect("the first layer is pushed").0;
-            if self.is_spelled_mut_ref(type_id) {
-                layers.push((depth, self.make_ref(pointee)));
-            }
-            layers.push((depth + 1, pointee));
-            type_id = pointee;
-        }
-        layers
-    }
-
-    /// `type_id` with its outer references spelled as one stripped until at
-    /// most `layers` hold the pointee: `&&mut X` at 1 → `&mut X`, the layer
-    /// holding it.
-    pub fn spelled_ref_layers(&self, mut type_id: TypeId, layers: usize) -> TypeId {
-        for _ in layers..self.spelled_ref_depth(type_id) {
-            type_id = self
-                .spelled_ref_pointee(type_id)
-                .expect("a type deeper than `layers` is a reference");
-        }
-        type_id
-    }
-
-    /// [`Self::peel_spelled_refs`] as [`Self::get_pruned`] is to [`Self::get`]: an id this
-    /// table does not carry answers `None` rather than panicking.
-    pub fn try_peel_spelled_refs(&self, mut type_id: TypeId) -> Option<TypeId> {
+    /// [`Self::peel_refs`] as [`Self::get_pruned`] is to [`Self::get`]: an id
+    /// this table does not carry answers `None` rather than panicking.
+    pub fn try_peel_refs(&self, mut type_id: TypeId) -> Option<TypeId> {
         loop {
             match self.get_pruned(type_id)? {
                 ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => type_id = *inner,
@@ -3773,43 +3654,22 @@ impl TypeTable {
 
     /// Whether `type_id` names storage rather than holding a value: a `&T` or
     /// a `&mut T`.
-    pub fn is_spelled_reference(&self, type_id: TypeId) -> bool {
-        RefKind::from_resolved(self.get(type_id)).is_some()
-    }
-
-    /// Whether `type_id` is a reference, a newtype over one included.
     pub fn is_reference(&self, type_id: TypeId) -> bool {
         self.reference(type_id).is_some()
     }
 
     /// Whether a value of `type_id` names an object stored elsewhere: a
-    /// reference or a cell, read through newtypes.
+    /// reference or a cell.
     pub fn names_elsewhere(&self, type_id: TypeId) -> bool {
         self.is_reference(type_id) || self.is_cell(type_id)
     }
 
-    /// Whether a part of the pointee of `ty` can be written through it: every
-    /// reference layer `&mut`, read through newtypes at each. One `&` anywhere,
-    /// as in `&mut &T` or `&&mut T`, makes it immutable, but where the pointee
-    /// is a cell: its `value` is written whatever reached the cell. `None` for
-    /// a type that is neither a reference nor a cell.
-    pub fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
-        let mut mutable = None;
-        let mut layer = self.representation_head(ty);
-        loop {
-            let inner = match self.get(layer) {
-                ResolvedType::Ref(inner) => {
-                    mutable = Some(false);
-                    *inner
-                }
-                ResolvedType::MutRef(inner) => {
-                    mutable = Some(mutable.unwrap_or(true));
-                    *inner
-                }
-                _ if self.is_cell(layer) => return Some(true),
-                _ => return mutable,
-            };
-            layer = self.representation_head(inner);
+    /// Whether `ty` is a `&` that no part of its referent can be written
+    /// through. A cell's `value` is written whatever reached the cell.
+    pub fn refuses_writes(&self, ty: TypeId) -> bool {
+        match self.reference(ty) {
+            Some((RefKind::ImmutableReference, referent)) => !self.is_cell(referent),
+            Some((RefKind::Mut, _)) | None => false,
         }
     }
 
@@ -6089,9 +5949,9 @@ impl TypeTable {
     /// a reference that does reaches the place the reference does.
     #[must_use]
     pub fn reinterprets(&self, source: TypeId, target: TypeId) -> bool {
-        let (source_refs, source) = self.reference_path(source);
-        let (target_refs, target) = self.reference_path(target);
-        source_refs == target_refs
+        let same_reference = self.ref_kind(source) == self.ref_kind(target);
+        let [source, target] = [source, target].map(|ty| self.referent(ty).unwrap_or(ty));
+        same_reference
             && (self.share_common_base(source, target)
                 || self.representation_awaits_substitution(source)
                 || self.representation_awaits_substitution(target))
@@ -6678,7 +6538,7 @@ impl TypeTable {
     /// Whether `id` names its head, below any references: neither a variable
     /// nor a type a substitution or projection is yet to answer.
     pub fn head_is_known(&self, id: TypeId) -> bool {
-        let head = self.peel_spelled_refs(id);
+        let head = self.peel_refs(id);
         !self.is_infer_var(head) && !self.receiver_head_awaits_substitution(head)
     }
 
@@ -6744,10 +6604,7 @@ impl TypeTable {
     #[must_use]
     pub fn names_for_mismatch(&self, expected: TypeId, found: TypeId) -> (String, String) {
         let (a, b) = (self.name(expected), self.name(found));
-        let (pe, pf) = (
-            self.peel_spelled_refs(expected),
-            self.peel_spelled_refs(found),
-        );
+        let (pe, pf) = (self.peel_refs(expected), self.peel_refs(found));
         if self.name(pe) != self.name(pf) {
             return (a, b);
         }
@@ -7509,7 +7366,7 @@ impl TypeTable {
     /// re-shaping newtype (`type Pair<T> = List<[T, i32]>`) differs on the two.
     /// `None` where no link is `decl`.
     pub fn args_at_decl(&self, receiver: TypeId, decl: DefId) -> Option<Vec<TypeId>> {
-        let mut link = self.peel_spelled_refs(receiver);
+        let mut link = self.peel_refs(receiver);
         loop {
             if self.nominal_def(link) == Some(decl) {
                 return self.declared_type_args(link);
@@ -7601,7 +7458,7 @@ impl TypeTable {
         if self.type_param_id(self.impl_target_whole(def)).is_some() {
             return vec![instance];
         }
-        let instance = self.peel_spelled_refs(instance);
+        let instance = self.peel_refs(instance);
         match self.function_target_position(def, instance) {
             Some(function) => vec![function],
             None => match self.get(instance) {
@@ -7693,7 +7550,7 @@ impl TypeTable {
             return agrees;
         }
         // A head written bare (`impl Slot<Box>`) constrains the head alone.
-        if self.peel_spelled_refs(written) == written
+        if self.peel_refs(written) == written
             && self.decl_of_type(written).is_some()
             && self.generic_type_args(written).is_none()
             && self.generic_type_args(concrete).is_some()

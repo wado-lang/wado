@@ -1742,11 +1742,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if receiver_type == TypeTable::ERROR || receiver_type == TypeTable::UNKNOWN {
             return true;
         }
-        let mut pointee = self
-            .tysys
-            .type_table
-            .borrow()
-            .peel_spelled_refs(receiver_type);
+        let mut pointee = self.tysys.type_table.borrow().peel_refs(receiver_type);
         let spelled = &match spelled.ty() {
             Some(ty) => {
                 self.equate(pointee, ty);
@@ -1914,11 +1910,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             // The spelling names the receiver's type, not the mode it is
             // passed in, so both sides are compared behind their references.
-            let pointee = self
-                .tysys
-                .type_table
-                .borrow()
-                .peel_spelled_refs(receiver_type);
+            let pointee = self.tysys.type_table.borrow().peel_refs(receiver_type);
             let _ = self.emit(TypeError::TypeMismatch {
                 expected: self.receiver_display(spelled),
                 found: self.tysys.type_id_to_string(pointee),

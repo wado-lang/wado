@@ -373,7 +373,7 @@ impl TypeSystem {
     /// mark promotes it to.
     pub(crate) fn mut_self_receiver_needs_box(&self, type_id: TypeId) -> bool {
         let table = self.type_table.borrow();
-        !table.is_spelled_reference(type_id)
+        !table.is_reference(type_id)
             && table.is_boxed_reference_target(table.representation_head(type_id))
     }
 
@@ -734,12 +734,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_table
             .borrow_mut()
             .substitute_type_params(declared, &slots);
-        Some(
-            self.tysys
-                .type_table
-                .borrow()
-                .peel_spelled_refs(substituted),
-        )
+        Some(self.tysys.type_table.borrow().peel_refs(substituted))
     }
 
     /// An operator whose receiver implements its trait at several right-hand
@@ -764,10 +759,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // (`Add<Feet>`), so render the head with the right-hand type: a
             // defaulted `Rhs = Self` impl then reads like a written one.
             .map(|info| match info.rhs_type {
-                Some(t) => display_generic_name(
-                    info.trait_name.base_name(),
-                    &[tt.name(tt.peel_spelled_refs(t))],
-                ),
+                Some(t) => {
+                    display_generic_name(info.trait_name.base_name(), &[tt.name(tt.peel_refs(t))])
+                }
                 None => info.trait_name.base_name().to_string(),
             })
             .collect();
@@ -2211,8 +2205,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether a write to a value of type `ty`, at `place` where it is one,
     /// passes a `&`: in `ty` itself, or on the way to the place.
     pub(super) fn writes_through_shared_ref(&self, ty: TypeId, place: Option<&ast::Expr>) -> bool {
-        self.tysys.reference_mutability(ty) == Some(false)
-            || place.is_some_and(|e| self.place_roots_at_immutable_ref(e))
+        self.tysys.refuses_writes(ty) || place.is_some_and(|e| self.place_roots_at_immutable_ref(e))
     }
 
     /// The name whose storage the place `expr` writes: `x`, `x.f`, `x[i]`,
@@ -2292,7 +2285,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         // What a cell holds is written whatever reached the cell, so the walk
         // ends at one.
-        self.tysys.reference_mutability(inner_type) == Some(false)
+        self.tysys.refuses_writes(inner_type)
             || (!self.crosses_cell(inner_type) && self.place_roots_at_immutable_ref(inner))
     }
 

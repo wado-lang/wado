@@ -7,7 +7,6 @@ use super::{
     mangle_generic_name, unchecked_twin_name,
 };
 use crate::module_source::ModuleSource;
-use crate::tir::ResolvedType;
 use crate::{ast, tir};
 use std::fmt;
 
@@ -125,16 +124,6 @@ impl RefKind {
         match ty {
             ast::Type::Reference(_) => Some(RefKind::ImmutableReference),
             ast::Type::MutReference(_) => Some(RefKind::Mut),
-            _ => None,
-        }
-    }
-
-    /// The ref kind of a resolved type, or `None` for a non-reference.
-    #[must_use]
-    pub fn from_resolved(ty: &ResolvedType) -> Option<Self> {
-        match ty {
-            ResolvedType::Ref(_) => Some(RefKind::ImmutableReference),
-            ResolvedType::MutRef(_) => Some(RefKind::Mut),
             _ => None,
         }
     }

@@ -31,7 +31,7 @@ use crate::tir::{
     TirPattern, TirStmt, TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId,
     assign_stmt, hoist_block, reinterpreted_value, transpose_tuple_expr,
 };
-use crate::tir_ownership::{self, OwnershipFacts, Root};
+use crate::tir_ownership::{self, OwnershipFacts};
 use crate::type_table::TypeTable;
 
 use super::coercion::{
@@ -91,22 +91,22 @@ use crate::pgo::MarkMap;
 use crate::rarity::Mark;
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
-    generic_rt_call, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
-    not_expr, ord_bool_from_cmp, ref_expr, rt_call,
+    generic_rt_call, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, not_expr,
+    ord_bool_from_cmp, rt_call,
 };
 use crate::tir::{
-    EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
-    TirParam, TirTypeParam, TypeArgMap, TypeParamId, agree_branch_types, impl_args_in_slot_order,
+    EffectRef, ExitScope, StructDef, TemplateId, TirEffectOp, TirField, TirImpl, TirParam,
+    TirTypeParam, TypeArgMap, TypeParamId, agree_branch_types, impl_args_in_slot_order,
     impl_slot_end, reinterpret,
 };
 use crate::tir::{
     FunctionKind, FunctionRef, InlineHint, MonomorphInfo, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
-    bool_block, bool_op, deref_to_held, deref_to_layers, deref_to_matched, hold_hole, to_layers_of,
+    bool_block, bool_op, deref_to_held, hold_hole, lent_as,
 };
 use crate::tir_place::{
-    PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
-    reads_alike_later, reborrowed, source_root, strip_casts,
+    PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, lend, local_index,
+    reads_alike_later, source_root, strip_casts,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
@@ -556,14 +556,6 @@ struct ReifyFacts<'r, 'a> {
 impl OwnershipFacts for ReifyFacts<'_, '_> {
     fn affine(&self, ty: TypeId) -> bool {
         self.reify.tysys.is_affine(ty, self.affine_params)
-    }
-
-    fn mut_ref(&self, ty: TypeId) -> bool {
-        self.reify.tysys.type_table.borrow().is_mut_ref(ty)
-    }
-
-    fn shared_ref(&self, ty: TypeId) -> bool {
-        self.reify.tysys.type_table.borrow().ref_kind(ty) == Some(RefKind::ImmutableReference)
     }
 
     fn template(&self, ty: TypeId) -> bool {
@@ -1168,7 +1160,7 @@ impl<'a> Reify<'a> {
         self.with_ownership(
             affine_params.to_vec(),
             |this| this.reify_expr(default, ctx, Some(type_id)),
-            |value, facts| tir_ownership::mark_expr(value, Root::Stated, facts),
+            |value, facts| tir_ownership::mark_expr(value, facts),
         )
     }
 
@@ -1977,7 +1969,7 @@ impl<'a> Reify<'a> {
         let initializer = self.with_ownership(
             Vec::new(),
             |this| this.reify_expr(&global_decl.initializer, &mut ctx, Some(ty)),
-            |initializer, facts| tir_ownership::mark_expr(initializer, Root::Takes, facts),
+            |initializer, facts| tir_ownership::mark_expr(initializer, facts),
         );
         let param = self.types.global_params.get(&global_decl.id).cloned();
         let span = global_decl.span;
@@ -2156,7 +2148,7 @@ impl<'a> Reify<'a> {
             let reified = tail
                 .then(|| self.reify_tail_stmt(s, ctx, expected_type, tail_value))
                 .flatten()
-                .map(|reified| reified.of_source(SourceStmt::Plain))
+                .map(|reified| reified.of_source())
                 .or_else(|| self.reify_stmt(s, ctx));
             stmts.extend(reified);
         }
@@ -2271,7 +2263,6 @@ impl<'a> Reify<'a> {
             None
         };
         let scrutinee = self.reify_expr(value_ast, ctx, annotated_type);
-        scrutinee.mark(|marks| marks.kept = true);
         let scrutinee_type = scrutinee.type_id;
 
         // Reify the else block before the pattern bindings enter scope: the
@@ -2507,11 +2498,7 @@ impl<'a> Reify<'a> {
                 unreachable!("reify skips a body with a syntax error")
             }
         };
-        Some(reified.of_source(if matches!(stmt, ast::Stmt::Let(_)) {
-            SourceStmt::Let
-        } else {
-            SourceStmt::Plain
-        }))
+        Some(reified.of_source())
     }
 
     /// Reify `let pat[: T] = expr;`.
@@ -2575,11 +2562,6 @@ impl<'a> Reify<'a> {
                 )
         });
         let value = self.reify_expr(ast_value, ctx, annotated_type);
-        let taken = annotated_type.is_none() && simple_binding_id.is_some();
-        value.mark(|marks| {
-            marks.kept = true;
-            marks.taken = taken;
-        });
         let type_id = annotated_type.unwrap_or(value.type_id);
 
         match &let_stmt.pattern {
@@ -2612,7 +2594,9 @@ impl<'a> Reify<'a> {
                 )
             }
             ast::Pattern::Wildcard => {
-                // `let _ = expr;` discards. Lower as an Expr stmt.
+                // `let _ = expr;` takes the value and drops it, where the
+                // statement `expr;` leaves a place its owner's.
+                value.mark(|marks| marks.taken = true);
                 TirStmt::new(TirStmtKind::Expr(value), let_stmt.span)
             }
             ast::Pattern::Tuple(_, _)
@@ -2691,34 +2675,9 @@ impl<'a> Reify<'a> {
                 expected_type
             },
         );
-        if let ast::Expr::Unary(unary) = expr
-            && matches!(unary.op, ast::UnaryOp::Ref | ast::UnaryOp::MutRef)
-            && matches!(unary.expr, ast::Expr::Index(_))
-        {
-            // `&mut xs[i]` reifies to the accessor lending the element, or to
-            // a reborrow of what it lends.
-            let lent = match &tir.kind {
-                TirExprKind::Unary {
-                    op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                    ..
-                } => reborrowed(&tir),
-                TirExprKind::FieldAccess { .. } => None,
-                _ => Some(&tir),
-            };
-            if let Some(lent) = lent {
-                lent.mark(|marks| marks.element = true);
-            }
-        }
         let span = tir.span;
-        if let Some(ListViewConversion {
-            view,
-            depth,
-            answering,
-        }) = conversion
-        {
-            let tt = self.tysys.type_table.borrow();
-            let layers = tt.spelled_ref_depth(tir.type_id) - depth;
-            let tir = deref_to_layers(tir, layers, &tt);
+        if let Some(ListViewConversion { view, answering }) = conversion {
+            let tir = deref_to_held(tir, &self.tysys.type_table.borrow());
             return TirExpr::new(
                 TirExprKind::ListViewOf {
                     value: Box::new(tir),
@@ -2933,9 +2892,16 @@ impl<'a> Reify<'a> {
                     }
                 }
 
-                if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef) {
+                let lends = match op {
+                    TirUnaryOp::Ref => Some(RefKind::ImmutableReference),
+                    TirUnaryOp::MutRef => Some(RefKind::Mut),
+                    TirUnaryOp::Neg | TirUnaryOp::Not | TirUnaryOp::BitNot | TirUnaryOp::Deref => {
+                        None
+                    }
+                };
+                if let Some(kind) = lends {
                     let type_table = self.tysys.type_table.borrow();
-                    return reference_to(op, inner, recorded_type, span, &type_table, ctx);
+                    return reference_to(kind, inner, recorded_type, span, &type_table, ctx);
                 }
                 TirExpr::new(
                     TirExprKind::Unary {
@@ -3378,13 +3344,14 @@ impl<'a> Reify<'a> {
     ///
     /// A slot of a lend, `f(&x)`'s argument, reports the place it lends.
     fn inspect_slot(&self, value: TirExpr, string_type: TypeId, span: Span) -> TirExpr {
-        let value = deref_to_layers(value, 0, &self.tysys.type_table.borrow());
+        let value = deref_to_held(value, &self.tysys.type_table.borrow());
         let ty = value.type_id;
         let by_ref =
             self.tysys.carries_affine(ty) || self.tysys.type_table.borrow().hole_held_by_ref(ty);
         let (item, arg) = if by_ref {
             let ref_type = self.tysys.type_table.borrow_mut().make_ref(ty);
-            (CompilerItem::InspectSlot, ref_expr(value, ref_type, span))
+            let lent = lend(RefKind::ImmutableReference, value, ref_type, span);
+            (CompilerItem::InspectSlot, lent)
         } else {
             (CompilerItem::InspectSlotValue, value)
         };
@@ -3705,7 +3672,7 @@ impl<'a> Reify<'a> {
                 }
                 InPlaceWalk::EachTurn => self.lay_out_base(ctx, operand, "walked", &mut prefix),
             };
-            tir::to_layers_of(walked, iter_type, &self.tysys.type_table.borrow())
+            tir::lent_as(walked, iter_type, &self.tysys.type_table.borrow())
         } else {
             // The loop takes what it walks, though the receiver may lend it.
             if !self.tysys.type_table.borrow().is_mut_ref(operand.type_id) {
@@ -4473,9 +4440,9 @@ impl<'a> Reify<'a> {
             if self.is_affine_type(tir.type_id) {
                 let (span, type_id) = (tir.span, tir.type_id);
                 let ref_type = self.tysys.type_table.borrow_mut().make_ref(type_id);
-                tir = ref_expr(tir, ref_type, span);
+                tir = lend(RefKind::ImmutableReference, tir, ref_type, span);
             }
-            TirStmt::new(TirStmtKind::Expr(tir), u.span()).of_source(SourceStmt::Plain)
+            TirStmt::new(TirStmtKind::Expr(tir), u.span()).of_source()
         })
     }
 
@@ -4724,14 +4691,7 @@ impl<'a> Reify<'a> {
                         .type_table
                         .borrow_mut()
                         .intern(ResolvedType::Ref(arg.type_id));
-                    TirExpr::new(
-                        TirExprKind::Unary {
-                            op: TirUnaryOp::Ref,
-                            expr: Box::new(arg),
-                        },
-                        arg_ref_type,
-                        span,
-                    )
+                    lend(RefKind::ImmutableReference, arg, arg_ref_type, span)
                 } else {
                     arg
                 };
@@ -5643,7 +5603,7 @@ impl<'a> Reify<'a> {
             return;
         };
         let spelled = receiver.expr.take();
-        receiver.expr = to_layers_of(spelled, self_type, &self.tysys.type_table.borrow());
+        receiver.expr = lent_as(spelled, self_type, &self.tysys.type_table.borrow());
     }
 
     /// [`adjust_receiver_for_self_kind`] for a dispatched receiver. A
@@ -6790,7 +6750,6 @@ impl<'a> Reify<'a> {
             output_type,
             span,
         );
-        folded.mark(|marks| marks.folded_literal = true);
         cast(folded)
     }
 
@@ -7125,8 +7084,12 @@ impl<'a> Reify<'a> {
             .tysys
             .type_table
             .borrow()
-            .is_spelled_reference(receiver.type_id);
+            .is_reference(receiver.type_id);
         if lent {
+            // `xs[i].f()` writes no lend of its own: the call judges it.
+            if receiver.marks().element {
+                receiver.mark(|marks| marks.subscript = true);
+            }
             self.lay_out_base(ctx, receiver, "recv", stmts)
         } else {
             handed_on(bind_fresh(ctx, "recv", receiver, stmts))
@@ -7211,29 +7174,14 @@ impl<'a> Reify<'a> {
     }
 
     /// `&mut place`, as `&mut` written in the source takes it: a reference is
-    /// its own, and `*r` is `r`.
+    /// its own.
     fn mut_ref_of_place(&self, place: TirExpr) -> TirExpr {
-        if self
-            .tysys
-            .type_table
-            .borrow()
-            .is_spelled_reference(place.type_id)
-        {
+        if self.tysys.type_table.borrow().is_reference(place.type_id) {
             return place;
         }
-        if let TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr,
-        } = place.kind
-        {
-            return *expr;
-        }
         let (span, type_id) = (place.span, place.type_id);
-        mut_ref_expr(
-            place,
-            self.tysys.type_table.borrow_mut().make_mut_ref(type_id),
-            span,
-        )
+        let reference = self.tysys.type_table.borrow_mut().make_mut_ref(type_id);
+        lend(RefKind::Mut, place, reference, span)
     }
 
     /// Reify a `MatchExpr`. The scrutinee is walked; each arm enters
@@ -7698,7 +7646,7 @@ impl<'a> Reify<'a> {
                 other.span().location()
             ),
         };
-        deref_to_matched(value, &self.tysys.type_table.borrow())
+        deref_to_held(value, &self.tysys.type_table.borrow())
     }
 
     /// Whether `func` reads `result`'s elements out of bytes as their raw bits:
@@ -9100,7 +9048,7 @@ impl<'a> Reify<'a> {
             scrutinee_type,
             span,
         );
-        let scrutinee = deref_to_matched(scrutinee, &self.tysys.type_table.borrow());
+        let scrutinee = deref_to_held(scrutinee, &self.tysys.type_table.borrow());
         let test = self.binary_operator_call(dispatch, scrutinee, (**constant).clone(), span);
         TirPattern::Narrow {
             name: None,
@@ -9853,21 +9801,13 @@ impl<'a> Reify<'a> {
             && is_place(expr)
         {
             let place = self.lay_out_base(ctx, (**expr).clone(), "matched", prefix);
-            let scrutinee = mut_ref_expr(place.clone(), scrutinee.type_id, scrutinee.span);
-            return (scrutinee, place);
+            let (ty, span) = (scrutinee.type_id, scrutinee.span);
+            return (lend(RefKind::Mut, place.clone(), ty, span), place);
         }
-        // A newtype over a `&mut` is that `&mut`, as the pattern matched it.
-        let reference_type = self
-            .tysys
-            .type_table
-            .borrow()
-            .representation_head(scrutinee.type_id);
-        let ResolvedType::MutRef(pointee) = *self.tysys.type_table.borrow().get(reference_type)
-        else {
-            unreachable!("only a `&mut` scrutinee gives a binding a `&mut`")
-        };
+        let pointee = (self.tysys.type_table.borrow())
+            .mut_referent(scrutinee.type_id)
+            .expect("only a `&mut` scrutinee gives a binding a `&mut`");
         let span = scrutinee.span;
-        let scrutinee = reinterpret(scrutinee, reference_type, span);
         let reference = if matches!(scrutinee.kind, TirExprKind::Local { .. }) {
             scrutinee
         } else {
@@ -9927,7 +9867,7 @@ impl<'a> Reify<'a> {
                             local_index: h.user,
                             is_mut: h.user_is_mut,
                             type_id: ref_type,
-                            value: Some(mut_ref_expr(h.held.clone(), ref_type, span)),
+                            value: Some(lend(RefKind::Mut, h.held.clone(), ref_type, span)),
                             storage: LetStorage::Planned,
                         },
                         span,
@@ -10022,7 +9962,7 @@ impl<'a> Reify<'a> {
             let place_ref = tt.make_mut_ref(place.type_id);
             (
                 tt.make_mut_ref(payload_type),
-                mut_ref_expr(place.clone(), place_ref, span),
+                lend(RefKind::Mut, place.clone(), place_ref, span),
             )
         } else {
             (payload_type, place.clone())
@@ -10396,7 +10336,7 @@ fn adjust_receiver_for_self_kind(
         return receiver;
     }
     let tt = type_table.borrow();
-    to_layers_of(deref_to_layers(receiver, 0, &tt), target, &tt)
+    lent_as(deref_to_held(receiver, &tt), target, &tt)
 }
 
 /// What a branch of a construct yielding `recorded` is reified against: the
@@ -11116,7 +11056,7 @@ fn alternatives_holding(
 /// the place would be a value the block made, dropped once the reference is
 /// used.
 fn reference_to(
-    op: TirUnaryOp,
+    kind: RefKind,
     mut place: TirExpr,
     type_id: TypeId,
     span: Span,
@@ -11132,7 +11072,7 @@ fn reference_to(
         && is_source_place(tail, type_table)
     {
         let inner = std::mem::replace(tail, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span));
-        *tail = reference_to(op, inner, type_id, span, type_table, ctx);
+        *tail = reference_to(kind, inner, type_id, span, type_table, ctx);
         place.type_id = type_id;
         return place;
     }
@@ -11144,14 +11084,7 @@ fn reference_to(
     if let TirExprKind::Local { index, .. } = &place.kind {
         ctx.address_taken_locals.insert(*index);
     }
-    TirExpr::new(
-        TirExprKind::Unary {
-            op,
-            expr: Box::new(place),
-        },
-        type_id,
-        span,
-    )
+    lend(kind, place, type_id, span)
 }
 
 /// `read`, of a local reify bound ahead of its use, marked taken: the use

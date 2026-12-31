@@ -807,9 +807,7 @@ impl DceWalker<'_> {
             params,
             return_type,
             ..
-        } = self
-            .type_table
-            .get(self.type_table.peel_spelled_refs(recv_ty))
+        } = self.type_table.get(self.type_table.peel_refs(recv_ty))
         {
             self.analysis
                 .inspect_signatures
@@ -857,9 +855,7 @@ impl DceWalker<'_> {
                         if callee.intrinsic().is_some_and(copies_array_elements)
                             && let Some(array) = args.first()
                         {
-                            let array = self
-                                .type_table
-                                .peel_spelled_refs(body.operand_type(array.expr));
+                            let array = self.type_table.peel_refs(body.operand_type(array.expr));
                             let elem = self
                                 .type_table
                                 .seq_element(array)

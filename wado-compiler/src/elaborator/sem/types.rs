@@ -103,13 +103,12 @@ pub(crate) struct CoercionChoice {
     pub(crate) target_type: TypeId,
 }
 
-/// A call argument converting to the `&ListView<T>` parameter `view`: the
-/// argument dereferenced `depth` times holds `answering`, the type whose
-/// `ListArg<T>` impl answers.
+/// A call argument converting to the `&ListView<T>` parameter `view`. The
+/// place the argument names holds `answering`, the type whose `ListArg<T>` impl
+/// answers.
 #[derive(Clone)]
 pub(crate) struct ListViewConversion {
     pub(crate) view: TypeId,
-    pub(crate) depth: usize,
     pub(crate) answering: TypeId,
 }
 

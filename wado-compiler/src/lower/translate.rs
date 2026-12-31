@@ -400,7 +400,7 @@ impl BoxedLocals {
         let held = type_table
             .cell_payload(declared)
             .expect("a cell local is declared as its cell");
-        (type_table.spelled_ref_depth(ty) == type_table.spelled_ref_depth(held)).then_some(declared)
+        (type_table.referent(ty) != Some(held)).then_some(declared)
     }
 }
 
@@ -531,7 +531,7 @@ fn copy_analysis(
         .iter()
         .map(|p| p.type_id)
         .chain(func.locals.iter().map(|l| l.type_id))
-        .any(|tid| value_copy::needs_value_copy(type_table.peel_spelled_refs(tid), type_table))
+        .any(|tid| value_copy::needs_value_copy(type_table.peel_refs(tid), type_table))
         || func
             .body
             .as_ref()
@@ -1088,7 +1088,7 @@ impl FunctionTranslator<'_, '_> {
             ) => {
                 let mints_mut = {
                     let tt = self.base.type_table.borrow();
-                    tt.is_spelled_mut_ref(ref_type) && !tt.is_spelled_mut_ref(reference.type_id)
+                    tt.is_mut_ref(ref_type) && !tt.is_mut_ref(reference.type_id)
                 };
                 if mints_mut {
                     // A cast names its operand's storage, and outlives the
@@ -1126,11 +1126,7 @@ impl FunctionTranslator<'_, '_> {
         slot: tir::TypeId,
         span: Span,
     ) -> ExprId {
-        let is_reference = self
-            .base
-            .type_table
-            .borrow()
-            .is_spelled_reference(receiver.type_id);
+        let is_reference = self.base.type_table.borrow().is_reference(receiver.type_id);
         let holder = if is_reference {
             receiver.clone()
         } else {
@@ -2378,7 +2374,7 @@ impl FunctionTranslator<'_, '_> {
                 call_method_borrow
                     .params
                     .iter()
-                    .map(|p| type_table.is_spelled_mut_ref(p.type_id))
+                    .map(|p| type_table.is_mut_ref(p.type_id))
                     .collect()
             };
             // The receiver is the functor; it heads `args` so the list lines up
@@ -2619,7 +2615,7 @@ impl FunctionTranslator<'_, '_> {
                 let span = receiver.span;
                 let arity = {
                     let type_table = self.base.type_table.borrow();
-                    let tuple = type_table.peel_spelled_refs(receiver.type_id);
+                    let tuple = type_table.peel_refs(receiver.type_id);
                     type_table
                         .as_tuple(tuple)
                         .expect("monomorphization leaves a tuple of known arity")
@@ -2855,7 +2851,7 @@ impl FunctionTranslator<'_, '_> {
             let arg_ty = args[0].expr.type_id;
             let callee = {
                 let tt = self.base.type_table.borrow();
-                let variant_ty = tt.peel_spelled_refs(arg_ty);
+                let variant_ty = tt.peel_refs(arg_ty);
                 // A plain variant carries the tag read as a trait method on its
                 // declaration. A generic one has no instantiated declaration,
                 // so it uses the per-instance helper minted post-monomorphize.

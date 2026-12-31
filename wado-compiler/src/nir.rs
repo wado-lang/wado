@@ -1082,7 +1082,7 @@ impl NirParam {
             type_id,
             local_index,
             is_mut,
-            is_mut_ref: type_table.is_spelled_mut_ref(type_id),
+            is_mut_ref: type_table.is_mut_ref(type_id),
             span,
             param_abi: ParamAbi::default(),
         }
@@ -1093,7 +1093,7 @@ impl NirParam {
     /// it to a field that still references what the caller passed.
     #[must_use]
     pub fn writes_caller(&self, type_table: &TypeTable) -> bool {
-        self.is_mut_ref || type_table.is_spelled_mut_ref(self.type_id)
+        self.is_mut_ref || type_table.is_mut_ref(self.type_id)
     }
 }
 

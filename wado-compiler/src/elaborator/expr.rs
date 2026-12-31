@@ -220,7 +220,7 @@ fn debug_assert_key_matches(impl_key: Option<TypeId>, elaborated: TypeId) {
 /// `(name, defining module, type arguments)`. Shared by the resolve and reify
 /// spread-field projections so both classify a base identically.
 pub(super) fn peel_to_struct(tt: &TypeTable, type_id: TypeId) -> Option<(StructDef, Vec<TypeId>)> {
-    let peeled = tt.peel_spelled_refs(type_id);
+    let peeled = tt.peel_refs(type_id);
     match tt.get(peeled) {
         // An anonymous shape names no declaration, so the head is what
         // answers for it — a `DefId` would drop the whole anon-composition
@@ -1593,7 +1593,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn bare_case_in(&self, expected: Option<TypeId>, name: &str) -> Option<(DefId, String)> {
         let (owner, members) = {
             let table = self.tysys.type_table.borrow();
-            let named = table.peel_spelled_refs(expected?);
+            let named = table.peel_refs(expected?);
             let structure = table.reflect_structure_head(named);
             (table.nominal_def(named)?, table.nominal_def(structure)?)
         };
@@ -1736,7 +1736,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(expected) = expected_type
             && let Some(instance) = self.compute_func_ref_type_from_sig(sig, written)
         {
-            let expected = self.tysys.type_table.borrow().peel_spelled_refs(expected);
+            let expected = self.tysys.type_table.borrow().peel_refs(expected);
             self.equate(instance, expected);
         }
         let args: Vec<TypeId> = written
@@ -1781,7 +1781,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return type_id;
         }
-        let expected = expected_type.map(|ty| self.tysys.type_table.borrow().peel_spelled_refs(ty));
+        let expected = expected_type.map(|ty| self.tysys.type_table.borrow().peel_refs(ty));
         let Some(expected) = expected.filter(|&ty| {
             matches!(
                 self.tysys.type_table.borrow().get(ty),
@@ -1949,7 +1949,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether a part of `base` of `base_type` is read behind a `&`. Past a
     /// cell, the path that reached `base` no longer counts.
     fn reads_through_shared(&self, base: &ast::Expr, base_type: TypeId) -> bool {
-        self.tysys.reference_mutability(base_type) == Some(false)
+        self.tysys.refuses_writes(base_type)
             || (!self.crosses_cell(base_type) && self.place_roots_at_immutable_ref(base))
     }
 
@@ -4497,7 +4497,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         self.tysys
                             .type_table
                             .borrow()
-                            .peel_spelled_refs(base_types[base_idx]),
+                            .peel_refs(base_types[base_idx]),
                     ),
                     field_name: name.clone(),
                     reach,

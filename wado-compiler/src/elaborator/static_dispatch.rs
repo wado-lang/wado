@@ -59,7 +59,6 @@ use crate::elaborator::synth::ArgSource;
 use crate::elaborator::types::ImplMemberKind;
 use crate::name::FqTypeName;
 use crate::name::LocalMethodName;
-use crate::name::RefKind;
 use crate::name::unalias_namespace_member;
 use crate::tir::FunctionRef;
 use crate::tir::MonomorphInfo;
@@ -1771,8 +1770,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The receiver a static call on `target` names, `None` where the target
     /// names no type a block can be written for. A newtype names the link of
-    /// its chain that owns `method`; a reference names itself, hosted where
-    /// what it refers to is.
+    /// its chain that owns `method`.
     fn static_receiver_parts(
         &mut self,
         target: TypeId,
@@ -1783,12 +1781,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         match resolved {
             ResolvedType::Newtype { .. } => {
                 Some(self.newtype_static_receiver(target, method, required_trait))
-            }
-            ResolvedType::Ref(pointee) | ResolvedType::MutRef(pointee) => {
-                let kind = RefKind::from_resolved(&resolved).expect("matched a reference");
-                let (_, module, _, args) = self.receiver_shape(pointee)?;
-                let fq = self.tysys.type_table.borrow().fq_type_name(target);
-                Some((kind.prefix().to_string(), module, fq, args))
             }
             _ => self.receiver_shape(target),
         }

@@ -10,7 +10,6 @@ use crate::defs::DefId;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::semantics::Semantics;
-use crate::tir::TypeId;
 use crate::token::Span;
 use crate::unparse::unparse_type_into;
 
@@ -69,20 +68,14 @@ enum MoveError {
     DropSelfMove { type_name: String },
     /// `..base` over a type that implements `Drop`.
     DropSpread { type_name: String },
-    /// A value read after a local it refers into moved, dropped, or took an
-    /// assignment that replaced what the value names.
-    DanglingReference {
-        holder: String,
-        owner: String,
-        gone: Gone,
+    /// A closure used after `lent`, an affine value it is lent, moved.
+    ClosureOutlivesLend {
+        closure: String,
+        lent: String,
+        moved_at: Span,
     },
-    /// A body returning a reference into a local of its own.
-    ReturnsLocalReference { owner: String },
-    /// A `&mut` parameter or a capture keeping a reference into a local of the
-    /// body past its end.
-    ReferenceEscapes { holder: String, owner: String },
-    /// A global keeping a reference into a local.
-    GlobalHoldsReference { global: String, owner: String },
+    /// A default of a `&` parameter lending an affine temporary.
+    DefaultLendsTemporary,
 }
 
 impl From<AffineMoveError> for Diagnostic {
@@ -177,45 +170,21 @@ impl From<AffineMoveError> for Diagnostic {
                     "`{type_name}` implements `Drop`, so `..base` cannot take fields from it: its `drop` relies on the fields it was built with"
                 ),
             ),
-            MoveError::DanglingReference {
-                holder,
-                owner,
-                gone,
+            MoveError::ClosureOutlivesLend {
+                closure,
+                lent,
+                moved_at,
             } => (
                 Code::TypeMismatch,
-                match gone {
-                    Gone::Moved(at) => format!(
-                        "{holder} refers into {owner}, which moved at {}:{}",
-                        at.line, at.column,
-                    ),
-                    Gone::Ended => {
-                        format!("{holder} refers into {owner}, which dropped as its scope ended")
-                    }
-                    Gone::StatementEnded => format!(
-                        "{holder} refers into {owner}, which dropped as its statement ended"
-                    ),
-                    Gone::IterationEnded => format!(
-                        "{holder} refers into {owner}, which dropped as its iteration ended"
-                    ),
-                    Gone::Replaced(at) => format!(
-                        "{holder} refers into {owner}, which the assignment at {}:{} replaced",
-                        at.line, at.column,
-                    ),
-                },
-            ),
-            MoveError::ReturnsLocalReference { owner } => (
-                Code::TypeMismatch,
-                format!("cannot return a reference into {owner}, which drops as the body returns"),
-            ),
-            MoveError::ReferenceEscapes { holder, owner } => (
-                Code::TypeMismatch,
                 format!(
-                    "`{holder}` keeps a reference into {owner} past the body, where {owner} drops"
+                    "`{closure}` is lent `{lent}`, which moved at {}:{}",
+                    moved_at.line, moved_at.column,
                 ),
             ),
-            MoveError::GlobalHoldsReference { global, owner } => (
+            MoveError::DefaultLendsTemporary => (
                 Code::TypeMismatch,
-                format!("global `{global}` cannot keep a reference into {owner}, which drops"),
+                "a default cannot lend an affine value it makes, which drops before the call"
+                    .to_string(),
             ),
         };
         let message = match e.note {
@@ -307,13 +276,6 @@ impl Drops {
     /// Whether the declaration `def` implements `Drop`.
     fn implements(&self, sem: &Semantics, def: DefId) -> bool {
         self.implementors.contains(&sem.types.defs().ast_id(def))
-    }
-
-    /// Whether dropping a value of `ty` acts on something, in a body whose
-    /// `affine` type parameters are `affine_params`. A value affine only for a
-    /// `&mut` it holds drops nothing.
-    pub(crate) fn carried_by(&self, sem: &Semantics, ty: TypeId, affine_params: &[TypeId]) -> bool {
-        sem.carries_drop_glue(ty, affine_params, &|def| self.implements(sem, def))
     }
 
     fn implemented_by(&self, b: &ImplBlock, sem: &Semantics) -> bool {
@@ -438,17 +400,4 @@ impl<'ast> AstVisitor<'ast> for Checker<'_> {
         }
         walk_item(self, item);
     }
-}
-
-/// Why a local a value refers into no longer holds what the value reads.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Gone {
-    Moved(Span),
-    Ended,
-    /// A temporary no `let` keeps borrowed, whose statement ended.
-    StatementEnded,
-    /// A temporary a loop's head borrowed, whose iteration ended.
-    IterationEnded,
-    /// An assignment to a place holding the object, which dropped it.
-    Replaced(Span),
 }

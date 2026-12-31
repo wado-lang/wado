@@ -5,7 +5,8 @@
 use crate::compiler_item::CompilerItem;
 use crate::intrinsic::Intrinsic;
 use crate::name::RefKind;
-use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirLocal, TirUnaryOp};
+use crate::tir::{FunctionRef, LetStorage, TirExpr, TirExprKind, TirLocal, TirUnaryOp, TypeId};
+use crate::token::Span;
 use crate::type_table::TypeTable;
 
 /// One step from a place toward its root.
@@ -217,12 +218,37 @@ pub fn borrowed(expr: &TirExpr) -> Option<&TirExpr> {
     }
 }
 
+/// `place` lent as `ty`, a `kind` reference. A place `*r` names is lent on as
+/// `r` itself: lowering takes a `&mut *r` it meets for a fresh box of `*r`,
+/// which a write through it is stored back from. An element lent this way is
+/// the call its accessor makes, marked as the element was.
+#[must_use]
+pub fn lend(kind: RefKind, place: TirExpr, ty: TypeId, span: Span) -> TirExpr {
+    let element = place.marks().element;
+    let op = match kind {
+        RefKind::Mut => TirUnaryOp::MutRef,
+        RefKind::ImmutableReference => TirUnaryOp::Ref,
+    };
+    let kind = TirExprKind::Unary {
+        op,
+        expr: Box::new(place),
+    };
+    let mut lent = TirExpr::new(kind, ty, span);
+    let Some(mut reference) = take_reborrowed(&mut lent) else {
+        return lent;
+    };
+    reference.span = span;
+    if element && matches!(reference.kind, TirExprKind::Call { .. }) {
+        reference.mark(|marks| marks.element = true);
+    }
+    reference
+}
+
 /// The reference a reborrow `&*r` or `&mut *r` lends again. A `&mut *r` of
 /// another type than `r` takes a `&mut` out of a `&`, which `r` does not stand
 /// for; a `&mut T` stands wherever a `&T` does. A cast reinterpreting `r` is
 /// part of it: `&mut *(h as &mut T)` lends `h as &mut T`.
-#[must_use]
-pub fn reborrowed(expr: &TirExpr) -> Option<&TirExpr> {
+fn reborrowed(expr: &TirExpr) -> Option<&TirExpr> {
     let (step, place) = step(expr)?;
     let TirExprKind::Unary {
         op: TirUnaryOp::Deref,
@@ -414,9 +440,6 @@ pub fn hoist_base(
     bind: &mut PartBinder<'_>,
 ) {
     if read_once(type_table, slots_mut, base) {
-        if let Some(reborrowed) = borrowed(base) {
-            mark_subscript_lend(type_table, reborrowed);
-        }
         bind(base, LetStorage::Aliased);
     } else {
         hoist_steps(type_table, slots_mut, base, bind);
@@ -426,7 +449,7 @@ pub fn hoist_base(
 /// Whether [`hoist_base`] reads `base` once as a whole: a reference or a cell,
 /// unless it is a local nothing can rebind. A borrow, and an element an index
 /// accessor reads or lends shared, are taken afresh of a place, which is laid
-/// out instead. A reborrow of a reference read once is read once with it.
+/// out instead.
 fn read_once(type_table: &TypeTable, slots_mut: &[bool], base: &TirExpr) -> bool {
     if let TirExprKind::Local { index, .. } = base.kind
         && !slots_mut[index as usize]
@@ -440,11 +463,7 @@ fn read_once(type_table: &TypeTable, slots_mut: &[bool], base: &TirExpr) -> bool
         TirExprKind::Call { func, .. } => {
             !is_index_accessor(func, type_table) || lends_element(type_table, base)
         }
-        _ => match step(base) {
-            Some((Step::Ref | Step::MutRef, _)) => reborrowed(base)
-                .is_some_and(|reference| read_once(type_table, slots_mut, reference)),
-            _ => true,
-        },
+        _ => borrowed(base).is_none(),
     }
 }
 

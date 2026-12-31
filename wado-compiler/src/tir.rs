@@ -19,11 +19,12 @@ use crate::hashmap;
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DeclaredHead, FunctionId, LocalMethodName, checked_name, indexed_local_name,
+    DeclaredHead, FunctionId, LocalMethodName, RefKind, checked_name, indexed_local_name,
     unchecked_twin_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
+use crate::tir_place::lend;
 use crate::token::{Quote, Span};
 use crate::type_table::{AnonStructId, DeclaredBound, TypeTable};
 
@@ -586,14 +587,7 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
     };
     let span = field.value.span;
     let value = field.value.take();
-    field.value = TirExpr::new(
-        TirExprKind::Unary {
-            op: TirUnaryOp::Ref,
-            expr: Box::new(value),
-        },
-        field_ty,
-        span,
-    );
+    field.value = lend(RefKind::ImmutableReference, value, field_ty, span);
     taken
 }
 
@@ -620,47 +614,10 @@ pub fn bool_block(mut stmts: Vec<TirStmt>, value: TirExpr, span: Span) -> TirExp
     )
 }
 
-/// `expr` dereferenced through every reference its type is represented as, a
-/// newtype over one cast to it first: a value of [`TypeTable::peel_refs`].
-pub fn deref_to_matched(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
-    deref_to_depth(expr, 0, type_table)
-}
-
-/// `expr` dereferenced while `pointee` answers for its type.
-fn deref_while(
-    mut expr: TirExpr,
-    type_table: &TypeTable,
-    mut pointee: impl FnMut(TypeId) -> Option<TypeId>,
-) -> TirExpr {
-    while let Some(target) = pointee(expr.type_id) {
-        expr = deref_once(expr, target, type_table);
-    }
-    expr
-}
-
-/// `*expr`, of type `target`: a newtype over a reference is cast to the
-/// reference it is represented as first, which is what a `Deref` reads.
-fn deref_once(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
-    let span = expr.span;
-    let reference = type_table.representation_head(expr.type_id);
-    TirExpr::new(
-        TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: Box::new(reinterpret(expr, reference, span)),
-        },
-        target,
-        span,
-    )
-}
-
-/// `expr` dereferenced until `layers` references remain over its pointee: how
-/// a receiver reaches the impl of its pointee through however many references
-/// hold it.
-pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
-    while type_table.spelled_ref_depth(expr.type_id) > layers {
-        let pointee = type_table
-            .spelled_ref_pointee(expr.type_id)
-            .expect("a type with a reference layer points at something");
+/// The place `expr` names: `expr` dereferenced where it is a reference, a value
+/// of [`TypeTable::peel_refs`].
+pub fn deref_to_held(mut expr: TirExpr, type_table: &TypeTable) -> TirExpr {
+    while let Some(pointee) = type_table.referent(expr.type_id) {
         let span = expr.span;
         expr = TirExpr::new(
             TirExprKind::Unary {
@@ -672,30 +629,6 @@ pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable)
         );
     }
     expr
-}
-
-/// `expr` dereferenced until `layers` references remain over its pointee, a
-/// newtype over a reference counted as that reference.
-pub fn deref_to_depth(expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
-    let mut extra = type_table
-        .reference_path(expr.type_id)
-        .0
-        .len()
-        .saturating_sub(layers);
-    deref_while(expr, type_table, |t| {
-        (extra > 0).then(|| {
-            extra -= 1;
-            type_table
-                .referent(t)
-                .expect("a type with a reference layer points at something")
-        })
-    })
-}
-
-/// `expr` dereferenced through every reference that holds what it reaches: the
-/// struct or tuple a field is read out of.
-pub fn deref_to_held(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
-    deref_while(expr, type_table, |t| type_table.referent(t))
 }
 
 /// `base.<field_index>`: a step out of the struct or tuple itself, so every
@@ -717,35 +650,18 @@ pub fn field_access(
     )
 }
 
-/// `expr` holding as many references over its pointee as `target` does: a layer
-/// too many dereferenced, a missing one taken, as a receiver spelled as the
-/// first argument of `Trait::method(recv)` is adjusted to its `self`.
-pub fn to_layers_of(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
-    let want = type_table.spelled_ref_depth(target);
-    let have = type_table.spelled_ref_depth(expr.type_id);
-    if have >= want {
-        return deref_to_layers(expr, want, type_table);
+/// `expr` lent where `target` is a reference and read where it is none, as a
+/// receiver spelled as the first argument of `Trait::method(recv)` is adjusted
+/// to its `self`. One already lent stays as it is lent.
+pub fn lent_as(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
+    let Some(kind) = type_table.ref_kind(target) else {
+        return deref_to_held(expr, type_table);
+    };
+    if type_table.is_reference(expr.type_id) {
+        return expr;
     }
-    let missing: Vec<TypeId> =
-        std::iter::successors(Some(target), |&t| type_table.spelled_ref_pointee(t))
-            .take(want - have)
-            .collect();
-    missing.into_iter().rev().fold(expr, |expr, layer| {
-        let op = if type_table.is_spelled_mut_ref(layer) {
-            TirUnaryOp::MutRef
-        } else {
-            TirUnaryOp::Ref
-        };
-        let span = expr.span;
-        TirExpr::new(
-            TirExprKind::Unary {
-                op,
-                expr: Box::new(expr),
-            },
-            layer,
-            span,
-        )
-    })
+    let span = expr.span;
+    lend(kind, expr, target, span)
 }
 
 /// A written shape a substituted one is made from, and the substitution that
@@ -1098,31 +1014,25 @@ impl MarkCell {
     const IN_PLACE: u16 = 1;
     const MOVES: u16 = 2;
     const WRITTEN: u16 = 4;
-    const EXTENDED: u16 = 8;
-    const OPERAND: u16 = 16;
-    const KEPT: u16 = 32;
-    const TAKEN: u16 = 64;
-    const ELEMENT: u16 = 128;
-    const FOLDED_LITERAL: u16 = 256;
-    const CAPTURE_BOX: u16 = 512;
-    const FORWARDED: u16 = 1024;
-    const REPORTED: u16 = 2048;
-    const ELEMENT_STORE: u16 = 4096;
-    const SUBSCRIPT: u16 = 8192;
-    const UNWRITTEN: u16 = 16384;
-    const GUARD: u16 = 32768;
+    const OPERAND: u16 = 8;
+    const TAKEN: u16 = 16;
+    const ELEMENT: u16 = 32;
+    const CAPTURE_BOX: u16 = 64;
+    const FORWARDED: u16 = 128;
+    const REPORTED: u16 = 256;
+    const ELEMENT_STORE: u16 = 512;
+    const SUBSCRIPT: u16 = 1024;
+    const UNWRITTEN: u16 = 2048;
+    const GUARD: u16 = 4096;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
             in_place: bits & Self::IN_PLACE != 0,
             moves: bits & Self::MOVES != 0,
             written: bits & Self::WRITTEN != 0,
-            extended: bits & Self::EXTENDED != 0,
             operand: bits & Self::OPERAND != 0,
-            kept: bits & Self::KEPT != 0,
             taken: bits & Self::TAKEN != 0,
             element: bits & Self::ELEMENT != 0,
-            folded_literal: bits & Self::FOLDED_LITERAL != 0,
             capture_box: bits & Self::CAPTURE_BOX != 0,
             forwarded: bits & Self::FORWARDED != 0,
             reported: bits & Self::REPORTED != 0,
@@ -1138,12 +1048,9 @@ impl MarkCell {
             (marks.in_place, Self::IN_PLACE),
             (marks.moves, Self::MOVES),
             (marks.written, Self::WRITTEN),
-            (marks.extended, Self::EXTENDED),
             (marks.operand, Self::OPERAND),
-            (marks.kept, Self::KEPT),
             (marks.taken, Self::TAKEN),
             (marks.element, Self::ELEMENT),
-            (marks.folded_literal, Self::FOLDED_LITERAL),
             (marks.capture_box, Self::CAPTURE_BOX),
             (marks.forwarded, Self::FORWARDED),
             (marks.reported, Self::REPORTED),
@@ -1204,28 +1111,18 @@ pub struct ExprMarks {
     /// A by-value argument whose storage the call's evaluation may write before
     /// the callee is done with it: a confined parameter still copies it.
     pub written: bool,
-    /// A temporary a `let` keeps borrowed, which drops as the `let`'s scope
-    /// ends rather than its statement: Rust's temporary lifetime extension.
-    pub extended: bool,
     /// The value of a binding reify made to evaluate an operand once and in
     /// order, which owns nothing of its own (WEP 2026-05-26, "A binding reify
     /// makes owns nothing").
     pub operand: bool,
-    /// The initializer of a `let` the source wrote, which keeps a temporary it
-    /// borrows until the `let`'s scope ends.
-    pub kept: bool,
-    /// A value taken whatever position it stands in, a `&mut` moved rather
-    /// than reborrowed: the initializer of a `let` binding one name with no
-    /// type stated, a tuple `for`'s element, a `for`'s iterable the loop takes
-    /// though its receiver may lend it, and a read of a binding reify made
-    /// that hands its value on.
+    /// A value taken whatever position it stands in: what `let _ = value`
+    /// drops, a tuple `for`'s element, a `for`'s iterable the loop takes though
+    /// its receiver may lend it, and a read of a binding reify made that hands
+    /// its value on.
     pub taken: bool,
     /// An element a subscript reads, which its container keeps: a place in
     /// what it reads, never a temporary.
     pub element: bool,
-    /// A labeled block reify folds a literal with a spread into, member by
-    /// member: its `let` and its calls' arguments hold the literal's members.
-    pub folded_literal: bool,
     /// The `&mut` of a binding a closure captures mutably, which the closure
     /// holds and reads the binding through: the binding itself to the move
     /// check, as is the dereference of it a read in the closure spells.
@@ -1242,8 +1139,9 @@ pub struct ExprMarks {
     /// of the container only where it drops an element.
     pub element_store: bool,
     /// The accessor call lending a subscript's element, bound ahead of the
-    /// place that reads through it (`tir_place::hoist_place`). It is still the
-    /// subscript's, judged with the write through that place.
+    /// place that reads through it (`tir_place::hoist_place`) or of the call it
+    /// is the receiver of. It is still the subscript's, judged with the write
+    /// through that place or with that call.
     pub subscript: bool,
     /// A `Move` the ownership walk made of a read with no `move` written, which
     /// the move check refuses of a binding the source declares.
@@ -2350,7 +2248,7 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
         matches!(receiver.kind, TirExprKind::Local { .. }),
         "every cell reads the receiver, so reify binds it before either expansion"
     );
-    let tuple = type_table.peel_spelled_refs(receiver.type_id);
+    let tuple = type_table.peel_refs(receiver.type_id);
     let by_value = tuple == receiver.type_id;
     let transposed = type_table
         .transposed_tuple(tuple)
@@ -2517,20 +2415,10 @@ impl LetStorage {
 pub struct TirStmt {
     pub kind: TirStmtKind,
     pub span: Span,
-    /// Which of the source's statements it is, deciding what it owns of the
-    /// temporaries evaluated in it; `None` for one a desugaring adds, which
-    /// owns none. A pass that replaces a statement carries it over.
-    pub source: Option<SourceStmt>,
-}
-
-/// A statement of the source, as the owner of the temporaries evaluated in it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SourceStmt {
-    /// Owns them until it ends.
-    Plain,
-    /// A `let`, which owns them until it ends, but for the ones it keeps
-    /// borrowed: those are its scope's.
-    Let,
+    /// Whether the source writes the statement, which then owns the temporaries
+    /// evaluated in it until it ends. One a desugaring adds owns none. A pass
+    /// that replaces a statement carries it over.
+    pub written: bool,
 }
 
 impl TirStmt {
@@ -2538,14 +2426,14 @@ impl TirStmt {
         Self {
             kind,
             span,
-            source: None,
+            written: false,
         }
     }
 
     #[must_use]
-    pub fn of_source(self, source: SourceStmt) -> Self {
+    pub fn of_source(self) -> Self {
         Self {
-            source: Some(source),
+            written: true,
             ..self
         }
     }

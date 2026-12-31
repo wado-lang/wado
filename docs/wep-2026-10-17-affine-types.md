@@ -382,6 +382,12 @@ What was considered and refused:
 
 ### A reference is read only while its local holds the value
 
+> Superseded by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md):
+> no value holds a reference, so nothing is followed. What remains is
+> [a closure lent an affine variable](./spec-affine.md#closures-over-affine-values),
+> which is not called once the variable moved.
+
 A reference into an affine local, and a closure capturing one, are read only
 while the local holds what they read. The move check follows them within a
 body, with no lifetime in any signature. A reference or a closure carries the

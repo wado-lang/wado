@@ -26,7 +26,7 @@ use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
     CallArg, FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TirBlock, TirExpr,
     TirExprKind, TirFunction, TirModule, TirParam, TirStmt, TirStmtKind, TirStruct, TirStructField,
-    TypeArgMap, TypeId, TypeParamId, deref_to_depth, field_access, reinterpret,
+    TypeArgMap, TypeId, TypeParamId, deref_to_held, field_access, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -246,10 +246,7 @@ fn build_hole_fmt_helper(
             .map_or(FormatKind::Display, |spec| spec.kind);
         let (dispatch, value) = {
             let tt = ctx.tt.borrow();
-            (
-                tt.peel_spelled_refs(hole.hole_type),
-                deref_to_depth(field, 0, &tt),
-            )
+            (tt.peel_refs(hole.hole_type), deref_to_held(field, &tt))
         };
         let render = |formatter| trait_fmt_call(dispatch, value, formatter, kind, span, ctx);
         let stmts = match own_formatter {
@@ -583,7 +580,7 @@ pub(crate) fn method_template_at(
     using: &ModuleSource,
     tt: &TypeTable,
 ) -> Option<TemplateId> {
-    let receiver = tt.peel_spelled_refs(receiver);
+    let receiver = tt.peel_refs(receiver);
     if info.trait_name.is_some() {
         return trait_call_template(trait_env, info, receiver, using, tt);
     }
@@ -782,7 +779,7 @@ pub(crate) fn written_newtype_link(
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<TypeId> {
-    written_impl_link(trait_env, trait_name, tt.peel_spelled_refs(receiver), tt)
+    written_impl_link(trait_env, trait_name, tt.peel_refs(receiver), tt)
         .map(|(link, _)| link)
         .filter(|&link| matches!(tt.get(link), ResolvedType::Newtype { .. }))
 }

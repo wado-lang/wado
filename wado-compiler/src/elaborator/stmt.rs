@@ -2681,11 +2681,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return;
             }
             // Check that the iterable type implements IntoIterator
-            let inner_type_id = self
-                .tysys
-                .type_table
-                .borrow()
-                .peel_spelled_refs(iterable_type_id);
+            let inner_type_id = self.tysys.type_table.borrow().peel_refs(iterable_type_id);
             let implements = |this: &Self, ty: TypeId, item: CompilerItem| {
                 this.tysys.compiler_trait(item).is_some_and(|trait_| {
                     this.tysys
@@ -2698,7 +2694,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .tysys
                 .type_table
                 .borrow()
-                .spelled_mut_referent(iterable_type_id);
+                .mut_referent(iterable_type_id);
             let through_mut = mut_pointee.filter(|&pointee| {
                 implements(self, pointee, CompilerItem::Iterator)
                     && !implements(self, iterable_type_id, CompilerItem::Iterator)
@@ -3217,11 +3213,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<InPlaceWalk> {
         let is_value_iterator = iterable_type != TypeTable::ERROR
-            && !self
-                .tysys
-                .type_table
-                .borrow()
-                .is_spelled_reference(iterable_type)
+            && !self.tysys.type_table.borrow().is_reference(iterable_type)
             && self
                 .tysys
                 .compiler_trait(CompilerItem::Iterator)
@@ -3505,15 +3497,14 @@ impl TypeSystem {
         type_id: TypeId,
         ref_binding: RefBinding,
     ) -> (TypeId, RefBinding) {
-        let (kinds, matched) = self.type_table.borrow().reference_path(type_id);
-        let ref_binding =
-            kinds
-                .into_iter()
-                .fold(ref_binding, |binding, kind| match (kind, binding) {
-                    (RefKind::ImmutableReference, _) => RefBinding::Ref,
-                    (RefKind::Mut, RefBinding::None) => RefBinding::MutRef,
-                    (RefKind::Mut, binding) => binding,
-                });
+        let Some((kind, matched)) = self.type_table.borrow().reference(type_id) else {
+            return (type_id, ref_binding);
+        };
+        let ref_binding = match (kind, ref_binding) {
+            (RefKind::ImmutableReference, _) => RefBinding::Ref,
+            (RefKind::Mut, RefBinding::None) => RefBinding::MutRef,
+            (RefKind::Mut, binding) => binding,
+        };
         (matched, ref_binding)
     }
 

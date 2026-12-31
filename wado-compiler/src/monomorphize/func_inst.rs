@@ -16,7 +16,7 @@ use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InstantiationKey, LetStorage, MonomorphInfo, ResolvedType,
     RowVar, ShapeSubstitution, StructDef, TemplateId, TemplateShape, TirBinaryOp, TirBlock,
     TirExpr, TirExprKind, TirFunction, TirLocal, TirModule, TirParam, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeArgMap, TypeId, deref_to_layers, field_access, hold_hole,
+    TirStmtKind, TirUnaryOp, TypeArgMap, TypeId, deref_to_held, field_access, hold_hole,
     impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
 };
 use crate::tir_place::{Step, base_through};
@@ -560,7 +560,7 @@ impl TirMutVisitor for MethodTypeArgInferer<'_> {
         // Infer T from the first non-self argument's inner type. For
         // `element<T: Serialize>(&mut self, value: &T)` the first arg is `&T`,
         // so unwrap references to reach T.
-        let arg_type = self.type_table.peel_spelled_refs(first_arg.expr.type_id);
+        let arg_type = self.type_table.peel_refs(first_arg.expr.type_id);
         // Only set if `arg_type` is concrete (not a type param) and is not
         // already an impl-level type arg of the receiver (e.g. `List<String>`'s
         // `String`), which would double-count during instantiation.
@@ -570,7 +570,7 @@ impl TirMutVisitor for MethodTypeArgInferer<'_> {
         );
         let receiver_impl_type_args = self
             .type_table
-            .nominal_type_args(self.type_table.peel_spelled_refs(receiver.type_id))
+            .nominal_type_args(self.type_table.peel_refs(receiver.type_id))
             .unwrap_or_default();
         let is_impl_type_arg = receiver_impl_type_args.contains(&arg_type);
         if is_concrete && !is_impl_type_arg {
@@ -956,7 +956,7 @@ impl Monomorphizer {
         let (Some(receiver), [other]) = args.split() else {
             return None;
         };
-        let receiver_type = type_table.peel_spelled_refs(receiver.expr.type_id);
+        let receiver_type = type_table.peel_refs(receiver.expr.type_id);
         if !self.operator_lowers_to_scalar(type_table, receiver_type, info.trait_name.as_ref()) {
             return None;
         }
@@ -1663,7 +1663,7 @@ impl Monomorphizer {
                 // Primitives use direct Wasm instructions, not trait methods.
                 // Convert back to a binary op when monomorphization concretized to a primitive.
                 if let Some(method) = type_param_method {
-                    let recv_inner = type_table.peel_spelled_refs(receiver.type_id);
+                    let recv_inner = type_table.peel_refs(receiver.type_id);
                     // The op decides first: a trait method that is no operator
                     // — `Display::to_string`, `Iterator::next` — must not pay
                     // for the receiver's impl-index query.
@@ -2337,7 +2337,7 @@ impl Monomorphizer {
         // that happen to appear inside a generic impl block.
         let has_explicit_type_params = info.struct_name() != info.base_struct_name();
         let receiver_is_generic = {
-            let base = type_table.peel_spelled_refs(receiver_type_id);
+            let base = type_table.peel_refs(receiver_type_id);
             // Unwrap Newtype to check if the underlying base type is generic
             let effective = match type_table.get(base) {
                 ResolvedType::Newtype { base_type, .. } => *base_type,
@@ -2376,7 +2376,7 @@ impl Monomorphizer {
         // name directly instead of adding type args.
         let mut new_info = if info.is_type_param_receiver && !type_args.is_empty() {
             // Use the (already-substituted) receiver type to find the concrete name.
-            let inner = type_table.peel_spelled_refs(receiver_type_id);
+            let inner = type_table.peel_refs(receiver_type_id);
             // The link of the receiver's chain the order selects names the
             // call: the receiver where its own written impl answers.
             let candidate = self.named_by_impl(
@@ -2416,7 +2416,7 @@ impl Monomorphizer {
         new_info.trait_type_args = self.trait_args_at_instance(&info, substitution, type_table);
 
         if info.is_type_param_receiver {
-            let receiver = type_table.peel_spelled_refs(receiver_type_id);
+            let receiver = type_table.peel_refs(receiver_type_id);
             if let Some(template) = trait_call_template(
                 &self.functions.trait_env,
                 &new_info,
@@ -2489,7 +2489,7 @@ impl Monomorphizer {
             return None;
         }
         let receiver_args = type_table.generic_type_args(receiver).unwrap_or_default();
-        let referent = type_table.peel_spelled_refs(receiver);
+        let referent = type_table.peel_refs(receiver);
         let mut slots = open_slots(&template, &receiver_args, type_table)?;
         let ask = ImplAsk::Whole {
             receiver: Some(referent),
@@ -2636,7 +2636,7 @@ impl Monomorphizer {
         });
         let stmts = unrolled.temp.into_iter().chain(steps).collect();
         TirStmt {
-            source: stmt.source,
+            written: stmt.written,
             ..TirStmt::new(
                 TirStmtKind::LabeledBlock {
                     label: minted_name("tuple_for_of", uid),
@@ -3241,9 +3241,7 @@ fn try_lower_comparison(
 /// holding one — has no `&` node to drop, so it gets an explicit deref; leaving
 /// it alone handed codegen a `(ref $type)` where the instruction wanted an i32.
 fn unref_operand(operand: &TirExpr, type_table: &TypeTable) -> TirExpr {
-    // `T = &i32` leaves the inner value a reference of its own, so every layer
-    // is peeled.
-    deref_to_layers(operand.clone(), 0, type_table)
+    deref_to_held(operand.clone(), type_table)
 }
 
 /// Holds each template literal's holes as its concrete shape does, which reify

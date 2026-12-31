@@ -84,7 +84,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if kind == FormatKind::Inspect {
             return;
         }
-        let receiver = (self.tysys.type_table.borrow()).peel_spelled_refs(hole_type);
+        let receiver = (self.tysys.type_table.borrow()).peel_refs(hole_type);
         if matches!(
             self.tysys.type_table.borrow().get(receiver),
             ResolvedType::Error | ResolvedType::Unknown
