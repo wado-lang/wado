@@ -75,7 +75,7 @@ fn a_library_function_names_nothing_of_the_program() {
     }
     let differing: Vec<String> = (plain.iter())
         .filter_map(|(header, body)| {
-            let other = busy.get(header)?;
+            let other = busy.get(header).map_or("(absent)", String::as_str);
             (body != other).then(|| format!("{header}\n{body}\n--- in busy.wado\n{other}"))
         })
         .collect();

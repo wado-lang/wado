@@ -84,7 +84,7 @@ each function whose own facts then change. Otherwise the layer's body stands.
 A program that installs an effect handler changes the functions that take the
 handlers as an argument, and every function that holds or calls a function
 value. The compile lowers those anew. A program with no handler, nearly every
-test, lowers none.
+test, lowers none for this reason.
 
 ### Names
 
@@ -120,7 +120,7 @@ compile each fixture both ways and compare the bytes.
 ### Alternatives
 
 - Keep only synthesis in the snapshot. It saves up to the first row of the
-  table, and is the first step of the roadmap. Alone, it leaves the larger rows.
+  table, and is step 2 of the roadmap. Alone, it leaves the larger rows.
 - Keep each instance a compile makes, for the next compile on the thread. It
   also serves an instance only programs ask for. What a compile does then
   depends on the compiles before it, and a layer beneath would grow while

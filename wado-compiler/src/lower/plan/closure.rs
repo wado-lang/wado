@@ -283,6 +283,32 @@ struct FuncSig {
     return_type: TypeId,
 }
 
+impl FuncSig {
+    /// The signature of a generic function with no body, read as a value of the
+    /// function type `value_type`. No instance states one: its call carries the
+    /// type arguments. The handler context is the value's own, never passed on.
+    fn of_bodyless_generic(value_type: TypeId, type_table: &TypeTable) -> Self {
+        let ResolvedType::Function {
+            params,
+            return_type,
+            ..
+        } = type_table.get(value_type)
+        else {
+            unreachable!("a function read as a value has a function type");
+        };
+        let context = type_table.context();
+        Self {
+            params: params
+                .iter()
+                .filter(|&&ty| Some(ty) != context)
+                .enumerate()
+                .map(|(i, &ty)| (discarded_param_name(i), ty))
+                .collect(),
+            return_type: *return_type,
+        }
+    }
+}
+
 /// Identifies a specialised callee: its defining module and name plus the
 /// functor struct type bound at each fn-type parameter. Dedup key (Phase
 /// 2.5) and call-site lookup key (Phase 3). The module qualifies the name so
@@ -1335,20 +1361,25 @@ struct FuncRefToClosureRewriter<'a> {
 
 impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
-        // Bare `FuncRef` → zero-capture Closure if the function is known.
-        // By the time `lower` runs, the monomorphizer has rewritten any
-        // generic FuncRef so that `name` is the mangled instance and
-        // `type_args` is empty — the lookup below is uniform.
+        // The monomorphizer has pointed a reference to a generic function at
+        // its instance, with no `type_args` left. A generic with no body has no
+        // instance, and its reference keeps them for the call.
         if let TirExprKind::FuncRef {
             name,
             module_source: func_module,
-            type_args: _,
+            type_args,
             template: _,
         } = &expr.kind
         {
-            let Some(sig) = self.func_sigs.get(func_module, name) else {
-                return;
+            let bodyless;
+            let sig = if type_args.is_empty() {
+                (self.func_sigs.get(func_module, name))
+                    .expect("a function read as a value is declared or instantiated")
+            } else {
+                bodyless = FuncSig::of_bodyless_generic(expr.type_id, self.type_table);
+                &bodyless
             };
+            let type_args = type_args.clone();
             let span = expr.span;
             let func_name = name.clone();
             let func_module = ModuleSource::clone(func_module);
@@ -1411,7 +1442,7 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
                         monomorph_info: None,
                         method_info: None,
                     }),
-                    type_args: Vec::new(),
+                    type_args,
                     args: CallArgs::free(call_args),
                 },
                 sig.return_type,
