@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798723265223,
+  "lastUpdate": 1798724998692,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108385,6 +108385,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/296985f36828875649eca71554c163ddaf805c40"
         },
         "date": 1798723264048,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "786851685291312d71c3916e979f520e59f066c1",
+          "message": "Merge pull request #3442 from wado-lang/gfx/youthful-heisenberg-02peev\n\nchore(mcp): test every answer against the protocol's published schema",
+          "timestamp": "2026-12-31T12:24:10Z",
+          "tree_id": "634c7dfa7cc66b1fd3b2cbc80c2ce1c45c68604c",
+          "url": "https://github.com/wado-lang/wado/commit/786851685291312d71c3916e979f520e59f066c1"
+        },
+        "date": 1798724997605,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
