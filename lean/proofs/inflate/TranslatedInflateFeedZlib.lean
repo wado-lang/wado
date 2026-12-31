@@ -176,7 +176,7 @@ theorem FedZ.update {W : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y p : Byte
       refine FedOut.imp (fun hF => .inr ⟨h2, hh, Fed.base_le hF (nextFb_mono _ _ _ _ _ hw)⟩) ?_
       refine CallOut.fed (D := .empty) (O := .empty) (kept := .empty) (zrun_pre W) ByteArray.empty_append.symm
         ByteArray.empty_append.symm (Nat.zero_le _) (Nat.le_trans hw hW)
-        ((Outq.allow oq 0 m (by decide)).withWin hw) (fun j hj => ?_) (fun q => ?_) (Nat.sub_zero _).symm
+        ((Outq.allow oq 0 m (by decide)).withWin hw) (fun j hj _ => ?_) (fun q => ?_) (Nat.sub_zero _).symm
         (Nat.lt_of_le_of_lt (nextFb_mono _ _ _ _ _ hw) hr) hc
       · have hn : ¬ Rejects (P ++ p.extract 0 j) := fun ⟨h2', hb⟩ => hb ((hdrOk_prefix P p j h2').mpr hh)
         rw [unshift_prepend_empty, zrun]

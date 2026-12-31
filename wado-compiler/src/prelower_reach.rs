@@ -15,7 +15,6 @@ use crate::name::{
     FunctionId, LocalMethodName, TypeHead, global_init_function, is_type_bridge,
     is_variant_tag_helper,
 };
-use crate::nir::builtin_type_args;
 use crate::nir_package::NirPackage;
 use crate::reflect_marker::{bridge_callee, is_marker_bridge, tag_subject};
 use crate::tir::{
@@ -259,8 +258,7 @@ impl TirRefVisitor for Types {
         } = &expr.kind
             && func.intrinsic().is_some()
         {
-            let instance = (func.monomorph_info.as_ref()).map(|info| &*info.method_type_args);
-            self.0.extend(builtin_type_args(type_args, instance));
+            self.0.extend(type_args);
         }
         self.walk_expr(expr);
     }

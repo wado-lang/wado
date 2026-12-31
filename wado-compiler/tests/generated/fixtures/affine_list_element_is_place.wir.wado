@@ -96,7 +96,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(37)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(38)
 
-type "functype//./affine_list_element_is_place.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(39)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(39)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -148,7 +148,7 @@ fn "./affine_list_element_is_place.wado/run"() with Stdout {
     }).n);
     $sroa_$pattern_temp_0_0_28_92 = builtin::i32_wrap_i64(local.tee $cm_pair_7_71("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_93 = builtin::i32_wrap_i64($cm_pair_7_71 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28_92 = "./affine_list_element_is_place.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_92);
+    $sroa_$pattern_temp_0_0_28_92 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_92);
     builtin::array_copy<u8>(local.tee line_82(builtin::array_new<u8>($mv$message_64$used + 1)), 0, $mv$message_64$repr, 0, $mv$message_64$used);
     builtin::array_set<u8>(line_82, $mv$message_64$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29_93, line_82, $mv$message_64$used + 1);
@@ -184,7 +184,7 @@ fn "./affine_list_element_is_place.wado/run"() with Stdout {
     }
     $mv$message_64$used = builtin::i32_wrap_i64(local.tee $cm_pair_7_71("wasi/stream-new"()));
     $sroa_$pattern_temp_0_0_28_92 = builtin::i32_wrap_i64($cm_pair_7_71 >> 32_i64);
-    $mv$message_64$used = "./affine_list_element_is_place.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv$message_64$used);
+    $mv$message_64$used = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv$message_64$used);
     builtin::array_copy<u8>(local.tee $mv$message_64$repr(builtin::array_new<u8>(4)), 0, global:./affine_list_element_is_place.wado::$const_obj_0, 0, 3);
     builtin::array_set<u8>($mv$message_64$repr, 3, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_0_28_92, $mv$message_64$repr);
@@ -219,10 +219,6 @@ fn "./affine_list_element_is_place.wado/run"() with Stdout {
             };
         };
     }
-}
-
-fn "./affine_list_element_is_place.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./affine_list_element_is_place.wado/$cm_export__run"() {
@@ -377,6 +373,10 @@ fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {

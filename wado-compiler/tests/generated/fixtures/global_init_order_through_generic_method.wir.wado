@@ -59,7 +59,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(23)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(24)
 
-type "functype//./global_init_order_through_generic_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -77,10 +77,6 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 global mut global:./global_init_order_through_generic_method.wado::HOLD: ref null "./global_init_order_through_generic_method.wado//Holder<i64>" = ref.null none;
 global mut global:./global_init_order_through_generic_method.wado::SEED: ref null "./global_init_order_through_generic_method.wado//Seed" = ref.null none;
 global mut global:./global_init_order_through_generic_method.wado::$modules_initialized: bool = 0;
-
-fn "./global_init_order_through_generic_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./global_init_order_through_generic_method.wado/$cm_export__run"() {
     let is_negative_126: bool;
@@ -205,7 +201,7 @@ fn "./global_init_order_through_generic_method.wado/$cm_export__run"() {
     };
     is_negative_126 = builtin::i32_wrap_i64(local.tee $sroa_t_h0_132("wasi/stream-new"()));
     digit_count_128 = builtin::i32_wrap_i64($sroa_t_h0_132 >> 32_i64);
-    is_negative_126 = "./global_init_order_through_generic_method.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(is_negative_126);
+    is_negative_126 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(is_negative_126);
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_298(out_33.used) + 1)), 0, out_33.repr, 0, start_298);
     builtin::array_set<u8>(arr, start_298, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(digit_count_128, arr, start_298 + 1);
@@ -270,6 +266,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

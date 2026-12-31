@@ -37,11 +37,11 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./cm_future_read_cli.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//./cm_future_read_cli.wado/$cm_future_read_i32" = fn(i32) -> ref "core:prelude/option.wado//Option<i32>";  // TypeId(13)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(13)
 
-type "functype//./cm_future_read_cli.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(14)
+type "functype//core:prelude/async.wado/$cm_future_read_i32" = fn(i32) -> ref "core:prelude/option.wado//Option<i32>";  // TypeId(14)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(15)
+type "functype//core:prelude/async.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(15)
 
 type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(16)
 
@@ -79,7 +79,7 @@ type "functype//wasi/future-write:s32" = fn(i32, i32) -> i32;  // TypeId(32)
 
 type "functype//wasi/future-drop-writable:s32" = fn(i32);  // TypeId(33)
 
-type "functype//./cm_future_read_cli.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(34)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(34)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -103,10 +103,6 @@ global global:./cm_future_read_cli.wado::$const_obj_0: ref Array<u8> = array.new
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
 global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$1: ref "core:prelude/async.wado//FutureWrite<i32>" = struct.new "core:prelude/async.wado//FutureWrite<i32>" {};
 
-fn "./cm_future_read_cli.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./cm_future_read_cli.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_8: i32;
     let $sroa_out_used_562: i32;
@@ -120,8 +116,8 @@ fn "./cm_future_read_cli.wado/$cm_export__run"() {
     let result: ref "core:prelude/option.wado//Option<i32>";
     let $sroa_write_back_564: ref "core:prelude/string.wado//String";
     $sroa_$pattern_temp_0_0_8 = builtin::i32_wrap_i64(local.tee $cm_pair_6("wasi/future-new:s32"()));
-    drop("./cm_future_read_cli.wado/$cm_future_write_i32"(builtin::i32_wrap_i64($cm_pair_6 >> 32_i64), 42));
-    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee result("./cm_future_read_cli.wado/$cm_future_read_i32"($sroa_$pattern_temp_0_0_8))) {
+    drop("core:prelude/async.wado/$cm_future_write_i32"(builtin::i32_wrap_i64($cm_pair_6 >> 32_i64), 42));
+    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee result("core:prelude/async.wado/$cm_future_read_i32"($sroa_$pattern_temp_0_0_8))) {
         $sroa_$pattern_temp_0_0_8 = ref.cast "core:prelude/option.wado//Option<i32>::Some"(result).payload_0;
         $sroa_out_repr_561 = builtin::array_new<u8>(16);
         $sroa_out_used_562 = 0;
@@ -218,7 +214,7 @@ fn "./cm_future_read_cli.wado/$cm_export__run"() {
         };
         $sroa_$pattern_temp_0_0_8 = builtin::i32_wrap_i64(local.tee $cm_pair_6("wasi/stream-new"()));
         is_negative_103 = builtin::i32_wrap_i64($cm_pair_6 >> 32_i64);
-        $sroa_$pattern_temp_0_0_8 = "./cm_future_read_cli.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_8);
+        $sroa_$pattern_temp_0_0_8 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_8);
         builtin::array_copy<u8>(local.tee line_28(builtin::array_new<u8>($sroa_out_used_562 + 1)), 0, $sroa_out_repr_561, 0, $sroa_out_used_562);
         builtin::array_set<u8>(line_28, $sroa_out_used_562, 10);
         drop("core:rt/cm_stream_write_raw_all_u8$specialized0"(is_negative_103, line_28, $sroa_out_used_562 + 1));
@@ -227,7 +223,7 @@ fn "./cm_future_read_cli.wado/$cm_export__run"() {
     } else {
         $sroa_$pattern_temp_0_0_8 = builtin::i32_wrap_i64(local.tee $cm_pair_6("wasi/stream-new"()));
         $sroa_out_used_562 = builtin::i32_wrap_i64($cm_pair_6 >> 32_i64);
-        $sroa_$pattern_temp_0_0_8 = "./cm_future_read_cli.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_8);
+        $sroa_$pattern_temp_0_0_8 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_8);
         builtin::array_copy<u8>(local.tee $sroa_out_repr_561(builtin::array_new<u8>(5)), 0, global:./cm_future_read_cli.wado::$const_obj_0, 0, 4);
         builtin::array_set<u8>($sroa_out_repr_561, 4, 10);
         drop("core:rt/cm_stream_write_raw_all_u8$specialized0$specialized0$sroa[data.repr]"($sroa_out_used_562, $sroa_out_repr_561));
@@ -237,7 +233,12 @@ fn "./cm_future_read_cli.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "./cm_future_read_cli.wado/$cm_future_read_i32"(handle) {
+fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
+    let a_4: i64;
+    return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
+}
+
+fn "core:prelude/async.wado/$cm_future_read_i32"(handle) {
     let packed_5: i32;
     let ptr: i32;
     let record: i32;
@@ -267,7 +268,7 @@ fn "./cm_future_read_cli.wado/$cm_future_read_i32"(handle) {
     return result;
 }
 
-fn "./cm_future_read_cli.wado/$cm_future_write_i32"(handle, value) {
+fn "core:prelude/async.wado/$cm_future_write_i32"(handle, value) {
     let ptr: i32;
     builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), value);
     if local.tee value("wasi/future-write:s32"(handle, ptr)) == -1 {
@@ -297,11 +298,6 @@ fn "./cm_future_read_cli.wado/$cm_future_write_i32"(handle, value) {
         break $inline_cm_future_write_result_0;
     };
     return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$1;
-}
-
-fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let a_4: i64;
-    return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
 }
 
 fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
@@ -345,6 +341,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

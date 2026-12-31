@@ -12,7 +12,7 @@ type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(3)
 
 type "functype//./affine_generic_struct_destructure_binds_instance_types.wado/$cm_export__run" = fn();  // TypeId(4)
 
-type "functype//./affine_generic_struct_destructure_binds_instance_types.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(5)
+type "functype//core:prelude/async.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(5)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(6)
 
@@ -43,11 +43,11 @@ fn "./affine_generic_struct_destructure_binds_instance_types.wado/$cm_export__ru
     $sroa_$pattern_temp_0_0_15 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/future-new:s32"()));
     $sroa_$pattern_temp_0_1_16 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     "wasi/future-drop-readable:s32"($sroa_$pattern_temp_0_0_15);
-    drop("./affine_generic_struct_destructure_binds_instance_types.wado/$cm_future_write_i32"($sroa_$pattern_temp_0_1_16, 1));
+    drop("core:prelude/async.wado/$cm_future_write_i32"($sroa_$pattern_temp_0_1_16, 1));
     "wasi/task-return"(0);
 }
 
-fn "./affine_generic_struct_destructure_binds_instance_types.wado/$cm_future_write_i32"(handle, value) {
+fn "core:prelude/async.wado/$cm_future_write_i32"(handle, value) {
     let ptr: i32;
     builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), value);
     if local.tee value("wasi/future-write:s32"(handle, ptr)) == -1 {

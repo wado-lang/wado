@@ -9,8 +9,8 @@ in [TODO.md](./TODO.md).
 - This crate is a workspace of its own and is excluded from the repository's,
   so that nothing at the repository root builds wgpu. Nothing here is built by
   `cargo build` at the repository root, `mise run test`, or the repository's
-  clippy and fmt jobs. The `test-webgpu` CI job is what builds, lints and tests
-  it, on every change that is not documentation.
+  clippy and fmt jobs. CI's `webgpu` target (`tools/test_targets.wado`) is what builds,
+  lints and tests it.
 - `wasi-webgpu-wasmtime` must build on the wasmtime the repository pins, since
   this crate shares `wado-host`'s `runner`.
 - A program behaves the same here as under `wado run`, which is the only reason

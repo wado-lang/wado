@@ -1235,18 +1235,6 @@ impl FunctionRef {
         }
     }
 
-    /// `intrinsic` at `type_args`.
-    pub fn of_intrinsic_at(intrinsic: Intrinsic, type_args: Vec<TypeId>) -> Self {
-        Self {
-            monomorph_info: Some(MonomorphInfo {
-                generic_name: intrinsic.name().to_string(),
-                impl_type_args: type_args,
-                method_type_args: Vec::new(),
-            }),
-            ..Self::of_intrinsic(intrinsic)
-        }
-    }
-
     /// Create a `FunctionRef` by extracting metadata from a resolved `TirFunction`.
     pub fn from_resolved(func: &TirFunction, module_source: ModuleSource) -> Self {
         Self {
@@ -1450,8 +1438,9 @@ pub enum TirExprKind {
         /// Type arguments pinned for a generic function reference (either via
         /// turbofish `identity::<i32>` or inferred from an expected `fn(...)`
         /// type at the use site). Empty for non-generic function references.
-        /// Consumed by the monomorphizer, which queues the corresponding
-        /// instantiation and rewrites `name` to the mangled form.
+        /// The monomorphizer consumes them, queuing the instantiation and
+        /// rewriting `name` to its mangled form. It leaves those of a function
+        /// with no body, which has no instance.
         type_args: Vec<TypeId>,
         /// The function declaration referenced, as [`FunctionRef::template`].
         template: Option<Box<TemplateId>>,
@@ -4460,9 +4449,9 @@ pub struct TirImpl {
 #[derive(Debug, Clone)]
 pub struct ClosureFunctor {
     pub module_source: ModuleSource,
-    /// Unique closure ID (matches the order closures are visited in the module)
+    /// The closure's index in the package, in the order lowering meets them.
     pub id: u32,
-    /// Name of the generated functor struct (e.g., `$Closure_0`)
+    /// Name of the generated functor struct (e.g., `$Closure_0@run`)
     pub struct_name: String,
     /// Type ID of the generated functor struct (bare struct type for definitions)
     pub struct_type_id: TypeId,

@@ -59,7 +59,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(24)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(25)
 
-type "functype//./value_copy_borrow_beside_field_write.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -76,10 +76,6 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./value_copy_borrow_beside_field_write.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(119, 97, 100, 111), used: 4 };
-
-fn "./value_copy_borrow_beside_field_write.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./value_copy_borrow_beside_field_write.wado/$cm_export__run"() {
     let $sroa_$sroa_log_count_14_0_147: i32;
@@ -204,7 +200,7 @@ fn "./value_copy_borrow_beside_field_write.wado/$cm_export__run"() {
     };
     $sroa_$sroa_log_count_14_0_147 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_109 = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_$sroa_log_count_14_0_147 = "./value_copy_borrow_beside_field_write.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$sroa_log_count_14_0_147);
+    $sroa_$sroa_log_count_14_0_147 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$sroa_log_count_14_0_147);
     builtin::array_copy<u8>(local.tee line_34(builtin::array_new<u8>($sroa_$sroa_log_count_14_1_148 + 1)), 0, $sroa_out_repr_538, 0, $sroa_$sroa_log_count_14_1_148);
     builtin::array_set<u8>(line_34, $sroa_$sroa_log_count_14_1_148, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_109, line_34, $sroa_$sroa_log_count_14_1_148 + 1);
@@ -285,6 +281,10 @@ fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

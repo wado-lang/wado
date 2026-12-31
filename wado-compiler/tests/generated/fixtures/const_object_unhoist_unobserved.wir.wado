@@ -117,7 +117,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(44)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(45)
 
-type "functype//./const_object_unhoist_unobserved.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(46)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(46)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -137,10 +137,6 @@ global global:./const_object_unhoist_unobserved.wado::$const_obj_1: ref Array<u8
 global global:./const_object_unhoist_unobserved.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(44, 34);
 global global:./const_object_unhoist_unobserved.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(114, 105, 103, 104, 116);
 global global:./const_object_unhoist_unobserved.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(108, 101, 102, 116);
-
-fn "./const_object_unhoist_unobserved.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./const_object_unhoist_unobserved.wado/$cm_export__run"() {
     let pos: i32;
@@ -199,7 +195,7 @@ fn "./const_object_unhoist_unobserved.wado/$cm_export__run"() {
     builtin::array_set<u8>($sroa_ser_buf_323.repr, pair, 125);
     pos = builtin::i32_wrap_i64(local.tee t("wasi/stream-new"()));
     pair = builtin::i32_wrap_i64(t >> 32_i64);
-    pos = "./const_object_unhoist_unobserved.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(pos);
+    pos = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(pos);
     builtin::array_copy<u8>(local.tee $sroa_$arg_4_repr_675(builtin::array_new<u8>(local.tee tens($sroa_ser_buf_323.used) + 1)), 0, $sroa_ser_buf_323.repr, 0, tens);
     builtin::array_set<u8>($sroa_$arg_4_repr_675, tens, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(pair, $sroa_$arg_4_repr_675, tens + 1);
@@ -312,6 +308,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:json/core:json/write_escaped_string<core:prelude/string.wado/String>"(buf, s) {

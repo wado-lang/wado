@@ -135,9 +135,8 @@ struct Cx<'a> {
 }
 
 /// The drop glue functions called so far, by name, each with the type it
-/// drops. They go in `entry`, the entry module.
+/// drops, in whose module it goes.
 struct DropGlue {
-    entry: ModuleSource,
     called: IndexMap<String, TypeId>,
     /// The glue that exists already, from elaborating before monomorphization.
     prebuilt: IndexSet<String>,
@@ -563,7 +562,6 @@ pub fn elaborate_affine_drops(project: &mut Package) {
     };
 
     let mut glue = DropGlue {
-        entry: project.entry_module_source.clone(),
         called: IndexMap::default(),
         prebuilt: IndexSet::default(),
     };
@@ -578,12 +576,13 @@ pub fn elaborate_affine_drops(project: &mut Package) {
         }
     }
     let glue_functions = build_called_glue(affine_types, &mut glue);
-    let entry = project
-        .tir_modules
-        .get_mut(&project.entry_module_source)
-        .expect("the entry module is loaded");
     for function in glue_functions {
-        entry.functions.push(Rc::new(RefCell::new(function)));
+        project
+            .tir_modules
+            .get_mut(&function.module_source)
+            .expect("the module of a type a body drops is loaded")
+            .functions
+            .push(Rc::new(RefCell::new(function)));
     }
 }
 
@@ -653,7 +652,6 @@ fn elaborate_instances(
     affine_types: AffineTypes,
 ) -> Vec<TirFunction> {
     let mut glue = DropGlue {
-        entry: flat.entry_module_source.clone(),
         called: IndexMap::default(),
         prebuilt: flat
             .functions
@@ -698,7 +696,7 @@ fn build_drop_glue(
     affine_types: AffineTypes,
     glue: &mut DropGlue,
 ) -> TirFunction {
-    let entry = glue.entry.clone();
+    let home = affine_types.tt.borrow().synthesized_home(type_id);
     let params = vec![common::synth_param("value", 0, type_id)];
     let mut locals = common::locals_from_params(&params);
     let mut local_count = locals.len() as u32;
@@ -714,7 +712,7 @@ fn build_drop_glue(
         targets: Vec::new(),
         expanding: Vec::new(),
         glue,
-        module: entry.clone(),
+        module: home.clone(),
         drop_self: None,
         moved_locals: IndexSet::default(),
     };
@@ -735,7 +733,7 @@ fn build_drop_glue(
         TirBlock::new(stmts, synth_span()),
         locals,
     );
-    function.module_source = entry;
+    function.module_source = home;
     function
 }
 
@@ -1117,19 +1115,22 @@ fn drop_parts(scrutinee: TirExpr, type_id: TypeId, parts: Parts, cx: &mut Cx) ->
 /// glue. A holder naming a type parameter has no glue: this pass runs before
 /// monomorphization, which would have to instantiate it.
 fn drop_through_glue(scrutinee: TirExpr, type_id: TypeId, cx: &mut Cx) -> Vec<TirStmt> {
-    let name = {
+    let (name, home) = {
         let tt = cx.affine_types.tt.borrow();
         if tt.contains_type_param(type_id) {
             return Vec::new();
         }
-        drop_glue_name(&tt.mangle_type_arg_for_generic(type_id))
+        (
+            drop_glue_name(&tt.mangle_type_arg_for_generic(type_id)),
+            tt.synthesized_home(type_id),
+        )
     };
     cx.glue.called.entry(name.clone()).or_insert(type_id);
-    vec![expr_stmt(common::entry_call(
+    vec![expr_stmt(common::synthesized_call(
         &name,
         vec![scrutinee],
         TypeTable::UNIT,
-        cx.glue.entry.clone(),
+        home,
     ))]
 }
 

@@ -633,6 +633,7 @@ fn sparse(add: &mut impl FnMut(&str, Spec)) {
     let given = with(tokens(4), &selection);
     let capped = [&main[..], &[("softcap", f(0.5))]].concat();
     sparse_as("", &given, 0, &main);
+    sparse_as("PresentValue", &given, 2, &main);
     sparse_as("Softcap", &given, 0, &capped);
     let sunk = with(given.clone(), &[("SK", apart(&[HEADS[0]], 5))]);
     let every = [&main[..], &[("is_causal", i(0))]].concat();

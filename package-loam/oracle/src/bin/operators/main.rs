@@ -2902,6 +2902,14 @@ fn layer_normalizations(add: &mut impl FnMut(&str, Spec)) {
         "LayerNormalizationFront",
         normalization("LayerNormalization", Some(1), true, &[]),
     );
+    for (name, outputs) in [
+        ("LayerNormalizationMean", &["R", "Y"][..]),
+        ("LayerNormalizationInverseDeviation", &["R", "M", "Y"]),
+    ] {
+        let mut case = normalization("LayerNormalization", Some(-2), true, &[]);
+        case.nodes[0].outputs = outputs.iter().map(ToString::to_string).collect();
+        add(name, case);
+    }
     add(
         "RMSNormalizationFront",
         normalization("RMSNormalization", Some(2), false, &[]),

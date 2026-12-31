@@ -40,11 +40,11 @@ type "functype//wasi/$wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#[method]b
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//./cm_component_import_resource_option.wado/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#find" = fn() -> ref null "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>";  // TypeId(13)
+type "functype//./cm_component_import_resource_option.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//./cm_component_import_resource_option.wado/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#[method]box.value" = fn(ref null "core:prelude//$Resource") -> u32;  // TypeId(14)
+type "functype//./sub/wasm_import_cm_resource_option.wat/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#find" = fn() -> ref null "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>";  // TypeId(14)
 
-type "functype//./cm_component_import_resource_option.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./sub/wasm_import_cm_resource_option.wat/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#[method]box.value" = fn(ref null "core:prelude//$Resource") -> u32;  // TypeId(15)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(16)
 
@@ -90,26 +90,6 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:core:builtin::$shared$core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>$0: ref "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>" = struct.new "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>" { 0 };
 
-fn "./cm_component_import_resource_option.wado/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#find"() with Boxes {
-    let $outptr: i32;
-    let $disc: i32;
-    let $option_result: ref null "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>";
-    "wasi/$wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#find"(local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
-    $disc = builtin::load_u8($outptr);
-    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>$0;
-    if $disc != 0 {
-        $option_result = struct.new "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
-    }
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return $option_result;
-}
-
-fn "./cm_component_import_resource_option.wado/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#[method]box.value"(self) with Boxes::Box {
-    return "wasi/$wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#[method]box.value"(if @unlikely(ref.is_null(self.backing) == 0) {
-        unreachable;
-    }; self.value);
-}
-
 fn "./cm_component_import_resource_option.wado/$cm_export__run"() {
     let $sroa_t_h0_123: u32;
     let pos: i32;
@@ -122,10 +102,10 @@ fn "./cm_component_import_resource_option.wado/$cm_export__run"() {
     let line: ref Array<u8>;
     let $temp_1: ref null "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>";
     let $sroa_write_back_292: ref "core:prelude/string.wado//String";
-    if ref.test "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>::Some"(local.tee $temp_1("./cm_component_import_resource_option.wado/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#find"())) {
+    if ref.test "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>::Some"(local.tee $temp_1("./sub/wasm_import_cm_resource_option.wat/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#find"())) {
         found = ref.cast "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>::Some"($temp_1).payload_0;
         $temp_1 = global:core:builtin::$shared$core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>$0;
-        $sroa_t_h0_123 = "./cm_component_import_resource_option.wado/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#[method]box.value"(found);
+        $sroa_t_h0_123 = "./sub/wasm_import_cm_resource_option.wat/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#[method]box.value"(found);
         $sroa_out_repr_290 = builtin::array_new<u8>(16);
         $inline_core_prelude_string_wado_String__format___cm_component_import_resource_option_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_19: block {
             break $inline_core_prelude_string_wado_String__format___cm_component_import_resource_option_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_19;
@@ -166,15 +146,15 @@ fn "./cm_component_import_resource_option.wado/$cm_export__run"() {
             $sroa_out_repr_290 = $sroa_write_back_292.repr;
         }
         pos = $sroa_t_h0_123;
-        b13: block {
-            l14: loop {
-                break_if b13 pos < 2;
+        b11: block {
+            l12: loop {
+                break_if b11 pos < 2;
                 tens = local.tee pair(builtin::i32_wrap_i64(value - (local.tee q(value /u 100_i64) * 100_i64))) / 10;
                 builtin::array_set<u8>($sroa_out_repr_290, pos - 1, (48 + pair) - (tens * 10));
                 builtin::array_set<u8>($sroa_out_repr_290, pos - 2, 48 + tens);
                 pos = pos - 2;
                 value = q;
-                continue l14;
+                continue l12;
             };
         };
         if pos > 0 {
@@ -213,6 +193,26 @@ fn "./cm_component_import_resource_option.wado/$cm_export__run"() {
         }
     }
     "wasi/task-return"(0);
+}
+
+fn "./sub/wasm_import_cm_resource_option.wat/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#find"() with Boxes {
+    let $outptr: i32;
+    let $disc: i32;
+    let $option_result: ref null "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>";
+    "wasi/$wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#find"(local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    $disc = builtin::load_u8($outptr);
+    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>$0;
+    if $disc != 0 {
+        $option_result = struct.new "core:prelude/option.wado//Option<./sub/wasm_import_cm_resource_option.wat/Boxes::Box>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
+    }
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return $option_result;
+}
+
+fn "./sub/wasm_import_cm_resource_option.wat/$cm_binding__wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#[method]box.value"(self) with Boxes::Box {
+    return "wasi/$wado:calc-dependency5d5bb54a1a74c2a6/boxes@0.1.0#[method]box.value"(if @unlikely(ref.is_null(self.backing) == 0) {
+        unreachable;
+    }; self.value);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

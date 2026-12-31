@@ -87,7 +87,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(35)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(36)
 
-type "functype//./opt_fusion_temp_used_after.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(37)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(37)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -243,7 +243,7 @@ fn "./opt_fusion_temp_used_after.wado/run"() with Stdout {
     };
     $sroa_$iter_0_next_137 = builtin::i32_wrap_i64(local.tee x_91("wasi/stream-new"()));
     current = builtin::i32_wrap_i64(x_91 >> 32_i64);
-    $sroa_$iter_0_next_137 = "./opt_fusion_temp_used_after.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_137);
+    $sroa_$iter_0_next_137 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_137);
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $sroa_slot_135(out_27.used) + 1)), 0, out_27.repr, 0, $sroa_slot_135);
     builtin::array_set<u8>(arr, $sroa_slot_135, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(current, arr, $sroa_slot_135 + 1);
@@ -254,10 +254,6 @@ fn "./opt_fusion_temp_used_after.wado/run"() with Stdout {
         "./opt_fusion_temp_used_after.wado/run$cold0"(total);
         unreachable;
     }
-}
-
-fn "./opt_fusion_temp_used_after.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./opt_fusion_temp_used_after.wado/$cm_export__run"() {
@@ -376,6 +372,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

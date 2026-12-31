@@ -209,7 +209,7 @@ type "functype//wasi/stream-cancel-read" = fn(i32) -> u32;  // TypeId(71)
 
 type "functype//wasi/stream-drop-readable" = fn(i32);  // TypeId(72)
 
-type "functype//./cm_stream_cancel_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(73)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(73)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-read from "wasi/stream-read";
@@ -234,10 +234,6 @@ global global:./cm_stream_cancel_read.wado::$const_obj_0: ref Array<u8> = array.
 global global:./cm_stream_cancel_read.wado::$const_obj_1: ref "core:prelude/list.wado//List<u8>" = struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(), used: 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>$1: ref "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>" = struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>" { 0 };
-
-fn "./cm_stream_cancel_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./cm_stream_cancel_read.wado/$cm_export__run"() {
     let handle_19: i32;
@@ -270,7 +266,7 @@ fn "./cm_stream_cancel_read.wado/$cm_export__run"() {
     } } }, items: global:./cm_stream_cancel_read.wado::$const_obj_1 } } } } });
     handle_19 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
     $sroa_slot_33 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
-    handle_19 = "./cm_stream_cancel_read.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(handle_19);
+    handle_19 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(handle_19);
     builtin::array_copy<u8>(local.tee line_70(builtin::array_new<u8>(10)), 0, global:./cm_stream_cancel_read.wado::$const_obj_0, 0, 9);
     builtin::array_set<u8>(line_70, 9, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_slot_33, line_70);
@@ -469,6 +465,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

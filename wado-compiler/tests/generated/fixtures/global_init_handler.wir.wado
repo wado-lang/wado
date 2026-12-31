@@ -29,11 +29,11 @@ struct ./global_init_handler.wado//$Context {  // TypeId(4)
     ./global_init_handler.wado/Counter: ref null "./global_init_handler.wado//$Dispatch_./global_init_handler.wado/Counter",
 }
 
-struct ./global_init_handler.wado//$Closure_0 {  // TypeId(5)
+struct ./global_init_handler.wado//$Closure_0@$initialize_module {  // TypeId(5)
     $capture_0: ref "./global_init_handler.wado//Tally",
 }
 
-struct ./global_init_handler.wado//$Closure_1 {  // TypeId(6)
+struct ./global_init_handler.wado//$Closure_1@$initialize_module {  // TypeId(6)
     $capture_0: ref "./global_init_handler.wado//Tally",
 }
 
@@ -112,9 +112,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::intern
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref Array<u8>, i32, i32) -> i32;  // TypeId(42)
 
-type "functype//./global_init_handler.wado/./global_init_handler.wado/$Closure_0::$call$dae[$context]" = fn(ref "./global_init_handler.wado//$Closure_0") -> i32;  // TypeId(43)
+type "functype//./global_init_handler.wado/./global_init_handler.wado/$Closure_0@$initialize_module::$call$dae[$context]" = fn(ref "./global_init_handler.wado//$Closure_0@$initialize_module") -> i32;  // TypeId(43)
 
-type "functype//./global_init_handler.wado/./global_init_handler.wado/$Closure_1::$call$dae[$context]" = fn(ref "./global_init_handler.wado//$Closure_1") -> i32;  // TypeId(44)
+type "functype//./global_init_handler.wado/./global_init_handler.wado/$Closure_1@$initialize_module::$call$dae[$context]" = fn(ref "./global_init_handler.wado//$Closure_1@$initialize_module") -> i32;  // TypeId(44)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(45)
 
@@ -132,7 +132,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(51)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(52)
 
-type "functype//./global_init_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(53)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(53)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -163,10 +163,6 @@ fn "./global_init_handler.wado/$effect_dispatch__./global_init_handler.wado/Coun
         "core:rt/panic"(array.new_data<u8>("no handler installed for `Counter::next`"), 40);
         unreachable;
     }
-}
-
-fn "./global_init_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./global_init_handler.wado/$cm_export__run"() {
@@ -255,7 +251,7 @@ fn "./global_init_handler.wado/$cm_export__run"() {
     };
     $sroa_t_h0_590 = builtin::i32_wrap_i64(local.tee x_87("wasi/stream-new"()));
     $sroa_t_h1_591 = builtin::i32_wrap_i64(x_87 >> 32_i64);
-    $sroa_t_h0_590 = "./global_init_handler.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_590);
+    $sroa_t_h0_590 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_590);
     builtin::array_copy<u8>(local.tee line_20(builtin::array_new<u8>($sroa_out_used_615 + 1)), 0, $sroa_out_repr_614, 0, $sroa_out_used_615);
     builtin::array_set<u8>(line_20, $sroa_out_used_615, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_t_h1_591, line_20, $sroa_out_used_615 + 1);
@@ -266,8 +262,8 @@ fn "./global_init_handler.wado/$cm_export__run"() {
 
 fn "./global_init_handler.wado/$initialize_module"() {
     let $context_3: ref "./global_init_handler.wado//$Context";
-    global:./global_init_handler.wado::COUNTED = "./global_init_handler.wado/$effect_dispatch__./global_init_handler.wado/Counter__next"(local.tee $context_3(struct.new "./global_init_handler.wado//$Context" { ./global_init_handler.wado/Counter: struct.new "./global_init_handler.wado//$Dispatch_./global_init_handler.wado/Counter" { op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./global_init_handler.wado//$Closure_0" { $capture_0: struct.new "./global_init_handler.wado//Tally" { value: 10 } }, func: ref.func "closure/./global_init_handler.wado/$closure_wrapper_0" } } })) + "./global_init_handler.wado/$effect_dispatch__./global_init_handler.wado/Counter__next"($context_3);
-    global:./global_init_handler.wado::AGAIN = "./global_init_handler.wado/$effect_dispatch__./global_init_handler.wado/Counter__next"(struct.new "./global_init_handler.wado//$Context" { ./global_init_handler.wado/Counter: struct.new "./global_init_handler.wado//$Dispatch_./global_init_handler.wado/Counter" { op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./global_init_handler.wado//$Closure_1" { $capture_0: struct.new "./global_init_handler.wado//Tally" { value: 100 } }, func: ref.func "closure/./global_init_handler.wado/$closure_wrapper_1" } } });
+    global:./global_init_handler.wado::COUNTED = "./global_init_handler.wado/$effect_dispatch__./global_init_handler.wado/Counter__next"(local.tee $context_3(struct.new "./global_init_handler.wado//$Context" { ./global_init_handler.wado/Counter: struct.new "./global_init_handler.wado//$Dispatch_./global_init_handler.wado/Counter" { op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./global_init_handler.wado//$Closure_0@$initialize_module" { $capture_0: struct.new "./global_init_handler.wado//Tally" { value: 10 } }, func: ref.func "closure/./global_init_handler.wado/$closure_wrapper_0" } } })) + "./global_init_handler.wado/$effect_dispatch__./global_init_handler.wado/Counter__next"($context_3);
+    global:./global_init_handler.wado::AGAIN = "./global_init_handler.wado/$effect_dispatch__./global_init_handler.wado/Counter__next"(struct.new "./global_init_handler.wado//$Context" { ./global_init_handler.wado/Counter: struct.new "./global_init_handler.wado//$Dispatch_./global_init_handler.wado/Counter" { op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./global_init_handler.wado//$Closure_1@$initialize_module" { $capture_0: struct.new "./global_init_handler.wado//Tally" { value: 100 } }, func: ref.func "closure/./global_init_handler.wado/$closure_wrapper_1" } } });
 }
 
 fn "./global_init_handler.wado/run$cold0"() with Stdout {
@@ -475,6 +471,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
@@ -711,14 +711,14 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
 }
 
-fn "./global_init_handler.wado/./global_init_handler.wado/$Closure_0::$call$dae[$context]"(self) {
+fn "./global_init_handler.wado/./global_init_handler.wado/$Closure_0@$initialize_module::$call$dae[$context]"(self) {
     let self_1: ref "./global_init_handler.wado//Tally";
     let $load_2: i32;
     local.tee self_1(self.$capture_0).value = local.tee $load_2(self_1.value + 1);
     return $load_2;
 }
 
-fn "./global_init_handler.wado/./global_init_handler.wado/$Closure_1::$call$dae[$context]"(self) {
+fn "./global_init_handler.wado/./global_init_handler.wado/$Closure_1@$initialize_module::$call$dae[$context]"(self) {
     let self_1: ref "./global_init_handler.wado//Tally";
     let $load_2: i32;
     local.tee self_1(self.$capture_0).value = local.tee $load_2(self_1.value + 1);
@@ -796,11 +796,11 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
 }
 
 fn "closure/./global_init_handler.wado/$closure_wrapper_0"($env, $p_0) {
-    return "./global_init_handler.wado/./global_init_handler.wado/$Closure_0::$call$dae[$context]"(ref.cast "./global_init_handler.wado//$Closure_0"($env));
+    return "./global_init_handler.wado/./global_init_handler.wado/$Closure_0@$initialize_module::$call$dae[$context]"(ref.cast "./global_init_handler.wado//$Closure_0@$initialize_module"($env));
 }
 
 fn "closure/./global_init_handler.wado/$closure_wrapper_1"($env, $p_0) {
-    return "./global_init_handler.wado/./global_init_handler.wado/$Closure_1::$call$dae[$context]"(ref.cast "./global_init_handler.wado//$Closure_1"($env));
+    return "./global_init_handler.wado/./global_init_handler.wado/$Closure_1@$initialize_module::$call$dae[$context]"(ref.cast "./global_init_handler.wado//$Closure_1@$initialize_module"($env));
 }
 
 export fn "./global_init_handler.wado/$cm_export__run" as "run"

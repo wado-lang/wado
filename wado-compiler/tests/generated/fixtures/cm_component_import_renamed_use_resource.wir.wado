@@ -145,15 +145,15 @@ type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(62)
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(63)
 
-type "functype//./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[constructor]thing" = fn(i32) -> i32;  // TypeId(64)
+type "functype//./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[constructor]thing" = fn(i32) -> i32;  // TypeId(64)
 
-type "functype//./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/other#[constructor]thing" = fn(i32) -> i32;  // TypeId(65)
+type "functype//./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/other#[constructor]thing" = fn(i32) -> i32;  // TypeId(65)
 
-type "functype//./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[method]thing.get" = fn(i32) -> i32;  // TypeId(66)
+type "functype//./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[method]thing.get" = fn(i32) -> i32;  // TypeId(66)
 
-type "functype//./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/other#[method]thing.get" = fn(i32) -> i32;  // TypeId(67)
+type "functype//./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/other#[method]thing.get" = fn(i32) -> i32;  // TypeId(67)
 
-type "functype//./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/other#both" = fn(i32, i32) -> i32;  // TypeId(68)
+type "functype//./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/other#both" = fn(i32, i32) -> i32;  // TypeId(68)
 
 type "functype//core:rt/core:rt/inspect_slot<./sub/wasm_import_cm_renamed_use.wat/Other::Thing>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(69)
 
@@ -185,44 +185,24 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[constructor]thing"(n) with Geo::Thing {
-    return "wasi/$a:x-dependency327d4a6196bdf434/geo#[constructor]thing"(n);
-}
-
-fn "./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/other#[constructor]thing"(n) with Other::Thing {
-    return "wasi/$a:x-dependency327d4a6196bdf434/other#[constructor]thing"(n);
-}
-
-fn "./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[method]thing.get"(self) with Geo::Thing {
-    return "wasi/$a:x-dependency327d4a6196bdf434/geo#[method]thing.get"(self);
-}
-
-fn "./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/other#[method]thing.get"(self) with Other::Thing {
-    return "wasi/$a:x-dependency327d4a6196bdf434/other#[method]thing.get"(self);
-}
-
-fn "./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/other#both"(a, b) with Other {
-    return "wasi/$a:x-dependency327d4a6196bdf434/other#both"(a, b);
-}
-
 fn "./cm_component_import_renamed_use_resource.wado/$cm_export__$test_0_two_resources_named__thing_"() {
     let theirs: i32;
     let mine: i32;
     let $v_0: i32;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    theirs = "./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[constructor]thing"(3);
-    mine = "./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/other#[constructor]thing"(4);
-    if @unlikely(local.tee $v_0("./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[method]thing.get"(theirs)) != 3) {
+    theirs = "./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[constructor]thing"(3);
+    mine = "./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/other#[constructor]thing"(4);
+    if @unlikely(local.tee $v_0("./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[method]thing.get"(theirs)) != 3) {
         cold_path;
         "./cm_component_import_renamed_use_resource.wado/$test_0_two_resources_named__thing_$cold1"($v_0);
         unreachable;
     }
-    if @unlikely(local.tee $v_0("./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/other#[method]thing.get"(mine)) != 4) {
+    if @unlikely(local.tee $v_0("./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/other#[method]thing.get"(mine)) != 4) {
         cold_path;
         "./cm_component_import_renamed_use_resource.wado/$test_0_two_resources_named__thing_$cold0"($v_0);
         unreachable;
     }
-    if @unlikely(local.tee $v_0("./cm_component_import_renamed_use_resource.wado/$cm_binding__a:x-dependency327d4a6196bdf434/other#both"(theirs, mine)) != 3004) {
+    if @unlikely(local.tee $v_0("./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/other#both"(theirs, mine)) != 3004) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_two_resources_named__thing_ at ./cm_component_import_renamed_use_resource.wado:11
 condition: comp::Other::both(&theirs, &mine) == 3004
@@ -262,6 +242,26 @@ fn "./cm_component_import_renamed_use_resource.wado/$test_0_two_resources_named_
 condition: theirs.get() == 3
 theirs.get(): "), used: 152 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
+}
+
+fn "./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[constructor]thing"(n) with Geo::Thing {
+    return "wasi/$a:x-dependency327d4a6196bdf434/geo#[constructor]thing"(n);
+}
+
+fn "./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/other#[constructor]thing"(n) with Other::Thing {
+    return "wasi/$a:x-dependency327d4a6196bdf434/other#[constructor]thing"(n);
+}
+
+fn "./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/geo#[method]thing.get"(self) with Geo::Thing {
+    return "wasi/$a:x-dependency327d4a6196bdf434/geo#[method]thing.get"(self);
+}
+
+fn "./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/other#[method]thing.get"(self) with Other::Thing {
+    return "wasi/$a:x-dependency327d4a6196bdf434/other#[method]thing.get"(self);
+}
+
+fn "./sub/wasm_import_cm_renamed_use.wat/$cm_binding__a:x-dependency327d4a6196bdf434/other#both"(a, b) with Other {
+    return "wasi/$a:x-dependency327d4a6196bdf434/other#both"(a, b);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

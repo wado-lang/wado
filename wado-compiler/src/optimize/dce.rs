@@ -22,8 +22,7 @@ use crate::lower::plan::value_copy::copies_array_elements;
 use crate::module_source::ModuleSource;
 use crate::name::{is_module_init_function, retired_name};
 use crate::nir::{
-    FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance, builtin_type_args,
-    struct_instance,
+    FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance, struct_instance,
 };
 use crate::nir_arena::{
     BlockId, BlockNode, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
@@ -843,9 +842,7 @@ impl DceWalker<'_> {
                         // WIR build reads the type arguments of an intrinsic,
                         // and no operand need hold a value of one.
                         if callee.intrinsic().is_some() {
-                            let instance = (callee.monomorph_info.as_ref())
-                                .map(|info| info.method_type_args.as_slice());
-                            for &arg in builtin_type_args(type_args, instance) {
+                            for &arg in type_args {
                                 self.add_type(arg);
                             }
                         }

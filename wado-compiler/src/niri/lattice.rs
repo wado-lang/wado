@@ -11,7 +11,7 @@ use crate::const_eval::{
     MAX_SEQ_ELEMENTS, Value, eval_binary, eval_cast, eval_unary, is_moved_marker, prim_of,
 };
 use crate::module_source::ModuleSource;
-use crate::nir::{NirBinaryOp, NirUnaryOp, builtin_type_args};
+use crate::nir::{NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{ArmData, BlockId, Body, ExprId, ExprKind, Operand, PatId, StmtKind};
 use crate::nir_value_graph::{ValueId, ValueKind, value_kind_to_const};
 use crate::primitive::PrimitiveType;
@@ -638,9 +638,8 @@ impl Interpreter<'_> {
         };
         let args = &args[..];
         match &builtin {
-            CtfeBuiltin::SizeOf(instance_ty) => {
-                let instance = instance_ty.as_ref().map(std::slice::from_ref);
-                let &[ty] = builtin_type_args(type_args, instance) else {
+            CtfeBuiltin::SizeOf => {
+                let &[ty] = &type_args[..] else {
                     unreachable!("`size_of` takes one type argument");
                 };
                 let width = self

@@ -46,7 +46,7 @@ struct ./guest_effect_handler_list_view.wado//$Context {  // TypeId(7)
     ./sub/wasm_import_cm_guest_effect_list.wat/Host: ref null "./guest_effect_handler_list_view.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_list.wat/Host",
 }
 
-struct ./guest_effect_handler_list_view.wado//$Closure_0 {  // TypeId(8)
+struct ./guest_effect_handler_list_view.wado//$Closure_0@run {  // TypeId(8)
     $capture_0: ref "./guest_effect_handler_list_view.wado//Summing",
 }
 
@@ -83,11 +83,11 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
-type "functype//./guest_effect_handler_list_view.wado/$cm_binding__wado:lists-dependency0726db5352675665/scale@0.1.0#ask" = fn(ref "./guest_effect_handler_list_view.wado//$Context") -> u32;  // TypeId(24)
+type "functype//./guest_effect_handler_list_view.wado/$cm_export__run" = fn();  // TypeId(24)
 
-type "functype//./guest_effect_handler_list_view.wado/$cm_export__run" = fn();  // TypeId(25)
+type "functype//./guest_effect_handler_list_view.wado/$cm_export__wado:lists/host@0.1.0#weigh" = fn(i32, i32, i32, i32) -> i32;  // TypeId(25)
 
-type "functype//./guest_effect_handler_list_view.wado/$cm_export__wado:lists/host@0.1.0#weigh" = fn(i32, i32, i32, i32) -> i32;  // TypeId(26)
+type "functype//./sub/wasm_import_cm_guest_effect_list.wat/$cm_binding__wado:lists-dependency0726db5352675665/scale@0.1.0#ask" = fn(ref "./guest_effect_handler_list_view.wado//$Context") -> u32;  // TypeId(26)
 
 type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(27)
 
@@ -149,7 +149,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(56)
 
-type "functype//./guest_effect_handler_list_view.wado/./guest_effect_handler_list_view.wado/$Closure_0::$call$dae[self,$context]" = fn(ref null "core:linear//ListView<u8>", ref null "core:linear//ListView<f32>") -> u32;  // TypeId(57)
+type "functype//./guest_effect_handler_list_view.wado/./guest_effect_handler_list_view.wado/$Closure_0@run::$call$dae[self,$context]" = fn(ref null "core:linear//ListView<u8>", ref null "core:linear//ListView<f32>") -> u32;  // TypeId(57)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(58)
 
@@ -171,7 +171,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(66)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(67)
 
-type "functype//./guest_effect_handler_list_view.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(68)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(68)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -204,20 +204,6 @@ global global:core:prelude/numeric.wado::$const_obj_11: ref "core:prelude/string
 global global:core:builtin::$shared$./guest_effect_handler_list_view.wado//Summing$0: ref "./guest_effect_handler_list_view.wado//Summing" = struct.new "./guest_effect_handler_list_view.wado//Summing" {};
 global global:core:builtin::$shared$./guest_effect_handler_list_view.wado//$Context$1: ref "./guest_effect_handler_list_view.wado//$Context" = struct.new "./guest_effect_handler_list_view.wado//$Context" { ./sub/wasm_import_cm_guest_effect_list.wat/Host: ref.null none };
 
-fn "./guest_effect_handler_list_view.wado/$cm_binding__wado:lists-dependency0726db5352675665/scale@0.1.0#ask"($context) with Scale {
-    let outer: ref null "./guest_effect_handler_list_view.wado//$Context";
-    let $answer: u32;
-    outer = global:./guest_effect_handler_list_view.wado::$dependency_call;
-    global:./guest_effect_handler_list_view.wado::$dependency_call = $context;
-    $answer = "wasi/$wado:lists-dependency0726db5352675665/scale@0.1.0#ask"();
-    global:./guest_effect_handler_list_view.wado::$dependency_call = outer;
-    return $answer;
-}
-
-fn "./guest_effect_handler_list_view.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./guest_effect_handler_list_view.wado/$cm_export__run"() {
     let $sroa_out_used_591: i32;
     let t_4: u32;
@@ -227,7 +213,7 @@ fn "./guest_effect_handler_list_view.wado/$cm_export__run"() {
     let value_67: u64;
     let $sroa_write_back_594: ref "core:prelude/string.wado//String";
     let $context_3: ref "./guest_effect_handler_list_view.wado//$Context";
-    t_4 = "./guest_effect_handler_list_view.wado/$cm_binding__wado:lists-dependency0726db5352675665/scale@0.1.0#ask"(local.tee $context_3(struct.new "./guest_effect_handler_list_view.wado//$Context" { ./sub/wasm_import_cm_guest_effect_list.wat/Host: struct.new "./guest_effect_handler_list_view.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_list.wat/Host" { op_weigh: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./guest_effect_handler_list_view.wado//$Closure_0" { $capture_0: global:core:builtin::$shared$./guest_effect_handler_list_view.wado//Summing$0 }, func: ref.func "closure/./guest_effect_handler_list_view.wado/$closure_wrapper_0" } } }));
+    t_4 = "./sub/wasm_import_cm_guest_effect_list.wat/$cm_binding__wado:lists-dependency0726db5352675665/scale@0.1.0#ask"(local.tee $context_3(struct.new "./guest_effect_handler_list_view.wado//$Context" { ./sub/wasm_import_cm_guest_effect_list.wat/Host: struct.new "./guest_effect_handler_list_view.wado//$Dispatch_./sub/wasm_import_cm_guest_effect_list.wat/Host" { op_weigh: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./guest_effect_handler_list_view.wado//$Closure_0@run" { $capture_0: global:core:builtin::$shared$./guest_effect_handler_list_view.wado//Summing$0 }, func: ref.func "closure/./guest_effect_handler_list_view.wado/$closure_wrapper_0" } } }));
     $sroa_out_repr_590 = builtin::array_new<u8>(16);
     $sroa_out_used_591 = 0;
     $inline_core_prelude_string_wado_String__format___guest_effect_handler_list_view_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_19: block {
@@ -245,7 +231,7 @@ fn "./guest_effect_handler_list_view.wado/$cm_export__run"() {
         break $inline_core_prelude_string_wado_String__format___guest_effect_handler_list_view_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_36;
     };
     "core:cli/println"($sroa_out_repr_590, $sroa_out_used_591);
-    t_4 = "./guest_effect_handler_list_view.wado/$cm_binding__wado:lists-dependency0726db5352675665/scale@0.1.0#ask"($context_3);
+    t_4 = "./sub/wasm_import_cm_guest_effect_list.wat/$cm_binding__wado:lists-dependency0726db5352675665/scale@0.1.0#ask"($context_3);
     $sroa_out_repr_590 = builtin::array_new<u8>(16);
     $sroa_out_used_591 = 0;
     $inline_core_prelude_string_wado_String__format___guest_effect_handler_list_view_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_specialized0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_19: block {
@@ -371,6 +357,16 @@ fn "./guest_effect_handler_list_view.wado/$cm_export__wado:lists/host@0.1.0#weig
     return $p_1;
 }
 
+fn "./sub/wasm_import_cm_guest_effect_list.wat/$cm_binding__wado:lists-dependency0726db5352675665/scale@0.1.0#ask"($context) with Scale {
+    let outer: ref null "./guest_effect_handler_list_view.wado//$Context";
+    let $answer: u32;
+    outer = global:./guest_effect_handler_list_view.wado::$dependency_call;
+    global:./guest_effect_handler_list_view.wado::$dependency_call = $context;
+    $answer = "wasi/$wado:lists-dependency0726db5352675665/scale@0.1.0#ask"();
+    global:./guest_effect_handler_list_view.wado::$dependency_call = outer;
+    return $answer;
+}
+
 fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     let $sroa_$pattern_temp_0_0_28: i32;
     let $sroa_$pattern_temp_0_1_29: i32;
@@ -378,7 +374,7 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./guest_effect_handler_list_view.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(line_18, $mv$message$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_18, $mv$message$used + 1);
@@ -999,6 +995,10 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
     let f_1: ref "core:prelude/format.wado//Formatter";
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
@@ -1526,7 +1526,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string
     };
 }
 
-fn "./guest_effect_handler_list_view.wado/./guest_effect_handler_list_view.wado/$Closure_0::$call$dae[self,$context]"(data, weights) {
+fn "./guest_effect_handler_list_view.wado/./guest_effect_handler_list_view.wado/$Closure_0@run::$call$dae[self,$context]"(data, weights) {
     return "./guest_effect_handler_list_view.wado/./guest_effect_handler_list_view.wado/Summing^./sub/wasm_import_cm_guest_effect_list.wat/Host::weigh$dae[self]"(data, weights);
 }
 
@@ -1733,7 +1733,7 @@ fn "core:prelude/numeric.wado/f32::inspect_into$sroa[self.value]$specialized0$sr
 }
 
 fn "closure/./guest_effect_handler_list_view.wado/$closure_wrapper_0"($env, $p_0, $p_1, $p_2) {
-    return "./guest_effect_handler_list_view.wado/./guest_effect_handler_list_view.wado/$Closure_0::$call$dae[self,$context]"($p_0, $p_1);
+    return "./guest_effect_handler_list_view.wado/./guest_effect_handler_list_view.wado/$Closure_0@run::$call$dae[self,$context]"($p_0, $p_1);
 }
 
 export fn "./guest_effect_handler_list_view.wado/$cm_export__run" as "run"

@@ -7,7 +7,7 @@
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::MarkerBridge;
-use crate::tir::{CallArg, FunctionRef, MonomorphInfo, TypeId};
+use crate::tir::{CallArg, FunctionRef, TypeId};
 use crate::type_table::TypeTable;
 
 /// A bridge helper: its name, homed where its head type is declared.
@@ -55,12 +55,11 @@ struct MarkerCall {
 fn marker_call(tt: &TypeTable, func: &FunctionRef, type_args: &[TypeId]) -> Option<MarkerCall> {
     let marker = func.intrinsic()?;
     let bridge = *MarkerBridge::ALL.iter().find(|b| b.marker() == marker)?;
-    let mi = func.monomorph_info.as_ref();
     let (head, member) = if bridge.names_member() {
-        let [head, member] = marker_type_args::<2>(type_args, mi, marker);
+        let [head, member] = marker_type_args::<2>(type_args, marker);
         (head, Some(member))
     } else {
-        let [shape] = marker_type_args::<1>(type_args, mi, marker);
+        let [shape] = marker_type_args::<1>(type_args, marker);
         (shape, None)
     };
     (!tt.contains_type_param(head)).then_some(MarkerCall {
@@ -104,26 +103,11 @@ pub(crate) fn bridged_type(
     tag_subject(tt, func, args).or_else(|| marker_call(tt, func, type_args).map(|call| call.head))
 }
 
-/// The `N` type args a bridge marker names: the call's own, else the method's,
-/// else the `impl`'s.
-fn marker_type_args<const N: usize>(
-    type_args: &[TypeId],
-    mi: Option<&MonomorphInfo>,
-    marker: Intrinsic,
-) -> [TypeId; N] {
-    let ta = if type_args.is_empty() {
-        let mi =
-            mi.unwrap_or_else(|| panic!("{marker} marker without type args or monomorph info"));
-        if mi.method_type_args.is_empty() {
-            &mi.impl_type_args
-        } else {
-            &mi.method_type_args
-        }
-    } else {
-        type_args
-    };
-    *ta.first_chunk::<N>()
-        .unwrap_or_else(|| panic!("{marker} marker expects {N} type args, got {ta:?}"))
+/// The `N` type args a bridge marker names.
+fn marker_type_args<const N: usize>(type_args: &[TypeId], marker: Intrinsic) -> [TypeId; N] {
+    *type_args
+        .first_chunk::<N>()
+        .unwrap_or_else(|| panic!("{marker} marker expects {N} type args, got {type_args:?}"))
 }
 
 #[cfg(test)]

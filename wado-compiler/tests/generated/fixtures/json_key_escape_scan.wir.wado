@@ -227,7 +227,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(90)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(91)
 
-type "functype//./json_key_escape_scan.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(92)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(92)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -248,10 +248,6 @@ global global:./json_key_escape_scan.wado::$const_obj_1: ref Array<u8> = array.n
 global global:./json_key_escape_scan.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(112, 114, 105, 99, 101, 95, 105, 100);
 global global:./json_key_escape_scan.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98, 108, 111, 99, 107, 34, 105, 100), used: 8 };
 global global:./json_key_escape_scan.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(97, 114, 101, 97, 95, 105, 100);
-
-fn "./json_key_escape_scan.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./json_key_escape_scan.wado/$cm_export__run"() {
     let $sroa_ser_buf_184: ref "core:prelude/string.wado//String";
@@ -346,7 +342,7 @@ fn "./json_key_escape_scan.wado/$cm_export__run"() {
     };
     new_used_331 = builtin::i32_wrap_i64(local.tee $sroa_area_area_id_181("wasi/stream-new"()));
     start_332 = builtin::i32_wrap_i64($sroa_area_area_id_181 >> 32_i64);
-    new_used_331 = "./json_key_escape_scan.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(new_used_331);
+    new_used_331 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(new_used_331);
     builtin::array_copy<u8>(local.tee line_86(builtin::array_new<u8>(local.tee self_83($sroa_ser_buf_184.used) + 1)), 0, $sroa_ser_buf_184.repr, 0, self_83);
     builtin::array_set<u8>(line_86, self_83, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(start_332, line_86, self_83 + 1);
@@ -613,6 +609,10 @@ fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<core:serde/SerializeError>"(msg, value) {

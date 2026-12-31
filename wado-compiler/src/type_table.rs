@@ -1977,6 +1977,15 @@ impl TypeTable {
         }
     }
 
+    /// The module a function synthesized for the type `id` belongs to, whichever
+    /// program asks: the one declaring the type, or the prelude for a type
+    /// nothing declares.
+    #[must_use]
+    pub fn synthesized_home(&self, id: TypeId) -> ModuleSource {
+        self.nominal_head(id)
+            .map_or_else(ModuleSource::prelude, |(_, module)| module)
+    }
+
     pub fn register_decl_type(&mut self, key: AstId, type_id: TypeId) {
         self.type_by_symbol.insert(key, type_id);
         self.declared_by(type_id, key);

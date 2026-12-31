@@ -337,8 +337,8 @@ impl Interner {
         // package *does* define means the call and the definition disagree on
         // some other part of the identity — the call then binds to a body-less
         // stub and only surfaces as an unsatisfied trait bound at WIR build.
-        // A module of intrinsics or imports defines nothing, so a call into one
-        // is a stub whatever the package names its own functions.
+        // A module of intrinsics or imports declares functions no body defines,
+        // so a call into one may be a stub whatever the package names its own.
         #[cfg(debug_assertions)]
         if !func_ref.module_source.is_builtin() && !func_ref.module_source.is_binding() {
             let name = &func_ref.name;
@@ -2222,7 +2222,7 @@ impl FunctionTranslator<'_, '_> {
                         is_mut,
                     }),
             );
-            let func = nir::FunctionRef::closure_call(&functor.module_source, functor.id);
+            let func = nir::FunctionRef::closure_call(&functor.module_source, &functor.struct_name);
             let func_id = self.base.interner.borrow_mut().resolve(&func);
             return self.alloc_expr(
                 ExprKind::call(func_id, Vec::new(), nir_args),
@@ -2568,7 +2568,7 @@ impl FunctionTranslator<'_, '_> {
         result_type: tir::TypeId,
     ) -> ExprKind {
         if args.len() == 1
-            && let Some(type_id) = value_copy::copy_value_type_arg(func)
+            && let Some(type_id) = value_copy::copy_value_type_arg(func, type_args)
             && let Some((helper_module, helper_name)) = self
                 .base
                 .value_copy

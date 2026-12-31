@@ -49,7 +49,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(20)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(21)
 
-type "functype//./closure_fn_param_specialization_through_ref_capture.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -66,10 +66,6 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./closure_fn_param_specialization_through_ref_capture.wado::$const_obj_0: ref Array<i64> = array.new_fixed<i64>(5_i64, 6_i64, 7_i64);
 
-fn "./closure_fn_param_specialization_through_ref_capture.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./closure_fn_param_specialization_through_ref_capture.wado/$cm_export__run"() {
     let $sroa_$iter_0_next_28: i32;
     let $licm_arith_34: bool;
@@ -81,7 +77,7 @@ fn "./closure_fn_param_specialization_through_ref_capture.wado/$cm_export__run"(
     let arr: ref Array<u8>;
     key = black_box(6_i64);
     $sroa_$iter_0_next_28 = 0;
-    $sroa_$iter_0_next_28 = $inline_first__Closure_0_sroa_probe_value__4: block -> i32 {
+    $sroa_$iter_0_next_28 = $inline_first___closure_fn_param_specialization_through_ref_capture_wado__Closure_0_lookup_sroa_probe_value__4: block -> i32 {
         $licm_arith_34 = key > 0_i64;
         b0: block {
             l1: loop {
@@ -89,13 +85,13 @@ fn "./closure_fn_param_specialization_through_ref_capture.wado/$cm_export__run"(
                 $sroa_$iter_0_next_28 = local.tee current($sroa_$iter_0_next_28) + 1;
                 if $licm_arith_34 {
                     if builtin::array_get_value<i64>(global:./closure_fn_param_specialization_through_ref_capture.wado::$const_obj_0, current) == key {
-                        break $inline_first__Closure_0_sroa_probe_value__4: current;
+                        break $inline_first___closure_fn_param_specialization_through_ref_capture_wado__Closure_0_lookup_sroa_probe_value__4: current;
                     }
                 }
                 continue l1;
             };
         };
-        break $inline_first__Closure_0_sroa_probe_value__4: -1;
+        break $inline_first___closure_fn_param_specialization_through_ref_capture_wado__Closure_0_lookup_sroa_probe_value__4: -1;
     };
     out_38 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__format___closure_fn_param_specialization_through_ref_capture_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_19: block {
@@ -200,7 +196,7 @@ fn "./closure_fn_param_specialization_through_ref_capture.wado/$cm_export__run"(
     };
     $sroa_$iter_0_next_28 = builtin::i32_wrap_i64(local.tee key("wasi/stream-new"()));
     $licm_arith_34 = builtin::i32_wrap_i64(key >> 32_i64);
-    $sroa_$iter_0_next_28 = "./closure_fn_param_specialization_through_ref_capture.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_28);
+    $sroa_$iter_0_next_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_28);
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee current(out_38.used) + 1)), 0, out_38.repr, 0, current);
     builtin::array_set<u8>(arr, current, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($licm_arith_34, arr, current + 1);
@@ -255,6 +251,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
