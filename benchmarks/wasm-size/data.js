@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798731187163,
+  "lastUpdate": 1798735674072,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108561,6 +108561,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7ccc152163b6b63dd10e4bdc853bb38f90f5c964"
         },
         "date": 1798731185992,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f44a604f340a7d90d4625abe5990da997b9c96e5",
+          "message": "Merge pull request #3446 from wado-lang/gfx/amazing-cray-0k5p00\n\nperf(ci): the longest test job takes 31 minutes after a compiler change, not 45",
+          "timestamp": "2026-12-31T15:32:32Z",
+          "tree_id": "19a988136874ce0c36c8f00938bf0fbf407492bc",
+          "url": "https://github.com/wado-lang/wado/commit/f44a604f340a7d90d4625abe5990da997b9c96e5"
+        },
+        "date": 1798735673042,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
