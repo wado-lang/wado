@@ -14,7 +14,7 @@
 //! ```wado
 //! impl Waitable for V {
 //!     fn wait_on(&self) -> WaitOn {
-//!         return match self {
+//!         return match &self {
 //!             Self::A($member) => $member.wait_on(),
 //!             Self::B => _::Settled(_::Unreported),
 //!         };
@@ -34,19 +34,9 @@
 //! resolved with the rest of the module.
 
 use crate::ast::{
-<<<<<<< HEAD
     AstId, Block, CallExpr, EffectsSource, Expr, Function, INFERRED_QUALIFIER, Ident, IdentExpr,
     ImplBlock, Item, MatchArm, MatchExpr, MethodCallExpr, Module, NamedDecl, NamedType, Param,
-    Pattern, ReturnKeyword, ReturnStmt, SelfKind, Stmt, Type, Visibility,
-||||||| 5a90a099cc99
-    AstId, Block, CallExpr, EffectsSource, Expr, Function, Ident, IdentExpr, ImplBlock, Item,
-    MatchArm, MatchExpr, MethodCallExpr, Module, NamedType, Param, Pattern, ReturnKeyword,
-    ReturnStmt, SelfKind, Stmt, Type, Visibility,
-=======
-    AstId, Block, CallExpr, EffectsSource, Expr, Function, Ident, IdentExpr, ImplBlock, Item,
-    MatchArm, MatchExpr, MethodCallExpr, Module, NamedType, Param, Pattern, ReturnKeyword,
-    ReturnStmt, SelfKind, Stmt, Type, UnaryExpr, UnaryOp, Visibility,
->>>>>>> origin/main
+    Pattern, ReturnKeyword, ReturnStmt, SelfKind, Stmt, Type, UnaryExpr, UnaryOp, Visibility,
 };
 use crate::compiler_item::{CompilerItem, declaration_of, named_decl_of};
 use crate::defs::DefTable;
@@ -277,21 +267,13 @@ fn from_method(module: &mut Module, source: &Type, span: Span) -> Function {
     method(module, "from", vec![param], return_type, call, span)
 }
 
-<<<<<<< HEAD
-/// `fn wait_on(&self) -> WaitOn { return match self { … }; }`.
+/// `fn wait_on(&self) -> WaitOn { return match &self { … }; }`.
 fn waitable_method(
     module: &mut Module,
     cases: &[(String, bool)],
     wait_on: &NamedDecl,
     span: Span,
 ) -> Function {
-||||||| 5a90a099cc99
-/// `fn wait_on(&self) -> WaitOn { return match self { … }; }`.
-fn waitable_method(module: &mut Module, cases: &[(String, bool)], span: Span) -> Function {
-=======
-/// `fn wait_on(&self) -> WaitOn { return match &self { … }; }`.
-fn waitable_method(module: &mut Module, cases: &[(String, bool)], span: Span) -> Function {
->>>>>>> origin/main
     let mut fresh = || module.alloc_ast_id();
     let member = "$member".to_string();
     let arms = cases
