@@ -233,75 +233,104 @@ theorem hz_self (z : IS) (hn : z.state.next = 0) : hz z 0 z.part z.header = z :=
   rfl
 
 /-- What `decode_parts` leaves of a gzip member's header read from part `gp`
-on the buffer `D`, by where the scan stops: on into the body as `PartsFrom`
-says, from where the scan reaches the blocks; paused in the part the scan
-pauses in; failed where it fails. Both of the last leave the memory as it
-was. -/
-def HeaderFrom (D : ByteArray) (gp : GP) (Pi mi Q : Nat) (z : IS) (o : Output) (base mx W : Nat)
+on the piece of the input `D` from byte `a`, by where the scan of `D` from `a`
+stops: on into the body as `PartsFrom` says, from where the scan reaches the
+blocks; paused in the part the scan pauses in; failed where it fails. Both of
+the last leave the memory as it was. -/
+def HeaderFrom (D : ByteArray) (a : Nat) (gp : GP) (Pi mi Q : Nat) (z : IS) (o : Output) (base mx W : Nat)
     (E : List (Nat × Nat)) (H : Mem → Prop) (r : RU × IS) (mem : Mem) : Prop :=
-  (∀ p, gloop D gp 0 = .body p → PartsFrom .Gzip (D.extract 0 D.size)
-      (BodyFrom D 0 Pi mi Q (hz z p .Body z.header) o base 0 mx W .empty E
+  (∀ p, gloop D gp a = .body p → PartsFrom .Gzip (D.extract a D.size)
+      (BodyFrom D a Pi mi Q (hz z (p - a) .Body z.header) o base 0 mx W .empty E
         (Zlib.Resume.rest ⟨D, W⟩ ⟨p * 8, .empty⟩)
         (fun more => Zlib.Resume.rest ⟨D ++ more, W⟩ ⟨p * 8, .empty⟩) .empty .empty 0) r mem) ∧
-    (∀ g q, gloop D gp 0 = .pause g q → r = (.Err .TruncatedDeflateData, hz z q (toPart g) z.header) ∧ H mem) ∧
-    (gloop D gp 0 = .fail → ∃ e q, e ≠ .TruncatedDeflateData ∧ r = (.Err e, hz z q .Header z.header) ∧ H mem)
+    (∀ g q, gloop D gp a = .pause g q →
+      r = (.Err .TruncatedDeflateData, hz z (q - a) (toPart g) z.header) ∧ H mem) ∧
+    (gloop D gp a = .fail → ∃ e q, e ≠ .TruncatedDeflateData ∧ r = (.Err e, hz z q .Header z.header) ∧ H mem)
+
+theorem seekIn_start (st : St) (D : ByteArray) (a q : Nat) (hh : st.hold = 0) (hb : st.bits = 0) :
+    { st with next := Int32.ofNat q } = seekIn { st with next := Int32.ofNat q } D a ((q + a) * 8) 0 := by
+  cases st
+  simp only at hh hb
+  subst hh hb
+  simp only [seekIn, seek, lsb, Nat.add_zero, Nat.mul_div_cancel _ (show 0 < 8 by decide), Nat.add_sub_cancel]
+  rfl
+
+/-- The scan of all the input from `a` is the scan of the piece from `a`. -/
+theorem gloop_piece (D : ByteArray) {a : Nat} (ha : a ≤ D.size) (gp : GP) :
+    gloop D gp a = (gloop (D.extract a D.size) gp 0).shift a := by
+  have h := gloop_shift (D.extract 0 a) (D.extract a D.size) gp 0 (Nat.zero_le _)
+  rwa [Zlib.Shift.extract_split D ha, Nat.zero_add, ByteArray.size_extract, Nat.min_eq_left ha,
+    Nat.sub_zero] at h
 
 /-- `decode_parts` on a gzip member that keeps no header, in part `gp` of its
-header at the buffer `D`'s start, as `HeaderFrom` says. -/
-theorem decode_parts_gzip {input : Input} {D : ByteArray} {Pi mi Q : Nat} {o : Output} {base mx Lc W F : Nat}
-    {E : List (Nat × Nat)} (L : Loop input D 0 Pi mi Q o base 0 mx Lc W F .empty) {gp : GP} (hfit : gp.Fits)
-    (hc : ∀ p, gloop D gp 0 = .body p → CapOk (Zlib.Resume.rest ⟨D, W⟩ ⟨p * 8, .empty⟩) 0 Lc) {bytes : Arr}
+header at the start of the piece of the input `D` from byte `a`, as
+`HeaderFrom` says. -/
+theorem decode_parts_gzip {input : Input} {D : ByteArray} {a Pi mi Q : Nat} {o : Output} {base mx Lc W F : Nat}
+    {E : List (Nat × Nat)} (L : Loop input D a Pi mi Q o base 0 mx Lc W F .empty) (ha : a ≤ D.size) {gp : GP}
+    (hfit : gp.Fits)
+    (hc : ∀ p, gloop D gp a = .body p → CapOk (Zlib.Resume.rest ⟨D, W⟩ ⟨p * 8, .empty⟩) 0 Lc) {bytes : Arr}
     (z : IS) (hfmt : z.format = .Gzip) (hk : z.keeps_header = false) (hpart : z.part = toPart gp)
-    (hn : z.state.next = 0) (hB : Base z.state D 0 Q) (hho : z.state.hold = 0) (hbits : z.state.bits = 0)
+    (hn : z.state.next = 0) (hB : Base z.state D a Q) (hho : z.state.hold = 0) (hbits : z.state.bits = 0)
     (hfx : z.state.fixed = false) (hblk : z.block = .None) (hds : D.size < 2 ^ 31)
     (hout : z.output = outWith o bytes 0) (hck : z.checksum = chkOf .Gzip .empty) (htot : z.total = 0)
     (hFo : 2 ^ 31 < F) :
     Reaches F («core:deflate/core:deflate/InflateStream::decode_parts» z input)
-      (OutG base 0 .empty (blks Pi mi Q) E (Kept D 0 Pi Q z.state) bytes .empty)
-      (HeaderFrom D gp Pi mi Q z o base mx W E
-        (OutG base 0 .empty (blks Pi mi Q) E (Kept D 0 Pi Q z.state) bytes .empty)) := by
-  have hil : input.len = Int32.ofNat D.size := by rw [L.hil, Nat.sub_zero]
-  have he : z.state.«end» = Int32.ofNat D.size := by rw [hB.he, Nat.sub_zero]
+      (OutG base 0 .empty (blks Pi mi Q) E (Kept D a Pi Q z.state) bytes .empty)
+      (HeaderFrom D a gp Pi mi Q z o base mx W E
+        (OutG base 0 .empty (blks Pi mi Q) E (Kept D a Pi Q z.state) bytes .empty)) := by
+  have hBs : (D.extract a D.size).size = D.size - a := by simp
+  have hil : input.len = Int32.ofNat (D.extract a D.size).size := by rw [L.hil, hBs]
+  have he : z.state.«end» = Int32.ofNat (D.extract a D.size).size := by rw [hB.he, hBs]
+  have hsh := gloop_piece D ha gp
   refine TranslatedInflateStream.decode_parts_of fun mem hO => ?_
-  have hm : Holds Pi D 0 D.size mem := (OutG.fr hO).whole
+  have hm : Holds Pi (D.extract a D.size) 0 (D.extract a D.size).size mem := (OutG.fr hO).1
   have hr : rank gp < F := by have := rank_le gp; omega
   suffices h : Reaches F (loopN (parts input) F (hz z 0 (toPart gp) z.header, default)) (· = mem)
-      (fun r m => r.1 = 1 ∧ HeaderFrom D gp Pi mi Q z o base mx W E
-        (OutG base 0 .empty (blks Pi mi Q) E (Kept D 0 Pi Q z.state) bytes .empty) (r.2.2, r.2.1) m) by
+      (fun r m => r.1 = 1 ∧ HeaderFrom D a gp Pi mi Q z o base mx W E
+        (OutG base 0 .empty (blks Pi mi Q) E (Kept D a Pi Q z.state) bytes .empty) (r.2.2, r.2.1) m) by
     rw [← hpart, hz_self z hn] at h
     exact h mem rfl
-  refine stage_scan L.hpi hil hfmt hk he hm hds (by have := L.hFd; omega) z.header F gp 0 hfit (Nat.zero_le _) hr
-    (fun q G' hq hG => ?_) (fun g q hq => ⟨rfl, ?_, ?_, ?_⟩) (fun hq e q hne => ⟨rfl, ?_, ?_, ?_⟩)
-  · have hqD : q ≤ D.size := gloop_le D gp 0 (Nat.zero_le _) hq
-    have hseek : (hz z q .Body z.header).state = seekIn (hz z q .Body z.header).state D 0 (q * 8) 0 := by
-      rw [seekIn_zero, ← seek_start (hz z q .Body z.header).state D q hho hbits he]
-      simp only [hz, he]
+  refine stage_scan L.hpi hil hfmt hk he hm (by omega) (by have := L.hFd; omega) z.header F gp 0 hfit
+    (Nat.zero_le _) hr (fun q G' hq hG => ?_) (fun g q hq => ⟨rfl, ?_, ?_, ?_⟩)
+    (fun hq e q hne => ⟨rfl, ?_, ?_, ?_⟩)
+  · have hqD : q ≤ D.size - a := hBs ▸ gloop_le _ gp 0 (Nat.zero_le _) hq
     have := rank_le gp
-    refine (trailed_resumes_loop L (Zlib.Resume.rest ⟨D, W⟩ ⟨q * 8, .empty⟩) (hc q hq) (hz z q .Body z.header)
-      .empty 0 (show z.format ≠ .Raw by rw [hfmt]; nofun) rfl rfl
+    refine (trailed_resumes_loop L (Zlib.Resume.rest ⟨D, W⟩ ⟨(q + a) * 8, .empty⟩) (hc (q + a)
+      (by rw [hsh, hq]; rfl)) (hz z q .Body z.header) .empty 0 (show z.format ≠ .Raw by rw [hfmt]; nofun) rfl rfl
       (bytes := bytes) (by simp only [hz, hout, ByteArray.size_empty, Nat.add_zero])
-      hseek (hB.of rfl rfl rfl rfl rfl) ⟨by omega, by omega, by omega, by decide⟩ (by omega) (by decide)
-      (by simp) rfl (by simp only [hz, hck, hfmt]) htot hFo G' (by omega)).mono
+      (seekIn_start z.state D a q hho hbits) (hB.of rfl rfl rfl rfl rfl) ⟨by omega, by omega, by omega, by decide⟩
+      (by omega) (by decide) (by simp) rfl (by simp only [hz, hck, hfmt]) htot hFo G' (by omega)).mono
       (fun m e => by
         subst e
         exact ⟨OutG.imp hO fun h => ⟨h.1, fun hf => absurd (show z.state.fixed = true from hf)
           (by rw [hfx]; decide)⟩, by show Cont _ _ _ _ _ z.block _ _; rw [hblk]; rfl⟩) ?_
     rintro r mem' ⟨h1, hT⟩
-    refine ⟨h1, fun p hp => ?_, fun g q' hp => absurd (hq.symm.trans hp) nofun, fun hp => absurd (hq.symm.trans hp)
-      nofun⟩
-    rw [hq] at hp
-    cases hp
-    rcases hT with h | ⟨z', q', hD, hn', hq', hT⟩
-    · exact .inl h
-    · exact .inr ⟨z', hD, .inr ⟨nofun, q', hn', hq', hT⟩⟩
-  · exact fun p hp => absurd (hq.symm.trans hp) nofun
+    refine ⟨h1, fun p hp => ?_, fun g q' hp => ?_, fun hp => ?_⟩ <;> rw [hsh, hq] at hp <;>
+      simp only [GR.shift] at hp
+    · cases hp
+      rw [Nat.add_sub_cancel]
+      rcases hT with h | ⟨z', q', hD, hn', hq', hT⟩
+      · exact .inl h
+      · exact .inr ⟨z', hD, .inr ⟨nofun, q', hn', hq', hT⟩⟩
+    · cases hp
+    · cases hp
+  · intro p hp
+    rw [hsh, hq] at hp
+    nomatch hp
   · intro g' q' hp
-    rw [hq] at hp
-    cases hp
-    exact ⟨rfl, hO⟩
-  · exact fun hp => absurd (hq.symm.trans hp) nofun
-  · exact fun p hp => absurd (hq.symm.trans hp) nofun
-  · exact fun g' q' hp => absurd (hq.symm.trans hp) nofun
+    rw [hsh, hq] at hp
+    simp only [GR.shift, GR.pause.injEq] at hp
+    obtain ⟨rfl, rfl⟩ := hp
+    exact ⟨by rw [Nat.add_sub_cancel], hO⟩
+  · intro hp
+    rw [hsh, hq] at hp
+    nomatch hp
+  · intro p hp
+    rw [hsh, hq] at hp
+    nomatch hp
+  · intro g' q' hp
+    rw [hsh, hq] at hp
+    nomatch hp
   · exact fun _ => ⟨e, q, hne, rfl, hO⟩
 
 end TranslatedInflateGzipParts
