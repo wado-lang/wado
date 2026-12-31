@@ -5226,7 +5226,7 @@ fn make_pure_fn_stmts(
         monomorph_info: None,
         method_info: None,
         params: tir_params,
-        return_type,
+        return_type: Some(return_type),
         task_return_type: None,
         effects: Vec::new(),
         retains: Vec::new(),
@@ -5253,7 +5253,7 @@ fn make_pure_fn_stmts(
 /// Mirrors what the elaborator emits for a free function call.
 fn call_expr(func: &NirFunction, args: Vec<Build>) -> Build {
     let func_id = func.id.expect("test function must have an id");
-    let return_type = func.return_type;
+    let return_type = func.result();
     Rc::new(move |b| {
         let call_args = args
             .iter()
@@ -5274,7 +5274,7 @@ fn call_expr(func: &NirFunction, args: Vec<Build>) -> Build {
 /// argument takes at a call site.
 fn call_expr_args(func: &NirFunction, args: Vec<(Build, bool)>) -> Build {
     let func_id = func.id.expect("test function must have an id");
-    let return_type = func.return_type;
+    let return_type = func.result();
     Rc::new(move |b| {
         let call_args = args
             .iter()
@@ -5294,7 +5294,7 @@ fn call_expr_args(func: &NirFunction, args: Vec<(Build, bool)>) -> Build {
 /// A method call, whose receiver is the callee's first parameter.
 fn method_call_expr(func: &NirFunction, receiver: Build, args: Vec<Build>) -> Build {
     let func_id = func.id.expect("test function must have an id");
-    let return_type = func.return_type;
+    let return_type = func.result();
     Rc::new(move |b| {
         let receiver = receiver(b);
         let call_args = args

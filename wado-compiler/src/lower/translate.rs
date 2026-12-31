@@ -266,7 +266,7 @@ pub fn translate(
     nir.rebuild_variant_indices();
     // Finalize the born-resolved callee ids: append the interned extern stubs,
     // set every function's `id` to its store position (`FuncId == position`), and
-    // publish the reverse index. Replaces the former post-pass `assign_func_ids`.
+    // publish the reverse index.
     let Interner {
         ids,
         stubs,
@@ -301,7 +301,7 @@ struct Translator<'a> {
     /// against the pre-built `FunctionId → FuncId` map (positions in
     /// `flat.functions`, 1:1 with the final function list); extern / builtin
     /// callees are interned on first sight as `extern_stub`s appended after the
-    /// in-package functions. Replaces the former post-pass `assign_func_ids`.
+    /// in-package functions.
     interner: RefCell<Interner>,
 }
 

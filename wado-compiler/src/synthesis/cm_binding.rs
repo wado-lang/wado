@@ -470,7 +470,7 @@ fn generate_import_adapters(project: &mut Package, call_sites: &CmCallSites<'_>)
         for func_rc in &module.functions {
             let func = func_rc.borrow();
             if let Some(body) = &func.body {
-                collect_effect_calls_in_block(body, &mut seen_effects, &call_sites);
+                collect_effect_calls_in_block(body, &mut seen_effects, call_sites);
             }
         }
     }
@@ -499,7 +499,7 @@ fn generate_import_adapters(project: &mut Package, call_sites: &CmCallSites<'_>)
         let home = call_sites.home(key);
         let produced = synthesize_adapter(
             func_info,
-            &registry,
+            registry,
             &entry_type_table,
             &project.interner,
             effects,
@@ -524,7 +524,7 @@ fn generate_import_adapters(project: &mut Package, call_sites: &CmCallSites<'_>)
                 rewrite_calls_in_block(
                     body,
                     &adapters,
-                    &call_sites,
+                    call_sites,
                     &entry_type_table,
                     &mut host_calls.callbacks,
                 );
