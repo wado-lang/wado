@@ -252,12 +252,8 @@
 - [Layered Indexes](./wep-2026-12-30-layered-indexes.md)
 - [Mutation Testing](./wep-2026-12-30-mutation-testing.md)
 - [Specifications That Run](./wep-2026-12-30-specifications-that-run.md)
-<<<<<<< HEAD
-- [Walks — One Way to Iterate](./wep-2026-12-31-walks.md)
-||||||| 7ccc152163b6
-=======
 - [The Lowered Standard Library](./wep-2026-12-31-lowered-standard-library.md)
->>>>>>> origin/main
+- [Walks — One Way to Iterate](./wep-2026-12-31-walks.md)
 
 ## Standard Library
 

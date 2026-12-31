@@ -724,14 +724,8 @@ fn build_drop_glue(
         targets: Vec::new(),
         expanding: Vec::new(),
         glue,
-<<<<<<< HEAD
         walks: false,
-        module: entry.clone(),
-||||||| 7ccc152163b6
-        module: entry.clone(),
-=======
         module: home.clone(),
->>>>>>> origin/main
         drop_self: None,
         moved_locals: IndexSet::default(),
     };
