@@ -16,12 +16,12 @@ type Meters = f64;
 
 impl Measured for f64 {
     type Reading = String;
-    fn read(&self) -> String { return `f64 ${*self}`; }
+    fn read(&self) -> String { return `f64 ${self}`; }
 }
 
 impl Measured for Meters {
     type Reading = i32;
-    fn read(&self) -> i32 { return *self as f64 as i32; }
+    fn read(&self) -> i32 { return self as f64 as i32; }
 }
 
 struct Log<G: Measured> { last: G::Reading }

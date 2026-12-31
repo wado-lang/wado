@@ -385,17 +385,25 @@ theorem cast_pack (p len : Nat) :
   simp only [UInt32.ofInt, UInt32.toNat_ofNat']
   omega
 
+/-- The view of the `n` bytes at `p`, which owns their block. -/
+def ownedView (p n : Nat) : «core:linear/ListView<u8>» := ⟨Int32.ofNat p, Int32.ofNat n, Int32.ofNat n, false⟩
+
+/-- What the slice's `lowered` answers, and the list's around it. -/
+abbrev ListFrame := «core:linear/core:prelude/list.wado/List<u8>^core:linear/ListArg<u8>::lowered$frame»
+
+def ownedFrame (p n : Nat) : ListFrame := ⟨ownedView p n, ownedView p n, ownedView p n⟩
+
 /-- `lowered` copies the list's bytes into a block `realloc` hands out, and
-views them through a new live cell. -/
+lends the view that owns it. -/
 theorem lowered_list_ok (l : Bytes) (D : ByteArray) (h : Filled l D) (h0 : 0 < D.size) {bs : List Blk}
     {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat) (hh : Heap bs bins fr mem) (hF : bs.length + 33 < F)
     (hFd : D.size < F) (hroom : fr + wide D.size < 2 ^ 32) :
     ∃ p mem1 bs1 bins1 fr1, «core:linear/core:prelude/list.wado/List<u8>^core:linear/ListArg<u8>::lowered» l mem F =
-        .ok (⟨Int32.ofNat p, Int32.ofNat D.size, Int32.ofNat D.size, ⟨mem.cells.size⟩, .None, false⟩, mem1) ∧
+        .ok (ownedFrame p D.size, mem1) ∧
       Heap bs1 bins1 fr1 mem1 ∧ fr1 ≤ fr + wide D.size ∧ mem1.blocks = (p, D.size) :: mem.blocks ∧
-      (∀ q m, (q, m) ∈ mem.blocks → q ≠ p) ∧ Viewed p D 0 D.size ⟨mem.cells.size⟩ mem1 := by
+      (∀ q m, (q, m) ∈ mem.blocks → q ≠ p) ∧ Holds p D 0 D.size mem1 := by
   obtain ⟨⟨⟨hu, hsz, hd⟩, h30⟩, -⟩ := h
-  obtain ⟨mem', p, bs', bins', fr', hr, hh', hfr', hbl, hpb, hsz', hap, -, hce, -, -⟩ :=
+  obtain ⟨mem', p, bs', bins', fr', hr, hh', hfr', hbl, hpb, hsz', hap, -, -, -, -⟩ :=
     realloc_alloc_ok mem F D.size hh 0 1 h0 (by omega) hF hroom
   have hblk := hh'.block (p := p) (m := D.size) (by rw [hbl]; exact List.mem_cons_self ..)
   obtain ⟨mem2, h2, hc⟩ := to_memory_runs l.repr D 0 p F mem' (by simpa using hd) (by omega) (by omega)
@@ -403,8 +411,7 @@ theorem lowered_list_ok (l : Bytes) (D : ByteArray) (h : Filled l D) (h0 : 0 < D
       ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩, by omega, by rw [hh'.hwsz]; omega⟩
   obtain ⟨hcopy, ht, -, -⟩ := hc
   have hh2 := hh'.touched ht (by rw [hbl]; exact List.mem_cons_self ..) (Nat.le_refl _) (Nat.le_refl _)
-  refine ⟨p, { mem2 with cells := mem2.cells.push 0 }, bs', bins', fr', ?_, heap_recell hh2 _, hfr', ?_,
-    fun q m hq e => ?_, ⟨hcopy, ?_⟩⟩
+  refine ⟨p, mem2, bs', bins', fr', ?_, hh2, hfr', ?_, fun q m hq e => ?_, hcopy⟩
   · simp only [«core:linear/core:prelude/list.wado/List<u8>^core:linear/ListArg<u8>::lowered»,
       «core:linear/core:prelude/slice.wado/Slice<u8>^core:linear/ListArg<u8>::lowered»,
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice»,
@@ -412,42 +419,35 @@ theorem lowered_list_ok (l : Bytes) (D : ByteArray) (h : Filled l D) (h0 : 0 < D
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len»,
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_repr»,
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_start», «core:rt/cm_lower_list_u8»,
-      «core:rt/pack_ptr_len», «core:linear/core:linear/view_of<u8>»,
-      «core:prelude/shared.wado/core:prelude/shared.wado/Shared<bool>::new»,
-      hu, Int32.sub_zero, pure_bind, bind_assoc]
+      «core:rt/pack_ptr_len», hu, Int32.sub_zero, pure_bind, bind_assoc]
     rw [bind_ok _ _ _ _ _ _ hr]
     simp only [cast_u32_i32, i32_lit] at h2 ⊢
     rw [bind_ok _ _ _ _ _ _ h2]
-    simp only [cast_pack, shared_new, bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe,
-      MonadStateOf.get, StateT.get, set, MonadStateOf.set, StateT.set, pure, StateT.pure, ReaderT.pure, Except.pure,
-      ht.2.2.2.2.1, hce]
+    simp only [cast_pack]
     rfl
-  · show mem2.blocks = _
-    rw [ht.2.2.1, hbl]
+  · rw [ht.2.2.1, hbl]
   · have := hap q m hq
     have := hh.block hq
     omega
-  · simp [ht.2.2.2.2.1, hce]
 
-/-- Dropping a view that owns its block releases its cell and frees the block. -/
-theorem drop_owned_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F p n : Nat)
-    (h : Heap bs bins fr mem) (hpm : (p, n) ∈ mem.blocks) (hn : 0 < n) (hn31 : n < 2 ^ 31) (c : Shared Bool)
-    (hc : c.id < mem.cells.size) (o : «core:prelude/option.wado/Option<&core:linear/LinearArray<u8>>») :
-    ∃ mem' bs' bins', «$drop$core:linear/ListView<u8>» ⟨Int32.ofNat p, Int32.ofNat n, Int32.ofNat n, c, o, false⟩
-        mem F = .ok ((), mem') ∧ Heap bs' bins' fr mem' ∧ mem'.blocks = mem.blocks.filter (·.1 != p) := by
-  obtain ⟨mem', bs', bins', hr, hh', hbl, -⟩ :=
-    realloc_free_ok { mem with cells := mem.cells.set! c.id 1 } F p n (heap_recell h _) hpm (Int32.ofNat n)
-      (Int32.ofNat 1)
+/-- What `lowered` leaves for the end of the lend frees the view's block. -/
+theorem finish_owned_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F p n : Nat)
+    (h : Heap bs bins fr mem) (hpm : (p, n) ∈ mem.blocks) (hn : 0 < n) (hn31 : n < 2 ^ 31) :
+    ∃ mem' bs' bins', «core:linear/core:prelude/list.wado/List<u8>^core:linear/ListArg<u8>::lowered$finish»
+        (ownedFrame p n) mem F = .ok ((), mem') ∧
+      Heap bs' bins' fr mem' ∧ mem'.blocks = mem.blocks.filter (·.1 != p) := by
+  obtain ⟨mem', bs', bins', hr, hh', hbl, -⟩ := realloc_free_ok mem F p n h hpm (Int32.ofNat n) (Int32.ofNat 1)
   refine ⟨mem', bs', bins', ?_, hh', hbl⟩
-  have hpos : decide (Int32.ofNat n > 0) = true := by
-    simp only [gt_iff_lt, decide_eq_true_eq]
-    rw [Int32.lt_iff_toInt_lt, Int32.toInt_ofNat_of_lt hn31]
+  have hpos : Int32.ofNat n > 0 := by
+    rw [gt_iff_lt, Int32.lt_iff_toInt_lt, Int32.toInt_ofNat_of_lt hn31]
     simp; omega
-  simp only [«$drop$core:linear/ListView<u8>», «core:linear/core:linear/ListView<u8>^core:prelude/traits.wado/Drop::drop»,
-    shared_set, hc, hpos, ↓reduceIte, Builtin.size_of, bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe,
-    MonadStateOf.get, StateT.get, set, MonadStateOf.set, StateT.set, pure, StateT.pure, ReaderT.pure, Except.pure]
-  simp only [CellValue.toInt, ↓reduceIte, show Bits.width UInt8 = 1 from rfl]
-  rw [hr]
+  simp only [«core:linear/core:prelude/list.wado/List<u8>^core:linear/ListArg<u8>::lowered$finish»,
+    «core:linear/core:prelude/slice.wado/Slice<u8>^core:linear/ListArg<u8>::lowered$finish», ownedFrame, ownedView,
+    «$drop$core:linear/ListView<u8>», «core:linear/core:linear/ListView<u8>^core:prelude/traits.wado/Drop::drop»,
+    hpos, decide_true, Bool.not_false, ↓reduceIte, Builtin.size_of, show Bits.width UInt8 = 1 from rfl, pure_bind,
+    bind_assoc]
+  rw [bind_ok _ _ _ _ _ _ hr]
+  rfl
 
 /-! ## The header -/
 
@@ -517,22 +517,15 @@ theorem gzip_header_bytes_ok (w : «core:deflate/GzipHeader») (os : Nat) (e n c
   · generalize hD : fieldsBytes (specOf w os e n c) = D at h10 hds hroom ⊢
     obtain ⟨p, mem1, bs1, bins1, fr1, eL, hh1, hfr1, hbl1, hne, hv⟩ :=
       lowered_list_ok l10 D h10 (by omega) mem F hh (by omega) (by omega) hroom
-    have hcrc := TranslatedCrc32.crc32_eq D ⟨Int32.ofNat p, Int32.ofNat D.size, Int32.ofNat D.size,
-      ⟨mem.cells.size⟩, .None, false⟩ p F rfl rfl (by omega) (by omega) mem1 hv
-    obtain ⟨mem2, bs2, bins2, ed, hh2, hbl2⟩ := drop_owned_ok mem1 F p D.size hh1 (by rw [hbl1]; simp)
-      (by omega) (by omega) ⟨mem.cells.size⟩ (by
-        have hc0 := hv.2
-        rcases Nat.lt_or_ge mem.cells.size mem1.cells.size with h' | h'
-        · exact h'
-        · rw [Array.getElem?_eq_none h'] at hc0; cases hc0)
-      .None
+    have hcrc := TranslatedCrc32.crc32_eq D (ownedFrame p D.size).lent p F rfl rfl (by omega) (by omega) mem1 hv
+    obtain ⟨mem2, bs2, bins2, ed, hh2, hbl2⟩ := finish_owned_ok mem1 F p D.size hh1 (by rw [hbl1]; simp)
+      (by omega) (by omega)
     obtain ⟨l11, y11, h11⟩ := push_le16_ok F (by omega) l10 D (Wado.cast (crc32 D)) h10 (by omega)
     refine ⟨l11, mem2, bs2, bins2, fr1, ?_, ?_, hh2, ?_, hfr1⟩
     · simp only [↓reduceIte, «core:deflate/crc32_init», «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
         h10.rep.hu, pure_bind]
-      rw [bind_ok _ _ _ _ _ _ eL, bind_ok _ _ _ _ _ _ hcrc]
-      simp only [Bool.not_false, ↓reduceIte]
-      rw [bind_ok _ _ _ _ _ _ ed, bind_ok _ _ _ _ _ _ (y11 mem2 trivial)]
+      rw [bind_ok _ _ _ _ _ _ eL, bind_ok _ _ _ _ _ _ hcrc, bind_ok _ _ _ _ _ _ ed,
+        bind_ok _ _ _ _ _ _ (y11 mem2 trivial)]
       rfl
     · have hv16 : (Wado.cast (crc32 D) : UInt16).toNat = (crc32 D).toNat % 65536 := by
         simp [Wado.cast, WInt.toInt, WInt.ofInt, UInt16.ofInt]

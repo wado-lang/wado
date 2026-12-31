@@ -16,8 +16,8 @@ global NAME_RS: String = "wado-compiler/src/name.rs";
 global NAME_DIR: String = "wado-compiler/src/name/**";
 
 export fn run() with (Preopens, Stderr, Exit) {
-    let name_rs = fs::PathPattern::parse(&NAME_RS).unwrap();
-    let name_dir = fs::PathPattern::parse(&NAME_DIR).unwrap();
+    let name_rs = fs::PathPattern::parse(NAME_RS).unwrap();
+    let name_dir = fs::PathPattern::parse(NAME_DIR).unwrap();
     let mut found = 0;
     for let source of rust_sources(SOURCES) {
         if name_rs.matches(&source.path) || name_dir.matches(&source.path) {
@@ -38,10 +38,10 @@ export fn run() with (Preopens, Stderr, Exit) {
 fn minted_lines_in(text: &String) -> List<i32> {
     let mut lines: List<i32> = [];
     for let [macro_name, takes_writer] of MACROS {
-        for let at of format_strings(text, macro_name, takes_writer) {
+        for let at of format_strings(&text, macro_name, takes_writer) {
             let rest = text.as_str_slice().slice(at, text.len());
             if rest.starts_with("\"$") && !rest.starts_with("\"${{") {
-                lines.push(line_of(text, at));
+                lines.push(line_of(&text, at));
             }
         }
     }
@@ -76,7 +76,7 @@ fn format_strings(text: &String, macro_name: String, takes_writer: bool) -> List
     let all = text.as_str_slice();
     let mut found: List<i32> = [];
     let mut from = 0;
-    while let Some(at) = all.slice(from, all.len()).find(&macro_name) {
+    while let Some(at) = all.slice(from, all.len()).find(macro_name) {
         from = from + at + macro_name.len();
         let mut args = from;
         if takes_writer {

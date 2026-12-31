@@ -1,16 +1,16 @@
 // A block whose value a field access projects is evaluated first, so its
-// leading statements hoist to the binding like a bare block's do. `&&x` is a
-// cell holding a cell, both fresh, so reading through both folds to `x`: left
+// leading statements hoist to the binding like a bare block's do. `r` is a cell
+// holding a cell, both fresh, so reading through both folds to `x`: left
 // unfolded, the assert's operands stayed and its failure message stayed in the
 // module.
 
-fn read(r: &&i32) -> i32 {
-    return **r;
+fn read(r: Shared<Shared<i32>>) -> i32 {
+    return r.value.value;
 }
 
-test "a field of a block-valued reference folds" {
+test "a field of a block-valued cell folds" {
     let x = 1;
-    assert read(&&x) == 1;
+    assert read(Shared::new(Shared::new(x))) == 1;
 }
 
 __DATA__

@@ -233,8 +233,8 @@ theorem lower_padded_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
         (Int32.ofNat data.size) m1 F = .ok ((), m2) := by rw [i32_add]; exact e2
     simp (disch := omega) only [«core:deflate/lower_padded», «core:deflate/LOWERED_PAD»,
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len»,
-      «core:linear/core:linear/LinearArray<u8>::of_bytes<&core:prelude/bytes.wado/ByteList>»,
-      «core:linear/core:linear/LinearArray<u8>::of_bytes$unchecked<&core:prelude/bytes.wado/ByteList>»,
+      «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteList>»,
+      «core:linear/core:linear/LinearArray<u8>::of_bytes$unchecked<core:prelude/bytes.wado/ByteList>»,
       «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
       «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice»,
       «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_new»,

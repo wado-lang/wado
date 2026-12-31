@@ -45,9 +45,9 @@ pub variant GenerateError {
 
 impl Display for GenerateError {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
-            Invalid(e) => e.fmt(f),
-            Unsupported(e) => e.fmt(f),
+        match &self {
+            Invalid(e) => e.fmt(&mut f),
+            Unsupported(e) => e.fmt(&mut f),
         }
     }
 }
@@ -64,10 +64,10 @@ pub fn generate(
     module: &ModuleSpec,
     options: GenerateOptions = GenerateOptions {},
 ) -> Result<String, GenerateError> {
-    let base = Uri::from_str(&DEFAULT_BASE).unwrap();
+    let base = Uri::from_str(DEFAULT_BASE).unwrap();
     let mut set = SchemaSet::new();
-    set.insert(base, *schema);
-    return generate_in(&set, &base, module, options);
+    set.insert(base, schema);
+    return generate_in(&set, &base, &module, options);
 }
 
 /// The module declaring the types the document `set` holds under `uri`
@@ -82,11 +82,11 @@ pub fn generate_in(
     module: &ModuleSpec,
     options: GenerateOptions = GenerateOptions {},
 ) -> Result<String, GenerateError>
-    contract set.uris.contains(uri), "`uri` must name a document the set holds"
+    contract set.uris.contains(&uri), "`uri` must name a document the set holds"
 {
-    let targets = set.reference_targets(uri).map_err(&|e| GenerateError::Invalid(e))?;
-    let mut gen = Gen { set: *set, targets };
-    gen.start(uri, &options).map_err(&|e| GenerateError::Unsupported(e))?;
+    let targets = set.reference_targets(&uri).map_err(&|e| GenerateError::Invalid(e))?;
+    let mut gen = Gen { set: set, targets };
+    gen.start(&uri, &options).map_err(&|e| GenerateError::Unsupported(e))?;
     let mut w = CodeWriter::new();
     module.emit(&mut w);
     for let line of gen.imports.sorted() {
@@ -100,13 +100,13 @@ pub fn generate_in(
 /// A document's root's name, from the first source that holds one: `root`,
 /// its `title`, the name of the file its URI names.
 fn root_name(root: &SchemaObject, uri: &Uri, root_option: &Option<String>) -> Result<Option<String>, SchemaError> {
-    if let Some(name) = root_option {
-        return Result::Ok(Option::Some(decl_name(name, &"")?));
+    if let Some(name) = &root_option {
+        return Result::Ok(Option::Some(decl_name(&name, &"")?));
     }
     if let Some(title) = &root.title {
-        return Result::Ok(Option::Some(decl_name(title, &"/title")?));
+        return Result::Ok(Option::Some(decl_name(&title, &"/title")?));
     }
-    if `${*uri}` == DEFAULT_BASE {
+    if `${uri}` == DEFAULT_BASE {
         return Result::Ok(null);
     }
     let Ok(stem) = percent_decode(file_stem(&uri.to_string())) else {
@@ -149,7 +149,7 @@ struct Gen {
     /// `SchemaSet::reference_targets` of the primary document.
     targets: HashMap<String, String>,
     /// The document being read.
-    doc: Uri = Uri::from_str(&DEFAULT_BASE).unwrap(),
+    doc: Uri = Uri::from_str(DEFAULT_BASE).unwrap(),
     /// The Wado name of each schema declared, by its `uri#pointer`.
     names: HashMap<String, String> = HashMap::new(),
     /// The schemas named and not declared yet, as `[uri#pointer, name]`.
@@ -165,19 +165,19 @@ impl Gen {
     /// `$ref` the `root` option names nothing for, each of its `$defs`, and
     /// every schema those reach.
     fn start(&mut self, uri: &Uri, options: &GenerateOptions) -> Result<(), SchemaError> {
-        self.doc = *uri;
-        let root = self.set.get(uri).unwrap().into_object();
+        self.doc = uri;
+        let root = self.set.get(&uri).unwrap().into_object();
         if assertions(&root) == ["$ref"] && options.root matches { null } {
             self.type_of(&Schema::Object(root), &"", &"")?;
         } else {
-            let Some(name) = root_name(&root, uri, &options.root)? else {
+            let Some(name) = root_name(&root, &uri, &options.root)? else {
                 return fail(&"", "has no name: give the `root` option or a `title`");
             };
-            self.name(`${*uri}#`, name, &"")?;
+            self.name(`${uri}#`, name, &"")?;
         }
         for let key of root.defs.keys() {
             let at = `/$defs/${pointer_token(key)}`;
-            self.name(`${*uri}#${at}`, decl_name(&key, &at)?, &at)?;
+            self.name(`${uri}#${at}`, decl_name(&key, &at)?, &at)?;
         }
         while !self.pending.is_empty() {
             let [place, name] = self.pending.remove(0);
@@ -192,7 +192,7 @@ impl Gen {
         if let Some(named) = self.names.get(place) {
             return Result::Ok(named);
         }
-        let claimed = self.claim(name, at)?;
+        let claimed = self.claim(name, &at)?;
         self.names[place] = claimed;
         self.pending.push([place, claimed]);
         return Result::Ok(claimed);
@@ -209,7 +209,7 @@ impl Gen {
 
     /// The schema at `place`, a document's root or one of its `$defs`.
     fn schema_at(&self, place: &String) -> Option<Schema> {
-        let [uri, at] = Gen::split(place);
+        let [uri, at] = Gen::split(&place);
         let root = self.set.get(&uri)?;
         if at.is_empty() {
             return Option::Some(root);
@@ -220,8 +220,8 @@ impl Gen {
     /// Declares the schema at `place` as `name`, its errors placed in its
     /// document.
     fn declare_place(&mut self, place: &String, name: String) -> Result<(), SchemaError> {
-        let [uri, at] = Gen::split(place);
-        let s = self.schema_at(place).unwrap();
+        let [uri, at] = Gen::split(&place);
+        let s = self.schema_at(&place).unwrap();
         self.doc = uri;
         return self.declare(name, &s, &at, doc_of(&s.into_object())).map_err(&|e| {
             if e.uri matches { null } && `${uri}` != DEFAULT_BASE {
@@ -234,9 +234,9 @@ impl Gen {
     /// `name` for a declaration at the top level, which no other may take, with
     /// a `_` after a reserved one.
     fn claim(&mut self, name: String, at: &String) -> Result<String, SchemaError> {
-        return match self.taken.claim(&name, at) {
+        return match self.taken.claim(name, at) {
             Ok(claimed) => Result::Ok(claimed),
-            Err(clash) => fail(at, `names \`${clash.name}\`, which another declaration takes`),
+            Err(clash) => fail(&at, `names \`${clash.name}\`, which another declaration takes`),
         };
     }
 
@@ -246,7 +246,7 @@ impl Gen {
         let start = view.rfind(":").map(&|i| i + 1).unwrap_or(0);
         let ns = view.slice(start, view.len()).to_string();
         let line = wado`use ${ns} from "${module}";`;
-        if !self.imports.contains_str(&line) {
+        if !self.imports.contains_str(line) {
             self.imports.push(line);
         }
         return ns;
@@ -268,19 +268,19 @@ impl Gen {
     /// Declares `name` as the type `s` describes: a struct, enum, variant or
     /// flags where `s` has that shape, and a newtype over its type otherwise.
     fn declare(&mut self, name: String, s: &Schema, at: &String, doc: Option<String>) -> Result<(), SchemaError> {
-        if let Object(o) = s && is_composite(o) {
-            return self.compose(name, o, at, doc);
+        if let Object(o) = &s && is_composite(&o) {
+            return self.compose(name, &o, &at, doc);
         }
-        if let Object(o) = s && self.flags_decl(name, o, doc) {
+        if let Object(o) = &s && self.flags_decl(name, &o, doc) {
             return Result::Ok(());
         }
         // A struct, enum or variant written in place inside an `Option` takes a
         // name of its own, as the declaration holds the `Option`.
         let mut hint = name;
-        if let Object(o) = s && non_null(o) matches { Some(_) } {
+        if let Object(o) = &s && non_null(&o) matches { Some(_) } {
             hint = `${name}Value`;
         }
-        let ty = self.type_of(s, at, &hint)?;
+        let ty = self.type_of(&s, &at, &hint)?;
         let mut spec = NewtypeSpec::new(name, ty.text, Vis::Pub);
         if let Some(d) = doc {
             spec.set_doc(d);
@@ -292,21 +292,21 @@ impl Gen {
     /// Declares `name` as the struct, enum or variant `o` describes, which
     /// `is_composite` holds.
     fn compose(&mut self, name: String, o: &SchemaObject, at: &String, doc: Option<String>) -> Result<(), SchemaError> {
-        if is_struct(o) {
-            return self.struct_decl(name, o, at, doc);
+        if is_struct(&o) {
+            return self.struct_decl(name, &o, &at, doc);
         }
-        if is_enum(o) {
-            return self.enum_decl(name, o, at, doc);
+        if is_enum(&o) {
+            return self.enum_decl(name, &o, &at, doc);
         }
-        return self.variant_decl(name, o, at, doc);
+        return self.variant_decl(name, &o, &at, doc);
     }
 
     /// The type `s` describes, at the JSON Pointer `at`. A struct, enum or
     /// variant written in place is declared under `hint`.
     fn type_of(&mut self, s: &Schema, at: &String, hint: &String) -> Result<Ty, SchemaError> {
-        if let Bool(admits) = s {
-            if !*admits {
-                return fail(at, "admits no value, which no Wado type holds");
+        if let Bool(admits) = &s {
+            if !admits {
+                return fail(&at, "admits no value, which no Wado type holds");
             }
             return Result::Ok(self.value());
         }
@@ -316,93 +316,93 @@ impl Gen {
             return Result::Ok(leaf);
         }
         if o.reference matches { Some(_) } {
-            only(&keys, ["$ref"], at)?;
-            return self.resolve(at);
+            only(&keys, ["$ref"], &at)?;
+            return self.resolve(&at);
         }
         if let Some(ty) = self.wado_format(&o) {
-            only(&keys, ["type"], at)?;
+            only(&keys, ["type"], &at)?;
             return Result::Ok(ty);
         }
         if !o.one_of.is_empty() && is_result(&o) {
-            only(&keys, ["oneOf"], at)?;
+            only(&keys, ["oneOf"], &at)?;
             let ok = self.type_of(
                 &o.one_of[0].into_object().properties["Ok"],
-                &`${*at}/oneOf/0/properties/Ok`,
-                &`${*hint}Ok`,
+                &`${at}/oneOf/0/properties/Ok`,
+                &`${hint}Ok`,
             )?;
             let err = self.type_of(
                 &o.one_of[1].into_object().properties["Err"],
-                &`${*at}/oneOf/1/properties/Err`,
-                &`${*hint}Err`,
+                &`${at}/oneOf/1/properties/Err`,
+                &`${hint}Err`,
             )?;
             return Result::Ok(Ty { text: `Result<${ok.text}, ${err.text}>` });
         }
         if is_composite(&o) {
-            let name = self.claim(*hint, at)?;
-            self.compose(name, &o, at, null)?;
+            let name = self.claim(hint, &at)?;
+            self.compose(name, &o, &at, null)?;
             return Result::Ok(self.named(name, &o));
         }
         if !o.any_of.is_empty() {
-            only(&keys, ["anyOf"], at)?;
+            only(&keys, ["anyOf"], &at)?;
             if non_null(&o) matches { null } {
-                return fail(&`${*at}/anyOf`, "is not a schema and `null`, the one `anyOf` D reads");
+                return fail(&`${at}/anyOf`, "is not a schema and `null`, the one `anyOf` D reads");
             }
         }
         if let Some([inner, within]) = non_null(&o) {
-            return self.optional(&inner, &`${*at}${within}`, hint);
+            return self.optional(&inner, &`${at}${within}`, &hint);
         }
-        return self.typed(&o, &keys, at, hint);
+        return self.typed(&o, &keys, &at, &hint);
     }
 
     /// The type a schema of one `type` describes.
     fn typed(&mut self, o: &SchemaObject, keys: &List<String>, at: &String, hint: &String) -> Result<Ty, SchemaError> {
         if o.type == JsonTypes::none() {
-            only(keys, [], at)?;
+            only(&keys, [], &at)?;
             return Result::Ok(self.value());
         }
         for let [t, ty] of &SCALARS {
-            if o.type == *t {
-                only(keys, ["type"], at)?;
-                return Result::Ok(*ty);
+            if o.type == t {
+                only(&keys, ["type"], &at)?;
+                return Result::Ok(ty);
             }
         }
         if o.type == JsonTypes::String {
-            only(keys, ["type", "contentEncoding"], at)?;
+            only(&keys, ["type", "contentEncoding"], &at)?;
             if o.content_encoding == Option::Some("base64url") {
                 return Result::Ok(Ty { text: "ByteList" });
             }
             return Result::Ok(self.formatted(&o.format));
         }
         if o.type == JsonTypes::Array {
-            return self.array(o, keys, at, hint);
+            return self.array(&o, &keys, &at, &hint);
         }
         if o.type == JsonTypes::Object {
-            only(keys, ["type", "additionalProperties"], at)?;
+            only(&keys, ["type", "additionalProperties"], &at)?;
             let values = match &o.additional_properties {
-                Some(v) => self.type_of(v, &`${*at}/additionalProperties`, &`${*hint}Value`)?,
+                Some(v) => self.type_of(&v, &`${at}/additionalProperties`, &`${hint}Value`)?,
                 null => self.value(),
             };
             return Result::Ok(Ty { text: `${self.namespace("core:collections")}::HashMap<String, ${values.text}>` });
         }
-        return fail(&`${*at}/type`, "names more than one type besides `null`, which no Wado type holds");
+        return fail(&`${at}/type`, "names more than one type besides `null`, which no Wado type holds");
     }
 
     fn array(&mut self, o: &SchemaObject, keys: &List<String>, at: &String, hint: &String) -> Result<Ty, SchemaError> {
         if !o.prefix_items.is_empty() {
-            only(keys, ["type", "prefixItems", "minItems", "maxItems"], at)?;
+            only(&keys, ["type", "prefixItems", "minItems", "maxItems"], &at)?;
             let arity = Option::Some(o.prefix_items.len());
             if o.min_items != arity || o.max_items != arity {
-                return fail(&`${*at}/prefixItems`, "has no `minItems` and `maxItems` both its length, as a tuple's");
+                return fail(&`${at}/prefixItems`, "has no `minItems` and `maxItems` both its length, as a tuple's");
             }
             let mut items: List<String> = [];
             for let [i, item] of o.prefix_items.into_iter().enumerate() {
-                items.push(self.type_of(&item, &`${*at}/prefixItems/${i}`, &`${*hint}${i}`)?.text);
+                items.push(self.type_of(&item, &`${at}/prefixItems/${i}`, &`${hint}${i}`)?.text);
             }
             return Result::Ok(Ty { text: `[${items.join(", ")}]` });
         }
-        only(keys, ["type", "items", "uniqueItems"], at)?;
+        only(&keys, ["type", "items", "uniqueItems"], &at)?;
         let item = match &o.items {
-            Some(items) => self.type_of(items, &`${*at}/items`, &`${*hint}Item`)?,
+            Some(items) => self.type_of(&items, &`${at}/items`, &`${hint}Item`)?,
             null => self.value(),
         };
         if o.unique_items {
@@ -414,13 +414,13 @@ impl Gen {
     /// The type of a string whose `format` is `format`, where that type reads
     /// every string the format admits and writes only such strings.
     fn formatted(&mut self, format: &Option<String>) -> Ty {
-        let [module, name] = match format {
-            Some(f) && *f == "uuid" => ["core:uuid", "Uuid"],
-            Some(f) && *f == "uri" => ["core:uri", "Uri"],
-            Some(f) && *f == "uri-reference" => ["core:uri", "UriReference"],
+        let [module, name] = match &format {
+            Some(f) && f == "uuid" => ["core:uuid", "Uuid"],
+            Some(f) && f == "uri" => ["core:uri", "Uri"],
+            Some(f) && f == "uri-reference" => ["core:uri", "UriReference"],
             // The one exception to the rule above: `Instant` reads and writes
             // Temporal's grammar, not RFC 3339's.
-            Some(f) && *f == "date-time" => ["core:temporal", "Instant"],
+            Some(f) && f == "date-time" => ["core:temporal", "Instant"],
             _ => {
                 return Ty { text: "String", lit: Lit::Text };
             },
@@ -448,21 +448,21 @@ impl Gen {
         let Some(ns) = module.strip_prefix("core:") else {
             return null;
         };
-        if !is_identifier(&ns.to_string()) || !is_identifier(&name) {
+        if !is_identifier(ns.to_string()) || !is_identifier(name) {
             return null;
         }
         return Option::Some(Ty { text: `${self.namespace(module.to_string())}::${name}` });
     }
 
     fn optional(&mut self, inner: &Schema, at: &String, hint: &String) -> Result<Ty, SchemaError> {
-        let ty = self.type_of(inner, at, hint)?;
+        let ty = self.type_of(&inner, &at, &hint)?;
         return Result::Ok(Ty { text: `Option<${ty.text}>`, lit: Lit::Optional });
     }
 
     /// The type declared as `name` from `o`. An enum whose members have no
     /// names takes no literal; declaring it reports why.
     fn named(&self, name: String, o: &SchemaObject) -> Ty {
-        if is_enum(o) && let Ok(members) = members(&enum_names(o), &"") {
+        if is_enum(&o) && let Ok(members) = members(&enum_names(&o), &"") {
             return Ty { text: name, lit: Lit::Enum, members };
         }
         return Ty { text: name };
@@ -471,11 +471,11 @@ impl Gen {
     /// The declaration the `$ref` at `at` names: a document's root or one of
     /// its `$defs`, named the first time a reference reaches it.
     fn resolve(&mut self, at: &String) -> Result<Ty, SchemaError> {
-        let place = self.targets[`${self.doc}#${*at}`];
+        let place = self.targets[`${self.doc}#${at}`];
         let Some(s) = self.schema_at(&place) else {
-            return fail(&`${*at}/$ref`, "names neither a document's root nor one of its `$defs`, which D declares");
+            return fail(&`${at}/$ref`, "names neither a document's root nor one of its `$defs`, which D declares");
         };
-        let here = `${*at}/$ref`;
+        let here = `${at}/$ref`;
         let name = match self.names.get(place) {
             Some(n) => n,
             null => {
@@ -500,13 +500,13 @@ impl Gen {
         at: &String,
         doc: Option<String>,
     ) -> Result<(), SchemaError> {
-        only(&assertions(o), ["type", "properties", "required", "additionalProperties"], at)?;
+        only(&assertions(&o), ["type", "properties", "required", "additionalProperties"], &at)?;
         if let Some(extra) = &o.additional_properties && !extra matches { Bool(false) } {
-            return fail(&`${*at}/additionalProperties`, "admits other properties, which a struct does not hold");
+            return fail(&`${at}/additionalProperties`, "admits other properties, which a struct does not hold");
         }
         for let [i, key] of o.required.into_iter().enumerate() {
             if !o.properties.contains_key(key) {
-                return fail(&`${*at}/required/${i}`, "names no property, which no struct field states");
+                return fail(&`${at}/required/${i}`, "names no property, which no struct field states");
             }
         }
         let mut spec = StructSpec::new(name, Vis::Pub);
@@ -517,7 +517,7 @@ impl Gen {
         let mut pairs: List<[String, String]> = [];
         let mut seen = HashSet::<String>::new();
         for let [key, property] of o.properties.entries() {
-            let pat = `${*at}/properties/${pointer_token(key)}`;
+            let pat = `${at}/properties/${pointer_token(key)}`;
             let field = field_name(&key, &pat)?;
             if !seen.insert(field) {
                 return fail(&pat, `names the field \`${field}\`, which another property takes`);
@@ -544,7 +544,7 @@ impl Gen {
         for let [i, f] of fields.into_iter().enumerate() {
             let mut field = f;
             if let Some(a) = &names[i] {
-                field.attrs.push(*a);
+                field.attrs.push(a);
             }
             spec.add_field(field);
         }
@@ -553,19 +553,19 @@ impl Gen {
     }
 
     fn enum_decl(&mut self, name: String, o: &SchemaObject, at: &String, doc: Option<String>) -> Result<(), SchemaError> {
-        only(&assertions(o), ["type", "enum"], at)?;
+        only(&assertions(&o), ["type", "enum"], &at)?;
         let mut spec = EnumSpec::new(name, Vis::Pub);
         if let Some(d) = doc {
             spec.set_doc(d);
         }
-        let pairs = members(&enum_names(o), &`${*at}/enum`)?;
+        let pairs = members(&enum_names(&o), &`${at}/enum`)?;
         let [policy, names] = wire_policy(&pairs);
         if let Some(attr) = policy {
             spec.add_attr(attr);
         }
         for let [i, pair] of pairs.into_iter().enumerate() {
             let attrs: List<String> = match &names[i] {
-                Some(a) => [*a],
+                Some(a) => [a],
                 null => [],
             };
             spec.add_member({ name: pair.0, attrs });
@@ -580,7 +580,7 @@ impl Gen {
         let Some(Object(items)) = o.items else {
             return false;
         };
-        if assertions(o) != ["type", "items", "uniqueItems"] || o.type != JsonTypes::Array || !is_enum(&items) {
+        if assertions(&o) != ["type", "items", "uniqueItems"] || o.type != JsonTypes::Array || !is_enum(&items) {
             return false;
         }
         if assertions(&items) != ["type", "enum"] || doc_of(&items) matches { Some(_) } {
@@ -617,19 +617,19 @@ impl Gen {
         at: &String,
         doc: Option<String>,
     ) -> Result<(), SchemaError> {
-        only(&assertions(o), ["oneOf"], at)?;
+        only(&assertions(&o), ["oneOf"], &at)?;
         let tag = tag_of(&o.one_of);
         let mut spec = VariantSpec::new(name, Vis::Pub);
         if let Some(d) = doc {
             spec.set_doc(d);
         }
         if let Some(t) = &tag {
-            spec.add_attr(wado`wire(tag = "${*t}")`);
+            spec.add_attr(wado`wire(tag = "${t}")`);
         }
         let mut cases: List<CaseSpec> = [];
         let mut wires: List<String> = [];
         for let [i, branch] of o.one_of.into_iter().enumerate() {
-            let bat = `${*at}/oneOf/${i}`;
+            let bat = `${at}/oneOf/${i}`;
             let b = branch.into_object();
             let Some([wire, payload]) = case_of(&b, &tag) else {
                 return fail(&bat, "is no case of the shapes a variant is written in");
@@ -649,7 +649,7 @@ impl Gen {
         let mut seen = HashSet::<String>::new();
         for let [i, c] of cases.into_iter().enumerate() {
             if !seen.insert(c.name) {
-                return fail(&`${*at}/oneOf/${i}`, `names the case \`${c.name}\`, which another case takes`);
+                return fail(&`${at}/oneOf/${i}`, `names the case \`${c.name}\`, which another case takes`);
             }
             pairs.push([c.name, wires[i]]);
         }
@@ -660,7 +660,7 @@ impl Gen {
         for let [i, c] of cases.into_iter().enumerate() {
             let mut case = c;
             if let Some(a) = &names[i] {
-                case.attrs.push(*a);
+                case.attrs.push(a);
             }
             spec.add_case(case);
         }
@@ -678,8 +678,8 @@ impl Gen {
         let mut set = self.set;
         set.insert(probe, Schema::Object(SchemaObject { reference: Option::Some(`${self.doc}#${tokens.join("/")}`) }));
         let validator = Validator::compile_in(&set, &probe, CompileOptions { assert_format: true }).unwrap();
-        if validator.validate(node) matches { Err(_) } {
-            return fail(&`${*at}/default`, "is a value its own schema rejects");
+        if validator.validate(&node) matches { Err(_) } {
+            return fail(&`${at}/default`, "is a value its own schema rejects");
         }
         return Result::Ok(());
     }
@@ -708,8 +708,8 @@ impl Gen {
         if ty.lit matches { _::Enum } && let Some(s) = node.as_str() {
             let text = s.to_string();
             for let [member, wire] of &ty.members {
-                if *wire == text {
-                    return `${ty.text}::${*member}`;
+                if wire == text {
+                    return `${ty.text}::${member}`;
                 }
             }
         }
@@ -733,7 +733,7 @@ fn def_key(at: &String) -> Option<String> {
 
 /// The keywords of `o` that assert, as D reads them.
 fn assertions(o: &SchemaObject) -> List<String> {
-    return bare(o).keywords();
+    return bare(&o).keywords();
 }
 
 /// `o` without the keywords that assert nothing: Core's identifiers and
@@ -741,7 +741,7 @@ fn assertions(o: &SchemaObject) -> List<String> {
 /// where it chooses a string's type.
 fn bare(o: &SchemaObject) -> SchemaObject {
     return SchemaObject {
-        ..*o,
+        ..o,
         dialect: null,
         id: null,
         vocabulary: HashMap::new(),
@@ -765,16 +765,16 @@ fn bare(o: &SchemaObject) -> SchemaObject {
 
 /// Fails at the first of `keys` that `allowed` does not hold.
 fn only(keys: &List<String>, allowed: List<String>, at: &String) -> Result<(), SchemaError> {
-    for let key of keys {
+    for let key of &keys {
         if !allowed.contains_str(key) {
-            return fail(&`${*at}/${pointer_token(key)}`, "has no Wado type D generates");
+            return fail(&`${at}/${pointer_token(key)}`, "has no Wado type D generates");
         }
     }
     return Result::Ok(());
 }
 
 fn fail<T, S: AsStrSlice>(at: &String, message: S) -> Result<T, SchemaError> {
-    return Result::Err(SchemaError { pointer: *at, message: message.to_string() });
+    return Result::Err(SchemaError { pointer: at, message: message.to_string() });
 }
 
 /// The doc comment a `description` becomes, after its `title`, as
@@ -852,7 +852,7 @@ fn leaves() -> List<[String, Ty]> {
 
 /// What a leaf is matched by: the assertions of `o`, as written.
 fn leaf_text(o: &SchemaObject) -> String {
-    return to_string(&Schema::Object(bare(o))).unwrap();
+    return to_string(&Schema::Object(bare(&o))).unwrap();
 }
 
 /// The type of a schema holding `type` alone, by its value. An integer is
@@ -878,10 +878,10 @@ global SCALARS: List<[JsonTypes, Ty]> = [
 ];
 
 fn leaf_of(o: &SchemaObject) -> Option<Ty> {
-    let text = leaf_text(o);
+    let text = leaf_text(&o);
     for let [leaf, ty] of &LEAVES {
-        if *leaf == text {
-            return Option::Some(*ty);
+        if leaf == text {
+            return Option::Some(ty);
         }
     }
     return null;
@@ -899,7 +899,7 @@ fn non_null(o: &SchemaObject) -> Option<[Schema, String]> {
         return null;
     }
     if o.type & JsonTypes::Null != JsonTypes::none() && o.type != JsonTypes::Null {
-        return Option::Some([Schema::Object(SchemaObject { ..*o, type: o.type ^ JsonTypes::Null }), ""]);
+        return Option::Some([Schema::Object(SchemaObject { ..o, type: o.type ^ JsonTypes::Null }), ""]);
     }
     return null;
 }
@@ -912,7 +912,7 @@ fn is_null(s: &Schema) -> bool {
 /// Whether `o` is a struct, an enum or a variant, which a declaration of its
 /// own holds wherever it is written.
 fn is_composite(o: &SchemaObject) -> bool {
-    return is_struct(o) || is_enum(o) || !o.one_of.is_empty() && !is_result(o);
+    return is_struct(&o) || is_enum(&o) || !o.one_of.is_empty() && !is_result(&o);
 }
 
 fn is_struct(o: &SchemaObject) -> bool {
@@ -938,7 +938,7 @@ fn enum_names(o: &SchemaObject) -> List<String> {
 /// An object holding one value under `name`, as `derive.wado` writes a
 /// payload case: its value's schema.
 fn one_property(o: &SchemaObject) -> Option<[String, Schema]> {
-    if assertions(o) != ["type", "properties", "required", "maxProperties"] || o.type != JsonTypes::Object {
+    if assertions(&o) != ["type", "properties", "required", "maxProperties"] || o.type != JsonTypes::Object {
         return null;
     }
     if o.properties.len() != 1 || o.max_properties != Option::Some(1) {
@@ -968,7 +968,7 @@ fn tag_of(branches: &List<Schema>) -> Option<String> {
         return null;
     }
     let tag = first.required[0];
-    for let b of branches {
+    for let b of &branches {
         let o = b.into_object();
         let Some(Object(t)) = o.properties.get(tag) else {
             return null;
@@ -983,14 +983,14 @@ fn tag_of(branches: &List<Schema>) -> Option<String> {
 /// A branch's case: its wire name, and its payload's schema if it has one,
 /// with the JSON Pointer to it within the branch.
 fn case_of(b: &SchemaObject, tag: &Option<String>) -> Option<[String, Option<[Schema, String]>]> {
-    if let Some(t) = tag {
-        let Some(Object(c)) = b.properties.get(*t) else {
+    if let Some(t) = &tag {
+        let Some(Object(c)) = b.properties.get(t) else {
             return null;
         };
         let Some(name) = constant_string(&c) else {
             return null;
         };
-        let keys = assertions(b);
+        let keys = assertions(&b);
         if keys == ["type", "properties", "required"] && b.type == JsonTypes::Object {
             return Option::Some([name, null]);
         }
@@ -1000,13 +1000,13 @@ fn case_of(b: &SchemaObject, tag: &Option<String>) -> Option<[String, Option<[Sc
         }
         return null;
     }
-    if assertions(b) == ["const"] && let Some(name) = constant_string(b) {
+    if assertions(&b) == ["const"] && let Some(name) = constant_string(&b) {
         return Option::Some([name, null]);
     }
-    let Some([name, value]) = one_property(b) else {
+    let Some([name, value]) = one_property(&b) else {
         return null;
     };
-    return Option::Some([name, Option::Some([value, `/properties/${pointer_token(&name)}`])]);
+    return Option::Some([name, Option::Some([value, `/properties/${pointer_token(name)}`])]);
 }
 
 fn constant_string(o: &SchemaObject) -> Option<String> {
@@ -1037,16 +1037,16 @@ fn wire_policy(pairs: &List<[String, String]>) -> [Option<String>, List<Option<S
     let mut fits = false;
     let mut policy: Option<String> = null;
     for let [style, name] of &POLICIES {
-        if !fits && pairs.into_iter().all(&|p| apply_case(*style, p.0) == p.1) {
+        if !fits && pairs.into_iter().all(&|p| apply_case(style, p.0) == p.1) {
             fits = true;
             if !name.is_empty() {
-                policy = Option::Some(wado`wire(name_policy = "${*name}")`);
+                policy = Option::Some(wado`wire(name_policy = "${name}")`);
             }
         }
     }
     let mut names: List<Option<String>> = [];
-    for let [wado_name, wire] of pairs {
-        names.push(if fits || *wado_name == *wire { null } else { Option::Some(wado`wire(name = "${*wire}")`) });
+    for let [wado_name, wire] of &pairs {
+        names.push(if fits || wado_name == wire { null } else { Option::Some(wado`wire(name = "${wire}")`) });
     }
     return [policy, names];
 }
@@ -1056,7 +1056,7 @@ fn members(names: &List<String>, at: &String) -> Result<List<[String, String]>, 
     let mut pairs: List<[String, String]> = [];
     let mut seen = HashSet::<String>::new();
     for let [i, wire] of names.into_iter().enumerate() {
-        let mat = `${*at}/${i}`;
+        let mat = `${at}/${i}`;
         let Some(member) = member_name(&wire) else {
             return fail(&mat, `names a member \`${wire}\` with no word to name it by`);
         };
@@ -1070,8 +1070,8 @@ fn members(names: &List<String>, at: &String) -> Result<List<[String, String]>, 
 
 /// A declaration's name for `text`: its words in PascalCase.
 fn decl_name(text: &String, at: &String) -> Result<String, SchemaError> {
-    let Some(name) = pascal(text) else {
-        return fail(at, `names \`${*text}\`, which has no word to name a declaration by`);
+    let Some(name) = pascal(&text) else {
+        return fail(&at, `names \`${text}\`, which has no word to name a declaration by`);
     };
     return Result::Ok(name);
 }
@@ -1079,13 +1079,13 @@ fn decl_name(text: &String, at: &String) -> Result<String, SchemaError> {
 /// A member's or case's name for `text`, which needs only to avoid a keyword,
 /// as it is always written qualified.
 fn member_name(text: &String) -> Option<String> {
-    let name = pascal(text)?;
+    let name = pascal(&text)?;
     return Option::Some(if is_keyword(name) { `${name}_` } else { name });
 }
 
 fn field_name(text: &String, at: &String) -> Result<String, SchemaError> {
-    let Some(parts) = name_words(text) else {
-        return fail(at, `names \`${*text}\`, which has no word to name a field by`);
+    let Some(parts) = name_words(&text) else {
+        return fail(&at, `names \`${text}\`, which has no word to name a field by`);
     };
     let lower: List<String> = parts.into_iter().map(|w| w.to_ascii_lowercase()).collect();
     let name = lower.join("_");
@@ -1096,9 +1096,9 @@ fn field_name(text: &String, at: &String) -> Result<String, SchemaError> {
 /// they name nothing.
 fn pascal(text: &String) -> Option<String> {
     let mut out = String::new();
-    for let w of name_words(text)? {
+    for let w of name_words(&text)? {
         out.push((w.byte_at(0) as char).to_ascii_uppercase());
-        out.push_str(&w.substr_bytes(1, w.len()));
+        out.push_str(w.substr_bytes(1, w.len()));
     }
     return Option::Some(out);
 }
@@ -1106,7 +1106,7 @@ fn pascal(text: &String) -> Option<String> {
 /// `text`'s words, or `null` where it has none or starts with a digit, as no
 /// identifier does.
 fn name_words(text: &String) -> Option<List<String>> {
-    let parts = words(text);
+    let parts = words(&text);
     if parts.is_empty() || parts[0].byte_at(0).is_ascii_digit() {
         return null;
     }

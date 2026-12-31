@@ -45,13 +45,13 @@ fn push_u32(out: &mut ByteList, n: i32) {
 }
 
 fn push_bytes(out: &mut ByteList, bytes: &ByteList) {
-    push_u32(out, bytes.len());
-    out.extend(bytes);
+    push_u32(&mut out, bytes.len());
+    out.extend(&bytes);
 }
 
 fn push_error(out: &mut ByteList, e: DeflateError) {
     out.push(1);
-    push_bytes(out, &(`${e:?}`.bytes().collect() as ByteList));
+    push_bytes(&mut out, &(`${e:?}`.bytes().collect() as ByteList));
 }
 
 fn push_header(out: &mut ByteList, header: &Option<GzipHeader>) {
@@ -62,11 +62,11 @@ fn push_header(out: &mut ByteList, header: &Option<GzipHeader>) {
     out.push(1);
     out.push(h.text() as u8);
     out.push(h.hcrc() as u8);
-    push_u32(out, h.time() as i32);
-    push_u32(out, h.os());
-    push_bytes(out, &h.extra());
-    push_bytes(out, &(h.name().bytes().collect() as ByteList));
-    push_bytes(out, &(h.comment().bytes().collect() as ByteList));
+    push_u32(&mut out, h.time() as i32);
+    push_u32(&mut out, h.os());
+    push_bytes(&mut out, &h.extra());
+    push_bytes(&mut out, &(h.name().bytes().collect() as ByteList));
+    push_bytes(&mut out, &(h.comment().bytes().collect() as ByteList));
 }
 
 fn random_bytes(rng: &mut Xoshiro256pp, len: i32) -> ByteList {
@@ -94,9 +94,9 @@ fn random_header(rng: &mut Xoshiro256pp) -> GzipHeader {
     header.set_hcrc(rng.random_bool());
     header.set_time(rng.next_u64() as u32);
     header.set_os(rng.random_range(0..<256));
-    header.set_extra(&random_bytes(rng, rng.random_range(0..<40)));
-    header.set_name(random_text(rng));
-    header.set_comment(random_text(rng));
+    header.set_extra(&random_bytes(&mut rng, rng.random_range(0..<40)));
+    header.set_name(random_text(&mut rng));
+    header.set_comment(random_text(&mut rng));
     return header;
 }
 
@@ -114,7 +114,7 @@ fn plain_input(rng: &mut Xoshiro256pp) -> ByteList {
     };
     let shape = rng.random_range(0..<6);
     if shape == 0 {
-        return random_bytes(rng, len);
+        return random_bytes(&mut rng, len);
     }
     let mut out: ByteList = [];
     if shape == 1 {
@@ -143,10 +143,10 @@ fn plain_input(rng: &mut Xoshiro256pp) -> ByteList {
         return out;
     }
     if shape == 4 {
-        let block = random_bytes(rng, rng.random_range(1..<2000));
+        let block = random_bytes(&mut rng, rng.random_range(1..<2000));
         while out.len() < len {
             out.extend(&block);
-            out.extend(&random_bytes(rng, rng.random_range(0..<40_000)));
+            out.extend(&random_bytes(&mut rng, rng.random_range(0..<40_000)));
         }
         out.truncate(len);
         return out;
@@ -167,24 +167,24 @@ fn push_split_answer(out: &mut ByteList, rng: &mut Xoshiro256pp, format: Format,
         cuts.push(len);
         cut += len;
     }
-    let Some([output, rest]) = inflate_pieces(stream, format, &cuts) else {
+    let Some([output, rest]) = inflate_pieces(&stream, format, &cuts) else {
         out.push(1);
-        push_bytes(out, &b"refused, or unfinished where the input ran out");
+        push_bytes(&mut out, &b"refused, or unfinished where the input ran out");
         return;
     };
     out.push(0);
-    push_bytes(out, &output);
-    push_u32(out, rest);
+    push_bytes(&mut out, &output);
+    push_u32(&mut out, rest);
     let no_header: Option<GzipHeader> = null;
-    push_header(out, &no_header);
+    push_header(&mut out, &no_header);
 }
 
 /// `stream` damaged in one of the ways a decoder must survive.
 fn mutate(rng: &mut Xoshiro256pp, format: Format, stream: &ByteList) -> ByteList {
-    let mut out = *stream;
+    let mut out = stream;
     let kind = rng.random_range(0..<7);
     if out.is_empty() || kind == 0 {
-        return random_bytes(rng, rng.random_range(0..<64));
+        return random_bytes(&mut rng, rng.random_range(0..<64));
     }
     if kind == 1 {
         for let _ of 0..<rng.random_range(1..=3) {
@@ -194,7 +194,7 @@ fn mutate(rng: &mut Xoshiro256pp, format: Format, stream: &ByteList) -> ByteList
     } else if kind == 2 {
         out.truncate(rng.random_range(0..<out.len()));
     } else if kind == 3 {
-        out.extend(&random_bytes(rng, rng.random_range(1..=8)));
+        out.extend(&random_bytes(&mut rng, rng.random_range(1..=8)));
     } else if kind == 4 {
         out[rng.random_range(0..<out.len())] = rng.next_u64() as u8;
     } else if kind == 5 && format == Format::Zlib && out.len() >= 2 {
@@ -209,15 +209,15 @@ fn mutate(rng: &mut Xoshiro256pp, format: Format, stream: &ByteList) -> ByteList
         out[3] = out[3] | (1 << flag_bit) as u8;
     } else if out.len() >= 4 {
         // A second copy of the stream after it: a gzip file of two members.
-        out.extend(stream);
+        out.extend(&stream);
     }
     return out;
 }
 
 export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
     let argv = args();
-    let seed = u64::from_str(&argv[0]).unwrap();
-    let cases = i32::from_str(&argv[1]).unwrap();
+    let seed = u64::from_str(argv[0]).unwrap();
+    let cases = i32::from_str(argv[1]).unwrap();
     let path = argv[2];
 
     let mut rng = Xoshiro256pp::from_seed(Seed::from_u64(seed));
@@ -237,7 +237,7 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
         let start = MonotonicClock::now();
         let stream = compress(&plain, format, level, strategy, &header);
         let compressed = MonotonicClock::now();
-        let round = decompress(&stream, format);
+        let round = decompress(stream, format);
         inflate_ns += (MonotonicClock::now() - compressed) as u64;
         deflate_ns += (compressed - start) as u64;
         plain_bytes += plain.len() as i64;
@@ -255,14 +255,14 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
             corpus.push(2);
             corpus.push(format_code as u8);
             push_bytes(&mut corpus, &damaged);
-            match decompress(&damaged, format) {
+            match decompress(damaged, format) {
                 Ok(out) => {
                     corpus.push(0);
                     push_bytes(&mut corpus, &out);
                 },
                 Err(e) => push_error(&mut corpus, e),
             }
-            match decode(&damaged, format) {
+            match decode(damaged, format) {
                 Ok(d) => {
                     corpus.push(0);
                     push_bytes(&mut corpus, &d.output);
@@ -279,7 +279,7 @@ export fn run() with (Stdout, Environment, Preopens, MonotonicClock) {
         push_u32(&mut corpus, adler32(adler32_init(), &plain, 0, plain.len()) as i32);
         push_u32(&mut corpus, crc32(crc32_init(), &plain, 0, plain.len()) as i32);
     }
-    fs::write(&path, &corpus).unwrap();
+    fs::write(path, &corpus).unwrap();
 
     let mb = plain_bytes as f64 / 1_000_000.0;
     println(`wado: ${cases} cases, ${mb:.2} MB plain`);

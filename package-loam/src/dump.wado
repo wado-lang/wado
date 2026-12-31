@@ -113,7 +113,7 @@ pub struct TensorReport {
 
 /// The report for `model`.
 pub fn report(model: &Model) -> Report {
-    let Model { graph, checked, sources, cache, stages, bodies, .. } = *model;
+    let Model { graph, checked, sources, cache, stages, bodies, .. } = model;
     let mut r = Report {
         graph: graph.name,
         opset: graph.opsets.of_domain(""),
@@ -148,7 +148,7 @@ pub fn report(model: &Model) -> Report {
 /// Whether each row of a batch of `graph` holds padded lengths of its own, as
 /// `Report.rows` says it.
 fn rows_text(graph: &Graph<CoreNode>, checked: &Checked, cache: Option<HashMap<String, String>>) -> Option<String> {
-    return match rows_judged(graph, checked, cache) {
+    return match rows_judged(&graph, &checked, cache) {
         Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
         Ok(null) => null,
         Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
@@ -160,7 +160,7 @@ fn rows_text(graph: &Graph<CoreNode>, checked: &Checked, cache: Option<HashMap<S
 pub fn render_dump(model: &Model) -> String {
     let mut w = CodeWriter::with_capacity(4096);
     let mut tally = Tally {};
-    write_report(&mut w, &report(model), &mut tally);
+    write_report(&mut w, &report(&model), &mut tally);
     w.blank();
     w.line(
         `${tally.operations} operations, ${tally.aliases} aliases, ${tally.branches} branches, ${tally.loops} loops`,
@@ -174,8 +174,8 @@ fn write_report(w: &mut CodeWriter, r: &Report, tally: &mut Tally) {
         null => "current",
     };
     w.line(`graph ${r.graph} (opset ${opset})`);
-    write_scope(w, &r.scope, tally);
-    write_lengths(w, &r.padding, &r.rows);
+    write_scope(&mut w, &r.scope, &mut tally);
+    write_lengths(&mut w, &r.padding, &r.rows);
     for let [at, stage] of r.stages.into_iter().enumerate() {
         w.line(`stage ${at}`);
         w.indent();
@@ -183,13 +183,13 @@ fn write_report(w: &mut CodeWriter, r: &Report, tally: &mut Tally) {
             w.line(`on the host: ${operation.computes}`);
             if let Some(body) = &operation.body {
                 w.indent();
-                write_report(w, body, tally);
+                write_report(&mut w, &body, &mut tally);
                 w.dedent();
             }
         }
         if let Some(program) = &stage.program {
             w.line(`makes ${program.makes.join(", ")}`);
-            write_lengths(w, &program.padding, &program.rows);
+            write_lengths(&mut w, &program.padding, &program.rows);
         }
         w.dedent();
     }
@@ -200,44 +200,44 @@ fn write_lengths(w: &mut CodeWriter, padded: &List<Judged>, rows: &Option<String
     if !padded.is_empty() {
         w.line("padding");
         w.indent();
-        for let judged of padded {
-            w.line(`${*judged}`);
+        for let judged of &padded {
+            w.line(`${judged}`);
         }
         w.dedent();
     }
-    if let Some(r) = rows {
-        w.line(`rows: ${*r}`);
+    if let Some(r) = &rows {
+        w.line(`rows: ${r}`);
     }
 }
 
 /// `report` as JSON.
 pub fn render_dump_json(model: &Model) -> String {
     // Every field is a string, a number, a list or an option of them.
-    return to_string(&report(model)).unwrap();
+    return to_string(&report(&model)).unwrap();
 }
 
 fn scope(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> ScopeReport {
-    let nodes: List<NodeReport> = graph.nodes.into_iter().map(|o| node_report(&o, checked, sources)).collect();
+    let nodes: List<NodeReport> = graph.nodes.into_iter().map(|o| node_report(&o, &checked, &sources)).collect();
     let mut owed: List<[String, String]> = [];
     for let c of &checked.owed {
         owed.push([c.reason, `${c.slack}`]);
     }
     return ScopeReport {
         named_axes: sources.named.into_iter().map(|n| [n.name, n.source]).collect(),
-        inputs: boundary(&graph.inputs, checked),
-        weights: boundary(&graph.initializers, checked),
-        constants: graph.constants.keys().map(|name| tensor(checked, &name)).collect(),
+        inputs: boundary(&graph.inputs, &checked),
+        weights: boundary(&graph.initializers, &checked),
+        constants: graph.constants.keys().map(|name| tensor(&checked, &name)).collect(),
         nodes,
-        outputs: boundary(&graph.outputs, checked),
+        outputs: boundary(&graph.outputs, &checked),
         owed,
     };
 }
 
 fn node_report(operation: &CoreNode, checked: &Checked, sources: &AxisSources) -> NodeReport {
-    let lowering = lowering_of(operation, checked);
+    let lowering = lowering_of(&operation, &checked);
     // An optional output left unnamed is not computed.
     let computed = operation.results.into_iter().filter(|o| o != "");
-    let outputs: List<TensorReport> = computed.map(|o| tensor(checked, &o)).collect();
+    let outputs: List<TensorReport> = computed.map(|o| tensor(&checked, &o)).collect();
     let inputs: List<String> = operation.operands.into_iter().map(|i| if i == "" { "_" } else { i }).collect();
     let mut r = NodeReport {
         lowering: reported(&lowering),
@@ -245,7 +245,7 @@ fn node_report(operation: &CoreNode, checked: &Checked, sources: &AxisSources) -
         inputs,
         outputs,
     };
-    for let [i, region] of regions(operation, checked).into_iter().enumerate() {
+    for let [i, region] of regions(&operation, &checked).into_iter().enumerate() {
         r.regions.push(
             RegionReport {
                 attr: operation.op.region_attrs()[i],
@@ -278,14 +278,14 @@ fn label(lowering: &Lowered) -> String {
 /// The tensors a graph declares at one boundary.
 fn boundary(declared: &List<ValueInfo>, checked: &Checked) -> List<TensorReport> {
     let mut tensors: List<TensorReport> = [];
-    for let vi of *declared {
-        tensors.push(tensor(checked, &vi.name));
+    for let vi of declared {
+        tensors.push(tensor(&checked, &vi.name));
     }
     return tensors;
 }
 
 fn tensor(checked: &Checked, name: &String) -> TensorReport {
-    if let Some(h) = checked.holders.get(*name) {
+    if let Some(h) = checked.holders.get(name) {
         let shared: List<[String, String]> = h.extents
             .unwrap_or([])
             .into_iter()
@@ -297,11 +297,11 @@ fn tensor(checked: &Checked, name: &String) -> TensorReport {
                 },
             ])
             .collect();
-        return TensorReport { name: *name, element: h.form.typed(h.dtype), axes: shared };
+        return TensorReport { name: name, element: h.form.typed(h.dtype), axes: shared };
     }
-    let known = checked.known.get(*name);
-    let mut t = TensorReport { name: *name, element: checked.element_type(name), axes: [] };
-    match checked.shapes.get(*name) {
+    let known = checked.known.get(name);
+    let mut t = TensorReport { name: name, element: checked.element_type(&name), axes: [] };
+    match checked.shapes.get(name) {
         Some(shape) => t.axes = axes(&shape),
         null => t.extents = Option::Some(known.unwrap().extents),
     }
@@ -319,10 +319,10 @@ fn axes(shape: &Shape) -> List<[String, String]> {
 /// A folded tensor's first `SHOWN` elements.
 fn shown(k: &Known) -> List<String> {
     return match &k.elements {
-        Ints(v) => first_shown(v),
-        Symbolic(v) => first_shown(v),
-        Floats(v) => first_shown(v),
-        Bools(v) => first_shown(v),
+        Ints(v) => first_shown(&v),
+        Symbolic(v) => first_shown(&v),
+        Floats(v) => first_shown(&v),
+        Bools(v) => first_shown(&v),
     };
 }
 
@@ -347,13 +347,13 @@ fn write_scope(w: &mut CodeWriter, s: &ScopeReport, tally: &mut Tally) {
         w.line("axes");
         w.indent();
         for let [name, source] of &s.named_axes {
-            w.line(`${*name}: ${*source}`);
+            w.line(`${name}: ${source}`);
         }
         w.dedent();
     }
-    write_boundary(w, "inputs", &s.inputs);
-    write_boundary(w, "weights", &s.weights);
-    write_boundary(w, "constants", &s.constants);
+    write_boundary(&mut w, "inputs", &s.inputs);
+    write_boundary(&mut w, "weights", &s.weights);
+    write_boundary(&mut w, "constants", &s.constants);
     w.line("nodes");
     w.indent();
     for let node of &s.nodes {
@@ -368,23 +368,23 @@ fn write_scope(w: &mut CodeWriter, s: &ScopeReport, tally: &mut Tally) {
         w.line(`${label(&node.lowering):<9} ${outputs.join(", ")} = ${node.op}(${node.inputs.join(", ")})`);
         w.indent();
         for let t of &node.outputs {
-            w.line(`${t.name}: ${tensor_text(t)}`);
+            w.line(`${t.name}: ${tensor_text(&t)}`);
         }
         for let b of &node.regions {
             w.line(b.attr);
             w.indent();
-            write_scope(w, &b.scope, tally);
+            write_scope(&mut w, &b.scope, &mut tally);
             w.dedent();
         }
         w.dedent();
     }
     w.dedent();
-    write_boundary(w, "outputs", &s.outputs);
+    write_boundary(&mut w, "outputs", &s.outputs);
     if !s.owed.is_empty() {
         w.line("owed");
         w.indent();
         for let [reason, slack] of &s.owed {
-            w.line(`${*reason} (where ${*slack} >= 0)`);
+            w.line(`${reason} (where ${slack} >= 0)`);
         }
         w.dedent();
     }
@@ -397,7 +397,7 @@ fn write_boundary(w: &mut CodeWriter, heading: String, declared: &List<TensorRep
     }
     w.line(heading);
     w.indent();
-    for let t of *declared {
+    for let t of declared {
         w.line(`${t.name}: ${tensor_text(&t)}`);
     }
     w.dedent();
@@ -405,7 +405,7 @@ fn write_boundary(w: &mut CodeWriter, heading: String, declared: &List<TensorRep
 
 fn tensor_text(t: &TensorReport) -> String {
     let shape = match &t.extents {
-        Some(e) => `${*e}`,
+        Some(e) => `${e}`,
         null => {
             let spelled: List<String> = t.axes.into_iter().map(|axis| `${axis.0}=${axis.1}`).collect();
             `[${spelled.join(", ")}]`;

@@ -56,18 +56,16 @@ fn inspected(mr: &mut i32) -> String {
     return `${mr:?}`;
 }
 
-test "ref" {
-    let x = 42;
-    let r = &x;
-    assert `${r:?}` == "&42";
+fn inspected_shared<T>(r: &T) -> String {
+    return `${r:?}`;
+}
+
+test "a lent name renders as what it names" {
+    assert inspected_shared(&42) == "42";
     let mut y = 100;
-    assert inspected(&mut y) == "&mut 100";
-    let s = "hello";
-    let rs = &s;
-    assert `${rs:?}` == "&\"hello\"";
-    let b = true;
-    let rb = &b;
-    assert `${rb:?}` == "&true";
+    assert inspected(&mut y) == "100";
+    assert inspected_shared(&"hello") == "\"hello\"";
+    assert inspected_shared(&true) == "true";
 }
 
 type Meters = f64;

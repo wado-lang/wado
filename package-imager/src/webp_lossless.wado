@@ -13,7 +13,7 @@ internal fn read_lossless(chunk: &ByteSlice, budget: &mut Budget) -> Result<Imag
     if chunk.get(0) != Option::Some(0x2F) {
         return malformed();
     }
-    let mut bits = LowBits::from(chunk, 1);
+    let mut bits = LowBits::from(&chunk, 1);
     let width = bits.read(14) + 1;
     let height = bits.read(14) + 1;
     let is_alpha_used = bits.read(1) == 1;
@@ -22,7 +22,7 @@ internal fn read_lossless(chunk: &ByteSlice, budget: &mut Budget) -> Result<Imag
     }
     let area = Area::of(width as i64, height as i64)?;
     budget.canvas(area, Color::Rgb)?;
-    let pixels = read_stream(&mut bits, width, height, budget)?;
+    let pixels = read_stream(&mut bits, width, height, &mut budget)?;
     // "The alpha_is_used bit is a hint only and SHOULD NOT impact decoding."
     let has_alpha = is_alpha_used || pixels.into_iter().any(&|pixel| pixel >> 24 != 255);
     let color = Color::of(false, has_alpha);
@@ -48,7 +48,7 @@ internal fn read_alpha(chunk: &ByteSlice, width: i32, height: i32, budget: &mut 
         0 => chunk.slice(1, chunk.len()).to_list() as ByteList,
         // "the transparency information must be extracted from the green channel
         // of the ARGB quadruplet".
-        1 => read_stream(&mut LowBits::from(chunk, 1), width, height, budget)?
+        1 => read_stream(&mut LowBits::from(&chunk, 1), width, height, &mut budget)?
             .into_iter()
             .map(|pixel| (pixel >> 8 & 0xFF) as u8)
             .collect() as ByteList,
@@ -87,7 +87,7 @@ fn read_stream(bits: &mut LowBits, width: i32, height: i32, budget: &mut Budget)
     let mut transforms: List<Transform> = [];
     let mut stored_width = width;
     while bits.read(1) == 1 {
-        let transform = Transform::read(bits, stored_width, height).ok_or(ImageError::Malformed)?;
+        let transform = Transform::read(&mut bits, stored_width, height).ok_or(ImageError::Malformed)?;
         // "Each transform is allowed to be used only once."
         if transforms.into_iter().any(&|t| t.kind == transform.kind) {
             return malformed();
@@ -97,7 +97,7 @@ fn read_stream(bits: &mut LowBits, width: i32, height: i32, budget: &mut Budget)
         }
         transforms.push(transform);
     }
-    let mut pixels = read_main(bits, stored_width, height, budget)?;
+    let mut pixels = read_main(&mut bits, stored_width, height, &mut budget)?;
     // "The inverse transforms are applied in the reverse order that they are
     // read from the bitstream, that is, last one first."
     while let Some(transform) = transforms.pop() {
@@ -121,7 +121,7 @@ struct LowBits {
 
 impl LowBits {
     fn from(bytes: &ByteSlice, at: i32) -> LowBits {
-        return LowBits { bytes: *bytes, at, held: 0, count: 0, is_broken: false };
+        return LowBits { bytes, at, held: 0, count: 0, is_broken: false };
     }
 
     /// `ReadBits(count)`, of at most 25 bits.
@@ -197,7 +197,7 @@ impl PrefixCode {
     /// binary tree".
     fn of(lengths: &List<i32>) -> Option<PrefixCode> {
         let mut counts = List::<i32>::filled(16, 0);
-        for let length of *lengths {
+        for let length of lengths {
             counts[length] += 1;
         }
         counts[0] = 0;
@@ -320,11 +320,11 @@ struct PrefixGroup {
 impl PrefixGroup {
     fn read(bits: &mut LowBits, cached: i32) -> Option<PrefixGroup> {
         return Option::Some(PrefixGroup {
-            green: PrefixCode::read(bits, 256 + LENGTH_CODES + cached)?,
-            red: PrefixCode::read(bits, 256)?,
-            blue: PrefixCode::read(bits, 256)?,
-            alpha: PrefixCode::read(bits, 256)?,
-            distance: PrefixCode::read(bits, DISTANCE_CODES)?,
+            green: PrefixCode::read(&mut bits, 256 + LENGTH_CODES + cached)?,
+            red: PrefixCode::read(&mut bits, 256)?,
+            blue: PrefixCode::read(&mut bits, 256)?,
+            alpha: PrefixCode::read(&mut bits, 256)?,
+            distance: PrefixCode::read(&mut bits, DISTANCE_CODES)?,
         });
     }
 }
@@ -338,14 +338,14 @@ global GROUP_WEIGHT: i64 = 8192;
 /// Read the pixels of an ARGB image. "Meta prefix codes may be used only when the
 /// image is being used in the role of an ARGB image".
 fn read_main(bits: &mut LowBits, width: i32, height: i32, budget: &mut Budget) -> Result<List<u32>, ImageError> {
-    let cache_bits = read_cache_bits(bits).ok_or(ImageError::Malformed)?;
+    let cache_bits = read_cache_bits(&mut bits).ok_or(ImageError::Malformed)?;
     let mut group_bits = 0;
     let mut group_of: List<u32> = [];
     let mut group_count = 1;
     if bits.read(1) == 1 {
         group_bits = bits.read(3) + 2;
         let columns = blocks_over(width, group_bits);
-        let groups = read_image(bits, columns, blocks_over(height, group_bits)).ok_or(ImageError::Malformed)?;
+        let groups = read_image(&mut bits, columns, blocks_over(height, group_bits)).ok_or(ImageError::Malformed)?;
         for let pixel of groups {
             // "The red and green components of a pixel define a 16-bit meta
             // prefix code".
@@ -357,15 +357,20 @@ fn read_main(bits: &mut LowBits, width: i32, height: i32, budget: &mut Budget) -
     let groups = group_count as i64 * GROUP_WEIGHT;
     budget.hold(groups)?;
     let coding = PixelCoding { cache_bits, group_bits, group_of, group_count };
-    let pixels = read_pixels(bits, width, height, coding).ok_or(ImageError::Malformed)?;
+    let pixels = read_pixels(&mut bits, width, height, coding).ok_or(ImageError::Malformed)?;
     budget.release(groups);
     return Result::Ok(pixels);
 }
 
 /// Read the pixels of an image in any other role.
 fn read_image(bits: &mut LowBits, width: i32, height: i32) -> Option<List<u32>> {
-    let cache_bits = read_cache_bits(bits)?;
-    return read_pixels(bits, width, height, PixelCoding { cache_bits, group_bits: 0, group_of: [], group_count: 1 });
+    let cache_bits = read_cache_bits(&mut bits)?;
+    return read_pixels(
+        &mut bits,
+        width,
+        height,
+        PixelCoding { cache_bits, group_bits: 0, group_of: [], group_count: 1 },
+    );
 }
 
 /// `color_cache_code_bits`, 0 where there is no color cache, or null where it is
@@ -396,7 +401,7 @@ fn read_pixels(bits: &mut LowBits, width: i32, height: i32, coding: PixelCoding)
     let cached = if cache_bits == 0 { 0 } else { 1 << cache_bits };
     let mut groups: List<PrefixGroup> = [];
     for let _ of 0..<group_count {
-        groups.push(PrefixGroup::read(bits, cached)?);
+        groups.push(PrefixGroup::read(&mut bits, cached)?);
         if bits.is_broken {
             return null;
         }
@@ -408,25 +413,25 @@ fn read_pixels(bits: &mut LowBits, width: i32, height: i32, coding: PixelCoding)
     while pixels.len() < count {
         let at = pixels.len();
         let [x, y] = [at % width, at / width];
-        let group = &groups[if group_of.is_empty() {
+        let group = if group_of.is_empty() {
             0;
         } else {
             group_of[(y >> group_bits) * columns + (x >> group_bits)] as i32;
-        }];
-        let symbol = bits.symbol(&group.green);
+        };
+        let symbol = bits.symbol(&groups[group].green);
         let mut times = 1;
         if symbol < 256 {
-            let red = bits.symbol(&group.red) as u32;
-            let blue = bits.symbol(&group.blue) as u32;
-            let alpha = bits.symbol(&group.alpha) as u32;
+            let red = bits.symbol(&groups[group].red) as u32;
+            let blue = bits.symbol(&groups[group].blue) as u32;
+            let alpha = bits.symbol(&groups[group].alpha) as u32;
             pixels.push(alpha << 24 | red << 16 | symbol as u32 << 8 | blue);
         } else if symbol < 256 + LENGTH_CODES {
-            times = number_of(bits, symbol - 256);
-            let code = bits.symbol(&group.distance);
+            times = number_of(&mut bits, symbol - 256);
+            let code = bits.symbol(&groups[group].distance);
             if code >= DISTANCE_CODES {
                 return null;
             }
-            let distance = pixel_distance(number_of(bits, code), width);
+            let distance = pixel_distance(number_of(&mut bits, code), width);
             if distance > at || times > count - at {
                 return null;
             }
@@ -635,7 +640,7 @@ impl Transform {
         }
         if kind == TransformKind::ColorIndexing {
             let size = bits.read(8) + 1;
-            let mut colors = read_image(bits, size, 1)?;
+            let mut colors = read_image(&mut bits, size, 1)?;
             // "every final color in the color table can be obtained by adding the
             // previous color component values by each ARGB component separately"
             for let i of 1..<size {
@@ -653,7 +658,7 @@ impl Transform {
             return Option::Some(Transform { kind, width, size_bits, data: colors });
         }
         let size_bits = bits.read(3) + 2;
-        let data = read_image(bits, blocks_over(width, size_bits), blocks_over(height, size_bits))?;
+        let data = read_image(&mut bits, blocks_over(width, size_bits), blocks_over(height, size_bits))?;
         return Option::Some(Transform { kind, width, size_bits, data });
     }
 
@@ -661,9 +666,9 @@ impl Transform {
     fn invert(&self, pixels: &mut List<u32>) -> Option<()> {
         match self.kind {
             _::SubtractGreen => {
-                for let pixel of &mut *pixels {
-                    let green = *pixel >> 8 & 0xFF;
-                    *pixel = added(*pixel, green << 16 | green);
+                for let pixel of &mut pixels {
+                    let green = pixel >> 8 & 0xFF;
+                    pixel = added(pixel, green << 16 | green);
                 }
             },
             _::Color => {
@@ -673,11 +678,11 @@ impl Transform {
             },
             _::Predictor => {
                 for let i of 0..<pixels.len() {
-                    pixels[i] = added(pixels[i], self.predicted(pixels, i)?);
+                    pixels[i] = added(pixels[i], self.predicted(&pixels, i)?);
                 }
             },
             _::ColorIndexing => {
-                *pixels = self.unbundled(pixels);
+                pixels = self.unbundled(&pixels);
             },
         }
         return Option::Some(());

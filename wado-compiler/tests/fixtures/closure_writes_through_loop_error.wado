@@ -6,7 +6,7 @@ struct Point { x: i32 }
 fn apply(f: &fn()) { f(); }
 
 fn bump(points: &mut List<Point>) {
-    let step = || { for let p of points { p.x += 1; } };
+    let step = || { for let p of &mut points { p.x += 1; } };
     apply(&step);
 }
 

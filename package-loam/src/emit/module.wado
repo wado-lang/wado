@@ -1,0 +1,208 @@
+//! The module a checked graph becomes, put together from its parts.
+
+use { HashMap, HashSet } from "core:collections";
+use { CodeWriter, ImplSpec, StructSpec, Vis, wado } from "wado-lang:wadopoet";
+use { CoreNode } from "../core.wado";
+use { Graph } from "../graph.wado";
+use { RUNTIME_NAMES } from "../idents.wado";
+use { Checked } from "../infer.wado";
+use { RowScope, Rows } from "../rows.wado";
+use { Shape } from "../shape.wado";
+use { emit_build } from "./build.wado";
+use { Caller, held_extent } from "./checks.wado";
+use { emit_compute } from "./compute.wado";
+use { Decode, decoding_axes, emit_decode, emit_requests } from "./decode.wado";
+use { DecodingAxes, EntryContext } from "./entry.wado";
+use { Built, Prepared } from "./prepared.wado";
+use { EmitError, Names, Symbols } from "./symbols.wado";
+use { emit_cache, emit_outputs, emit_passed } from "./types.wado";
+use { Placement, emit_weights } from "./weights.wado";
+
+/// The generated module's source, importing the runtime from the package spec
+/// `runtime`. Every axis the graph mentions becomes a marker type, so two
+/// tensors sharing an axis share one type. `decode` offers `decode` beside
+/// `compute`. The cache is the pairs `cache` names, as `cache_pairs` reads it.
+/// Each row of a batch holds lengths of its own where `rows_judged` finds the
+/// axis they run along, and shares one otherwise.
+pub fn emit(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    runtime: &String,
+    placement: Placement = Placement::Unplaced,
+    decode: Option<Decode> = null,
+    cache: Option<HashMap<String, String>> = null,
+) -> Result<String, EmitError> {
+    return emit_naming(&graph, &checked, &runtime, _::Program, placement, decode, cache).map(&|module| module.0);
+}
+
+/// The module of one stage of a pass, which pairs no output with an input as a
+/// cache, and the identifiers it gives the graph's tensors.
+internal fn emit_stage(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    runtime: &String,
+) -> Result<[String, Names], EmitError> {
+    return emit_naming(
+        &graph,
+        &checked,
+        &runtime,
+        _::Entry,
+        _::Unplaced,
+        null,
+        Option::Some({} as HashMap<String, String>),
+    );
+}
+
+/// `emit`, and the identifiers the module gives the graph's tensors.
+fn emit_naming(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    runtime: &String,
+    caller: Caller,
+    placement: Placement,
+    decode: Option<Decode>,
+    cache: Option<HashMap<String, String>>,
+) -> Result<[String, Names], EmitError> {
+    for let vi of &graph.initializers {
+        assert vi.data matches { Some(_) } || placement.places(&vi.name), "the placement must place every weight the graph leaves to `load`";
+    }
+    let prepared = Prepared::of(&graph, &checked, &cache)?;
+    let rows = match prepared.rows(&graph, &checked) {
+        Ok(rows) => rows,
+        Err(_) => null,
+    };
+    let built = prepared.built(&graph, &checked, rows)?;
+    let source = prepared.written(&graph, &checked, &runtime, caller, &placement, decode, &built)?;
+    return Result::Ok([source, prepared.names]);
+}
+
+/// Where each row of a batch holds lengths of its own in what `emit` writes,
+/// `null` where the inputs pad no length, and the refusal where the rows share
+/// their lengths, the cache the pairs `cache` names.
+pub fn rows_judged(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    cache: Option<HashMap<String, String>> = null,
+) -> Result<Option<Rows>, EmitError> {
+    return Prepared::of(&graph, &checked, &cache)?.rows(&graph, &checked).map_err(&|r| EmitError::Shared(r));
+}
+
+impl Prepared {
+    /// `build`, each row's lengths its own where `rows`, which `rows` must
+    /// have judged, says.
+    fn built(&self, graph: &Graph<CoreNode>, checked: &Checked, rows: Option<Rows>) -> Result<Built, EmitError> {
+        let held_symbols = Symbols::of(&self.carriers, &self.names, checked.counts, held_extent);
+        let mut symbols = held_symbols.padded(&self.padded, &self.padded_grown(), &self.conditions, &self.names);
+        let mut plan = RowScope {};
+        if let Some(r) = rows {
+            symbols.along_rows(r.axis.name, r.axis.extent.poly().symbols());
+            plan = r.scope;
+        }
+        let mut source = CodeWriter::with_capacity(8192);
+        let read = emit_build(&mut source, &graph, &checked, &self, symbols, plan)?;
+        return Result::Ok(Built { source, read, per_row: rows matches { Some(_) } });
+    }
+
+    /// The module, `built` its `build`.
+    fn written(
+        &self,
+        graph: &Graph<CoreNode>,
+        checked: &Checked,
+        runtime: &String,
+        caller: Caller,
+        placement: &Placement,
+        decode: Option<Decode>,
+        built: &Built,
+    ) -> Result<String, EmitError> {
+        let [names, crossing] = [self.names, self.crossing];
+        let mut w = CodeWriter::with_capacity(8192);
+        w.line(`//! Generated by Loam from the ONNX graph \`${graph.name}\`.`);
+        w.line("//! Each axis is a marker type, so two tensors that share an axis");
+        w.line("//! share the type that names it.");
+        w.blank();
+        import_runtime(&mut w, &runtime);
+        w.blank();
+        let fixed = boundary_extents(&graph, &checked.shapes);
+        for let axis of &self.axes {
+            StructSpec::new(axis, Vis::Pub).emit(&mut w);
+            if let Some(extent) = fixed.get(axis) {
+                ImplSpec::new(axis).emit(&mut w, &mut |w| w.line(`pub const EXTENT: i32 = ${extent};`));
+            }
+        }
+        emit_weights(&mut w, &graph, &checked, &names, &self.kept, &placement, &self.experts);
+        if crossing.has_cache() {
+            emit_cache(&mut w, &crossing.pairs, &checked, &names);
+        }
+        if crossing.several() {
+            emit_outputs(&mut w, &crossing.returned, crossing.has_cache(), &checked, &names);
+            emit_passed(&mut w, &crossing.returned, crossing.has_cache(), &checked, &names);
+        }
+        w.blank();
+        w.append(&built.source);
+        let per_row = built.per_row;
+        // A past is held in the cache, at its capacity.
+        let cached: List<String> = crossing.cached.into_iter().map(|t| names.get(&t)).collect();
+        let host_symbols = Symbols::of(&self.carriers, &names, checked.counts, |input, axis| if cached.contains(
+            &input,
+        ) {
+            held_extent(&`cache.${input}`, axis);
+        } else {
+            `${input}.extents[${axis}]`;
+        });
+        let mut decoding: Option<DecodingAxes> = null;
+        if let Some(d) = &decode {
+            decoding = Option::Some(
+                decoding_axes(&d, &graph, &checked, &self)?,
+            );
+        }
+        let context = EntryContext { graph, checked, prepared: self, built, caller };
+        emit_compute(&mut w, &context, host_symbols, &decoding)?;
+        if let Some(decoded) = &decoding {
+            emit_decode(&mut w, &context, host_symbols, &decoded, null)?;
+            let grown = self.grown;
+            if per_row
+                && let Some(first) = grown.into_iter().next()
+                && grown.into_iter().all(&|g| g.grown.symbol == first.grown.symbol) {
+                let past = first.grown.symbol;
+                assert self.padded.contains(&past), "each row's past is a length a row of its own holds apart";
+                emit_decode(&mut w, &context, host_symbols, &decoded, Option::Some(past))?;
+                emit_requests(&mut w, &context, &decoded);
+            }
+        }
+        return Result::Ok(w.to_string());
+    }
+}
+
+/// The `use` of every runtime name a generated module may spell.
+internal fn import_runtime(w: &mut CodeWriter, runtime: &String) {
+    w.begin("use");
+    for let name of RUNTIME_NAMES {
+        w.line(`${name},`);
+    }
+    w.end_with(wado` from "${runtime}";`);
+}
+
+/// The length of each axis that every input, output and weight naming it fixes
+/// to one, which the caller then writes as the axis's `EXTENT` rather than a
+/// number. A weight's extents are its checkpoint header's, read at build time.
+fn boundary_extents(graph: &Graph<CoreNode>, shapes: &HashMap<String, Shape>) -> HashMap<String, i32> {
+    let mut fixed = HashMap::<String, i32>::new();
+    let mut open = HashSet::<String>::new();
+    for let declared of [graph.inputs, graph.outputs, graph.initializers] {
+        for let vi of declared {
+            for let axis of shapes.get(vi.name).unwrap().axes {
+                let Static(extent) = axis.extent else {
+                    open.insert(axis.name);
+                    continue;
+                };
+                if !fixed.try_insert(axis.name, extent) && fixed[axis.name] != extent {
+                    open.insert(axis.name);
+                }
+            }
+        }
+    }
+    for let name of open {
+        fixed.remove(name);
+    }
+    return fixed;
+}

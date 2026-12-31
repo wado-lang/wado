@@ -57,18 +57,18 @@ internal fn memory_into_gc_array(arr: &mut Array<u8>, at: i32, ptr: i32, len: i3
     while i <= len - 8 {
         let w = builtin::i64_load(ptr + i);
         let to = at + i;
-        builtin::array_set(arr, to, w as u8);
-        builtin::array_set(arr, to + 1, (w >> 8) as u8);
-        builtin::array_set(arr, to + 2, (w >> 16) as u8);
-        builtin::array_set(arr, to + 3, (w >> 24) as u8);
-        builtin::array_set(arr, to + 4, (w >> 32) as u8);
-        builtin::array_set(arr, to + 5, (w >> 40) as u8);
-        builtin::array_set(arr, to + 6, (w >> 48) as u8);
-        builtin::array_set(arr, to + 7, (w >> 56) as u8);
+        builtin::array_set(&mut arr, to, w as u8);
+        builtin::array_set(&mut arr, to + 1, (w >> 8) as u8);
+        builtin::array_set(&mut arr, to + 2, (w >> 16) as u8);
+        builtin::array_set(&mut arr, to + 3, (w >> 24) as u8);
+        builtin::array_set(&mut arr, to + 4, (w >> 32) as u8);
+        builtin::array_set(&mut arr, to + 5, (w >> 40) as u8);
+        builtin::array_set(&mut arr, to + 6, (w >> 48) as u8);
+        builtin::array_set(&mut arr, to + 7, (w >> 56) as u8);
         i += 8;
     }
     for ; i < len; i += 1 {
-        builtin::array_set(arr, at + i, builtin::i32_load8_u(ptr + i));
+        builtin::array_set(&mut arr, at + i, builtin::i32_load8_u(ptr + i));
     }
 }
 
@@ -89,42 +89,42 @@ internal fn gc_array_to_memory(arr: &Array<u8>, src_start: i32, ptr: i32, len: i
     let mut i = 0;
     while i <= len - 16 {
         let at = src_start + i;
-        let mut v = builtin::i8x16_splat(builtin::array_get_value(arr, at) as i32);
-        v = builtin::i8x16_replace_lane(1, v, builtin::array_get_value(arr, at + 1) as i32);
-        v = builtin::i8x16_replace_lane(2, v, builtin::array_get_value(arr, at + 2) as i32);
-        v = builtin::i8x16_replace_lane(3, v, builtin::array_get_value(arr, at + 3) as i32);
-        v = builtin::i8x16_replace_lane(4, v, builtin::array_get_value(arr, at + 4) as i32);
-        v = builtin::i8x16_replace_lane(5, v, builtin::array_get_value(arr, at + 5) as i32);
-        v = builtin::i8x16_replace_lane(6, v, builtin::array_get_value(arr, at + 6) as i32);
-        v = builtin::i8x16_replace_lane(7, v, builtin::array_get_value(arr, at + 7) as i32);
-        v = builtin::i8x16_replace_lane(8, v, builtin::array_get_value(arr, at + 8) as i32);
-        v = builtin::i8x16_replace_lane(9, v, builtin::array_get_value(arr, at + 9) as i32);
-        v = builtin::i8x16_replace_lane(10, v, builtin::array_get_value(arr, at + 10) as i32);
-        v = builtin::i8x16_replace_lane(11, v, builtin::array_get_value(arr, at + 11) as i32);
-        v = builtin::i8x16_replace_lane(12, v, builtin::array_get_value(arr, at + 12) as i32);
-        v = builtin::i8x16_replace_lane(13, v, builtin::array_get_value(arr, at + 13) as i32);
-        v = builtin::i8x16_replace_lane(14, v, builtin::array_get_value(arr, at + 14) as i32);
-        v = builtin::i8x16_replace_lane(15, v, builtin::array_get_value(arr, at + 15) as i32);
+        let mut v = builtin::i8x16_splat(builtin::array_get_value(&arr, at) as i32);
+        v = builtin::i8x16_replace_lane(1, v, builtin::array_get_value(&arr, at + 1) as i32);
+        v = builtin::i8x16_replace_lane(2, v, builtin::array_get_value(&arr, at + 2) as i32);
+        v = builtin::i8x16_replace_lane(3, v, builtin::array_get_value(&arr, at + 3) as i32);
+        v = builtin::i8x16_replace_lane(4, v, builtin::array_get_value(&arr, at + 4) as i32);
+        v = builtin::i8x16_replace_lane(5, v, builtin::array_get_value(&arr, at + 5) as i32);
+        v = builtin::i8x16_replace_lane(6, v, builtin::array_get_value(&arr, at + 6) as i32);
+        v = builtin::i8x16_replace_lane(7, v, builtin::array_get_value(&arr, at + 7) as i32);
+        v = builtin::i8x16_replace_lane(8, v, builtin::array_get_value(&arr, at + 8) as i32);
+        v = builtin::i8x16_replace_lane(9, v, builtin::array_get_value(&arr, at + 9) as i32);
+        v = builtin::i8x16_replace_lane(10, v, builtin::array_get_value(&arr, at + 10) as i32);
+        v = builtin::i8x16_replace_lane(11, v, builtin::array_get_value(&arr, at + 11) as i32);
+        v = builtin::i8x16_replace_lane(12, v, builtin::array_get_value(&arr, at + 12) as i32);
+        v = builtin::i8x16_replace_lane(13, v, builtin::array_get_value(&arr, at + 13) as i32);
+        v = builtin::i8x16_replace_lane(14, v, builtin::array_get_value(&arr, at + 14) as i32);
+        v = builtin::i8x16_replace_lane(15, v, builtin::array_get_value(&arr, at + 15) as i32);
         builtin::store(ptr + i, v);
         i += 16;
     }
     if i <= len - 8 {
         let at = src_start + i;
-        let w = builtin::array_get_value(arr, at) as i64 | builtin::array_get_value(arr, at + 1) as i64 << 8 | builtin::array_get_value(
-            arr,
+        let w = builtin::array_get_value(&arr, at) as i64 | builtin::array_get_value(&arr, at + 1) as i64 << 8 | builtin::array_get_value(
+            &arr,
             at + 2,
-        ) as i64 << 16 | builtin::array_get_value(arr, at + 3) as i64 << 24 | builtin::array_get_value(
-            arr,
+        ) as i64 << 16 | builtin::array_get_value(&arr, at + 3) as i64 << 24 | builtin::array_get_value(
+            &arr,
             at + 4,
-        ) as i64 << 32 | builtin::array_get_value(arr, at + 5) as i64 << 40 | builtin::array_get_value(
-            arr,
+        ) as i64 << 32 | builtin::array_get_value(&arr, at + 5) as i64 << 40 | builtin::array_get_value(
+            &arr,
             at + 6,
-        ) as i64 << 48 | builtin::array_get_value(arr, at + 7) as i64 << 56;
+        ) as i64 << 48 | builtin::array_get_value(&arr, at + 7) as i64 << 56;
         builtin::i64_store(ptr + i, w);
         i += 8;
     }
     for ; i < len; i += 1 {
-        builtin::i32_store8(ptr + i, builtin::array_get_value(arr, src_start + i));
+        builtin::i32_store8(ptr + i, builtin::array_get_value(&arr, src_start + i));
     }
 }
 
@@ -193,9 +193,9 @@ internal fn assert_failed(message: String) -> ! {
 #[coverage(off)]
 internal fn assert_slot(text: String, slot: String, after: String) -> String {
     let mut out = String::with_capacity(text.len() + slot.len() + after.len());
-    out.push_str(&text);
-    out.push_str(&slot);
-    out.push_str(&after);
+    out.push_str(text);
+    out.push_str(slot);
+    out.push_str(after);
     return out;
 }
 
@@ -344,7 +344,7 @@ fn pack_ptr_len(ptr: i32, len: i32) -> i64 {
 /// The caller must free the allocated memory after the CM call.
 internal fn cm_lower_list_u8(data: &Array<u8>, start: i32, len: i32) -> i64 {
     let ptr = builtin::realloc(0, 0, 1, len);
-    gc_array_to_memory(data, start, ptr, len);
+    gc_array_to_memory(&data, start, ptr, len);
     return pack_ptr_len(ptr, len);
 }
 
@@ -429,7 +429,7 @@ internal fn extern_slot_free(slot: i32) {
 /// Writes an extern handle as the name of the resource its class names.
 #[compiler_item("inspect_handle")]
 internal fn inspect_handle(f: &mut Formatter, name: String) {
-    f.write_str(&name);
+    f.write_str(name);
 }
 
 // === CM Resource Method Adapters ===

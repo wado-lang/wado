@@ -14,7 +14,7 @@ global RUNTIME: String = "wado-lang:loam";
 global CHECKPOINT: Placement = Placement::File("model.safetensors");
 
 fn generate(source: String) -> Result<String, EmitError> {
-    let { graph, checked, .. } = infer(read(&source).unwrap()).unwrap();
+    let { graph, checked, .. } = infer(read(source).unwrap()).unwrap();
     return emit(&graph, &checked, &RUNTIME, CHECKPOINT);
 }
 
@@ -111,7 +111,7 @@ test "an element type the kernels cannot compute in names itself" {
 /// Why each row of `source`'s batch shares the lengths, by the node refusing
 /// its own, where one does.
 fn shared_rows(source: String) -> String {
-    let { graph, checked, .. } = infer(read(&source).unwrap()).unwrap();
+    let { graph, checked, .. } = infer(read(source).unwrap()).unwrap();
     let Err(Shared(refusal)) = rows_judged(&graph, &checked) else {
         return "";
     };
@@ -163,6 +163,20 @@ test "the rows judged say how build writes each node reading what each row's len
     assert lowered.into_iter().any(&|l| l matches { _::Range });
     assert lowered.into_iter().any(&|l| l matches { Lifted(_) });
     assert lowered.into_iter().any(&|l| l matches { Folded(_) });
+}
+
+test "a load records a merged decoder at one token over no past" {
+    // One branch takes the mask to be the past and the tokens long, the other
+    // the tokens alone, so only a past of 0 meets both.
+    let { graph, checked, .. } = check(
+        &"model.onnx",
+        Spelling::Proto,
+        #include_bytes("./models/tiny-gpt2/merged/model.onnx"),
+        &{},
+    ).unwrap();
+    let written = emit(&graph, &checked, &RUNTIME, CHECKPOINT).unwrap();
+    assert written.contains("let dim_sequence_length = 1 as i64;");
+    assert written.contains("let dim_attention_mask_sequence_length = 1 as i64;");
 }
 
 test "the rows share their lengths where a node reads how many rows the batch holds" {
@@ -254,7 +268,7 @@ fn decoded(
     source: String = DECODER,
     cache: Option<HashMap<String, String>> = null,
 ) -> Result<String, EmitError> {
-    let mut c = infer(seeded(&read(&source).unwrap()).unwrap()).unwrap();
+    let mut c = infer(seeded(&read(source).unwrap()).unwrap()).unwrap();
     if let Some(output) = last {
         keep_last(&mut c.graph, &c.checked, &output, 1).unwrap();
         c = reinfer(c.graph).unwrap();
@@ -348,7 +362,7 @@ test "a pair the cache option names that is no past and present stops the build"
 
 test "decode refuses a graph with no cache" {
     let graph = read(
-        &"<ir_version: 8, opset_import: [ \"\" : 17 ]>\nplain (int64[1, N] ids) => (float[1, N] Y)\n{\n    Y = Cast<to = 1>(ids)\n}\n",
+        "<ir_version: 8, opset_import: [ \"\" : 17 ]>\nplain (int64[1, N] ids) => (float[1, N] Y)\n{\n    Y = Cast<to = 1>(ids)\n}\n",
     ).unwrap();
     let decode = Decode { ids: "ids", mask: "ids", logits: "Y" };
     let { graph, checked, .. } = infer(graph).unwrap();

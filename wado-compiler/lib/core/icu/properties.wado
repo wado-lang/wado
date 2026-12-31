@@ -73,11 +73,11 @@ pub enum BinaryProperty {
 
 impl CodePointSet for BinaryProperty {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::binary_property_ranges(ReflectEnum::<BinaryProperty>::discriminant(self) as u16);
+        return Properties::binary_property_ranges(ReflectEnum::<BinaryProperty>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::binary_property_contains(ReflectEnum::<BinaryProperty>::discriminant(self) as u16, ch);
+        return Properties::binary_property_contains(ReflectEnum::<BinaryProperty>::discriminant(&self) as u16, ch);
     }
 }
 
@@ -150,12 +150,14 @@ pub enum GeneralCategoryGroup {
 
 impl CodePointSet for GeneralCategoryGroup {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::general_category_group_ranges(ReflectEnum::<GeneralCategoryGroup>::discriminant(self) as u16);
+        return Properties::general_category_group_ranges(
+            ReflectEnum::<GeneralCategoryGroup>::discriminant(&self) as u16,
+        );
     }
 
     fn contains(&self, ch: char) -> bool {
         return Properties::general_category_group_contains(
-            ReflectEnum::<GeneralCategoryGroup>::discriminant(self) as u16,
+            ReflectEnum::<GeneralCategoryGroup>::discriminant(&self) as u16,
             ch,
         );
     }
@@ -214,11 +216,11 @@ pub enum BidiClass {
 
 impl CodePointSet for BidiClass {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::bidi_class_ranges(ReflectEnum::<BidiClass>::discriminant(self) as u16);
+        return Properties::bidi_class_ranges(ReflectEnum::<BidiClass>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::bidi_class_contains(ReflectEnum::<BidiClass>::discriminant(self) as u16, ch);
+        return Properties::bidi_class_contains(ReflectEnum::<BidiClass>::discriminant(&self) as u16, ch);
     }
 }
 
@@ -311,15 +313,14 @@ pub enum CanonicalCombiningClass {
 impl CodePointSet for CanonicalCombiningClass {
     fn ranges(&self) -> List<[u32, u32]> {
         return Properties::canonical_combining_class_ranges(
-            ReflectEnum::<CanonicalCombiningClass>::discriminant(self) as u16,
+            ReflectEnum::<CanonicalCombiningClass>::discriminant(&self) as u16,
         );
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::canonical_combining_class_contains(
-            ReflectEnum::<CanonicalCombiningClass>::discriminant(self) as u16,
-            ch,
-        );
+        return Properties::canonical_combining_class_contains(ReflectEnum::<CanonicalCombiningClass>::discriminant(
+            &self,
+        ) as u16, ch);
     }
 }
 
@@ -359,11 +360,11 @@ pub enum EastAsianWidth {
 
 impl CodePointSet for EastAsianWidth {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::east_asian_width_ranges(ReflectEnum::<EastAsianWidth>::discriminant(self) as u16);
+        return Properties::east_asian_width_ranges(ReflectEnum::<EastAsianWidth>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::east_asian_width_contains(ReflectEnum::<EastAsianWidth>::discriminant(self) as u16, ch);
+        return Properties::east_asian_width_contains(ReflectEnum::<EastAsianWidth>::discriminant(&self) as u16, ch);
     }
 }
 
@@ -415,12 +416,14 @@ pub enum GraphemeClusterBreak {
 
 impl CodePointSet for GraphemeClusterBreak {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::grapheme_cluster_break_ranges(ReflectEnum::<GraphemeClusterBreak>::discriminant(self) as u16);
+        return Properties::grapheme_cluster_break_ranges(
+            ReflectEnum::<GraphemeClusterBreak>::discriminant(&self) as u16,
+        );
     }
 
     fn contains(&self, ch: char) -> bool {
         return Properties::grapheme_cluster_break_contains(
-            ReflectEnum::<GraphemeClusterBreak>::discriminant(self) as u16,
+            ReflectEnum::<GraphemeClusterBreak>::discriminant(&self) as u16,
             ch,
         );
     }
@@ -462,12 +465,12 @@ pub enum HangulSyllableType {
 
 impl CodePointSet for HangulSyllableType {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::hangul_syllable_type_ranges(ReflectEnum::<HangulSyllableType>::discriminant(self) as u16);
+        return Properties::hangul_syllable_type_ranges(ReflectEnum::<HangulSyllableType>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
         return Properties::hangul_syllable_type_contains(
-            ReflectEnum::<HangulSyllableType>::discriminant(self) as u16,
+            ReflectEnum::<HangulSyllableType>::discriminant(&self) as u16,
             ch,
         );
     }
@@ -507,12 +510,12 @@ pub enum IndicConjunctBreak {
 
 impl CodePointSet for IndicConjunctBreak {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::indic_conjunct_break_ranges(ReflectEnum::<IndicConjunctBreak>::discriminant(self) as u16);
+        return Properties::indic_conjunct_break_ranges(ReflectEnum::<IndicConjunctBreak>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
         return Properties::indic_conjunct_break_contains(
-            ReflectEnum::<IndicConjunctBreak>::discriminant(self) as u16,
+            ReflectEnum::<IndicConjunctBreak>::discriminant(&self) as u16,
             ch,
         );
     }
@@ -586,13 +589,13 @@ pub enum IndicSyllabicCategory {
 impl CodePointSet for IndicSyllabicCategory {
     fn ranges(&self) -> List<[u32, u32]> {
         return Properties::indic_syllabic_category_ranges(
-            ReflectEnum::<IndicSyllabicCategory>::discriminant(self) as u16,
+            ReflectEnum::<IndicSyllabicCategory>::discriminant(&self) as u16,
         );
     }
 
     fn contains(&self, ch: char) -> bool {
         return Properties::indic_syllabic_category_contains(
-            ReflectEnum::<IndicSyllabicCategory>::discriminant(self) as u16,
+            ReflectEnum::<IndicSyllabicCategory>::discriminant(&self) as u16,
             ch,
         );
     }
@@ -734,11 +737,11 @@ pub enum JoiningGroup {
 
 impl CodePointSet for JoiningGroup {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::joining_group_ranges(ReflectEnum::<JoiningGroup>::discriminant(self) as u16);
+        return Properties::joining_group_ranges(ReflectEnum::<JoiningGroup>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::joining_group_contains(ReflectEnum::<JoiningGroup>::discriminant(self) as u16, ch);
+        return Properties::joining_group_contains(ReflectEnum::<JoiningGroup>::discriminant(&self) as u16, ch);
     }
 }
 
@@ -778,11 +781,11 @@ pub enum JoiningType {
 
 impl CodePointSet for JoiningType {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::joining_type_ranges(ReflectEnum::<JoiningType>::discriminant(self) as u16);
+        return Properties::joining_type_ranges(ReflectEnum::<JoiningType>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::joining_type_contains(ReflectEnum::<JoiningType>::discriminant(self) as u16, ch);
+        return Properties::joining_type_contains(ReflectEnum::<JoiningType>::discriminant(&self) as u16, ch);
     }
 }
 
@@ -865,11 +868,11 @@ pub enum LineBreak {
 
 impl CodePointSet for LineBreak {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::line_break_ranges(ReflectEnum::<LineBreak>::discriminant(self) as u16);
+        return Properties::line_break_ranges(ReflectEnum::<LineBreak>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::line_break_contains(ReflectEnum::<LineBreak>::discriminant(self) as u16, ch);
+        return Properties::line_break_contains(ReflectEnum::<LineBreak>::discriminant(&self) as u16, ch);
     }
 }
 
@@ -907,11 +910,11 @@ pub enum NumericType {
 
 impl CodePointSet for NumericType {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::numeric_type_ranges(ReflectEnum::<NumericType>::discriminant(self) as u16);
+        return Properties::numeric_type_ranges(ReflectEnum::<NumericType>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::numeric_type_contains(ReflectEnum::<NumericType>::discriminant(self) as u16, ch);
+        return Properties::numeric_type_contains(ReflectEnum::<NumericType>::discriminant(&self) as u16, ch);
     }
 }
 
@@ -1158,11 +1161,11 @@ pub enum Script {
 
 impl CodePointSet for Script {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::script_ranges(ReflectEnum::<Script>::discriminant(self) as u16);
+        return Properties::script_ranges(ReflectEnum::<Script>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::script_contains(ReflectEnum::<Script>::discriminant(self) as u16, ch);
+        return Properties::script_contains(ReflectEnum::<Script>::discriminant(&self) as u16, ch);
     }
 }
 
@@ -1211,11 +1214,11 @@ pub enum SentenceBreak {
 
 impl CodePointSet for SentenceBreak {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::sentence_break_ranges(ReflectEnum::<SentenceBreak>::discriminant(self) as u16);
+        return Properties::sentence_break_ranges(ReflectEnum::<SentenceBreak>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::sentence_break_contains(ReflectEnum::<SentenceBreak>::discriminant(self) as u16, ch);
+        return Properties::sentence_break_contains(ReflectEnum::<SentenceBreak>::discriminant(&self) as u16, ch);
     }
 }
 
@@ -1253,12 +1256,12 @@ pub enum VerticalOrientation {
 
 impl CodePointSet for VerticalOrientation {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::vertical_orientation_ranges(ReflectEnum::<VerticalOrientation>::discriminant(self) as u16);
+        return Properties::vertical_orientation_ranges(ReflectEnum::<VerticalOrientation>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
         return Properties::vertical_orientation_contains(
-            ReflectEnum::<VerticalOrientation>::discriminant(self) as u16,
+            ReflectEnum::<VerticalOrientation>::discriminant(&self) as u16,
             ch,
         );
     }
@@ -1317,11 +1320,11 @@ pub enum WordBreak {
 
 impl CodePointSet for WordBreak {
     fn ranges(&self) -> List<[u32, u32]> {
-        return Properties::word_break_ranges(ReflectEnum::<WordBreak>::discriminant(self) as u16);
+        return Properties::word_break_ranges(ReflectEnum::<WordBreak>::discriminant(&self) as u16);
     }
 
     fn contains(&self, ch: char) -> bool {
-        return Properties::word_break_contains(ReflectEnum::<WordBreak>::discriminant(self) as u16, ch);
+        return Properties::word_break_contains(ReflectEnum::<WordBreak>::discriminant(&self) as u16, ch);
     }
 }
 
@@ -1375,7 +1378,7 @@ pub variant Property {
 
 impl CodePointSet for Property {
     fn ranges(&self) -> List<[u32, u32]> {
-        return match *self {
+        return match &self {
             BinaryProperty(p) => p.ranges(),
             GeneralCategoryGroup(p) => p.ranges(),
             BidiClass(p) => p.ranges(),
@@ -1397,7 +1400,7 @@ impl CodePointSet for Property {
     }
 
     fn contains(&self, ch: char) -> bool {
-        return match *self {
+        return match &self {
             BinaryProperty(p) => p.contains(ch),
             GeneralCategoryGroup(p) => p.contains(ch),
             BidiClass(p) => p.contains(ch),
@@ -1425,7 +1428,7 @@ impl FromStr for Property {
     fn from_str<S: AsStrSlice>(s: S) -> Result<Property, PropertyNameError> {
         let text = s.to_string();
         let Some([name, value]) = text.split_once("=") else {
-            return Ok(Property::BinaryProperty(BinaryProperty::from_str(&text)?));
+            return Ok(Property::BinaryProperty(BinaryProperty::from_str(text)?));
         };
         return match name {
             "General_Category" | "gc" => Ok(Property::GeneralCategoryGroup(GeneralCategoryGroup::from_str(value)?)),
@@ -1461,7 +1464,7 @@ impl LenientFromStr for Property {
     fn from_str_lenient<S: AsStrSlice>(s: S) -> Result<Property, PropertyNameError> {
         let text = s.to_string();
         let Some([name, value]) = text.split_once("=") else {
-            return Ok(Property::BinaryProperty(BinaryProperty::from_str_lenient(&text)?));
+            return Ok(Property::BinaryProperty(BinaryProperty::from_str_lenient(text)?));
         };
         return match fold(name) {
             "gc" | "generalcategory" => Ok(Property::GeneralCategoryGroup(

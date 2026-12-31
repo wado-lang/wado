@@ -9,7 +9,7 @@ global SOURCE: String = `g (float[N] X) => (float[N] C) {
 }`;
 
 test "a splice places each edit by the positions before any edit" {
-    let mut { graph, .. } = infer(read(&SOURCE).unwrap()).unwrap();
+    let mut { graph, .. } = infer(read(SOURCE).unwrap()).unwrap();
     let [a, b, c] = [graph.nodes[0], graph.nodes[1], graph.nodes[2]];
     let mut edits = Splice::new();
     edits.insert_before(3, a);
@@ -24,7 +24,7 @@ test "a splice places each edit by the positions before any edit" {
 }
 
 test "uses name each tensor's maker and readers, the scope reading what it returns" {
-    let { graph, .. } = infer(read(&SOURCE).unwrap()).unwrap();
+    let { graph, .. } = infer(read(SOURCE).unwrap()).unwrap();
     let uses = Uses::of(&graph);
     assert uses.maker(&"B") == Option::Some(1);
     assert uses.maker(&"X") matches { null };

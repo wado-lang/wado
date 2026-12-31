@@ -327,7 +327,7 @@ internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>
         return null;
     }
     let cut = Node {
-        ..*node,
+        ..node,
         outputs: node.outputs.into_iter().map(|o| if kept.contains(o) { o } else { "" }).collect(),
     };
     // Which operands a body reads depends on neither their elements, their
@@ -364,7 +364,7 @@ fn typed<T: Operator>(
     return Function {
         op: T::op(),
         stretched,
-        write: |decomposed, body| write(T::read(decomposed)?, decomposed, body),
+        write: |decomposed, body| write(T::read(&mut decomposed)?, &mut decomposed, &mut body),
     };
 }
 
@@ -722,7 +722,7 @@ internal fn stretched_operands(node: &Node, body: &List<BodyStep>) -> List<i32> 
     let Some(function) = function_of(node.op) else {
         return [];
     };
-    let read = undefined_reads(body, &mut HashSet::new());
+    let read = undefined_reads(&body, &mut HashSet::new());
     return function.stretched.into_iter().filter(|i| node.has_operand(i) && read.contains(&node.inputs[i])).collect();
 }
 
@@ -784,8 +784,8 @@ internal fn function_body(
     extents: &HashMap<String, List<Extent>>,
 ) -> Result<Option<WrittenBody>, String> {
     let packed = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
-    let past = is_past_core(node, elements, known, extents);
-    let is_textual = gives_texts(node, texts) || is_over_texts(node, texts);
+    let past = is_past_core(&node, &elements, &known, &extents);
+    let is_textual = gives_texts(&node, &texts) || is_over_texts(&node, &texts);
     let function = if is_textual && let Some(f) = row_of(&OVER_TEXTS, node.op) {
         Option::Some(f);
     } else if past {
@@ -798,7 +798,7 @@ internal fn function_body(
     }
     // `upgraded`, which every reader calls, refused a node without a form.
     let mut decomposed = Decomposed {
-        node: *node,
+        node: node,
         since: operator_form(node.op, opset).unwrap().since,
         elements: node.inputs.into_iter().map(|i| elements.get(i)).collect(),
         texts: node.inputs.into_iter().map(|i| texts.contains(i)).collect(),
@@ -823,7 +823,7 @@ fn function_of(op: OnnxOp) -> Option<Function> {
 }
 
 fn row_of(functions: &List<Function>, op: OnnxOp) -> Option<Function> {
-    return (*functions).into_iter().find(&|f| f.op == op);
+    return functions.into_iter().find(&|f| f.op == op);
 }
 
 /// Whether `node` reads strings, or holds them.
@@ -858,15 +858,15 @@ fn is_past_core(
 ) -> bool {
     let is_integer = |i: i32| node.has_operand(i) && elements.get(node.inputs[i]) matches { Some(e) && !e.is_float() };
     return match node.op {
-        _::Slice => is_computed(node, 1, known) || is_computed(node, 2, known),
+        _::Slice => is_computed(&node, 1, &known) || is_computed(&node, 2, &known),
         _::Abs | _::Neg | _::Relu | _::ReduceMean | _::MatMul => is_integer(0),
         _::Pow => is_integer(0) || is_integer(1),
         _::MaxPool => is_integer(0) || node.has_output(1),
         _::Gemm => is_integer(0)
             || node.has_operand(0) && extents.get(node.inputs[0]) matches { Some(e) && e.len() != 2 },
-        _::ComMicrosoftGroupQueryAttention => is_past_kernel(node, known, extents),
-        _::ComMicrosoftQMoE => is_past_experts(node),
-        _::ComMicrosoftGatherBlockQuantized => is_past_table(node, extents),
+        _::ComMicrosoftGroupQueryAttention => is_past_kernel(&node, &known, &extents),
+        _::ComMicrosoftQMoE => is_past_experts(&node),
+        _::ComMicrosoftGatherBlockQuantized => is_past_table(&node, &extents),
         _::ComMicrosoftMatMulNBits => node.has_operand(3)
             && elements.get(node.inputs[3]) matches { Some(e) && e.is_float() }
             || node.has_operand(1) && extents.get(node.inputs[1]) matches { Some(e) && e.contains(&Extent::Static(0)) },
@@ -897,7 +897,7 @@ fn body_written(
     write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
 ) -> Result<List<BodyStep>, String> {
     let mut body = FunctionBody::of(&decomposed.node);
-    write(decomposed, &mut body)?;
+    write(&mut decomposed, &mut body)?;
     return Result::Ok(body.steps);
 }
 

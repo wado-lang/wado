@@ -47,7 +47,7 @@ test {
 
     let swedish = Collator::new(&Locale::from("sv"));
     let mut words: List<String> = ["ö", "z", "a"];
-    words.sort_by(&|a, b| swedish.compare(*a, *b));
+    words.sort_by(&|a, b| swedish.compare(a, b));
     assert words == ["a", "z", "ö"];
 
     assert grapheme_count("🇯🇵") == 1;
@@ -85,11 +85,11 @@ impl Locale {
             s.advance();
             let complete = match singleton {
                 b'x' => {
-                    return s.take_all(&|p| is_alnum_of(p, 1, 8)) && s.current matches { null };
+                    return s.take_all(&|p| is_alnum_of(&p, 1, 8)) && s.current matches { null };
                 },
-                b'u' => s.take_all(&|p| is_key(p) || is_alnum_of(p, 3, 8)),
+                b'u' => s.take_all(&|p| is_key(&p) || is_alnum_of(&p, 3, 8)),
                 b't' => s.transformed_extension(),
-                _ => s.take_all(&|p| is_alnum_of(p, 2, 8)),
+                _ => s.take_all(&|p| is_alnum_of(&p, 2, 8)),
             };
             if !complete {
                 return false;
@@ -124,7 +124,7 @@ impl TryFrom<String> for Locale {
     type Err = LocaleError;
 
     fn try_from(tag: String) -> Result<Locale, LocaleError> {
-        if !Locale::is_well_formed(&tag) {
+        if !Locale::is_well_formed(tag) {
             return Err(LocaleError { message: `"${tag}" is not a well-formed BCP 47 language tag` });
         }
         return Ok(pack_well_formed(tag.as_str_slice()));
@@ -135,7 +135,7 @@ impl From<String> for Locale {
     /// The locale of a tag known to be well-formed; `Locale::try_from` answers
     /// for one that may not be.
     fn from(tag: String) -> Locale
-        contract Locale::is_well_formed(&tag)
+        contract Locale::is_well_formed(tag)
     {
         return pack_well_formed(tag.as_str_slice());
     }
@@ -162,7 +162,7 @@ impl Display for Locale {
                 push_subtag(&mut tag, raw);
             }
         }
-        f.pad(&tag);
+        f.pad(tag);
     }
 }
 
@@ -228,7 +228,7 @@ impl Scanner {
     /// was one.
     fn take_all(&mut self, pred: &fn(&StrSlice) -> bool) -> bool {
         let mut any = false;
-        while self.take(pred) matches { Some(_) } {
+        while self.take(&pred) matches { Some(_) } {
             any = true;
         }
         return any;
@@ -253,7 +253,7 @@ impl Scanner {
         let mut seen: List<StrSlice> = [];
         while let Some(subtag) = self.take(&is_variant) {
             for let prior of &seen {
-                if prior.eq_ignore_ascii_case(&subtag) {
+                if prior.eq_ignore_ascii_case(subtag) {
                     return false;
                 }
             }
@@ -265,14 +265,14 @@ impl Scanner {
     /// The subtags of a `t` extension: a source language, fields, or both.
     fn transformed_extension(&mut self) -> bool {
         let mut any = false;
-        if self.take(&|p| is_alpha_of(p, 2, 3) || is_alpha_of(p, 5, 8)) matches { Some(_) } {
+        if self.take(&|p| is_alpha_of(&p, 2, 3) || is_alpha_of(&p, 5, 8)) matches { Some(_) } {
             if !self.language_tail() {
                 return false;
             }
             any = true;
         }
         while self.take(&is_tkey) matches { Some(_) } {
-            if !self.take_all(&|p| is_alnum_of(p, 3, 8)) {
+            if !self.take_all(&|p| is_alnum_of(&p, 3, 8)) {
                 return false;
             }
             any = true;
@@ -282,24 +282,24 @@ impl Scanner {
 }
 
 fn is_language(p: &StrSlice) -> bool {
-    return is_alpha_of(p, 2, 3);
+    return is_alpha_of(&p, 2, 3);
 }
 
 fn is_script(p: &StrSlice) -> bool {
-    return is_alpha_of(p, 4, 4);
+    return is_alpha_of(&p, 4, 4);
 }
 
 fn is_region(p: &StrSlice) -> bool {
-    return is_alpha_of(p, 2, 2) || p.len() == 3 && p.bytes().all(&|b| b.is_ascii_digit());
+    return is_alpha_of(&p, 2, 2) || p.len() == 3 && p.bytes().all(&|b| b.is_ascii_digit());
 }
 
 fn is_variant(p: &StrSlice) -> bool {
-    return is_alnum_of(p, 5, 8) || is_alnum_of(p, 4, 4) && (vouched p.byte_at(0)).is_ascii_digit();
+    return is_alnum_of(&p, 5, 8) || is_alnum_of(&p, 4, 4) && (vouched p.byte_at(0)).is_ascii_digit();
 }
 
 /// A `u` extension key: an alphanumeric, then a letter.
 fn is_key(p: &StrSlice) -> bool {
-    return is_alnum_of(p, 2, 2) && (vouched p.byte_at(1)).is_ascii_alphabetic();
+    return is_alnum_of(&p, 2, 2) && (vouched p.byte_at(1)).is_ascii_alphabetic();
 }
 
 /// A `t` extension field key: a letter, then a digit.
@@ -312,7 +312,7 @@ fn is_alpha_of(p: &StrSlice, min: i32, max: i32) -> bool {
 }
 
 fn is_alnum_of(p: &StrSlice, min: i32, max: i32) -> bool {
-    return min <= p.len() <= max && is_alnum(p);
+    return min <= p.len() <= max && is_alnum(&p);
 }
 
 fn is_alnum(p: &StrSlice) -> bool {
@@ -326,7 +326,7 @@ pub struct LocaleError {
 
 impl Display for LocaleError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.message);
+        f.write_str(self.message);
     }
 }
 
@@ -408,8 +408,8 @@ pub fn simple_fold_closure(set: List<[u32, u32]>) -> List<[u32, u32]>
 }
 
 fn are_code_point_ranges(set: &List<[u32, u32]>) -> bool {
-    for let [lo, hi] of set {
-        if *lo > *hi || *hi > 0x10FFFF {
+    for let [lo, hi] of &set {
+        if lo > hi || hi > 0x10FFFF {
             return false;
         }
     }

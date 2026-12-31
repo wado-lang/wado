@@ -23,11 +23,11 @@ use super::expr::{IndexAccess, int_literal_repr, negated_literal};
 use super::pending_selection::{PendingOp, PendingOperator};
 use super::synth::KeyedAccess;
 use super::trait_query::primitive_has_operator;
-use super::transposition::{Clean, Path, Reading, Step, Transposition, field_path, target_reads};
-use super::typecheck::{Dereference, TypeCheckResult, check_assignable, widens};
+use super::transposition::{Clean, Path, Reading, Transposition, field_path, target_reads};
+use super::typecheck::{TypeCheckResult, check_assignable, widens};
 use super::types::{
-    DEREFERENCE_HINT, FunctionContext, LendTaken, MethodInfo, OperatorImpl, ResolvedTraitMethod,
-    TypeError, append_reason_chain,
+    FunctionContext, LendTaken, MethodInfo, OperatorImpl, ResolvedTraitMethod, TypeError,
+    UNMARK_HINT, append_reason_chain,
 };
 use super::tysys::TypeSystem;
 use super::util::bound_param_name;
@@ -400,12 +400,9 @@ impl TypeSystem {
         let item = match op {
             UnaryOp::Neg => CompilerItem::Neg,
             UnaryOp::BitNot => CompilerItem::BitNot,
-            UnaryOp::Not
-            | UnaryOp::Ref
-            | UnaryOp::MutRef
-            | UnaryOp::Deref
-            | UnaryOp::Vouched
-            | UnaryOp::Move => return false,
+            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Vouched | UnaryOp::Move => {
+                return false;
+            }
         };
         !self.primitive_carries(type_id, item)
     }
@@ -477,22 +474,22 @@ impl TypeSystem {
         }
     }
 
-    /// What an operator refused with a reference operand tells the reader:
-    /// to write `*r` where the values the operands then read are one type
-    /// whose operator a Wasm instruction carries. An operator a trait answers
-    /// reached here because the values lack the impl too.
-    fn dereference_note(&self, op: BinaryOp, left: TypeId, right: TypeId) -> Option<String> {
-        let (read_left, read_right) = (self.dereferenced(left), self.dereferenced(right));
-        if read_left.is_none() && read_right.is_none() {
+    /// What an operator refused with a lent operand tells the reader: to
+    /// remove the mark, where the operands are then of one type whose operator
+    /// a Wasm instruction carries. An operator a trait answers reached here
+    /// because the values lack the impl too.
+    fn unmark_note(&self, op: BinaryOp, left: TypeId, right: TypeId) -> Option<String> {
+        let (lent_left, lent_right) = (self.pointee_of(left), self.pointee_of(right));
+        if lent_left.is_none() && lent_right.is_none() {
             return None;
         }
-        let (left, right) = (read_left.unwrap_or(left), read_right.unwrap_or(right));
+        let (left, right) = (lent_left.unwrap_or(left), lent_right.unwrap_or(right));
         let one_type = {
             let tt = self.type_table.borrow();
             check_assignable(left, right, &tt) == TypeCheckResult::Compatible
                 && check_assignable(right, left, &tt) == TypeCheckResult::Compatible
         };
-        (one_type && self.binop_is_native(op, left)).then(|| DEREFERENCE_HINT.to_string())
+        (one_type && self.binop_is_native(op, left)).then(|| UNMARK_HINT.to_string())
     }
 
     /// Whether a Wasm instruction carries `op` on two operands of `type_id`.
@@ -656,7 +653,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::OperatorNotApplicable {
                 op: binary_op_str(op).to_string(),
                 operands: vec![type_name],
-                note: self.tysys.dereference_note(op, left, right),
+                note: self.tysys.unmark_note(op, left, right),
                 span,
             });
             return TypeTable::ERROR;
@@ -1024,7 +1021,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let _ = self.emit(TypeError::OperatorNotApplicable {
                     op: op_char.to_string(),
                     operands: vec![left_name, right_name],
-                    note: self.tysys.dereference_note(op, left, right),
+                    note: self.tysys.unmark_note(op, left, right),
                     span,
                 });
                 return TypeTable::ERROR;
@@ -1101,7 +1098,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             {
                 expected_type
             }
-            UnaryOp::Neg | UnaryOp::BitNot | UnaryOp::Not | UnaryOp::Deref => None,
+            UnaryOp::Neg | UnaryOp::BitNot | UnaryOp::Not => None,
         };
         // A `&mut` of a place writes it as an assignment to the place does, so
         // the subscripts it projects through take the `&mut` subscript the
@@ -1128,12 +1125,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 inner_expected,
             ),
             (
-                UnaryOp::Neg
-                | UnaryOp::Not
-                | UnaryOp::BitNot
-                | UnaryOp::Deref
-                | UnaryOp::Vouched
-                | UnaryOp::Move,
+                UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot | UnaryOp::Vouched | UnaryOp::Move,
                 operand,
             ) => {
                 // Not resolved on its own: reading `NUM` alone would judge it
@@ -1182,31 +1174,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             UnaryOp::Not => TypeTable::BOOL,
             UnaryOp::Ref => self.tysys.type_table.borrow_mut().make_ref(expr_type),
             UnaryOp::MutRef => self.tysys.type_table.borrow_mut().make_mut_ref(expr_type),
-            UnaryOp::Deref
-                if self.tysys.type_table.borrow().is_lent_function(expr_type)
-                    && ctx.lend_site.is_none_or(|site| site.expr != unary.id) =>
-            {
-                let _ = self.emit(TypeError::LentFunctionCopied { span: unary.span });
-                TypeTable::ERROR
-            }
-            UnaryOp::Deref => self.tysys.dereferenced(expr_type).unwrap_or_else(|| {
-                let _ = self.emit(TypeError::TypeMismatch {
-                    expected: "reference type".to_string(),
-                    found: self.tysys.type_table.borrow().name(expr_type),
-                    dereference: Dereference::UNKNOWN,
-                    span: unary.span,
-                });
-                TypeTable::ERROR
-            }),
             _ => expr_type,
         };
 
-        // Reify rebuilds the `Unary` (`*ptr` / `&x` / `&mut x` /
-        // `!b`) and folds `-literal` from the AST; the `&mut`-field
-        // diagnostic and the deref/ref type computation above are the
-        // record-only work. `assign_to_target`'s deref l-value check now
-        // reads the operand type from `expression_types` instead of this
-        // resolved `kind`.
+        // Reify rebuilds the `Unary` (`&x` / `&mut x` / `!b`) and folds
+        // `-literal` from the AST; the type computation above is the
+        // record-only work.
         type_id
     }
 
@@ -1223,12 +1196,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (item, op_symbol) = match op {
             UnaryOp::Neg => (CompilerItem::Neg, "-"),
             UnaryOp::BitNot => (CompilerItem::BitNot, "~"),
-            UnaryOp::Not
-            | UnaryOp::Ref
-            | UnaryOp::MutRef
-            | UnaryOp::Deref
-            | UnaryOp::Vouched
-            | UnaryOp::Move => panic!("only `-` and `~` dispatch through a trait"),
+            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Vouched | UnaryOp::Move => {
+                panic!("only `-` and `~` dispatch through a trait")
+            }
         };
         if self.tysys.type_table.borrow().is_never(expr_type) {
             return Some(expr_type);
@@ -1573,7 +1543,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> bool {
         let mut writable = root_writable;
         let mut place_type = root_type;
-        for step in &path.steps {
+        for field in &path.fields {
             if let Some(pointee) = self.tysys.pointee_of(place_type) {
                 if writable {
                     return true;
@@ -1581,11 +1551,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 writable = true;
                 place_type = pointee;
             }
-            if let Step::Field(field) = step {
-                place_type = self
-                    .lookup_field_type(place_type, &field.field, field.span)
-                    .1;
-            }
+            place_type = self
+                .lookup_field_type(place_type, &field.field, field.span)
+                .1;
         }
         writable && self.tysys.pointee_of(place_type).is_some()
     }
@@ -2753,7 +2721,7 @@ pub(super) fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
 /// Whether a compound-assign target sub-piece may be resolved with the read
 /// and again with the write rather than once ahead of both. It must allocate
 /// no local: annotate walks it twice but reify once, so any local it allocated
-/// would desync the frame. Only idents, literals, field access, and deref / ref
+/// would desync the frame. Only idents, literals, field access, and a lend
 /// of a pure operand qualify. A list or tuple literal does not: it
 /// materialises a `$b` builder local under sequence coercion.
 pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
@@ -2761,8 +2729,7 @@ pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
         Expr::Ident(_) | Expr::Literal(_) => true,
         Expr::FieldAccess(f) => ast_expr_is_pure(&f.expr),
         Expr::Unary(u) => {
-            matches!(u.op, UnaryOp::Deref | UnaryOp::Ref | UnaryOp::MutRef)
-                && ast_expr_is_pure(&u.expr)
+            matches!(u.op, UnaryOp::Ref | UnaryOp::MutRef) && ast_expr_is_pure(&u.expr)
         }
         _ => false,
     }

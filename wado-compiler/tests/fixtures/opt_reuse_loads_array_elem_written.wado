@@ -31,8 +31,8 @@ test "a call between the reads" {
 }
 
 test "another reference to the list" {
-    let mut xs: List<i32> = builtin::black_box([1, 2, 3]);
-    assert read_write_read(&mut xs, &xs) == 8;
+    let xs = Shared::<List<i32>>::new(builtin::black_box([1, 2, 3]));
+    assert read_write_read(&mut xs.value, &xs.value) == 8;
 }
 
 test "a write later in the loop" {

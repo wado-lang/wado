@@ -116,7 +116,7 @@ internal fn search(program: &Program, cache: &mut Cache, start: i32, within: Wit
         cache.current = Threads::new(program.states());
         cache.next = Threads::new(program.states());
     }
-    let fresh = cache.unset_slots(program);
+    let fresh = cache.unset_slots(&program);
     cache.current.clear();
     let forward = program.direction == Direction::Forward;
     let step = if forward { 1 } else { -1 };
@@ -126,7 +126,7 @@ internal fn search(program: &Program, cache: &mut Cache, start: i32, within: Wit
     };
     assert forward || anchored;
     assert anchored || goal != Goal::Longest;
-    cache.fill_oracle(program, start, limit);
+    cache.fill_oracle(&program, start, limit);
     let mut matched: Option<List<i32>> = null;
     let mut pos = start;
     loop {
@@ -134,7 +134,7 @@ internal fn search(program: &Program, cache: &mut Cache, start: i32, within: Wit
         // is found, since any match it led to would lie further right.
         let found = matched matches { Some(_) };
         if !found && (pos == start || !anchored) && text.is_char_boundary(pos) {
-            add(program, &cache.oracle.table, &mut cache.current, 0, fresh, pos);
+            add(&program, &cache.oracle.table, &mut cache.current, 0, fresh, pos);
         }
         if cache.current.list.is_empty() && (found || anchored || pos == limit) {
             return matched;
@@ -146,7 +146,7 @@ internal fn search(program: &Program, cache: &mut Cache, start: i32, within: Wit
                     if pos != limit {
                         let b = program.direction.byte_at(text, pos);
                         if b >= lo && b <= hi {
-                            add(program, &cache.oracle.table, &mut cache.next, t.pc + 1, t.slots, pos + step);
+                            add(&program, &cache.oracle.table, &mut cache.next, t.pc + 1, t.slots, pos + step);
                         }
                     }
                 },

@@ -19,7 +19,7 @@ fn find(m: &List<i32>, k: i32) -> i32 {
 }
 
 fn inner(m: &List<i32>, k: i32) -> Result<i32, String> {
-    let i = find(m, k);
+    let i = find(&m, k);
     if i < 0 {
         return Result::Err("nope");
     }
@@ -28,7 +28,7 @@ fn inner(m: &List<i32>, k: i32) -> Result<i32, String> {
 
 #[inline(never)]
 fn outer(m: &List<i32>, k: i32) -> Result<i32, String> {
-    let v = inner(m, k)?;
+    let v = inner(&m, k)?;
     return Result::Ok(v * 2);
 }
 

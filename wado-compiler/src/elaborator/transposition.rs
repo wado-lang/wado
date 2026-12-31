@@ -47,7 +47,7 @@ impl<'a> Reading<'a> {
         if !same(read_second, &places[1]) {
             return Self::Permutation;
         }
-        if !same(&first.expr, &second.expr) || path(&first.expr, Derefs::Admitted).is_none() {
+        if !same(&first.expr, &second.expr) || field_path(&first.expr).is_none() {
             return Self::OtherContainers;
         }
         let transposition = Transposition {
@@ -118,7 +118,7 @@ impl<'a> Transposition<'a> {
     }
 
     pub(super) fn container_path(&self) -> Path<'a> {
-        path(self.container, Derefs::Admitted).expect("`Reading::of` admits a container path")
+        field_path(self.container).expect("`Reading::of` admits a container path")
     }
 
     /// The local the container is reached from.
@@ -297,49 +297,27 @@ fn same_literal(a: &Literal, b: &Literal) -> bool {
     }
 }
 
-/// A local and the fields and dereferences that reach a place from it.
+/// A local and the fields that reach a place from it.
 pub(super) struct Path<'a> {
     pub(super) root: &'a IdentExpr,
     /// Outward from the root.
-    pub(super) steps: Vec<Step<'a>>,
+    pub(super) fields: Vec<&'a FieldAccessExpr>,
 }
 
-pub(super) enum Step<'a> {
-    Field(&'a FieldAccessExpr),
-    Deref,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Derefs {
-    Admitted,
-    Refused,
-}
-
-/// `expr` as a [`Path`], or `None` where it is none: an index is a path of
-/// fields alone, a container may pass through dereferences too.
-fn path(expr: &Expr, derefs: Derefs) -> Option<Path<'_>> {
+/// `expr` as a [`Path`], or `None` where it is none.
+pub(super) fn field_path(expr: &Expr) -> Option<Path<'_>> {
     match expr {
         Expr::Ident(root) if root.segments.is_empty() => Some(Path {
             root,
-            steps: Vec::new(),
+            fields: Vec::new(),
         }),
         Expr::FieldAccess(field) => {
-            let mut path = path(&field.expr, derefs)?;
-            path.steps.push(Step::Field(field));
-            Some(path)
-        }
-        Expr::Unary(unary) if unary.op == UnaryOp::Deref && derefs == Derefs::Admitted => {
-            let mut path = path(&unary.expr, derefs)?;
-            path.steps.push(Step::Deref);
+            let mut path = field_path(&field.expr)?;
+            path.fields.push(field);
             Some(path)
         }
         _ => None,
     }
-}
-
-/// `expr` as a local and the fields that reach a place from it.
-pub(super) fn field_path(expr: &Expr) -> Option<Path<'_>> {
-    path(expr, Derefs::Refused)
 }
 
 /// A literal, a name, a path of fields from a local, or arithmetic over them.

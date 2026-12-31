@@ -35,14 +35,15 @@
 use crate::ast::{
     AstId, Block, CallExpr, EffectsSource, Expr, Function, Ident, IdentExpr, ImplBlock, Item,
     MatchArm, MatchExpr, MethodCallExpr, Module, NamedType, Param, Pattern, ReturnKeyword,
-    ReturnStmt, SelfKind, Stmt, Type, Visibility,
+    ReturnStmt, SelfKind, Stmt, Type, UnaryExpr, UnaryOp, Visibility,
 };
 use crate::compiler_item::{CompilerItem, parse_compiler_item_attrs};
 use crate::defs::DefTable;
-use crate::hashmap::IndexMap;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
-use crate::resolve::TraitHeads;
+use crate::resolve::{Resolutions, TraitHeads};
+use crate::stdlib_snapshot::judged_modules;
 use crate::symbol::SymbolTable;
 use crate::syntax::BUILTIN_NAMESPACE;
 use crate::token::Span;
@@ -60,12 +61,15 @@ enum Derived {
 }
 
 /// Write out every marker whose trait is the compiler's `From` or `Waitable`,
-/// however the module spells it.
+/// however the module spells it. The modules in `served` hold theirs written
+/// out.
 pub(crate) fn write_out_markers(
+    seed: Option<&Resolutions>,
+    served: &IndexSet<ModuleSource>,
     modules: &mut IndexMap<ModuleSource, Module>,
     symbols: &SymbolTable,
 ) {
-    for (source, at, derived) in derived_markers(modules, symbols) {
+    for (source, at, derived) in derived_markers(seed, served, modules, symbols) {
         let module = modules.get_mut(&source).expect("collected from `modules`");
         let Item::Impl(block) = &module.items[at] else {
             unreachable!("collected above")
@@ -86,11 +90,12 @@ pub(crate) fn write_out_markers(
 
 /// Each derived marker, by module and item index.
 fn derived_markers(
+    seed: Option<&Resolutions>,
+    served: &IndexSet<ModuleSource>,
     modules: &IndexMap<ModuleSource, Module>,
     symbols: &SymbolTable,
 ) -> Vec<(ModuleSource, usize, Derived)> {
-    let candidates: Vec<(&ModuleSource, usize, &ImplBlock)> = modules
-        .iter()
+    let candidates: Vec<(&ModuleSource, usize, &ImplBlock)> = judged_modules(modules, served)
         .flat_map(|(source, module)| {
             module
                 .items
@@ -105,8 +110,8 @@ fn derived_markers(
     if candidates.is_empty() {
         return Vec::new();
     }
-    let defs = DefTable::build(modules, symbols);
-    let heads = TraitHeads::new(modules, symbols, &defs);
+    let defs = DefTable::build_seeded(seed.map(|r| r.defs().as_ref()), served, modules, symbols);
+    let heads = TraitHeads::new(seed, served, modules, symbols, &defs);
     let from = trait_decl(modules, CompilerItem::From).map(|id| defs.def_at(id));
     let waitable = trait_decl(modules, CompilerItem::Waitable).map(|id| defs.def_at(id));
     candidates
@@ -270,7 +275,7 @@ fn from_method(module: &mut Module, source: &Type, span: Span) -> Function {
     method(module, "from", vec![param], return_type, call, span)
 }
 
-/// `fn wait_on(&self) -> WaitOn { return match self { … }; }`.
+/// `fn wait_on(&self) -> WaitOn { return match &self { … }; }`.
 fn waitable_method(module: &mut Module, cases: &[(String, bool)], span: Span) -> Function {
     let mut fresh = || module.alloc_ast_id();
     let member = "$member".to_string();
@@ -325,7 +330,12 @@ fn waitable_method(module: &mut Module, cases: &[(String, bool)], span: Span) ->
         .collect();
     let value = Expr::Match(Box::new(MatchExpr {
         id: fresh(),
-        expr: IdentExpr::bare(fresh(), "self", span),
+        expr: Expr::Unary(Box::new(UnaryExpr {
+            id: fresh(),
+            op: UnaryOp::Ref,
+            expr: IdentExpr::bare(fresh(), "self", span),
+            span,
+        })),
         arms,
         span,
     }));

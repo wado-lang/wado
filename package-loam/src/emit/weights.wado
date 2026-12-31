@@ -1,0 +1,591 @@
+//! `Params`, which holds the weights, and how `load` fills it.
+
+use { HashMap } from "core:collections";
+use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
+use { CoreNode } from "../core.wado";
+use { Graph, InPlace, ValueInfo } from "../graph.wado";
+use { BACKEND_PARAM, MODEL, PARAMS, SOURCE_PARAM } from "../idents.wado";
+use { Checked } from "../infer.wado";
+use { Expected } from "../runtime/checkpoint.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { expected } from "../safetensors.wado";
+use { any_case } from "./arguments.wado";
+use { ExpertPlan } from "./experts.wado";
+use { kept_literal, static_extents } from "./literals.wado";
+use { Names } from "./symbols.wado";
+use { BACKEND_BOUND, GRAPH_BOUND, PARAMS_TYPE, SOURCE_BOUND, prepared_type, tensor_type } from "./types.wado";
+
+/// Where `Params::load` reads the weights the graph leaves to it: nowhere, so
+/// there is no `load` and the caller builds `Weights`; a safetensors checkpoint
+/// in the file named; each in the shard an index places it in; or the files
+/// the model names at the byte ranges the build found them at.
+pub variant Placement {
+    Unplaced,
+    File(String),
+    Shards(HashMap<String, String>),
+    InPlace(InPlace),
+}
+
+impl Placement {
+    /// Whether a weight the graph lacks, `name`, is where this says: anywhere,
+    /// where there is no `load` to find it.
+    internal fn places(&self, name: &String) -> bool {
+        return match self {
+            _::Unplaced => true,
+            File(_) => true,
+            Shards(placed) => placed.contains_key(name),
+            InPlace(in_place) => in_place.ranges.contains_key(name),
+        };
+    }
+}
+
+/// The graph's initializers twice: `Weights` on the host as the graph holds
+/// them, and `Params`, which `build` reads, each a tensor of the graph.
+/// `Params` holds the `kept` literals too, which need no host copy, and holds
+/// the expert weights in pools.
+internal fn emit_weights(
+    w: &mut CodeWriter,
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    names: &Names,
+    kept: &List<String>,
+    placement: &Placement,
+    experts: &ExpertPlan,
+) {
+    let mut weights = StructSpec::new("Weights", Vis::Pub);
+    let mut params = StructSpec::new(PARAMS, Vis::Pub);
+    params.add_generic(GRAPH_BOUND);
+    for let vi of &graph.initializers {
+        weights.add_field({
+            name: names.get(&vi.name),
+            type: tensor_type(&checked, &vi.name),
+            vis: Vis::Pub,
+        });
+    }
+    for let vi of held_initializers(&graph, &experts) {
+        params.add_field({
+            name: names.get(&vi.name),
+            type: prepared_type(&checked, &vi.name),
+            vis: Vis::Pub,
+        });
+    }
+    for let tensor of kept {
+        params.add_field({
+            name: names.get(&tensor),
+            type: prepared_type(&checked, &tensor),
+            vis: Vis::Pub,
+        });
+    }
+    for let pool of experts.pools() {
+        params.add_field({
+            name: names.get(&pool),
+            type: `${BACKEND_PARAM}::Tensor<${checked.elements[pool]}, [${experts.pool_axes(&checked, &pool)}]>`,
+            vis: Vis::Pub,
+        });
+    }
+    w.blank();
+    weights.set_doc("The graph's initializers, held on the host as the graph holds them.").emit(&mut w);
+    w.blank();
+    let mut hosts = HashMap::<String, String>::new();
+    for let vi of &graph.initializers {
+        hosts[vi.name] = `HostWeight::of(&self.${names.get(&vi.name)})`;
+    }
+    let resident = |w: &mut CodeWriter| {
+        w.begin("let pools = HeldExperts::resident(expert_layouts(&|at| Result::Ok(ExpertBytes::Held(match at");
+        for let [at, vi] of pooled_initializers(&graph, &experts) {
+            w.line(`${at} => ${hosts[vi.name]}.stored_bytes(),`);
+        }
+        w.line("_ => unreachable(),");
+        w.end_with("))).unwrap(), &mut backend).pools(&mut backend, &Unread {});");
+    };
+    let pools: Option<fn(&mut CodeWriter)> = if experts.groups.is_empty() { null } else { Option::Some(resident) };
+    ImplSpec::new("Weights").emit(&mut w, &mut |w| {
+        FnSpec::new("params", Vis::Pub)
+            .set_doc("These weights as tensors of the graph `backend` builds.")
+            .add_generic(BACKEND_BOUND)
+            .set_receiver("&self")
+            .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
+            .set_return_type(PARAMS_TYPE)
+            .add_effect("_")
+            .emit(&mut w, &mut |w| {
+                emit_held_call(&mut w, &graph, &experts, &hosts, false, pools);
+                w.line("return weights;");
+            });
+    });
+    w.blank();
+    params.set_doc("The graph's initializers as tensors of the graph `build` adds operations to.").emit(&mut w);
+    emit_constructor(&mut w, &graph, &checked, &placement, &experts);
+    emit_embedded_data(&mut w, &graph);
+    emit_expert_layouts(&mut w, &graph, &checked, &kept, &experts);
+}
+
+/// The initializers `Params` holds as they are: all but those pools hold.
+internal fn held_initializers(graph: &Graph<CoreNode>, experts: &ExpertPlan) -> List<ValueInfo> {
+    return graph.initializers.into_iter().filter(|vi| !experts.is_pooled(&vi.name)).collect();
+}
+
+/// The initializers pools hold, each by its position among them all.
+fn pooled_initializers(graph: &Graph<CoreNode>, experts: &ExpertPlan) -> List<[i32, ValueInfo]> {
+    return graph.initializers.into_iter().enumerate().filter(|p| experts.is_pooled(&p.1.name)).collect();
+}
+
+/// The pools' layouts where the graph carries every pooled initializer.
+global CARRIED_LAYOUTS: String = "expert_layouts(&|at| Result::Ok(ExpertBytes::Held(embedded_data(at)))).unwrap()";
+
+/// `expert_layouts`: each pool layout, every layer's expert weights where its
+/// argument places the initializer at each position. The pools follow the
+/// held initializers and `kept` in `Params`.
+fn emit_expert_layouts(
+    w: &mut CodeWriter,
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    kept: &List<String>,
+    experts: &ExpertPlan,
+) {
+    if experts.groups.is_empty() {
+        return;
+    }
+    let position = |name: &String| graph.initializers.into_iter().position(&|vi| vi.name == name).unwrap();
+    let mut first = held_initializers(&graph, &experts).len() + kept.len();
+    let mut layouts: List<String> = [];
+    for let group of &experts.groups {
+        let mut layers: List<String> = [];
+        let mut pools: List<String> = [];
+        for let layer of &group.layers {
+            let positions: List<String> = (first..<first + layer.len()).into_iter().map(|i| `${i}`).collect();
+            pools.push(`[${positions.join(", ")}]`);
+            first += layer.len();
+            let mut stored: List<String> = [];
+            for let weight of &layer {
+                let at = position(&weight);
+                let extents = static_extents(&checked.shapes[weight]).unwrap();
+                let slice: List<String> = extents[1..<extents.len()].into_iter().map(|e| `${e}`).collect();
+                stored.push(
+                    `StoredExperts { bytes: placed(${at})?, kind: ElementKind::${any_case(
+                        &checked.elements[weight],
+                    )}, extents: [${slice.join(", ")}] }`,
+                );
+            }
+            layers.push(`[${stored.join(", ")}]`);
+        }
+        let steps: List<String> = group.steps.into_iter().map(|s| `${s}`).collect();
+        let x = static_extents(&checked.shapes[group.pools()[0]]).unwrap()[0];
+        let q = group.quantized;
+        layouts.push(
+            `ExpertLayout { weights: [${pools.join(", ")}], layers: [${layers.join(", ")}], steps: [${steps.join(
+                ", ",
+            )}], experts: ${x}, quantized: Quantized { bits: ${q.bits}, block: ${q.block} } }`,
+        );
+    }
+    w.blank();
+    FnSpec::new("expert_layouts")
+        .set_doc(
+            "Each layout of pools, every layer's expert weights where `placed` finds\nthe initializer at each position.",
+        )
+        .add_param({ name: "placed", type: "&fn(i32) -> Result<ExpertBytes, LoadError> with _" })
+        .set_return_type("Result<List<ExpertLayout>, LoadError>")
+        .add_effect("_")
+        .emit(&mut w, &mut |w| w.line(`return Result::Ok([${layouts.join(", ")}]);`));
+}
+
+/// Whether some initializer's data is left to a checkpoint.
+fn loads_weights(graph: &Graph<CoreNode>) -> bool {
+    for let vi of &graph.initializers {
+        if vi.data matches { null } {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// `Params::embedded` where the graph carries every initializer's data, and
+/// `Params::load` reading the rest a tensor at a time from a `WeightSource`
+/// where `placement` says where they are. Each tensor is kept as it is read, so
+/// the host copy of one weight at a time is all that lives beside the kept
+/// ones, or of the weights a backend lays as one matrix. Where `experts` pools
+/// some, `Model` takes a budget for them besides.
+fn emit_constructor(
+    w: &mut CodeWriter,
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    placement: &Placement,
+    experts: &ExpertPlan,
+) {
+    let loads = loads_weights(&graph);
+    if loads && placement matches { _::Unplaced } {
+        return;
+    }
+    w.blank();
+    let mut block = ImplSpec::new(PARAMS_TYPE);
+    block.add_generic(BACKEND_BOUND);
+    if loads {
+        // Where the weights are, and what `load` checks of its files before
+        // reading a weight out of one.
+        let [doc, firsts]: [String, List<String>] = match placement {
+            _::Unplaced => unreachable(),
+            File(file) => [
+                `the safetensors checkpoint ${file}`,
+                [wado`let header = read_headers(&source, ["${file}"])?;`],
+            ],
+            Shards(placed) => {
+                let mut shards: List<String> = [];
+                for let [_, shard] of placed.entries() {
+                    if !shards.contains(&shard) {
+                        shards.push(shard);
+                    }
+                }
+                shards.sort();
+                let spelled: List<String> = shards.into_iter().map(|shard| wado`"${shard}"`).collect();
+                [
+                    `the shards of a safetensors checkpoint, by the file name its index gives each`,
+                    [`let header = read_headers(&source, [${spelled.join(", ")}])?;`],
+                ];
+            },
+            InPlace(in_place) => {
+                let mut checks: List<String> = [];
+                for let [file, len] of in_place.lens.entries() {
+                    checks.push(wado`expect_len(&source, "${file}", ${len})?;`);
+                }
+                // A file the build did not read, as external data, must hold
+                // at least what the graph places in it.
+                let mut ends = HashMap::<String, i32>::new();
+                for let [_, range] of in_place.ranges.entries() {
+                    if !in_place.lens.contains_key(range.file) {
+                        ends[range.file] = i32::max(ends.get(range.file).unwrap_or(0), range.end);
+                    }
+                }
+                for let [file, end] of ends.entries() {
+                    checks.push(wado`expect_holds(&source, "${file}", ${end})?;`);
+                }
+                [`${in_place.files().join(", ")} where the build found them`, checks];
+            },
+        };
+        let pooled = !experts.groups.is_empty();
+        let pools_note = if pooled { "\nIts pools hold every expert." } else { "" };
+        let mut load = FnSpec::new("load", Vis::Pub);
+        load
+            .set_doc(`The weights, those the graph does not carry read from ${doc}.${pools_note}`)
+            .add_generic(SOURCE_BOUND)
+            .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
+            .add_param({ name: "source", type: `&${SOURCE_PARAM}` })
+            .set_return_type(`Result<${PARAMS_TYPE}, LoadError>`)
+            .add_effect("_");
+        let mut reads = |w: &mut CodeWriter| {
+            for let line of firsts {
+                w.line(line);
+            }
+            let pools: Option<fn(&mut CodeWriter)> = if pooled {
+                Option::Some(|w: &mut CodeWriter| {
+                    w.begin("let mut experts = HeldExperts::within(expert_layouts(&|at| Result::Ok(match at");
+                    for let [at, vi] of pooled_initializers(&graph, &experts) {
+                        let bytes = match vi.data {
+                            Some(_) => `ExpertBytes::Held(${EMBEDDED_DATA}(${at}))`,
+                            null => `ExpertBytes::File(${expert_place(
+                                &expected(&vi, &checked.shapes[vi.name]),
+                                &placement,
+                            )})`,
+                        };
+                        w.line(`${at} => ${bytes},`);
+                    }
+                    w.line("_ => unreachable(),");
+                    w.end_with("))?, budget, &mut backend)?;");
+                    w.line("let pools = experts.pools(&mut backend, &source);");
+                });
+            } else {
+                null;
+            };
+            emit_held_call(&mut w, &graph, &experts, &held_hosts(&graph, &checked, &placement, &experts), true, pools);
+            w.line(if pooled { "return Result::Ok([weights, experts]);" } else { "return Result::Ok(weights);" });
+        };
+        block.emit(
+            &mut w,
+            &mut |w| {
+                if !pooled {
+                    load.emit(&mut w, &mut reads);
+                    return;
+                }
+                load.emit(
+                    &mut w,
+                    &mut |w| w.line(
+                        "return Result::Ok(Params::loaded(&mut backend, &source, Budget::Bytes(i64::MAX))?.0);",
+                    ),
+                );
+                w.blank();
+                FnSpec::new("loaded")
+                    .set_doc(
+                        `The weights, those the graph does not carry read from ${doc}, and the\nexperts their pools hold within \`budget\`.`,
+                    )
+                    .add_generic(SOURCE_BOUND)
+                    .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
+                    .add_param({ name: "source", type: `&${SOURCE_PARAM}` })
+                    .add_param({ name: "budget", type: "Budget" })
+                    .set_return_type(`Result<[${PARAMS_TYPE}, HeldExperts], LoadError>`)
+                    .add_effect("_")
+                    .emit(&mut w, &mut reads);
+            },
+        );
+        if pooled {
+            emit_model_constructor(
+                &mut w,
+                "load",
+                `the weights, those the graph does not carry read from ${doc}`,
+                SOURCE_PARAM,
+                [
+                    ["source", SOURCE_PARAM],
+                ],
+                ["let [weights, experts] = Params::loaded(&mut backend, &source, budget)?;"],
+            );
+        }
+        return;
+    }
+    let mut embedded = FnSpec::new("embedded", Vis::Pub);
+    embedded.add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` }).set_return_type(PARAMS_TYPE).add_effect("_");
+    let hosts = held_hosts(&graph, &checked, &placement, &experts);
+    if experts.groups.is_empty() {
+        block.emit(&mut w, &mut |w| {
+            embedded.set_doc("The weights the graph carries.").emit(&mut w, &mut |w| {
+                emit_held_call(&mut w, &graph, &experts, &hosts, false, null);
+                w.line("return weights;");
+            });
+        });
+        return;
+    }
+    block.emit(&mut w, &mut |w| {
+        embedded.set_doc("The weights the graph carries.\nIts pools hold every expert.").emit(&mut w, &mut |w| {
+            w.line("return Params::embedded_within(&mut backend, Budget::Bytes(i64::MAX)).unwrap().0;");
+        });
+        w.blank();
+        FnSpec::new("embedded_within")
+            .set_doc("The weights the graph carries, and the experts their pools hold within `budget`.")
+            .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
+            .add_param({ name: "budget", type: "Budget" })
+            .set_return_type(`Result<[${PARAMS_TYPE}, HeldExperts], LoadError>`)
+            .add_effect("_")
+            .emit(&mut w, &mut |w| {
+                emit_held_call(
+                    &mut w,
+                    &graph,
+                    &experts,
+                    &hosts,
+                    false,
+                    Option::Some(|w: &mut CodeWriter| {
+                        w.line(`let mut experts = HeldExperts::within(${CARRIED_LAYOUTS}, budget, &mut backend)?;`);
+                        w.line("let pools = experts.pools(&mut backend, &Unread {});");
+                    }),
+                );
+                w.line("return Result::Ok([weights, experts]);");
+            });
+    });
+    emit_model_constructor(
+        &mut w,
+        "embedded",
+        "the weights the graph carries",
+        UNREAD,
+        [],
+        ["let [weights, experts] = Params::embedded_within(&mut backend, budget)?;", "let source = Unread {};"],
+    );
+}
+
+/// The source of a model that reads nothing past what the graph carries.
+global UNREAD: String = "Unread";
+
+/// `Model::<name>`, over `source`, whose pools hold the experts within a
+/// budget: `params` it takes beside the backend and the budget, and `lines`
+/// binding `weights`, `experts` and `source`.
+fn emit_model_constructor(
+    w: &mut CodeWriter,
+    name: String,
+    doc: String,
+    source: String,
+    params: List<[String, String]>,
+    lines: List<String>,
+) {
+    let model = `${MODEL}<${BACKEND_PARAM}, ${source}>`;
+    w.blank();
+    let mut block = ImplSpec::new(model);
+    block.add_generic(BACKEND_BOUND);
+    if source == SOURCE_PARAM {
+        block.add_generic(SOURCE_BOUND);
+    }
+    let mut spec = FnSpec::new(name, Vis::Pub);
+    spec.set_doc(
+        `A model of ${doc}, its pools holding as many experts as \`budget\` holds,\nand filling a slot with another as a pass picks it.`,
+    );
+    spec.add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` });
+    for let [ident, ty] of params {
+        spec.add_param({ name: ident, type: ty });
+    }
+    spec.add_param({ name: "budget", type: "Budget" }).set_return_type(`Result<${model}, LoadError>`).add_effect("_");
+    block.emit(&mut w, &mut |w| {
+        spec.emit(&mut w, &mut |w| {
+            for let line of lines {
+                w.line(line);
+            }
+            w.line(`return Result::Ok(${MODEL} { weights, programs: Programs::new(), experts, source: move source });`);
+        });
+    });
+}
+
+/// The `HostWeight` of each initializer `Params` holds as it is: its bytes the
+/// graph carries, or the payload `placement` reads.
+fn held_hosts(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    placement: &Placement,
+    experts: &ExpertPlan,
+) -> HashMap<String, String> {
+    let mut hosts = HashMap::<String, String>::new();
+    for let [at, vi] of graph.initializers.into_iter().enumerate() {
+        if experts.is_pooled(&vi.name) {
+            continue;
+        }
+        let element = checked.elements[vi.name];
+        let e = expected(&vi, &checked.shapes[vi.name]);
+        hosts[vi.name] = match vi.data {
+            Some(_) => `HostWeight::of_bytes::<${element}>(${e.extents}, &${EMBEDDED_DATA}(${at}))`,
+            null => checkpoint_payload(&e, &element, &placement),
+        };
+    }
+    return hosts;
+}
+
+/// `weights` bound to `Params::held` over the `HostWeight`s in `hosts` of the
+/// initializers `Params` holds as they are, each by its place among them, then
+/// the `pools` the code `pools` writes binds, once those are kept so the pools
+/// can take what the device holds past them: a load's error passed on where
+/// `fallible`.
+fn emit_held_call(
+    w: &mut CodeWriter,
+    graph: &Graph<CoreNode>,
+    experts: &ExpertPlan,
+    hosts: &HashMap<String, String>,
+    fallible: bool,
+    pools: Option<fn(&mut CodeWriter)>,
+) {
+    let error = if fallible { "LoadError" } else { "!" };
+    let mutable = if pools matches { Some(_) } { "mut " } else { "" };
+    w.begin(`let ${mutable}held = ${PARAMS}::held::<${error}>(&mut backend, &|at| Result::Ok(match at`);
+    for let [at, vi] of held_initializers(&graph, &experts).into_iter().enumerate() {
+        w.line(`${at} => ${hosts[vi.name]},`);
+    }
+    w.line("_ => unreachable(),");
+    w.end_with(`))${if fallible { "?" } else { ".unwrap()" }};`);
+    if let Some(bound) = pools {
+        bound(&mut w);
+        w.line("held.extend(&pools);");
+    }
+    w.line(`let weights: ${PARAMS_TYPE} = restored_fields(&backend, &held, 0);`);
+}
+
+/// The function holding the bytes of each weight the graph carries, by its
+/// position among the initializers.
+global EMBEDDED_DATA: String = "embedded_data";
+
+fn emit_embedded_data(w: &mut CodeWriter, graph: &Graph<CoreNode>) {
+    let mut arms: List<String> = [];
+    for let [at, vi] of graph.initializers.into_iter().enumerate() {
+        if let Some(bytes) = vi.data {
+            arms.push(`${at} => ${byte_string_literal(bytes)},`);
+        }
+    }
+    if arms.is_empty() {
+        return;
+    }
+    w.blank();
+    FnSpec::new(EMBEDDED_DATA)
+        .set_doc("The bytes of the weight at each position among the initializers the graph carries.")
+        .add_param({ name: "at", type: "i32" })
+        .set_return_type("ByteList")
+        .emit(&mut w, &mut |w| {
+            w.begin("return match at");
+            for let arm of arms {
+                w.line(arm);
+            }
+            w.line("_ => unreachable(),");
+            w.end_with(";");
+        });
+}
+
+/// The call reading a tensor's stored elements of `element` out of the source
+/// `load` was given, checked against what the build compiled it as.
+fn checkpoint_payload(e: &Expected, element: &ElementKind, placement: &Placement) -> String {
+    let primitive = `${element}`;
+    let file = match placement {
+        _::Unplaced => unreachable(),
+        File(file) => file,
+        Shards(placed) => placed[e.tensor],
+        InPlace(in_place) => {
+            let range = in_place.ranges[e.tensor];
+            return wado`payload_at::<${primitive}, ${SOURCE_PARAM}>(&source, "${range.file}", "${e.tensor}", ${e.extents}, ${range.start}, ${range.end})?`;
+        },
+    };
+    return wado`header.payload::<${primitive}, ${SOURCE_PARAM}>(&source, "${file}", &${expected_literal(&e)})?`;
+}
+
+/// Where the source `load` was given holds a tensor of experts: its file and
+/// its first byte. A header's entry is checked at load against what the build
+/// compiled the tensor as; a range the build found is that tensor's already.
+fn expert_place(e: &Expected, placement: &Placement) -> String {
+    let file = match placement {
+        _::Unplaced => unreachable(),
+        File(file) => file,
+        Shards(placed) => placed[e.tensor],
+        InPlace(in_place) => {
+            let range = in_place.ranges[e.tensor];
+            assert range.end - range.start == e.elements * e.width, "a range the build found holds its tensor's bytes";
+            return wado`["${range.file}", ${range.start}]`;
+        },
+    };
+    return wado`["${file}", header.range("${file}", &${expected_literal(&e)})?.0]`;
+}
+
+/// `e` as the `Expected` literal a header checks a tensor against.
+fn expected_literal(e: &Expected) -> String {
+    let axes: List<String> = e.axes.into_iter().map(|axis| wado`"${axis}"`).collect();
+    return wado`Expected { tensor: "${e.tensor}", dtype: "${e.dtype}", axes: [${axes.join(", ")}], extents: ${e.extents}, elements: ${e.elements}, width: ${e.width} }`;
+}
+
+/// `Params::held`: the initializers held as they are, as the backend keeps
+/// them for the pass `least`, a call of `recorded`, records at the least
+/// lengths, the weights taking its parameters from `first` on; then the folded
+/// literals `kept`.
+internal fn emit_held(
+    w: &mut CodeWriter,
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    kept: &List<String>,
+    experts: &ExpertPlan,
+    first: i32,
+    least: String,
+) {
+    w.blank();
+    let mut block = ImplSpec::new(PARAMS_TYPE);
+    block.add_generic(BACKEND_BOUND);
+    let held = held_initializers(&graph, &experts).len();
+    let count = held + kept.len();
+    block.emit(&mut w, &mut |w| {
+        FnSpec::new("held")
+            .set_doc(
+                "The initializers `Params` holds as they are, `load(at)` the `at`th on the
+host, as `backend` keeps them for the pass that reads them, and the folded
+literals: what the fields before the pools hold.",
+            )
+            .add_generic("Er")
+            .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
+            .add_param({ name: "load", type: "&fn(i32) -> Result<HostWeight, Er> with _" })
+            .set_return_type(`Result<List<Any<${BACKEND_PARAM}>>, Er>`)
+            .add_effect("_")
+            .emit(&mut w, &mut |w| {
+                if kept.is_empty() {
+                    w.line(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, &load);`);
+                    return;
+                }
+                w.begin(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, &|at| match at`);
+                for let [k, tensor] of kept.into_iter().enumerate() {
+                    w.line(`${held + k} => Result::Ok(${kept_literal(&checked, &tensor)}),`);
+                }
+                w.line("_ => load(at),");
+                w.end_with(");");
+            });
+    });
+}

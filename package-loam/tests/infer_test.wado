@@ -44,7 +44,7 @@ test "every error stage 0 reports is an Error" {
 
 /// `Y`'s axes after stage 0, as `name=extent` pairs, or the build error.
 fn y_axes(source: String) -> Result<String, String> {
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     return match infer(graph) {
         Ok({ checked: Checked { shapes, .. }, .. }) => {
             let axes: List<String> = shapes["Y"].axes.into_iter().map(|a| `${a.name}=${a.extent}`).collect();
@@ -56,7 +56,7 @@ fn y_axes(source: String) -> Result<String, String> {
 
 /// The shapes stage 0 gives `source`.
 fn shapes_of(source: String) -> HashMap<String, List<String>> {
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let mut names = HashMap::<String, List<String>>::new();
     for let [tensor, shape] of infer(graph).unwrap().checked.shapes.entries() {
         names[tensor] = shape.names();
@@ -66,7 +66,7 @@ fn shapes_of(source: String) -> HashMap<String, List<String>> {
 
 /// The error stage 0 stops the build of `source` with.
 fn refused(source: String) -> String {
-    return `${infer(read(&source).unwrap()).unwrap_err()}`;
+    return `${infer(read(source).unwrap()).unwrap_err()}`;
 }
 
 fn mlp(hidden_in_w2: i32) -> String {
@@ -90,7 +90,7 @@ test "an extent mismatch between the layers names the axis where it first reache
 }
 
 test "a symbolic batch axis flows through both layers" {
-    let graph = read(&mlp(64)).unwrap();
+    let graph = read(mlp(64)).unwrap();
     let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["H"].axes[0].extent.agrees(&Extent::symbol(&"N"));
     assert shapes["Y"].axes[0].extent.agrees(&Extent::symbol(&"N"));
@@ -192,7 +192,7 @@ test "a dim_param naming one of the module's own names takes another" {
 }
 
 test "each axis's name says where it came from" {
-    let graph = read(&mlp(64)).unwrap();
+    let graph = read(mlp(64)).unwrap();
     let names = infer(graph).unwrap().sources.named;
     let said: List<String> = names.into_iter().map(|n| `${n.name}: ${n.source}`).collect();
     assert said == ["N: dim_param N at X", "X1: minted from X[1]", "Y1: minted from Y[1]", "W11: minted from W1[1]"] as List<String>;
@@ -329,7 +329,7 @@ test "Split with no sizes cuts equal parts, the last taking what remains" {
     let source = `g (float[1, 4, 23] X) => (float[1, 4, 7] V) {
         Q, Y, V = Split<axis = -1>(X)
     }`;
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["Y"].axes[2].extent.agrees(&Extent::Static(8));
     assert shapes["V"].axes[2].extent.agrees(&Extent::Static(7));
@@ -453,7 +453,7 @@ fn grouped_attention(rest: String, attrs: String = "") -> String {
 
 /// The attention `source` computes, by what each operand is to it.
 fn attention_operands(source: String) -> AttentionOperands {
-    let { graph, .. } = infer(read(&source).unwrap()).unwrap();
+    let { graph, .. } = infer(read(source).unwrap()).unwrap();
     let attentions: List<CoreNode> = graph.nodes.into_iter().filter(|n| n.op matches { Attention(_) }).collect();
     assert attentions.len() == 1;
     return AttentionOperands::of(&attentions[0].operands);
@@ -664,7 +664,7 @@ test "Concat sums the axis it joins, on an axis of its own" {
     let source = `g (float[1, T, 8] P, float[1, 1, 8] N) => (float[1, ?, 8] Y) {
         Y = Concat<axis = -2>(P, N)
     }`;
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let shapes = infer(graph).unwrap().checked.shapes;
     assert shapes["Y"].axes[1].name != shapes["P"].axes[1].name;
     assert shapes["Y"].axes[1].extent.agrees(&Extent::Symbolic(Poly::symbol(&"T").try_add(&Poly::constant(1)).unwrap()));
@@ -953,7 +953,7 @@ test "known arithmetic before opset 7 folds with B aligned at the axis" {
     g () => (int64[2, 3] S) <int64[2, 3] A = {1, 2, 3, 4, 5, 6}, int64[2] B = {10, 20}> {
         S = Add <broadcast = 1, axis = 0> (A, B)
     }`;
-    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    let checked = infer(read(source).unwrap()).unwrap().checked;
     assert checked.known["S"].elements == Elements::Ints([11, 12, 13, 24, 25, 26]);
 }
 
@@ -1019,14 +1019,14 @@ test "a skip or a bias broadcasts to the input, and not the input to it" {
 
 test "a fused activation Loam does not compute, or a parameter none reads, names itself" {
     let source = |attrs: String| `agraph (float[2, 3] A, float[3, 4] B) => (float[2, 4] Y) { Y = com.microsoft.FusedGemm <${attrs}> (A, B) }`;
-    infer(read(&source(`alpha = 2.0`)).unwrap()).unwrap();
+    infer(read(source(`alpha = 2.0`)).unwrap()).unwrap();
     assert refused(source(`activation = "Selu"`)) == "Y = com.microsoft.FusedGemm: activation Selu is not one Loam computes";
     assert refused(source(`activation = "Relu", activation_gamma = 1.0`)) == "Y = com.microsoft.FusedGemm: activation_gamma is not compiled";
 }
 
 test "a FusedGemm over integers, which it does not take, is refused and not rounded through f32" {
     let source = `agraph (int32[2, 3] A, int32[3, 4] B) => (int32[2, 4] Y) { Y = com.microsoft.FusedGemm <activation = "Relu"> (A, B) }`;
-    assert infer(read(&source).unwrap()).is_err();
+    assert infer(read(source).unwrap()).is_err();
 }
 
 test "an operator over integers names what it does not compute" {
@@ -1048,11 +1048,11 @@ test "a decomposition reads an attribute that only an absent output would use" {
     let source = `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Sum) {
         "", "", "", Sum = com.microsoft.SkipSimplifiedLayerNormalization <epsilon = 0.001> (X, S, G)
     }`;
-    infer(read(&source).unwrap()).unwrap();
+    infer(read(source).unwrap()).unwrap();
 }
 
 test "a function is checked as its body, which stage 0 writes in place of the node" {
-    let graph = read(&`agraph (float[2, 3] X) => (float[2, 3] Y) { Y = LeakyRelu(X) }`).unwrap();
+    let graph = read(`agraph (float[2, 3] X) => (float[2, 3] Y) { Y = LeakyRelu(X) }`).unwrap();
     assert graph.nodes.len() == 1;
     let body = infer(graph).unwrap().graph;
     assert body.nodes.len() > 1;
@@ -1063,7 +1063,7 @@ test "a function is checked as its body, which stage 0 writes in place of the no
 /// with the operand cast only to int64, so its arithmetic stays exact.
 fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
     let graph = read(
-        &`<ir_version: 7, opset_import: ["" : 13]> g (${integer}[2, 3] X, ${integer}[3] S) => (${integer}[?, ?] Y) {
+        `<ir_version: 7, opset_import: ["" : 13]> g (${integer}[2, 3] X, ${integer}[3] S) => (${integer}[?, ?] Y) {
         Y = ${op}(${operands})
     }`,
     ).unwrap();
@@ -1145,7 +1145,7 @@ test "a reshape inside a decomposition owes the run no count of its elements" {
         let source = `<ir_version: 7, opset_import: ["" : 21]> g (${image}) => (float[?, ?, ?, ?] Y) {
             Y = ${node}
         }`;
-        assert infer(read(&source).unwrap()).unwrap().checked.owed.is_empty(), node;
+        assert infer(read(source).unwrap()).unwrap().checked.owed.is_empty(), node;
     }
 }
 
@@ -1199,7 +1199,7 @@ test "a Pad, a Tile or a gather its operands do not fit stops the build" {
             <int64[3] Three = {1, 1, 1}, int64[4] Four = {1, 1, 1, 1}> {
             Y = ${node}
         }`;
-        assert y_axes(source).unwrap_err().contains(&reason), node;
+        assert y_axes(source).unwrap_err().contains(reason), node;
     }
 }
 
@@ -1242,7 +1242,7 @@ test "a TopK its operands do not fit stops the build" {
             Y, I = ${node}
         }`;
         let refusal = y_axes(source).unwrap_err();
-        assert refusal.contains(&reason), node;
+        assert refusal.contains(reason), node;
     }
 }
 
@@ -1305,7 +1305,7 @@ test "a scatter, a ReverseSequence or a CumSum its operands do not fit stops the
         let source = `<ir_version: 10, opset_import: ["" : 24]> g (${inputs}) => (float[?, ?] Y) <int64 Two = {2}, int64[2] Both = {0, 1}> {
             Y = ${node}
         }`;
-        assert y_axes(source).unwrap_err().contains(&reason), `${node}: ${y_axes(source):?}`;
+        assert y_axes(source).unwrap_err().contains(reason), `${node}: ${y_axes(source):?}`;
     }
 }
 
@@ -1343,7 +1343,7 @@ test "an operator filling by position stops the build over operands it does not 
             <int64 Four = {4}, float[2] OffOn = {0, 1}, int64[1] Shape5 = {5}> {
             Y = ${node}
         }`;
-        assert y_axes(source).unwrap_err().contains(&reason), `${node}: ${y_axes(source):?}`;
+        assert y_axes(source).unwrap_err().contains(reason), `${node}: ${y_axes(source):?}`;
     }
 }
 
@@ -1392,7 +1392,7 @@ test "an attribute value a decomposition has no meaning for stops the build" {
         ["DepthToSpace <blocksize = 0> (X)", "blocksize 0 is not positive"],
         ["DepthToSpace <blocksize = 2, mode = \"RCD\"> (X)", "mode RCD is neither DCR nor CRD"],
     ] as List<[String, String]> {
-        assert y_of(22, "float[2, 4, 4, 4] X, float[4] S", "float[?, ?, ?, ?]", node).unwrap_err().contains(&reason), node;
+        assert y_of(22, "float[2, 4, 4, 4] X, float[4] S", "float[?, ?, ?, ?]", node).unwrap_err().contains(reason), node;
     }
 }
 
@@ -1444,7 +1444,7 @@ test "a half Range stepping in the half, as stash_type 0 asks, stops the build" 
             D = Constant <value = ${element} {${values.2}}> ()
             Y = Range <stash_type = ${stash}> (S, L, D)
         }`;
-        return infer(read(&source).unwrap()).map(&|_| ()).map_err(&|e| `${e}`);
+        return infer(read(source).unwrap()).map(&|_| ()).map_err(&|e| `${e}`);
     };
     let halves: [String, String, String] = ["0", "15360", "14336"];
     assert ranged("float16", halves, "1").is_ok();
@@ -1505,7 +1505,7 @@ global MASK: String = `g (int64[1, 4] M) => (float[1, 1, 1, 4] Y) <int64[2] T = 
 }`;
 
 test "an int64 input keeps its element until Cast makes it a float" {
-    let graph = read(&MASK).unwrap();
+    let graph = read(MASK).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.elements["R"] == ElementKind::I64;
     assert checked.elements["V"] == ElementKind::I64;
@@ -1535,7 +1535,7 @@ test "arithmetic ONNX defines on integers keeps an int64 operand's element" {
         Y = ReduceSum<keepdims = 1>(S)
         Z = Mul(N, N)
     }`;
-    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    let checked = infer(read(source).unwrap()).unwrap().checked;
     assert checked.elements["Y"] == ElementKind::I64;
     assert checked.elements["Z"] == ElementKind::I32;
 }
@@ -1558,7 +1558,7 @@ test "a kernel computes in its operands' float, and Cast names another" {
         Z = Relu(B)
         H = Cast<to = 10>(Z)
     }`;
-    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    let checked = infer(read(source).unwrap()).unwrap().checked;
     assert checked.elements["Y"] == ElementKind::F16;
     assert checked.elements["I"] == ElementKind::I64;
     assert checked.elements["Z"] == ElementKind::BF16;
@@ -1760,7 +1760,7 @@ test "a Range over a symbolic start counts a span the build knows, however it di
         Y = Range(S, L, Two)
         W = Range(L, S, Two)
     }`;
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.shapes["Y"].axes[0].extent.agrees(&Extent::Static(2));
     assert checked.shapes["W"].axes[0].extent.agrees(&Extent::Static(0));
@@ -1771,7 +1771,7 @@ test "Slice bounds past either end of a symbolic axis keep it whole and owe noth
     let source = `g (float[N] X) => (float[N] Y) <int64[1] B = {-4000000000}, int64[1] E = {4000000000}> {
         Y = Slice(X, B, E)
     }`;
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
     assert checked.shapes["Y"].axes[0].name == checked.shapes["X"].axes[0].name;
@@ -1782,7 +1782,7 @@ test "a Slice bound past the end of an axis the graph sums keeps it whole and ow
         J = Concat <axis = 0> (Z, X)
         Y = Slice(J, B, E)
     }`;
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
     assert checked.shapes["Y"].axes[0].name == checked.shapes["J"].axes[0].name;
@@ -1794,7 +1794,7 @@ test "a symbolic Slice bound past the end for every input clamps there and owes 
         E = Add(S, Three)
         Y = Slice(X, Z, E)
     }`;
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
     assert checked.shapes["Y"].axes[0].name == checked.shapes["X"].axes[0].name;
@@ -1811,7 +1811,7 @@ test "an output declared static where the nodes left a symbol owes the two equal
     let source = `g (float[N] X) => (float[8] Y) {
         Y = Relu(X)
     }`;
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.shapes["Y"].axes[0].extent.agrees(&Extent::Static(8));
     assert owed_by(source) == [
@@ -1839,7 +1839,7 @@ test "a symbolic integer cast to int32 wraps as the run does, where an extent ca
     }`;
     assert owed_by(source).is_empty();
     assert y_axes(source).unwrap() == "Y0=max(wrap32(100000 * N), 0)";
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.known["W"].elements == Elements::integers([Poly::symbol(&"N")]);
 }
@@ -1943,7 +1943,7 @@ test "a length of the inputs a Loop's body reads is bound by dims, not owed as o
 test "a number the run gives owes that it is the length it meets" {
     let owes = |node: String, reason: String| {
         let owed = owed_by(given_numbers(node));
-        assert owed.into_iter().any(&|o| o.contains(&reason)), `${node}: ${owed:?}`;
+        assert owed.into_iter().any(&|o| o.contains(reason)), `${node}: ${owed:?}`;
     };
     owes(
         "Y = Expand(X, P)",
@@ -1962,7 +1962,7 @@ test "a Slice between bounds the run gives stops the build where its operands do
         ["Slice(X, P, P, P)", "operand P is computed at run time, and the build reads it"],
     ] as List<[String, String]> {
         let found = refused(given_numbers(`Y = ${node}`));
-        assert found.contains(&reason), `${node}: ${found}`;
+        assert found.contains(reason), `${node}: ${found}`;
     }
 }
 
@@ -2292,7 +2292,7 @@ test "a Reshape target whose symbolic extents multiply past i64 stops the build 
 
 /// What the inputs owe a graph, as `reason (slack >= 0)`.
 fn owed_by(source: String) -> List<String> {
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let checked = infer(graph).unwrap().checked;
     return checked.owed.into_iter().map(|c| `${c.reason} (${c.slack} >= 0)`).collect();
 }
@@ -2340,7 +2340,7 @@ test "a known int32 stays int32 through Identity and a CastLike to one" {
         K = CastLike(M, I)
         Z = Cast<to = 7>(K)
     }`;
-    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    let checked = infer(read(source).unwrap()).unwrap().checked;
     assert checked.known["Y"].elements == Elements::Ints([-1794967296]);
     assert checked.known["Z"].elements == Elements::Ints([-1794967296]);
     assert checked.elements["L"] == ElementKind::I32;
@@ -2351,7 +2351,7 @@ test "int32 arithmetic the build folds keeps the low 32 bits, as the run's int32
         M = Mul(A, A)
         Y = Cast<to = 7>(M)
     }`;
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.known["Y"].elements == Elements::Ints([-1794967296]);
 }
@@ -2363,7 +2363,7 @@ test "symbolic int32 arithmetic wraps as the run does, as a Cast to int32 does" 
         P = Mul(W, W)
         Y = Cast<to = 7>(P)
     }`;
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
     let Symbolic(values) = checked.known["Y"].elements else {
@@ -2418,7 +2418,7 @@ fn both_branches(checked: &Checked, output: String) -> [Checked, Checked] {
 }
 
 test "each branch keeps the tensors it computes, apart from the other's" {
-    let graph = read(&branching("float[N, 4]", "bool[1]", "H = Relu(X) A = Neg(H)", "H = Neg(Z) B = Relu(H)")).unwrap();
+    let graph = read(branching("float[N, 4]", "bool[1]", "H = Relu(X) A = Neg(H)", "H = Neg(Z) B = Relu(H)")).unwrap();
     let checked = infer(graph).unwrap().checked;
     let [then_branch, else_branch] = both_branches(&checked, "Y");
     assert then_branch.shapes.contains_key("H") && then_branch.shapes.contains_key("A");
@@ -2460,7 +2460,7 @@ test "what a branch owes is owed only where it runs" {
     let source = `g (bool[1] C, float[N, 4] X, float[M, 4] Z) => (float[N, 4] Y) {
         Y = If <then_branch = t () => (float[N, 4] A) { A = Add(X, Z) }, else_branch = e () => (float[N, 4] B) { B = Relu(X) }> (C)
     }`;
-    let graph = read(&source).unwrap();
+    let graph = read(source).unwrap();
     let checked = infer(graph).unwrap().checked;
     assert checked.owed.is_empty();
     let [then_branch, else_branch] = both_branches(&checked, "Y");
@@ -2530,7 +2530,7 @@ test "a Scan owes what its body owes" {
     let source = `<ir_version: 8, opset_import: ["" : 17]> g (float[M] S, float[N, K] X) => (float[?] L, float[?, ?] Y) {
         L, Y = Scan <num_scan_inputs = 1, body = ${adding}> (S, X)
     }`;
-    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    let checked = infer(read(source).unwrap()).unwrap().checked;
     assert checked.owed.len() == 2;
     assert checked.regions["L"][0].owed.is_empty();
 }
@@ -2545,7 +2545,7 @@ test "a Scan whose attributes, operands and body name different counts is refuse
 
 test "a weight an operator's graph holds is one of the model's" {
     let weighing = "b (float[4] s, float[4] x) => (float[4] n, float[4] y) <float[4] W> { n = Add(s, x) y = Mul(n, W) }";
-    let graph = infer(read(&scanning("float[4]", weighing, "")).unwrap()).unwrap().graph;
+    let graph = infer(read(scanning("float[4]", weighing, "")).unwrap()).unwrap().graph;
     assert graph.initializers.into_iter().map(|vi| vi.name).collect() == ["W"];
 }
 
@@ -2553,7 +2553,7 @@ test "a weight named as another graph's is named apart from it" {
     let source = `g (bool[1] C, float[4] X) => (float[4] Y) {
         Y = If <then_branch = t () => (float[4] A) <float[4] W> { A = Mul(X, W) }, else_branch = e () => (float[4] B) <float[4] W> { B = Add(X, W) }> (C)
     }`;
-    let graph = infer(read(&source).unwrap()).unwrap().graph;
+    let graph = infer(read(source).unwrap()).unwrap().graph;
     assert graph.initializers.into_iter().map(|vi| vi.name).collect() == ["W", "Y/else_branch/W"];
     let read_by = |branch: i32| graph.nodes[0].regions[branch].nodes[0].operands[1];
     assert [
@@ -2608,7 +2608,7 @@ test "a step of a DynamicQuantizeLSTM splits no weight into digits" {
         .into_iter()
         .filter(|n| n.op matches { Computed(c) && c matches { Unary(u) && u matches { _::Floor } } })
         .count();
-    let graph = infer(read(&source).unwrap()).unwrap().graph;
+    let graph = infer(read(source).unwrap()).unwrap().graph;
     let step = graph.nodes.into_iter().find(&|n| n.op matches { Scan(_) }).unwrap().regions[0];
     assert floors(graph.nodes) == 1;
     assert floors(step.nodes) == 0;
@@ -2670,7 +2670,7 @@ test "an int32 the run computes meets an int32 the build folds as one element" {
         Z = Add(Y, K)
         F = Cast<to = 7>(Z)
     }`;
-    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    let checked = infer(read(source).unwrap()).unwrap().checked;
     assert checked.elements["K"] == ElementKind::I32;
     assert checked.elements["Z"] == ElementKind::I32;
 }
@@ -2887,7 +2887,7 @@ test "a MatMulInteger refuses a zero point that does not fit its operand" {
 test "an integer product owes a sum no longer than its digits add exactly" {
     let source = |length: String| `<ir_version: 10, opset_import: ["" : 21]> g (uint8[2, ${length}] A, int8[${length}, 4] B) => (int32[?, ?] Y) { Y = MatMulInteger (A, B) }`;
     assert refused(source("65537")) == "Y = MatMulInteger: a sum of 65537 products must be of at most 65536, and it is not";
-    let Ok({ checked, .. }) = infer(read(&source("K")).unwrap()) else {
+    let Ok({ checked, .. }) = infer(read(source("K")).unwrap()) else {
         panic("a symbolic length is owed");
     };
     let reasons: List<String> = checked.owed.into_iter().map(|c| c.reason).collect();
@@ -2918,7 +2918,7 @@ test "a DequantizeLinear refuses a zero point of another element" {
 
 test "onnxruntime's quantized operators hold a zero point to the bytes it moves" {
     let source = |zero: String, out: String| `g (uint8[2] X, float S, ${zero} Z, ${out} W) => (uint8[2] Y) { Y = com.microsoft.QLinearSigmoid (X, S, Z, S, W) }`;
-    infer(read(&source("uint8", "uint8")).unwrap()).unwrap();
+    infer(read(source("uint8", "uint8")).unwrap()).unwrap();
     assert refused(source("int8", "uint8")) == "Y = com.microsoft.QLinearSigmoid: the zero point Z is i8, and X is u8";
     assert refused(source("uint8", "int8")) == "Y = com.microsoft.QLinearSigmoid: the zero point W is i8, and X is u8";
 }

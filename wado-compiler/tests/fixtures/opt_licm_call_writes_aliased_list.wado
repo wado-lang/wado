@@ -13,7 +13,7 @@ fn count(r: &List<i32>, m: &mut List<i32>) -> i32 {
     let mut n = 0;
     for let mut i = 0; i < r.len(); i += 1 {
         if i == 0 {
-            add(m);
+            add(&mut m);
         }
         n += 1;
     }
@@ -21,8 +21,8 @@ fn count(r: &List<i32>, m: &mut List<i32>) -> i32 {
 }
 
 export fn run() with Stdout {
-    let mut l: List<i32> = [1, 2];
-    println(`${count(&l, &mut l)}`);
+    let l = Shared::<List<i32>>::new([1, 2]);
+    println(`${count(&l.value, &mut l.value)}`);
 }
 
 __DATA__

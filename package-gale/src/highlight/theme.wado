@@ -35,9 +35,9 @@ impl Theme {
     /// `capture_vocabulary()`.
     pub fn unstyled(&self, vocabulary: &List<String>) -> List<String> {
         let mut out: List<String> = [];
-        for let class of vocabulary {
-            if !self.colors.contains_key(*class) {
-                out.push(*class);
+        for let class of &vocabulary {
+            if !self.colors.contains_key(class) {
+                out.push(class);
             }
         }
         return out;
@@ -65,7 +65,7 @@ pub fn stylesheet(theme: &Theme) -> String {
     let mut css = String::new();
     for let [class, color] of theme.colors.entries() {
         let rule = `.${class} { color: ${color}; }\n`;
-        css.push_str(&rule);
+        css.push_str(rule);
     }
     return css;
 }

@@ -114,12 +114,12 @@ global global:./array_bounds_elim_oob_guard_var_mutated.wado::$const_obj_0: ref 
 fn "./array_bounds_elim_oob_guard_var_mutated.wado/run"() with Stdout {
     let i: i32;
     let sum: i32;
-    let start_320: i32;
+    let start_304: i32;
     let tens: i32;
     let out_29: ref "core:prelude/string.wado//String";
     let x: i64;
     let q: u64;
-    let arr_158: ref Array<u8>;
+    let arr_154: ref Array<u8>;
     i = 0;
     sum = 0;
     b0: block {
@@ -134,8 +134,8 @@ fn "./array_bounds_elim_oob_guard_var_mutated.wado/run"() with Stdout {
         };
     };
     out_29 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
-    $inline_core_prelude_string_wado_String__internal_push_view_27: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_27;
+    $inline_core_prelude_string_wado_String__internal_push_view_26: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_26;
     };
     i = sum < 0;
     sum = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(sum)), x)));
@@ -144,42 +144,42 @@ fn "./array_bounds_elim_oob_guard_var_mutated.wado/run"() with Stdout {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_29, i);
         }
-        start_320 = out_29.used;
+        start_304 = out_29.used;
         out_29.used = i;
-        builtin::array_set<u8>(out_29.repr, start_320, 45);
+        builtin::array_set<u8>(out_29.repr, start_304, 45);
     } else {
     }
     if @unlikely(local.tee i(out_29.used + sum) > builtin::array_len(out_29.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_29, i);
     }
-    start_320 = out_29.used;
+    start_304 = out_29.used;
     out_29.used = i;
-    arr_158 = out_29.repr;
-    i = start_320 + sum;
+    arr_154 = out_29.repr;
+    i = start_304 + sum;
     b6: block {
         l7: loop {
-            break_if b6 (i - start_320) < 2;
+            break_if b6 (i - start_304) < 2;
             tens = local.tee sum(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>(arr_158, i - 1, (48 + sum) - (tens * 10));
-            builtin::array_set<u8>(arr_158, i - 2, 48 + tens);
+            builtin::array_set<u8>(arr_154, i - 1, (48 + sum) - (tens * 10));
+            builtin::array_set<u8>(arr_154, i - 2, 48 + tens);
             i = i - 2;
             x = q;
             continue l7;
         };
     };
-    if i > start_320 {
-        builtin::array_set<u8>(arr_158, start_320, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if i > start_304 {
+        builtin::array_set<u8>(arr_154, start_304, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
-    $inline_core_prelude_string_wado_String__internal_push_view_46: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_46;
+    $inline_core_prelude_string_wado_String__internal_push_view_44: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_44;
     };
     i = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     sum = builtin::i32_wrap_i64(x >> 32_i64);
     i = "./array_bounds_elim_oob_guard_var_mutated.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i);
-    builtin::array_copy<u8>(local.tee arr_158(builtin::array_new<u8>(local.tee start_320(out_29.used) + 1)), 0, out_29.repr, 0, start_320);
-    builtin::array_set<u8>(arr_158, start_320, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(sum, arr_158, start_320 + 1);
+    builtin::array_copy<u8>(local.tee arr_154(builtin::array_new<u8>(local.tee start_304(out_29.used) + 1)), 0, out_29.repr, 0, start_304);
+    builtin::array_set<u8>(arr_154, start_304, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(sum, arr_154, start_304 + 1);
     "wasi/stream-drop-writable"(sum);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(i);
 }
@@ -600,7 +600,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let $hfs_used_35: i32;
     let i: i32;
     let new_used: i32;
-    let start_13: i32;
+    let start_14: i32;
     let $licm_arith_33: bool;
     let $licm_repr_32: ref Array<u8>;
     i = 0;
@@ -621,9 +621,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
                         $licm_repr_32 = self.repr;
                     }
-                    start_13 = $hfs_used_35;
+                    start_14 = $hfs_used_35;
                     $hfs_used_35 = new_used;
-                    builtin::array_set<u8>($licm_repr_32, start_13, c);
+                    builtin::array_set<u8>($licm_repr_32, start_14, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_35 + 4) > builtin::array_len($licm_repr_32)) {

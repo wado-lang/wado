@@ -11,7 +11,7 @@ fn inner(p: &List<List<i32>>) -> List<List<i32>> {
 
 #[inline("never")]
 fn outer(p: &List<List<i32>>) -> List<List<i32>> {
-    let a = inner(p);
+    let a = inner(&p);
     let mut out: List<List<i32>> = [];
     for let mut i = 0; i < a.len(); i += 1 { out.push(a[i]); }
     return out;
@@ -19,7 +19,7 @@ fn outer(p: &List<List<i32>>) -> List<List<i32>> {
 
 #[inline("never")]
 fn read_after_write(q: &mut List<List<i32>>) -> i32 {
-    let r = outer(q);
+    let r = outer(&q);
     q[0][0] = 9;
     return r[0][0];
 }

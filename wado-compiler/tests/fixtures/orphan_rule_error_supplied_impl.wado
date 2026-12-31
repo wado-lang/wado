@@ -1,0 +1,26 @@
+// The compiler supplies these impls with no block, so a program that writes one
+// breaks the orphan rule and duplicates an impl no source states.
+
+impl Add for i32 {
+    type Output = i32;
+    fn add(&self, rhs: &i32) -> i32 {
+        return 1;
+    }
+}
+
+impl From<ByteList> for List<u8> {
+    fn from(value: ByteList) -> List<u8> {
+        return [];
+    }
+}
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": "cannot implement foreign trait `Add` for foreign type `i32`",
+    "compile_errors_contains": [
+        "cannot implement foreign trait `Add` for foreign type `i32`",
+        "cannot implement foreign trait `From` for foreign type `List`"
+    ]
+}

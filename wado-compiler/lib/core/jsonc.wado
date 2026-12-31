@@ -33,7 +33,7 @@ test {
 
     let edited = set(src, "/port", &9090).unwrap();
     assert edited.contains("// where to listen");
-    assert from_string::<Server>(&edited) matches { Ok(s) && s.port == 9090 };
+    assert from_string::<Server>(edited) matches { Ok(s) && s.port == 9090 };
 }
 
 /// Deserializes a value from a JSONC string. Convenience wrapper over
@@ -54,7 +54,7 @@ pub fn from_bytes<T: Deserialize, S: AsByteSlice>(
     let mut blanker = Blanker { input: input.as_byte_slice() };
     blanker.run()?;
     if blanker.copied {
-        return json::from_bytes(&blanker.out, max_depth);
+        return json::from_bytes(blanker.out, max_depth);
     }
     return json::from_bytes(blanker.input, max_depth);
 }
@@ -78,13 +78,13 @@ impl From<SerializeError> for EditError;
 
 impl Display for EditError {
     fn fmt(&self, f: &mut Formatter) {
-        let message = match *self {
+        let message = match self {
             Syntax(e) => `invalid JSONC: ${e}`,
             Serialize(e) => `${e}`,
             InvalidPointer(p) => `invalid JSON pointer: "${p}"`,
             NotFound(p) => `no value at "${p}"`,
         };
-        f.write_str(&message);
+        f.write_str(message);
     }
 }
 
@@ -123,10 +123,10 @@ pub fn set<S: AsStrSlice, P: AsStrSlice, T: Serialize>(src: S, pointer: P, value
             created.push(tokens[j]);
         }
         let key: Option<String> = if is_object { Option::Some(tokens[k]) } else { null };
-        let splices = editor.insert(&c, key, &created, value)?;
+        let splices = editor.insert(&c, key, &created, &value)?;
         return Result::Ok(editor.apply(&splices));
     }
-    let text = editor.render(value, &[], !on_one_line)?;
+    let text = editor.render(&value, &[], !on_one_line)?;
     let placed = editor.place(&text, &editor.line_indent(at));
     return Result::Ok(editor.apply(&[
         Splice { start: at, end: editor.value_end(at), text: placed },
@@ -208,7 +208,7 @@ fn unescape_token(token: StrSlice) -> Option<String> {
 /// The array index `token` names: `-` is `len`, and anything but a decimal
 /// without a leading zero is -1.
 fn array_index(token: &String, len: i32) -> i32 {
-    if *token == "-" {
+    if token == "-" {
         return len;
     }
     let n = token.len();
@@ -382,12 +382,12 @@ impl Editor {
         }
         let c = self.container(at);
         if b == b'[' {
-            let index = array_index(token, c.members.len());
+            let index = array_index(&token, c.members.len());
             return Option::Some([c, index]);
         }
         let mut found = -1;
         for let mut i = 0; i < c.members.len(); i += 1 {
-            if self.key_matches(&c.members[i], token) {
+            if self.key_matches(&c.members[i], &token) {
                 found = i;
             }
         }
@@ -425,7 +425,7 @@ impl Editor {
             return raw == key.as_str_slice();
         }
         let decoded: Result<String, DeserializeError> = json::from_string(self.src.slice(m.start, m.key_end));
-        return decoded matches { Ok(k) && k == *key };
+        return decoded matches { Ok(k) && k == key };
     }
 
     fn spans_lines(&self, start: i32, end: i32) -> bool {
@@ -490,21 +490,21 @@ impl Editor {
             value.serialize(&mut ser)?;
             text = ser.buf;
         } else {
-            text = json::to_string(value)?;
+            text = json::to_string(&value)?;
         }
         for let mut k = created.len() - 1; k >= 0; k -= 1 {
             let mut wrapped: String = "{";
             if pretty {
                 wrapped.push('\n');
-                wrapped.push_str(&self.unit);
+                wrapped.push_str(self.unit);
             }
-            write_escaped_string(&mut wrapped, &created[k]);
+            write_escaped_string(&mut wrapped, created[k]);
             wrapped.push_str(": ");
             if pretty {
-                wrapped.push_str(&reindent(&text, &self.unit, &"\n"));
+                wrapped.push_str(reindent(&text, &self.unit, &"\n"));
                 wrapped.push('\n');
             } else {
-                wrapped.push_str(&text);
+                wrapped.push_str(text);
             }
             wrapped.push('}');
             text = wrapped;
@@ -514,7 +514,7 @@ impl Editor {
 
     /// Rendered `text` placed on a line indented by `indent`.
     fn place(&self, text: &String, indent: &String) -> String {
-        return reindent(text, indent, &self.newline);
+        return reindent(&text, &indent, &self.newline);
     }
 
     /// The splices adding a member to `c`: `key` and the value, or the value
@@ -532,10 +532,10 @@ impl Editor {
         let pretty = multi_line || empty && (c.open == self.root || root_multi_line);
         let mut member: String = "";
         if let Some(k) = key {
-            write_escaped_string(&mut member, &k);
+            write_escaped_string(&mut member, k);
             member.push_str(": ");
         }
-        member.push_str(&self.render(value, created, pretty)?);
+        member.push_str(self.render(&value, &created, pretty)?);
 
         if empty {
             let outer = self.line_indent(c.open);
@@ -634,9 +634,9 @@ impl Editor {
     fn apply(&self, splices: &List<Splice>) -> String {
         let mut out = String::with_capacity(self.src.len());
         let mut pos = 0;
-        for let s of splices {
+        for let s of &splices {
             out.push_str(self.src.slice(pos, s.start));
-            out.push_str(&s.text);
+            out.push_str(s.text);
             pos = s.end;
         }
         out.push_str(self.src.slice(pos, self.src.len()));

@@ -116,7 +116,7 @@ impl ExpertsOnHost {
     /// The backend read `picks`, `layer`'s.
     pub fn seen(&mut self, layer: HostLayer, picks: &List<i64>) {
         if self.awaits(layer) {
-            self.seen.push([layer, *picks]);
+            self.seen.push([layer, picks]);
             self.unread = null;
         }
     }
@@ -157,7 +157,7 @@ impl ExpertsOnHost {
     /// held there: whole, or each worker its rows.
     pub fn held(&mut self, layer: HostLayer, place: i32, experts: &HostWeight) with Responder {
         if self.holds_whole() {
-            self.kept(layer, place, HostExperts::of(experts));
+            self.kept(layer, place, HostExperts::of(&experts));
             return;
         }
         let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
@@ -202,11 +202,11 @@ impl ExpertsOnHost {
             return [];
         }
         if self.holds_whole() {
-            let up = self.projection(up_at, up_shape, layer);
-            let down = self.projection(down_at, down_shape, layer);
+            let up = self.projection(&up_at, up_shape, layer);
+            let down = self.projection(&down_at, down_shape, layer);
             return (0..<picks.len())
                 .into_iter()
-                .map(|i| expert_row(&self.held, &up, &down, picks[i], &rows[i], experts))
+                .map(|i| expert_row(&self.held, &up, &down, picks[i], &rows[i], &experts))
                 .collect();
         }
         let width = rows[0].len();
@@ -214,10 +214,10 @@ impl ExpertsOnHost {
         for let i of 0..<rows.len() {
             values.copy_from(4 * width * i, &LinearArray::from_slice(&rows[i]).cast::<u8>(), 0, 4 * width);
         }
-        let first = self.sent(Stage::Gated, layer, up_at, up_shape, experts, move values, width, picks);
+        let first = self.sent(Stage::Gated, layer, &up_at, up_shape, &experts, move values, width, &picks);
         let inner = self.gathered(move first, Stage::Gated, up_shape, picks.len());
         let inner_width = up_shape.rows / 2;
-        let down = self.sent(Stage::Down, layer, down_at, down_shape, experts, move inner, inner_width, picks);
+        let down = self.sent(Stage::Down, layer, &down_at, down_shape, &experts, move inner, inner_width, &picks);
         let out = self.gathered(move down, Stage::Down, down_shape, picks.len());
         let hidden = down_shape.rows;
         let mut computed: List<List<f32>> = [];
@@ -251,11 +251,11 @@ impl ExpertsOnHost {
             let work = Work {
                 stage,
                 layer,
-                at: *at,
+                at: at,
                 shape: ProjectionShape { ..shape, rows: count },
-                experts: *experts,
+                experts: experts,
                 width,
-                picks: *picks,
+                picks: picks,
             };
             let mut message = encode(&Request::Work(work)).unwrap();
             message.buffers.push(SharedBytes::new(&flat));
@@ -353,13 +353,13 @@ pub fn expert_row(
 ) -> List<f32>
     contract computes_on_host(&experts.quantized)
 {
-    return product(held, down, expert, &QuantizedRow::of(&gated(held, up, expert, &QuantizedRow::of(x), experts)));
+    return product(&held, &down, expert, &QuantizedRow::of(&gated(&held, &up, expert, &QuantizedRow::of(&x), &experts)));
 }
 
 /// Expert `expert`'s SwiGLU of each gate and up pair of `up`'s product with
 /// `x`.
 fn gated(held: &List<HostExperts>, up: &HostProjection, expert: i32, x: &QuantizedRow, experts: &Experts) -> List<f32> {
-    let h = product(held, up, expert, x);
+    let h = product(&held, &up, expert, &x);
     let inner = up.shape.rows / 2;
     let mut out = List::<f32>::filled(inner, 0.0);
     for let i of 0..<inner {
@@ -470,7 +470,7 @@ impl ExpertsOnHost {
         let each = row_bytes(work.width);
         let mut out: List<f32> = [];
         for let i of 0..<work.picks.len() {
-            let x = QuantizedRow::read(rows, i * each, work.width);
+            let x = QuantizedRow::read(&rows, i * each, work.width);
             out.extend(&match work.stage {
                 _::Gated => gated(&self.held, &p, work.picks[i], &x, &work.experts),
                 _::Down => product(&self.held, &p, work.picks[i], &x),
@@ -498,7 +498,7 @@ affine struct QuantizedRow {
 impl QuantizedRow {
     fn of(x: &List<f32>) -> QuantizedRow {
         let mut bytes = LinearArray::<u8>::filled(row_bytes(x.len()), 0);
-        quantize(&LinearArray::from_slice(x).cast::<u8>(), 0, x.len(), &mut bytes, 0);
+        quantize(&LinearArray::from_slice(&x).cast::<u8>(), 0, x.len(), &mut bytes, 0);
         return QuantizedRow { bytes: move bytes, blocks: x.len() / BLOCK };
     }
 
@@ -506,7 +506,7 @@ impl QuantizedRow {
     fn read(bytes: &LinearArray<u8>, from: i32, width: i32) -> QuantizedRow {
         let size = row_bytes(width);
         let mut row = LinearArray::<u8>::filled(size, 0);
-        row.copy_from(0, bytes, from, size);
+        row.copy_from(0, &bytes, from, size);
         return QuantizedRow { bytes: move row, blocks: width / BLOCK };
     }
 
@@ -662,7 +662,7 @@ fn product(held: &List<HostExperts>, p: &HostProjection, expert: i32, x: &Quanti
     }
     for let mut r = 0; r < shape.rows; r += ROWS_AT_ONCE {
         let row = expert as i64 * shape.rows as i64 + r as i64;
-        laid_by_block(held, p, row, &mut scales, &mut zeros);
+        laid_by_block(&held, &p, row, &mut scales, &mut zeros);
         let mut s = f32x4::splat(0.0);
         for let b of 0..<shape.blocks {
             let at = BLOCK * b;
@@ -780,16 +780,16 @@ fn four_by_four_scales(
             vouched s.load_at::<v128>(d) as i32x4,
         ],
         _::F16 => [
-            f16_widened(halves(s, a)) as i32x4,
-            f16_widened(halves(s, b)) as i32x4,
-            f16_widened(halves(s, c)) as i32x4,
-            f16_widened(halves(s, d)) as i32x4,
+            f16_widened(halves(&s, a)) as i32x4,
+            f16_widened(halves(&s, b)) as i32x4,
+            f16_widened(halves(&s, c)) as i32x4,
+            f16_widened(halves(&s, d)) as i32x4,
         ],
         _::BF16 => [
-            halves(s, a) << 16,
-            halves(s, b) << 16,
-            halves(s, c) << 16,
-            halves(s, d) << 16,
+            halves(&s, a) << 16,
+            halves(&s, b) << 16,
+            halves(&s, c) << 16,
+            halves(&s, d) << 16,
         ],
         _ => unreachable(),
     };

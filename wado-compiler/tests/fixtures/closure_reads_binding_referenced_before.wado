@@ -3,7 +3,12 @@
 #![allow(stale_reference)]
 
 fn set(r: &mut i32, v: i32) {
-    *r = v;
+    r = v;
+}
+
+#[inline(never)]
+fn twice(x: &f64) -> f64 {
+    return x * 2.0;
 }
 
 test "a closure reads a write made through an earlier reference" {
@@ -35,10 +40,9 @@ test "a closure built in a closure reads a write through that closure's referenc
     assert f() == 5;
 }
 
-test "a closure reads a reference binding whose address was taken" {
+test "a closure reads a binding lent before" {
     let x = builtin::black_box(1.5);
-    let rx = &x;
-    builtin::black_box(&rx);
-    let read = || *rx + 1.0;
+    assert twice(&x) == 3.0;
+    let read = || x + 1.0;
     assert read() == 2.5;
 }

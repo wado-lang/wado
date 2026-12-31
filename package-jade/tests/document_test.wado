@@ -83,11 +83,11 @@ struct Twice {
 impl Serialize for Twice {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut m = s.begin_map(2)?;
-        m.key(s, &"a")?;
-        m.value(s, &1)?;
-        m.key(s, &"a")?;
-        m.value(s, &2)?;
-        return m.end(s);
+        m.key(&mut s, &"a")?;
+        m.value(&mut s, &1)?;
+        m.key(&mut s, &"a")?;
+        m.value(&mut s, &2)?;
+        return m.end(&mut s);
     }
 }
 

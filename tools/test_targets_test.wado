@@ -62,7 +62,7 @@ fn assert_declared(sources: String, targets: List<String>) with (Preopens, Stder
         for let package of packages_named(&source.code) {
             let selected = select(&[`${package}/wado.toml`], &[package]);
             for let target of &targets {
-                assert selected.contains(target), `${source.path} reads ${package}, which TARGETS does not say of ${target}`;
+                assert selected.contains(&target), `${source.path} reads ${package}, which TARGETS does not say of ${target}`;
             }
         }
     }

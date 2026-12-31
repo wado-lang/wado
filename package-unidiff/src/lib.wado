@@ -83,7 +83,7 @@ pub fn old_ranges(diff: &String, min_lines: i32) -> List<[i32, i32]>
     contract min_lines > 0
 {
     let mut out: List<[i32, i32]> = [];
-    for let [_, kind] of diff_lines(diff) {
+    for let [_, kind] of diff_lines(&diff) {
         if let _::Hunk({ old: [start, count], .. }) = kind && count >= min_lines {
             out.push([start, start + count - 1]);
         }
@@ -103,7 +103,7 @@ fn header_name(rest: StrSlice) -> String {
 
 /// The path `name` gives on `side`, `a/` or `b/`.
 fn side_path(name: &String, side: String) -> Option<String> {
-    return name.strip_prefix(&side).map(&|p| p.to_string());
+    return name.strip_prefix(side).map(&|p| p.to_string());
 }
 
 /// A C-style quoted string's text: its escapes are single characters or three
@@ -142,7 +142,7 @@ fn unquoted(quoted: String) -> String {
 /// The paths of the files `diff` changes and leaves in place.
 pub fn diff_files(diff: &String) -> List<String> {
     let mut out: List<String> = [];
-    for let [_, kind] of diff_lines(diff) {
+    for let [_, kind] of diff_lines(&diff) {
         if let _::File(path) = kind {
             out.push(path);
         }
@@ -163,7 +163,7 @@ impl AddedLines {
     pub fn of(diff: &String) -> AddedLines {
         let mut lines = HashMap::<String, List<i32>>::new();
         let [mut path, mut n, mut unplaced] = ["", 0, 0];
-        for let [_, kind] of diff_lines(diff) {
+        for let [_, kind] of diff_lines(&diff) {
             match kind {
                 _::Start | _::Deleted(_) => path = "",
                 _::File(p) => path = p,

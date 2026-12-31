@@ -42,7 +42,7 @@ fn grammar(name: String) -> String {
 
 fn oracle(jar: &Jar, arguments: List<String>, input: &String) -> Ran with (Process, Preopens, Random) {
     return match parse_request(arguments) {
-        Ok(request) => run_request(jar, &request, input, false),
+        Ok(request) => run_request(&jar, &request, &input, false),
         Err(message) => Ran { code: 1, stdout: [], stderr: message },
     };
 }
@@ -54,14 +54,14 @@ fn mismatch(check: &Check, ran: &Ran) -> Option<String> {
     }
     for let want of &check.stderr {
         if !ran.stderr.contains(want) {
-            return Some(`stderr lacks '${*want}'\n${ran.stderr}`);
+            return Some(`stderr lacks '${want}'\n${ran.stderr}`);
         }
     }
-    let out = String::from_utf8_lossy(&ran.stdout);
+    let out = String::from_utf8_lossy(ran.stdout);
     if check.stdout.is_empty() && !out.is_empty() {
         return Some(`expected no stdout, got: ${out}`);
     }
-    if !out.contains(&check.stdout) {
+    if !out.contains(check.stdout) {
         return Some(`stdout lacks '${check.stdout}'\n  got: ${out}`);
     }
     return null;

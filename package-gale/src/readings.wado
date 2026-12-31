@@ -19,8 +19,8 @@ internal struct Reading {
 /// The position admitting `kinds`.
 internal fn position_of(kinds: &List<i32>) -> List<u64> {
     let mut bits: List<u64> = [];
-    for let kind of kinds {
-        bits_set(&mut bits, *kind);
+    for let kind of &kinds {
+        bits_set(&mut bits, kind);
     }
     return bits;
 }
@@ -36,7 +36,7 @@ internal fn readings_empty(k: i32) -> List<Reading> {
 internal fn readings_of_position(kinds: &List<i32>, k: i32) -> List<Reading> {
     let mut out: List<Reading> = [];
     readings_add(&mut out, &Reading {
-        positions: [position_of(kinds)],
+        positions: [position_of(&kinds)],
         ends: true,
     }, k);
     return out;
@@ -45,7 +45,7 @@ internal fn readings_of_position(kinds: &List<i32>, k: i32) -> List<Reading> {
 /// Add `reading` to `out`, cut at `k` positions, merged into the reading of
 /// its length and ending where there is one. Whether `out` grew.
 internal fn readings_add(out: &mut List<Reading>, reading: &Reading, k: i32) -> bool {
-    return readings_add_joined(out, &reading.positions, &[], reading.ends, k);
+    return readings_add_joined(&mut out, &reading.positions, &[], reading.ends, k);
 }
 
 /// `readings_add` of the reading `head`'s positions then `tail`'s make, built
@@ -86,8 +86,8 @@ fn reading_key(len: i32, ends: bool) -> i32 {
 
 /// Every reading of `from`, cut at `k`.
 internal fn readings_union_into(out: &mut List<Reading>, from: &List<Reading>, k: i32) {
-    for let r of from {
-        readings_add(out, r, k);
+    for let r of &from {
+        readings_add(&mut out, &r, k);
     }
 }
 
@@ -97,8 +97,8 @@ internal fn reading_then(out: &mut List<Reading>, head: &Reading, tail: &List<Re
     contract head.ends
 {
     let mut grew = false;
-    for let t of tail {
-        grew = readings_add_joined(out, &head.positions, &t.positions, t.ends, k) || grew;
+    for let t of &tail {
+        grew = readings_add_joined(&mut out, &head.positions, &t.positions, t.ends, k) || grew;
     }
     return grew;
 }

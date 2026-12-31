@@ -1,0 +1,32 @@
+// Quoted by docs/spec-memory.md § A Place Written While It Is Lent.
+struct Point { x: i32, y: i32 }
+
+fn add_to(p: &mut Point, q: &Point) {
+    p.x += q.x;
+}
+
+export fn run() {
+    let mut p = Point { x: 1, y: 2 };
+    add_to(&mut p, &p);              // Error: one place, lent twice
+
+    let mut found = Option::Some(p);
+    if let Some(q) = &mut found {
+        found = null;                // Error: `found` is lent until the arm ends
+        q.x = 1;
+    }
+
+    let mut xs: List<i32> = [1, 2];
+    for let x of &xs {
+        xs.push(x);                  // Error: `xs` is lent until the loop ends
+    }
+}
+
+__DATA__
+{
+    "compile_error": ":10:",
+    "compile_errors_contains": [
+        ":14:9: ",
+        ":20:9: "
+    ],
+    "compile_error_codes": ["LENT_PLACE_USE"]
+}

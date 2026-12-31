@@ -45,15 +45,15 @@ impl JsonWriter {
         self.buf.push_str(s);
     }
 }
-affine struct JsonSerializer {
-    w: &mut JsonWriter,
+struct JsonSerializer {
+    w: JsonWriter,
 }
-affine struct JsonSeqSerializer {
-    w: &mut JsonWriter,
+struct JsonSeqSerializer {
+    w: JsonWriter,
     count: i32,
 }
-affine struct JsonStructSerializer {
-    w: &mut JsonWriter,
+struct JsonStructSerializer {
+    w: JsonWriter,
     count: i32,
 }
 impl Serializer for JsonSerializer {
@@ -111,27 +111,27 @@ impl SerializeStruct for JsonStructSerializer {
 }
 impl Serialize for i32 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i32(*self);
+        return s.serialize_i32(self);
     }
 }
 impl Serialize for f64 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_f64(*self);
+        return s.serialize_f64(self);
     }
 }
 impl Serialize for bool {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_bool(*self);
+        return s.serialize_bool(self);
     }
 }
 impl Serialize for String {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_string(self);
+        return s.serialize_string(&self);
     }
 }
 impl<T: Serialize> Serialize for Option<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        if let Some(v) = self {
+        if let Some(v) = &self {
         }
         return s.serialize_null();
     }
@@ -172,10 +172,9 @@ impl Serialize for User {
     }
 }
 fn to_json<T: Serialize>(value: &T) -> String {
-    let mut writer = JsonWriter { buf: "" };
-    let mut ser = JsonSerializer { w: &mut writer };
+    let mut ser = JsonSerializer { w: JsonWriter { buf: "" } };
     if builtin::black_box(false) {  } value.serialize::<JsonSerializer>(&mut ser);
-    return writer.buf;
+    return ser.w.buf;
 }
 export fn run() with Stdout {
     let n = 42;

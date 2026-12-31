@@ -81,8 +81,8 @@ test "every property answers through its own exports" {
     assert Property::from_str("Nope") matches { Err(_) };
     assert Property::from_str_lenient("nope") matches { Err(_) };
     for let [strict, lenient, member] of cases {
-        let property = Property::from_str(&strict).unwrap();
-        assert Property::from_str_lenient(&lenient) == Result::Ok(property), lenient;
+        let property = Property::from_str(strict).unwrap();
+        assert Property::from_str_lenient(lenient) == Result::Ok(property), lenient;
         assert icu::contains(property, member), strict;
         assert icu::ranges(property).len() > 0, strict;
         let [name, _] = strict.split_once("=").unwrap();

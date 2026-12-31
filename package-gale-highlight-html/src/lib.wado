@@ -68,7 +68,7 @@ fn attributes(tokens: &html::TokenStream, src: &StrSlice) -> List<Attribute> {
             let name = tokens.span_at(i - 2);
             let value = tokens.span_at(i);
             out.push(Attribute {
-                name: text_of(src, name.start, name.end).to_ascii_lowercase(),
+                name: text_of(&src, name.start, name.end).to_ascii_lowercase(),
                 start: value.start,
                 end: value.end,
             });
@@ -95,12 +95,12 @@ fn unquoted(src: &StrSlice, attr: &Attribute) -> [i32, i32] {
 /// The language of a `<script>` by its `type`, as the HTML standard reads it:
 /// absent, empty, `module` or a JavaScript MIME type runs as JavaScript.
 fn script_language(src: &StrSlice, attrs: &List<Attribute>) -> Language {
-    for let attr of attrs {
+    for let attr of &attrs {
         if attr.name != "type" {
             continue;
         }
-        let [start, end] = unquoted(src, attr);
-        let ty = text_of(src, start, end).trim().to_string().to_ascii_lowercase();
+        let [start, end] = unquoted(&src, &attr);
+        let ty = text_of(&src, start, end).trim().to_string().to_ascii_lowercase();
         let essence = match ty.split_once(";") {
             Some([head, _]) => head.trim().to_string(),
             null => ty,
@@ -166,10 +166,10 @@ fn markup(source: &String) -> [List<Highlight>, List<Attribute>] {
     // A capture an embedded language replaces, by its start.
     let mut replaced: List<i32> = [];
     for let attr of &attrs {
-        let Some(language) = attribute_language(attr) else {
+        let Some(language) = attribute_language(&attr) else {
             continue;
         };
-        let [start, end] = unquoted(&src, attr);
+        let [start, end] = unquoted(&src, &attr);
         replaced.push(attr.start);
         if start > attr.start {
             out.push(Highlight { start: attr.start, end: start, class: "string" });
@@ -218,8 +218,8 @@ fn embedded(src: &StrSlice, start: i32, end: i32, language: Language) -> List<Hi
     close -= 1;
     assert close >= start, "a body token ends with its closing tag";
     let mut out: List<Highlight> = [];
-    push_shifted(&mut out, &highlights_in(language, &text_of(src, start, close)), start);
-    let [close_tag, _] = markup(&text_of(src, close, end));
+    push_shifted(&mut out, &highlights_in(language, &text_of(&src, start, close)), start);
+    let [close_tag, _] = markup(&text_of(&src, close, end));
     push_shifted(&mut out, &close_tag, close);
     return out;
 }

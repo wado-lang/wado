@@ -241,6 +241,8 @@ pub enum Code {
     /// A handler scope leaves out an operation its body reaches through the
     /// `extends` family of a resource it handles.
     UnhandledOperation,
+    /// A `&` or `&mut` stands where nothing bounds the lend.
+    MisplacedLend,
     /// A method takes `self` by value on a type every value of which is
     /// copyable, so each call copies the receiver.
     SelfByValue,
@@ -260,15 +262,12 @@ pub enum Code {
     /// A read of a `&` that an assignment to its place left holding the old
     /// value.
     StaleReference,
-    /// A write a scoped `&mut` may store back over, at a place the syntax
-    /// cannot pin down.
-    LostWrite,
     /// A `use` of a module only a `wado` host the component is not built for
     /// links.
     UnportableImport,
-    /// A write a scoped `&mut` certainly stores back over: an assignment to its
-    /// place inside its scope, or two of one place lent to one call.
-    ScopedPlaceWrite,
+    /// A use of a variable that conflicts with a lend of a place in it, or a
+    /// write to what a guard tests.
+    LentPlaceUse,
 
     // Kiln errors
     /// A generator's `Options` struct uses a shape not supported by Kiln.
@@ -434,6 +433,7 @@ impl std::fmt::Display for Code {
             Code::UndecidedEffects => "UNDECIDED_EFFECTS",
             Code::UndeclaredEffects => "UNDECLARED_EFFECTS",
             Code::UnhandledOperation => "UNHANDLED_OPERATION",
+            Code::MisplacedLend => "MISPLACED_LEND",
             Code::SelfByValue => "SELF_BY_VALUE",
             Code::SelfComparison => "SELF_COMPARISON",
             Code::ArithmeticOverflow => "ARITHMETIC_OVERFLOW",
@@ -443,9 +443,8 @@ impl std::fmt::Display for Code {
             Code::UnusedMustUse => "UNUSED_MUST_USE",
             Code::FloatLiteralPattern => "FLOAT_LITERAL_PATTERN",
             Code::StaleReference => "STALE_REFERENCE",
-            Code::LostWrite => "LOST_WRITE",
             Code::UnportableImport => "UNPORTABLE_IMPORT",
-            Code::ScopedPlaceWrite => "SCOPED_PLACE_WRITE",
+            Code::LentPlaceUse => "LENT_PLACE_USE",
             Code::GeneratorOptionsUnsupported => "GENERATOR_OPTIONS_UNSUPPORTED",
             Code::GeneratorOptionsInvalid => "GENERATOR_OPTIONS_INVALID",
             Code::KilnStaleCache => "KILN_STALE_CACHE",

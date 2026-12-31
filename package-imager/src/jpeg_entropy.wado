@@ -166,9 +166,9 @@ impl Carried {
         }
         let from = i32::max(band.first, 1);
         if band.is_refined {
-            self.refine(bits, &tables.1, from, band, coefficients, at);
+            self.refine(&mut bits, &tables.1, from, &band, &mut coefficients, at);
         } else {
-            self.begin(bits, &tables.1, from, band, coefficients, at);
+            self.begin(&mut bits, &tables.1, from, &band, &mut coefficients, at);
         }
     }
 
@@ -188,10 +188,10 @@ impl Carried {
         }
         let mut k = from;
         while k <= band.last && !bits.is_broken {
-            let [zeroes, size] = split(bits.symbol(table));
+            let [zeroes, size] = split(bits.symbol(&table));
             if size == 0 {
                 if zeroes < 15 {
-                    self.ended = blocks_ended(bits, zeroes) - 1;
+                    self.ended = blocks_ended(&mut bits, zeroes) - 1;
                     return;
                 }
                 k += 16;
@@ -227,9 +227,9 @@ impl Carried {
             let mut zeroes = band.last;
             let mut newly = 0;
             if self.ended == 0 {
-                let [run, size] = split(bits.symbol(table));
+                let [run, size] = split(bits.symbol(&table));
                 if size == 0 && run < 15 {
-                    self.ended = blocks_ended(bits, run);
+                    self.ended = blocks_ended(&mut bits, run);
                 } else {
                     zeroes = run;
                     // "A 0-bit codes a negative sign; a 1-bit codes a positive

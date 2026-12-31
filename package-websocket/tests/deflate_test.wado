@@ -51,17 +51,17 @@ fn is_text(events: &List<Event>, expected: String) -> bool {
 
 /// Whether `events` is only the failure of the connection with `code`.
 fn failed_with(events: &List<Event>, code: u16) -> bool {
-    return closed_with(events, code, false);
+    return closed_with(&events, code, false);
 }
 
 /// The frames the connection has queued for the client.
 fn sent(connection: &mut Connection) -> List<Frame> {
-    return sent_frames(connection, true);
+    return sent_frames(&mut connection, true);
 }
 
 /// `payload` with the 4 octets back that a sender removes (§7.2.2).
 fn with_tail(payload: &ByteList) -> ByteList {
-    let mut whole = *payload;
+    let mut whole = payload;
     whole.extend(&b"\x00\x00\xff\xff");
     return whole;
 }
@@ -204,7 +204,7 @@ test "a message past the limit once decompressed fails with 1009" {
 test "the fragments of a message count together, decompressed" {
     let mut client = DeflateStream::new(Format::Raw);
     let mut connection = open("permessage-deflate", Limits { max_message: 1000 });
-    let mut first = client.update(&ByteList::filled(600, 0));
+    let mut first = client.update(ByteList::filled(600, 0));
     first.extend(&client.flush());
     assert receive(&mut connection, &from_client(false, Opcode::Binary, first, true)).is_empty();
     let second = compressed(&mut client, &ByteList::filled(600, 0));
@@ -235,7 +235,7 @@ test "text is checked as UTF-8 once decompressed" {
 test "a code point split across compressed fragments arrives whole" {
     let mut client = DeflateStream::new(Format::Raw);
     let mut connection = open("permessage-deflate");
-    let mut first = client.update(&b"\xe3\x81");
+    let mut first = client.update(b"\xe3\x81");
     first.extend(&client.flush());
     let mut input = from_client(false, Opcode::Text, first, true);
     input.extend(&from_client(true, Opcode::Continuation, compressed(&mut client, &b"\x82"), false));

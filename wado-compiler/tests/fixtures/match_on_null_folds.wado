@@ -8,11 +8,11 @@ struct Act {
 
 #[inline(never)]
 fn pick() -> i32 {
-    let found: Option<&Act> = null;
+    let found: Option<Shared<Act>> = null;
     let fallback = builtin::black_box(3);
     return match found {
         null => fallback,
-        Some(a) => a.at,
+        Some(a) => a.value.at,
     };
 }
 

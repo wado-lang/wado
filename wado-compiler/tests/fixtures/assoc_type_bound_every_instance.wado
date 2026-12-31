@@ -17,7 +17,7 @@ fn less<T: Both<Out: Ord>>(t: &T) -> bool { return t.conv(1) < t.conv(2) && t.co
 
 fn total<T: Both<Out = P>, P: Add<Output = P>>(t: &T) -> P { return t.conv(1) + t.conv("abc"); }
 
-fn forwarded<T: Both<Out = P>, P: Add<Output = P>>(t: &T) -> P { return total(t); }
+fn forwarded<T: Both<Out = P>, P: Add<Output = P>>(t: &T) -> P { return total(&t); }
 
 test {
     assert less(&Num { n: 1 });

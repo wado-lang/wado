@@ -5,24 +5,30 @@
 
 use { println, Stdout } from "core:cli";
 
+#[inline(never)]
+fn lent_mut<F>(_f: &mut F) {}
+
+#[inline(never)]
+fn lent<F>(_f: &F) {}
+
 fn call_mut<F: fn() with Stdout>(mut f: F) with Stdout {
-    if builtin::black_box(false) { builtin::black_box(&mut f); }
+    if builtin::black_box(false) { lent_mut(&mut f); }
     f();
 }
 
 fn call_captured<F: fn() with Stdout>(mut f: F) with Stdout {
-    let mut g = || { builtin::black_box(&mut f); return; };
+    let mut g = || { lent_mut(&mut f); return; };
     if builtin::black_box(false) { g(); }
     f();
 }
 
 fn call_ref<F: fn() with Stdout>(f: F) with Stdout {
-    if builtin::black_box(false) { builtin::black_box(&f); }
+    if builtin::black_box(false) { lent(&f); }
     f();
 }
 
 fn call_ref_captured(f: fn(i32) -> bool) -> bool {
-    if builtin::black_box(false) { builtin::black_box(&f); }
+    if builtin::black_box(false) { lent(&f); }
     let g = |n: i32| f(n);
     return g(1);
 }

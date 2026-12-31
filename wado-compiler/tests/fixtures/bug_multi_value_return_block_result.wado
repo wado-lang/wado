@@ -27,7 +27,7 @@ fn find(m: &List<i32>, k: i32) -> i32 {
 }
 
 fn lookup(m: &List<i32>, k: i32) -> Option<i32> {
-    let i = find(m, k);
+    let i = find(&m, k);
     if i >= 0 {
         return Option::Some(m[i]);
     }
@@ -36,9 +36,9 @@ fn lookup(m: &List<i32>, k: i32) -> Option<i32> {
 
 #[inline(never)]
 fn resolve(a: &List<i32>, b: &List<i32>, sel: &Sel) -> Option<i32> {
-    return match sel {
-        A(n) => lookup(a, *n),
-        B(t) => lookup(b, *t),
+    return match &sel {
+        A(n) => lookup(&a, n),
+        B(t) => lookup(&b, t),
     };
 }
 
@@ -47,13 +47,13 @@ fn resolve(a: &List<i32>, b: &List<i32>, sel: &Sel) -> Option<i32> {
 #[inline(never)]
 fn sum(a: &List<i32>, b: &List<i32>) -> i32 {
     let mut s = 0;
-    if let Some(v) = resolve(a, b, &Sel::A(20)) {
+    if let Some(v) = resolve(&a, &b, &Sel::A(20)) {
         s += v;
     }
-    if let Some(v) = resolve(a, b, &Sel::B(30)) {
+    if let Some(v) = resolve(&a, &b, &Sel::B(30)) {
         s += v;
     }
-    if let Some(v) = resolve(a, b, &Sel::A(99)) {
+    if let Some(v) = resolve(&a, &b, &Sel::A(99)) {
         s += v;
     } else {
         s += 7;

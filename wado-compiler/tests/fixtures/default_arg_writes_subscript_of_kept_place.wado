@@ -8,18 +8,18 @@ struct P {
 }
 
 impl P {
-    fn set_later(&mut self, idx: &mut i32, _n: i32 = bump(idx)) {
+    fn set_later(&mut self, idx: &mut i32, _n: i32 = bump(&mut idx)) {
         self.v = 9;
     }
 }
 
 fn bump(i: &mut i32) -> i32 {
-    *i += 1;
+    i += 1;
     return 0;
 }
 
-fn set_field(slot: &mut i32, idx: &mut i32, _n: i32 = bump(idx)) {
-    *slot = 9;
+fn set_field(slot: &mut i32, idx: &mut i32, _n: i32 = bump(&mut idx)) {
+    slot = 9;
 }
 
 export fn run() {

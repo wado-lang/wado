@@ -1,8 +1,7 @@
-// Regression: a single call passes the same scalarized local twice
-// as `&mut` args. compute_sync_at_call iterates each arg position
-// and dedupes via IndexSet — both positions contribute the same
-// (local, field) pair which is collapsed into a single write_back /
-// re_read.
+// Regression: a single call is lent the same scalarized local twice.
+// compute_sync_at_call iterates each arg position and dedupes via IndexSet —
+// both positions contribute the same (local, field) pair which is collapsed
+// into a single write_back.
 //
 // Trace: each iteration adds 1 then doubles via the two-arg call.
 //
@@ -20,9 +19,9 @@ struct Buf {
 }
 
 #[inline(never)]
-fn double_via_two_refs(reader: &mut Buf, writer: &mut Buf) {
-    let v = reader.v;
-    writer.v = v * 2;
+fn sum_of_two(a: &Buf, b: &Buf) -> i32 {
+    // Reads each whole, so the call takes the object rather than its fields.
+    return builtin::black_box(a).v + builtin::black_box(b).v;
 }
 
 export fn run() with Stdout {
@@ -33,7 +32,7 @@ export fn run() with Stdout {
         b.v = b.v + builtin::black_box(0);
         b.v = b.v + builtin::black_box(0);
         b.v = b.v + 1;
-        double_via_two_refs(&mut b, &mut b);
+        b.v = sum_of_two(&b, &b);
         sum = sum + b.v;
         b.v = b.v + builtin::black_box(0);
         i = i + 1;

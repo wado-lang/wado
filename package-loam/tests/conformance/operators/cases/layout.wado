@@ -24,13 +24,13 @@ impl OperatorCase for DepthToSpaceCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = DepthToSpaceGraph::Model::new(DepthToSpaceGraph::Params::embedded(backend));
-        return Computed::floats(DepthToSpaceGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = DepthToSpaceGraph::Model::new(DepthToSpaceGraph::Params::embedded(&mut backend));
+        return Computed::floats(DepthToSpaceGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = DepthToSpaceGraph::Params::embedded(cpu);
-        let output = DepthToSpaceGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = DepthToSpaceGraph::Params::embedded(&mut cpu);
+        let output = DepthToSpaceGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -54,15 +54,17 @@ impl OperatorCase for DepthToSpaceColumnFirstCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = DepthToSpaceColumnFirstGraph::Model::new(
-            DepthToSpaceColumnFirstGraph::Params::embedded(backend),
+        let mut model = DepthToSpaceColumnFirstGraph::Model::new(DepthToSpaceColumnFirstGraph::Params::embedded(
+            &mut backend,
+        ));
+        return Computed::floats(
+            DepthToSpaceColumnFirstGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
         );
-        return Computed::floats(DepthToSpaceColumnFirstGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = DepthToSpaceColumnFirstGraph::Params::embedded(cpu);
-        let output = DepthToSpaceColumnFirstGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = DepthToSpaceColumnFirstGraph::Params::embedded(&mut cpu);
+        let output = DepthToSpaceColumnFirstGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -86,13 +88,13 @@ impl OperatorCase for SpaceToDepthCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SpaceToDepthGraph::Model::new(SpaceToDepthGraph::Params::embedded(backend));
-        return Computed::floats(SpaceToDepthGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = SpaceToDepthGraph::Model::new(SpaceToDepthGraph::Params::embedded(&mut backend));
+        return Computed::floats(SpaceToDepthGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SpaceToDepthGraph::Params::embedded(cpu);
-        let output = SpaceToDepthGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SpaceToDepthGraph::Params::embedded(&mut cpu);
+        let output = SpaceToDepthGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -116,15 +118,17 @@ impl OperatorCase for SpaceToDepthColumnFirstCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SpaceToDepthColumnFirstGraph::Model::new(
-            SpaceToDepthColumnFirstGraph::Params::embedded(backend),
+        let mut model = SpaceToDepthColumnFirstGraph::Model::new(SpaceToDepthColumnFirstGraph::Params::embedded(
+            &mut backend,
+        ));
+        return Computed::floats(
+            SpaceToDepthColumnFirstGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
         );
-        return Computed::floats(SpaceToDepthColumnFirstGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SpaceToDepthColumnFirstGraph::Params::embedded(cpu);
-        let output = SpaceToDepthColumnFirstGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SpaceToDepthColumnFirstGraph::Params::embedded(&mut cpu);
+        let output = SpaceToDepthColumnFirstGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -148,13 +152,13 @@ impl OperatorCase for PadByAttributesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PadByAttributesGraph::Model::new(PadByAttributesGraph::Params::embedded(backend));
-        return Computed::floats(PadByAttributesGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = PadByAttributesGraph::Model::new(PadByAttributesGraph::Params::embedded(&mut backend));
+        return Computed::floats(PadByAttributesGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PadByAttributesGraph::Params::embedded(cpu);
-        let output = PadByAttributesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PadByAttributesGraph::Params::embedded(&mut cpu);
+        let output = PadByAttributesGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -178,13 +182,13 @@ impl OperatorCase for PadZerosCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PadZerosGraph::Model::new(PadZerosGraph::Params::embedded(backend));
-        return Computed::floats(PadZerosGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = PadZerosGraph::Model::new(PadZerosGraph::Params::embedded(&mut backend));
+        return Computed::floats(PadZerosGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PadZerosGraph::Params::embedded(cpu);
-        let output = PadZerosGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PadZerosGraph::Params::embedded(&mut cpu);
+        let output = PadZerosGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -208,13 +212,13 @@ impl OperatorCase for PadValueOnOneAxisCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PadValueOnOneAxisGraph::Model::new(PadValueOnOneAxisGraph::Params::embedded(backend));
-        return Computed::floats(PadValueOnOneAxisGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = PadValueOnOneAxisGraph::Model::new(PadValueOnOneAxisGraph::Params::embedded(&mut backend));
+        return Computed::floats(PadValueOnOneAxisGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PadValueOnOneAxisGraph::Params::embedded(cpu);
-        let output = PadValueOnOneAxisGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PadValueOnOneAxisGraph::Params::embedded(&mut cpu);
+        let output = PadValueOnOneAxisGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -238,13 +242,13 @@ impl OperatorCase for PadCropsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PadCropsGraph::Model::new(PadCropsGraph::Params::embedded(backend));
-        return Computed::floats(PadCropsGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = PadCropsGraph::Model::new(PadCropsGraph::Params::embedded(&mut backend));
+        return Computed::floats(PadCropsGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PadCropsGraph::Params::embedded(cpu);
-        let output = PadCropsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PadCropsGraph::Params::embedded(&mut cpu);
+        let output = PadCropsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -268,13 +272,13 @@ impl OperatorCase for PadInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PadInt64Graph::Model::new(PadInt64Graph::Params::embedded(backend));
-        return Computed::ints(PadInt64Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+        let mut model = PadInt64Graph::Model::new(PadInt64Graph::Params::embedded(&mut backend));
+        return Computed::ints(PadInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PadInt64Graph::Params::embedded(cpu);
-        let output = PadInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = PadInt64Graph::Params::embedded(&mut cpu);
+        let output = PadInt64Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -298,13 +302,13 @@ impl OperatorCase for PadReflectCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PadReflectGraph::Model::new(PadReflectGraph::Params::embedded(backend));
-        return Computed::floats(PadReflectGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = PadReflectGraph::Model::new(PadReflectGraph::Params::embedded(&mut backend));
+        return Computed::floats(PadReflectGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PadReflectGraph::Params::embedded(cpu);
-        let output = PadReflectGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PadReflectGraph::Params::embedded(&mut cpu);
+        let output = PadReflectGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -328,13 +332,13 @@ impl OperatorCase for PadEdgeCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PadEdgeGraph::Model::new(PadEdgeGraph::Params::embedded(backend));
-        return Computed::floats(PadEdgeGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = PadEdgeGraph::Model::new(PadEdgeGraph::Params::embedded(&mut backend));
+        return Computed::floats(PadEdgeGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PadEdgeGraph::Params::embedded(cpu);
-        let output = PadEdgeGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PadEdgeGraph::Params::embedded(&mut cpu);
+        let output = PadEdgeGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -358,13 +362,13 @@ impl OperatorCase for PadWrapCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PadWrapGraph::Model::new(PadWrapGraph::Params::embedded(backend));
-        return Computed::floats(PadWrapGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = PadWrapGraph::Model::new(PadWrapGraph::Params::embedded(&mut backend));
+        return Computed::floats(PadWrapGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PadWrapGraph::Params::embedded(cpu);
-        let output = PadWrapGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PadWrapGraph::Params::embedded(&mut cpu);
+        let output = PadWrapGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -388,13 +392,13 @@ impl OperatorCase for PadWrapCropsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PadWrapCropsGraph::Model::new(PadWrapCropsGraph::Params::embedded(backend));
-        return Computed::floats(PadWrapCropsGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = PadWrapCropsGraph::Model::new(PadWrapCropsGraph::Params::embedded(&mut backend));
+        return Computed::floats(PadWrapCropsGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PadWrapCropsGraph::Params::embedded(cpu);
-        let output = PadWrapCropsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PadWrapCropsGraph::Params::embedded(&mut cpu);
+        let output = PadWrapCropsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -418,13 +422,13 @@ impl OperatorCase for TileCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TileGraph::Model::new(TileGraph::Params::embedded(backend));
-        return Computed::floats(TileGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TileGraph::Model::new(TileGraph::Params::embedded(&mut backend));
+        return Computed::floats(TileGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TileGraph::Params::embedded(cpu);
-        let output = TileGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TileGraph::Params::embedded(&mut cpu);
+        let output = TileGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -448,13 +452,13 @@ impl OperatorCase for TileMiddleCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TileMiddleGraph::Model::new(TileMiddleGraph::Params::embedded(backend));
-        return Computed::floats(TileMiddleGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TileMiddleGraph::Model::new(TileMiddleGraph::Params::embedded(&mut backend));
+        return Computed::floats(TileMiddleGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TileMiddleGraph::Params::embedded(cpu);
-        let output = TileMiddleGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TileMiddleGraph::Params::embedded(&mut cpu);
+        let output = TileMiddleGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -478,13 +482,13 @@ impl OperatorCase for TileOnceCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TileOnceGraph::Model::new(TileOnceGraph::Params::embedded(backend));
-        return Computed::floats(TileOnceGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TileOnceGraph::Model::new(TileOnceGraph::Params::embedded(&mut backend));
+        return Computed::floats(TileOnceGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TileOnceGraph::Params::embedded(cpu);
-        let output = TileOnceGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TileOnceGraph::Params::embedded(&mut cpu);
+        let output = TileOnceGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -508,13 +512,13 @@ impl OperatorCase for TileAlongAxisCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TileAlongAxisGraph::Model::new(TileAlongAxisGraph::Params::embedded(backend));
-        return Computed::floats(TileAlongAxisGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TileAlongAxisGraph::Model::new(TileAlongAxisGraph::Params::embedded(&mut backend));
+        return Computed::floats(TileAlongAxisGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TileAlongAxisGraph::Params::embedded(cpu);
-        let output = TileAlongAxisGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TileAlongAxisGraph::Params::embedded(&mut cpu);
+        let output = TileAlongAxisGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -538,13 +542,13 @@ impl OperatorCase for CenterCropPadCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = CenterCropPadGraph::Model::new(CenterCropPadGraph::Params::embedded(backend));
-        return Computed::floats(CenterCropPadGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = CenterCropPadGraph::Model::new(CenterCropPadGraph::Params::embedded(&mut backend));
+        return Computed::floats(CenterCropPadGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = CenterCropPadGraph::Params::embedded(cpu);
-        let output = CenterCropPadGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = CenterCropPadGraph::Params::embedded(&mut cpu);
+        let output = CenterCropPadGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -568,13 +572,13 @@ impl OperatorCase for CenterCropPadAxesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = CenterCropPadAxesGraph::Model::new(CenterCropPadAxesGraph::Params::embedded(backend));
-        return Computed::floats(CenterCropPadAxesGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = CenterCropPadAxesGraph::Model::new(CenterCropPadAxesGraph::Params::embedded(&mut backend));
+        return Computed::floats(CenterCropPadAxesGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = CenterCropPadAxesGraph::Params::embedded(cpu);
-        let output = CenterCropPadAxesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = CenterCropPadAxesGraph::Params::embedded(&mut cpu);
+        let output = CenterCropPadAxesGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -598,13 +602,13 @@ impl OperatorCase for CenterCropPadInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = CenterCropPadInt64Graph::Model::new(CenterCropPadInt64Graph::Params::embedded(backend));
-        return Computed::ints(CenterCropPadInt64Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+        let mut model = CenterCropPadInt64Graph::Model::new(CenterCropPadInt64Graph::Params::embedded(&mut backend));
+        return Computed::ints(CenterCropPadInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = CenterCropPadInt64Graph::Params::embedded(cpu);
-        let output = CenterCropPadInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = CenterCropPadInt64Graph::Params::embedded(&mut cpu);
+        let output = CenterCropPadInt64Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -628,13 +632,13 @@ impl OperatorCase for OneHotCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = OneHotGraph::Model::new(OneHotGraph::Params::embedded(backend));
-        return Computed::floats(OneHotGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+        let mut model = OneHotGraph::Model::new(OneHotGraph::Params::embedded(&mut backend));
+        return Computed::floats(OneHotGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = OneHotGraph::Params::embedded(cpu);
-        let output = OneHotGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = OneHotGraph::Params::embedded(&mut cpu);
+        let output = OneHotGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -658,13 +662,13 @@ impl OperatorCase for OneHotFirstCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = OneHotFirstGraph::Model::new(OneHotFirstGraph::Params::embedded(backend));
-        return Computed::floats(OneHotFirstGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+        let mut model = OneHotFirstGraph::Model::new(OneHotFirstGraph::Params::embedded(&mut backend));
+        return Computed::floats(OneHotFirstGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = OneHotFirstGraph::Params::embedded(cpu);
-        let output = OneHotFirstGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = OneHotFirstGraph::Params::embedded(&mut cpu);
+        let output = OneHotFirstGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -688,13 +692,13 @@ impl OperatorCase for OneHotMiddleInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = OneHotMiddleInt64Graph::Model::new(OneHotMiddleInt64Graph::Params::embedded(backend));
-        return Computed::ints(OneHotMiddleInt64Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+        let mut model = OneHotMiddleInt64Graph::Model::new(OneHotMiddleInt64Graph::Params::embedded(&mut backend));
+        return Computed::ints(OneHotMiddleInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = OneHotMiddleInt64Graph::Params::embedded(cpu);
-        let output = OneHotMiddleInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = OneHotMiddleInt64Graph::Params::embedded(&mut cpu);
+        let output = OneHotMiddleInt64Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -718,13 +722,13 @@ impl OperatorCase for OneHotOfFloatsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = OneHotOfFloatsGraph::Model::new(OneHotOfFloatsGraph::Params::embedded(backend));
-        return Computed::ints(OneHotOfFloatsGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = OneHotOfFloatsGraph::Model::new(OneHotOfFloatsGraph::Params::embedded(&mut backend));
+        return Computed::ints(OneHotOfFloatsGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = OneHotOfFloatsGraph::Params::embedded(cpu);
-        let output = OneHotOfFloatsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = OneHotOfFloatsGraph::Params::embedded(&mut cpu);
+        let output = OneHotOfFloatsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -748,13 +752,13 @@ impl OperatorCase for OneHotBefore11Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = OneHotBefore11Graph::Model::new(OneHotBefore11Graph::Params::embedded(backend));
-        return Computed::floats(OneHotBefore11Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+        let mut model = OneHotBefore11Graph::Model::new(OneHotBefore11Graph::Params::embedded(&mut backend));
+        return Computed::floats(OneHotBefore11Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = OneHotBefore11Graph::Params::embedded(cpu);
-        let output = OneHotBefore11Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = OneHotBefore11Graph::Params::embedded(&mut cpu);
+        let output = OneHotBefore11Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -778,13 +782,13 @@ impl OperatorCase for TriluCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TriluGraph::Model::new(TriluGraph::Params::embedded(backend));
-        return Computed::floats(TriluGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TriluGraph::Model::new(TriluGraph::Params::embedded(&mut backend));
+        return Computed::floats(TriluGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TriluGraph::Params::embedded(cpu);
-        let output = TriluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TriluGraph::Params::embedded(&mut cpu);
+        let output = TriluGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -808,13 +812,13 @@ impl OperatorCase for TriluLowerCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TriluLowerGraph::Model::new(TriluLowerGraph::Params::embedded(backend));
-        return Computed::floats(TriluLowerGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TriluLowerGraph::Model::new(TriluLowerGraph::Params::embedded(&mut backend));
+        return Computed::floats(TriluLowerGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TriluLowerGraph::Params::embedded(cpu);
-        let output = TriluLowerGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TriluLowerGraph::Params::embedded(&mut cpu);
+        let output = TriluLowerGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -838,13 +842,13 @@ impl OperatorCase for TriluAboveCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TriluAboveGraph::Model::new(TriluAboveGraph::Params::embedded(backend));
-        return Computed::floats(TriluAboveGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TriluAboveGraph::Model::new(TriluAboveGraph::Params::embedded(&mut backend));
+        return Computed::floats(TriluAboveGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TriluAboveGraph::Params::embedded(cpu);
-        let output = TriluAboveGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TriluAboveGraph::Params::embedded(&mut cpu);
+        let output = TriluAboveGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -868,13 +872,13 @@ impl OperatorCase for TriluLowerBelowCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TriluLowerBelowGraph::Model::new(TriluLowerBelowGraph::Params::embedded(backend));
-        return Computed::floats(TriluLowerBelowGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TriluLowerBelowGraph::Model::new(TriluLowerBelowGraph::Params::embedded(&mut backend));
+        return Computed::floats(TriluLowerBelowGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TriluLowerBelowGraph::Params::embedded(cpu);
-        let output = TriluLowerBelowGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TriluLowerBelowGraph::Params::embedded(&mut cpu);
+        let output = TriluLowerBelowGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -898,13 +902,13 @@ impl OperatorCase for TriluInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TriluInt64Graph::Model::new(TriluInt64Graph::Params::embedded(backend));
-        return Computed::ints(TriluInt64Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+        let mut model = TriluInt64Graph::Model::new(TriluInt64Graph::Params::embedded(&mut backend));
+        return Computed::ints(TriluInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TriluInt64Graph::Params::embedded(cpu);
-        let output = TriluInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = TriluInt64Graph::Params::embedded(&mut cpu);
+        let output = TriluInt64Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -928,16 +932,19 @@ impl OperatorCase for TriluByOperandCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TriluByOperandGraph::Model::new(TriluByOperandGraph::Params::embedded(backend));
-        return Computed::floats(
-            TriluByOperandGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
-        );
+        let mut model = TriluByOperandGraph::Model::new(TriluByOperandGraph::Params::embedded(&mut backend));
+        return Computed::floats(TriluByOperandGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TriluByOperandGraph::Params::embedded(cpu);
+        let params = TriluByOperandGraph::Params::embedded(&mut cpu);
         let output = TriluByOperandGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &params,
@@ -965,13 +972,13 @@ impl OperatorCase for EyeLikeCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = EyeLikeGraph::Model::new(EyeLikeGraph::Params::embedded(backend));
-        return Computed::floats(EyeLikeGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = EyeLikeGraph::Model::new(EyeLikeGraph::Params::embedded(&mut backend));
+        return Computed::floats(EyeLikeGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = EyeLikeGraph::Params::embedded(cpu);
-        let output = EyeLikeGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = EyeLikeGraph::Params::embedded(&mut cpu);
+        let output = EyeLikeGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -995,13 +1002,13 @@ impl OperatorCase for EyeLikeAboveCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = EyeLikeAboveGraph::Model::new(EyeLikeAboveGraph::Params::embedded(backend));
-        return Computed::ints(EyeLikeAboveGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = EyeLikeAboveGraph::Model::new(EyeLikeAboveGraph::Params::embedded(&mut backend));
+        return Computed::ints(EyeLikeAboveGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = EyeLikeAboveGraph::Params::embedded(cpu);
-        let output = EyeLikeAboveGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = EyeLikeAboveGraph::Params::embedded(&mut cpu);
+        let output = EyeLikeAboveGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -1025,13 +1032,13 @@ impl OperatorCase for EyeLikeBelowCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = EyeLikeBelowGraph::Model::new(EyeLikeBelowGraph::Params::embedded(backend));
-        return Computed::ints(EyeLikeBelowGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+        let mut model = EyeLikeBelowGraph::Model::new(EyeLikeBelowGraph::Params::embedded(&mut backend));
+        return Computed::ints(EyeLikeBelowGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = EyeLikeBelowGraph::Params::embedded(cpu);
-        let output = EyeLikeBelowGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = EyeLikeBelowGraph::Params::embedded(&mut cpu);
+        let output = EyeLikeBelowGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -1055,16 +1062,19 @@ impl OperatorCase for GatherElementsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatherElementsGraph::Model::new(GatherElementsGraph::Params::embedded(backend));
-        return Computed::floats(
-            GatherElementsGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
-        );
+        let mut model = GatherElementsGraph::Model::new(GatherElementsGraph::Params::embedded(&mut backend));
+        return Computed::floats(GatherElementsGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatherElementsGraph::Params::embedded(cpu);
+        let params = GatherElementsGraph::Params::embedded(&mut cpu);
         let output = GatherElementsGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &params,
@@ -1092,9 +1102,9 @@ impl OperatorCase for GatherElementsLastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatherElementsLastGraph::Model::new(GatherElementsLastGraph::Params::embedded(backend));
+        let mut model = GatherElementsLastGraph::Model::new(GatherElementsLastGraph::Params::embedded(&mut backend));
         return Computed::floats(GatherElementsLastGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &mut model,
@@ -1102,13 +1112,10 @@ impl OperatorCase for GatherElementsLastCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatherElementsLastGraph::Params::embedded(cpu);
-        let output = GatherElementsLastGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let params = GatherElementsLastGraph::Params::embedded(&mut cpu);
+        let output = GatherElementsLastGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1132,9 +1139,9 @@ impl OperatorCase for GatherElementsVectorCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatherElementsVectorGraph::Model::new(GatherElementsVectorGraph::Params::embedded(backend));
+        let mut model = GatherElementsVectorGraph::Model::new(GatherElementsVectorGraph::Params::embedded(&mut backend));
         return Computed::floats(GatherElementsVectorGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &mut model,
@@ -1142,13 +1149,10 @@ impl OperatorCase for GatherElementsVectorCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatherElementsVectorGraph::Params::embedded(cpu);
-        let output = GatherElementsVectorGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let params = GatherElementsVectorGraph::Params::embedded(&mut cpu);
+        let output = GatherElementsVectorGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1172,16 +1176,19 @@ impl OperatorCase for GatherNDElementsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatherNDElementsGraph::Model::new(GatherNDElementsGraph::Params::embedded(backend));
-        return Computed::floats(
-            GatherNDElementsGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
-        );
+        let mut model = GatherNDElementsGraph::Model::new(GatherNDElementsGraph::Params::embedded(&mut backend));
+        return Computed::floats(GatherNDElementsGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatherNDElementsGraph::Params::embedded(cpu);
+        let params = GatherNDElementsGraph::Params::embedded(&mut cpu);
         let output = GatherNDElementsGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &params,
@@ -1209,16 +1216,19 @@ impl OperatorCase for GatherNDSlicesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatherNDSlicesGraph::Model::new(GatherNDSlicesGraph::Params::embedded(backend));
-        return Computed::floats(
-            GatherNDSlicesGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
-        );
+        let mut model = GatherNDSlicesGraph::Model::new(GatherNDSlicesGraph::Params::embedded(&mut backend));
+        return Computed::floats(GatherNDSlicesGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatherNDSlicesGraph::Params::embedded(cpu);
+        let params = GatherNDSlicesGraph::Params::embedded(&mut cpu);
         let output = GatherNDSlicesGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &params,
@@ -1246,16 +1256,16 @@ impl OperatorCase for GatherNDRowsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatherNDRowsGraph::Model::new(GatherNDRowsGraph::Params::embedded(backend));
+        let mut model = GatherNDRowsGraph::Model::new(GatherNDRowsGraph::Params::embedded(&mut backend));
         return Computed::floats(
-            GatherNDRowsGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
+            GatherNDRowsGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
         );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatherNDRowsGraph::Params::embedded(cpu);
+        let params = GatherNDRowsGraph::Params::embedded(&mut cpu);
         let output = GatherNDRowsGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &params,
@@ -1283,16 +1293,19 @@ impl OperatorCase for GatherNDOneTupleCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatherNDOneTupleGraph::Model::new(GatherNDOneTupleGraph::Params::embedded(backend));
-        return Computed::floats(
-            GatherNDOneTupleGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
-        );
+        let mut model = GatherNDOneTupleGraph::Model::new(GatherNDOneTupleGraph::Params::embedded(&mut backend));
+        return Computed::floats(GatherNDOneTupleGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatherNDOneTupleGraph::Params::embedded(cpu);
+        let params = GatherNDOneTupleGraph::Params::embedded(&mut cpu);
         let output = GatherNDOneTupleGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &params,
@@ -1320,16 +1333,19 @@ impl OperatorCase for GatherNDBatchedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatherNDBatchedGraph::Model::new(GatherNDBatchedGraph::Params::embedded(backend));
-        return Computed::floats(
-            GatherNDBatchedGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
-        );
+        let mut model = GatherNDBatchedGraph::Model::new(GatherNDBatchedGraph::Params::embedded(&mut backend));
+        return Computed::floats(GatherNDBatchedGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GatherNDBatchedGraph::Params::embedded(cpu);
+        let params = GatherNDBatchedGraph::Params::embedded(&mut cpu);
         let output = GatherNDBatchedGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &params,
@@ -1357,9 +1373,9 @@ impl OperatorCase for ScatterNDElementsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDElementsGraph::Model::new(ScatterNDElementsGraph::Params::embedded(backend));
+        let mut model = ScatterNDElementsGraph::Model::new(ScatterNDElementsGraph::Params::embedded(&mut backend));
         return Computed::floats(ScatterNDElementsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &inputs.floats(2),
@@ -1368,14 +1384,10 @@ impl OperatorCase for ScatterNDElementsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDElementsGraph::Params::embedded(cpu);
-        let output = ScatterNDElementsGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &params,
-        );
+        let params = ScatterNDElementsGraph::Params::embedded(&mut cpu);
+        let output = ScatterNDElementsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1399,9 +1411,9 @@ impl OperatorCase for ScatterNDSlicesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDSlicesGraph::Model::new(ScatterNDSlicesGraph::Params::embedded(backend));
+        let mut model = ScatterNDSlicesGraph::Model::new(ScatterNDSlicesGraph::Params::embedded(&mut backend));
         return Computed::floats(ScatterNDSlicesGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &inputs.floats(2),
@@ -1410,9 +1422,9 @@ impl OperatorCase for ScatterNDSlicesCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDSlicesGraph::Params::embedded(cpu);
+        let params = ScatterNDSlicesGraph::Params::embedded(&mut cpu);
         let output = ScatterNDSlicesGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -1441,16 +1453,20 @@ impl OperatorCase for ScatterNDRowsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDRowsGraph::Model::new(ScatterNDRowsGraph::Params::embedded(backend));
-        return Computed::floats(ScatterNDRowsGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &inputs.floats(
-            2,
-        ), &mut model).unwrap());
+        let mut model = ScatterNDRowsGraph::Model::new(ScatterNDRowsGraph::Params::embedded(&mut backend));
+        return Computed::floats(ScatterNDRowsGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDRowsGraph::Params::embedded(cpu);
+        let params = ScatterNDRowsGraph::Params::embedded(&mut cpu);
         let output = ScatterNDRowsGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -1479,9 +1495,9 @@ impl OperatorCase for ScatterNDOneTupleCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDOneTupleGraph::Model::new(ScatterNDOneTupleGraph::Params::embedded(backend));
+        let mut model = ScatterNDOneTupleGraph::Model::new(ScatterNDOneTupleGraph::Params::embedded(&mut backend));
         return Computed::floats(ScatterNDOneTupleGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &inputs.floats(2),
@@ -1490,14 +1506,10 @@ impl OperatorCase for ScatterNDOneTupleCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDOneTupleGraph::Params::embedded(cpu);
-        let output = ScatterNDOneTupleGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &params,
-        );
+        let params = ScatterNDOneTupleGraph::Params::embedded(&mut cpu);
+        let output = ScatterNDOneTupleGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1521,20 +1533,16 @@ impl OperatorCase for ScatterNDInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDInt64Graph::Model::new(ScatterNDInt64Graph::Params::embedded(backend));
-        return Computed::ints(ScatterNDInt64Graph::compute(
-            backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &mut model,
-        ).unwrap());
+        let mut model = ScatterNDInt64Graph::Model::new(ScatterNDInt64Graph::Params::embedded(&mut backend));
+        return Computed::ints(ScatterNDInt64Graph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDInt64Graph::Params::embedded(cpu);
+        let params = ScatterNDInt64Graph::Params::embedded(&mut cpu);
         let output = ScatterNDInt64Graph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.ints(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.ints(2)),
@@ -1563,16 +1571,20 @@ impl OperatorCase for ScatterNDAddCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDAddGraph::Model::new(ScatterNDAddGraph::Params::embedded(backend));
-        return Computed::floats(ScatterNDAddGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &inputs.floats(
-            2,
-        ), &mut model).unwrap());
+        let mut model = ScatterNDAddGraph::Model::new(ScatterNDAddGraph::Params::embedded(&mut backend));
+        return Computed::floats(ScatterNDAddGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDAddGraph::Params::embedded(cpu);
+        let params = ScatterNDAddGraph::Params::embedded(&mut cpu);
         let output = ScatterNDAddGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -1601,16 +1613,20 @@ impl OperatorCase for ScatterNDMulCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDMulGraph::Model::new(ScatterNDMulGraph::Params::embedded(backend));
-        return Computed::floats(ScatterNDMulGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &inputs.floats(
-            2,
-        ), &mut model).unwrap());
+        let mut model = ScatterNDMulGraph::Model::new(ScatterNDMulGraph::Params::embedded(&mut backend));
+        return Computed::floats(ScatterNDMulGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDMulGraph::Params::embedded(cpu);
+        let params = ScatterNDMulGraph::Params::embedded(&mut cpu);
         let output = ScatterNDMulGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -1639,16 +1655,20 @@ impl OperatorCase for ScatterNDMaxCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDMaxGraph::Model::new(ScatterNDMaxGraph::Params::embedded(backend));
-        return Computed::floats(ScatterNDMaxGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &inputs.floats(
-            2,
-        ), &mut model).unwrap());
+        let mut model = ScatterNDMaxGraph::Model::new(ScatterNDMaxGraph::Params::embedded(&mut backend));
+        return Computed::floats(ScatterNDMaxGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDMaxGraph::Params::embedded(cpu);
+        let params = ScatterNDMaxGraph::Params::embedded(&mut cpu);
         let output = ScatterNDMaxGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -1677,16 +1697,20 @@ impl OperatorCase for ScatterNDMinCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDMinGraph::Model::new(ScatterNDMinGraph::Params::embedded(backend));
-        return Computed::floats(ScatterNDMinGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &inputs.floats(
-            2,
-        ), &mut model).unwrap());
+        let mut model = ScatterNDMinGraph::Model::new(ScatterNDMinGraph::Params::embedded(&mut backend));
+        return Computed::floats(ScatterNDMinGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDMinGraph::Params::embedded(cpu);
+        let params = ScatterNDMinGraph::Params::embedded(&mut cpu);
         let output = ScatterNDMinGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -1715,9 +1739,9 @@ impl OperatorCase for ScatterNDAddInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDAddInt64Graph::Model::new(ScatterNDAddInt64Graph::Params::embedded(backend));
+        let mut model = ScatterNDAddInt64Graph::Model::new(ScatterNDAddInt64Graph::Params::embedded(&mut backend));
         return Computed::ints(ScatterNDAddInt64Graph::compute(
-            backend,
+            &mut backend,
             &inputs.ints(0),
             &inputs.ints(1),
             &inputs.ints(2),
@@ -1726,9 +1750,9 @@ impl OperatorCase for ScatterNDAddInt64Case {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDAddInt64Graph::Params::embedded(cpu);
+        let params = ScatterNDAddInt64Graph::Params::embedded(&mut cpu);
         let output = ScatterNDAddInt64Graph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.ints(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.ints(2)),
@@ -1757,16 +1781,20 @@ impl OperatorCase for ScatterNDMeanInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDMeanInt64Graph::Model::new(ScatterNDMeanInt64Graph::Params::embedded(backend));
-        return Computed::ints(ScatterNDMeanInt64Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
-            2,
-        ), &mut model).unwrap());
+        let mut model = ScatterNDMeanInt64Graph::Model::new(ScatterNDMeanInt64Graph::Params::embedded(&mut backend));
+        return Computed::ints(ScatterNDMeanInt64Graph::compute(
+            &mut backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDMeanInt64Graph::Params::embedded(cpu);
+        let params = ScatterNDMeanInt64Graph::Params::embedded(&mut cpu);
         let output = ScatterNDMeanInt64Graph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.ints(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.ints(2)),
@@ -1795,9 +1823,9 @@ impl OperatorCase for ScatterNDWholeCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterNDWholeGraph::Model::new(ScatterNDWholeGraph::Params::embedded(backend));
+        let mut model = ScatterNDWholeGraph::Model::new(ScatterNDWholeGraph::Params::embedded(&mut backend));
         return Computed::floats(ScatterNDWholeGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &inputs.floats(2),
@@ -1806,9 +1834,9 @@ impl OperatorCase for ScatterNDWholeCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterNDWholeGraph::Params::embedded(cpu);
+        let params = ScatterNDWholeGraph::Params::embedded(&mut cpu);
         let output = ScatterNDWholeGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -1837,9 +1865,9 @@ impl OperatorCase for ScatterElementsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterElementsGraph::Model::new(ScatterElementsGraph::Params::embedded(backend));
+        let mut model = ScatterElementsGraph::Model::new(ScatterElementsGraph::Params::embedded(&mut backend));
         return Computed::floats(ScatterElementsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &inputs.floats(2),
@@ -1848,9 +1876,9 @@ impl OperatorCase for ScatterElementsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterElementsGraph::Params::embedded(cpu);
+        let params = ScatterElementsGraph::Params::embedded(&mut cpu);
         let output = ScatterElementsGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -1879,9 +1907,9 @@ impl OperatorCase for ScatterElementsLastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterElementsLastGraph::Model::new(ScatterElementsLastGraph::Params::embedded(backend));
+        let mut model = ScatterElementsLastGraph::Model::new(ScatterElementsLastGraph::Params::embedded(&mut backend));
         return Computed::floats(ScatterElementsLastGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &inputs.floats(2),
@@ -1890,14 +1918,10 @@ impl OperatorCase for ScatterElementsLastCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterElementsLastGraph::Params::embedded(cpu);
-        let output = ScatterElementsLastGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &params,
-        );
+        let params = ScatterElementsLastGraph::Params::embedded(&mut cpu);
+        let output = ScatterElementsLastGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1921,9 +1945,9 @@ impl OperatorCase for ScatterElementsAddCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterElementsAddGraph::Model::new(ScatterElementsAddGraph::Params::embedded(backend));
+        let mut model = ScatterElementsAddGraph::Model::new(ScatterElementsAddGraph::Params::embedded(&mut backend));
         return Computed::floats(ScatterElementsAddGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &inputs.floats(2),
@@ -1932,14 +1956,10 @@ impl OperatorCase for ScatterElementsAddCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterElementsAddGraph::Params::embedded(cpu);
-        let output = ScatterElementsAddGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &params,
-        );
+        let params = ScatterElementsAddGraph::Params::embedded(&mut cpu);
+        let output = ScatterElementsAddGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1963,9 +1983,9 @@ impl OperatorCase for ScatterElementsMeanCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterElementsMeanGraph::Model::new(ScatterElementsMeanGraph::Params::embedded(backend));
+        let mut model = ScatterElementsMeanGraph::Model::new(ScatterElementsMeanGraph::Params::embedded(&mut backend));
         return Computed::floats(ScatterElementsMeanGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &inputs.floats(2),
@@ -1974,14 +1994,10 @@ impl OperatorCase for ScatterElementsMeanCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterElementsMeanGraph::Params::embedded(cpu);
-        let output = ScatterElementsMeanGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &params,
-        );
+        let params = ScatterElementsMeanGraph::Params::embedded(&mut cpu);
+        let output = ScatterElementsMeanGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2005,9 +2021,9 @@ impl OperatorCase for ScatterBefore11Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ScatterBefore11Graph::Model::new(ScatterBefore11Graph::Params::embedded(backend));
+        let mut model = ScatterBefore11Graph::Model::new(ScatterBefore11Graph::Params::embedded(&mut backend));
         return Computed::floats(ScatterBefore11Graph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &inputs.floats(2),
@@ -2016,9 +2032,9 @@ impl OperatorCase for ScatterBefore11Case {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ScatterBefore11Graph::Params::embedded(cpu);
+        let params = ScatterBefore11Graph::Params::embedded(&mut cpu);
         let output = ScatterBefore11Graph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2047,13 +2063,13 @@ impl OperatorCase for TopKCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKGraph::Model::new(TopKGraph::Params::embedded(backend));
-        return Computed::floats(TopKGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TopKGraph::Model::new(TopKGraph::Params::embedded(&mut backend));
+        return Computed::floats(TopKGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKGraph::Params::embedded(cpu);
-        let output = TopKGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TopKGraph::Params::embedded(&mut cpu);
+        let output = TopKGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2077,13 +2093,13 @@ impl OperatorCase for TopKLeastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKLeastGraph::Model::new(TopKLeastGraph::Params::embedded(backend));
-        return Computed::floats(TopKLeastGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TopKLeastGraph::Model::new(TopKLeastGraph::Params::embedded(&mut backend));
+        return Computed::floats(TopKLeastGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKLeastGraph::Params::embedded(cpu);
-        let output = TopKLeastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TopKLeastGraph::Params::embedded(&mut cpu);
+        let output = TopKLeastGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2107,13 +2123,13 @@ impl OperatorCase for TopKFirstCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKFirstGraph::Model::new(TopKFirstGraph::Params::embedded(backend));
-        return Computed::floats(TopKFirstGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TopKFirstGraph::Model::new(TopKFirstGraph::Params::embedded(&mut backend));
+        return Computed::floats(TopKFirstGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKFirstGraph::Params::embedded(cpu);
-        let output = TopKFirstGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TopKFirstGraph::Params::embedded(&mut cpu);
+        let output = TopKFirstGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2137,13 +2153,13 @@ impl OperatorCase for TopKMiddleCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKMiddleGraph::Model::new(TopKMiddleGraph::Params::embedded(backend));
-        return Computed::floats(TopKMiddleGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TopKMiddleGraph::Model::new(TopKMiddleGraph::Params::embedded(&mut backend));
+        return Computed::floats(TopKMiddleGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKMiddleGraph::Params::embedded(cpu);
-        let output = TopKMiddleGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TopKMiddleGraph::Params::embedded(&mut cpu);
+        let output = TopKMiddleGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2167,13 +2183,13 @@ impl OperatorCase for TopKVectorCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKVectorGraph::Model::new(TopKVectorGraph::Params::embedded(backend));
-        return Computed::floats(TopKVectorGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TopKVectorGraph::Model::new(TopKVectorGraph::Params::embedded(&mut backend));
+        return Computed::floats(TopKVectorGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKVectorGraph::Params::embedded(cpu);
-        let output = TopKVectorGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TopKVectorGraph::Params::embedded(&mut cpu);
+        let output = TopKVectorGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2197,13 +2213,13 @@ impl OperatorCase for TopKBefore11Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKBefore11Graph::Model::new(TopKBefore11Graph::Params::embedded(backend));
-        return Computed::floats(TopKBefore11Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TopKBefore11Graph::Model::new(TopKBefore11Graph::Params::embedded(&mut backend));
+        return Computed::floats(TopKBefore11Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKBefore11Graph::Params::embedded(cpu);
-        let output = TopKBefore11Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TopKBefore11Graph::Params::embedded(&mut cpu);
+        let output = TopKBefore11Graph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2227,13 +2243,13 @@ impl OperatorCase for TopKBefore10Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKBefore10Graph::Model::new(TopKBefore10Graph::Params::embedded(backend));
-        return Computed::floats(TopKBefore10Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TopKBefore10Graph::Model::new(TopKBefore10Graph::Params::embedded(&mut backend));
+        return Computed::floats(TopKBefore10Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKBefore10Graph::Params::embedded(cpu);
-        let output = TopKBefore10Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TopKBefore10Graph::Params::embedded(&mut cpu);
+        let output = TopKBefore10Graph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2257,13 +2273,13 @@ impl OperatorCase for TopKHalfCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKHalfGraph::Model::new(TopKHalfGraph::Params::embedded(backend));
-        return Computed::floats(TopKHalfGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TopKHalfGraph::Model::new(TopKHalfGraph::Params::embedded(&mut backend));
+        return Computed::floats(TopKHalfGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKHalfGraph::Params::embedded(cpu);
-        let output = TopKHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TopKHalfGraph::Params::embedded(&mut cpu);
+        let output = TopKHalfGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2287,13 +2303,13 @@ impl OperatorCase for TopKUint8Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKUint8Graph::Model::new(TopKUint8Graph::Params::embedded(backend));
-        return Computed::floats(TopKUint8Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TopKUint8Graph::Model::new(TopKUint8Graph::Params::embedded(&mut backend));
+        return Computed::floats(TopKUint8Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKUint8Graph::Params::embedded(cpu);
-        let output = TopKUint8Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TopKUint8Graph::Params::embedded(&mut cpu);
+        let output = TopKUint8Graph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2317,13 +2333,13 @@ impl OperatorCase for TopKInt8Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKInt8Graph::Model::new(TopKInt8Graph::Params::embedded(backend));
-        return Computed::floats(TopKInt8Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+        let mut model = TopKInt8Graph::Model::new(TopKInt8Graph::Params::embedded(&mut backend));
+        return Computed::floats(TopKInt8Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKInt8Graph::Params::embedded(cpu);
-        let output = TopKInt8Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = TopKInt8Graph::Params::embedded(&mut cpu);
+        let output = TopKInt8Graph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2347,13 +2363,13 @@ impl OperatorCase for TopKInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TopKInt64Graph::Model::new(TopKInt64Graph::Params::embedded(backend));
-        return Computed::ints(TopKInt64Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+        let mut model = TopKInt64Graph::Model::new(TopKInt64Graph::Params::embedded(&mut backend));
+        return Computed::ints(TopKInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TopKInt64Graph::Params::embedded(cpu);
-        let output = TopKInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = TopKInt64Graph::Params::embedded(&mut cpu);
+        let output = TopKInt64Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -2377,16 +2393,20 @@ impl OperatorCase for TensorScatterCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TensorScatterGraph::Model::new(TensorScatterGraph::Params::embedded(backend));
-        return Computed::floats(TensorScatterGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
-            2,
-        ), &mut model).unwrap());
+        let mut model = TensorScatterGraph::Model::new(TensorScatterGraph::Params::embedded(&mut backend));
+        return Computed::floats(TensorScatterGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(2),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TensorScatterGraph::Params::embedded(cpu);
+        let params = TensorScatterGraph::Params::embedded(&mut cpu);
         let output = TensorScatterGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.ints(2)),
@@ -2415,9 +2435,11 @@ impl OperatorCase for TensorScatterFromStartCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TensorScatterFromStartGraph::Model::new(TensorScatterFromStartGraph::Params::embedded(backend));
+        let mut model = TensorScatterFromStartGraph::Model::new(TensorScatterFromStartGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(TensorScatterFromStartGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
@@ -2425,10 +2447,10 @@ impl OperatorCase for TensorScatterFromStartCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TensorScatterFromStartGraph::Params::embedded(cpu);
-        let output = TensorScatterFromStartGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let params = TensorScatterFromStartGraph::Params::embedded(&mut cpu);
+        let output = TensorScatterFromStartGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2452,9 +2474,11 @@ impl OperatorCase for TensorScatterCircularCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TensorScatterCircularGraph::Model::new(TensorScatterCircularGraph::Params::embedded(backend));
+        let mut model = TensorScatterCircularGraph::Model::new(TensorScatterCircularGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(TensorScatterCircularGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.ints(2),
@@ -2463,10 +2487,10 @@ impl OperatorCase for TensorScatterCircularCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TensorScatterCircularGraph::Params::embedded(cpu);
-        let output = TensorScatterCircularGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.ints(2)), &params);
+        let params = TensorScatterCircularGraph::Params::embedded(&mut cpu);
+        let output = TensorScatterCircularGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.ints(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2490,9 +2514,9 @@ impl OperatorCase for TensorScatterLastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TensorScatterLastGraph::Model::new(TensorScatterLastGraph::Params::embedded(backend));
+        let mut model = TensorScatterLastGraph::Model::new(TensorScatterLastGraph::Params::embedded(&mut backend));
         return Computed::floats(TensorScatterLastGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.ints(2),
@@ -2501,14 +2525,10 @@ impl OperatorCase for TensorScatterLastCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = TensorScatterLastGraph::Params::embedded(cpu);
-        let output = TensorScatterLastGraph::build(
-            cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &params,
-        );
+        let params = TensorScatterLastGraph::Params::embedded(&mut cpu);
+        let output = TensorScatterLastGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.ints(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2532,16 +2552,19 @@ impl OperatorCase for ReverseSequenceCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ReverseSequenceGraph::Model::new(ReverseSequenceGraph::Params::embedded(backend));
-        return Computed::floats(
-            ReverseSequenceGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
-        );
+        let mut model = ReverseSequenceGraph::Model::new(ReverseSequenceGraph::Params::embedded(&mut backend));
+        return Computed::floats(ReverseSequenceGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ReverseSequenceGraph::Params::embedded(cpu);
+        let params = ReverseSequenceGraph::Params::embedded(&mut cpu);
         let output = ReverseSequenceGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.ints(1)),
             &params,
@@ -2570,10 +2593,10 @@ impl OperatorCase for ReverseSequenceBatchFirstCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ReverseSequenceBatchFirstGraph::Model::new(ReverseSequenceBatchFirstGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(ReverseSequenceBatchFirstGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &mut model,
@@ -2581,8 +2604,8 @@ impl OperatorCase for ReverseSequenceBatchFirstCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ReverseSequenceBatchFirstGraph::Params::embedded(cpu);
-        let output = ReverseSequenceBatchFirstGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = ReverseSequenceBatchFirstGraph::Params::embedded(&mut cpu);
+        let output = ReverseSequenceBatchFirstGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.ints(1),
         ), &params);
         return Computed::floats(cpu.download(&output));

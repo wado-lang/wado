@@ -39,10 +39,10 @@ assert weights.to_list() == [0.0, 0.0, 1.5, 0.0];
 ### `pub affine trait ListArg<T: AnyBits> with ()`
 
 What converts to a `&ListView<T>` argument: `List<T>` and `Slice<T>` by
-copying their elements into a block of the view's own, `&LinearArray<T>` by
-lending its block.
+copying their elements into a block of the view's own, `LinearArray<T>` by
+lending its block. The view is lent, so none outlives the block it reads.
 
-#### `fn lowered(&self) -> ListView<T>`
+#### `fn lowered(&self) -> &ListView<T>`
 
 ## Structs
 
@@ -232,6 +232,10 @@ so the host fills them side by side rather than one after another.
 
 Copies `source[from..<from + count]`, bytes of the memory64 memory, to
 `self[at..<at + count]`.
+
+#### `impl ListArg<T> for LinearArray<T>`
+
+##### `fn lowered(&self) -> &ListView<T>`
 
 #### `impl Index<i32> for LinearArray<T>`
 

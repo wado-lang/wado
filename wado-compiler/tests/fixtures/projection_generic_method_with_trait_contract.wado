@@ -1,0 +1,37 @@
+// A generic method that lends a scalar has a store left past its `yield`, and a
+// clause its trait states gives it a checked function handing that work on. An
+// instance's name spells its type arguments after the twin's suffix.
+
+trait Slot with () {
+    fn is_open(&self) -> bool;
+
+    fn at<T: Default>(&mut self) -> &mut i32
+        contract self.is_open();
+}
+
+struct Drawer {
+    count: i32,
+}
+
+impl Slot for Drawer {
+    fn is_open(&self) -> bool {
+        return self.count >= 0;
+    }
+
+    fn at<T: Default>(&mut self) -> &mut i32 {
+        yield &mut self.count;
+    }
+}
+
+test "a write through the lent place lands" {
+    let mut d = Drawer { count: 1 };
+    d.at::<bool>() += 1;
+    vouched d.at::<i64>() += 1;
+    assert d.at::<bool>() == 3;
+}
+
+#[expect_trap]
+test "the clause is checked" {
+    let mut d = Drawer { count: -1 };
+    d.at::<bool>() += 1;
+}

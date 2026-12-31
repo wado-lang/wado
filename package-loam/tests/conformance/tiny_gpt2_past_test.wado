@@ -54,7 +54,7 @@ fn decode(
     model: &mut step::Model<CpuBackend>,
 ) -> Result<[Tensor<f32, [step::BatchSize, step::InputIds1, step::Logits2]>, step::Cache<CpuBackend>], RunError> {
     let o = step::compute(
-        cpu,
+        &mut cpu,
         &Tensor::<i64, [step::BatchSize, step::InputIds1]> {
             data: [token],
             extents: [1, 1],
@@ -63,14 +63,14 @@ fn decode(
             data: List::<i64>::filled(past + 1, 1),
             extents: [1, past + 1],
         },
-        cache,
-        model,
+        &cache,
+        &mut model,
     )?;
     return Result::Ok([o.logits, o.cache]);
 }
 
 fn step_model(cpu: &mut CpuBackend) -> step::Model<CpuBackend> {
-    return step::Model::new(step::Params::embedded(cpu));
+    return step::Model::new(step::Params::embedded(&mut cpu));
 }
 
 /// `t` under the axes `B`, on `cpu`. The prompt's module names the presents it
@@ -86,11 +86,11 @@ fn prefill(
 ) -> [Tensor<f32, [prompt::BatchSize, prompt::SequenceLength, prompt::Logits2]>, step::Cache<CpuBackend>] {
     let [ids, extents] = ints_of(input_ids);
     let weights = prompt::Params::load(
-        cpu,
+        &mut cpu,
         &one_file("model.safetensors", #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/model.safetensors")),
     ).unwrap();
     let o = prompt::compute(
-        cpu,
+        &mut cpu,
         &Tensor::<i64, [prompt::BatchSize, prompt::SequenceLength]> { data: ids, extents },
         &Tensor::<i64, [prompt::BatchSize, prompt::SequenceLength]> {
             data: List::<i64>::filled(extents[1], 1),
@@ -100,16 +100,16 @@ fn prefill(
     ).unwrap();
     // A prompt's module has no past, so its presents are outputs like any.
     let cache: step::Cache<CpuBackend> = step::Cache {
-        past_key_values_0_key: relabel(cpu, &o.present_0_key),
-        past_key_values_0_value: relabel(cpu, &o.present_0_value),
-        past_key_values_1_key: relabel(cpu, &o.present_1_key),
-        past_key_values_1_value: relabel(cpu, &o.present_1_value),
-        past_key_values_2_key: relabel(cpu, &o.present_2_key),
-        past_key_values_2_value: relabel(cpu, &o.present_2_value),
-        past_key_values_3_key: relabel(cpu, &o.present_3_key),
-        past_key_values_3_value: relabel(cpu, &o.present_3_value),
-        past_key_values_4_key: relabel(cpu, &o.present_4_key),
-        past_key_values_4_value: relabel(cpu, &o.present_4_value),
+        past_key_values_0_key: relabel(&mut cpu, &o.present_0_key),
+        past_key_values_0_value: relabel(&mut cpu, &o.present_0_value),
+        past_key_values_1_key: relabel(&mut cpu, &o.present_1_key),
+        past_key_values_1_value: relabel(&mut cpu, &o.present_1_value),
+        past_key_values_2_key: relabel(&mut cpu, &o.present_2_key),
+        past_key_values_2_value: relabel(&mut cpu, &o.present_2_value),
+        past_key_values_3_key: relabel(&mut cpu, &o.present_3_key),
+        past_key_values_3_value: relabel(&mut cpu, &o.present_3_value),
+        past_key_values_4_key: relabel(&mut cpu, &o.present_4_key),
+        past_key_values_4_value: relabel(&mut cpu, &o.present_4_value),
     };
     return [o.logits, cache];
 }
@@ -199,7 +199,7 @@ fn merged_run(
     cache: &merged::Cache<CpuBackend>,
     model: &mut merged::Model<CpuBackend>,
 ) -> Result<[Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>], RunError> {
-    return merged_step(cpu, ids, past_length + ids.len(), past_length > 0, cache, model);
+    return merged_step(&mut cpu, ids, past_length + ids.len(), past_length > 0, &cache, &mut model);
 }
 
 /// `merged_run` given the mask's length and the branch.
@@ -212,7 +212,7 @@ fn merged_step(
     model: &mut merged::Model<CpuBackend>,
 ) -> Result<[Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>], RunError> {
     let o = merged::compute(
-        cpu,
+        &mut cpu,
         &Tensor::<i64, [merged::BatchSize, merged::SequenceLength]> {
             data: ids,
             extents: [1, ids.len()],
@@ -225,14 +225,14 @@ fn merged_step(
             data: [use_cache],
             extents: [1],
         },
-        cache,
-        model,
+        &cache,
+        &mut model,
     )?;
     return Result::Ok([o.logits, o.cache]);
 }
 
 fn merged_model(cpu: &mut CpuBackend) -> merged::Model<CpuBackend> {
-    return merged::Model::new(merged::Params::embedded(cpu));
+    return merged::Model::new(merged::Params::embedded(&mut cpu));
 }
 
 test "the prompt and each step after it reproduce onnxruntime's logits through one module" {

@@ -1,0 +1,186 @@
+//! The types a module declares at its boundary, and the bounds it writes on its
+//! parameters.
+
+use { HashMap } from "core:collections";
+use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis } from "wado-lang:wadopoet";
+use { kind_of_dtype } from "../element.wado";
+use { MapKey } from "../graph.wado";
+use { BACKEND_PARAM, CACHE, MODEL, OUTPUTS, PARAMS, PASSED, SOURCE_PARAM } from "../idents.wado";
+use { Checked } from "../infer.wado";
+use { Poly } from "../poly.wado";
+use { Names, axis_list, symbol_key } from "./symbols.wado";
+
+/// The type of what a pass over inputs gives, `output` where it can.
+internal fn run_result(output: &String) -> String {
+    return `Result<${output}, RunError>`;
+}
+
+/// The backend parameter declared with its kind and bound, as the graph
+/// `build` adds its operations to: a backend may own device resources.
+internal global GRAPH_BOUND: String = `affine ${BACKEND_PARAM}: Graph`;
+
+/// The same parameter where code runs what a backend compiled or keeps its
+/// weights: `compute`, `decode`, `Model` and the weights' constructors.
+internal global BACKEND_BOUND: String = `affine ${BACKEND_PARAM}: Backend`;
+
+/// The same parameter where code only holds tensors: `Cache` and `Passed`,
+/// which a recording graph serves too.
+internal global HOLDS_BOUND: String = `affine ${BACKEND_PARAM}: Holds`;
+
+/// `Params` over the backend.
+internal global PARAMS_TYPE: String = `${PARAMS}<${BACKEND_PARAM}>`;
+
+/// The source a model reads the experts its pools do not hold from.
+internal global SOURCE_BOUND: String = `affine ${SOURCE_PARAM}: WeightSource`;
+
+/// `Model` over the backend and its source.
+internal global MODEL_TYPE: String = `${MODEL}<${BACKEND_PARAM}, ${SOURCE_PARAM}>`;
+
+/// What a model's pass does at a host step: fetch the experts a layer picks
+/// into its pools.
+internal global HOST_STEP: String = "&mut |backend, step, read, weights| model.experts.fetched(&mut backend, &model.source, step, &read, &mut weights)";
+
+/// A tensor as the backend holds it.
+internal fn prepared_type(checked: &Checked, tensor: &String) -> String {
+    return `${BACKEND_PARAM}::${tensor_type(&checked, &tensor)}`;
+}
+
+/// `Cache`, one field per pair, each held under its past's axes, and its
+/// `empty`, the state before the first pass, which takes the length of each
+/// axis the graph leaves open.
+internal fn emit_cache(w: &mut CodeWriter, pairs: &List<[String, String]>, checked: &Checked, names: &Names) {
+    let mut cache = StructSpec::new(CACHE, Vis::Pub);
+    cache.add_generic(HOLDS_BOUND);
+    let mut opened: List<String> = [];
+    let mut empties: List<String> = [];
+    for let [past, present] of pairs {
+        cache.add_field({
+            name: names.get(&past),
+            type: prepared_type(&checked, &past),
+            vis: Vis::Pub,
+        });
+        let mut extents: List<String> = [];
+        for let [i, axis] of checked.shapes[past].axes.into_iter().enumerate() {
+            extents.push(match axis.extent {
+                Symbolic(p) => if checked.shapes[present].axes[i].name != axis.name {
+                    // The past's length grows into the present's, and an empty
+                    // cache holds none of it.
+                    "0";
+                } else {
+                    open_length(&p, &names, &mut opened);
+                },
+                _ => `${axis.static_extent()}`,
+            });
+        }
+        empties.push(`[${extents.join(", ")}]`);
+    }
+    let mut empty = FnSpec::new("empty", Vis::Pub);
+    empty.set_doc(
+        "The state before the first pass: no position along a past's length,\nand zeros of every other state.",
+    );
+    empty.add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` });
+    for let length of opened {
+        empty.add_param({ name: length, type: "i32" });
+    }
+    cache.set_doc(
+        "The state the graph hands from one pass to the next, as the backend holds\nit: each past it reads, which the present it computes replaces.",
+    );
+    w.blank();
+    cache.emit(&mut w);
+    w.blank();
+    let mut held = ImplSpec::new(`${CACHE}<${BACKEND_PARAM}>`);
+    held.add_generic(GRAPH_BOUND);
+    empty.set_return_type(`${CACHE}<${BACKEND_PARAM}>`).add_effect("_");
+    held.emit(&mut w, &mut |w| empty.emit(&mut w, &mut |w| w.line(`return zeroed_fields(&mut backend, &[${empties.join(
+        ", ",
+    )}]);`)));
+}
+
+/// The `i32` length `Cache::empty` gives an open axis of extent `p`, each
+/// symbol in it a parameter of `empty`, which `opened` lists once.
+fn open_length(p: &Poly, names: &Names, opened: &mut List<String>) -> String {
+    let mut spelled = HashMap::<String, String>::new();
+    for let symbol of p.symbols() {
+        let ident = names.get(&symbol_key(&symbol));
+        if !opened.contains(&ident) {
+            opened.push(ident);
+        }
+        if p == Poly::symbol(&symbol) {
+            return ident;
+        }
+        spelled[symbol] = `(${ident} as i64)`;
+    }
+    return `to_extent(${p.spelled(&spelled)})`;
+}
+
+/// The struct `pass` returns a graph's several outputs in, each as the
+/// backend holds it.
+internal fn emit_passed(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, checked: &Checked, names: &Names) {
+    let mut passed = StructSpec::new(PASSED, Vis::Pub);
+    passed.add_generic(HOLDS_BOUND);
+    add_returned(&mut passed, &returned, has_cache, &names, &|output| prepared_type(&checked, &output));
+    w.blank();
+    passed.set_doc("The graph's outputs as the backend holds them, in the order it declares them.").emit(&mut w);
+}
+
+/// The struct `compute` returns a graph's several outputs in, one field each.
+internal fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, checked: &Checked, names: &Names) {
+    let mut outputs = StructSpec::new(OUTPUTS, Vis::Pub);
+    if has_cache {
+        outputs.add_generic(HOLDS_BOUND);
+    }
+    add_returned(&mut outputs, &returned, has_cache, &names, &|output| host_type(&checked, &output));
+    w.blank();
+    outputs.set_doc("The graph's outputs, in the order it declares them.").emit(&mut w);
+}
+
+/// A field of `spec` for each output in `returned`, of the type `type_of`
+/// gives, and one for the cache, which stays where the backend holds it, for
+/// the next pass.
+fn add_returned(
+    spec: &mut StructSpec,
+    returned: &List<String>,
+    has_cache: bool,
+    names: &Names,
+    type_of: &fn(&String) -> String,
+) {
+    for let output of returned {
+        spec.add_field({
+            name: names.get(&output),
+            type: type_of(&output),
+            vis: Vis::Pub,
+        });
+    }
+    if has_cache {
+        spec.add_field({ name: "cache", type: `${CACHE}<${BACKEND_PARAM}>`, vis: Vis::Pub });
+    }
+}
+
+/// A tensor's type, as the axis marker types name it.
+internal fn tensor_type(checked: &Checked, tensor: &String) -> String {
+    let shape = checked.shapes.get(tensor).unwrap();
+    return `Tensor<${checked.element_type(&tensor)}, [${axis_list(&shape)}]>`;
+}
+
+/// The type of a value on the host: a tensor's or a holder's. The tensors of a
+/// holder may differ in their lengths, so each axis of theirs is an `Each`.
+internal fn host_type(checked: &Checked, value: &String) -> String {
+    let Some(h) = checked.holders.get(value) else {
+        return tensor_type(&checked, &value);
+    };
+    let element = match kind_of_dtype(&h.dtype) {
+        Some(kind) => `${kind}`,
+        null => "String",
+    };
+    let map = |key: MapKey| `HashMap<${if key matches { _::Int64 } { "i64" } else { "String" }}, ${element}>`;
+    let rank = h.extents.unwrap_or([]).len();
+    let tensor = `Tensor<${element}, [${List::<String>::filled(rank, "Each").join(", ")}]>`;
+    return match h.form {
+        _::Tensor => unreachable(),
+        _::Sequence => `List<${tensor}>`,
+        _::Optional => `Option<${tensor}>`,
+        _::OptionalSequence => `Option<List<${tensor}>>`,
+        Map(key) => map(key),
+        Maps(key) => `List<${map(key)}>`,
+    };
+}

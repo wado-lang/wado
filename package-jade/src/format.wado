@@ -28,7 +28,7 @@ impl Format {
     /// The format `name` names, or none for one Jade does not assert.
     internal fn named(name: &String) -> Option<Format> {
         for let mut i = 0; let Some(format) = ReflectEnum::<Format>::from_discriminant(i); i += 1 {
-            if format.name() == *name {
+            if format.name() == name {
                 return Option::Some(format);
             }
         }
@@ -64,7 +64,7 @@ impl Format {
             _::Time => whole(Scan::of(text), full_time),
             _::Duration => whole(Scan::of(text), duration),
             _::Email => whole(Scan::of(text), mailbox),
-            _::Ipv4 => whole(Scan::of(text), |s| dotted_quad(s, Leading::Unpadded)),
+            _::Ipv4 => whole(Scan::of(text), |s| dotted_quad(&mut s, Leading::Unpadded)),
             _::Ipv6 => is_ipv6(&Scan::of(text).chars, 1, Leading::Unpadded),
             _::Uri => is_uri(text),
             _::UriReference => is_uri_reference(text),
@@ -114,7 +114,7 @@ fn relative_json_pointer(s: &mut Scan) -> bool {
     } else if !s.some_digits() {
         return false;
     }
-    return s.eat('#') || json_pointer(s);
+    return s.eat('#') || json_pointer(&mut s);
 }
 
 /// RFC 6570's `URI-Template`: literals, and expressions with an
@@ -125,11 +125,11 @@ fn uri_template(s: &mut Scan) -> bool {
         let c = s.chars[s.at];
         s.at += 1;
         if c == '{' {
-            if !expression(s) {
+            if !expression(&mut s) {
                 return false;
             }
         } else if c == '%' {
-            if !hex_pair(s) {
+            if !hex_pair(&mut s) {
                 return false;
             }
         } else if !is_template_literal(c) {
@@ -145,7 +145,7 @@ fn expression(s: &mut Scan) -> bool {
         s.at += 1;
     }
     loop {
-        if !varname(s) {
+        if !varname(&mut s) {
             return false;
         }
         if s.eat(':') {
@@ -182,7 +182,7 @@ fn varname(s: &mut Scan) -> bool {
             s.at += 1;
         } else if c == '%' {
             s.at += 1;
-            if !hex_pair(s) {
+            if !hex_pair(&mut s) {
                 return false;
             }
         } else if c == '.' && !after_dot {
@@ -317,12 +317,12 @@ fn is_ipv6(chars: &List<char>, elided: i32, leading: Leading) -> bool {
         }
     }
     if gap < 0 {
-        return groups(chars, 0, len, true, leading) == Option::Some(8);
+        return groups(&chars, 0, len, true, leading) == Option::Some(8);
     }
-    let Some(head) = groups(chars, 0, gap, false, leading) else {
+    let Some(head) = groups(&chars, 0, gap, false, leading) else {
         return false;
     };
-    let Some(tail) = groups(chars, gap + 2, len, true, leading) else {
+    let Some(tail) = groups(&chars, gap + 2, len, true, leading) else {
         return false;
     };
     return head + tail <= 8 - elided;
@@ -348,7 +348,7 @@ fn groups(chars: &List<char>, from: i32, to: i32, last: bool, leading: Leading) 
         if 1 <= piece.len() && piece.len() <= 4 && piece.into_iter().all(&|c| c.is_hexdigit()) {
             count += 1;
         } else {
-            if !(last && i == to && whole(Scan { chars: piece }, |s| dotted_quad(s, leading))) {
+            if !(last && i == to && whole(Scan { chars: piece }, |s| dotted_quad(&mut s, leading))) {
                 return null;
             }
             count += 2;
@@ -360,19 +360,19 @@ fn groups(chars: &List<char>, from: i32, to: i32, last: bool, leading: Leading) 
 
 /// RFC 5321 4.1.2's `Mailbox`.
 fn mailbox(s: &mut Scan) -> bool {
-    if !local_part(s) || !s.eat('@') {
+    if !local_part(&mut s) || !s.eat('@') {
         return false;
     }
     if s.eat('[') {
-        return address_literal(s);
+        return address_literal(&mut s);
     }
-    return domain(s);
+    return domain(&mut s);
 }
 
 /// `Local-part = Dot-string / Quoted-string`.
 fn local_part(s: &mut Scan) -> bool {
     if !s.eat('"') {
-        return dot_string(s);
+        return dot_string(&mut s);
     }
     while !s.done() {
         let c = s.chars[s.at] as u32;
@@ -454,12 +454,12 @@ fn address_literal(s: &mut Scan) -> bool {
         // groups of zeros."
         return is_ipv6(&address, 2, Leading::Padded);
     }
-    return whole(Scan { chars: literal.chars }, |quad| dotted_quad(quad, Leading::Padded));
+    return whole(Scan { chars: literal.chars }, |quad| dotted_quad(&mut quad, Leading::Padded));
 }
 
 /// RFC 3339's `full-date`, its day within its month.
 fn full_date(s: &mut Scan) -> bool {
-    return calendar_date(s) matches { Some(_) };
+    return calendar_date(&mut s) matches { Some(_) };
 }
 
 /// RFC 3339's `full-date` as its year, month and day, the day within its
@@ -541,13 +541,13 @@ global LEAP_SECOND_DAYS: List<[i32, i32, i32]> = [
 /// RFC 3339's `date-time`. A leap second must end a UTC day that ended in one
 /// (Section 5.7), once the offset is taken away.
 fn date_time(s: &mut Scan) -> bool {
-    let Some(date) = calendar_date(s) else {
+    let Some(date) = calendar_date(&mut s) else {
         return false;
     };
     if !s.eat('T') {
         return false;
     }
-    let Some(clock) = time_of_day(s) else {
+    let Some(clock) = time_of_day(&mut s) else {
         return false;
     };
     return !clock.leap || LEAP_SECOND_DAYS.contains(&plus_days(date, clock.utc_day));
@@ -562,7 +562,7 @@ fn days_in(year: i32, month: i32) -> i32 {
 }
 
 fn full_time(s: &mut Scan) -> bool {
-    return time_of_day(s) matches { Some(_) };
+    return time_of_day(&mut s) matches { Some(_) };
 }
 
 /// What a `full-time` says of the day: whether its second is a leap second, and
@@ -635,16 +635,16 @@ fn duration(s: &mut Scan) -> bool {
     if !s.eat('P') {
         return false;
     }
-    let date = units(s);
+    let date = units(&mut s);
     let timed = s.eat('T');
-    let time = if timed { units(s) } else { "" };
+    let time = if timed { units(&mut s) } else { "" };
     if timed && time.is_empty() {
         return false;
     }
     if date == "W" {
         return !timed;
     }
-    return !(date.is_empty() && time.is_empty()) && "YMD".contains(&date) && "HMS".contains(&time);
+    return !(date.is_empty() && time.is_empty()) && "YMD".contains(date) && "HMS".contains(time);
 }
 
 /// The units of the `1*DIGIT unit` elements that come next, upper-cased, in

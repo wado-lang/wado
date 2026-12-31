@@ -25,18 +25,18 @@ internal fn clip_to_scalars(ranges: &mut List<CharRange>, lo: i32, hi: i32) {
     // Already a scalar range: a `char` cannot hold a surrogate, so splitting
     // at the gap would churn the emitted pattern and match the same set.
     if is_scalar(lo) && is_scalar(hi) {
-        push_scalar_segment(ranges, lo, hi);
+        push_scalar_segment(&mut ranges, lo, hi);
         return;
     }
-    push_scalar_segment(ranges, lo, i32::min(hi, SURROGATE_FIRST - 1));
-    push_scalar_segment(ranges, i32::max(lo, SURROGATE_LAST + 1), i32::min(hi, CODE_POINT_MAX));
+    push_scalar_segment(&mut ranges, lo, i32::min(hi, SURROGATE_FIRST - 1));
+    push_scalar_segment(&mut ranges, i32::max(lo, SURROGATE_LAST + 1), i32::min(hi, CODE_POINT_MAX));
 }
 
 /// How many Unicode scalar values `ranges` hold. A range from
 /// `clip_to_scalars` may span the surrogate block, which holds none.
 internal fn scalar_count(ranges: &List<CharRange>) -> i32 {
     let mut count = 0;
-    for let r of ranges {
+    for let r of &ranges {
         let lo = r.start as i32;
         let hi = r.end as i32;
         let surrogates = i32::max(0, i32::min(hi, SURROGATE_LAST) - i32::max(lo, SURROGATE_FIRST) + 1);
@@ -74,9 +74,9 @@ internal fn complement_char_ranges(ranges: &List<CharRange>) -> List<CharRange> 
 /// ascending order. An inverted range (`lo > hi`) holds nothing.
 internal fn complement_code_points(ranges: &List<[i32, i32]>) -> List<[i32, i32]> {
     let mut sorted: List<[i32, i32]> = [];
-    for let r of ranges {
+    for let r of &ranges {
         if r.0 <= r.1 {
-            sorted.push(*r);
+            sorted.push(r);
         }
     }
     sorted.sort_by(&|a: &[i32, i32], b: &[i32, i32]| a.0.cmp(&b.0));
@@ -115,37 +115,37 @@ internal fn expand_unicode_property<S: AsStrSlice>(name: S, ranges: &mut List<Ch
             return false;
         }
         let found = if head == "emojipresentation" {
-            emoji_presentation_ranges(&value);
+            emoji_presentation_ranges(value);
         } else {
-            parsed_ranges(Property::from_str_lenient(&key));
+            parsed_ranges(Property::from_str_lenient(key));
         };
-        return push_found_ranges(found, ranges);
+        return push_found_ranges(found, &mut ranges);
     }
-    if push_found_ranges(posix_property_ranges(&key), ranges) {
+    if push_found_ranges(posix_property_ranges(key), &mut ranges) {
         return true;
     }
-    if push_found_ranges(parsed_ranges(GeneralCategoryGroup::from_str_lenient(&key)), ranges) {
+    if push_found_ranges(parsed_ranges(GeneralCategoryGroup::from_str_lenient(key)), &mut ranges) {
         return true;
     }
-    if push_found_ranges(parsed_ranges(Script::from_str_lenient(&key)), ranges) {
+    if push_found_ranges(parsed_ranges(Script::from_str_lenient(key)), &mut ranges) {
         return true;
     }
-    return push_found_ranges(parsed_ranges(BinaryProperty::from_str_lenient(&key)), ranges);
+    return push_found_ranges(parsed_ranges(BinaryProperty::from_str_lenient(key)), &mut ranges);
 }
 
 /// `a - b`, via De Morgan (`!(!a | b)`) so the only set primitive here is the
 /// complement `\P` already needs.
 fn subtract_char_ranges(a: &List<CharRange>, b: &List<CharRange>) -> List<CharRange> {
-    let mut acc = complement_char_ranges(a);
-    for let r of b {
-        acc.push(*r);
+    let mut acc = complement_char_ranges(&a);
+    for let r of &b {
+        acc.push(r);
     }
     return complement_char_ranges(&acc);
 }
 
 /// `a & b`, as `a - !b`.
 fn intersect_char_ranges(a: &List<CharRange>, b: &List<CharRange>) -> List<CharRange> {
-    return subtract_char_ranges(a, &complement_char_ranges(b));
+    return subtract_char_ranges(&a, &complement_char_ranges(&b));
 }
 
 /// The ranges of a parsed property, as Unicode scalars. Null for a name
@@ -170,7 +170,7 @@ fn push_found_ranges(found: Option<List<CharRange>>, ranges: &mut List<CharRange
         return false;
     };
     for let r of &items {
-        ranges.push(*r);
+        ranges.push(r);
     }
     return true;
 }

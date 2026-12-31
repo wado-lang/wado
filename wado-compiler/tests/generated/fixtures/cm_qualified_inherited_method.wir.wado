@@ -12,26 +12,30 @@ struct core:prelude/string.wado//String {  // TypeId(1)
     used: i32,
 }
 
-array Array<u8> (mut u8);  // TypeId(2)
+struct core:prelude/traits.wado//Backed<core:prelude/string.wado/String> {  // TypeId(2)
+    value: ref "core:prelude/string.wado//String",
+}
 
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(3)
+array Array<u8> (mut u8);  // TypeId(3)
 
-type "functype//wasi/$wasi:demo/events@0.1.0#tag" = fn(ref extern, i32);  // TypeId(4)
+type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(4)
 
-type "functype//./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(5)
+type "functype//wasi/$wasi:demo/events@0.1.0#tag" = fn(ref extern, i32);  // TypeId(5)
 
-type "functype//./cm_qualified_inherited_method.wado/$cm_export__run" = fn();  // TypeId(6)
+type "functype//./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag" = fn(ref extern) -> ref "core:prelude/string.wado//String";  // TypeId(6)
 
-type "functype//core:rt/memory_into_gc_array$dae[at]" = fn(ref Array<u8>, i32, i32);  // TypeId(7)
+type "functype//./cm_qualified_inherited_method.wado/$cm_export__run" = fn();  // TypeId(7)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(8)
+type "functype//core:rt/memory_into_gc_array$dae[at]" = fn(ref Array<u8>, i32, i32);  // TypeId(8)
+
+type "functype//wasi/task-return" = fn(i32);  // TypeId(9)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:demo/events@0.1.0#tag from "extern/$wasi:demo/events@0.1.0#tag";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:./cm_qualified_inherited_method.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(110, 111, 100, 101);
+global global:./cm_qualified_inherited_method.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 100, 101), used: 4 };
 
 fn "./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag"(self) with EventTarget {
     let $str_len: i32;
@@ -51,7 +55,7 @@ fn "./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag
 }
 
 fn "./cm_qualified_inherited_method.wado/$cm_export__run"() {
-    drop("./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag"(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/string.wado//String" { repr: global:./cm_qualified_inherited_method.wado::$const_obj_0, used: 4 } })));
+    drop("./cm_qualified_inherited_method.wado/$cm_binding__wasi:demo/events@0.1.0#tag"(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_qualified_inherited_method.wado::$const_obj_0 } })));
     "wasi/task-return"(0);
 }
 

@@ -91,10 +91,10 @@ Each chapter builds on the ones before it.
 6. [Control Flow](./spec-control-flow.md): branches, loops, labeled blocks and error handling.
 7. [Assertions](./spec-assertions.md): the `assert` statement and its failure message.
 8. [Functions](./spec-functions.md): declarations, methods, generics, closures and default arguments.
-9. [Memory Model](./spec-memory.md): value semantics, references, and linear memory.
+9. [Memory Model](./spec-memory.md): value semantics, lending, shared cells, and linear memory.
 10. [Traits](./spec-traits.md): declaring, implementing and bounding traits.
 11. [Standard Traits](./spec-standard-traits.md): the traits behind `for-of`, comparison, operators and indexing.
-12. [Affine Types](./spec-affine.md): move-only values, their drops, and references into them.
+12. [Affine Types](./spec-affine.md): move-only values and their drops.
 13. [Static Reflection](./spec-reflection.md): the compile-time view of a type's members.
 14. [Effect System](./spec-effects.md): declaring, propagating and handling effects.
 15. [Module System](./spec-modules.md): visibility, imports and re-exports.

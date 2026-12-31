@@ -77,7 +77,7 @@ pub resource Executable {
     /// error, unless `kept` holds its index, which copies it instead.
     #[cm("wado-lang:pjrt/pjrt-host@0.1.0#[method]executable.execute")]
     #[cm_params("self", "arguments", "kept")]
-    fn execute(&self, arguments: List<&Buffer>, kept: &ListView<i64>) -> Result<List<Buffer>, String>;
+    fn execute(&self, arguments: List<Borrow<Buffer>>, kept: &ListView<i64>) -> Result<List<Buffer>, String>;
     /// Drop the resource. Scope exit drops one that nothing moved.
     #[cm("resource-drop")]
     fn drop(self);

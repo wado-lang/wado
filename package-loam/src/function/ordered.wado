@@ -26,9 +26,9 @@ internal fn quantize_with_order(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { input, scale_input, order_input, order_output, output } = op;
-    kept(decomposed, ["order_input", order_input], ["order_output", order_output])?;
+    kept(&decomposed, ["order_input", order_input], ["order_output", order_output])?;
     body.computes_in(ElementKind::F32);
-    let codes = quantized_over(decomposed, body, &body.cast(input), scale_input)?;
+    let codes = quantized_over(&mut decomposed, &mut body, &body.cast(input), scale_input)?;
     body.output_as(codes, &output);
     return Result::Ok(());
 }
@@ -40,13 +40,13 @@ internal fn dequantize_with_order(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { input, scale_input, order_input, order_output, to, output } = op;
-    kept(decomposed, ["order_input", order_input], ["order_output", order_output])?;
+    kept(&decomposed, ["order_input", order_input], ["order_output", order_output])?;
     let float = decomposed.element_numbered("to", to)?;
     if !float matches { _::F32 | _::F16 } {
         return Result::Err(`${decomposed.node.site()}: to is ${float}, which is neither f32 nor f16`);
     }
     body.computes_in(ElementKind::F32);
-    body.output_as(body.cast_to(real(decomposed, body, input, scale_input)?, float), &output);
+    body.output_as(body.cast_to(real(&mut decomposed, &mut body, input, scale_input)?, float), &output);
     return Result::Ok(());
 }
 
@@ -59,11 +59,11 @@ internal fn q_ordered_gelu(
 ) -> Result<(), String> {
     let { x, scale_x, scale_y, order_x, order_y, y } = op;
     if let Some(from) = order_x && let Some(to) = order_y {
-        kept(decomposed, ["order_X", from], ["order_Y", to])?;
+        kept(&decomposed, ["order_X", from], ["order_Y", to])?;
     }
     body.computes_in(ElementKind::F32);
-    let opened = body.gelu(&real(decomposed, body, x, scale_x)?);
-    body.output_as(quantized_over(decomposed, body, &opened, scale_y)?, &y);
+    let opened = body.gelu(&real(&mut decomposed, &mut body, x, scale_x)?);
+    body.output_as(quantized_over(&mut decomposed, &mut body, &opened, scale_y)?, &y);
     return Result::Ok(());
 }
 
@@ -88,14 +88,14 @@ internal fn q_ordered_layer_normalization(
     let first = decomposed.needed("axis", axis)?;
     let added = decomposed.needed("epsilon", epsilon)?;
     body.computes_in(ElementKind::F32);
-    let reals = real(decomposed, body, x, scale_x)?;
+    let reals = real(&mut decomposed, &mut body, x, scale_x)?;
     let shift = if let Some(bias) = b {
         Option::Some(body.cast(bias));
     } else {
         null;
     };
-    let rows = standardized(body, &reals, &body.axes_from(first, &reals), added, [body.cast(scale), shift]);
-    body.output_as(quantized_over(decomposed, body, &rows, scale_y)?, &y);
+    let rows = standardized(&mut body, &reals, &body.axes_from(first, &reals), added, [body.cast(scale), shift]);
+    body.output_as(quantized_over(&mut decomposed, &mut body, &rows, scale_y)?, &y);
     return Result::Ok(());
 }
 
@@ -112,11 +112,11 @@ fn kept(decomposed: &Decomposed, from: [String, i64], to: [String, i64]) -> Resu
 
 /// The reals the operand `x`, of int8, stands for by `scale`.
 fn real(decomposed: &mut Decomposed, body: &mut FunctionBody, x: String, scale: String) -> Result<String, String> {
-    let given = byte_of(decomposed, x)?;
+    let given = byte_of(&decomposed, x)?;
     if !given matches { _::I8 } {
         return Result::Err(`${decomposed.node.site()}: is given ${given}, and it takes int8`);
     }
-    let unit = body.cast(single(decomposed, body, scale)?);
+    let unit = body.cast(single(&mut decomposed, &mut body, scale)?);
     return Result::Ok(body.binary(_::Mul, &body.cast(x), &unit));
 }
 
@@ -127,6 +127,6 @@ fn quantized_over(
     y: &String,
     scale: String,
 ) -> Result<String, String> {
-    let unit = body.cast(single(decomposed, body, scale)?);
-    return Result::Ok(quantized(body, &body.binary(_::Div, y, &unit), null, ElementKind::I8));
+    let unit = body.cast(single(&mut decomposed, &mut body, scale)?);
+    return Result::Ok(quantized(&mut body, &body.binary(_::Div, &y, &unit), null, ElementKind::I8));
 }

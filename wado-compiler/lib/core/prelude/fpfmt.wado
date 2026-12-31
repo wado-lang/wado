@@ -630,21 +630,21 @@ pub fn write_decimal(buf: &mut String, d: u64, p: i32, nd: i32) {
     if decimal_pos <= 0 {
         // Need leading zeros: 0.00...digits
         let leading = -decimal_pos;
-        let start = reserve_uninit(buf, 2 + leading + nd);
+        let start = reserve_uninit(&mut buf, 2 + leading + nd);
         buf.internal_set_byte_unchecked(start, b'0');
         buf.internal_set_byte_unchecked(start + 1, b'.');
-        zeros_at(buf, start + 2, leading);
-        write_digits_at(buf, start + 2 + leading, d, nd);
+        zeros_at(&mut buf, start + 2, leading);
+        write_digits_at(&mut buf, start + 2 + leading, d, nd);
     } else if decimal_pos >= nd {
         // Integer with trailing zeros: digits000...
-        let start = reserve_uninit(buf, decimal_pos);
-        write_digits_at(buf, start, d, nd);
-        zeros_at(buf, start + nd, decimal_pos - nd);
+        let start = reserve_uninit(&mut buf, decimal_pos);
+        write_digits_at(&mut buf, start, d, nd);
+        zeros_at(&mut buf, start + nd, decimal_pos - nd);
     } else {
         // Decimal point in the middle: dig.its
-        let start = reserve_uninit(buf, nd + 1);
-        write_digits_at(buf, start, d, nd);
-        insert_point(buf, start + decimal_pos, nd - decimal_pos);
+        let start = reserve_uninit(&mut buf, nd + 1);
+        write_digits_at(&mut buf, start, d, nd);
+        insert_point(&mut buf, start + decimal_pos, nd - decimal_pos);
     }
 }
 
@@ -671,16 +671,16 @@ pub fn write_exp(buf: &mut String, d: u64, p: i32, nd: i32, upper: bool) {
 
     // Write digits: first digit, then '.' and rest
     if nd > 1 {
-        let start = reserve_uninit(buf, nd + 1);
-        write_digits_at(buf, start, d, nd);
-        insert_point(buf, start + 1, nd - 1);
+        let start = reserve_uninit(&mut buf, nd + 1);
+        write_digits_at(&mut buf, start, d, nd);
+        insert_point(&mut buf, start + 1, nd - 1);
     } else {
-        let start = reserve_uninit(buf, 1);
-        write_digits_at(buf, start, d, 1);
+        let start = reserve_uninit(&mut buf, 1);
+        write_digits_at(&mut buf, start, d, 1);
     }
 
     // Exponent
-    buf.push_str(&if upper { "E" } else { "e" });
+    buf.push_str(if upper { "E" } else { "e" });
     if exp < 0 {
         buf.push_str("-");
     }
@@ -710,7 +710,7 @@ pub fn format_exp(d: u64, p: i32, nd: i32, upper: bool) -> String {
 
 pub fn write_decimal_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: i32) {
     if precision < 0 {
-        write_decimal(buf, d, p, nd);
+        write_decimal(&mut buf, d, p, nd);
         return;
     }
 
@@ -725,15 +725,15 @@ pub fn write_decimal_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: 
             return;
         }
         // "0." plus exactly `precision` fractional bytes.
-        let start = reserve_uninit(buf, 2 + precision);
+        let start = reserve_uninit(&mut buf, 2 + precision);
         buf.internal_set_byte_unchecked(start, b'0');
         buf.internal_set_byte_unchecked(start + 1, b'.');
         let frac = start + 2;
         if precision <= leading_zeros {
-            zeros_at(buf, frac, precision);
+            zeros_at(&mut buf, frac, precision);
             return;
         }
-        zeros_at(buf, frac, leading_zeros);
+        zeros_at(&mut buf, frac, leading_zeros);
         let remaining_prec = precision - leading_zeros;
         let digits_to_output = if remaining_prec < nd { remaining_prec } else { nd };
         let mut trim_d = d;
@@ -742,16 +742,16 @@ pub fn write_decimal_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: 
             trim_d /= 10;
             skip -= 1;
         }
-        write_digits_at(buf, frac + leading_zeros, trim_d, digits_to_output);
-        zeros_at(buf, frac + leading_zeros + digits_to_output, remaining_prec - digits_to_output);
+        write_digits_at(&mut buf, frac + leading_zeros, trim_d, digits_to_output);
+        zeros_at(&mut buf, frac + leading_zeros + digits_to_output, remaining_prec - digits_to_output);
     } else if decimal_pos >= nd {
         let point = if precision > 0 { 1 + precision } else { 0 };
-        let start = reserve_uninit(buf, decimal_pos + point);
-        write_digits_at(buf, start, d, nd);
-        zeros_at(buf, start + nd, decimal_pos - nd);
+        let start = reserve_uninit(&mut buf, decimal_pos + point);
+        write_digits_at(&mut buf, start, d, nd);
+        zeros_at(&mut buf, start + nd, decimal_pos - nd);
         if precision > 0 {
             buf.internal_set_byte_unchecked(start + decimal_pos, b'.');
-            zeros_at(buf, start + decimal_pos + 1, precision);
+            zeros_at(&mut buf, start + decimal_pos + 1, precision);
         }
     } else {
         let after_decimal = nd - decimal_pos;
@@ -763,16 +763,16 @@ pub fn write_decimal_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: 
                 trim_d /= 10;
                 skip -= 1;
             }
-            let start = reserve_uninit(buf, output_nd + 1);
-            write_digits_at(buf, start, trim_d, output_nd);
-            insert_point(buf, start + decimal_pos, output_nd - decimal_pos);
+            let start = reserve_uninit(&mut buf, output_nd + 1);
+            write_digits_at(&mut buf, start, trim_d, output_nd);
+            insert_point(&mut buf, start + decimal_pos, output_nd - decimal_pos);
             return;
         }
         let trailing = precision - after_decimal;
-        let start = reserve_uninit(buf, nd + 1 + trailing);
-        write_digits_at(buf, start, d, nd);
-        insert_point(buf, start + decimal_pos, nd - decimal_pos);
-        zeros_at(buf, start + nd + 1, trailing);
+        let start = reserve_uninit(&mut buf, nd + 1 + trailing);
+        write_digits_at(&mut buf, start, d, nd);
+        insert_point(&mut buf, start + decimal_pos, nd - decimal_pos);
+        zeros_at(&mut buf, start + nd + 1, trailing);
     }
 }
 
@@ -788,7 +788,7 @@ pub fn format_decimal_prec(d: u64, p: i32, nd: i32, precision: i32) -> String {
 
 pub fn write_exp_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: i32, upper: bool) {
     if precision < 0 {
-        write_exp(buf, d, p, nd, upper);
+        write_exp(&mut buf, d, p, nd, upper);
         return;
     }
 
@@ -797,29 +797,29 @@ pub fn write_exp_prec(buf: &mut String, d: u64, p: i32, nd: i32, precision: i32,
         let to_output = if precision < available { precision } else { available };
         let trailing = precision - to_output;
         let digit_count = 1 + to_output;
-        let start = reserve_uninit(buf, digit_count + 1 + trailing);
+        let start = reserve_uninit(&mut buf, digit_count + 1 + trailing);
         let mut trim_d = d;
         let mut skip = nd - digit_count;
         while skip > 0 {
             trim_d /= 10;
             skip -= 1;
         }
-        write_digits_at(buf, start, trim_d, digit_count);
-        insert_point(buf, start + 1, digit_count - 1);
-        zeros_at(buf, start + digit_count + 1, trailing);
+        write_digits_at(&mut buf, start, trim_d, digit_count);
+        insert_point(&mut buf, start + 1, digit_count - 1);
+        zeros_at(&mut buf, start + digit_count + 1, trailing);
     } else {
-        let start = reserve_uninit(buf, 1);
+        let start = reserve_uninit(&mut buf, 1);
         let mut first_d = d;
         let mut skip = nd - 1;
         while skip > 0 {
             first_d /= 10;
             skip -= 1;
         }
-        write_digits_at(buf, start, first_d, 1);
+        write_digits_at(&mut buf, start, first_d, 1);
     }
 
     let exp = p + nd - 1;
-    buf.push_str(&if upper { "E" } else { "e" });
+    buf.push_str(if upper { "E" } else { "e" });
     if exp < 0 {
         buf.push_str("-");
     }
@@ -1121,10 +1121,10 @@ pub fn parse_text_bits(s: &StrSlice, format: &BinaryFormat) -> Option<u64> {
     }
     let p = decimal_scale(written, scale);
     if !inexact {
-        return Option::Some(sign | round_decimal(d, p, format));
+        return Option::Some(sign | round_decimal(d, p, &format));
     }
     let digits = s.as_bytes().slice(mantissa_start, mantissa_end);
-    return Option::Some(sign | round_truncated_decimal(d, p, digits, format));
+    return Option::Some(sign | round_truncated_decimal(d, p, digits, &format));
 }
 
 /// An exponent's digits stop accumulating here, far past what any run of
@@ -1155,25 +1155,25 @@ pub fn round_decimal(d: u64, p: i32, format: &BinaryFormat) -> u64 {
     if p < PARSE_EXP_MIN {
         return 0;
     }
-    return parse_bits(d, p, format);
+    return parse_bits(d, p, &format);
 }
 
 /// `round_decimal` where `d` holds the first `PARSE_DIGITS_MAX` significant
 /// digits of `digits`, as written, and a nonzero one follows them.
 pub fn round_truncated_decimal(d: u64, p: i32, digits: ByteSlice, format: &BinaryFormat) -> u64 {
-    let lo = round_decimal(d, p, format);
+    let lo = round_decimal(d, p, &format);
     // The value lies strictly between d and d + 1 at this scale, so only a
     // rounding boundary between their two results needs the digits dropped.
     let hi = if d == 9999999999999999999 {
-        round_decimal(1000000000000000000, p + 1, format);
+        round_decimal(1000000000000000000, p + 1, &format);
     } else {
-        round_decimal(d + 1, p, format);
+        round_decimal(d + 1, p, &format);
     };
     if lo == hi {
         return lo;
     }
     assert hi == lo + 1;
-    let order = compare_to_midpoint(digits, p, lo, format);
+    let order = compare_to_midpoint(digits, p, lo, &format);
     return if order < 0 || order == 0 && lo & 1 == 0 { lo } else { hi };
 }
 
@@ -1253,38 +1253,38 @@ global POW5_13: u32 = 1220703125;
 fn big_mul_pow5(n: &mut List<u32>, e: i32) {
     let mut left = e;
     while left >= 13 {
-        big_mul_add(n, POW5_13, 0);
+        big_mul_add(&mut n, POW5_13, 0);
         left -= 13;
     }
     let mut last: u32 = 1;
     for let mut k = 0; k < left; k += 1 {
         last *= 5;
     }
-    big_mul_add(n, last, 0);
+    big_mul_add(&mut n, last, 0);
 }
 
 fn big_shl(n: &mut List<u32>, bits: i32) {
     let words = bits / 32;
     let rest = (bits % 32) as u32;
     if rest != 0 {
-        big_mul_add(n, 1 as u32 << rest, 0);
+        big_mul_add(&mut n, 1 as u32 << rest, 0);
     }
     if words > 0 {
         let mut shifted: List<u32> = List::with_capacity(n.len() + words);
         for let mut k = 0; k < words; k += 1 {
             shifted.push(0);
         }
-        for let w of *n {
+        for let w of n {
             shifted.push(w);
         }
-        *n = shifted;
+        n = shifted;
     }
 }
 
 /// The sign of `a - b`, ignoring high zero words.
 fn big_cmp(a: &List<u32>, b: &List<u32>) -> i32 {
-    let la = significant_words(a);
-    let lb = significant_words(b);
+    let la = significant_words(&a);
+    let lb = significant_words(&b);
     if la != lb {
         return if la < lb { -1 } else { 1 };
     }

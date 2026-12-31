@@ -1,13 +1,14 @@
 // An untagged template is `String::format` over its holes, so it evaluates
-// every hole before it renders any: a reference renders what a later hole
-// wrote through it, as under the spelled tag (WEP 2026-01-10).
+// every hole before it renders any, each copied as it is evaluated: a hole
+// renders what it held before a later hole wrote its place, as under the
+// spelled tag (WEP 2026-01-10).
 use { println, Stdout } from "core:cli";
 
 struct Counter { n: i32 }
 
 impl Display for Counter {
     fn fmt(&self, f: &mut Formatter) {
-        self.n.fmt(f);
+        self.n.fmt(&mut f);
     }
 }
 
@@ -18,10 +19,9 @@ fn bump(c: &mut Counter) -> i32 {
 
 export fn run() with Stdout {
     let mut c = Counter { n: 1 };
-    let r = &c;
-    println(`${r} ${bump(&mut c)}`);
-    println(String::format`${r} ${bump(&mut c)}`);
+    println(`${c} ${bump(&mut c)}`);
+    println(String::format`${c} ${bump(&mut c)}`);
 }
 
 __DATA__
-{"stdout": "2 2\n3 3\n"}
+{"stdout": "1 2\n2 3\n"}

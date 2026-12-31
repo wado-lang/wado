@@ -18,8 +18,8 @@ fn bump_first(counts: &mut List<[i32, i32]>, key: i32) -> i32 {
 }
 
 export fn run() with Stdout {
-    let mut counts: List<[i32, i32]> = [[1, 5], [2, 7]];
-    let bumped = bump_first(builtin::black_box(&mut counts), builtin::black_box(2));
+    let mut counts = builtin::black_box::<List<[i32, i32]>>([[1, 5], [2, 7]]);
+    let bumped = bump_first(&mut counts, builtin::black_box(2));
     println(`${bumped} ${counts[1].1}`);
 }
 

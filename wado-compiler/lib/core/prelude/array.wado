@@ -40,13 +40,13 @@ impl<affine T> Array<T> {
 
     /// Returns the number of elements (`array.len`).
     pub fn len(&self) -> i32 {
-        return builtin::array_len(self);
+        return builtin::array_len(&self);
     }
 
     /// Sets the element at `index` to `value` (`array.set`).
     /// Traps if `index` is out of bounds.
     pub fn set(&mut self, index: i32, value: T) {
-        builtin::array_set(self, index, move value);
+        builtin::array_set(&mut self, index, move value);
     }
 }
 
@@ -60,13 +60,19 @@ impl<T> Array<T> {
 
     /// Sets every element to a copy of `value`.
     pub fn fill(&mut self, value: T) {
-        builtin::array_fill(self, 0, value, builtin::array_len(self));
+        builtin::array_fill(&mut self, 0, value, builtin::array_len(&self));
     }
 
     /// Copies `len` elements of `src` starting at `src_off` into self
-    /// starting at `dst`, as if through a buffer, so `src` may be `self`.
+    /// starting at `dst`.
     pub fn copy_from(&mut self, dst: i32, src: &Array<T>, src_off: i32, len: i32) {
-        builtin::array_copy(self, dst, src, src_off, len);
+        builtin::array_copy(&mut self, dst, &src, src_off, len);
+    }
+
+    /// Copies the `len` elements starting at `src_off` to `dst` on, as if
+    /// through a buffer, so the two runs may overlap.
+    pub fn copy_within(&mut self, dst: i32, src_off: i32, len: i32) {
+        builtin::array_copy(&mut self, dst, &self, src_off, len);
     }
 }
 
@@ -81,7 +87,7 @@ impl<affine T> Default for Array<T> {
 
 impl<affine T> Indexed for Array<T> {
     fn len(&self) -> i32 {
-        return builtin::array_len(self);
+        return builtin::array_len(&self);
     }
 }
 
@@ -89,19 +95,19 @@ impl<T> Sequence for Array<T> {
     type Elem = T;
 
     fn at(&self, index: i32) -> T {
-        return builtin::array_get_value(self, index);
+        return builtin::array_get_value(&self, index);
     }
 }
 
 impl<T> AsSlice for Array<T> {
     fn as_slice(&self) -> Slice<T> {
-        return Slice::internal_new(self, 0, builtin::array_len(self));
+        return Slice::internal_new(&self, 0, builtin::array_len(&self));
     }
 }
 
 impl<T: Eq> Array<T> {
     pub fn contains(&self, value: &T) -> bool {
-        return self.as_slice().contains(value);
+        return self.as_slice().contains(&value);
     }
 }
 
@@ -110,7 +116,7 @@ impl<T> IntoIterator for Array<T> {
     type Iter = SliceValueIter<T>;
 
     fn into_iter(&self) -> Self::Iter {
-        return SliceValueIter::internal_new(self, 0, builtin::array_len(self));
+        return SliceValueIter::internal_new(&self, 0, builtin::array_len(&self));
     }
 }
 
@@ -118,28 +124,28 @@ impl<affine T> Index<i32> for Array<T> {
     type Output = T;
 
     fn index(&self, index: i32) -> &T {
-        yield builtin::array_get_ref(self, index);
+        yield &builtin::array_get_ref(&self, index);
     }
 }
 
 impl<affine T> IndexMut<i32> for Array<T> {
     fn index_mut(&mut self, index: i32) -> &mut T {
-        yield builtin::array_get_ref_mut(self, index);
+        yield &mut builtin::array_get_ref_mut(&mut self, index);
     }
 }
 
 impl<affine T> IndexAssign<i32> for Array<T> {
     fn index_assign(&mut self, index: i32, value: Self::Output) {
-        builtin::array_set(self, index, move value);
+        builtin::array_set(&mut self, index, move value);
     }
 }
 
 impl<affine T> IndexSwap<i32> for Array<T> {
     fn index_swap(&mut self, a: i32, b: i32) {
-        let at_b = builtin::array_take(self, b);
-        let at_a = builtin::array_take(self, a);
-        builtin::array_set(self, b, move at_a);
-        builtin::array_set(self, a, move at_b);
+        let at_b = builtin::array_take(&mut self, b);
+        let at_a = builtin::array_take(&mut self, a);
+        builtin::array_set(&mut self, b, move at_a);
+        builtin::array_set(&mut self, a, move at_b);
     }
 }
 
@@ -172,7 +178,7 @@ internal fn seq_eq<T: Eq>(a: &Array<T>, a_start: i32, a_end: i32, b: &Array<T>, 
         return false;
     }
     for let mut i = 0; i < len; i += 1 {
-        if builtin::array_get_value(a, a_start + i) != builtin::array_get_value(b, b_start + i) {
+        if builtin::array_get_value(&a, a_start + i) != builtin::array_get_value(&b, b_start + i) {
             return false;
         }
     }
@@ -186,8 +192,8 @@ internal fn seq_cmp<T: Ord>(a: &Array<T>, a_start: i32, a_end: i32, b: &Array<T>
     let b_len = b_end - b_start;
     let min_len = i32::min(a_len, b_len);
     for let mut i = 0; i < min_len; i += 1 {
-        let x = builtin::array_get_value(a, a_start + i);
-        let y = builtin::array_get_value(b, b_start + i);
+        let x = builtin::array_get_value(&a, a_start + i);
+        let y = builtin::array_get_value(&b, b_start + i);
         if x < y {
             return Ordering::Less;
         }
@@ -206,13 +212,13 @@ internal fn seq_cmp<T: Ord>(a: &Array<T>, a_start: i32, a_end: i32, b: &Array<T>
 
 impl<T: Eq> Eq for Array<T> {
     pub fn eq(&self, other: &Self) -> bool {
-        return seq_eq(self, 0, builtin::array_len(self), other, 0, builtin::array_len(other));
+        return seq_eq(&self, 0, builtin::array_len(&self), &other, 0, builtin::array_len(&other));
     }
 }
 
 impl<T: Ord> Ord for Array<T> {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        return seq_cmp(self, 0, builtin::array_len(self), other, 0, builtin::array_len(other));
+        return seq_cmp(&self, 0, builtin::array_len(&self), &other, 0, builtin::array_len(&other));
     }
 }
 
@@ -230,7 +236,7 @@ internal fn write_seq_inspect<affine T: Inspect>(
     limit: i32,
 ) {
     if f.alternate {
-        write_seq_inspect_alt(repr, start, end, f, marker, limit);
+        write_seq_inspect_alt(&repr, start, end, &mut f, marker, limit);
         return;
     }
     f.write_char('[');
@@ -244,7 +250,7 @@ internal fn write_seq_inspect<affine T: Inspect>(
         if shown > 0 {
             f.write_str(", ");
         }
-        builtin::array_get_ref(repr, i).inspect(f);
+        builtin::array_get_ref(&repr, i).inspect(&mut f);
         shown += 1;
     }
     if marker && truncated {
@@ -281,7 +287,7 @@ fn write_seq_inspect_alt<affine T: Inspect>(
             break;
         }
         f.write_newline_indent();
-        builtin::array_get_ref(repr, i).inspect(f);
+        builtin::array_get_ref(&repr, i).inspect(&mut f);
         f.write_char(',');
         shown += 1;
     }
@@ -294,13 +300,13 @@ fn write_seq_inspect_alt<affine T: Inspect>(
 
 impl<affine T: Inspect> Inspect for Array<T> {
     pub fn inspect(&self, f: &mut Formatter) {
-        write_seq_inspect(self, 0, builtin::array_len(self), f, true, f.resolved_seq_limit());
+        write_seq_inspect(&self, 0, builtin::array_len(&self), &mut f, true, f.resolved_seq_limit());
     }
 }
 
 impl<affine T: Inspect> Display for Array<T> {
     pub fn fmt(&self, f: &mut Formatter) {
         // Display never applies the default cap; raw precision caps only if >= 0.
-        write_seq_inspect(self, 0, builtin::array_len(self), f, false, f.precision);
+        write_seq_inspect(&self, 0, builtin::array_len(&self), &mut f, false, f.precision);
     }
 }

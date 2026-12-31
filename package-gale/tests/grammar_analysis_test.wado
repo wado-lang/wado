@@ -13,20 +13,20 @@ fn mk_ctx_with(rules: List<ParserRule>) -> GrammarAnalysis {
 
 fn depth_names(ctx: &GrammarAnalysis, sets: &List<List<i32>>) -> List<List<String>> {
     let mut out: List<List<String>> = [];
-    for let set of sets {
-        out.push(ctx.token_names_of(set));
+    for let set of &sets {
+        out.push(ctx.token_names_of(&set));
     }
     return out;
 }
 
 fn tail_greedy_names<S: AsStrSlice>(ctx: &mut GrammarAnalysis, rule: S, visiting: &mut List<String>) -> List<String> {
-    let ids = ctx.tail_greedy_first_of_rule(rule, visiting);
+    let ids = ctx.tail_greedy_first_of_rule(rule, &mut visiting);
     return ctx.token_names_of(&ids);
 }
 
 fn position_names(ctx: &mut GrammarAnalysis, elements: &List<Element>, start: i32, max_k: i32) -> List<List<String>> {
-    let sets = ctx.position_first_sets_from(elements, start, max_k);
-    return depth_names(ctx, &sets);
+    let sets = ctx.position_first_sets_from(&elements, start, max_k);
+    return depth_names(&ctx, &sets);
 }
 
 fn deep_position_names(
@@ -36,8 +36,8 @@ fn deep_position_names(
     max_k: i32,
     visiting: &mut List<String>,
 ) -> [List<List<String>>, i32] {
-    let [sets, consumed] = ctx.deep_position_first_sets_from(elements, start, max_k, visiting);
-    return [depth_names(ctx, &sets), consumed];
+    let [sets, consumed] = ctx.deep_position_first_sets_from(&elements, start, max_k, &mut visiting);
+    return [depth_names(&ctx, &sets), consumed];
 }
 
 test "tail_greedy_first: rule with tail-position Optional token" {
@@ -498,7 +498,7 @@ test "deep_position_first_sets_from: halt inside Label stops outer walk" {
     let expected_z: List<String> = ["TokenKind::Z"];
     let mut z_at_misaligned_depth = false;
     for let depth_set of &prefixes {
-        if *depth_set == expected_z {
+        if depth_set == expected_z {
             z_at_misaligned_depth = true;
         }
     }

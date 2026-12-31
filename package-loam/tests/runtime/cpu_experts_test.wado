@@ -33,7 +33,7 @@ fn computes_as_decomposed<E: Element>() {
     c.up.2 = c.up.2.converted::<E>().converted::<f32>();
     c.down.1 = c.down.1.converted::<E>().converted::<f32>();
     c.down.2 = c.down.2.converted::<E>().converted::<f32>();
-    let held = |t: &HostWeight| HostExperts::of(t);
+    let held = |t: &HostWeight| HostExperts::of(&t);
     let weights: List<HostExperts> = [
         held(&HostWeight::of(&c.up.0)),
         held(&HostWeight::of(&c.up.1.converted::<E>())),
@@ -89,10 +89,10 @@ test "a block's zero point takes off what the center does of values shifted by i
     let down = shifted(64, 2);
     let mut held: List<HostExperts> = [];
     for let w of &up {
-        held.push(HostExperts::of(w));
+        held.push(HostExperts::of(&w));
     }
     for let w of &down {
-        held.push(HostExperts::of(w));
+        held.push(HostExperts::of(&w));
     }
     let projection = |at: i32, zero_pointed: bool| HostProjection {
         packed: at + if zero_pointed { 0 } else { 2 },

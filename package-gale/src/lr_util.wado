@@ -23,13 +23,13 @@ internal fn lr_alt_has_suffix(alt: &Alternative) -> bool {
 /// Whether a left-recursive alternative is ANTLR4's binary shape, `e ... e`,
 /// rather than a suffix (`e ...` ending elsewhere).
 internal fn lr_alt_is_binary<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> bool {
-    return lr_alt_has_suffix(alt) && element_is_self_ref(&alt.elements[alt.elements.len() - 1], rule_name);
+    return lr_alt_has_suffix(&alt) && element_is_self_ref(&alt.elements[alt.elements.len() - 1], rule_name);
 }
 
 /// Whether any alternative is directly left-recursive. ANTLR4 rewrites only
 /// direct LR (`vendor/antlr4/doc/left-recursion.md`).
 internal fn rule_is_left_recursive(rule: &ParserRule) -> bool {
-    return rule.alternatives.into_iter().any(&|alt| alt_is_left_recursive(&alt, &rule.name));
+    return rule.alternatives.into_iter().any(&|alt| alt_is_left_recursive(&alt, rule.name));
 }
 
 /// True iff the alternative matches ANTLR4's `prefix` shape from
@@ -48,7 +48,7 @@ internal fn rule_is_left_recursive(rule: &ParserRule) -> bool {
 /// Gale's IR has already stripped action bodies and semantic predicates,
 /// so the upstream `epsilonElement*` tail collapses to the empty case.
 fn is_prefix_alt<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> bool {
-    if alt_is_left_recursive(alt, rule_name) {
+    if alt_is_left_recursive(&alt, rule_name) {
         return false;
     }
     if alt.elements.len() == 0 {
@@ -61,8 +61,8 @@ fn is_prefix_alt<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> bool {
 /// True iff the element is a RuleRef to `rule_name`, possibly labeled, so a
 /// labeled self-ref (`b=e`) is still recognised.
 internal fn element_is_self_ref<S: AsStrSlice>(elem: &Element, rule_name: S) -> bool {
-    if let RuleRef(r) = &unwrap_label(elem) {
-        return rule_name.eq_str(&r.name);
+    if let RuleRef(r) = &unwrap_label(&elem) {
+        return rule_name.eq_str(r.name);
     }
     return false;
 }
@@ -71,10 +71,10 @@ internal fn element_is_self_ref<S: AsStrSlice>(elem: &Element, rule_name: S) -> 
 /// the LR classifiers so labeled self-refs are recognised as
 /// self-refs.
 internal fn unwrap_label(elem: &Element) -> &Element {
-    if let Label(lab) = elem {
+    if let Label(lab) = &elem {
         yield &lab.element;
     } else {
-        yield elem;
+        yield &elem;
     }
 }
 
@@ -98,13 +98,13 @@ internal fn compute_prefix_self_ref_min_prec(rule: &ParserRule, alt_index: i32) 
         return 0;
     }
     let alt = alts[alt_index];
-    if !is_prefix_alt(&alt, &rule_name) {
+    if !is_prefix_alt(&alt, rule_name) {
         return 0;
     }
     let mut lr_after = 0;
     let mut has_any_lr = false;
     for let mut i = 0; i < alts.len(); i += 1 {
-        if alt_is_left_recursive(&alts[i], &rule_name) {
+        if alt_is_left_recursive(&alts[i], rule_name) {
             has_any_lr = true;
             if i > alt_index {
                 lr_after += 1;

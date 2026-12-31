@@ -27,10 +27,10 @@ pub fn window_over(
     owed: &mut List<Condition>,
 ) -> Result<Geometry, AttrError> {
     let spatial = input.len();
-    let strides = ints(node, "strides", spatial, 1)?;
-    let dilations = ints(node, "dilations", spatial, 1)?;
+    let strides = ints(&node, "strides", spatial, 1)?;
+    let dilations = ints(&node, "dilations", spatial, 1)?;
     let mode = node.string_attr("auto_pad")?;
-    let written = ints(node, "pads", 2 * spatial, 0)?;
+    let written = ints(&node, "pads", 2 * spatial, 0)?;
     let site = node.site();
     let mut leading: List<Poly> = [];
     let mut trailing: List<Poly> = [];
@@ -61,7 +61,7 @@ pub fn window_over(
         let padded = add(&x, &Poly::constant(before + after));
         let span = diff(&padded, &Poly::constant(reach));
         owe(
-            owed,
+            &mut owed,
             &site,
             &span,
             `the padded input's ${padded} must hold the kernel's reach of ${reach} along spatial axis ${i}`,
@@ -91,15 +91,15 @@ pub fn window_over(
 // asserts: an extent is at most `i32::MAX`, and an attribute is an `i32`.
 
 fn add(a: &Poly, b: &Poly) -> Poly {
-    return a.try_add(b).unwrap();
+    return a.try_add(&b).unwrap();
 }
 
 fn diff(a: &Poly, b: &Poly) -> Poly {
-    return a.try_sub(b).unwrap();
+    return a.try_sub(&b).unwrap();
 }
 
 fn times(a: &Poly, b: &Poly) -> Poly {
-    return a.try_mul(b).unwrap();
+    return a.try_mul(&b).unwrap();
 }
 
 /// The `kernel_shape` of a pool over `spatial` axes, which has no weight to read
@@ -108,7 +108,7 @@ pub fn pool_kernel(node: &Node, spatial: i32) -> Result<List<i32>, AttrError> {
     if node.attr("kernel_shape") matches { null } {
         return Result::Err(absent("kernel_shape"));
     }
-    return ints(node, "kernel_shape", spatial, 1);
+    return ints(&node, "kernel_shape", spatial, 1);
 }
 
 /// An integer list attribute of `count` entries no smaller than `least`, each

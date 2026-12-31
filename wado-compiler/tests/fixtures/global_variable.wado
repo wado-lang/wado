@@ -78,7 +78,7 @@ global UNSIGNED_WRAPS: i64 = (3000000000 as u32 * 2) as i64;
 global DEFAULT_LEVEL: Level = Level::Debug;
 global mut RUNTIME_LEVEL: Level = DEFAULT_LEVEL;
 
-global mut current_counter: Option<&mut Counter> = null;
+global mut current_counter: Option<Shared<Counter>> = null;
 
 variant Shape {
     Dot,
@@ -127,7 +127,7 @@ fn take(u: ()) -> i32 {
 
 fn read_counter() -> i32 {
     if let Some(c) = &current_counter {
-        return c.value;
+        return c.value.value;
     }
     return -1;
 }
@@ -277,12 +277,11 @@ test "a genuinely nullable global keeps its None" {
     // Two distinct uses of nullable global storage were conflated: a
     // *lazy-init* nullable (a non-Option ref global whose initializer is not
     // constant, narrowed with `ref.as_non_null` after init) and a *genuinely*
-    // nullable `Option<&T>` whose `null` is the intended value. The narrowing
+    // nullable `Option<Shared<T>>` whose `null` is the intended value. The narrowing
     // was applied to both, so a `None` read trapped.
     current_counter = null;
     assert read_counter() == -1;
-    let mut c = Counter { value: 7 };
-    current_counter = Option::Some(&mut c);
+    current_counter = Option::Some(Shared::new(Counter { value: 7 }));
     assert read_counter() == 7;
     current_counter = null;
     assert read_counter() == -1;

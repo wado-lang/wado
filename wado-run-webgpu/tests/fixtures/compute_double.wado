@@ -74,7 +74,7 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
     });
     let pipeline = device.create_compute_pipeline(GpuComputePipelineDescriptor {
         compute: GpuProgrammableStage {
-            module: &module,
+            module: Borrow::of(&module),
             entry_point: Option::Some("main"),
             constants: null,
         },
@@ -84,12 +84,12 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
 
     let layout = pipeline.get_bind_group_layout(0);
     let group = device.create_bind_group(GpuBindGroupDescriptor {
-        layout: &layout,
+        layout: Borrow::of(&layout),
         entries: [
             GpuBindGroupEntry {
                 binding: 0,
                 resource: GpuBindingResource::GpuBufferBinding(GpuBufferBinding {
-                    buffer: &storage,
+                    buffer: Borrow::of(&storage),
                     offset: null,
                     size: null,
                 }),
@@ -104,13 +104,13 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
         label: null,
     }));
     pass.set_pipeline(&pipeline);
-    let _ = pass.set_bind_group(0, Option::Some(&group), null, null, null);
+    let _ = pass.set_bind_group(0, Option::Some(Borrow::of(&group)), null, null, null);
     pass.dispatch_workgroups(count, null, null);
     pass.end();
     encoder.copy_buffer_to_buffer(&storage, null, &readback, null, Option::Some(bytes));
     let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
     let queue = device.queue();
-    queue.submit([&commands]);
+    queue.submit([Borrow::of(&commands)]);
     queue.on_submitted_work_done().wait();
 
     if readback.map_async(GpuMapMode::Read, null, null).wait().is_err() {

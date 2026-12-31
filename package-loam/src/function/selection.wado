@@ -70,15 +70,15 @@ internal fn merged_selections(
     ];
     let row = body.held_within(&rows, &body.extent(&table, 0));
     // Many queries may map to one cached row, which is made distinct once.
-    let base = Selection::prefix(body, table, &counts).at_rows(body, &row);
+    let base = Selection::prefix(&mut body, table, &counts).at_rows(&mut body, &row);
     let more = if ranged {
         // The base repeats at most its own width of a range, so a range cut
         // here still overflows wherever the whole one would.
         let cut = body.binary(_::Add, &body.extents(&table, 1, null), &body.ints([most + 1]));
-        Selection::range_past(decomposed, body, [first, second], &cut, &base);
+        Selection::range_past(&decomposed, &mut body, [first, second], &cut, &base);
     } else {
-        let own = Selection::prefix(body, first, &second);
-        let is_new = body.negated(&own.repeats(body, &base, false));
+        let own = Selection::prefix(&mut body, first, &second);
+        let is_new = body.negated(&own.repeats(&mut body, &base, false));
         Selection { ..own, present: body.binary(_::And, &own.present, &is_new) };
     };
     let is_mapped = body.binary(_::Equal, &rows, &row);
@@ -97,12 +97,12 @@ internal fn merged_selections(
     let overflows = body.binary(_::Less, &body.whole(most), &total);
     let status = body.node(_::Where, [valid, body.node(_::Where, [overflows, body.whole(2), zero], []), one], []);
     let place = body.binary(_::Sub, &body.binary(_::CumSum, &kept, &one), &one);
-    let merged = placed(decomposed, body, &entries, [place, is_kept], &body.ints([most]), &none);
+    let merged = placed(&decomposed, &mut body, &entries, [place, is_kept], &body.ints([most]), &none);
 
     let succeeded = body.binary(_::Equal, &status, &zero);
     let column = body.binary(_::Unsqueeze, &succeeded, &body.ints([1]));
     let mut written = |value: String, name: &Option<String>| {
-        body.output_as(body.cast_to(value, ElementKind::I32), name);
+        body.output_as(body.cast_to(value, ElementKind::I32), &name);
     };
     written(body.node(_::Where, [succeeded, total, zero], []), &selected_counts);
     written(status, &status_given);
@@ -123,24 +123,24 @@ internal fn placed(
 ) -> String {
     let [position, is_kept] = at;
     // One slot past the last takes every element that has no place.
-    let has_place = body.binary(_::And, &is_kept, &body.binary(_::Less, &position, width));
-    let slots = body.node(_::Where, [has_place, position, *width], []);
-    let blank = body.binary(_::Expand, fill, &body.joined([
-        body.extents(values, 0, Option::Some(1)),
-        body.binary(_::Add, width, &body.ints([1])),
+    let has_place = body.binary(_::And, &is_kept, &body.binary(_::Less, &position, &width));
+    let slots = body.node(_::Where, [has_place, position, width], []);
+    let blank = body.binary(_::Expand, &fill, &body.joined([
+        body.extents(&values, 0, Option::Some(1)),
+        body.binary(_::Add, &width, &body.ints([1])),
     ]));
     let written = body.scattered_at(
-        decomposed,
+        &decomposed,
         &blank,
-        [body.positions_along(values, 0, 2), slots],
+        [body.positions_along(&values, 0, 2), slots],
         [],
-        values,
+        &values,
         "none",
     );
     return body.node(_::Slice, [
         written,
         body.ints([0]),
-        *width,
+        width,
         body.ints([1]),
     ], []);
 }
@@ -151,7 +151,7 @@ internal fn placed(
 internal fn marked(decomposed: &Decomposed, body: &mut FunctionBody, at: [String, String], width: &String) -> String {
     let zero = body.whole(0);
     let ones = body.binary(_::Expand, &body.whole(1), &body.unary(_::Shape, &at.0));
-    return body.binary(_::Less, &zero, &placed(decomposed, body, &ones, at, width, &zero));
+    return body.binary(_::Less, &zero, &placed(&decomposed, &mut body, &ones, at, &width, &zero));
 }
 
 /// `table`, whose first axis is slots, with each of `rows` at the one `slots`,
@@ -164,30 +164,30 @@ internal fn replaced(
     rows: &String,
     slots: &String,
 ) -> String {
-    let count = body.extents(rows, 0, Option::Some(1));
+    let count = body.extents(&rows, 0, Option::Some(1));
     let zero = body.whole(0);
     let as_row = body.ints([0]);
-    let at = body.binary(_::Unsqueeze, slots, &as_row);
+    let at = body.binary(_::Unsqueeze, &slots, &as_row);
     let own = body.binary(_::Unsqueeze, &body.counted_to(0, &count), &as_row);
     let is_written = body.binary(_::LessOrEqual, &zero, &at);
     // The row of each slot is looked up, so that one scatter of indices serves
     // rows of any shape.
     let row = placed(
-        decomposed,
-        body,
+        &decomposed,
+        &mut body,
         &own,
         [at, is_written],
-        &body.extents(table, 0, Option::Some(1)),
+        &body.extents(&table, 0, Option::Some(1)),
         &body.whole(-1),
     );
     let flat = body.binary(_::Squeeze, &row, &as_row);
     let shape = body.joined([
-        body.extents(table, 0, Option::Some(1)),
-        body.binary(_::Expand, &body.ints([1]), &body.binary(_::Sub, &body.rank(table), &body.ints([1]))),
+        body.extents(&table, 0, Option::Some(1)),
+        body.binary(_::Expand, &body.ints([1]), &body.binary(_::Sub, &body.rank(&table), &body.ints([1]))),
     ]);
     let is_new = body.shaped(&body.binary(_::LessOrEqual, &zero, &flat), [shape]);
-    let new = body.binary(_::Gather, &body.binary(_::CastLike, rows, table), &body.held_within(&flat, &count));
-    return body.node(_::Where, [is_new, new, *table], []);
+    let new = body.binary(_::Gather, &body.binary(_::CastLike, &rows, &table), &body.held_within(&flat, &count));
+    return body.node(_::Where, [is_new, new, table], []);
 }
 
 /// Distinct indices in rows, in int64.
@@ -208,17 +208,17 @@ impl Selection {
         let present = body.binary(
             _::Less,
             &body.counted_to(0, &width),
-            &body.binary(_::Unsqueeze, counts, &body.ints([1])),
+            &body.binary(_::Unsqueeze, &counts, &body.ints([1])),
         );
         let is_negative = body.binary(_::And, &present, &body.binary(_::Less, &rows, &zero));
         let negatives = body.reduced_away(_::ReduceSum, &body.cast_to(is_negative, ElementKind::I64), [1]);
         let valid = body.folded(_::And, [
-            body.binary(_::LessOrEqual, &zero, counts),
-            body.binary(_::LessOrEqual, counts, &width),
+            body.binary(_::LessOrEqual, &zero, &counts),
+            body.binary(_::LessOrEqual, &counts, &width),
             body.binary(_::Equal, &negatives, &zero),
         ]);
         let every = Selection { entries: rows, present, valid };
-        let is_first = body.negated(&every.repeats(body, &every, true));
+        let is_first = body.negated(&every.repeats(&mut body, &every, true));
         return Selection { ..every, present: body.binary(_::And, &present, &is_first) };
     }
 
@@ -235,11 +235,11 @@ impl Selection {
         let [starts, ends] = bounds;
         let column = body.ints([1]);
         let first = body.binary(_::Unsqueeze, &starts, &column);
-        let entries = body.binary(_::Add, &first, &body.counted_to(0, cut));
+        let entries = body.binary(_::Add, &first, &body.counted_to(0, &cut));
         let zero = body.whole(0);
         let position = body.binary(_::Sub, &base.entries, &first);
         let is_past = body.binary(_::And, &base.present, &body.binary(_::LessOrEqual, &zero, &position));
-        let is_new = body.negated(&marked(decomposed, body, [position, is_past], cut));
+        let is_new = body.negated(&marked(&decomposed, &mut body, [position, is_past], &cut));
         let is_in = body.binary(_::Less, &entries, &body.binary(_::Unsqueeze, &ends, &column));
         return Selection {
             entries,
@@ -255,9 +255,9 @@ impl Selection {
     /// The rows `at` names.
     fn at_rows(&self, body: &mut FunctionBody, at: &String) -> Selection {
         return Selection {
-            entries: body.binary(_::Gather, &self.entries, at),
-            present: body.binary(_::Gather, &self.present, at),
-            valid: body.binary(_::Gather, &self.valid, at),
+            entries: body.binary(_::Gather, &self.entries, &at),
+            present: body.binary(_::Gather, &self.present, &at),
+            valid: body.binary(_::Gather, &self.valid, &at),
         };
     }
 

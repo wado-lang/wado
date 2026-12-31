@@ -154,9 +154,9 @@ fn bound_of(m: &Named) -> Modules {
 
 /// A module whose items `bound` bounds, holding what may stand in one.
 fn bounded_lib(bound: &Named) -> File {
-    let mut lines = [`#![internal(${paths(bound_of(bound), "../")})]`] as List<String>;
+    let mut lines = [`#![internal(${paths(bound_of(&bound), "../")})]`] as List<String>;
     for let m of ladder() {
-        if bounded_reach(Modules::Lib, m.modifier, bound_of(bound)) != null {
+        if bounded_reach(Modules::Lib, m.modifier, bound_of(&bound)) != null {
             lines.push(item("fn", &m, `${bound.tag}_${m.tag}`));
         }
     }
@@ -324,18 +324,18 @@ fn pair(
     let mut written: List<File> = [];
     for let accepted of [true, false] as List<bool> {
         let mut lines: List<String> = HEADER.split("\n").collect();
-        lines.extend(before);
+        lines.extend(&before);
         let mut errors: List<String> = [];
-        for let case of *cases {
+        for let case of &cases {
             if case.accepted != accepted {
                 continue;
             }
             lines.push(case.line);
             if !accepted {
-                errors.push(`:${lines.len()}:${case.line.find(&case.at).unwrap() + 1}: `);
+                errors.push(`:${lines.len()}:${case.line.find(case.at).unwrap() + 1}: `);
             }
         }
-        lines.extend(after);
+        lines.extend(&after);
         let mut data: List<String> = ["\"test\": {}"];
         if site == Modules::Other {
             data.push(`"dependencies": {${dependencies()}}`);
@@ -392,7 +392,7 @@ fn existing() -> List<String> with Preopens {
     let mut out: List<String> = [];
     for let dir of ["", "sub/"] as List<String> {
         for let entry of fs::read_dir(`${FIXTURES}/${dir}`).unwrap() {
-            if entry.name.starts_with(&PREFIX) {
+            if entry.name.starts_with(PREFIX) {
                 out.push(`${dir}${entry.name}`);
             }
         }

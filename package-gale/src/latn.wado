@@ -62,11 +62,11 @@ internal struct LatnResult {
 /// True when the grammar has at least one ATN-class lexer rule. Gates the
 /// whole lexer-ATN path: builder, blob, runtime fragment.
 internal fn grammar_needs_latn(grammar: &Grammar) -> bool {
-    return grammar.lexer_rules.into_iter().any(&|rule| rule_needs_latn(grammar, &rule));
+    return grammar.lexer_rules.into_iter().any(&|rule| rule_needs_latn(&grammar, &rule));
 }
 
 fn rule_needs_latn(grammar: &Grammar, rule: &LexerRule) -> bool {
-    return !rule.is_virtual() && lexer_rule_is_atn_class(rule, &grammar.lexer_rules);
+    return !rule.is_virtual() && lexer_rule_is_atn_class(&rule, &grammar.lexer_rules);
 }
 
 /// A lexer rule is ATN-class when a non-greedy repeat and the recursion that
@@ -93,9 +93,9 @@ internal fn lexer_rule_is_atn_class(rule: &LexerRule, all_rules: &List<LexerRule
     // `false` at. `elem_calls_recursive_ng_rule` marks a name before walking
     // into it, so termination never needed the seed.
     let mut reach_visited: List<String> = [];
-    return scan_recursive_ng(&rule.name, &rule.body, all_rules)
-        || calls_recursive_ng_rule(&rule.body, all_rules, &mut reach_visited)
-        || scan_undecidable_arms(&rule.body, all_rules, casing_of(rule.case_insensitive), &mut visiting);
+    return scan_recursive_ng(rule.name, &rule.body, &all_rules)
+        || calls_recursive_ng_rule(&rule.body, &all_rules, &mut reach_visited)
+        || scan_undecidable_arms(&rule.body, &all_rules, casing_of(rule.case_insensitive), &mut visiting);
 }
 
 /// A rule that CALLS a recursive rule holding a non-greedy repeat. The loop's
@@ -113,9 +113,9 @@ fn calls_recursive_ng_rule(
     all_rules: &List<LexerRule>,
     visited: &mut List<String>,
 ) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         for let elem of &alt.elements {
-            if elem_calls_recursive_ng_rule(elem, all_rules, visited) {
+            if elem_calls_recursive_ng_rule(&elem, &all_rules, &mut visited) {
                 return true;
             }
         }
@@ -145,16 +145,16 @@ fn recursion_and_non_greedy_are_siblings<S: AsStrSlice>(
         // Seeded with the rule, so the recursion being established here is not
         // itself walked looking for the loop.
         let mut ng_visiting: List<String> = [rn.to_string()];
-        if lexer_alts_reach(rn, &one, all_rules, true, &mut self_visited) {
+        if lexer_alts_reach(rn, &one, &all_rules, true, &mut self_visited) {
             recursing.push(i);
         }
-        if lexer_alts_have_non_greedy(&one, all_rules, &mut ng_visiting) {
+        if lexer_alts_have_non_greedy(&one, &all_rules, &mut ng_visiting) {
             non_greedy.push(i);
         }
     }
     for let r of &recursing {
         for let g of &non_greedy {
-            if *r != *g {
+            if r != g {
                 return true;
             }
         }
@@ -163,25 +163,25 @@ fn recursion_and_non_greedy_are_siblings<S: AsStrSlice>(
 }
 
 fn elem_calls_recursive_ng_rule(elem: &LexerElement, all_rules: &List<LexerRule>, visited: &mut List<String>) -> bool {
-    if let RuleRef(rn) = *elem {
-        for let v of visited {
-            if *v == rn {
+    if let RuleRef(rn) = elem {
+        for let v of &mut visited {
+            if v == rn {
                 return false;
             }
         }
         visited.push(rn);
-        let Some(target) = find_lexer_rule(all_rules, &rn) else {
+        let Some(target) = find_lexer_rule(&all_rules, rn) else {
             return false;
         };
-        if recursion_and_non_greedy_are_siblings(&rn, &target.body, all_rules) {
+        if recursion_and_non_greedy_are_siblings(rn, &target.body, &all_rules) {
             return true;
         }
-        return calls_recursive_ng_rule(&target.body, all_rules, visited);
+        return calls_recursive_ng_rule(&target.body, &all_rules, &mut visited);
     }
-    return match *elem {
-        Group(alts) => calls_recursive_ng_rule(&alts, all_rules, visited),
-        Repeat(rep) => elem_calls_recursive_ng_rule(&rep.element, all_rules, visited),
-        Not(n) => elem_calls_recursive_ng_rule(&n.element, all_rules, visited),
+    return match elem {
+        Group(alts) => calls_recursive_ng_rule(&alts, &all_rules, &mut visited),
+        Repeat(rep) => elem_calls_recursive_ng_rule(&rep.element, &all_rules, &mut visited),
+        Not(n) => elem_calls_recursive_ng_rule(&n.element, &all_rules, &mut visited),
         _ => false,
     };
 }
@@ -196,9 +196,9 @@ fn scan_undecidable_arms(
     casing: Casing,
     visiting: &mut List<String>,
 ) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         for let elem of &alt.elements {
-            if scan_undecidable_arms_elem(elem, all_rules, casing, visiting) {
+            if scan_undecidable_arms_elem(&elem, &all_rules, casing, &mut visiting) {
                 return true;
             }
         }
@@ -212,22 +212,22 @@ fn scan_undecidable_arms_elem(
     casing: Casing,
     visiting: &mut List<String>,
 ) -> bool {
-    match *elem {
+    match elem {
         Repeat(rep) => {
             if !rep.non_greedy && rep.kind matches { _::Star | _::Plus } {
                 if let Group(inner) = &rep.element {
-                    if lexer_alts_contested(inner, all_rules, casing) {
+                    if lexer_alts_contested(&inner, &all_rules, casing) {
                         return true;
                     }
                 }
             }
-            return scan_undecidable_arms_elem(&rep.element, all_rules, casing, visiting);
+            return scan_undecidable_arms_elem(&rep.element, &all_rules, casing, &mut visiting);
         },
         Group(inner) => {
-            return scan_undecidable_arms(&inner, all_rules, casing, visiting);
+            return scan_undecidable_arms(&inner, &all_rules, casing, &mut visiting);
         },
         Not(n) => {
-            return scan_undecidable_arms_elem(&n.element, all_rules, casing, visiting);
+            return scan_undecidable_arms_elem(&n.element, &all_rules, casing, &mut visiting);
         },
         RuleRef(name) => {
             // The arms are as undecidable behind a reference as in the body:
@@ -236,11 +236,11 @@ fn scan_undecidable_arms_elem(
             if visiting.contains(&name) {
                 return false;
             }
-            let Some(r) = find_lexer_rule(all_rules, &name) else {
+            let Some(r) = find_lexer_rule(&all_rules, name) else {
                 return false;
             };
             visiting.push(name);
-            let found = scan_undecidable_arms(&r.body, all_rules, callee_casing(&r, all_rules, casing), visiting);
+            let found = scan_undecidable_arms(&r.body, &all_rules, callee_casing(&r, &all_rules, casing), &mut visiting);
             visiting.pop();
             return found;
         },
@@ -251,9 +251,9 @@ fn scan_undecidable_arms_elem(
 }
 
 fn scan_recursive_ng<S: AsStrSlice>(name: S, alts: &List<LexerAlternative>, all_rules: &List<LexerRule>) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         for let elem of &alt.elements {
-            if scan_recursive_ng_elem(name, elem, all_rules) {
+            if scan_recursive_ng_elem(name, &elem, &all_rules) {
                 return true;
             }
         }
@@ -262,21 +262,21 @@ fn scan_recursive_ng<S: AsStrSlice>(name: S, alts: &List<LexerAlternative>, all_
 }
 
 fn scan_recursive_ng_elem<S: AsStrSlice>(name: S, elem: &LexerElement, all_rules: &List<LexerRule>) -> bool {
-    match *elem {
+    match elem {
         Repeat(rep) => {
             if rep.non_greedy {
                 let mut visited: List<String> = [];
-                if lexer_elem_reaches(name, &rep.element, all_rules, true, &mut visited) {
+                if lexer_elem_reaches(name, &rep.element, &all_rules, true, &mut visited) {
                     return true;
                 }
             }
-            return scan_recursive_ng_elem(name, &rep.element, all_rules);
+            return scan_recursive_ng_elem(name, &rep.element, &all_rules);
         },
         Group(alts) => {
-            return scan_recursive_ng(name, &alts, all_rules);
+            return scan_recursive_ng(name, &alts, &all_rules);
         },
         Not(n) => {
-            return scan_recursive_ng_elem(name, &n.element, all_rules);
+            return scan_recursive_ng_elem(name, &n.element, &all_rules);
         },
         _ => {
         },
@@ -319,9 +319,9 @@ internal fn build_latn(grammar: &Grammar) -> LatnResult {
     let mut seen: List<String> = [];
     let mut atn_class_rules: List<String> = [];
     for let rule of &grammar.lexer_rules {
-        if rule_needs_latn(grammar, rule) {
+        if rule_needs_latn(&grammar, &rule) {
             atn_class_rules.push(rule.name);
-            collect_reachable(&rule.name, &grammar.lexer_rules, &mut incl, &mut seen);
+            collect_reachable(rule.name, &grammar.lexer_rules, &mut incl, &mut seen);
         }
     }
 
@@ -340,7 +340,7 @@ internal fn build_latn(grammar: &Grammar) -> LatnResult {
         b.rule_stop.push(stop);
     }
     for let mut i = 0; i < incl.len(); i += 1 {
-        if let Some(rule) = find_lexer_rule(&grammar.lexer_rules, &incl[i]) {
+        if let Some(rule) = find_lexer_rule(&grammar.lexer_rules, incl[i]) {
             b.ci = rule.case_insensitive;
             let body = build_alternation(&mut b, &rule.body);
             b.add_eps(b.rule_start[i], body.0);
@@ -368,13 +368,13 @@ fn collect_reachable<S: AsStrSlice>(
     incl: &mut List<String>,
     seen: &mut List<String>,
 ) {
-    for let s of seen {
+    for let s of &mut seen {
         if name.eq_str(s) {
             return;
         }
     }
     seen.push(name.to_string());
-    let rule = find_lexer_rule(all_rules, name);
+    let rule = find_lexer_rule(&all_rules, name);
     if rule matches { null } {
         return;
     }
@@ -383,25 +383,25 @@ fn collect_reachable<S: AsStrSlice>(
         let mut refs: List<String> = [];
         collect_refs_in_alts(&r.body, &mut refs);
         for let rn of refs {
-            collect_reachable(&rn, all_rules, incl, seen);
+            collect_reachable(rn, &all_rules, &mut incl, &mut seen);
         }
     }
 }
 
 fn collect_refs_in_alts(alts: &List<LexerAlternative>, out: &mut List<String>) {
-    for let alt of alts {
+    for let alt of &alts {
         for let elem of &alt.elements {
-            collect_refs_in_elem(elem, out);
+            collect_refs_in_elem(&elem, &mut out);
         }
     }
 }
 
 fn collect_refs_in_elem(elem: &LexerElement, out: &mut List<String>) {
-    match *elem {
+    match elem {
         RuleRef(rn) => out.push(rn),
-        Group(alts) => collect_refs_in_alts(&alts, out),
-        Repeat(rep) => collect_refs_in_elem(&rep.element, out),
-        Not(n) => collect_refs_in_elem(&n.element, out),
+        Group(alts) => collect_refs_in_alts(&alts, &mut out),
+        Repeat(rep) => collect_refs_in_elem(&rep.element, &mut out),
+        Not(n) => collect_refs_in_elem(&n.element, &mut out),
         _ => {
         },
     }
@@ -410,8 +410,8 @@ fn collect_refs_in_elem(elem: &LexerElement, out: &mut List<String>) {
 fn build_alternation(b: &mut LatnBuilder, alts: &List<LexerAlternative>) -> [i32, i32] {
     let start = b.new_state(ATN_BLOCK_START);
     let end = b.new_state(ATN_BLOCK_END);
-    for let alt of alts {
-        let seg = build_sequence(b, &alt.elements);
+    for let alt of &alts {
+        let seg = build_sequence(&mut b, &alt.elements);
         b.add_eps(start, seg.0);
         b.add_eps(seg.1, end);
     }
@@ -424,8 +424,8 @@ fn build_alternation(b: &mut LatnBuilder, alts: &List<LexerAlternative>) -> [i32
 fn build_sequence(b: &mut LatnBuilder, elements: &List<LexerElement>) -> [i32, i32] {
     let entry = b.new_state(ATN_BASIC);
     let mut cursor = entry;
-    for let elem of elements {
-        let seg = build_element(b, elem);
+    for let elem of &elements {
+        let seg = build_element(&mut b, &elem);
         b.add_eps(cursor, seg.0);
         cursor = seg.1;
     }
@@ -433,21 +433,21 @@ fn build_sequence(b: &mut LatnBuilder, elements: &List<LexerElement>) -> [i32, i
 }
 
 fn build_element(b: &mut LatnBuilder, elem: &LexerElement) -> [i32, i32] {
-    return match *elem {
-        Literal(s) => build_literal(b, &s),
-        CharRange(r) => ranges_segment(b, &ci_ranges(b.ci, r.0, r.1)),
-        CharClass(cc) => ranges_segment(b, &class_ranges(&cc, b.ci)),
-        _::AnyChar => ranges_segment(b, &[
+    return match elem {
+        Literal(s) => build_literal(&mut b, s),
+        CharRange(r) => ranges_segment(&mut b, &ci_ranges(b.ci, r.0, r.1)),
+        CharClass(cc) => ranges_segment(&mut b, &class_ranges(&cc, b.ci)),
+        _::AnyChar => ranges_segment(&mut b, &[
             [0, CODE_POINT_MAX],
         ]),
         Not(n) => {
             let pos = positive_ranges(&n.element, b.ci);
             assert !pos.is_empty(), "gale: `~(...)` over an empty set would match anything, so it is unsupported";
-            ranges_segment(b, &complement_code_points(&pos));
+            ranges_segment(&mut b, &complement_code_points(&pos));
         },
-        RuleRef(name) => rule_segment(b, &name),
-        Group(g) => build_alternation(b, &g),
-        Repeat(rep) => build_repeat(b, rep.kind, rep.non_greedy, &rep.element),
+        RuleRef(name) => rule_segment(&mut b, name),
+        Group(g) => build_alternation(&mut b, &g),
+        Repeat(rep) => build_repeat(&mut b, rep.kind, rep.non_greedy, &rep.element),
     };
 }
 
@@ -491,7 +491,7 @@ fn build_literal<S: AsStrSlice>(b: &mut LatnBuilder, text: S) -> [i32, i32] {
 fn ranges_segment(b: &mut LatnBuilder, ranges: &List<[i32, i32]>) -> [i32, i32] {
     let from = b.new_state(ATN_BASIC);
     let to = b.new_state(ATN_BASIC);
-    for let r of ranges {
+    for let r of &ranges {
         b.add_trans(from, AtnTransition { kind: ATN_TR_ATOM, target: to, label: r.0, follow: r.1 });
     }
     return [from, to];
@@ -518,7 +518,7 @@ fn build_repeat(b: &mut LatnBuilder, kind: RepeatKind, non_greedy: bool, inner: 
         _::Optional => {
             let start = b.new_state(ATN_BLOCK_START);
             let end = b.new_state(ATN_BLOCK_END);
-            let seg = build_element(b, inner);
+            let seg = build_element(&mut b, &inner);
             if non_greedy {
                 b.add_eps(start, end);
                 b.add_eps(start, seg.0);
@@ -532,7 +532,7 @@ fn build_repeat(b: &mut LatnBuilder, kind: RepeatKind, non_greedy: bool, inner: 
         _::Star => {
             let entry = b.new_state(ATN_STAR_LOOP_ENTRY);
             let end = b.new_state(ATN_LOOP_END);
-            let seg = build_element(b, inner);
+            let seg = build_element(&mut b, &inner);
             let back = b.new_state(ATN_STAR_LOOP_BACK);
             if non_greedy {
                 b.add_eps(entry, end);
@@ -546,7 +546,7 @@ fn build_repeat(b: &mut LatnBuilder, kind: RepeatKind, non_greedy: bool, inner: 
             [entry, end];
         },
         _::Plus => {
-            let seg = build_element(b, inner);
+            let seg = build_element(&mut b, &inner);
             let back = b.new_state(ATN_PLUS_LOOP_BACK);
             let end = b.new_state(ATN_LOOP_END);
             b.add_eps(seg.1, back);
@@ -566,7 +566,7 @@ fn build_repeat(b: &mut LatnBuilder, kind: RepeatKind, non_greedy: bool, inner: 
 /// the g4 parser admits only as a single char, a range, a class, or a block of
 /// those (`is_valid_lexer_not_element`).
 fn positive_ranges(elem: &LexerElement, ci: bool) -> List<[i32, i32]> {
-    return match *elem {
+    return match elem {
         CharRange(r) => ci_ranges(ci, r.0, r.1),
         CharClass(cc) => class_ranges(&cc, ci),
         Literal(s) => {
@@ -590,7 +590,7 @@ fn class_ranges(cc: &CharClass, ci: bool) -> List<[i32, i32]> {
     let mut ranges: List<[i32, i32]> = [];
     for let r of &cc.ranges {
         for let x of &ci_ranges(ci, r.start, r.end) {
-            ranges.push(*x);
+            ranges.push(x);
         }
     }
     if cc.negated {

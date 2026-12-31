@@ -17,7 +17,7 @@ pub trait PatternPart with () {
 
 impl PatternPart for String {
     fn part(&self) -> Part {
-        return Part::Text(*self);
+        return Part::Text(self);
     }
 }
 
@@ -29,13 +29,13 @@ impl PatternPart for StrSlice {
 
 impl PatternPart for char {
     fn part(&self) -> Part {
-        return Part::Text(`${*self}`);
+        return Part::Text(`${self}`);
     }
 }
 
 impl PatternPart for Regex {
     fn part(&self) -> Part {
-        return Part::Pattern(*self);
+        return Part::Pattern(self);
     }
 }
 
@@ -79,10 +79,10 @@ impl Template {
 fn gather<T: ReflectTemplate<Holes = [..V]>, ..V: PatternPart>(t: &T, syntax: Syntax) -> Regex {
     let mut template = Template { syntax, text: "", holes: [] };
     for let h of ReflectTemplate::<T>::members() {
-        template.text.push_str(h.lit(t));
-        template.hole(h.get(t).part());
+        template.text.push_str(h.lit(&t));
+        template.hole(h.get(&t).part());
     }
-    template.text.push_str(ReflectTemplate::<T>::tail(t));
+    template.text.push_str(ReflectTemplate::<T>::tail(&t));
     return template.build();
 }
 

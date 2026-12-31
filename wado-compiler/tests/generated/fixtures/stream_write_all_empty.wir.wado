@@ -121,9 +121,9 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::ope
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(48)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(49)
+type "functype//core:prelude/traits.wado/core:prelude/async.wado/CopyResult^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]" = fn("core:prelude/async.wado//enum:CopyResult", ref "core:prelude/string.wado//String");  // TypeId(49)
 
-type "functype//core:prelude/traits.wado/core:prelude/async.wado/CopyResult^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]" = fn("core:prelude/async.wado//enum:CopyResult", ref "core:prelude/string.wado//String");  // TypeId(50)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(50)
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(51)
 
@@ -180,7 +180,7 @@ fn "./stream_write_all_empty.wado/$cm_export__run"() {
 condition: tx.write_raw_all(empty.as_slice()) == CopyResult::Completed
 empty.as_slice(): "), used: 149 }, "core:rt/core:rt/inspect_slot<core:prelude/slice.wado/Slice<u8>>"($v_4.repr, 0, 0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 tx.write_raw_all(empty.as_slice()): "), used: 37 }), "core:rt/core:rt/inspect_slot_value<core:prelude/async.wado/CopyResult>"($v_5), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-CopyResult::Completed: "), used: 24 }), "core:rt/core:rt/inspect_slot_value<core:prelude/async.wado/CopyResult>"(0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_3.used);
+CopyResult::Completed: "), used: 24 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("CopyResult::Completed"), used: 21 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_3.used);
         unreachable;
     }
     "wasi/stream-drop-writable"(tx_1);
@@ -750,16 +750,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_4: i32;
+    let $load_5: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, c);
         return;
     }
-    if @unlikely((local.tee $load_4(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_5(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_4 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_5 + 4);
     }
-    self.used = local.tee $load_4(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_4, c);
+    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
+    self.used = self.used + c;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, byte) {
@@ -843,41 +844,41 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
 }
 
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
-    let i: i32;
-    i = 0;
-    b102: block {
-        l103: loop {
-            break_if b102 i >= n;
-            "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
-            i = i + 1;
-            continue l103;
-        };
-    };
-}
-
 fn "core:prelude/traits.wado/core:prelude/async.wado/CopyResult^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_85_case_name_89: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_86_case_name_91: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_2_87_case_name_93: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_85_case_name_89 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Completed"), used: 9 };
-    $sroa_$sroa_$tuple_0_1_86_case_name_91 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Dropped"), used: 7 };
-    $sroa_$sroa_$tuple_0_2_87_case_name_93 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Cancelled"), used: 9 };
+    let $sroa_$sroa_$tuple_0_0_73_case_name_77: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_74_case_name_79: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_2_75_case_name_81: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_73_case_name_77 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Completed"), used: 9 };
+    $sroa_$sroa_$tuple_0_1_74_case_name_79 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Dropped"), used: 7 };
+    $sroa_$sroa_$tuple_0_2_75_case_name_81 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Cancelled"), used: 9 };
     if self == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("CopyResult"), used: 10 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_0_85_case_name_89);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_0_73_case_name_77);
     }
     if self == 1 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("CopyResult"), used: 10 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_1_86_case_name_91);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_1_74_case_name_79);
     }
     if self == 2 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("CopyResult"), used: 10 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_2_87_case_name_93);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_2_75_case_name_81);
     }
+}
+
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
+    let i: i32;
+    i = 0;
+    b105: block {
+        l106: loop {
+            break_if b105 i >= n;
+            "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
+            i = i + 1;
+            continue l106;
+        };
+    };
 }
 
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {

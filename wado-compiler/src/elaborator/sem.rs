@@ -19,6 +19,7 @@ pub(crate) use types::TypeAnnotations;
 use super::item_reads::ReadCache;
 use crate::ast::{AstId, GlobalDecl, Item, ItemBodies, Module, TestDecl};
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::name::RefKind;
 use crate::symbol::Symbol;
 use crate::tir::TypeId;
 use crate::token::Span;
@@ -165,11 +166,14 @@ impl ModuleSemantics {
     pub(crate) const LOCAL_SYMBOLS: Fact<Symbol> = Fact::Bindings(|b| &b.local_symbols);
     pub(crate) const LOCAL_TYPES: Fact<TypeId> = Fact::Body(|t| &t.local_types);
     pub(crate) const EXPRESSION_TYPES: Fact<TypeId> = Fact::Body(|t| &t.expression_types);
+    pub(crate) const LENT_NAMES: Fact<RefKind> = Fact::Body(|t| &t.lent_names);
     pub(crate) const METHOD_DISPATCH: Fact<types::MethodDispatch> =
         Fact::Body(|t| &t.method_dispatch);
     pub(crate) const STATIC_METHOD_DISPATCH: Fact<types::StaticMethodDispatch> =
         Fact::Body(|t| &t.static_method_dispatch);
     pub(crate) const CALL_PARAM_TYPES: Fact<Vec<TypeId>> = Fact::Body(|t| &t.call_param_types);
+    pub(crate) const GENERIC_INSTANTIATIONS: Fact<types::GenericInstantiation> =
+        Fact::Body(|t| &t.generic_instantiations);
     pub(crate) const COERCIONS: Fact<types::CoercionChoice> = Fact::Body(|t| &t.coercions);
     pub(crate) const DESUGARS: Fact<types::DesugarKind> = Fact::Body(|t| &t.desugars);
     pub(crate) const FOR_OF_INDEX_WALKS: Fact<types::ForOfIndexWalk> =
@@ -187,9 +191,11 @@ impl ModuleSemantics {
             .chain(Self::LOCAL_SYMBOLS.sites(self))
             .chain(Self::LOCAL_TYPES.sites(self))
             .chain(Self::EXPRESSION_TYPES.sites(self))
+            .chain(Self::LENT_NAMES.sites(self))
             .chain(Self::METHOD_DISPATCH.sites(self))
             .chain(Self::STATIC_METHOD_DISPATCH.sites(self))
             .chain(Self::CALL_PARAM_TYPES.sites(self))
+            .chain(Self::GENERIC_INSTANTIATIONS.sites(self))
             .chain(Self::COERCIONS.sites(self))
             .chain(Self::DESUGARS.sites(self))
             .chain(Self::FOR_OF_INDEX_WALKS.sites(self))

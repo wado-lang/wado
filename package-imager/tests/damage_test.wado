@@ -16,7 +16,7 @@ global SEED: i32 = 1;
 /// Decode `file` damaged in `count` ways. Most formats state what matters most
 /// at their start, so half of the damage is there.
 fn damage(text: &String, count: i32) {
-    let file = hex(text);
+    let file = hex(&text);
     assert format_of(&file) matches { Some(_) } && decode::<u8>(&file) matches { Ok(_) };
     let mut random = Xoshiro256pp::from_seed(Seed::from_u64(SEED as u64));
     for let _ of 0..<count * ROUNDS {
@@ -55,7 +55,7 @@ fn damage(text: &String, count: i32) {
 /// The PNG `file` with the CRC of each chunk right, so that the damage is not
 /// all told by them.
 fn with_checks(file: &ByteList) -> ByteList {
-    let mut checked = *file;
+    let mut checked = file;
     let mut at = 8;
     while at + 12 <= file.len() {
         let mut length = 0 as i64;
@@ -79,7 +79,7 @@ fn with_checks(file: &ByteList) -> ByteList {
 /// `file` up to `start`, `between`, and `file` from `end`.
 fn joined(file: &ByteList, start: i32, between: &ByteList, end: i32) -> ByteList {
     let mut bytes = file.slice(0, start).to_list() as ByteList;
-    bytes.extend(between);
+    bytes.extend(&between);
     bytes.extend_from_slice(file.slice(end, file.len()));
     return bytes;
 }

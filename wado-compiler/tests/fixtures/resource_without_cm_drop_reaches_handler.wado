@@ -19,8 +19,7 @@ struct Impl {
 
 impl Counter for Impl {
     fn get(&mut self, this: &Counter) -> i32 {
-        let Some(c) = this.backing::<Count>() else { unreachable(); };
-        resume c.n;
+        resume this.backing::<Count>().n;
     }
     fn drop(&mut self, this: Counter) {
         let _ = move this;

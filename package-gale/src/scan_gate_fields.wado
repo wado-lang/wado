@@ -19,28 +19,28 @@ use { gate_assignment, gate_body_of, gate_scope_of } from "./scan_gate.wado";
 /// wrapped it: the field is unsimulable everywhere, not only in this rule, and
 /// only the set knows that in time.
 internal fn runnable_gate_scope(rule: &ParserRule, bodies: &HashMap<i32, String>) -> Option<GateScope> {
-    if rule_is_left_recursive(rule) {
+    if rule_is_left_recursive(&rule) {
         return null;
     }
-    return gate_scope(rule, bodies);
+    return gate_scope(&rule, &bodies);
 }
 
 /// The gate scope `rule` opens, or `null`. Reads the translated `@init` /
 /// `@after`, as `gate_assignment` does.
 fn gate_scope(rule: &ParserRule, bodies: &HashMap<i32, String>) -> Option<GateScope> {
     let init = match &rule.init_action {
-        Some(a) => gate_body_of(bodies, a.action_id),
+        Some(a) => gate_body_of(&bodies, a.action_id),
         null => {
             return null;
         },
     };
     let after = match &rule.after_action {
-        Some(a) => gate_body_of(bodies, a.action_id),
+        Some(a) => gate_body_of(&bodies, a.action_id),
         null => {
             return null;
         },
     };
-    return gate_scope_of(&init, &after);
+    return gate_scope_of(init, after);
 }
 
 /// Every field the grammar's parser actions assign an integer literal to,
@@ -63,9 +63,9 @@ internal fn scan_gate_fields(grammar: &Grammar, bodies: &HashMap<i32, String>) -
     let mut simulable: List<String> = [];
     let mut refused = Refusals {};
     for let rule of &grammar.parser_rules {
-        if runnable_gate_scope(rule, bodies) matches { null } {
-            for let text of rule_prequel_bodies(rule) {
-                refused.refuse(&text);
+        if runnable_gate_scope(&rule, &bodies) matches { null } {
+            for let text of rule_prequel_bodies(&rule) {
+                refused.refuse(text);
             }
         }
         for let alt of &rule.alternatives {
@@ -73,13 +73,13 @@ internal fn scan_gate_fields(grammar: &Grammar, bodies: &HashMap<i32, String>) -
                 if a.kind matches { _::Predicate } {
                     continue;
                 }
-                let body = gate_body_of(bodies, a.source.action_id);
-                match gate_assignment(&body) {
+                let body = gate_body_of(&bodies, a.source.action_id);
+                match gate_assignment(body) {
                     Some(hit) => {
                         push_unique(&mut simulable, hit.0);
                     },
                     null => {
-                        refused.refuse(&a.source.text);
+                        refused.refuse(a.source.text);
                     },
                 }
             }
@@ -115,26 +115,26 @@ impl Refusals {
 /// predicted by (`gen_shape_entry_conditions`) run no gate, so a field written
 /// there is one the two sides would disagree about however it is written.
 fn reject_nested_writes(elements: &List<Element>, refused: &mut Refusals) {
-    for let e of elements {
-        reject_element_writes(e, refused);
+    for let e of &elements {
+        reject_element_writes(&e, &mut refused);
     }
 }
 
 fn reject_element_writes(e: &Element, refused: &mut Refusals) {
-    match e {
+    match &e {
         Group(g) => {
             for let alt of &g.alternatives {
                 for let a of &alt.actions {
                     if !a.kind matches { _::Predicate } {
-                        refused.refuse(&a.source.text);
+                        refused.refuse(a.source.text);
                     }
                 }
-                reject_nested_writes(&alt.elements, refused);
+                reject_nested_writes(&alt.elements, &mut refused);
             }
         },
-        Repeat(r) => reject_element_writes(&r.element, refused),
-        Label(l) => reject_element_writes(&l.element, refused),
-        Not(n) => reject_element_writes(&n.element, refused),
+        Repeat(r) => reject_element_writes(&r.element, &mut refused),
+        Label(l) => reject_element_writes(&l.element, &mut refused),
+        Not(n) => reject_element_writes(&n.element, &mut refused),
         // Named rather than left to a `_`, so an `Element` variant that can hold
         // an action does not silently keep its field simulable.
         RuleRef(_) | TokenRef(_) | Literal(_) | Wildcard(_) => {
@@ -167,7 +167,7 @@ fn rule_prequel_bodies(rule: &ParserRule) -> List<String> {
 fn mentioned_names<S: AsStrSlice>(text: S) -> List<String> {
     let mut out: List<String> = [];
     for let name of ident_words(text) {
-        push_both_spellings(&mut out, &name);
+        push_both_spellings(&mut out, name);
     }
     return out;
 }
@@ -175,7 +175,7 @@ fn mentioned_names<S: AsStrSlice>(text: S) -> List<String> {
 fn push_both_spellings<S: AsStrSlice>(out: &mut List<String>, name: S) {
     out.push(name.to_string());
     let snake = to_snake_case(name);
-    if !name.eq_str(&snake) {
+    if !name.eq_str(snake) {
         out.push(snake);
     }
 }

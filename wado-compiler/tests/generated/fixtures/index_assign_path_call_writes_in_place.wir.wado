@@ -46,11 +46,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(11)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//./index_assign_path_call_writes_in_place.wado/$cm_export__$test_0_a_path_spelled_element_write_reaches_an_earlier_reference" = fn();  // TypeId(13)
+type "functype//./index_assign_path_call_writes_in_place.wado/$cm_export__$test_0_a_path_spelled_element_write_reaches_the_element" = fn();  // TypeId(13)
 
-type "functype//./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_an_earlier_reference$cold0" = fn(i32, i32);  // TypeId(14)
+type "functype//./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_the_element$cold0" = fn(i32, i32);  // TypeId(14)
 
-type "functype//./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_an_earlier_reference$cold1" = fn(i32, i32);  // TypeId(15)
+type "functype//./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_the_element$cold1" = fn(i32, i32);  // TypeId(15)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(16)
 
@@ -141,47 +141,43 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./index_assign_path_call_writes_in_place.wado/$cm_export__$test_0_a_path_spelled_element_write_reaches_an_earlier_reference"() {
+fn "./index_assign_path_call_writes_in_place.wado/$cm_export__$test_0_a_path_spelled_element_write_reaches_the_element"() {
     let $v_0: i32;
     let $v_1_1: i32;
-    let r_8: ref "./index_assign_path_call_writes_in_place.wado//P";
-    let $deref_ref_11: ref "./index_assign_path_call_writes_in_place.wado//P";
-    let elements_18: ref "Array<./index_assign_path_call_writes_in_place.wado/P>";
+    let self_25: ref "./index_assign_path_call_writes_in_place.wado//P";
+    let elements_13: ref "Array<./index_assign_path_call_writes_in_place.wado/P>";
     $v_0 = black_box(3);
-    r_8 = builtin::array_get_value<ref "./index_assign_path_call_writes_in_place.wado//P">(local.tee elements_18(array.new_fixed<ref "./index_assign_path_call_writes_in_place.wado//P">(struct.new "./index_assign_path_call_writes_in_place.wado//P" { a: 1, b: 1 })), 0);
-    local.tee $deref_ref_11(builtin::array_get_value<ref "./index_assign_path_call_writes_in_place.wado//P">(elements_18, 0)).a = 3;
-    $deref_ref_11.b = $v_0;
-    if @unlikely(local.tee $v_1_1(r_8.a + r_8.b) != 6) {
+    builtin::array_set<ref "./index_assign_path_call_writes_in_place.wado//P">(local.tee elements_13(array.new_fixed<ref "./index_assign_path_call_writes_in_place.wado//P">(struct.new "./index_assign_path_call_writes_in_place.wado//P" { a: 1, b: 1 })), 0, struct.new "./index_assign_path_call_writes_in_place.wado//P" { a: 3, b: $v_0 });
+    if @unlikely(local.tee $v_1_1(local.tee self_25(builtin::array_get_value<ref "./index_assign_path_call_writes_in_place.wado//P">(elements_13, 0)).a + self_25.b) != 6) {
         cold_path;
-        "./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_an_earlier_reference$cold1"($v_0, $v_1_1);
+        "./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_the_element$cold1"($v_0, $v_1_1);
         unreachable;
     }
     $v_0 = black_box(3);
-    r_8 = builtin::array_get_value<ref "./index_assign_path_call_writes_in_place.wado//P">(local.tee elements_18(array.new_fixed<ref "./index_assign_path_call_writes_in_place.wado//P">(struct.new "./index_assign_path_call_writes_in_place.wado//P" { a: 1, b: 1 })), 0);
-    local.tee $deref_ref_11(builtin::array_get_value<ref "./index_assign_path_call_writes_in_place.wado//P">(elements_18, 0)).a = 3;
-    $deref_ref_11.b = $v_0;
-    if @unlikely(local.tee $v_1_1(r_8.a + r_8.b) != 6) {
+    local.tee self_25(builtin::array_get_value<ref "./index_assign_path_call_writes_in_place.wado//P">(local.tee elements_13(array.new_fixed<ref "./index_assign_path_call_writes_in_place.wado//P">(struct.new "./index_assign_path_call_writes_in_place.wado//P" { a: 1, b: 1 })), 0)).a = 3;
+    self_25.b = $v_0;
+    if @unlikely(local.tee $v_1_1(local.tee self_25(builtin::array_get_value<ref "./index_assign_path_call_writes_in_place.wado//P">(elements_13, 0)).a + self_25.b) != 6) {
         cold_path;
-        "./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_an_earlier_reference$cold0"($v_0, $v_1_1);
+        "./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_the_element$cold0"($v_0, $v_1_1);
         unreachable;
     }
     "wasi/task-return"(0);
 }
 
-fn "./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_an_earlier_reference$cold0"($v_3, $v_4) {
+fn "./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_the_element$cold0"($v_3, $v_4) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_path_spelled_element_write_reaches_an_earlier_reference at ./index_assign_path_call_writes_in_place.wado:34
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_path_spelled_element_write_reaches_the_element at ./index_assign_path_call_writes_in_place.wado:31
 condition: in_closure(builtin::black_box(3)) == 6
-builtin::black_box(3): "), used: 211 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_3), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+builtin::black_box(3): "), used: 202 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_3), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 in_closure(builtin::black_box(3)): "), used: 36 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_4), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
-fn "./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_an_earlier_reference$cold1"($v_0, $v_1) {
+fn "./index_assign_path_call_writes_in_place.wado/$test_0_a_path_spelled_element_write_reaches_the_element$cold1"($v_0, $v_1) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_path_spelled_element_write_reaches_an_earlier_reference at ./index_assign_path_call_writes_in_place.wado:33
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_path_spelled_element_write_reaches_the_element at ./index_assign_path_call_writes_in_place.wado:30
 condition: in_frame(builtin::black_box(3)) == 6
-builtin::black_box(3): "), used: 209 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+builtin::black_box(3): "), used: 200 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 in_frame(builtin::black_box(3)): "), used: 34 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_1), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
@@ -468,7 +464,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -519,16 +515,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_7: i32;
+    let $load_8: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
     }
-    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
+    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
+    self.used = self.used + c;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, alt_prefix, digit_count) {
@@ -616,4 +613,4 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
-export fn "./index_assign_path_call_writes_in_place.wado/$cm_export__$test_0_a_path_spelled_element_write_reaches_an_earlier_reference" as "$test_0_a_path_spelled_element_write_reaches_an_earlier_reference"
+export fn "./index_assign_path_call_writes_in_place.wado/$cm_export__$test_0_a_path_spelled_element_write_reaches_the_element" as "$test_0_a_path_spelled_element_write_reaches_the_element"

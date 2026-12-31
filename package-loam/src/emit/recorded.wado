@@ -1,0 +1,208 @@
+//! `recorded`, which records a pass as a program, and the least lengths a load
+//! records it at.
+
+use { HashMap, HashSet } from "core:collections";
+use { CodeWriter, FnSpec } from "wado-lang:wadopoet";
+use { CACHE, CHOSEN, DECODED, LEAST_EXTENTS, LENGTHS, PARAMS, RECORDED, RECORDED_DECODED } from "../idents.wado";
+use { Checked } from "../infer.wado";
+use { Poly } from "../poly.wado";
+use { Crossed, ProgramArguments } from "./arguments.wado";
+use { Caller } from "./checks.wado";
+use { EntryLengths, at_capacities } from "./entry.wado";
+use { Crossing, scopes_owed } from "./prepared.wado";
+use { Carrier, EmitError, GrownLength, Names, Symbols } from "./symbols.wado";
+
+/// How often `least_lengths` raises a length by 1, past which it leaves what
+/// the graph still owes to the lengths it has.
+global RAISES: i32 = 4096;
+
+/// The least lengths, found by raising each from 1, that keep every extent of
+/// `checked` from being negative and meet what it owes of its inputs. The past
+/// of each of `grown` rises from 0, which it is at a first run.
+fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<GrownLength>) -> HashMap<String, i64> {
+    let mut lengths: HashMap<String, i64> = HashMap::new();
+    for let c of carriers {
+        lengths[c.solved.symbol] = 1;
+    }
+    for let g of grown {
+        lengths[g.grown.symbol] = 0;
+    }
+    let mut needed: List<Poly> = [];
+    let mut listed: HashSet<String> = HashSet::new();
+    let mut need = |p: &Poly| if p.as_constant() matches { null } && listed.insert(`${p}`) {
+        needed.push(p);
+    };
+    for let owed of scopes_owed(&checked) {
+        for let condition of owed {
+            need(&condition.slack);
+        }
+    }
+    for let shape of checked.shapes.values() {
+        for let axis of shape.axes {
+            need(&axis.extent.poly());
+        }
+    }
+    for let _ of 0..<RAISES {
+        let Some(symbol) = too_short(&needed, &lengths) else {
+            break;
+        };
+        lengths[symbol] += 1;
+    }
+    return lengths;
+}
+
+/// A symbol whose rise from its length in `lengths` raises one of `needed` that
+/// is negative there, or `None` where no symbol's does.
+fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>) -> Option<String> {
+    for let p of &needed {
+        let Some(value) = p.at(&lengths) else {
+            continue;
+        };
+        if value >= 0 {
+            continue;
+        }
+        for let symbol of p.symbols() {
+            let mut raised = lengths;
+            raised[symbol] += 1;
+            if p.at(&raised) matches { Some(v) && v > value } {
+                return Option::Some(symbol);
+            }
+        }
+    }
+    return null;
+}
+
+/// `least_extents`: the extents `recorded` takes at the least lengths the
+/// graph admits, as `compute` pads them to their capacities.
+internal fn emit_least_extents(
+    w: &mut CodeWriter,
+    checked: &Checked,
+    carriers: &List<Carrier>,
+    names: &Names,
+    grown: &List<GrownLength>,
+    padded: &List<String>,
+    arguments: &ProgramArguments,
+    per_row: bool,
+) -> Result<(), EmitError> {
+    let mut symbols = Symbols::at(&carriers, &names, checked.counts, &least_lengths(&checked, &carriers, &grown));
+    symbols.derive_owed(&grown);
+    let mut lines: List<String> = [];
+    let mut capacities = at_capacities(
+        &mut symbols,
+        &mut lines,
+        &padded,
+        &grown,
+        &names,
+        &EntryLengths::Given,
+        &Caller::Recording,
+    )?;
+    let mut extents: List<String> = [];
+    for let a of &arguments.taken {
+        extents.push(if a.crossed matches { _::Length } {
+            // One length every row shares, where each row holds its own.
+            if per_row {
+                "[1]";
+            } else {
+                "[]";
+            }
+        } else {
+            capacities.spell_shape(&checked.shapes[a.tensor])?;
+        });
+    }
+    symbols.use_what(&capacities);
+    w.blank();
+    FnSpec::new(LEAST_EXTENTS)
+        .set_doc(
+            "The extents `recorded` takes at the least lengths the graph admits, as\n`compute` pads them to their capacities.",
+        )
+        .set_return_type("List<List<i32>>")
+        .emit(&mut w, &mut |w| {
+            for let line of symbols.bindings().into_iter().chain(lines.into_iter()) {
+                w.line(line);
+            }
+            w.line(`return [${extents.join(", ")}];`);
+        });
+    return Result::Ok(());
+}
+
+/// `recorded`: [`build`] recorded over parameters, one for each of
+/// `arguments`, in its order, for a backend to compile, taking the branches
+/// `chosen` where `chooses`. `decoding` records [`DECODED`] as
+/// `RECORDED_DECODED` instead, over what `Decoding` takes before the weights.
+internal fn emit_recorded(
+    w: &mut CodeWriter,
+    names: &Names,
+    arguments: &ProgramArguments,
+    returned: &List<String>,
+    crossing: &Crossing,
+    chooses: bool,
+    decoding: bool,
+) {
+    w.blank();
+    let mut recorded = FnSpec::new(if decoding { RECORDED_DECODED } else { RECORDED });
+    recorded
+        .set_doc(
+            "[`build`] recorded over parameters of `extents`, in the order `compute`\npasses its program the arguments.",
+        )
+        .add_param({ name: "recorder", type: "&mut Recorder" })
+        .add_param({ name: "extents", type: "&List<List<i32>>" });
+    if decoding {
+        recorded.add_param({ name: "sampler", type: "&Sampler" });
+    }
+    if chooses {
+        recorded.add_param({ name: "chosen", type: `&${CHOSEN}` });
+    }
+    let [first_cache, first_weight] = [
+        arguments.first(Crossed::Cache),
+        arguments.first(Crossed::Weight),
+    ];
+    let weights_at = arguments.weights_at(decoding);
+    recorded.set_return_type("Recorded").emit(&mut w, &mut |w| {
+        let mut passing: List<String> = ["&mut recorder"];
+        for let [ident, parameter] of arguments.parameters(Crossed::Input) {
+            w.line(`let ${ident} = ${parameter};`);
+            passing.push(`&${ident}`);
+        }
+        if crossing.has_cache() {
+            w.line(`let cache: ${CACHE}<Recorder> = recorded_fields(&mut recorder, &extents, ${first_cache});`);
+            passing.push("&cache");
+        }
+        let mut lengths: List<String> = [];
+        for let [ident, parameter] of arguments.parameters(Crossed::Length) {
+            lengths.push(`${ident}: ${parameter}`);
+        }
+        if !lengths.is_empty() {
+            w.line(`let lengths = ${LENGTHS}::<Recorder> { ${lengths.join(", ")} };`);
+            passing.push("&lengths");
+        }
+        if decoding {
+            w.line(`let decoding = Decoding::recorded(&mut recorder, &extents, ${first_weight}, &sampler);`);
+        }
+        if chooses {
+            passing.push("&chosen");
+        }
+        w.line(`let weights: ${PARAMS}<Recorder> = recorded_fields(&mut recorder, &extents, ${weights_at});`);
+        passing.push("&weights");
+        if decoding {
+            passing.push("&decoding");
+        }
+        w.line(`let passed = ${if decoding { DECODED } else { "build" }}(${passing.join(", ")});`);
+        let mut results: List<String> = [];
+        if decoding {
+            results.push("passed.0.id");
+            for let [past, _] of crossing.pairs {
+                results.push(`passed.1.${names.get(&past)}.id`);
+            }
+        } else if crossing.several() {
+            for let output of returned {
+                results.push(`passed.${names.get(&output)}.id`);
+            }
+            for let [past, _] of crossing.pairs {
+                results.push(`passed.cache.${names.get(&past)}.id`);
+            }
+        } else {
+            results.push("passed.id");
+        }
+        w.line(`return recorder.finished([${results.join(", ")}]);`);
+    });
+}

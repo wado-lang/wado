@@ -8,9 +8,9 @@ variant Once {
 impl Iterator for Once {
     type Item = i32;
     fn next(&mut self) -> Option<i32> {
-        match *self {
+        match self {
             Ready(v) => {
-                *self = Once::Done;
+                self = Once::Done;
                 return Option::Some(v);
             },
             _::Done => return null,

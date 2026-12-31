@@ -150,7 +150,8 @@ impl<'a> Binders<'a> {
     }
 
     /// Records the name a write to `place` lands in, unless something besides
-    /// the name reads what it writes: an index assignment's `index_assign`, or
+    /// the name reads what it writes: whoever lent the place, an index
+    /// assignment's `index_assign`, or
     /// a drop that acts on something, running a `Drop` impl or a resource's
     /// destructor.
     fn write(&mut self, place: &Expr) {
@@ -158,6 +159,9 @@ impl<'a> Binders<'a> {
         let Expr::Ident(ident) = target.place else {
             return;
         };
+        if self.sem.lends(target.place).is_some() {
+            return;
+        }
         let dropped_with_it = self
             .sem
             .expr_types(target.place)

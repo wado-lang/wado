@@ -88,14 +88,14 @@ fn field_names<S: ReflectStruct<FieldTypes = [..F]>, ..F>(v: &S) -> String {
 
 fn rebuilt<S: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F>(v: &S) -> S {
     return ReflectStruct::<S>::from_fields(
-        [for let f of ReflectStruct::<S>::members() { f.get(v) }],
+        [for let f of ReflectStruct::<S>::members() { f.get(&v) }],
     );
 }
 
 fn live_case<V: ReflectVariant<CasePayloads = [..Q]>, ..Q>(v: &V) -> String {
     let mut out = "";
     for let c of ReflectVariant::<V>::members() {
-        if c.holds(v) {
+        if c.holds(&v) {
             out = c.name();
         }
     }
@@ -109,7 +109,7 @@ fn case_count<E: ReflectEnum<Members = [..M]>, ..M>(v: &E) -> i32 {
 fn set_bits<L: ReflectFlags<Members = [..M]>, ..M>(v: &L) -> i32 {
     let mut n = 0;
     for let b of ReflectFlags::<L>::members() {
-        if b.is_set(v) {
+        if b.is_set(&v) {
             n += 1;
         }
     }

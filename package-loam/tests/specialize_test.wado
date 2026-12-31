@@ -15,8 +15,8 @@ test "an option the graph cannot take is an Error" {
 }
 
 fn dims_of(graph: &Graph<Node>, tensor: String) -> String {
-    for let declared of [&graph.inputs, &graph.outputs] {
-        for let vi of *declared {
+    for let declared of [graph.inputs, graph.outputs] {
+        for let vi of declared {
             if vi.name == tensor {
                 return `${vi.rank:?}`;
             }
@@ -181,7 +181,7 @@ fn cut(model: Graph<Node>, last: HashMap<String, i32>) -> Result<String, OptionC
 fn defined_before_read(graph: &Graph<CoreNode>) -> bool {
     let mut defined = graph.given();
     for let operation of &graph.nodes {
-        if operation.operands.into_iter().any(&|operand| operand != "" && !defined.contains_str(&operand)) {
+        if operation.operands.into_iter().any(&|operand| operand != "" && !defined.contains_str(operand)) {
             return false;
         }
         defined.extend(&operation.results);
@@ -329,7 +329,7 @@ test "an output ranked along an axis is the index of its greatest element there"
 /// `axis`.
 fn owed_ranked(model: String, axis: i32) -> [List<String>, List<String>] {
     let reasons = |checked: &Checked| checked.owed.into_iter().map(|c| c.reason).collect();
-    let mut { graph, checked, .. } = infer(read(&model).unwrap()).unwrap();
+    let mut { graph, checked, .. } = infer(read(model).unwrap()).unwrap();
     let before: List<String> = reasons(&checked);
     take_arg_max(&mut graph, &checked, &"Y", axis).unwrap();
     return [before, reasons(&reinfer(graph).unwrap().checked)];
@@ -421,8 +421,8 @@ test "a name a specialization mints passes over one the graph holds" {
         S = Add(X, "Y/scores")
         Z = Add(S, "Y/whole")
     }`;
-    assert ranked(read(&source).unwrap(), { Y: 1 }).unwrap().contains("Y=ArgMax(Y/scores_1)");
-    let mut c = infer(read(&source).unwrap()).unwrap();
+    assert ranked(read(source).unwrap(), { Y: 1 }).unwrap().contains("Y=ArgMax(Y/scores_1)");
+    let mut c = infer(read(source).unwrap()).unwrap();
     keep_last(&mut c.graph, &c.checked, &"Y", 1).unwrap();
     c = reinfer(c.graph).unwrap();
     assert c.graph.constants["Y"].elements == Elements::Floats([5.0]);

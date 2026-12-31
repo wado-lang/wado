@@ -29,12 +29,12 @@ pub variant Result<affine T, affine E> {
 impl<affine T> Option<T> {
     /// Takes the value out, leaving None in its place.
     pub fn take(&mut self) -> Option<T> {
-        return builtin::replace(self, null);
+        return builtin::replace(&mut self, null);
     }
 
     /// Puts `value` in, returning what was there.
     pub fn replace(&mut self, value: T) -> Option<T> {
-        return builtin::replace(self, Option::Some(move value));
+        return builtin::replace(&mut self, Option::Some(move value));
     }
 
     /// Returns the contained value, panicking if None.

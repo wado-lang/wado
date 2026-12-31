@@ -36,7 +36,7 @@ impl Window {
     internal fn of(program: &Program, min_skip: i32) -> Window
         contract program.direction == Direction::Forward
     {
-        let sets = first_bytes(program);
+        let sets = first_bytes(&program);
         // `skips` is the window's that ends at place `i`, and `total` its sum.
         // A place where many bytes may be brings the sum down, so the best
         // window may end before the last place.
@@ -97,7 +97,7 @@ fn slots_of(first: &List<bool>, second: &List<bool>) -> List<i32> {
     for let a of 0..<64 {
         if low[a] {
             for let b of &seconds {
-                slots.push(slot(a, *b));
+                slots.push(slot(a, b));
             }
         }
     }

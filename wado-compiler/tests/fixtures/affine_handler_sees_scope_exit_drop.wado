@@ -13,11 +13,9 @@ impl Future<i32> for Counter {
         resume Future::<i32>::new()
     }
     fn read(&mut self, this: &Future<i32>) -> Option<i32> {
-        let _ = this;
         resume self.stored
     }
     fn drop(&mut self, this: &Future<i32>) {
-        let _ = this;
         self.drops += 1;
         resume ()
     }
@@ -26,12 +24,10 @@ impl Future<i32> for Counter {
 
 impl FutureWritable<i32> for Counter {
     fn write(&mut self, this: &FutureWritable<i32>, value: i32) -> FutureWrite<i32> {
-        let _ = this;
         self.stored = Option::Some(value);
         resume FutureWrite { rest: null, result: FutureWriteResult::Completed }
     }
     fn drop(&mut self, this: &FutureWritable<i32>) {
-        let _ = this;
         resume ()
     }
     ..trap

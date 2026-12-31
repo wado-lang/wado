@@ -1,0 +1,71 @@
+// A lend of what a call returns by value lends no place, so the call runs where
+// it is written: before the arguments after it, and after those before it.
+
+struct Items { items: List<String> }
+
+impl Items {
+    fn text(&self, i: i32) -> String {
+        return self.items[i];
+    }
+
+    fn append(&mut self, s: String) -> i32 {
+        self.items[0].push_str(s);
+        return 0;
+    }
+}
+
+global mut SHOWN: Items = Items { items: ["abc"] };
+
+global mut LOG: String = "";
+
+fn read_after(r: &String, _w: i32) -> String {
+    return r;
+}
+
+fn joined(n: &mut Items, a: &String, _w: i32) -> String {
+    n.items.push("!");
+    return a;
+}
+
+fn note(name: String) -> String {
+    LOG.push_str(name);
+    return name;
+}
+
+fn noted(name: String) -> i32 {
+    LOG.push_str(name);
+    return 0;
+}
+
+fn three(n: &mut i32, a: &String, w: i32) -> i32 {
+    n += a.len() + w;
+    return n;
+}
+
+test "a later argument writes what the call read, in a global" {
+    assert read_after(&SHOWN.text(0), SHOWN.append("#")) == "abc";
+    assert SHOWN.items[0] == "abc#";
+}
+
+test "a later argument writes what the call read, in a local" {
+    let mut n = Items { items: ["abc"] };
+    assert read_after(&n.text(0), n.append("#")) == "abc";
+    assert n.items[0] == "abc#";
+}
+
+test "beside a place that is lent" {
+    let mut n = Items { items: ["abc"] };
+    assert joined(&mut n, &n.text(0), n.append("#")) == "abc";
+    assert n.items == ["abc#", "!"] as List<String>;
+}
+
+test "in the order written, where a later argument assigns a lent place" {
+    LOG = "";
+    let mut n = 1;
+    let sum = three(&mut n, &note("a"), w: {
+        n = noted("b") + 5;
+        10
+    });
+    assert sum == 16;
+    assert LOG == "ab";
+}

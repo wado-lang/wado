@@ -137,15 +137,15 @@ fn bench_keys<M: BenchMap<K>, K>(
     let n = keys.len();
     let rounds = OPS_PER_ITER / n;
     bench.work_per_iter = Option::Some((n * rounds) as f64);
-    let built = build::<M, K>(keys);
+    let built = build::<M, K>(&keys);
 
-    bench.run(`${label} insert`, &mut || repeat(rounds, || build::<M, K>(keys).size()));
-    bench.run(`${label} get present`, &mut || repeat(rounds, || sum_present(&built, keys)));
-    bench.run(`${label} contains_key absent`, &mut || repeat(rounds, || count_present(&built, misses)));
+    bench.run(`${label} insert`, &mut || repeat(rounds, || build::<M, K>(&keys).size()));
+    bench.run(`${label} get present`, &mut || repeat(rounds, || sum_present(&built, &keys)));
+    bench.run(`${label} contains_key absent`, &mut || repeat(rounds, || count_present(&built, &misses)));
     bench.run(`${label} iterate`, &mut || repeat(rounds, || built.total()));
-    bench.run(`${label} copy and write one`, &mut || repeat(rounds, || copy_and_write(&built, keys)));
+    bench.run(`${label} copy and write one`, &mut || repeat(rounds, || copy_and_write(&built, &keys)));
     bench.run(`${label} remove half and reinsert`, &mut || {
-        return repeat(rounds, || remove_half_reinsert(&built, keys));
+        return repeat(rounds, || remove_half_reinsert(&built, &keys));
     });
 }
 
@@ -168,16 +168,16 @@ fn build<M: BenchMap<K>, K>(keys: &List<K>) -> M {
 
 fn sum_present<M: BenchMap<K>, K>(map: &M, keys: &List<K>) -> i32 {
     let mut sum = 0;
-    for let k of keys {
-        sum += map.find(*k).unwrap();
+    for let k of &keys {
+        sum += map.find(k).unwrap();
     }
     return sum;
 }
 
 fn count_present<M: BenchMap<K>, K>(map: &M, keys: &List<K>) -> i32 {
     let mut found = 0;
-    for let k of keys {
-        if map.has(*k) {
+    for let k of &keys {
+        if map.has(k) {
             found += 1;
         }
     }
@@ -185,13 +185,13 @@ fn count_present<M: BenchMap<K>, K>(map: &M, keys: &List<K>) -> i32 {
 }
 
 fn copy_and_write<M: BenchMap<K>, K>(map: &M, keys: &List<K>) -> i32 {
-    let mut copy = *map;
+    let mut copy = map;
     copy.put(keys[0], -1);
     return copy.size();
 }
 
 fn remove_half_reinsert<M: BenchMap<K>, K>(map: &M, keys: &List<K>) -> i32 {
-    let mut copy = *map;
+    let mut copy = map;
     for let i of (0..<keys.len()).into_iter().step_by(2) {
         copy.take(keys[i]);
     }

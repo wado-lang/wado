@@ -23,7 +23,7 @@ test "smoke" {
         108 as u8, 100 as u8, 33 as u8,
     ];
     let compressed = compress(&data, Format::Zlib);
-    let decompressed = decompress(&compressed, Format::Zlib).unwrap();
+    let decompressed = decompress(compressed, Format::Zlib).unwrap();
     assert decompressed.len() == data.len();
     for let mut i = 0; i < data.len(); i += 1 {
         assert decompressed[i] == data[i];
@@ -33,13 +33,13 @@ test "smoke" {
 #[workload]
 test "workload" {
     let data = #include_bytes("../json_twitter/twitter_sample.json");
-    assert decompress(&compress(&data, Format::Zlib), Format::Zlib).unwrap() == data;
+    assert decompress(compress(&data, Format::Zlib), Format::Zlib).unwrap() == data;
 }
 
 test "fuel" {
     let data = #include_bytes("../json_twitter/twitter.json");
     let compressed = measure("codec/zlib/compress", &mut || compress(&data, Format::Zlib));
-    let decompressed = measure("codec/zlib/decompress", &mut || decompress(&compressed, Format::Zlib).unwrap());
+    let decompressed = measure("codec/zlib/decompress", &mut || decompress(compressed, Format::Zlib).unwrap());
     assert decompressed.len() == data.len();
 }
 
@@ -51,7 +51,7 @@ export fn run() with (Stdout, MonotonicClock, Preopens) {
     };
 
     let compressed = b.run("compress", &mut || compress(&data, Format::Zlib));
-    let decompressed = b.run("decompress", &mut || decompress(&compressed, Format::Zlib).unwrap());
+    let decompressed = b.run("decompress", &mut || decompress(compressed, Format::Zlib).unwrap());
 
     b.println(`compressed: ${data.len()} -> ${compressed.len()} bytes`);
     assert decompressed.len() == data.len(), "decompressed size mismatch";

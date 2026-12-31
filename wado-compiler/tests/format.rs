@@ -573,14 +573,14 @@ fn test_format_tuple_comprehension_roundtrips() {
     let source = concat!(
         "impl<..T: Clone> Clone for [..T] {\n",
         "    fn clone(&self) -> [..T] {\n",
-        "        let indexed = [for let [i, v] of (*self).enumerate() { v.clone() }];\n",
+        "        let indexed = [for let [i, v] of self.enumerate() { v.clone() }];\n",
         "        return [for let v of indexed { v }];\n",
         "    }\n",
         "}\n"
     );
     let formatted = wado_compiler::format(source).expect("format failed");
     assert!(
-        formatted.contains("[for let [i, v] of (*self).enumerate() { v.clone() }]"),
+        formatted.contains("[for let [i, v] of self.enumerate() { v.clone() }]"),
         "expected the comprehension to survive formatting, got:\n{formatted}"
     );
     assert_format_preserves_ast(source);
@@ -595,7 +595,7 @@ fn test_format_tuple_comprehension_keeps_body_comment() {
     let source = concat!(
         "impl<..T: Clone> Clone for [..T] {\n",
         "    fn clone(&self) -> [..T] {\n",
-        "        return [for let v of *self {\n",
+        "        return [for let v of self {\n",
         "            // deep copy\n",
         "            v.clone()\n",
         "        }];\n",
@@ -1582,7 +1582,7 @@ fn test_format_keeps_a_comment_no_node_owns() {
 /// the parser folds it into the file's comment stream.
 #[test]
 fn test_format_keeps_a_comment_in_a_template_interpolation() {
-    let source = "fn f(s: &String, n: i32) -> String {\n    return `a: ${/*why*/ *s} b: ${`in ${/*deep*/ n}`}`;\n}\n";
+    let source = "fn f(s: &String, n: i32) -> String {\n    return `a: ${/*why*/ s} b: ${`in ${/*deep*/ n}`}`;\n}\n";
     let formatted = wado_compiler::format(source).expect("format failed");
     assert_eq!(formatted, source, "got:\n{formatted}");
     assert_format_preserves_ast(source);
@@ -2940,16 +2940,16 @@ fn test_format_long_world_export_fn_wraps_params() {
 }
 
 #[test]
-fn test_format_deref_index_preserves_parens() {
-    // (*p)[i] must keep parens — *p[i] means *(p[i])
-    let source = r"fn foo(data: &List<i32>) -> i32 {
-    return (*data)[0];
+fn test_format_prefix_index_preserves_parens() {
+    // (-p)[i] must keep parens — -p[i] means -(p[i])
+    let source = r"fn foo(data: &Vector) -> i32 {
+    return (-data)[0];
 }
 ";
     let formatted = wado_compiler::format(source).expect("format failed");
     assert!(
-        formatted.contains("(*data)[0]"),
-        "deref-index parens must be preserved: {formatted}"
+        formatted.contains("(-data)[0]"),
+        "prefix-index parens must be preserved: {formatted}"
     );
     // Idempotency
     let formatted2 = wado_compiler::format(&formatted).expect("format failed");
@@ -2957,30 +2957,30 @@ fn test_format_deref_index_preserves_parens() {
 }
 
 #[test]
-fn test_format_deref_field_preserves_parens() {
-    // (*p).field must keep parens — *p.field means *(p.field)
+fn test_format_prefix_field_preserves_parens() {
+    // (-p).field must keep parens — -p.field means -(p.field)
     let source = r"fn foo(p: &Point) -> i32 {
-    return (*p).x;
+    return (-p).x;
 }
 ";
     let formatted = wado_compiler::format(source).expect("format failed");
     assert!(
-        formatted.contains("(*p).x"),
-        "deref-field parens must be preserved: {formatted}"
+        formatted.contains("(-p).x"),
+        "prefix-field parens must be preserved: {formatted}"
     );
 }
 
 #[test]
-fn test_format_deref_method_preserves_parens() {
-    // (*p).method() must keep parens
-    let source = r"fn foo(data: &List<i32>) -> i32 {
-    return (*data).len();
+fn test_format_prefix_method_preserves_parens() {
+    // (-n).method() must keep parens
+    let source = r"fn foo(n: i32) -> i32 {
+    return (-n).abs();
 }
 ";
     let formatted = wado_compiler::format(source).expect("format failed");
     assert!(
-        formatted.contains("(*data).len()"),
-        "deref-method parens must be preserved: {formatted}"
+        formatted.contains("(-n).abs()"),
+        "prefix-method parens must be preserved: {formatted}"
     );
 }
 
@@ -3667,13 +3667,13 @@ fn run() {
 }
 
 #[test]
-fn test_roundtrip_ast_deref_parens() {
+fn test_roundtrip_ast_prefix_parens() {
     assert_format_preserves_ast(
         r"
-fn foo(data: &List<i32>, p: &Point) -> i32 {
-    let a = (*data)[0];
-    let b = (*p).x;
-    let c = (*data).len();
+fn foo(data: &Vector, p: &Point) -> i32 {
+    let a = (-data)[0];
+    let b = (-p).x;
+    let c = (-data).len();
     return a + b + c;
 }
 ",
@@ -4425,12 +4425,12 @@ fn foo() -> i32 {
 fn test_format_matches_precedence_roundtrips() {
     let source = "\
 fn run() {
-    let a = *x matches { 0 };
+    let a = -x matches { 0 };
     let b = x as i32 matches { 0 };
     let c = p + q matches { 0 };
     let d = f & m matches { 0 };
     let e = !x matches { Some(_) };
-    let g = !*x matches { 0 };
+    let g = !-x matches { 0 };
     let h = (p == q) matches { true };
     let i = x matches { Some(_) } && y matches { None };
     let j = -(x matches { 0 });
@@ -4449,8 +4449,8 @@ fn run() {
         "not-match idiom lost its shape:\n{formatted}"
     );
     assert!(
-        formatted.contains("*x matches { 0 }"),
-        "deref scrutinee should not be parenthesized:\n{formatted}"
+        formatted.contains("-x matches { 0 }"),
+        "prefix scrutinee should not be parenthesized:\n{formatted}"
     );
 }
 
@@ -5481,13 +5481,13 @@ fn test_format_wraps_a_chain_at_its_dots_before_its_arguments() {
 fn test_format_wraps_the_arguments_an_operator_chain_breaks_across() {
     let source = concat!(
         "fn ends(starts: List<i32>, len: i32, width: i32) -> List<i32> {\n",
-        "    return starts.filter(|p| *p + width <= len && every_position_is_admitted_by_the_keyword_starting_at(*p, width, len, true));\n",
+        "    return starts.filter(|p| -p + width <= len && every_position_is_admitted_by_the_keyword_starting_at(-p, width, len, true));\n",
         "}\n",
     );
     let expected = concat!(
         "fn ends(starts: List<i32>, len: i32, width: i32) -> List<i32> {\n",
         "    return starts.filter(\n",
-        "        |p| *p + width <= len && every_position_is_admitted_by_the_keyword_starting_at(*p, width, len, true),\n",
+        "        |p| -p + width <= len && every_position_is_admitted_by_the_keyword_starting_at(-p, width, len, true),\n",
         "    );\n",
         "}\n",
     );

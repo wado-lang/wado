@@ -9,8 +9,8 @@ use { DescriptorFlags, OpenFlags, PathFlags } from "wasi:filesystem";
 
 fn scratch<S: AsStrSlice>(case: S) -> String with Preopens {
     let dir = `./target/core-fs-test/${case}`;
-    fs::remove_dir_all(&dir).unwrap();
-    fs::create_dir_all(&dir).unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    fs::create_dir_all(dir).unwrap();
     return dir;
 }
 
@@ -18,16 +18,16 @@ test "text round-trips" {
     let dir = scratch("text");
     let path = `${dir}/greeting.txt`;
     let text: String = "hello, wado\n";
-    fs::write(&path, &text).unwrap();
-    assert fs::read_to_string(&path).unwrap() == text;
+    fs::write(path, &text).unwrap();
+    assert fs::read_to_string(path).unwrap() == text;
 }
 
 test "bytes round-trip" {
     let dir = scratch("bytes");
     let path = `${dir}/raw.bin`;
     let bytes: ByteList = [0xff as u8, 0x00 as u8, 0xfe as u8];
-    fs::write(&path, &bytes).unwrap();
-    assert fs::read(&path).unwrap() == bytes;
+    fs::write(path, &bytes).unwrap();
+    assert fs::read(path).unwrap() == bytes;
 }
 
 test "read_linear reads what read does, into linear memory" {
@@ -37,32 +37,32 @@ test "read_linear reads what read does, into linear memory" {
     for let i of 0..<10000 {
         bytes.push((i * 7) as u8);
     }
-    fs::write(&path, &bytes).unwrap();
-    let array = fs::read_linear(&path).unwrap();
+    fs::write(path, &bytes).unwrap();
+    let array = fs::read_linear(path).unwrap();
     assert array.len() == 10000;
-    assert array.to_list() == fs::read(&path).unwrap() as List<u8>;
+    assert array.to_list() == fs::read(path).unwrap() as List<u8>;
 }
 
 test "read_linear reads an empty file as an empty array" {
     let dir = scratch("linear-empty");
     let path = `${dir}/empty.bin`;
-    fs::write(&path, &ByteList::filled(0, 0)).unwrap();
-    assert fs::read_linear(&path).unwrap().is_empty();
+    fs::write(path, &ByteList::filled(0, 0)).unwrap();
+    assert fs::read_linear(path).unwrap().is_empty();
 }
 
 test "read_linear's bytes cast to the numbers they encode" {
     let dir = scratch("linear-cast");
     let path = `${dir}/floats.bin`;
     let bytes: ByteList = [0x00, 0x00, 0x80, 0x3F, 0x00, 0x00, 0x00, 0xC0];
-    fs::write(&path, &bytes).unwrap();
-    let floats = fs::read_linear(&path).unwrap().cast::<f32>();
+    fs::write(path, &bytes).unwrap();
+    let floats = fs::read_linear(path).unwrap().cast::<f32>();
     assert floats.to_list() == [1.0, -2.0];
 }
 
 test "read_linear reports what read reports" {
     let dir = scratch("linear-missing");
     assert fs::read_linear(`${dir}/nope.bin`).unwrap_err().kind matches { _::NotFound };
-    assert fs::read_linear(&dir).unwrap_err().kind matches { Io(_::IsDirectory) };
+    assert fs::read_linear(dir).unwrap_err().kind matches { Io(_::IsDirectory) };
 }
 
 test "read_linear_range reads the bytes from an offset, and no further" {
@@ -72,19 +72,19 @@ test "read_linear_range reads the bytes from an offset, and no further" {
     for let i of 0..<200000 {
         bytes.push((i * 7) as u8);
     }
-    fs::write(&path, &bytes).unwrap();
+    fs::write(path, &bytes).unwrap();
     let whole = bytes as List<u8>;
-    assert fs::read_linear_range(&path, 0, 200000).unwrap().to_list() == whole;
-    assert fs::read_linear_range(&path, 70001, 100000).unwrap().to_list() == whole[70001..<170001].to_list();
-    assert fs::read_linear_range(&path, 199999, 1).unwrap().to_list() == [whole[199999]];
-    assert fs::read_linear_range(&path, 200000, 0).unwrap().is_empty();
+    assert fs::read_linear_range(path, 0, 200000).unwrap().to_list() == whole;
+    assert fs::read_linear_range(path, 70001, 100000).unwrap().to_list() == whole[70001..<170001].to_list();
+    assert fs::read_linear_range(path, 199999, 1).unwrap().to_list() == [whole[199999]];
+    assert fs::read_linear_range(path, 200000, 0).unwrap().is_empty();
 }
 
 test "read_linear_range refuses a range past the file's end" {
     let dir = scratch("linear-range-past");
     let path = `${dir}/raw.bin`;
-    fs::write(&path, &b"abcdef").unwrap();
-    let e = fs::read_linear_range(&path, 4, 3).unwrap_err();
+    fs::write(path, &b"abcdef").unwrap();
+    let e = fs::read_linear_range(path, 4, 3).unwrap_err();
     assert e.kind matches { _::PastEnd };
     assert `${e}` == `${path}: the file ends before the bytes asked for`;
     assert fs::read_linear_range(`${dir}/nope.bin`, 0, 1).unwrap_err().kind matches { _::NotFound };
@@ -97,8 +97,8 @@ test "read_linear_ranges reads every range at once, of one file or several" {
     for let i of 0..<200000 {
         bytes.push((i * 7) as u8);
     }
-    fs::write(&first, &bytes).unwrap();
-    fs::write(&second, &b"abcdef").unwrap();
+    fs::write(first, &bytes).unwrap();
+    fs::write(second, &b"abcdef").unwrap();
     let whole = bytes as List<u8>;
     let read = fs::read_linear_ranges(&[
         FileRange { path: first, start: 70001, len: 100000 },
@@ -115,7 +115,7 @@ test "read_linear_ranges reads every range at once, of one file or several" {
 test "read_linear_ranges refuses a range past its file's end, or of a file that is not there" {
     let dir = scratch("linear-ranges-past");
     let path = `${dir}/raw.bin`;
-    fs::write(&path, &b"abcdef").unwrap();
+    fs::write(path, &b"abcdef").unwrap();
     let past = fs::read_linear_ranges(&[
         FileRange { path, start: 0, len: 2 },
         FileRange { path, start: 4, len: 3 },
@@ -144,10 +144,10 @@ impl Stream<u8> for Substitute {
 test "read_linear reads what a Stream handler serves" {
     let dir = scratch("linear-handled");
     let path = `${dir}/real.bin`;
-    fs::write(&path, &b"real").unwrap();
+    fs::write(path, &b"real").unwrap();
     let mut substitute = Substitute { content: b"virtual" as List<u8> };
     let array = with &mut substitute do {
-        fs::read_linear(&path).unwrap();
+        fs::read_linear(path).unwrap();
     };
     assert array.to_list() == b"virtual" as List<u8>;
 }
@@ -160,16 +160,16 @@ test "a file longer than one stream copy is written whole" {
     let dir = scratch("long");
     let path = `${dir}/long.bin`;
     let length = 1 << 28;
-    fs::write(&path, &ByteList::filled(length, 7)).unwrap();
-    assert fs::metadata(&path).unwrap().size == length as u64;
-    fs::remove_file(&path).unwrap();
+    fs::write(path, &ByteList::filled(length, 7)).unwrap();
+    assert fs::metadata(path).unwrap().size == length as u64;
+    fs::remove_file(path).unwrap();
 }
 
 test "bytes that are not UTF-8 do not read as text" {
     let dir = scratch("not-utf8");
     let path = `${dir}/raw.bin`;
-    fs::write(&path, &([0xff as u8] as ByteList)).unwrap();
-    let e = fs::read_to_string(&path).unwrap_err();
+    fs::write(path, &([0xff as u8] as ByteList)).unwrap();
+    let e = fs::read_to_string(path).unwrap_err();
     assert e.kind matches { NotUtf8(u) && u == Utf8Error::invalid(0, 1) };
     assert `${e}`.ends_with("not valid UTF-8: invalid utf-8 sequence of 1 bytes from index 0");
 }
@@ -183,9 +183,9 @@ test "a path that names nothing is NotFound" {
 test "create_dir creates one directory, and will not take an occupied path" {
     let dir = scratch("create-dir");
     let path = `${dir}/one`;
-    fs::create_dir(&path).unwrap();
-    assert fs::read_dir(&path).unwrap().is_empty();
-    assert fs::create_dir(&path).unwrap_err().kind matches { Io(_::Exist) };
+    fs::create_dir(path).unwrap();
+    assert fs::read_dir(path).unwrap().is_empty();
+    assert fs::create_dir(path).unwrap_err().kind matches { Io(_::Exist) };
 }
 
 test "create_dir needs the parent to be there" {
@@ -197,17 +197,17 @@ test "create_dir needs the parent to be there" {
 test "create_dir_all creates every parent, and repeating it is not an error" {
     let dir = scratch("nested");
     let leaf = `${dir}/a/b/c`;
-    fs::create_dir_all(&leaf).unwrap();
-    fs::create_dir_all(&leaf).unwrap();
+    fs::create_dir_all(leaf).unwrap();
+    fs::create_dir_all(leaf).unwrap();
     let path = `${leaf}/leaf.txt`;
-    fs::write(&path, &"leaf").unwrap();
-    assert fs::read_to_string(&path).unwrap() == "leaf";
+    fs::write(path, &"leaf").unwrap();
+    assert fs::read_to_string(path).unwrap() == "leaf";
 }
 
 test "a directory does not read as a file" {
     // `read_via_stream` traps on one, so `read` refuses it first.
     let dir = scratch("read-a-directory");
-    let e = fs::read(&dir).unwrap_err();
+    let e = fs::read(dir).unwrap_err();
     assert e.kind matches { Io(_::IsDirectory) };
 }
 
@@ -240,8 +240,8 @@ test "every call refuses a path that leaves the preopen by its spelling" {
 test "a file occupying the path is not the directory it names" {
     let dir = scratch("occupied");
     let path = `${dir}/raw.bin`;
-    fs::write(&path, &"not a directory").unwrap();
-    let e = fs::create_dir_all(&path).unwrap_err();
+    fs::write(path, &"not a directory").unwrap();
+    let e = fs::create_dir_all(path).unwrap_err();
     assert e.kind matches { Io(_::NotDirectory) };
 }
 
@@ -250,7 +250,7 @@ test "directory entries carry their type" {
     fs::create_dir_all(`${dir}/sub`).unwrap();
     fs::write(`${dir}/sub/leaf.txt`, &"leaf").unwrap();
 
-    let nested = fs::read_dir(&dir).unwrap();
+    let nested = fs::read_dir(dir).unwrap();
     assert nested.len() == 1;
     assert nested[0].name == "sub";
     assert nested[0].type matches { _::Directory };
@@ -272,17 +272,17 @@ test "the empty path and \".\" both name the preopen" {
 test "remove_file removes it" {
     let dir = scratch("remove");
     let path = `${dir}/doomed.txt`;
-    fs::write(&path, &"doomed").unwrap();
-    fs::remove_file(&path).unwrap();
-    assert fs::read(&path).is_err();
+    fs::write(path, &"doomed").unwrap();
+    fs::remove_file(path).unwrap();
+    assert fs::read(path).is_err();
 }
 
 test "remove_dir removes an empty directory" {
     let dir = scratch("remove-dir");
     let path = `${dir}/empty`;
-    fs::create_dir_all(&path).unwrap();
-    fs::remove_dir(&path).unwrap();
-    assert fs::read_dir(&path).unwrap_err().kind matches { _::NotFound };
+    fs::create_dir_all(path).unwrap();
+    fs::remove_dir(path).unwrap();
+    assert fs::read_dir(path).unwrap_err().kind matches { _::NotFound };
 }
 
 test "remove_dir leaves a directory that has anything in it" {
@@ -306,9 +306,9 @@ test "remove_dir_all takes the whole tree down" {
     fs::write(`${tree}/a/mid.txt`, &"mid").unwrap();
     fs::write(`${tree}/a/b/c/leaf.txt`, &"leaf").unwrap();
 
-    fs::remove_dir_all(&tree).unwrap();
-    assert fs::read_dir(&tree).unwrap_err().kind matches { _::NotFound };
-    assert fs::read_dir(&dir).unwrap().is_empty();
+    fs::remove_dir_all(tree).unwrap();
+    assert fs::read_dir(tree).unwrap_err().kind matches { _::NotFound };
+    assert fs::read_dir(dir).unwrap().is_empty();
 }
 
 test "remove_dir_all on a path that names nothing is not a failure" {
@@ -320,37 +320,37 @@ test "remove_dir_all on a path that names nothing is not a failure" {
 test "remove_dir_all is not a way to remove a file" {
     let dir = scratch("remove-dir-all-file");
     let path = `${dir}/raw.bin`;
-    fs::write(&path, &"not a directory").unwrap();
-    assert fs::remove_dir_all(&path).unwrap_err().kind matches { Io(_::NotDirectory) };
-    assert fs::read_to_string(&path).unwrap() == "not a directory";
+    fs::write(path, &"not a directory").unwrap();
+    assert fs::remove_dir_all(path).unwrap_err().kind matches { Io(_::NotDirectory) };
+    assert fs::read_to_string(path).unwrap() == "not a directory";
 }
 
 test "remove_dir_all unlinks a symlink instead of emptying what it points at" {
     let dir = scratch("remove-dir-all-symlink");
     let keep = `${dir}/keep`;
-    fs::create_dir(&keep).unwrap();
+    fs::create_dir(keep).unwrap();
     fs::write(`${keep}/survivor.txt`, &"untouched").unwrap();
 
     let tree = `${dir}/tree`;
-    fs::create_dir(&tree).unwrap();
+    fs::create_dir(tree).unwrap();
     fs::root().unwrap().symlink_at("../keep", `${tree}/escape`).wait().unwrap();
 
-    fs::remove_dir_all(&tree).unwrap();
-    assert !fs::exists(&tree);
+    fs::remove_dir_all(tree).unwrap();
+    assert !fs::exists(tree);
     assert fs::read_to_string(`${keep}/survivor.txt`).unwrap() == "untouched";
 }
 
 test "remove_dir_all refuses a symlink root rather than emptying it" {
     let dir = scratch("remove-dir-all-symlink-root");
     let real = `${dir}/real`;
-    fs::create_dir(&real).unwrap();
+    fs::create_dir(real).unwrap();
     fs::write(`${real}/survivor.txt`, &"untouched").unwrap();
 
     let link = `${dir}/link`;
     fs::root().unwrap().symlink_at("real", link).wait().unwrap();
 
-    assert fs::remove_dir_all(&link).is_err();
-    assert fs::exists(&link);
+    assert fs::remove_dir_all(link).is_err();
+    assert fs::exists(link);
     assert fs::read_to_string(`${real}/survivor.txt`).unwrap() == "untouched";
 }
 
@@ -386,7 +386,7 @@ test "walk_dir reaches every entry under the path" {
     fs::write(`${dir}/a/b/leaf.txt`, &"leaf").unwrap();
 
     let mut names: List<String> = [];
-    for let entry of fs::walk_dir(&dir).unwrap() {
+    for let entry of fs::walk_dir(dir).unwrap() {
         names.push(entry.unwrap().path.to_string());
     }
     names.sort();
@@ -404,10 +404,10 @@ test "a walked path reads back without being rebuilt" {
     fs::write(`${dir}/a/leaf.txt`, &"leaf").unwrap();
 
     let mut found = 0;
-    for let entry of fs::walk_dir(&dir).unwrap() {
+    for let entry of fs::walk_dir(dir).unwrap() {
         let entry = entry.unwrap();
         if entry.type matches { _::File } {
-            assert fs::read_to_string(&entry.path).unwrap() == "leaf";
+            assert fs::read_to_string(entry.path).unwrap() == "leaf";
             found += 1;
         }
     }
@@ -424,7 +424,7 @@ test "a walk skips the subtree it is told not to enter" {
     // `e.path` reaches the entry from the walk's root, so a predicate that
     // means a name takes the name.
     let mut names: List<String> = [];
-    for let entry of fs::walk_dir(&dir, |e| e.path.file_name().unwrap() != "skip").unwrap() {
+    for let entry of fs::walk_dir(dir, |e| e.path.file_name().unwrap() != "skip").unwrap() {
         names.push(entry.unwrap().path.to_string());
     }
     names.sort();
@@ -442,7 +442,7 @@ test "a walk yields a symlink to a directory without entering it" {
     fs::root().unwrap().symlink_at(".", `${dir}/real/loop`).wait().unwrap();
 
     let mut names: List<String> = [];
-    for let entry of fs::walk_dir(&dir).unwrap() {
+    for let entry of fs::walk_dir(dir).unwrap() {
         let entry = entry.unwrap();
         let name = entry.path.file_name().unwrap();
         if name == "link" || name == "loop" {
@@ -472,12 +472,12 @@ struct PathPatternCase {
 test "a path pattern agrees with the toolchain's on the shared cases" {
     let cases = from_string::<SharedPathPatternCases>(#include_str("./fs/path_pattern_cases.json")).unwrap();
     for let case of cases.matches {
-        let pattern = PathPattern::parse(&case.pattern).unwrap();
-        let path = Path::parse(&case.path).unwrap();
+        let pattern = PathPattern::parse(case.pattern).unwrap();
+        let path = Path::parse(case.path).unwrap();
         assert pattern.matches(&path) == case.matches, `${case.pattern} on ${case.path}`;
     }
     for let pattern of cases.malformed {
-        assert PathPattern::parse(&pattern).is_err(), `${pattern:?} is malformed`;
+        assert PathPattern::parse(pattern).is_err(), `${pattern:?} is malformed`;
     }
 }
 
@@ -518,7 +518,7 @@ test "glob yields every entry the pattern matches, and nothing else" {
 
     let pattern = PathPattern::parse(`${dir}/src/**/*_test.wado`).unwrap();
     let mut found: List<String> = [];
-    for let entry of fs::glob(&pattern).unwrap() {
+    for let entry of fs::glob(pattern).unwrap() {
         found.push(entry.unwrap().path.to_string());
     }
     found.sort();
@@ -532,7 +532,7 @@ test "glob yields a directory the pattern names, and nothing where no path match
     fs::create_dir_all(`${dir}/one/two`).unwrap();
 
     let mut found: List<String> = [];
-    for let entry of fs::glob(&PathPattern::parse(`${dir}/*/two`).unwrap()).unwrap() {
+    for let entry of fs::glob(PathPattern::parse(`${dir}/*/two`).unwrap()).unwrap() {
         found.push(entry.unwrap().path.to_string());
     }
     assert found.len() == 1;
@@ -560,18 +560,18 @@ test "glob fails without a preopen, and yields a directory it cannot list as its
     let pattern = PathPattern::parse(`${dir}/**`).unwrap();
     let mut none = Rationed { left: 0 };
     with Preopens => &mut none do {
-        assert fs::glob(&pattern).unwrap_err().kind matches { _::NoPreopen };
+        assert fs::glob(pattern).unwrap_err().kind matches { _::NoPreopen };
     };
     // The one lookup lists the preopen; entering `target` then fails.
     let mut one = Rationed { left: 1 };
     with Preopens => &mut one do {
-        assert no_preopen(fs::glob(&pattern).unwrap().next().unwrap());
+        assert no_preopen(fs::glob(pattern).unwrap().next().unwrap());
     };
 }
 
 test "walking an empty directory answers nothing" {
     let dir = scratch("walk-empty");
-    assert fs::walk_dir(&dir).unwrap().next() == null;
+    assert fs::walk_dir(dir).unwrap().next() == null;
 }
 
 test "a walk lists a directory as it yields it, and goes on past one it cannot" {
@@ -583,7 +583,7 @@ test "a walk lists a directory as it yields it, and goes on past one it cannot" 
     // which fails and is the next item, after which its sibling follows.
     let mut one = Rationed { left: 1 };
     with Preopens => &mut one do {
-        let mut walk = fs::walk_dir(&dir).unwrap();
+        let mut walk = fs::walk_dir(dir).unwrap();
         let first = walk.next().unwrap().unwrap().path;
         assert no_preopen(walk.next().unwrap());
         let second = walk.next().unwrap().unwrap().path;
@@ -606,7 +606,7 @@ test "a walk yields a directory before what it holds, and what it holds next" {
     fs::write(`${dir}/b/y.txt`, &"y").unwrap();
 
     let mut paths: List<String> = [];
-    for let found of fs::walk_dir(&dir).unwrap() {
+    for let found of fs::walk_dir(dir).unwrap() {
         paths.push(found.unwrap().path.to_string());
     }
     assert paths.len() == 4;
@@ -623,10 +623,10 @@ test "a directory is listed as it is yielded, before the loop body sees it" {
     // Removing a yielded directory leaves its listing standing, and a
     // directory created under one is not in the listing already taken.
     let mut paths: List<String> = [];
-    for let found of fs::walk_dir(&dir).unwrap() {
+    for let found of fs::walk_dir(dir).unwrap() {
         let entry = found.unwrap();
         if entry.path.ends_with("/gone") {
-            fs::remove_dir_all(&entry.path).unwrap();
+            fs::remove_dir_all(entry.path).unwrap();
         } else if entry.path.ends_with("/grows") {
             fs::create_dir(`${entry.path}/new`).unwrap();
         }
@@ -646,7 +646,7 @@ test "the descend predicate may perform effects" {
     fs::create_dir_all(`${dir}/plain/sub`).unwrap();
 
     let mut paths: List<String> = [];
-    for let found of fs::walk_dir(&dir, |e| !fs::exists(e.path.join(".stop").unwrap())).unwrap() {
+    for let found of fs::walk_dir(dir, |e| !fs::exists(e.path.join(".stop").unwrap())).unwrap() {
         paths.push(found.unwrap().path.to_string());
     }
     paths.sort();
@@ -659,8 +659,8 @@ test "the descend predicate may perform effects" {
 test "walking what is not a directory fails" {
     let dir = scratch("walk-file");
     let path = `${dir}/raw.bin`;
-    fs::write(&path, &"not a directory").unwrap();
-    assert fs::walk_dir(&path).unwrap_err().kind matches { Io(_::NotDirectory) };
+    fs::write(path, &"not a directory").unwrap();
+    assert fs::walk_dir(path).unwrap_err().kind matches { Io(_::NotDirectory) };
     assert fs::walk_dir(`${dir}/absent`).unwrap_err().kind matches { _::NotFound };
 }
 
@@ -668,21 +668,21 @@ test "rename moves a file to the new path" {
     let dir = scratch("rename");
     let from = `${dir}/from.txt`;
     let to = `${dir}/to.txt`;
-    fs::write(&from, &"moved").unwrap();
-    fs::rename(&from, &to).unwrap();
-    assert !fs::exists(&from);
-    assert fs::read_to_string(&to).unwrap() == "moved";
+    fs::write(from, &"moved").unwrap();
+    fs::rename(from, to).unwrap();
+    assert !fs::exists(from);
+    assert fs::read_to_string(to).unwrap() == "moved";
 }
 
 test "rename replaces what is at the new path" {
     let dir = scratch("rename-over");
     let from = `${dir}/from.txt`;
     let to = `${dir}/to.txt`;
-    fs::write(&from, &"new").unwrap();
-    fs::write(&to, &"old").unwrap();
-    fs::rename(&from, &to).unwrap();
-    assert fs::read_to_string(&to).unwrap() == "new";
-    assert !fs::exists(&from);
+    fs::write(from, &"new").unwrap();
+    fs::write(to, &"old").unwrap();
+    fs::rename(from, to).unwrap();
+    assert fs::read_to_string(to).unwrap() == "new";
+    assert !fs::exists(from);
 }
 
 test "rename on a path that names nothing is NotFound" {
@@ -694,7 +694,7 @@ test "rename on a path that names nothing is NotFound" {
 test "a write leaves no temporary file behind" {
     let dir = scratch("write-clean");
     fs::write(`${dir}/out.txt`, &"written").unwrap();
-    let entries = fs::read_dir(&dir).unwrap();
+    let entries = fs::read_dir(dir).unwrap();
     assert entries.len() == 1;
     assert entries[0].name == "out.txt";
 }
@@ -702,11 +702,11 @@ test "a write leaves no temporary file behind" {
 test "a write replaces the file rather than truncating it" {
     let dir = scratch("write-replaces");
     let path = `${dir}/out.txt`;
-    fs::write(&path, &"first").unwrap();
-    let before = fs::metadata(&path).unwrap();
-    fs::write(&path, &"second pass").unwrap();
-    let after = fs::metadata(&path).unwrap();
-    assert fs::read_to_string(&path).unwrap() == "second pass";
+    fs::write(path, &"first").unwrap();
+    let before = fs::metadata(path).unwrap();
+    fs::write(path, &"second pass").unwrap();
+    let after = fs::metadata(path).unwrap();
+    assert fs::read_to_string(path).unwrap() == "second pass";
     assert before.size == 5 as u64;
     assert after.size == 11 as u64;
 }
@@ -714,13 +714,13 @@ test "a write replaces the file rather than truncating it" {
 test "a write that cannot place its file leaves the target alone" {
     let dir = scratch("write-fails");
     let path = `${dir}/kept.txt`;
-    fs::write(&path, &"kept").unwrap();
+    fs::write(path, &"kept").unwrap();
     // The parent of the target is a file, so no temporary file can be made
     // next to it and the rename never happens.
     let e = fs::write(`${path}/child.txt`, &"never").unwrap_err();
     assert e.kind matches { Io(_::NotDirectory) };
-    assert fs::read_to_string(&path).unwrap() == "kept";
-    assert fs::read_dir(&dir).unwrap().len() == 1;
+    assert fs::read_to_string(path).unwrap() == "kept";
+    assert fs::read_dir(dir).unwrap().len() == 1;
 }
 
 test "a name too long to take the suffix is still written" {
@@ -732,42 +732,42 @@ test "a name too long to take the suffix is still written" {
     // The name fits the host's limit but `<name>.wado-tmp` does not, so the
     // temporary file keeps the directory and drops the target's name.
     let path = `${dir}/${long}.txt`;
-    fs::write(&path, &"written").unwrap();
-    assert fs::read_to_string(&path).unwrap() == "written";
-    assert fs::read_dir(&dir).unwrap().len() == 1;
+    fs::write(path, &"written").unwrap();
+    assert fs::read_to_string(path).unwrap() == "written";
+    assert fs::read_dir(dir).unwrap().len() == 1;
 }
 
 test "a temporary file a dead run left behind does not stop a write" {
     let dir = scratch("write-stale-temp");
     let path = `${dir}/out.txt`;
     let stale = `${path}.wado-tmp`;
-    fs::write(&stale, &"stale").unwrap();
-    fs::write(&path, &"written").unwrap();
-    assert fs::read_to_string(&path).unwrap() == "written";
-    assert fs::read_to_string(&stale).unwrap() == "stale";
-    assert fs::read_dir(&dir).unwrap().len() == 2;
+    fs::write(stale, &"stale").unwrap();
+    fs::write(path, &"written").unwrap();
+    assert fs::read_to_string(path).unwrap() == "written";
+    assert fs::read_to_string(stale).unwrap() == "stale";
+    assert fs::read_dir(dir).unwrap().len() == 2;
 }
 
 test "a write refuses a symlink rather than detaching it" {
     let dir = scratch("write-symlink");
     let target = `${dir}/real.txt`;
     let link = `${dir}/alias.txt`;
-    fs::write(&target, &"original").unwrap();
+    fs::write(target, &"original").unwrap();
     fs::root().unwrap().symlink_at("real.txt", link).wait().unwrap();
 
     // Every read here declines to follow a link, so no write may replace one.
-    assert fs::read_to_string(&link).unwrap_err().kind matches { Io(_::Loop) };
-    assert fs::write(&link, &"replaced").unwrap_err().kind matches { Io(_::Loop) };
-    assert fs::read_to_string(&target).unwrap() == "original";
-    assert fs::metadata(&link).unwrap().type matches { _::Other };
-    assert fs::read_dir(&dir).unwrap().len() == 2;
+    assert fs::read_to_string(link).unwrap_err().kind matches { Io(_::Loop) };
+    assert fs::write(link, &"replaced").unwrap_err().kind matches { Io(_::Loop) };
+    assert fs::read_to_string(target).unwrap() == "original";
+    assert fs::metadata(link).unwrap().type matches { _::Other };
+    assert fs::read_dir(dir).unwrap().len() == 2;
 }
 
 test "a write reports the path the caller named, not the temporary file" {
     let dir = scratch("write-error-path");
     let path = `${dir}/occupied`;
-    fs::create_dir(&path).unwrap();
-    let e = fs::write(&path, &"never").unwrap_err();
+    fs::create_dir(path).unwrap();
+    let e = fs::write(path, &"never").unwrap_err();
     assert e.path == path;
     assert e.kind matches { Io(_::IsDirectory) };
 }
@@ -775,33 +775,33 @@ test "a write reports the path the caller named, not the temporary file" {
 test "a write does not replace a directory with a file" {
     let dir = scratch("write-onto-dir");
     let path = `${dir}/occupied`;
-    fs::create_dir(&path).unwrap();
-    assert fs::write(&path, &"never").is_err();
-    assert fs::metadata(&path).unwrap().type matches { _::Directory };
-    assert fs::read_dir(&dir).unwrap().len() == 1;
+    fs::create_dir(path).unwrap();
+    assert fs::write(path, &"never").is_err();
+    assert fs::metadata(path).unwrap().type matches { _::Directory };
+    assert fs::read_dir(dir).unwrap().len() == 1;
 }
 
 test "write_in_place truncates the file that is there" {
     let dir = scratch("write-in-place");
     let path = `${dir}/out.txt`;
-    fs::write_in_place(&path, &"first pass").unwrap();
-    fs::write_in_place(&path, &"second").unwrap();
-    assert fs::read_to_string(&path).unwrap() == "second";
-    assert fs::read_dir(&dir).unwrap().len() == 1;
+    fs::write_in_place(path, &"first pass").unwrap();
+    fs::write_in_place(path, &"second").unwrap();
+    assert fs::read_to_string(path).unwrap() == "second";
+    assert fs::read_dir(dir).unwrap().len() == 1;
 }
 
 test "metadata answers the type and the size" {
     let dir = scratch("metadata");
     let path = `${dir}/five.txt`;
-    fs::write(&path, &"hello").unwrap();
-    let meta = fs::metadata(&path).unwrap();
+    fs::write(path, &"hello").unwrap();
+    let meta = fs::metadata(path).unwrap();
     assert meta.type matches { _::File };
     assert meta.size == 5 as u64;
 }
 
 test "metadata answers a directory as one" {
     let dir = scratch("metadata-dir");
-    assert fs::metadata(&dir).unwrap().type matches { _::Directory };
+    assert fs::metadata(dir).unwrap().type matches { _::Directory };
     assert fs::metadata("").unwrap().type matches { _::Directory };
     assert fs::metadata(".").unwrap().type matches { _::Directory };
     // The preopen under its other spellings, which resolve to the same place.
@@ -817,25 +817,25 @@ test "metadata on a path that names nothing is NotFound" {
 test "both spellings of the existence question agree on what is there" {
     let dir = scratch("exists");
     let path = `${dir}/here.txt`;
-    assert !fs::exists(&path);
-    assert !fs::try_exists(&path).unwrap();
+    assert !fs::exists(path);
+    assert !fs::try_exists(path).unwrap();
 
-    fs::write(&path, &"here").unwrap();
-    assert fs::exists(&path);
-    assert fs::try_exists(&path).unwrap();
-    assert fs::exists(&dir);
-    assert fs::try_exists(&dir).unwrap();
+    fs::write(path, &"here").unwrap();
+    assert fs::exists(path);
+    assert fs::try_exists(path).unwrap();
+    assert fs::exists(dir);
+    assert fs::try_exists(dir).unwrap();
 
-    fs::remove_file(&path).unwrap();
-    assert !fs::exists(&path);
-    assert !fs::try_exists(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert !fs::exists(path);
+    assert !fs::try_exists(path).unwrap();
 
     // A link is what it names, not what it points at, so a dangling one is
     // still there rather than absent.
     let link = `${dir}/link`;
     fs::root().unwrap().symlink_at("gone.txt", link).wait().unwrap();
-    assert fs::exists(&link);
-    assert fs::try_exists(&link).unwrap();
+    assert fs::exists(link);
+    assert fs::try_exists(link).unwrap();
 }
 
 struct PathCases {
@@ -852,10 +852,10 @@ test "a path folds as the toolchain folds it, on the shared cases" {
     for let case of cases.folds {
         match case.fs {
             Some(folded) => {
-                assert Path::parse(&case.path).unwrap().as_str_slice() == folded.as_str_slice(), `${case.path:?}`;
+                assert Path::parse(case.path).unwrap().as_str_slice() == folded.as_str_slice(), `${case.path:?}`;
             },
             null => {
-                let e = Path::parse(&case.path).unwrap_err();
+                let e = Path::parse(case.path).unwrap_err();
                 assert e.kind matches { Io(_::NotPermitted) } && e.path == case.path, `${case.path:?}`;
             },
         }
@@ -866,7 +866,7 @@ test "a path writes itself the way it parses" {
     let path = Path::parse("a//b/../c").unwrap();
     assert `${path}` == "./a/c";
     assert path.to_string() == "./a/c";
-    assert Path::parse(&path).unwrap() == path;
+    assert Path::parse(path).unwrap() == path;
 }
 
 test "join folds what it appends, and refuses what leaves the preopen" {
@@ -1008,16 +1008,16 @@ test "with nothing preopened, every call that reaches the filesystem fails" {
     let mut none = Rationed { left: 0 };
     with Preopens => &mut none do {
         assert no_preopen(fs::root());
-        assert no_preopen(fs::read(&path));
-        assert no_preopen(fs::write(&path, &"x"));
-        assert no_preopen(fs::write_in_place(&path, &"x"));
-        assert no_preopen(fs::rename(&path, &path));
-        assert no_preopen(fs::remove_file(&path));
-        assert no_preopen(fs::remove_dir(&path));
-        assert no_preopen(fs::create_dir(&path));
-        assert no_preopen(fs::create_dir_all(&path));
-        assert no_preopen(fs::metadata(&path));
-        assert no_preopen(fs::try_exists(&path));
+        assert no_preopen(fs::read(path));
+        assert no_preopen(fs::write(path, &"x"));
+        assert no_preopen(fs::write_in_place(path, &"x"));
+        assert no_preopen(fs::rename(path, path));
+        assert no_preopen(fs::remove_file(path));
+        assert no_preopen(fs::remove_dir(path));
+        assert no_preopen(fs::create_dir(path));
+        assert no_preopen(fs::create_dir_all(path));
+        assert no_preopen(fs::metadata(path));
+        assert no_preopen(fs::try_exists(path));
     };
 }
 
@@ -1045,7 +1045,7 @@ test "a failure partway through a tree is reported, not skipped" {
     // create_dir finds the directory there; the look that says so fails.
     one.left = 1;
     with Preopens => &mut one do {
-        assert no_preopen(fs::create_dir_all(&dir));
+        assert no_preopen(fs::create_dir_all(dir));
     };
     // The temporary file opens; the look at the target fails.
     one.left = 1;

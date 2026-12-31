@@ -48,7 +48,7 @@ impl Reduced {
     }
 
     internal fn sum(&self, body: &mut FunctionBody, x: String) -> String {
-        return self.by(body, _::ReduceSum, x);
+        return self.by(&mut body, _::ReduceSum, x);
     }
 }
 
@@ -64,25 +64,25 @@ internal fn reduce_sum_square(
 ) -> Result<(), String> {
     let { data, axes, keepdims, noop_with_empty_axes, axes_attr, reduced } = op;
     let over = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes };
-    let x = body.widened(decomposed, data);
-    body.output_like(&over.sum(body, body.binary(_::Mul, &x, &x)), &data, &reduced);
+    let x = body.widened(&decomposed, data);
+    body.output_like(&over.sum(&mut body, body.binary(_::Mul, &x, &x)), &data, &reduced);
     return Result::Ok(());
 }
 
 internal fn reduce_l1(op: ReduceL1Op, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, axes, keepdims, noop_with_empty_axes, axes_attr, reduced } = op;
     let over = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes };
-    let x = body.widened(decomposed, data);
+    let x = body.widened(&decomposed, data);
     let magnitude = if body.computes_integers() { body.integer_magnitude(&x) } else { body.unary(_::Abs, &x) };
-    body.output_like(&over.sum(body, magnitude), &data, &reduced);
+    body.output_like(&over.sum(&mut body, magnitude), &data, &reduced);
     return Result::Ok(());
 }
 
 internal fn reduce_l2(op: ReduceL2Op, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, axes, keepdims, noop_with_empty_axes, axes_attr, reduced } = op;
     let over = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes };
-    let x = body.widened(decomposed, data);
-    let squares = over.sum(body, body.binary(_::Mul, &x, &x));
+    let x = body.widened(&decomposed, data);
+    let squares = over.sum(&mut body, body.binary(_::Mul, &x, &x));
     let y = if body.computes_integers() { body.integer_root(&squares) } else { body.unary(_::Sqrt, &squares) };
     body.output_like(&y, &data, &reduced);
     return Result::Ok(());
@@ -97,7 +97,7 @@ internal fn reduce_log_sum(
 ) -> Result<(), String> {
     let { data, axes, keepdims, noop_with_empty_axes, axes_attr, reduced } = op;
     let over = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes };
-    let sum = over.sum(body, body.widened(decomposed, data));
+    let sum = over.sum(&mut body, body.widened(&decomposed, data));
     let y = if body.computes_integers() {
         body.cast(body.unary(_::Log, &body.cast_to(sum, ElementKind::F32)));
     } else {
@@ -121,15 +121,15 @@ internal fn reduce_log_sum_exp(
     let kept = Reduced { ..over, keepdims: 1 };
     body.computes_in(ElementKind::F32);
     let x = body.cast(data);
-    let greatest = kept.by(body, _::ReduceMax, x);
+    let greatest = kept.by(&mut body, _::ReduceMax, x);
     let zero = body.constant(0.0);
     let infinite = body.binary(_::Equal, &body.unary(_::Abs, &greatest), &body.constant(f32::INFINITY));
     let m = body.node(_::Where, [infinite, zero, greatest], []);
-    let sum = kept.sum(body, body.unary(_::Exp, &body.binary(_::Sub, &x, &m)));
+    let sum = kept.sum(&mut body, body.unary(_::Exp, &body.binary(_::Sub, &x, &m)));
     let mut y = body.binary(_::Add, &body.unary(_::Log, &sum), &m);
     if keepdims == 0 {
         // Each reduced axis holds one element, so the sum only drops it.
-        y = over.sum(body, y);
+        y = over.sum(&mut body, y);
     }
     body.output_like(&y, &data, &reduced);
     return Result::Ok(());
@@ -138,14 +138,14 @@ internal fn reduce_log_sum_exp(
 internal fn reduce_max(op: ReduceMaxOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, axes, keepdims, noop_with_empty_axes, axes_attr, reduced } = op;
     let over = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes };
-    body.output_as(extreme(decomposed, body, _::ReduceMax, data, &over), &reduced);
+    body.output_as(extreme(&decomposed, &mut body, _::ReduceMax, data, &over), &reduced);
     return Result::Ok(());
 }
 
 internal fn reduce_min(op: ReduceMinOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, axes, keepdims, noop_with_empty_axes, axes_attr, reduced } = op;
     let over = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes };
-    body.output_as(extreme(decomposed, body, _::ReduceMin, data, &over), &reduced);
+    body.output_as(extreme(&decomposed, &mut body, _::ReduceMin, data, &over), &reduced);
     return Result::Ok(());
 }
 
@@ -155,10 +155,10 @@ internal fn reduce_min(op: ReduceMinOp, decomposed: &mut Decomposed, body: &mut 
 /// true by their sign.
 fn extreme(decomposed: &Decomposed, body: &mut FunctionBody, op: OnnxOp, x: String, over: &Reduced) -> String {
     if decomposed.holds(x, _::Bool) {
-        let y = over.by(body, op, body.cast_to(x, ElementKind::I64));
+        let y = over.by(&mut body, op, body.cast_to(x, ElementKind::I64));
         return body.binary(_::Greater, &y, &body.whole(0));
     }
-    return over.by(body, op, x);
+    return over.by(&mut body, op, x);
 }
 
 internal fn global_average_pool(
@@ -192,7 +192,7 @@ internal fn global_lp_pool(
     let order = decomposed.norm_order(&p)?;
     let axes = body.axes_from(2, &x);
     body.computes_in(ElementKind::F32);
-    let norm = body.lp_norm(&body.cast(x), order, &|body, powers| body.binary(_::ReduceSum, powers, &axes));
+    let norm = body.lp_norm(&body.cast(x), order, &|body, powers| body.binary(_::ReduceSum, &powers, &axes));
     body.output_like(&norm, &x, &y);
     return Result::Ok(());
 }
@@ -205,28 +205,28 @@ internal fn log_softmax(op: LogSoftmaxOp, decomposed: &mut Decomposed, body: &mu
     let { input, axis, output } = op;
     let axes = if decomposed.since < 13 { body.axes_from(axis, &input) } else { body.ints([axis]) };
     body.computes_in(ElementKind::F32);
-    body.output_like(&log_softmaxed(body, &body.cast(input), &axes), &input, &output);
+    body.output_like(&log_softmaxed(&mut body, &body.cast(input), &axes), &input, &output);
     return Result::Ok(());
 }
 
 /// The logarithm of `x`'s softmax over `axes`.
 internal fn log_softmaxed(body: &mut FunctionBody, x: &String, axes: &String) -> String {
-    let below = body.binary(_::Sub, x, &body.binary(_::ReduceMax, x, axes));
-    let sum = body.binary(_::ReduceSum, &body.unary(_::Exp, &below), axes);
+    let below = body.binary(_::Sub, &x, &body.binary(_::ReduceMax, &x, &axes));
+    let sum = body.binary(_::ReduceSum, &body.unary(_::Exp, &below), &axes);
     return body.binary(_::Sub, &below, &body.unary(_::Log, &sum));
 }
 
 internal fn arg_max(op: ArgMaxOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, axis, keepdims, select_last_index, reduced } = op;
     let last = select_last_index matches { Some(asked) && asked != 0 };
-    body.output_as(Ranking { axis, keepdims, last, greatest: true }.of(decomposed, body, &data)?, &reduced);
+    body.output_as(Ranking { axis, keepdims, last, greatest: true }.of(&decomposed, &mut body, &data)?, &reduced);
     return Result::Ok(());
 }
 
 internal fn arg_min(op: ArgMinOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, axis, keepdims, select_last_index, reduced } = op;
     let last = select_last_index matches { Some(asked) && asked != 0 };
-    body.output_as(Ranking { axis, keepdims, last, greatest: false }.of(decomposed, body, &data)?, &reduced);
+    body.output_as(Ranking { axis, keepdims, last, greatest: false }.of(&decomposed, &mut body, &data)?, &reduced);
     return Result::Ok(());
 }
 
@@ -245,15 +245,15 @@ impl Ranking {
     /// equals the extreme, since a float may not tell it from its neighbour.
     /// "The last occurrence of the max" is the first along the axis reversed.
     fn of(&self, decomposed: &Decomposed, body: &mut FunctionBody, x: &String) -> Result<String, String> {
-        let axis = decomposed.axis_of(self.axis, decomposed.extents_of(*x)?.len())?;
-        let mut ranked = if decomposed.is_integer_operand(*x) {
+        let axis = decomposed.axis_of(self.axis, decomposed.extents_of(x)?.len())?;
+        let mut ranked = if decomposed.is_integer_operand(x) {
             let reduction: OnnxOp = if self.greatest { _::ReduceMax } else { _::ReduceMin };
-            let sought = body.binary(reduction, x, &body.ints([axis as i64]));
-            body.cast_to(body.binary(_::Equal, x, &sought), ElementKind::F32);
+            let sought = body.binary(reduction, &x, &body.ints([axis as i64]));
+            body.cast_to(body.binary(_::Equal, &x, &sought), ElementKind::F32);
         } else if self.greatest {
-            *x;
+            x;
         } else {
-            body.unary(_::Neg, x);
+            body.unary(_::Neg, &x);
         };
         if self.last {
             ranked = body.reversed(&ranked, axis);
@@ -265,7 +265,7 @@ impl Ranking {
         if !self.last {
             return Result::Ok(found);
         }
-        let greatest_index = body.binary(_::Sub, &body.extent(x, axis), &body.whole(1));
+        let greatest_index = body.binary(_::Sub, &body.extent(&x, axis), &body.whole(1));
         return Result::Ok(body.binary(_::Sub, &greatest_index, &found));
     }
 }

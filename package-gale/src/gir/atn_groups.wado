@@ -45,15 +45,15 @@ internal fn no_atn_groups(kinds: i32) -> AtnGroups {
 /// token sits in one pair at most: of two that qualify, the one with the lower
 /// opener, then the lower closer, is kept.
 internal fn atn_groups(atn: &Atn) -> AtnGroups {
-    let index = RuleIndex::new(atn);
+    let index = RuleIndex::new(&atn);
     let mut closers = List::<i32>::filled(atn.num_tokens, -1);
     let mut paired = List::<bool>::filled(atn.num_tokens, false);
     let mut exits = HashMap::<i32, GroupExit>::new();
-    for let [open, close] of candidate_pairs(atn) {
+    for let [open, close] of candidate_pairs(&atn) {
         if paired[open] || paired[close] {
             continue;
         }
-        let found = PairWalk::new(atn, open, close, &index).exits(atn, &index);
+        let found = PairWalk::new(&atn, open, close, &index).exits(&atn, &index);
         if !found.values().any(&|e| e.nests) {
             continue;
         }
@@ -81,7 +81,7 @@ struct RuleIndex {
 
 impl RuleIndex {
     fn new(atn: &Atn) -> RuleIndex {
-        let callers = rule_callers(atn);
+        let callers = rule_callers(&atn);
         let mut takers = List::<List<i32>>::filled(atn.num_tokens, []);
         let mut openers = List::<List<i32>>::filled(atn.num_tokens, []);
         let mut loose: List<i32> = [];
@@ -105,15 +105,15 @@ impl RuleIndex {
     fn reaching(&self, rules: &List<i32>) -> List<bool> {
         let mut reached = List::<bool>::filled(self.callers.len(), false);
         let mut work: List<i32> = [];
-        for let r of rules {
-            reached[*r] = true;
-            work.push(*r);
+        for let r of &rules {
+            reached[r] = true;
+            work.push(r);
         }
         while let Some(r) = work.pop() {
             for let c of &self.callers[r] {
-                if !reached[*c] {
-                    reached[*c] = true;
-                    work.push(*c);
+                if !reached[c] {
+                    reached[c] = true;
+                    work.push(c);
                 }
             }
         }
@@ -145,8 +145,8 @@ fn candidate_pairs(atn: &Atn) -> List<[i32, i32]> {
         if st.transitions.len() == 1 && st.transitions[0].kind == ATN_TR_ATOM {
             let open = st.transitions[0].label;
             let from = st.transitions[0].target;
-            for let close of body_atoms(atn, from).iter_value() {
-                if close != open && !body_ends_without(atn, from, close) {
+            for let close of body_atoms(&atn, from).iter_value() {
+                if close != open && !body_ends_without(&atn, from, close) {
                     pairs.insert([open, close]);
                 }
             }
@@ -187,7 +187,7 @@ fn body_atoms(atn: &Atn, from: i32) -> HashSet<i32> {
         if st.transitions.len() == 1 && st.transitions[0].kind == ATN_TR_ATOM {
             labels.insert(st.transitions[0].label);
         }
-        body_successors(atn, s, &mut work);
+        body_successors(&atn, s, &mut work);
     }
     return labels;
 }
@@ -207,7 +207,7 @@ fn body_ends_without(atn: &Atn, from: i32, token: i32) -> bool {
         if st.transitions.len() == 1 && st.transitions[0].kind == ATN_TR_ATOM && st.transitions[0].label == token {
             continue;
         }
-        body_successors(atn, s, &mut work);
+        body_successors(&atn, s, &mut work);
     }
     return false;
 }
@@ -246,16 +246,16 @@ impl PairWalk {
         local.extend(&index.loose);
         let mut work: List<i32> = [];
         for let r of local {
-            if w.balanced[r] && w.walk(atn, atn.rule_start[r], false) matches { null } {
+            if w.balanced[r] && w.walk(&atn, atn.rule_start[r], false) matches { null } {
                 w.balanced[r] = false;
                 work.push(r);
             }
         }
         while let Some(r) = work.pop() {
             for let c of &index.callers[r] {
-                if w.balanced[*c] {
-                    w.balanced[*c] = false;
-                    work.push(*c);
+                if w.balanced[c] {
+                    w.balanced[c] = false;
+                    work.push(c);
                 }
             }
         }
@@ -267,8 +267,8 @@ impl PairWalk {
     fn exits(&mut self, atn: &Atn, index: &RuleIndex) -> HashMap<i32, GroupExit> {
         let mut out = HashMap::<i32, GroupExit>::new();
         for let s of &index.openers[self.open] {
-            if let Some(exit) = self.group(atn, *s) {
-                out[*s] = exit;
+            if let Some(exit) = self.group(&atn, s) {
+                out[s] = exit;
             }
         }
         return out;
@@ -283,7 +283,7 @@ impl PairWalk {
         if !self.busy.insert(state) {
             return null;
         }
-        let found = self.walk(atn, atn.states[state].transitions[0].target, true);
+        let found = self.walk(&atn, atn.states[state].transitions[0].target, true);
         self.busy.remove(state);
         let exit = if let Some(g) = found && !g.states.is_empty() {
             Option::Some(g);
@@ -322,7 +322,7 @@ impl PairWalk {
                     nests = nests || self.opens[callee];
                     work.push(t.follow);
                 } else if t.kind == ATN_TR_ATOM && t.label == self.open {
-                    let Some(inner) = self.group(atn, s) else {
+                    let Some(inner) = self.group(&atn, s) else {
                         return null;
                     };
                     nests = true;
@@ -334,7 +334,7 @@ impl PairWalk {
                     if !ends.contains(&t.target) {
                         ends.push(t.target);
                     }
-                } else if atn_tr_consumes(t.kind) && t.kind != ATN_TR_ATOM && self.takes_pair(atn, t.kind, t.label) {
+                } else if atn_tr_consumes(t.kind) && t.kind != ATN_TR_ATOM && self.takes_pair(&atn, t.kind, t.label) {
                     return null;
                 } else {
                     work.push(t.target);

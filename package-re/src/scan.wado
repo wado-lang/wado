@@ -142,7 +142,7 @@ impl Dfa {
         let text = table.text;
         let len = text.len();
         let shift = 8 + self.looks;
-        let mut state = self.start_forward(text, start, B::at(self, table, start) >> 8);
+        let mut state = self.start_forward(text, start, B::at(&self, &table, start) >> 8);
         let mut end = Answer::NoMatch;
         let mut pos = start;
         let mut seen = -1;
@@ -159,7 +159,7 @@ impl Dfa {
             if state == self.idle {
                 // Up to the byte that leaves, so that the run below starts
                 // on it and does not hand back at once.
-                [pos, seen] = B::skip(self, table, pos, seen);
+                [pos, seen] = B::skip(&self, &table, pos, seen);
             }
             // The run of transitions with nothing to report, `UNKNOWN`
             // included: it sets both flags. It stops back in the idle state,
@@ -167,7 +167,7 @@ impl Dfa {
             let mut next = state;
             let mut symbol = 0;
             while pos < len {
-                symbol = vouched B::at(self, table, pos + 1) + vouched text.byte_at(pos) as i32;
+                symbol = vouched B::at(&self, &table, pos + 1) + vouched text.byte_at(pos) as i32;
                 next = vouched self.transitions[(state >> 2 << shift) + symbol];
                 if next & (ACCEPT | DEAD) != 0 {
                     break;
@@ -179,7 +179,7 @@ impl Dfa {
                 }
             }
             if pos == len {
-                if self.accepts_end(state >> 2, vouched B::at(self, table, len) >> 8) {
+                if self.accepts_end(state >> 2, vouched B::at(&self, &table, len) >> 8) {
                     end = Answer::At(len);
                 }
                 break;
@@ -200,11 +200,11 @@ impl Dfa {
     {
         match self.reads {
             _::Nothing => {
-                return self.read_reverse::<NoBits>(oracle, floor, end, floor);
+                return self.read_reverse::<NoBits>(&mut oracle, floor, end, floor);
             },
             _::Table => {
                 oracle.fill(i32::max(floor, end - FILLED_FIRST), end);
-                return self.read_reverse::<TableBits>(oracle, floor, end, i32::max(floor, oracle.table.low));
+                return self.read_reverse::<TableBits>(&mut oracle, floor, end, i32::max(floor, oracle.table.low));
             },
             _::NextByte => unreachable(),
         }
@@ -216,7 +216,7 @@ impl Dfa {
         let text = oracle.text();
         let shift = 8 + self.looks;
         let mut low = low;
-        let mut state = self.start(end == text.len(), B::at(self, &oracle.table, end) >> 8);
+        let mut state = self.start(end == text.len(), B::at(&self, &oracle.table, end) >> 8);
         let mut start = -1;
         let mut pos = end;
         loop {
@@ -228,7 +228,7 @@ impl Dfa {
             }
             let mut symbol = 0;
             while pos > low {
-                symbol = vouched B::at(self, &oracle.table, pos - 1) + vouched text.byte_at(pos - 1) as i32;
+                symbol = vouched B::at(&self, &oracle.table, pos - 1) + vouched text.byte_at(pos - 1) as i32;
                 let next = vouched self.transitions[(state >> 2 << shift) + symbol];
                 if next & (ACCEPT | DEAD) != 0 {
                     break;
@@ -237,7 +237,7 @@ impl Dfa {
                 pos -= 1;
             }
             if pos == floor {
-                if floor == 0 && self.accepts_end(state >> 2, vouched B::at(self, &oracle.table, 0) >> 8) {
+                if floor == 0 && self.accepts_end(state >> 2, vouched B::at(&self, &oracle.table, 0) >> 8) {
                     start = 0;
                 }
                 break;

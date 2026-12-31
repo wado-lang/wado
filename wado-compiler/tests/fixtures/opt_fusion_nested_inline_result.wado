@@ -20,13 +20,13 @@ fn peek(r: &Reader) -> Result<u8, String> {
 
 #[inline("always")]
 fn read(r: &mut Reader) -> Result<f64, String> {
-    let b = peek(r)?;
+    let b = peek(&r)?;
     if b == 1 {
         r.pos += 1;
         return Result::Ok(1.5);
     }
     loop {
-        let c = peek(r)?;
+        let c = peek(&r)?;
         r.pos += 1;
         if c == 2 {
             return Result::Ok(2.5);
@@ -39,14 +39,14 @@ fn next(r: &mut Reader) -> Result<Option<f64>, String> {
     if r.pos >= r.data.len() {
         return Result::Ok(null);
     }
-    let v = read(r)?;
+    let v = read(&mut r)?;
     return Result::Ok(Option::Some(v));
 }
 
 #[inline("never")]
 fn sum(r: &mut Reader) -> Result<f64, String> {
     let mut s = 0.0;
-    while let Some(v) = next(r)? {
+    while let Some(v) = next(&mut r)? {
         s += v;
     }
     return Result::Ok(s);

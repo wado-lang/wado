@@ -113,8 +113,8 @@ fn "./opt_inline_always_recursive.wado/fact"(n) {
 }
 
 fn "./opt_inline_always_recursive.wado/run"() with Stdout {
-    let $sroa_$iter_0_next_135: i32;
-    let start_211: i32;
+    let $sroa_$iter_0_next_131: i32;
+    let start_195: i32;
     let current: i32;
     let acc: i32;
     let tens: i32;
@@ -123,20 +123,20 @@ fn "./opt_inline_always_recursive.wado/run"() with Stdout {
     let out_23: ref "core:prelude/string.wado//String";
     let arr: ref Array<u8>;
     acc = 0;
-    $sroa_$iter_0_next_135 = 1;
+    $sroa_$iter_0_next_131 = 1;
     b1: block {
         l2: loop {
-            break_if b1 $sroa_$iter_0_next_135 >= 6;
-            $sroa_$iter_0_next_135 = local.tee current($sroa_$iter_0_next_135) + 1;
+            break_if b1 $sroa_$iter_0_next_131 >= 6;
+            $sroa_$iter_0_next_131 = local.tee current($sroa_$iter_0_next_131) + 1;
             acc = acc + "./opt_inline_always_recursive.wado/fact"(current);
             continue l2;
         };
     };
     out_23 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
-    $inline_core_prelude_string_wado_String__internal_push_view_26: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_26;
+    $inline_core_prelude_string_wado_String__internal_push_view_25: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_25;
     };
-    $sroa_$iter_0_next_135 = acc < 0;
+    $sroa_$iter_0_next_131 = acc < 0;
     x = select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(acc)), x);
     current = $inline_count_digits_u64_1: block -> i32 {
         if x <u 100000_i64 {
@@ -198,49 +198,49 @@ fn "./opt_inline_always_recursive.wado/run"() with Stdout {
         }
         break $inline_count_digits_u64_1: 20;
     };
-    if $sroa_$iter_0_next_135 {
-        if @unlikely(local.tee $sroa_$iter_0_next_135(0 + 1) > builtin::array_len(out_23.repr)) {
+    if $sroa_$iter_0_next_131 {
+        if @unlikely(local.tee $sroa_$iter_0_next_131(0 + 1) > builtin::array_len(out_23.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_23, $sroa_$iter_0_next_135);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_23, $sroa_$iter_0_next_131);
         }
-        start_211 = out_23.used;
-        out_23.used = $sroa_$iter_0_next_135;
-        builtin::array_set<u8>(out_23.repr, start_211, 45);
+        start_195 = out_23.used;
+        out_23.used = $sroa_$iter_0_next_131;
+        builtin::array_set<u8>(out_23.repr, start_195, 45);
     } else {
     }
-    if @unlikely(local.tee $sroa_$iter_0_next_135(out_23.used + current) > builtin::array_len(out_23.repr)) {
+    if @unlikely(local.tee $sroa_$iter_0_next_131(out_23.used + current) > builtin::array_len(out_23.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_23, $sroa_$iter_0_next_135);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_23, $sroa_$iter_0_next_131);
     }
-    start_211 = out_23.used;
-    out_23.used = $sroa_$iter_0_next_135;
+    start_195 = out_23.used;
+    out_23.used = $sroa_$iter_0_next_131;
     arr = out_23.repr;
-    $sroa_$iter_0_next_135 = start_211 + current;
+    $sroa_$iter_0_next_131 = start_195 + current;
     b25: block {
         l26: loop {
-            break_if b25 ($sroa_$iter_0_next_135 - start_211) < 2;
+            break_if b25 ($sroa_$iter_0_next_131 - start_195) < 2;
             tens = local.tee current(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>(arr, $sroa_$iter_0_next_135 - 1, (48 + current) - (tens * 10));
-            builtin::array_set<u8>(arr, $sroa_$iter_0_next_135 - 2, 48 + tens);
-            $sroa_$iter_0_next_135 = $sroa_$iter_0_next_135 - 2;
+            builtin::array_set<u8>(arr, $sroa_$iter_0_next_131 - 1, (48 + current) - (tens * 10));
+            builtin::array_set<u8>(arr, $sroa_$iter_0_next_131 - 2, 48 + tens);
+            $sroa_$iter_0_next_131 = $sroa_$iter_0_next_131 - 2;
             x = q;
             continue l26;
         };
     };
-    if $sroa_$iter_0_next_135 > start_211 {
-        builtin::array_set<u8>(arr, start_211, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if $sroa_$iter_0_next_131 > start_195 {
+        builtin::array_set<u8>(arr, start_195, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
-    $inline_core_prelude_string_wado_String__internal_push_view_45: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_45;
+    $inline_core_prelude_string_wado_String__internal_push_view_43: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_43;
     };
-    $sroa_$iter_0_next_135 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
+    $sroa_$iter_0_next_131 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     current = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_$iter_0_next_135 = "./opt_inline_always_recursive.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_135);
-    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_211(out_23.used) + 1)), 0, out_23.repr, 0, start_211);
-    builtin::array_set<u8>(arr, start_211, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(current, arr, start_211 + 1);
+    $sroa_$iter_0_next_131 = "./opt_inline_always_recursive.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$iter_0_next_131);
+    builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_195(out_23.used) + 1)), 0, out_23.repr, 0, start_195);
+    builtin::array_set<u8>(arr, start_195, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(current, arr, start_195 + 1);
     "wasi/stream-drop-writable"(current);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_next_135);
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$iter_0_next_131);
     if @unlikely(acc != 153) {
         cold_path;
         "./opt_inline_always_recursive.wado/run$cold0"(acc);
@@ -661,7 +661,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let $hfs_used_35: i32;
     let i: i32;
     let new_used: i32;
-    let start_13: i32;
+    let start_14: i32;
     let $licm_arith_33: bool;
     let $licm_repr_32: ref Array<u8>;
     i = 0;
@@ -682,9 +682,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
                         $licm_repr_32 = self.repr;
                     }
-                    start_13 = $hfs_used_35;
+                    start_14 = $hfs_used_35;
                     $hfs_used_35 = new_used;
-                    builtin::array_set<u8>($licm_repr_32, start_13, c);
+                    builtin::array_set<u8>($licm_repr_32, start_14, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_35 + 4) > builtin::array_len($licm_repr_32)) {

@@ -12,14 +12,14 @@ struct Pixels {
 
 fn decoded(file: &ByteList, format: PixelFormat = PixelFormat::Rgb) -> Tensor<u8, Pixels> {
     return image_decoded(&Tensor::<u8, FileBytes> {
-        data: *file as List<u8>,
+        data: file as List<u8>,
         extents: [file.len()],
     }, format);
 }
 
 /// The samples of the image, as hexadecimal digits.
 fn samples(file: &ByteList, format: PixelFormat = PixelFormat::Rgb) -> String {
-    return (decoded(file, format).data as ByteList).to_hex();
+    return (decoded(&file, format).data as ByteList).to_hex();
 }
 
 test "a pixel is in the order the format names" {

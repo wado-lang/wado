@@ -258,7 +258,7 @@ test "parse TypeScriptLexer.g4" {
     for let rule of g.lexer_rules {
         if rule.name == "BackTickInside" {
             if let Some(t) = &rule.type_override {
-                assert *t == "BackTick", "expected type_override BackTick";
+                assert t == "BackTick", "expected type_override BackTick";
             } else {
                 panic("BackTickInside should have type_override");
             }
@@ -291,14 +291,14 @@ test "parse TypeScriptParser.g4" {
         }
         for let alt of &rule.alternatives {
             if let Some(label) = &alt.label {
-                if *label != "PowerExpression" {
+                if label != "PowerExpression" {
                     continue;
                 }
                 found_power = true;
                 assert alt.options.len() == 1, "expected 1 option on PowerExpression";
                 assert alt.options[0].name == "assoc";
                 if let Ident(v) = &alt.options[0].value {
-                    assert *v == "right", "expected assoc=right";
+                    assert v == "right", "expected assoc=right";
                 } else {
                     panic("expected Ident for assoc value");
                 }
@@ -425,7 +425,7 @@ test "parse right_assoc_gaps.g4" {
             for let opt of &alt.options {
                 if opt.name == "assoc" {
                     if let Ident(v) = &opt.value {
-                        if *v == "right" {
+                        if v == "right" {
                             found_assoc_right = true;
                         }
                     }
@@ -478,7 +478,7 @@ test "parse ci_rule_override.g4" {
     for let opt of &g.options {
         if opt.name == "caseInsensitive" {
             if let Ident(v) = &opt.value {
-                if *v == "true" {
+                if v == "true" {
                     grammar_ci = true;
                 }
             }
@@ -495,7 +495,7 @@ test "parse ci_rule_override.g4" {
         for let opt of &rule.options {
             if opt.name == "caseInsensitive" {
                 if let Ident(v) = &opt.value {
-                    if *v == "false" {
+                    if v == "false" {
                         exact_ci_false = true;
                     }
                 }
@@ -625,9 +625,9 @@ test "pipeline: a rule its header forbids is rejected unless a combined grammar 
     let roots: List<String> = ["parser grammar P;\ns : A EOF ;\nA : 'a' ;", "lexer grammar L;\nA : 'a' ;\nfoo : A ;"];
     for let src of &roots {
         let inputs: List<[String, String]> = [
-            ["X.g4", *src],
+            ["X.g4", src],
         ];
-        assert assemble_grammar(&inputs) matches { Err(Parse(_)) }, *src;
+        assert assemble_grammar(&inputs) matches { Err(Parse(_)) }, src;
     }
     let same_kind: List<List<[String, String]>> = [
         [
@@ -640,7 +640,7 @@ test "pipeline: a rule its header forbids is rejected unless a combined grammar 
         ],
     ];
     for let inputs of &same_kind {
-        assert assemble_grammar(inputs) matches { Err(Parse(_)) }, inputs[1].1;
+        assert assemble_grammar(&inputs) matches { Err(Parse(_)) }, inputs[1].1;
     }
     let transitive: List<[String, String]> = [
         ["M.g4", "grammar M;\nimport P;\ns : t EOF ;\nA : 'a' ;"],
@@ -678,7 +678,7 @@ test "pipeline: a lexer or parser grammar imports only its own kind" {
         ],
     ];
     for let inputs of &bad {
-        assert assemble_grammar(inputs) matches { Err(Parse(_)) }, inputs[0].1;
+        assert assemble_grammar(&inputs) matches { Err(Parse(_)) }, inputs[0].1;
     }
     let combined_imports_combined: List<[String, String]> = [
         ["M.g4", "grammar M;\nimport D;\ns : t EOF ;\nA : 'a' ;"],

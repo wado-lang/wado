@@ -12,7 +12,7 @@ internal fn short_of(consumed: &Poly, produced: &Poly) -> bool {
     if let Some(a) = consumed.as_constant() && let Some(b) = produced.as_constant() {
         return a < b;
     }
-    return *consumed != *produced && produced.divided_by(consumed) matches { Some(_) };
+    return consumed != produced && produced.divided_by(&consumed) matches { Some(_) };
 }
 
 /// `out`, the axes a regrouping has determined, with the rest of `count` left
@@ -114,16 +114,16 @@ impl Axes {
     /// graph declares in the order of the calls, each branch after the graph
     /// around it.
     pub fn declare(&mut self, axis: &Axis, word: &String, tensor: &String) -> Option<Axis> {
-        let read = self.read(axis);
+        let read = self.read(&axis);
         if !read.parts.is_empty() {
             return null;
         }
         let mut params = self.classes[read.name].params;
-        params.push(Declared { depth: self.depth, order: self.declarations, word: *word, tensor: *tensor });
+        params.push(Declared { depth: self.depth, order: self.declarations, word: word, tensor: tensor });
         self.classes[read.name].params = by_declaration(params);
         self.declarations += 1;
-        let Some(first) = self.declared.get(*word) else {
-            self.declared[*word] = *axis;
+        let Some(first) = self.declared.get(word) else {
+            self.declared[word] = axis;
             return null;
         };
         return Option::Some(first);
@@ -131,7 +131,7 @@ impl Axes {
 
     /// The root of `name`'s class.
     fn find(&self, name: &String) -> String {
-        let mut at = *name;
+        let mut at = name;
         while let Some(up) = self.parent.get(at) {
             at = up;
         }
@@ -173,8 +173,8 @@ impl Axes {
     /// `dim_param` names.
     fn unify(&mut self, left: &Axis, right: &Axis) -> bool {
         let [l, r] = [
-            self.read(left),
-            self.read(right),
+            self.read(&left),
+            self.read(&right),
         ];
         if l.parts.is_empty() && r.parts.is_empty() {
             self.join(&l.name, &r.name);
@@ -199,12 +199,12 @@ impl Axes {
 
     /// Join two roots, under the one minted first.
     fn join(&mut self, a: &String, b: &String) {
-        if *a == *b {
+        if a == b {
             return;
         }
-        let [ca, cb] = [self.classes[*a], self.classes[*b]];
+        let [ca, cb] = [self.classes[a], self.classes[b]];
         assert ca.parts.is_empty() && cb.parts.is_empty(), "a merge meets through its parts";
-        let [root, child, kept, joined] = if ca.serial < cb.serial { [*a, *b, ca, cb] } else { [*b, *a, cb, ca] };
+        let [root, child, kept, joined] = if ca.serial < cb.serial { [a, b, ca, cb] } else { [b, a, cb, ca] };
         let mut params = kept.params;
         params.extend(&joined.params);
         self.classes[root] = Class { ..kept, params: by_declaration(params) };
@@ -216,21 +216,21 @@ impl Axes {
     /// `dim_param` names cannot be, since a merge takes its parts' names, and
     /// which cannot hold the class itself.
     fn bind(&mut self, root: &String, merged: &Axis) -> bool {
-        let class = self.classes[*root];
+        let class = self.classes[root];
         if !class.params.is_empty() {
             return false;
         }
-        if merged.parts.into_iter().any(&|p| p.name == *root) {
+        if merged.parts.into_iter().any(&|p| p.name == root) {
             return false;
         }
-        self.classes[*root].parts = merged.parts;
+        self.classes[root].parts = merged.parts;
         return true;
     }
 
     /// What a diagnostic calls `axis`: the `dim_param` that names its class,
     /// else the tensor axis it first reached.
     pub fn label(&self, axis: &Axis) -> String {
-        let read = self.read(axis);
+        let read = self.read(&axis);
         if !read.parts.is_empty() {
             let parts: List<String> = read.parts.into_iter().map(|p| self.label(&p)).collect();
             return `Merged<[${parts.join(", ")}]>`;
@@ -244,7 +244,7 @@ impl Axes {
     /// The first `dim_param` root `root`'s class was declared with, and where.
     /// `None` for a class only a minted name names.
     pub fn word(&self, root: &String) -> Option<AxisWord> {
-        let class = self.classes[*root];
+        let class = self.classes[root];
         if class.params.is_empty() {
             return null;
         }
@@ -264,7 +264,7 @@ impl Axes {
 
     /// The tensor axis root `root`'s class first reached.
     pub fn origin(&self, root: &String) -> String {
-        return self.classes[*root].origin;
+        return self.classes[root].origin;
     }
 }
 
@@ -335,7 +335,7 @@ impl Shape {
         let mut extents: List<i32> = [];
         for let axis of self.axes {
             let Static(e) = axis.extent else {
-                return Result::Err(`axis ${axes.label(&axis)} is ${axis.extent}, and ${*reader} reads static extents`);
+                return Result::Err(`axis ${axes.label(&axis)} is ${axis.extent}, and ${reader} reads static extents`);
             };
             extents.push(e);
         }
@@ -355,12 +355,22 @@ impl Shape {
         return self.axes.into_iter().map(|a| a.name).collect();
     }
 
+    /// The matrix of the last two axes under every axis of `product`, a
+    /// `MatMul`'s result, but its own last two.
+    internal fn under_batch(&self, product: &Shape) -> Shape
+        contract self.rank() >= 2 && product.rank() >= 2
+    {
+        let mut axes = product.axes[0..<product.rank() - 2].to_list();
+        axes.extend(&self.axes[self.rank() - 2..<self.rank()].to_list());
+        return Shape { axes };
+    }
+
     /// The same axes in the order `perm` names, as `Transpose` does.
     pub fn permute(&self, perm: &List<i32>) -> Shape
         contract perm.len() == self.rank()
     {
         let mut axes: List<Axis> = [];
-        for let p of *perm {
+        for let p of perm {
             axes.push(self.axes[p]);
         }
         return Shape { axes };
@@ -376,7 +386,7 @@ impl Shape {
         let mut next = 0;
         let mut consumed = Poly::constant(1);
         let mut produced = Poly::constant(1);
-        for let target of *targets {
+        for let target of targets {
             let aligned = consumed == produced;
             let Some(p) = produced.try_mul(&target.poly()) else {
                 return undetermined_past(out, targets.len());
@@ -446,7 +456,7 @@ impl Shape {
         owed: &mut List<Condition>,
         classes: &mut Axes,
     ) -> Result<Shape, AxisConflict> {
-        let axes = Shape::broadcast(&self.axes, &other.axes, &op, owed, classes)?;
+        let axes = Shape::broadcast(&self.axes, &other.axes, &op, &mut owed, &mut classes)?;
         return Result::Ok(Shape { axes });
     }
 
@@ -463,9 +473,9 @@ impl Shape {
         contract self.rank() >= 1 && rhs.rank() >= 1
     {
         let right_k = rhs.from_end(if rhs.rank() == 1 { 0 } else { 1 });
-        Shape::agree(&self.from_end(0), &right_k, &op, owed, classes)?;
+        Shape::agree(&self.from_end(0), &right_k, &op, &mut owed, &mut classes)?;
 
-        let mut axes = Shape::broadcast(&self.batch_axes(), &rhs.batch_axes(), &op, owed, classes)?;
+        let mut axes = Shape::broadcast(&self.batch_axes(), &rhs.batch_axes(), &op, &mut owed, &mut classes)?;
         if self.rank() >= 2 {
             axes.push(self.from_end(1));
         }
@@ -543,7 +553,7 @@ impl Shape {
                     continue;
                 }
             }
-            Shape::agree(&l, &r, op, owed, classes)?;
+            Shape::agree(&l, &r, &op, &mut owed, &mut classes)?;
             // Met through a reading the inputs owe, the two are one length, and
             // a number, or else the one no run derives, is the simpler to carry
             // on.
@@ -567,21 +577,21 @@ impl Shape {
         owed: &mut List<Condition>,
         classes: &mut Axes,
     ) -> Result<(), AxisConflict> {
-        if classes.unify(left, right) {
+        if classes.unify(&left, &right) {
             if let Some(c) = left.extent.agreement(&right.extent) {
                 owed.extend(&c);
                 return Result::Ok(());
             }
-            if let Some(c) = Shape::owed_equality(left, right, op, classes) {
+            if let Some(c) = Shape::owed_equality(&left, &right, &op, &classes) {
                 owed.extend(&c);
                 return Result::Ok(());
             }
         }
         builtin::cold_path();
         return Result::Err(AxisConflict {
-            op: *op,
-            axis: classes.label(left),
-            right_axis: classes.label(right),
+            op: op,
+            axis: classes.label(&left),
+            right_axis: classes.label(&right),
             left: left.extent,
             right: right.extent,
         });
@@ -602,8 +612,8 @@ impl Shape {
         ];
         let mut conditions: List<Condition> = [];
         let difference = l.try_sub(&r)?.presumed(&mut conditions)?;
-        let condition = `axis ${classes.label(left)} is ${l} on the left and ${r} on the right, and the two must be one length`;
-        if owe_equal(&mut conditions, op, &difference, &Poly::constant(0), condition).is_err() {
+        let condition = `axis ${classes.label(&left)} is ${l} on the left and ${r} on the right, and the two must be one length`;
+        if owe_equal(&mut conditions, &op, &difference, &Poly::constant(0), condition).is_err() {
             return null;
         }
         return Option::Some(conditions);

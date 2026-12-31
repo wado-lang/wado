@@ -38,11 +38,11 @@ struct InlineItem {
 }
 
 fn test_generic_nested_ref() with Stdout {
-    let mut a = InlineItem { value: 10 };
-    let mut b = InlineItem { value: 20 };
-    let items: List<&mut InlineItem> = [&mut a, &mut b];
+    let a = Shared::new(InlineItem { value: 10 });
+    let b = Shared::new(InlineItem { value: 20 });
+    let items: List<Shared<InlineItem>> = [a, b];
     for let mut i = 0; i < items.len(); i += 1 {
-        println(`${items[i].value}`);
+        println(`${items[i].value.value}`);
     }
 }
 

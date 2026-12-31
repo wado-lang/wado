@@ -37,8 +37,8 @@ fn outer(x: i32) -> Result<i64, String> {
 #[inline(never)]
 fn total(xs: &List<i32>) -> Result<i64, String> {
     let mut s: i64 = 0;
-    for let x of xs {
-        s += outer(*x)?;
+    for let x of &xs {
+        s += outer(x)?;
     }
     return Ok(s);
 }

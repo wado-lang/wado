@@ -22,7 +22,6 @@ impl Ask for Holder {
 
 impl Stream<u8> for Holder {
     fn drop(&mut self, this: &Stream<u8>) {
-        let _ = this;
         INNER += 1;
         resume ()
     }
@@ -35,7 +34,6 @@ struct Outer {
 
 impl Stream<u8> for Outer {
     fn drop(&mut self, this: &Stream<u8>) {
-        let _ = this;
         self.drops += 1;
         resume ()
     }

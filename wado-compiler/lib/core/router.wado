@@ -132,7 +132,7 @@ impl PathParams {
     /// `UnexpectedType` when `T` is not a struct or has a field of a list, map,
     /// struct, or other variant type.
     pub fn deserialize<T: Deserialize>(&self) -> Result<T, DeserializeError> {
-        let mut d = PathParamsDeserializer { src: *self, cursor: 0 };
+        let mut d = PathParamsDeserializer { src: self, cursor: 0 };
         return T::deserialize(&mut d);
     }
 }
@@ -185,7 +185,7 @@ impl MethodTable {
     /// The handler registered for `method` itself.
     fn find(&self, method: &Method) -> Option<i32> {
         for let e of &self.specific {
-            if e.method == *method {
+            if e.method == method {
                 return Option::Some(e.handler_idx);
             }
         }
@@ -194,7 +194,7 @@ impl MethodTable {
 
     /// The handler a request with `method` reaches.
     fn dispatch(&self, method: &Method) -> Option<i32> {
-        return match self.find(method) {
+        return match self.find(&method) {
             Some(h) => Option::Some(h),
             null => self.any,
         };
@@ -202,22 +202,22 @@ impl MethodTable {
 
     /// The handler registered for exactly `method_opt`, `null` being `any`.
     fn slot(&self, method_opt: &Option<Method>) -> Option<i32> {
-        return match method_opt {
-            Some(method) => self.find(method),
+        return match &method_opt {
+            Some(method) => self.find(&method),
             null => self.any,
         };
     }
 
     fn add(&mut self, method_opt: &Option<Method>, handler_idx: i32) {
-        match method_opt {
-            Some(method) => self.specific.push(MethodEntry { method: *method, handler_idx }),
+        match &method_opt {
+            Some(method) => self.specific.push(MethodEntry { method: method, handler_idx }),
             null => self.any = Option::Some(handler_idx),
         }
     }
 
     fn add_methods_to(&self, methods: &mut List<Method>) {
         for let e of &self.specific {
-            push_new(methods, e.method);
+            push_new(&mut methods, e.method);
         }
     }
 }
@@ -247,8 +247,8 @@ impl DfaState {
     /// wildcard registered before names its own differently.
     fn name_wildcard(&mut self, names: &List<String>) {
         if self.wildcard_names.is_empty() {
-            self.wildcard_names = *names;
-        } else if self.wildcard_names != *names {
+            self.wildcard_names = names;
+        } else if self.wildcard_names != names {
             let last = names.len() - 1;
             panic(`wildcard name conflict: '*${self.wildcard_names[last]}' vs '*${names[last]}' at the same node`);
         }
@@ -280,7 +280,7 @@ struct StaticRoute<H> {
 
 impl<H> StaticRoute<H> {
     fn store(&mut self, method_opt: &Option<Method>, handler: H) {
-        store_in(&mut self.handlers, &mut self.table, method_opt, handler);
+        store_in(&mut self.handlers, &mut self.table, &method_opt, handler);
     }
 }
 
@@ -383,22 +383,22 @@ impl<H> Router<H> {
 
     fn param_state(&mut self, from: i32, name: &String) -> i32 {
         if let Some(edge) = &self.states[from].param {
-            if edge.name != *name {
-                panic(`param name conflict: ':${edge.name}' vs ':${*name}' at the same node`);
+            if edge.name != name {
+                panic(`param name conflict: ':${edge.name}' vs ':${name}' at the same node`);
             }
             return edge.target;
         }
         let target = self.add_state();
-        self.states[from].param = Option::Some(ParamEdge { name: *name, target });
+        self.states[from].param = Option::Some(ParamEdge { name: name, target });
         return target;
     }
 
     fn literal_state(&mut self, from: i32, text: &String) -> i32 {
-        if let Some(target) = self.states[from].literals.get(*text) {
+        if let Some(target) = self.states[from].literals.get(text) {
             return target;
         }
         let target = self.add_state();
-        self.states[from].literals[*text] = target;
+        self.states[from].literals[text] = target;
         return target;
     }
 
@@ -412,13 +412,13 @@ impl<H> Router<H> {
         if route == self.statics.len() {
             self.statics.push(StaticRoute { table: MethodTable::new(), handlers: [] });
         }
-        self.statics[route].store(method_opt, handler);
+        self.statics[route].store(&method_opt, handler);
     }
 
     /// The route `path` matches under `method`, or `None`. `path` is the path
     /// alone, with no query or fragment; `match_request` strips them.
     pub fn match_path<S: AsStrSlice>(&self, method: Method, path: S) -> Option<RouteMatch<H>> {
-        if let Some(route) = self.static_routes.get_str(&path)
+        if let Some(route) = self.static_routes.get_str(path)
             && let Some(h) = self.statics[route].table.dispatch(&method) {
             return Option::Some(RouteMatch {
                 handler: self.statics[route].handlers[h],
@@ -434,7 +434,7 @@ impl<H> Router<H> {
 
     fn match_walk<S: AsStrSlice>(&self, method: Method, path: &S) -> Option<RouteMatch<H>> {
         let mut m = Matcher { method, bounds: [], wildcard: null };
-        if let Some(end) = self.walk(path, &mut m) && let Some(h) = self.states[end].terminal.dispatch(&method) {
+        if let Some(end) = self.walk(&path, &mut m) && let Some(h) = self.states[end].terminal.dispatch(&method) {
             return Option::Some(RouteMatch {
                 handler: self.handlers[h],
                 params: PathParams {
@@ -511,7 +511,7 @@ impl<H> Router<H> {
         if let Some(end) = self.walk(&path, &mut c) {
             if !self.states[end].terminal.is_empty() {
                 self.states[end].terminal.add_methods_to(&mut methods);
-            } else if let Some(route) = self.static_routes.get_str(&path) {
+            } else if let Some(route) = self.static_routes.get_str(path) {
                 self.statics[route].table.add_methods_to(&mut methods);
             }
         }
@@ -588,11 +588,11 @@ impl PathVisitor for MethodCollector {
 /// Puts `item` in `items` as `table`'s entry for `method_opt`, replacing the
 /// one there.
 fn store_in<T>(items: &mut List<T>, table: &mut MethodTable, method_opt: &Option<Method>, item: T) {
-    if let Some(slot) = table.slot(method_opt) {
+    if let Some(slot) = table.slot(&method_opt) {
         items[slot] = item;
         return;
     }
-    table.add(method_opt, items.len());
+    table.add(&method_opt, items.len());
     items.push(item);
 }
 
@@ -648,7 +648,7 @@ fn parse_pattern(pattern: StrSlice) -> List<Segment> {
 fn capture_name(seg: &String, names: &mut List<String>) -> String {
     let name = seg.substr_bytes(1, seg.len());
     if name.is_empty() {
-        panic(`a name must follow '${*seg}' in a route pattern`);
+        panic(`a name must follow '${seg}' in a route pattern`);
     }
     if names.contains(&name) {
         panic(`route pattern uses the name '${name}' twice`);
@@ -801,7 +801,7 @@ impl DeserializeStruct<PathParamsDeserializer> for PathParamsStructAccess {
     }
 
     fn value<T: Deserialize>(&mut self, d: &mut PathParamsDeserializer) -> Result<T, DeserializeError> {
-        return T::deserialize(d);
+        return T::deserialize(&mut d);
     }
 
     fn skip(&mut self, _d: &mut PathParamsDeserializer) -> Result<(), DeserializeError> {

@@ -77,9 +77,9 @@ internal fn integer_power(op: PowOp, decomposed: &mut Decomposed, body: &mut Fun
 /// the count is still one number, divided by 1.
 internal fn integer_mean(op: ReduceMeanOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, axes, keepdims, noop_with_empty_axes, axes_attr, reduced } = op;
-    let wide = body.widened(decomposed, data);
-    let sum = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes }.sum(body, wide);
-    let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, x), [0]);
+    let wide = body.widened(&decomposed, data);
+    let sum = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes }.sum(&mut body, wide);
+    let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, &x), [0]);
     let means = body.binary(_::Max, &elements(&sum), &body.whole(1));
     let count = body.binary(_::Div, &elements(&wide), &means);
     body.output_like(&body.binary(_::Div, &sum, &count), &data, &reduced);
@@ -94,7 +94,7 @@ internal fn integer_mat_mul(op: MatMulOp, decomposed: &mut Decomposed, body: &mu
         decomposed.last_axis(b)?,
     ];
     decomposed.fitted([b, i32::max(right - 1, 0)], [a, left], _::Equal)?;
-    body.output_as(summed_products(body, &a, &b, [left + 1, right + 1]), &y);
+    body.output_as(summed_products(&mut body, &a, &b, [left + 1, right + 1]), &y);
     return Result::Ok(());
 }
 
@@ -140,8 +140,8 @@ internal fn stacked_gemm(op: GemmOp, decomposed: &mut Decomposed, body: &mut Fun
     if flips_b {
         b = body.permuted(&b, [1, 0]);
     }
-    let product = if integers { summed_products(body, &a, &b, [rank, 2]) } else { body.binary(_::MatMul, &a, &b) };
-    let mut sum = scaled(decomposed, body, product, ["alpha", alpha])?;
+    let product = if integers { summed_products(&mut body, &a, &b, [rank, 2]) } else { body.binary(_::MatMul, &a, &b) };
+    let mut sum = scaled(&decomposed, &mut body, product, ["alpha", alpha])?;
     if let Some(added) = c {
         let mut into: List<[String, i32]> = [];
         for let axis of 0..<rank {
@@ -153,7 +153,7 @@ internal fn stacked_gemm(op: GemmOp, decomposed: &mut Decomposed, body: &mut Fun
         decomposed.stretches(added, into)?;
         // "When beta is zero, C does not contribute to the result."
         if beta != 0.0 {
-            sum = body.binary(_::Add, &sum, &scaled(decomposed, body, read(added), ["beta", beta])?);
+            sum = body.binary(_::Add, &sum, &scaled(&decomposed, &mut body, read(added), ["beta", beta])?);
         }
     }
     body.output_as(if integers { sum } else { body.binary(_::CastLike, &sum, &given_a) }, &y);
@@ -183,8 +183,8 @@ internal fn scaled(
 /// is 1, as a sum over products.
 internal fn summed_products(body: &mut FunctionBody, a: &String, b: &String, ranks: [i32, i32]) -> String {
     let [left, right] = ranks;
-    let mut rows = *a;
-    let mut columns = if right > 1 { body.moved(b, right, right - 2, right - 1) } else { *b };
+    let mut rows = a;
+    let mut columns = if right > 1 { body.moved(&b, right, right - 2, right - 1) } else { b };
     if left > 1 && right > 1 {
         rows = body.binary(_::Unsqueeze, &rows, &body.ints([-2]));
         columns = body.binary(_::Unsqueeze, &columns, &body.ints([-3]));

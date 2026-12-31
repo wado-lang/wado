@@ -24,10 +24,10 @@ pub struct LinearRouter {
 impl LinearRouter {
     pub fn build(patterns: &List<RoutePattern>) -> LinearRouter {
         let mut routes: List<LinearRoute> = [];
-        for let p of patterns {
+        for let p of &patterns {
             routes.push(LinearRoute {
                 method: p.method,
-                segments: parse_pattern(&p.path),
+                segments: parse_pattern(p.path),
                 handler_id: p.handler_id,
             });
         }
@@ -67,7 +67,7 @@ fn try_match<S: AsStrSlice>(segments: &List<Segment>, path: S, params: &mut Tree
                 if pos > plen {
                     return false;
                 }
-                params[*name] = path.substr_bytes(pos, plen);
+                params[name] = path.substr_bytes(pos, plen);
                 return true;
             },
             Literal(lit) => {
@@ -103,7 +103,7 @@ fn try_match<S: AsStrSlice>(segments: &List<Segment>, path: S, params: &mut Tree
                 if end == pos {
                     return false;
                 }
-                params[*name] = path.substr_bytes(pos, end);
+                params[name] = path.substr_bytes(pos, end);
                 pos = end + 1;
             },
         }

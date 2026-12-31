@@ -48,7 +48,7 @@ use {
 internal fn gelu(op: GeluOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, approximate, y } = op;
     body.computes_in(ElementKind::F32);
-    let product = gelu_of(decomposed, body, &body.cast(x), &approximate)?;
+    let product = gelu_of(&decomposed, &mut body, &body.cast(x), &approximate)?;
     body.output_like(&product, &x, &y);
     return Result::Ok(());
 }
@@ -57,7 +57,7 @@ internal fn gelu(op: GeluOp, decomposed: &mut Decomposed, body: &mut FunctionBod
 internal fn ge_glu(op: GeGLUOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { a, b, approximate, y } = op;
     body.computes_in(ElementKind::F32);
-    let gate = gelu_of(decomposed, body, &body.cast(a), &approximate)?;
+    let gate = gelu_of(&decomposed, &mut body, &body.cast(a), &approximate)?;
     body.output_like(&body.binary(_::Mul, &gate, &body.cast(b)), &a, &y);
     return Result::Ok(());
 }
@@ -82,7 +82,7 @@ internal fn bias_gelu(
 ) -> Result<(), String> {
     let { a, b, c } = op;
     body.computes_in(ElementKind::F32);
-    body.output_like(&body.gelu(&biased(decomposed, body, &a, &Option::Some(b))?), &a, &c);
+    body.output_like(&body.gelu(&biased(&decomposed, &mut body, &a, &Option::Some(b))?), &a, &c);
     return Result::Ok(());
 }
 
@@ -94,7 +94,7 @@ internal fn fast_gelu(
 ) -> Result<(), String> {
     let { x, bias, y } = op;
     body.computes_in(ElementKind::F32);
-    body.output_like(&body.fast_gelu(&biased(decomposed, body, &x, &bias)?), &x, &y);
+    body.output_like(&body.fast_gelu(&biased(&decomposed, &mut body, &x, &bias)?), &x, &y);
     return Result::Ok(());
 }
 
@@ -102,17 +102,17 @@ internal fn fast_gelu(
 /// rounds once, since a half would round `erf` or `tanh` near -1 to it, and the
 /// tanh form's cube past a half's range.
 fn gelu_of(decomposed: &Decomposed, body: &mut FunctionBody, x: &String, approximate: &String) -> Result<String, String> {
-    return match *approximate {
-        "none" => Result::Ok(body.gelu(x)),
-        "tanh" => Result::Ok(body.fast_gelu(x)),
+    return match approximate {
+        "none" => Result::Ok(body.gelu(&x)),
+        "tanh" => Result::Ok(body.fast_gelu(&x)),
         other => Result::Err(`${decomposed.node.site()}: approximate ${other} is neither none nor tanh`),
     };
 }
 
 /// `x` plus `bias`, a list, where the node gives one, in the body's element.
 fn biased(decomposed: &Decomposed, body: &mut FunctionBody, x: &String, bias: &Option<String>) -> Result<String, String> {
-    let given = body.cast(*x);
-    let Some(shift) = *bias else {
+    let given = body.cast(x);
+    let Some(shift) = bias else {
         return Result::Ok(given);
     };
     decomposed.ranked(shift, 1)?;
@@ -154,18 +154,18 @@ internal fn named_activation(
     parameters: [Option<f32>, Option<f32>],
 ) -> Option<String> {
     let [alpha, beta] = parameters;
-    return Option::Some(match *name {
-        "Relu" => body.unary(_::Relu, x),
-        "Tanh" => body.unary(_::Tanh, x),
-        "Sigmoid" => body.unary(_::Sigmoid, x),
-        "LeakyRelu" => body.leaky_relu(x, given_or_default(alpha, _::LeakyRelu, "alpha")),
+    return Option::Some(match name {
+        "Relu" => body.unary(_::Relu, &x),
+        "Tanh" => body.unary(_::Tanh, &x),
+        "Sigmoid" => body.unary(_::Sigmoid, &x),
+        "LeakyRelu" => body.leaky_relu(&x, given_or_default(alpha, _::LeakyRelu, "alpha")),
         "HardSigmoid" => body.hard_sigmoid(
-            x,
+            &x,
             given_or_default(alpha, _::HardSigmoid, "alpha"),
             given_or_default(beta, _::HardSigmoid, "beta"),
         ),
         "Clip" => {
-            let raised = body.binary(_::Max, x, &body.constant(alpha.unwrap_or(f32::MIN)));
+            let raised = body.binary(_::Max, &x, &body.constant(alpha.unwrap_or(f32::MIN)));
             body.binary(_::Min, &raised, &body.constant(beta.unwrap_or(f32::MAX)));
         },
         _ => {
@@ -193,30 +193,30 @@ fn activated(
     y: &Option<String>,
     write: &fn(&mut FunctionBody, &String) -> String,
 ) -> Result<(), String> {
-    let given = body.widened(decomposed, *x);
-    body.output_like(&write(body, &given), x, y);
+    let given = body.widened(&decomposed, x);
+    body.output_like(&write(&mut body, &given), &x, &y);
     return Result::Ok(());
 }
 
 internal fn leaky_relu(op: LeakyReluOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, alpha, y } = op;
-    return activated(decomposed, body, &x, &y, &|body, x| body.leaky_relu(x, alpha));
+    return activated(&decomposed, &mut body, &x, &y, &|body, x| body.leaky_relu(&x, alpha));
 }
 
 internal fn p_relu(op: PReluOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, slope, y } = op;
     return activated(
-        decomposed,
-        body,
+        &decomposed,
+        &mut body,
         &x,
         &y,
-        &|body, x| body.below_zero(x, &body.binary(_::Mul, x, &body.cast(slope))),
+        &|body, x| body.below_zero(&x, &body.binary(_::Mul, &x, &body.cast(slope))),
     );
 }
 
 internal fn elu(op: EluOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, alpha, y } = op;
-    return activated(decomposed, body, &x, &y, &|body, x| body.elu(x, alpha));
+    return activated(&decomposed, &mut body, &x, &y, &|body, x| body.elu(&x, alpha));
 }
 
 /// `gamma * (alpha * exp(x) - alpha)` where `x <= 0`, and `gamma * x` elsewhere;
@@ -226,81 +226,81 @@ internal fn elu(op: EluOp, decomposed: &mut Decomposed, body: &mut FunctionBody)
 /// favor sharing it.
 internal fn selu(op: SeluOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, alpha, gamma, y } = op;
-    return activated(decomposed, body, &x, &y, &|body, x| {
+    return activated(&decomposed, &mut body, &x, &y, &|body, x| {
         let a = body.constant(alpha);
-        let below = body.binary(_::Sub, &body.binary(_::Mul, &a, &body.unary(_::Exp, x)), &a);
-        return body.binary(_::Mul, &body.constant(gamma), &body.below_zero(x, &below));
+        let below = body.binary(_::Sub, &body.binary(_::Mul, &a, &body.unary(_::Exp, &x)), &a);
+        return body.binary(_::Mul, &body.constant(gamma), &body.below_zero(&x, &below));
     });
 }
 
 /// `max(0, x) + min(0, alpha * (exp(x / alpha) - 1))`.
 internal fn celu(op: CeluOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, alpha, y } = op;
-    return activated(decomposed, body, &x, &y, &|body, x| {
+    return activated(&decomposed, &mut body, &x, &y, &|body, x| {
         let a = body.constant(alpha);
-        let grown = body.binary(_::Sub, &body.unary(_::Exp, &body.binary(_::Div, x, &a)), &body.constant(1.0));
+        let grown = body.binary(_::Sub, &body.unary(_::Exp, &body.binary(_::Div, &x, &a)), &body.constant(1.0));
         let below = body.binary(_::Min, &body.binary(_::Mul, &grown, &a), &body.constant(0.0));
-        return body.binary(_::Add, &body.unary(_::Relu, x), &below);
+        return body.binary(_::Add, &body.unary(_::Relu, &x), &below);
     });
 }
 
 internal fn hard_sigmoid(op: HardSigmoidOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, alpha, beta, y } = op;
-    return activated(decomposed, body, &x, &y, &|body, x| body.hard_sigmoid(x, alpha, beta));
+    return activated(&decomposed, &mut body, &x, &y, &|body, x| body.hard_sigmoid(&x, alpha, beta));
 }
 
 internal fn hard_swish(op: HardSwishOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, y } = op;
     return activated(
-        decomposed,
-        body,
+        &decomposed,
+        &mut body,
         &x,
         &y,
-        &|body, x| body.binary(_::Mul, x, &body.hard_sigmoid(x, 1.0 / 6.0, 0.5)),
+        &|body, x| body.binary(_::Mul, &x, &body.hard_sigmoid(&x, 1.0 / 6.0, 0.5)),
     );
 }
 
 internal fn softplus(op: SoftplusOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, y } = op;
-    return activated(decomposed, body, &x, &y, &|body, x| body.softplus(x));
+    return activated(&decomposed, &mut body, &x, &y, &|body, x| body.softplus(&x));
 }
 
 internal fn softsign(op: SoftsignOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { input, output } = op;
-    return activated(decomposed, body, &input, &output, &|body, x| body.softsign(x));
+    return activated(&decomposed, &mut body, &input, &output, &|body, x| body.softsign(&x));
 }
 
 internal fn mish(op: MishOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, y } = op;
     return activated(
-        decomposed,
-        body,
+        &decomposed,
+        &mut body,
         &x,
         &y,
-        &|body, x| body.binary(_::Mul, x, &body.unary(_::Tanh, &body.softplus(x))),
+        &|body, x| body.binary(_::Mul, &x, &body.unary(_::Tanh, &body.softplus(&x))),
     );
 }
 
 internal fn reciprocal(op: ReciprocalOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, y } = op;
-    return activated(decomposed, body, &x, &y, &|body, x| body.binary(_::Div, &body.constant(1.0), x));
+    return activated(&decomposed, &mut body, &x, &y, &|body, x| body.binary(_::Div, &body.constant(1.0), &x));
 }
 
 /// "Swish(x) = x * sigmoid(alpha * x)".
 internal fn swish(op: SwishOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, alpha, y } = op;
-    return activated(decomposed, body, &x, &y, &|body, x| body.swish(x, alpha));
+    return activated(&decomposed, &mut body, &x, &y, &|body, x| body.swish(&x, alpha));
 }
 
 /// "Y = Swish_alpha(A) * B".
 internal fn swi_glu(op: SwiGLUOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { a, b, alpha, y } = op;
     return activated(
-        decomposed,
-        body,
+        &decomposed,
+        &mut body,
         &a,
         &y,
-        &|body, x| body.binary(_::Mul, &body.swish(x, alpha), &body.cast(b)),
+        &|body, x| body.binary(_::Mul, &body.swish(&x, alpha), &body.cast(b)),
     );
 }
 
@@ -311,7 +311,7 @@ internal fn quick_gelu(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { x, alpha, y } = op;
-    return activated(decomposed, body, &x, &y, &|body, x| body.swish(x, alpha));
+    return activated(&decomposed, &mut body, &x, &y, &|body, x| body.swish(&x, alpha));
 }
 
 /// "The computation must preserve nonzero results representable in the output
@@ -319,12 +319,12 @@ internal fn quick_gelu(
 /// its Taylor series, whose next term is below f32's rounding.
 internal fn expm1(op: Expm1Op, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { input, output } = op;
-    return activated(decomposed, body, &input, &output, &|body, x| {
-        let series = body.polynomial(x, [
+    return activated(&decomposed, &mut body, &input, &output, &|body, x| {
+        let series = body.polynomial(&x, [
             1.0, 1.0 / 2.0, 1.0 / 6.0, 1.0 / 24.0, 1.0 / 120.0, 1.0 / 720.0, 1.0 / 5040.0, 1.0 / 40320.0,
         ]);
-        let far = body.binary(_::Sub, &body.unary(_::Exp, x), &body.constant(1.0));
-        return body.near_zero(x, &body.binary(_::Mul, x, &series), &far);
+        let far = body.binary(_::Sub, &body.unary(_::Exp, &x), &body.constant(1.0));
+        return body.near_zero(&x, &body.binary(_::Mul, &x, &series), &far);
     });
 }
 
@@ -332,7 +332,7 @@ internal fn expm1(op: Expm1Op, decomposed: &mut Decomposed, body: &mut FunctionB
 /// even when floating-point addition would round `1 + x` to `1`."
 internal fn log1p(op: Log1pOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { input, output } = op;
-    return activated(decomposed, body, &input, &output, &|body, x| body.log1p(x));
+    return activated(&decomposed, &mut body, &input, &output, &|body, x| body.log1p(&x));
 }
 
 /// "y = x for x > alpha, y = 0 otherwise".
@@ -343,13 +343,13 @@ internal fn thresholded_relu(
 ) -> Result<(), String> {
     let { x, alpha, y } = op;
     return activated(
-        decomposed,
-        body,
+        &decomposed,
+        &mut body,
         &x,
         &y,
         &|body, x| body.node(_::Where, [
-            body.binary(_::Greater, x, &body.constant(alpha)),
-            *x,
+            body.binary(_::Greater, &x, &body.constant(alpha)),
+            x,
             body.constant(0.0),
         ], []),
     );
@@ -358,7 +358,7 @@ internal fn thresholded_relu(
 /// "If input > 0, output 1. if input < 0, output -1. if input == 0, output 0."
 internal fn sign(op: SignOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { input, output } = op;
-    return activated(decomposed, body, &input, &output, &|body, x| body.sign(x));
+    return activated(&decomposed, &mut body, &input, &output, &|body, x| body.sign(&x));
 }
 
 /// `Mod`, a float in f32 and an integer in i64, from C's `fmod`, which the
@@ -373,7 +373,7 @@ internal fn modulo(op: ModOp, decomposed: &mut Decomposed, body: &mut FunctionBo
     if fmod != 0 && fmod != 1 {
         return Result::Err(`${decomposed.node.site()}: fmod ${fmod} is neither 0 nor 1`);
     }
-    let x = body.widened(decomposed, a);
+    let x = body.widened(&decomposed, a);
     let divisor = body.cast(b);
     let mut y = body.node(_::Mod, [x, divisor], [int_holder("fmod", 1)]);
     if fmod == 0 {
@@ -428,7 +428,7 @@ internal fn dropout(op: DropoutOp, decomposed: &mut Decomposed, body: &mut Funct
     if is_test == Option::Some(0) {
         return Result::Err(`${site}: is_test is 0, so it trains, which draws random numbers`);
     }
-    infers(decomposed, &training_mode)?;
+    infers(&decomposed, &training_mode)?;
     if mask matches { Some(_) } && decomposed.since < 7 {
         return Result::Err(`${site}: its mask is not filled in inference before opset 7`);
     }
@@ -443,7 +443,7 @@ internal fn dropout(op: DropoutOp, decomposed: &mut Decomposed, body: &mut Funct
 /// Refuses a dropout whose operand `training_mode` the build does not know to be
 /// false.
 internal fn infers(decomposed: &Decomposed, training_mode: &Option<String>) -> Result<(), String> {
-    if let Some(mode) = *training_mode
+    if let Some(mode) = training_mode
         && !decomposed.known_of(mode) matches { Some(k) && k.elements matches { Bools(v) && !v.contains(&true) } } {
         return Result::Err(
             `${decomposed.node.site()}: training_mode is not known false at build time, and training draws random numbers`,
@@ -507,8 +507,8 @@ internal fn negation(op: NotOp, _decomposed: &mut Decomposed, body: &mut Functio
 /// with all ones and wrapped to its width again.
 internal fn bitwise_not(op: BitwiseNotOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, y } = op;
-    integer_bits(decomposed, &x)?;
-    let bits = body.widened(decomposed, x);
+    integer_bits(&decomposed, &x)?;
+    let bits = body.widened(&decomposed, x);
     body.output_like(&body.binary(_::BitwiseXor, &bits, &body.constant(-1.0)), &x, &y);
     return Result::Ok(());
 }
@@ -522,8 +522,8 @@ internal fn bitwise_not(op: BitwiseNotOp, decomposed: &mut Decomposed, body: &mu
 /// shift moves by 0 and is replaced by 0.
 internal fn bit_shift(op: BitShiftOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, y, direction, z } = op;
-    let bits = integer_bits(decomposed, &x)?;
-    let shifted = body.widened(decomposed, x);
+    let bits = integer_bits(&decomposed, &x)?;
+    let shifted = body.widened(&decomposed, x);
     let amount = body.cast(y);
     let outside = body.binary(
         _::Or,
@@ -538,9 +538,9 @@ internal fn bit_shift(op: BitShiftOp, decomposed: &mut Decomposed, body: &mut Fu
         "LEFT" => body.node(_::Where, [
             outside,
             body.constant(0.0),
-            within(body, 0.0),
+            within(&mut body, 0.0),
         ], []),
-        "RIGHT" => within(body, 63.0),
+        "RIGHT" => within(&mut body, 63.0),
         other => {
             return Result::Err(`${decomposed.node.site()}: direction ${other} is neither LEFT nor RIGHT`);
         },
@@ -552,10 +552,10 @@ internal fn bit_shift(op: BitShiftOp, decomposed: &mut Decomposed, body: &mut Fu
 /// How many bits an element of `x`, an operand of a bitwise operator, holds.
 fn integer_bits(decomposed: &Decomposed, x: &String) -> Result<i32, String> {
     let node = decomposed.node;
-    let element = decomposed.element_of(*x)?;
+    let element = decomposed.element_of(x)?;
     if element.is_float() || element == ElementKind::Bool {
         return Result::Err(
-            `${node.site()}: operand ${*x} is ${element}, and ${node.op} reads an integer's bits`,
+            `${node.site()}: operand ${x} is ${element}, and ${node.op} reads an integer's bits`,
         );
     }
     return Result::Ok(8 * element.width());
@@ -575,18 +575,18 @@ internal fn echoed(
 /// `IsNaN`: "Returns which elements of the input are NaN".
 internal fn is_nan(op: IsNaNOp, _decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, y } = op;
-    body.output_as(nan_in(body, &x), &y);
+    body.output_as(nan_in(&mut body, &x), &y);
     return Result::Ok(());
 }
 
 /// Which elements of `x` are NaN, the one value not equal to itself.
 internal fn nan_in(body: &mut FunctionBody, x: &String) -> String {
-    return body.negated(&body.binary(_::Equal, x, x));
+    return body.negated(&body.binary(_::Equal, &x, &x));
 }
 
 /// Which elements of `x` are an infinity of either sign.
 fn infinite_in(body: &mut FunctionBody, x: &String) -> String {
-    return body.binary(_::Equal, &body.unary(_::Abs, x), &body.constant(f32::INFINITY));
+    return body.binary(_::Equal, &body.unary(_::Abs, &x), &body.constant(f32::INFINITY));
 }
 
 /// `IsAllFinite`: "Its value is true if all input tensors are finite", or, by its
@@ -608,10 +608,10 @@ internal fn is_all_finite(
         let x = body.cast(given);
         let mut found: List<String> = [];
         if !only_nans {
-            found.push(infinite_in(body, &x));
+            found.push(infinite_in(&mut body, &x));
         }
         if !only_infinities {
-            found.push(nan_in(body, &x));
+            found.push(nan_in(&mut body, &x));
         }
         let all: List<i64> = (0..<decomposed.extents_of(given)?.len() as i64).into_iter().collect();
         let counted = body.reduced_away(_::ReduceSum, &body.cast(body.folded(_::Or, found)), all);
@@ -627,7 +627,7 @@ internal fn is_all_finite(
 internal fn is_inf(op: IsInfOp, _decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, detect_negative, detect_positive, y } = op;
     let found = match [detect_negative != 0, detect_positive != 0] {
-        [true, true] => infinite_in(body, &x),
+        [true, true] => infinite_in(&mut body, &x),
         [false, true] => body.binary(_::Equal, &x, &body.constant(f32::INFINITY)),
         [true, false] => body.binary(_::Equal, &x, &body.constant(f32::NEG_INFINITY)),
         // Detecting neither sign holds no element: nothing is below -inf.

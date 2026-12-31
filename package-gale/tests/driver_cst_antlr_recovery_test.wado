@@ -11,7 +11,7 @@ use rec from "./grammars/antlr_recovery.g4"
     };
 
 fn assert_tree(result: &rec::ParseResult, expected: String) {
-    let actual = strip_skip_markers(&rec::to_string_tree(result));
+    let actual = strip_skip_markers(rec::to_string_tree(&result));
     assert actual == expected;
     assert !result.ok(), "a recovered parse still reports";
 }

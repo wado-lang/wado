@@ -14,9 +14,9 @@ struct Bag {
 
 #[inline("never")]
 fn mutate_payload(p: &mut Payload) {
-    match p {
+    match &mut p {
         Text(s) => {
-            *s = `zz`;
+            s = `zz`;
         },
         _::Empty => (),
     }
@@ -28,7 +28,7 @@ fn payload_only(b: &mut Bag) -> i32 {
     let n = 1;
     mutate_payload(&mut b.item);
     let replace_own = |n: i32, q: &mut Payload| {
-        *q = Payload::Empty;
+        q = Payload::Empty;
         return n
     };
     let mut own = Payload::Text(`w`);

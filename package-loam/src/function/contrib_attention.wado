@@ -94,9 +94,9 @@ internal fn projected_attention(
         output,
         present,
     } = op;
-    unrotated(decomposed, do_rotary)?;
+    unrotated(&decomposed, do_rotary)?;
     let merged = Merged { input, weights, sizes: qkv_hidden_sizes, past, present };
-    return merged.attention(decomposed, body, {
+    return merged.attention(&mut decomposed, &mut body, {
         projection,
         mask,
         added,
@@ -135,11 +135,11 @@ internal fn decoder_self_attention(
         output,
         present,
     } = op;
-    unrotated(decomposed, do_rotary)?;
+    unrotated(&decomposed, do_rotary)?;
     decomposed.ranked(input, 3)?;
     decomposed.extent_is([input, 1], &Poly::constant(1))?;
     let merged = Merged { input, weights, sizes: null, past: Option::Some(past), present };
-    return merged.attention(decomposed, body, {
+    return merged.attention(&mut decomposed, &mut body, {
         projection: Option::Some(bias),
         mask,
         added,
@@ -180,19 +180,19 @@ internal fn quantized_attention(
         output,
         present,
     } = op;
-    unrotated(decomposed, do_rotary)?;
+    unrotated(&decomposed, do_rotary)?;
     let projection = Option::Some(bias);
     let merged = Merged { input, weights: weight, sizes: null, past, present };
-    merged.shaped(decomposed, &projection)?;
+    merged.shaped(&mut decomposed, &projection)?;
     body.computes_in(ElementKind::F32);
     let rows = real_projection(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         &ScaledCodes { codes: input, scale: input_scale, zero_point: input_zero_point },
         &ScaledCodes { codes: weight, scale: weight_scale, zero_point: weight_zero_point },
         &projection,
     )?;
-    return merged.attended(decomposed, body, &body.binary(_::CastLike, &rows, &input_scale), {
+    return merged.attended(&mut decomposed, &mut body, &body.binary(_::CastLike, &rows, &input_scale), {
         projection,
         mask,
         shares: Option::Some(past_present_share_buffer != 0),
@@ -229,21 +229,21 @@ impl Merged {
         decomposed.ranked(self.weights, 2)?;
         decomposed.fitted([self.weights, 0], [self.input, 2], _::Equal)?;
         if let Some(added) = bias {
-            decomposed.ranked(*added, 1)?;
-            decomposed.fitted([*added, 0], [self.weights, 1], _::Equal)?;
+            decomposed.ranked(added, 1)?;
+            decomposed.fitted([added, 0], [self.weights, 1], _::Equal)?;
         }
         return Result::Ok(());
     }
 
     /// It, whose weights are reals.
     fn attention(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, asked: Asked) -> Result<(), String> {
-        self.shaped(decomposed, &asked.projection)?;
+        self.shaped(&mut decomposed, &asked.projection)?;
         body.computes_in(ElementKind::F32);
         let mut rows = body.binary(_::MatMul, &body.cast(self.input), &body.cast(self.weights));
         if let Some(bias) = asked.projection {
             rows = body.binary(_::Add, &rows, &body.cast(bias));
         }
-        return self.attended(decomposed, body, &body.binary(_::CastLike, &rows, &self.input), asked);
+        return self.attended(&mut decomposed, &mut body, &body.binary(_::CastLike, &rows, &self.input), asked);
     }
 
     /// It, of the queries, keys and values that each row of `rows` holds beside
@@ -255,9 +255,9 @@ impl Merged {
         rows: &String,
         asked: Asked,
     ) -> Result<(), String> {
-        let sizes = hidden_sizes(decomposed, self.sizes, decomposed.known_extent(self.weights, 1)?)?;
+        let sizes = hidden_sizes(&decomposed, self.sizes, decomposed.known_extent(self.weights, 1)?)?;
         let count = asked.count;
-        let [q, k, v] = beside(decomposed, body, rows, sizes, [count, count, count])?;
+        let [q, k, v] = beside(&decomposed, &mut body, &rows, sizes, [count, count, count])?;
         let mut all = Projected::uncached([q, k, v], decomposed.extent_of(self.input, 1)?.poly(), asked);
         if let Some(past) = self.past {
             // "past state for key and value with shape (2, batch_size, num_heads,
@@ -270,12 +270,12 @@ impl Merged {
                 decomposed.extent_is([past, 4], &Poly::constant(one.width))?;
             }
             let mut state = |which: i64| body.binary(_::Gather, &past, &body.whole(which));
-            all.after(decomposed, body, [
+            all.after(&mut decomposed, &mut body, [
                 state(0),
                 state(1),
             ], [past, 3])?;
         } else {
-            all.asked.owns_its_present(decomposed, &self.present)?;
+            all.asked.owns_its_present(&decomposed, &self.present)?;
         }
         if self.present matches { Some(_) } {
             let mut one = |heads: &Heads| body.binary(_::Unsqueeze, &heads.tensor, &body.ints([0]));
@@ -285,9 +285,9 @@ impl Merged {
             ]);
             body.kept_as(&state, &self.present);
         }
-        all.follow_beams(decomposed, body)?;
-        let scores = all.qualified(decomposed, body)?;
-        all.read(body, &scores);
+        all.follow_beams(&mut decomposed, &mut body)?;
+        let scores = all.qualified(&mut decomposed, &mut body)?;
+        all.read(&mut body, &scores);
         return Result::Ok(());
     }
 }
@@ -346,9 +346,9 @@ internal fn beside(
 ) -> Result<[Heads, Heads, Heads], String> {
     let mut start = 0 as i64;
     let mut next = |size: i64, count: i64| {
-        let one = body.sliced(rows, 2, start, start + size);
+        let one = body.sliced(&rows, 2, start, start + size);
         start += size;
-        return split(decomposed, body, &one, size, count);
+        return split(&decomposed, &mut body, &one, size, count);
     };
     return Result::Ok([
         next(sizes.0, counts.0)?,
@@ -404,10 +404,10 @@ impl Asked {
     /// `rows` plus the elements `part` of the bias, where there is one.
     fn projected_rows(&self, body: &mut FunctionBody, rows: &String, part: RangeExclusive<i64>) -> String {
         let Some(projection) = self.projection else {
-            return *rows;
+            return rows;
         };
         let bias = body.cast(body.sliced(&projection, 0, part.start, part.end));
-        return body.binary(_::CastLike, &body.binary(_::Add, &body.cast(*rows), &bias), rows);
+        return body.binary(_::CastLike, &body.binary(_::Add, &body.cast(rows), &bias), &rows);
     }
 }
 
@@ -439,7 +439,7 @@ internal fn multi_head_attention(
         qk,
     } = op;
     body.computes_in(ElementKind::F32);
-    let all = apart(decomposed, body, &query, [key, value], {
+    let all = apart(&mut decomposed, &mut body, &query, [key, value], {
         projection,
         mask,
         added,
@@ -451,7 +451,7 @@ internal fn multi_head_attention(
         causal: unidirectional != 0,
         output,
     })?;
-    return all.after_cache(decomposed, body, [past_key, past_value], [present_key, present_value, qk]);
+    return all.after_cache(&mut decomposed, &mut body, [past_key, past_value], [present_key, present_value, qk]);
 }
 
 /// `DecoderMaskedMultiHeadAttention`: "Multihead attention that supports input
@@ -505,7 +505,12 @@ internal fn decoder_attention(
     decomposed.extent_is([query, 1], &Poly::constant(1))?;
     body.computes_in(ElementKind::F32);
     if key matches { Some(_) } {
-        return apart(decomposed, body, &query, [key, value], asked)?.after_cache(decomposed, body, past, presents);
+        return apart(&mut decomposed, &mut body, &query, [key, value], asked)?.after_cache(
+            &mut decomposed,
+            &mut body,
+            past,
+            presents,
+        );
     }
     let merged = decomposed.known_extent(query, 2)?;
     // Only the cache says how the row is shared, where the parts are of two
@@ -526,8 +531,8 @@ internal fn decoder_attention(
         rows = body.binary(_::CastLike, &body.binary(_::Add, &body.cast(query), &body.cast(bias)), &query);
     }
     let sizes = [hidden, hidden, merged - 2 * hidden];
-    let heads = beside(decomposed, body, &rows, sizes, [count, count, count])?;
-    return Projected::uncached(heads, Poly::constant(1), asked).after_cache(decomposed, body, past, presents);
+    let heads = beside(&decomposed, &mut body, &rows, sizes, [count, count, count])?;
+    return Projected::uncached(heads, Poly::constant(1), asked).after_cache(&mut decomposed, &mut body, past, presents);
 }
 
 /// The queries, the keys and the values of `query` and `others`, the key and the
@@ -541,7 +546,7 @@ fn apart(
 ) -> Result<Projected, String> {
     let site = decomposed.node.site();
     let count = asked.count;
-    let query = *query;
+    let query = query;
     if decomposed.extents_of(query)?.len() == 5 {
         // "packed QKV with shape (batch_size, kv_sequence_length, num_heads, 3,
         // head_size)".
@@ -549,11 +554,11 @@ fn apart(
             return Result::Err(`${site}: a packed query holds the key and the value, which are given too`);
         }
         let [q, k, v] = [
-            unpacked(decomposed, body, &query, count, [0, 3])?,
-            unpacked(decomposed, body, &query, count, [1, 3])?,
-            unpacked(decomposed, body, &query, count, [2, 3])?,
+            unpacked(&mut decomposed, &mut body, &query, count, [0, 3])?,
+            unpacked(&mut decomposed, &mut body, &query, count, [1, 3])?,
+            unpacked(&mut decomposed, &mut body, &query, count, [2, 3])?,
         ];
-        asked.unbiased(decomposed)?;
+        asked.unbiased(&decomposed)?;
         return Result::Ok(Projected::uncached([q, k, v], decomposed.extent_of(query, 1)?.poly(), asked));
     }
     decomposed.ranked(query, 3)?;
@@ -566,15 +571,15 @@ fn apart(
     if rank == 5 {
         // "packed KV with shape (batch_size, kv_sequence_length, num_heads, 2,
         // head_size)".
-        asked.unbiased(decomposed)?;
+        asked.unbiased(&decomposed)?;
         if others.1 matches { Some(_) } {
             return Result::Err(`${site}: a packed key holds the value, which is given too`);
         }
-        let q = split(decomposed, body, &query, hidden, count)?;
+        let q = split(&decomposed, &mut body, &query, hidden, count)?;
         decomposed.extent_is([key, 4], &Poly::constant(q.width))?;
         let [k, v] = [
-            unpacked(decomposed, body, &key, count, [0, 2])?,
-            unpacked(decomposed, body, &key, count, [1, 2])?,
+            unpacked(&mut decomposed, &mut body, &key, count, [0, 2])?,
+            unpacked(&mut decomposed, &mut body, &key, count, [1, 2])?,
         ];
         return Result::Ok(Projected::uncached([q, k, v], decomposed.extent_of(key, 1)?.poly(), asked));
     }
@@ -599,8 +604,8 @@ fn apart(
             [key, hidden],
             [value, last],
         ] as List<[String, i64]> {
-            let rows = asked.projected_rows(body, &given, start..<start + size);
-            heads.push(split(decomposed, body, &rows, size, count)?);
+            let rows = asked.projected_rows(&mut body, &given, start..<start + size);
+            heads.push(split(&decomposed, &mut body, &rows, size, count)?);
             start += size;
         }
         let total = decomposed.extent_of(key, 1)?.poly();
@@ -613,7 +618,7 @@ fn apart(
     if let Some(bias) = asked.projection {
         decomposed.lists(bias, 3 * hidden)?;
     }
-    let q = split(decomposed, body, &asked.projected_rows(body, &query, 0..<hidden), hidden, count)?;
+    let q = split(&decomposed, &mut body, &asked.projected_rows(&mut body, &query, 0..<hidden), hidden, count)?;
     decomposed.ranked(key, 4)?;
     decomposed.extent_is([key, 1], &Poly::constant(count))?;
     decomposed.extent_is([key, 3], &Poly::constant(q.width))?;
@@ -635,10 +640,10 @@ fn unpacked(
     count: i64,
     part: [i64, i64],
 ) -> Result<Heads, String> {
-    decomposed.extent_is([*operand, 2], &Poly::constant(count))?;
-    decomposed.extent_is([*operand, 3], &Poly::constant(part.1))?;
-    let width = decomposed.known_extent(*operand, 4)?;
-    let one = body.node(_::Gather, [*operand, body.whole(part.0)], [int_holder("axis", 3)]);
+    decomposed.extent_is([operand, 2], &Poly::constant(count))?;
+    decomposed.extent_is([operand, 3], &Poly::constant(part.1))?;
+    let width = decomposed.known_extent(operand, 4)?;
+    let one = body.node(_::Gather, [operand, body.whole(part.0)], [int_holder("axis", 3)]);
     return Result::Ok(Heads { tensor: body.permuted(&one, [0, 2, 1, 3]), count, width });
 }
 
@@ -658,7 +663,7 @@ impl Projected {
         past: [Option<String>, Option<String>],
         outputs: [Option<String>, Option<String>, Option<String>],
     ) -> Result<(), String> {
-        let mut all = *self;
+        let mut all = self;
         let [present_key, present_value, qk] = outputs;
         if past.0 matches { Some(_) } != past.1 matches { Some(_) } {
             return Result::Err(
@@ -666,17 +671,17 @@ impl Projected {
             );
         }
         if let Some(key) = past.0 && let Some(value) = past.1 {
-            fits_cache(decomposed, key, &all.k)?;
-            fits_cache(decomposed, value, &all.v)?;
+            fits_cache(&mut decomposed, key, &all.k)?;
+            fits_cache(&mut decomposed, value, &all.v)?;
             decomposed.fitted([value, 2], [key, 2], _::Equal)?;
-            all.after(decomposed, body, [key, value], [key, 2])?;
+            all.after(&mut decomposed, &mut body, [key, value], [key, 2])?;
         } else {
-            all.asked.owns_its_present(decomposed, &present_key)?;
+            all.asked.owns_its_present(&decomposed, &present_key)?;
         }
         body.kept_as(&all.k.tensor, &present_key);
         body.kept_as(&all.v.tensor, &present_value);
-        all.follow_beams(decomposed, body)?;
-        let scores = all.qualified(decomposed, body)?;
+        all.follow_beams(&mut decomposed, &mut body)?;
+        let scores = all.qualified(&mut decomposed, &mut body)?;
         if let Some(name) = qk {
             // "normalized Q * K", which `MultiHeadAttentionScores` shows to be what
             // the softmax reads, "of shape (batch_size, num_heads, sequence_length,
@@ -692,7 +697,7 @@ impl Projected {
             }
             body.output_to(_::CastLike, [held, all.v.tensor], name);
         }
-        all.read(body, &scores);
+        all.read(&mut body, &scores);
         return Result::Ok(());
     }
 
@@ -709,11 +714,11 @@ impl Projected {
         let site = decomposed.node.site();
         let length = decomposed.extent_of(place.0, place.1)?.poly();
         let new = self.total;
-        let after = |held: &Poly| new.try_add(held).ok_or(`${site}: ${new} + ${*held} leaves i64`);
-        let Some(given) = self.asked.shared_length(decomposed)? else {
+        let after = |held: &Poly| new.try_add(&held).ok_or(`${site}: ${new} + ${held} leaves i64`);
+        let Some(given) = self.asked.shared_length(&decomposed)? else {
             self.total = after(&length)?;
-            self.k = extended(body, &past.0, &self.k);
-            self.v = extended(body, &past.1, &self.v);
+            self.k = extended(&mut body, &past.0, &self.k);
+            self.v = extended(&mut body, &past.1, &self.v);
             self.before = Option::Some(body.extent(&past.0, 2));
             return Result::Ok(());
         };
@@ -732,8 +737,8 @@ impl Projected {
             },
         );
         let first = body.binary(_::Unsqueeze, &count, &body.ints([0]));
-        self.k.tensor = written(body, &past.0, &self.k, &first);
-        self.v.tensor = written(body, &past.1, &self.v, &first);
+        self.k.tensor = written(&mut body, &past.0, &self.k, &first);
+        self.v.tensor = written(&mut body, &past.1, &self.v, &first);
         self.before = Option::Some(count);
         return Result::Ok(());
     }
@@ -769,9 +774,9 @@ impl Projected {
         ], []);
         let by_head = body.binary(_::Unsqueeze, &source, &body.ints([1]));
         let heads = body.positions_along(&self.k.tensor, 1, 3);
-        for let one of [&mut self.k, &mut self.v] {
-            one.tensor = body.gathered_at(&one.tensor, [by_head, heads, places], []);
-        }
+        let kept = [by_head, heads, places] as List<String>;
+        self.k.tensor = body.gathered_at(&self.k.tensor, kept, []);
+        self.v.tensor = body.gathered_at(&self.v.tensor, kept, []);
         return Result::Ok(());
     }
 
@@ -785,39 +790,39 @@ impl Projected {
         operand: &String,
         given: &String,
     ) -> Result<String, String> {
-        let last = decomposed.last_axis(*operand)?;
+        let last = decomposed.last_axis(operand)?;
         let Some(filled) = self.filled else {
-            decomposed.extent_is([*operand, last], &self.total)?;
-            return Result::Ok(*given);
+            decomposed.extent_is([operand, last], &self.total)?;
+            return Result::Ok(given);
         };
         if let Some(count) = filled.known {
-            decomposed.extent_is([*operand, last], &count)?;
+            decomposed.extent_is([operand, last], &count)?;
         } else {
-            let own = decomposed.extent_of(*operand, last)?.poly();
-            decomposed.at_most(&own, &self.total, `axis ${last} of ${*operand} must be at most ${self.total}`)?;
+            let own = decomposed.extent_of(operand, last)?.poly();
+            decomposed.at_most(&own, &self.total, `axis ${last} of ${operand} must be at most ${self.total}`)?;
         }
         let places = body.positions_along(&self.k.tensor, 2, 1);
-        let within = body.held_within(&places, &body.extent(given, last));
-        return Result::Ok(body.node(_::Gather, [*given, within], [int_holder("axis", last as i64)]));
+        let within = body.held_within(&places, &body.extent(&given, last));
+        return Result::Ok(body.node(_::Gather, [given, within], [int_holder("axis", last as i64)]));
     }
 
     /// How well each query fits each key, with what the mask, the bias and the
     /// order of the tokens make of it.
     fn qualified(&self, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<String, String> {
         let { mask, added, scale, fill, causal, .. } = self.asked;
-        let mut scores = scored(body, &self.q, &self.k, scale);
+        let mut scores = scored(&mut body, &self.q, &self.k, scale);
         if let Some(given) = mask {
             // "The value to be filled in the attention mask", which is added.
             let barred = body.node(_::Where, [
-                self.unmasked(decomposed, body, &given)?,
+                self.unmasked(&mut decomposed, &mut body, &given)?,
                 body.constant(0.0),
                 body.constant(fill),
             ], []);
             scores = body.binary(_::Add, &scores, &barred);
         }
         if let Some(given) = added {
-            added_to_scores(decomposed, given, [0, 0], self.q.count)?;
-            let bias = self.for_each_key(decomposed, body, &given, &given)?;
+            added_to_scores(&mut decomposed, given, [0, 0], self.q.count)?;
+            let bias = self.for_each_key(&mut decomposed, &mut body, &given, &given)?;
             scores = body.binary(_::Add, &scores, &body.cast(bias));
         }
         if !causal && self.filled matches { null } {
@@ -827,7 +832,7 @@ impl Projected {
         let seen = if causal {
             // "each token only attends to previous tokens", and to itself,
             // whatever the fill: `ContribAttentionCausalFill` shows it.
-            body.binary(_::LessOrEqual, &places, &query_positions(body, &self.q, &self.before));
+            body.binary(_::LessOrEqual, &places, &query_positions(&mut body, &self.q, &self.before));
         } else {
             body.binary(_::Less, &places, &self.filled.unwrap().count);
         };
@@ -838,10 +843,10 @@ impl Projected {
     /// scores, in each of its shapes.
     fn unmasked(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, mask: &String) -> Result<String, String> {
         let site = decomposed.node.site();
-        let mask = *mask;
+        let mask = mask;
         let shape = decomposed.extents_of(mask)?;
         if shape.len() == 1 {
-            return self.within_lengths(decomposed, body, &mask, &shape[0].poly());
+            return self.within_lengths(&mut decomposed, &mut body, &mask, &shape[0].poly());
         }
         if !(2 <= shape.len() <= 4) {
             return Result::Err(`${site}: a mask has rank 1 to 4, and not ${shape.len()}`);
@@ -856,7 +861,7 @@ impl Projected {
                 let condition = `axis ${axis} of ${mask} must be at least ${self.total}`;
                 decomposed.at_most(&self.total, &decomposed.extent_of(mask, axis)?.poly(), condition)?;
             }
-            let at = body.binary(_::Reshape, &query_positions(body, &self.q, &self.before), &body.ints([-1]));
+            let at = body.binary(_::Reshape, &query_positions(&mut body, &self.q, &self.before), &body.ints([-1]));
             let rows = body.node(_::Gather, [kept, at], [int_holder("axis", 2)]);
             let places = body.positions_along(&self.k.tensor, 2, 1);
             return Result::Ok(body.node(_::Gather, [rows, places], [int_holder("axis", 3)]));
@@ -864,7 +869,7 @@ impl Projected {
         if shape.len() == 3 {
             decomposed.fitted([mask, 1], [0, 1], _::Equal)?;
         }
-        let kept = self.for_each_key(decomposed, body, &mask, &kept)?;
+        let kept = self.for_each_key(&mut decomposed, &mut body, &mask, &kept)?;
         return Result::Ok(body.binary(_::Unsqueeze, &kept, &body.ints(if shape.len() == 2 { [1, 2] } else { [1] })));
     }
 
@@ -881,9 +886,9 @@ impl Projected {
         // Whether there are `count` of them for each batch entry, and `more`.
         let is_of = |count: i64, more: i64| batch.try_mul(&Poly::constant(count)) matches { Some(all) && all.try_add(
             &Poly::constant(more),
-        ) matches { Some(sum) && sum == *given } };
+        ) matches { Some(sum) && sum == given } };
         let positions = body.positions_along(&self.k.tensor, 2, 3);
-        let bounds = body.cast_to(*mask, ElementKind::I64);
+        let bounds = body.cast_to(mask, ElementKind::I64);
         let entries = body.extents(&decomposed.tensor_of(0), 0, Option::Some(1));
         // One bound of each batch entry, from the `which`-th of them on.
         let mut each = |which: i64| {
@@ -915,7 +920,7 @@ impl Projected {
         // "(3 * batch_size + 2)", `ContribAttentionPackedEnds` shows the first of
         // each entry to be that length, and the others to change nothing.
         if !is_of(3, 2) {
-            decomposed.fitted([*mask, 0], [0, 0], _::Equal)?;
+            decomposed.fitted([mask, 0], [0, 0], _::Equal)?;
         }
         return Result::Ok(body.binary(_::Less, &positions, &each(0)));
     }
@@ -925,9 +930,9 @@ impl Projected {
         if self.asked.output matches { null } {
             return;
         }
-        let chances = body.node(_::Softmax, [*scores], [int_holder("axis", -1)]);
+        let chances = body.node(_::Softmax, [scores], [int_holder("axis", -1)]);
         let weighed = body.binary(_::MatMul, &chances, &body.cast(self.v.tensor));
-        let rows = packed(body, &Heads { ..self.v, tensor: weighed });
+        let rows = packed(&mut body, &Heads { ..self.v, tensor: weighed });
         body.output_like(&rows, &self.v.tensor, &self.asked.output);
     }
 }

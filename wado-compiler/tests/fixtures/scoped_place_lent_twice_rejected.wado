@@ -1,9 +1,8 @@
-// Two scoped `&mut` of one place in one call store back to it twice, with no
-// order between them.
+// One place is not lent twice by `&mut` to one call.
 
 fn add_both(a: &mut i32, b: &mut i32) {
-    *a += 1;
-    *b += 2;
+    a += 1;
+    b += 2;
 }
 
 test "lending one place twice" {
@@ -14,5 +13,5 @@ test "lending one place twice" {
 __DATA__
 {
     "test": {},
-    "compile_error": "scoped_place_lent_twice_rejected.wado:11:22: analysis error: `&mut n` and `&mut n` are lent to one call, and each stores back to the same place with no order between them; lend one, or pass a value"
+    "compile_error": ":10:27: analysis error: `&mut n` and `&mut n` are of one place, and this call holds both at once"
 }

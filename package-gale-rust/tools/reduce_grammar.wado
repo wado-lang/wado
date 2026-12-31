@@ -89,11 +89,11 @@ fn reported(
     out_dir: &String,
 ) -> Option<String> with (EvalHost, Preopens) {
     let grammars: List<[String, String]> = [
-        [LEXER, *lexer],
-        [PARSER, *parser],
+        [LEXER, lexer],
+        [PARSER, parser],
     ];
     for let [path, text] of &grammars {
-        fs::write(`${*out_dir}/candidate/${file_name(path)}`, text).unwrap();
+        fs::write(`${out_dir}/candidate/${file_name(&path)}`, &text).unwrap();
     }
     let Ok(source) = generate_from_g4(&grammars, PredictionMode::Verify) else {
         return null;
@@ -132,8 +132,8 @@ export(Command::run) fn run() with (Stderr, Environment, Exit, Preopens, EvalHos
         exit(2);
     }
     // A run that stopped resumes from the grammars it last kept.
-    let reduced_path = |path: &String| `${argv[1]}/${file_name(path)}`;
-    let latest = |path: &String| if fs::exists(reduced_path(path)) { read(&reduced_path(path)) } else { read(path) };
+    let reduced_path = |path: &String| `${argv[1]}/${file_name(&path)}`;
+    let latest = |path: &String| if fs::exists(reduced_path(&path)) { read(&reduced_path(&path)) } else { read(&path) };
     let mut lexer = latest(&LEXER);
     let mut parser = latest(&PARSER);
     if reported(&lexer, &parser, &beside, &argv[1]) != Some(expected) {
@@ -147,8 +147,8 @@ export(Command::run) fn run() with (Stderr, Environment, Exit, Preopens, EvalHos
     // mismatch; a kept one is written where a stopped run resumes from.
     let mut judge = |lexer: &String, parser: &String, shrunk: &String| {
         tests += 1;
-        let [path, text] = if *shrunk == LEXER { [LEXER, *lexer] } else { [PARSER, *parser] };
-        let kept = reported(lexer, parser, &beside, &argv[1]) == Some(expected);
+        let [path, text] = if shrunk == LEXER { [LEXER, lexer] } else { [PARSER, parser] };
+        let kept = reported(&lexer, &parser, &beside, &argv[1]) == Some(expected);
         eprintln(`test ${tests}: ${file_name(&path)} ${text.len()} bytes: ${if kept { "kept" } else { "rejected" }}`);
         if kept {
             fs::write(reduced_path(&path), &text).unwrap();
@@ -159,8 +159,8 @@ export(Command::run) fn run() with (Stderr, Environment, Exit, Preopens, EvalHos
     // until neither shrinks.
     loop {
         let before = lexer.len() + parser.len();
-        parser = reduce(parser, grammar_tree, &mut |p| judge(&lexer, p, &PARSER));
-        lexer = reduce(lexer, grammar_tree, &mut |l| judge(l, &parser, &LEXER));
+        parser = reduce(parser, grammar_tree, &mut |p| judge(&lexer, &p, &PARSER));
+        lexer = reduce(lexer, grammar_tree, &mut |l| judge(&l, &parser, &LEXER));
         eprintln(`after ${tests} tests: lexer ${lexer.len()} bytes, parser ${parser.len()} bytes`);
         if lexer.len() + parser.len() == before {
             break;

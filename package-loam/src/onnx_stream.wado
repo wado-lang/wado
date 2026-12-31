@@ -50,9 +50,9 @@ fn walk_model(c: &mut Cursor) -> Result<Slim, String> with Stream {
         let tag = c.varint()?;
         if tag == MODEL_GRAPH {
             let end = c.end_of_message()?;
-            put_message(&mut model, tag, &walk_graph(c, end, &mut ranges)?);
+            put_message(&mut model, tag, &walk_graph(&mut c, end, &mut ranges)?);
         } else {
-            copy_field(c, tag, &mut model)?;
+            copy_field(&mut c, tag, &mut model)?;
         }
     }
     let len = c.pos();
@@ -72,9 +72,9 @@ fn walk_graph(
         let tag = c.varint()?;
         if tag == GRAPH_INITIALIZER {
             let tensor_end = c.end_of_message()?;
-            put_message(&mut graph, tag, &walk_tensor(c, tensor_end, ranges)?);
+            put_message(&mut graph, tag, &walk_tensor(&mut c, tensor_end, &mut ranges)?);
         } else {
-            copy_field(c, tag, &mut graph)?;
+            copy_field(&mut c, tag, &mut graph)?;
         }
     }
     return c.ended_at(end, graph);
@@ -123,7 +123,7 @@ fn walk_tensor(
             put_message(&mut tensor, tag, &bytes);
             name = String::from_utf8_lossy(bytes);
         } else {
-            copy_field(c, tag, &mut tensor)?;
+            copy_field(&mut c, tag, &mut tensor)?;
         }
     }
     if let Some(range) = left {
@@ -134,21 +134,21 @@ fn walk_tensor(
 
 /// The field `tag` opens, copied to `out` as it stands.
 fn copy_field(c: &mut Cursor, tag: u64, out: &mut ByteList) -> Result<(), String> with Stream {
-    grog::push_varint(out, tag);
+    grog::push_varint(&mut out, tag);
     let Some(wire_type) = grog::wire_type_of(tag & 7) else {
         return Result::Err(`wire type ${tag & 7} at byte ${c.pos()}, which protobuf does not define`);
     };
     return match wire_type {
         _::Varint => {
-            grog::push_varint(out, c.varint()?);
+            grog::push_varint(&mut out, c.varint()?);
             Result::Ok(());
         },
-        _::I64 => c.copy(8, out),
-        _::I32 => c.copy(4, out),
+        _::I64 => c.copy(8, &mut out),
+        _::I32 => c.copy(4, &mut out),
         _::Len => {
             let length = c.varint()?;
-            grog::push_varint(out, length);
-            c.copy_len(length, out);
+            grog::push_varint(&mut out, length);
+            c.copy_len(length, &mut out);
         },
         _::SGroup | _::EGroup => Result::Err(`a group at byte ${c.pos()}, which ONNX does not write`),
     };
@@ -156,9 +156,9 @@ fn copy_field(c: &mut Cursor, tag: u64, out: &mut ByteList) -> Result<(), String
 
 /// A length-delimited field: `tag`, then `body` behind its length.
 fn put_message(out: &mut ByteList, tag: u64, body: &ByteList) {
-    grog::push_varint(out, tag);
-    grog::push_varint(out, body.len() as u64);
-    out.extend(body);
+    grog::push_varint(&mut out, tag);
+    grog::push_varint(&mut out, body.len() as u64);
+    out.extend(&body);
 }
 
 /// `content` read forward a chunk at a time, counting the bytes passed. A read
@@ -245,7 +245,7 @@ impl Cursor {
 
     /// The `length` bytes a length prefix gave, copied to `out`.
     fn copy_len(&mut self, length: u64, out: &mut ByteList) -> Result<(), String> with Stream {
-        return self.copy(self.end_of(length)? - self.pos(), out);
+        return self.copy(self.end_of(length)? - self.pos(), &mut out);
     }
 
     fn skip(&mut self, n: i64) -> Result<(), String> with Stream {

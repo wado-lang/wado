@@ -8,19 +8,19 @@ trait Row with () {
 
 impl Row for i32 {
     fn row(&self) -> String {
-        return `${*self}`;
+        return `${self}`;
     }
 }
 
 impl Row for String {
     fn row(&self) -> String {
-        return *self;
+        return self;
     }
 }
 
 impl Row for bool {
     fn row(&self) -> String {
-        return `${*self}`;
+        return `${self}`;
     }
 }
 
@@ -28,7 +28,7 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Row> Row for T {
     fn row(&self) -> String {
         let mut out = "";
         for let f of ReflectStruct::<T>::members() {
-            out = `${out}${f.name()}=${f.get(self).row()};`;
+            out = `${out}${f.name()}=${f.get(&self).row()};`;
         }
         return out;
     }

@@ -29,17 +29,17 @@ fn bump(c: &mut Counter) -> i32 {
 
 #[inline(never)]
 fn sink(b: &mut Buf, t: &Tag, n: i32) {
-    b.s.push_str(&`${t.n}`);
-    b.s.push_str(&`${n}`);
-    b.s.push_str(&"|");
-    b.s.push_str(&`${t.n}`);
+    b.s.push_str(`${t.n}`);
+    b.s.push_str(`${n}`);
+    b.s.push_str("|");
+    b.s.push_str(`${t.n}`);
 }
 
 #[inline(never)]
 fn mid(b: &mut Buf, c: &mut Counter) {
     let t = Tag { n: 7 };
-    sink(b, &t, bump(c));
-    sink(b, &t, bump(c));
+    sink(&mut b, &t, bump(&mut c));
+    sink(&mut b, &t, bump(&mut c));
 }
 
 export fn run() with Stdout {

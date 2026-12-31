@@ -52,7 +52,7 @@ impl Tr for Pair<i32, i32> {
         return 3;
     }
     fn go(&self) -> i32 {
-        return Self::tr(self);
+        return Self::tr(&self);
     }
 }
 
@@ -66,14 +66,14 @@ trait Show with () {
     fn shown(self) -> i32;
 }
 
-impl<A, B> Show for &Pair<A, B> {
+impl<A, B> Show for Pair<A, B> {
     fn shown(self) -> i32 {
         return 4;
     }
 }
 
-test "an impl written for a reference to the type" {
+test "a method taking its receiver by value" {
     let p: Pair<i32, bool> = { a: 1, b: true };
-    assert Pair::shown(&p) == 4;
-    assert Pair::<i32, bool>::shown(&p) == 4;
+    assert Pair::shown(p) == 4;
+    assert Pair::<i32, bool>::shown(p) == 4;
 }

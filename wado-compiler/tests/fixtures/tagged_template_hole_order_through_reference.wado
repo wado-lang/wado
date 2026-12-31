@@ -5,13 +5,13 @@ use { println, Stdout } from "core:cli";
 struct Note { text: String, count: i32 }
 
 fn grow(n: &mut Note) -> i32 {
-    n.text.push_str(&"!");
+    n.text.push_str("!");
     n.count += 10;
     return 0;
 }
 
 fn render(n: &mut Note) -> String {
-    return String::format`${n.text} ${n.count} ${grow(n)}`;
+    return String::format`${n.text} ${n.count} ${grow(&mut n)}`;
 }
 
 export fn run() with Stdout {

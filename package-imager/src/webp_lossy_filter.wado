@@ -53,19 +53,19 @@ internal fn smooth(planes: &mut List<Rebuilt>, kind: &FilterKind, blocks: &List<
         let inner = EdgeFilter { edge: block.level * 2 + interior, interior, variance, is_simple, is_outer: false };
         for let mut p = 0; p < if is_simple { 1 } else { planes.len() }; p += 1 {
             let size = if p == 0 { 16 } else { 8 };
-            let plane = &mut planes[p];
-            let at = plane.place(column * size, row * size);
+            let at = planes[p].place(column * size, row * size);
+            let stride = planes[p].stride;
             // The edges a step across crosses, then those a step down does.
             for let [is_across, step, is_first] of [
                 [true, 1, column == 0],
-                [false, plane.stride, row == 0],
+                [false, stride, row == 0],
             ] {
                 if !is_first {
-                    plane.smooth_edge(at, is_across, size, &outer);
+                    planes[p].smooth_edge(at, is_across, size, &outer);
                 }
                 if block.is_inside {
                     for let mut inside = 4; inside < size; inside += 4 {
-                        plane.smooth_edge(at + inside * step, is_across, size, &inner);
+                        planes[p].smooth_edge(at + inside * step, is_across, size, &inner);
                     }
                 }
             }

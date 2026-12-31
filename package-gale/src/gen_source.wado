@@ -32,10 +32,10 @@ internal fn gen_source(
     if !scm_paths.is_empty() {
         let mut all_rules: List<HighlightRule> = [];
         for let p of &scm_paths {
-            match parse_highlight_query(&read_source_file(p)?) {
+            match parse_highlight_query(read_source_file(p)?) {
                 Ok(rules) => all_rules.extend(&rules),
                 Err(e) => {
-                    return Result::Err(`gale: ${*p}: highlight query ${e.line}:${e.col}: ${e.message}`);
+                    return Result::Err(`gale: ${p}: highlight query ${e.line}:${e.col}: ${e.message}`);
                 },
             }
         }
@@ -65,8 +65,8 @@ internal fn gen_source(
 /// resolve).
 internal fn load_and_merge(paths: &List<String>) -> Result<Grammar, String> with Preopens {
     let mut inputs: List<[String, String]> = [];
-    for let path of paths {
-        inputs.push([*path, read_source_file(path)?]);
+    for let path of &paths {
+        inputs.push([path, read_source_file(path)?]);
     }
     return match assemble_grammar(&inputs) {
         Ok(g) => Result::Ok(g),

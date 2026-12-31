@@ -7,15 +7,15 @@ variant Choice {
 }
 
 fn inner_number(c: &Option<Option<i32>>) -> i32 {
-    if let Some(Some(v)) = c {
-        return *v;
+    if let Some(Some(v)) = &c {
+        return v;
     }
     return -1;
 }
 
 fn choice_width(c: &Option<Choice>) -> i32 {
-    return match c {
-        Some(Choice::Num(v)) => *v,
+    return match &c {
+        Some(Choice::Num(v)) => v,
         Some(Choice::Text(t)) => t.len(),
         null => 0,
     };

@@ -27,7 +27,7 @@ pub fn rust_sources(pattern: String) -> List<RustSource> with (Preopens, Stderr,
             Err(e) => fail(`${e}`),
         };
         let path = entry.path;
-        let code = match fs::read_to_string(&path) {
+        let code = match fs::read_to_string(path) {
             Ok(text) => without_comments(&text),
             Err(e) => fail(`${e}`),
         };

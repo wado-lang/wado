@@ -63,7 +63,7 @@ struct Repo {
 }
 
 fn bash(script: &String, args: List<String>) -> String with Process {
-    let mut argv = ["-euc", *script, "bash"] as List<String>;
+    let mut argv = ["-euc", script, "bash"] as List<String>;
     argv.extend(&args);
     let out = cmd`bash ${argv}`.read().unwrap();
     return String::from_utf8_lossy(out).trim().to_string();
@@ -72,7 +72,7 @@ fn bash(script: &String, args: List<String>) -> String with Process {
 impl Repo {
     fn new(name: String) -> Repo with (Process, Preopens) {
         let dir = `target/dev-bin-test/${name}`;
-        fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(dir).unwrap();
         bash(&SETUP, [dir]);
         return Repo { dir };
     }

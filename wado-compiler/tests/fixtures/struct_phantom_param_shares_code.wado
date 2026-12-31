@@ -28,15 +28,15 @@ variant Kind { One(Tagged<i32, Foot>), Two }
 #[inline(never)]
 fn total<U>(t: &Tagged<i32, U>) -> i32 {
     let mut n = 0;
-    for let x of &t.data { n += *x; }
+    for let x of &t.data { n += x; }
     return n;
 }
 
 #[inline(never)]
 fn step<U>(h: &Held<i32, U>) -> i32 {
-    return match h {
-        Own(t) => total(t),
-        Nested(inner) => walk(inner),
+    return match &h {
+        Own(t) => total(&t),
+        Nested(inner) => walk(&inner),
         _::Empty => 0,
     };
 }
@@ -44,13 +44,13 @@ fn step<U>(h: &Held<i32, U>) -> i32 {
 #[inline(never)]
 fn walk<U>(all: &List<Held<i32, U>>) -> i32 {
     let mut n = 0;
-    for let h of all { n += step(h); }
+    for let h of &all { n += step(&h); }
     return n;
 }
 
 #[inline(never)]
 fn shown<U: Unit>(t: &Tagged<i32, U>) -> String {
-    return `${total(t)}${U::symbol()}`;
+    return `${total(&t)}${U::symbol()}`;
 }
 
 export fn run() with Stdout {

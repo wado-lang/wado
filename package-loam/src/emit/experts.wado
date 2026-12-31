@@ -1,0 +1,174 @@
+//! The `QMoE` layers whose expert weights `Params` holds as pools: one for each
+//! expert weight of each layer, its first axis the slots of the layers laid out
+//! alike. A budget at load sets the slots, and which layers share a pool.
+
+use { HashMap, HashSet } from "core:collections";
+use { CoreNode, Quantization, expert_operands } from "../core.wado";
+use { Graph } from "../graph.wado";
+use { Checked } from "../infer.wado";
+use { regions_of } from "../lowering.wado";
+use { NameRegistry } from "wado-lang:wadopoet";
+
+/// The layers of one layout: each layer's expert weights in pool order, the
+/// host step that fetches each layer's experts, the marker naming the pools'
+/// slots, and how the layers quantize their weights.
+internal struct ExpertGroup {
+    internal layers: List<List<String>>,
+    internal steps: List<i32>,
+    internal slots: String,
+    internal quantized: Quantization,
+}
+
+impl ExpertGroup {
+    /// Every layer's pools, layer by layer.
+    internal fn pools(&self) -> List<String> {
+        let mut pools: List<String> = [];
+        for let layer of &self.layers {
+            pools.extend(&layer);
+        }
+        return pools;
+    }
+}
+
+/// Where one pooled `QMoE` reads its experts: the host step fetching them, and
+/// the pools' slot marker.
+internal struct PlacedExperts {
+    internal step: i32,
+    internal slots: String,
+}
+
+/// The pools of a graph, and where each pooled `QMoE` reads them.
+internal struct ExpertPlan {
+    internal groups: List<ExpertGroup>,
+    /// Each pooled `QMoE`, by its first output: its group and layer.
+    placed: HashMap<String, [i32, i32]>,
+    /// Each weight held as a pool.
+    pooled: HashSet<String>,
+}
+
+impl ExpertPlan {
+    /// The pools of `graph`, each slot marker minted in `taken`. A `QMoE` is
+    /// pooled where each expert weight it reads is an initializer nothing else
+    /// reads, whether the graph carries it or a checkpoint holds it.
+    internal fn of(graph: &Graph<CoreNode>, checked: &Checked, taken: &mut NameRegistry) -> ExpertPlan {
+        let elsewhere = read_twice(&graph, &checked);
+        let mut initializers = HashSet::<String>::new();
+        for let vi of &graph.initializers {
+            initializers.insert(vi.name);
+        }
+        let mut plan = ExpertPlan {
+            groups: [],
+            placed: HashMap::new(),
+            pooled: HashSet::new(),
+        };
+        let mut layouts: List<String> = [];
+        for let operation of &graph.nodes {
+            let Computed(Experts(m)) = operation.op else {
+                continue;
+            };
+            let weights: List<String> = expert_operands()
+                .into_iter()
+                .filter(|i| operation.has_operand(i))
+                .map(|i| operation.operands[i])
+                .collect();
+            if !weights.into_iter().all(&|w| initializers.contains(w) && !elsewhere.contains(w)) {
+                continue;
+            }
+            let quantized = m.q;
+            let layout = `${layout_of(&operation, &checked)} ${quantized.bits}/${quantized.block}`;
+            let at = match layouts.into_iter().position(&|l| l == layout) {
+                Some(at) => at,
+                null => {
+                    let slots = taken.fresh("ExpertSlots", layout);
+                    layouts.push(layout);
+                    plan.groups.push(ExpertGroup { layers: [], steps: [], slots, quantized });
+                    plan.groups.len() - 1;
+                },
+            };
+            let step = plan.placed.len();
+            plan.placed[operation.results[0]] = [at, plan.groups[at].layers.len()];
+            plan.groups[at].layers.push(weights);
+            plan.groups[at].steps.push(step);
+            for let w of weights {
+                plan.pooled.insert(w);
+            }
+        }
+        return plan;
+    }
+
+    /// Whether `weight` is held as a pool.
+    internal fn is_pooled(&self, weight: &String) -> bool {
+        return self.pooled.contains(weight);
+    }
+
+    /// Where each pooled `QMoE` reads its experts, by its first output.
+    internal fn placements(&self) -> HashMap<String, PlacedExperts> {
+        let mut placements = HashMap::<String, PlacedExperts>::new();
+        for let [output, [at, layer]] of self.placed.entries() {
+            let group = self.groups[at];
+            placements[output] = PlacedExperts { step: group.steps[layer], slots: group.slots };
+        }
+        return placements;
+    }
+
+    /// Every pool, group by group, in the order `Params` holds them.
+    internal fn pools(&self) -> List<String> {
+        let mut pools: List<String> = [];
+        for let group of &self.groups {
+            pools.extend(&group.pools());
+        }
+        return pools;
+    }
+
+    /// The axes of the pool `pool`: its group's slots, then its own past its
+    /// first.
+    internal fn pool_axes(&self, checked: &Checked, pool: &String) -> String {
+        let group = self.groups.into_iter().find(&|g| g.pools().contains(&pool)).unwrap();
+        let axes = checked.shapes[pool].axes;
+        let rest: List<String> = axes[1..<axes.len()].into_iter().map(|a| a.name).collect();
+        let mut all: List<String> = [group.slots];
+        all.extend(&rest);
+        return all.join(", ");
+    }
+}
+
+/// What makes two `QMoE`s share pools: each expert weight's element and
+/// extents, in pool order.
+fn layout_of(operation: &CoreNode, checked: &Checked) -> String {
+    let mut parts: List<String> = [];
+    for let i of expert_operands() {
+        if operation.has_operand(i) {
+            let t = operation.operands[i];
+            parts.push(`${i}:${checked.elements[t]}:${checked.shapes[t].polys():?}`);
+        }
+    }
+    return parts.join(" ");
+}
+
+/// The tensors read but once by one operand of `graph`'s own nodes: those two
+/// operands read, a branch reads, or the graph returns.
+fn read_twice(graph: &Graph<CoreNode>, checked: &Checked) -> HashSet<String> {
+    let mut seen = HashSet::<String>::new();
+    let mut twice = HashSet::<String>::new();
+    for let operation of &graph.nodes {
+        for let t of operation.operands {
+            if !t.is_empty() && !seen.insert(t) {
+                twice.insert(t);
+            }
+        }
+    }
+    for let vi of &graph.outputs {
+        twice.insert(vi.name);
+    }
+    for let region of regions_of(&graph, &checked) {
+        for let t of read_twice(&region.graph, &region.checked) {
+            twice.insert(t);
+        }
+        for let operation of &region.graph.nodes {
+            for let t of operation.operands {
+                twice.insert(t);
+            }
+        }
+    }
+    return twice;
+}

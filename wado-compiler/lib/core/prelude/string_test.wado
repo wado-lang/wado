@@ -583,8 +583,8 @@ test "String::push_str accepts &String" {
     let mut builder = String::with_capacity(20);
     let greeting: String = "Hello, ";
     let target: String = "World!";
-    builder.push_str(&greeting);
-    builder.push_str(&target);
+    builder.push_str(greeting);
+    builder.push_str(target);
     assert builder == "Hello, World!";
 }
 
@@ -1327,7 +1327,7 @@ fn first_char<S: AsStrSlice>(s: S) -> char {
 }
 
 test "char_at_byte through a reference" {
-    assert first_char(&"日本") == '日';
+    assert first_char("日本") == '日';
 }
 
 #[expect_trap]

@@ -9,8 +9,8 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
     for let [k, v] of req.options.sizes.entries() {
         spelled.push(`${k}=${v}`);
     }
-    let o = &req.options;
-    let rule = &o.rules[0];
+    let o = req.options;
+    let rule = o.rules[0];
     return Result::Ok(Response {
         files: [OutputFile {
             path: "greeting.wado",

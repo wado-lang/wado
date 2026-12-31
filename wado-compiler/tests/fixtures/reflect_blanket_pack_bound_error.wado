@@ -22,7 +22,7 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Tag> Tag for T {
     fn tag(&self) -> i32 {
         let mut n = 0;
         for let f of ReflectStruct::<T>::members() {
-            n += f.get_ref(self).tag();
+            n += f.get_ref(&self).tag();
         }
         return n;
     }
@@ -31,8 +31,8 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Tag> Tag for T {
 impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Tag> Tag for V {
     fn tag(&self) -> i32 {
         for let case of ReflectVariant::<V>::members() {
-            if case.holds(self) {
-                return case.extract(self).tag();
+            if case.holds(&self) {
+                return case.extract(&self).tag();
             }
         }
         unreachable();

@@ -3,7 +3,7 @@
 
 trait Mark with () { fn mark(&self) -> i32; }
 
-impl Mark for i32 { fn mark(&self) -> i32 { return *self; } }
+impl Mark for i32 { fn mark(&self) -> i32 { return self; } }
 
 trait Holder with () {
     type Item;
@@ -16,11 +16,11 @@ fn marked<H: Holder<Item: Mark>>(h: &H) -> i32 { return h.held().mark(); }
 
 fn pinned<H: Sub<Item = i32>>(h: &H) -> i32 { return h.held(); }
 
-fn forwards<H: Holder<Item: Mark>>(h: &H) -> i32 { return marked(h); }
+fn forwards<H: Holder<Item: Mark>>(h: &H) -> i32 { return marked(&h); }
 
-fn drops_the_bound<H: Holder>(h: &H) -> i32 { return marked(h); }
+fn drops_the_bound<H: Holder>(h: &H) -> i32 { return marked(&h); }
 
-fn drops_the_pin<H: Sub>(h: &H) -> i32 { return pinned(h); }
+fn drops_the_pin<H: Sub>(h: &H) -> i32 { return pinned(&h); }
 
 trait Reads with () {
     fn loose<H: Holder>(&self, h: &H) -> i32;

@@ -63,7 +63,7 @@ impl SerializeSeq<NsdSerializer> for NsdSeqSerializer {
             s.buf.push_str(",");
         }
         self.count += 1;
-        return value.serialize(s);
+        return value.serialize(&mut s);
     }
 
     fn end(&mut self, s: &mut NsdSerializer) -> Result<(), SerializeError> {
@@ -86,7 +86,7 @@ impl SerializeMap<NsdSerializer> for NsdMapSerializer {
     }
 
     fn value<T: Serialize>(&mut self, s: &mut NsdSerializer, value: &T) -> Result<(), SerializeError> {
-        return value.serialize(s);
+        return value.serialize(&mut s);
     }
 
     fn end(&mut self, s: &mut NsdSerializer) -> Result<(), SerializeError> {
@@ -107,7 +107,7 @@ impl SerializeStruct<NsdSerializer> for NsdStructSerializer {
         }
         self.count += 1;
         // NSD: omit field name, write value only
-        return value.serialize(s);
+        return value.serialize(&mut s);
     }
 
     fn end(&mut self, s: &mut NsdSerializer) -> Result<(), SerializeError> {
@@ -119,7 +119,7 @@ impl SerializeStruct<NsdSerializer> for NsdStructSerializer {
 impl SerializeVariant<NsdSerializer> for NsdVariantSerializer {
     fn payload<T: Serialize>(&mut self, s: &mut NsdSerializer, value: &T) -> Result<(), SerializeError> {
         s.buf.push_str(",");
-        return value.serialize(s);
+        return value.serialize(&mut s);
     }
 
     fn end(&mut self, s: &mut NsdSerializer) -> Result<(), SerializeError> {
@@ -202,7 +202,7 @@ impl Serializer for NsdSerializer {
 
     fn serialize_char(&mut self, v: char) -> Result<(), SerializeError> {
         let s = `${v}`;
-        write_escaped_string(&mut self.buf, &s);
+        write_escaped_string(&mut self.buf, s);
         return Result::Ok(());
     }
 
@@ -311,7 +311,7 @@ impl DeserializeSeq<NsdDeserializer> for NsdSeqAccess {
         }
         self.first = false;
         d.de.depth = self.depth;
-        let v = T::deserialize(d)?;
+        let v = T::deserialize(&mut d)?;
         return Result::Ok(Option::Some(move v));
     }
 
@@ -335,7 +335,7 @@ impl DeserializeMap<NsdDeserializer> for NsdMapAccess {
 
     fn next_value<V: Deserialize>(&mut self, d: &mut NsdDeserializer) -> Result<V, DeserializeError> {
         d.de.depth = self.depth;
-        return V::deserialize(d);
+        return V::deserialize(&mut d);
     }
 
     fn end(&mut self, d: &mut NsdDeserializer) -> Result<(), DeserializeError> {
@@ -361,7 +361,7 @@ impl DeserializeStruct<NsdDeserializer> for NsdStructAccess {
 
     fn value<T: Deserialize>(&mut self, d: &mut NsdDeserializer) -> Result<T, DeserializeError> {
         d.de.depth = self.depth;
-        return T::deserialize(d);
+        return T::deserialize(&mut d);
     }
 
     fn skip(&mut self, d: &mut NsdDeserializer) -> Result<(), DeserializeError> {
@@ -406,7 +406,7 @@ impl DeserializeVariant<NsdDeserializer> for NsdVariantAccess {
 
     fn payload<T: Deserialize>(&mut self, d: &mut NsdDeserializer) -> Result<T, DeserializeError> {
         d.de.depth = self.depth;
-        return T::deserialize(d);
+        return T::deserialize(&mut d);
     }
 
     fn is_unit(&mut self, _d: &mut NsdDeserializer) -> Result<bool, DeserializeError> {
@@ -527,7 +527,7 @@ impl Deserializer for NsdDeserializer {
     }
 
     fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
-        return self.de.deserialize_any::<V>(visitor);
+        return self.de.deserialize_any::<V>(&mut visitor);
     }
 }
 
@@ -536,7 +536,7 @@ impl Deserializer for NsdDeserializer {
 /// Returns a read-only `ByteSlice` over the serializer's UTF-8 buffer.
 /// `trailing_char`, when `Some`, is appended after the value.
 pub fn to_bytes<T: Serialize>(value: &T, trailing_char: Option<char> = null) -> Result<ByteSlice, SerializeError> {
-    return Result::Ok(to_string(value, trailing_char)?.as_bytes());
+    return Result::Ok(to_string(&value, trailing_char)?.as_bytes());
 }
 
 /// Serializes a value to a JSON NSD string. Convenience over `to_bytes` for

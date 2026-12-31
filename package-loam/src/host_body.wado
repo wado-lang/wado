@@ -33,20 +33,20 @@ impl HostBody {
         }
         // "variable shadowing is not allowed", and a length goes by the name of
         // the tensor it is of, at any depth.
-        fresh(node, &given.names_defined(), &read.into_iter().collect(), scope)?;
+        fresh(&node, &given.names_defined(), &read.into_iter().collect(), &scope)?;
         let mut body = HostBody {
-            graph: Graph { ..*given, inputs: [] },
+            graph: Graph { ..given, inputs: [] },
             operands: [],
         };
-        for let [name, taken] of *own {
-            body.take(&name, taken, scope);
+        for let [name, taken] of own {
+            body.take(&name, taken, &scope);
         }
         for let name of read {
-            if settled_constant(scope, &name) matches { null }
+            if settled_constant(&scope, &name) matches { null }
                 && let Some(weight) = around.initializers.into_iter().find(&|vi| vi.name == name) {
                 body.graph.initializers.push(weight);
             } else {
-                body.take(&name, whole(node, &name, scope)?, scope);
+                body.take(&name, whole(&node, &name, &scope)?, &scope);
             }
         }
         return Result::Ok(body);
@@ -55,55 +55,55 @@ impl HostBody {
     /// Gives the graph the value `name` as `taken`: as a constant where the
     /// build knows it, and otherwise as an input.
     fn take(&mut self, name: &String, taken: ValueInfo, scope: &Checked) {
-        if let Some(k) = settled_constant(scope, name) {
+        if let Some(k) = settled_constant(&scope, &name) {
             self.graph.constants[taken.name] = k;
             return;
         }
         self.graph.inputs.push(taken);
-        self.operands.push(*name);
+        self.operands.push(name);
     }
 }
 
 /// The graph `node` runs, its attribute `body`.
 internal fn body_of(node: &Node) -> Result<Graph<Node>, InferError> {
-    return attr_read(node, node.graph_attr("body"));
+    return attr_read(&node, node.graph_attr("body"));
 }
 
 /// The elements of `name` where the build knows them all.
 fn settled_constant(scope: &Checked, name: &String) -> Option<Known> {
-    let k = scope.known.get(*name)?;
+    let k = scope.known.get(name)?;
     return if k.elements matches { Symbolic(_) } { null } else { Option::Some(k) };
 }
 
 /// The value `name` as an input of another graph. A length it shares with
 /// another value goes by the length's name.
 internal fn whole(node: &Node, name: &String, scope: &Checked) -> Result<ValueInfo, InferError> {
-    let [form, dtype, extents] = if let Some(h) = scope.holders.get(*name) {
+    let [form, dtype, extents] = if let Some(h) = scope.holders.get(name) {
         [
             h.form,
             Option::Some(h.dtype),
-            shared_extents(node, name, &h)?,
+            shared_extents(&node, &name, &h)?,
         ];
     } else {
         [
             Form::Tensor,
-            scope.dtype(name),
-            extents_in(scope, name).into_iter().map(|e| Option::Some(e)).collect(),
+            scope.dtype(&name),
+            extents_in(&scope, &name).into_iter().map(|e| Option::Some(e)).collect(),
         ];
     };
     let Some(dtype) = dtype else {
-        return Result::Err(refusal(node, `operand ${*name} has no element type the build knows`));
+        return Result::Err(refusal(&node, `operand ${name} has no element type the build knows`));
     };
-    return Result::Ok(ValueInfo { name: *name, form, dtype, rank: rank_of(
+    return Result::Ok(ValueInfo { name: name, form, dtype, rank: rank_of(
         extents.into_iter().map(|e| dim_of(&e)).collect(),
     ) });
 }
 
 /// `extent`, `None` where it may change, as a graph declares it.
 internal fn dim_of(extent: &Option<Extent>) -> Dim {
-    return match extent {
-        Some(Static(n)) => Dim::Static(*n),
-        Some(Symbolic(p)) => Dim::Computed(*p),
+    return match &extent {
+        Some(Static(n)) => Dim::Static(n),
+        Some(Symbolic(p)) => Dim::Computed(p),
         null => Dim::Unknown,
     };
 }
@@ -114,7 +114,7 @@ internal fn declared_over(node: &Node, taken: &ValueInfo, declared: &ValueInfo) 
     // A function's body declares no type.
     if declared.form != taken.form || declared.dtype != "" && declared.dtype != taken.dtype {
         return Result::Err(refusal(
-            node,
+            &node,
             `its body declares ${declared.name} ${declared.form.typed(declared.dtype)}, and is given ${taken.form.typed(
                 taken.dtype,
             )}`,
@@ -124,7 +124,7 @@ internal fn declared_over(node: &Node, taken: &ValueInfo, declared: &ValueInfo) 
     let stated = dims_of(&declared.rank).unwrap_or(given);
     if stated.len() != given.len() {
         return Result::Err(refusal(
-            node,
+            &node,
             `its body declares ${declared.name} of rank ${stated.len()}, and is given rank ${given.len()}`,
         ));
     }
@@ -136,7 +136,7 @@ internal fn declared_over(node: &Node, taken: &ValueInfo, declared: &ValueInfo) 
         ]
             && a != b {
             return Result::Err(refusal(
-                node,
+                &node,
                 `its body declares ${b} along axis ${i} of ${declared.name}, and is given ${a}`,
             ));
         }

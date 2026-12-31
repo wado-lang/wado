@@ -139,7 +139,7 @@ export fn run() with (Stdout, Stderr, Environment, Exit, Preopens, Process, Clie
     };
     // Before the review, so one that cannot be recorded is not paid for.
     let records = `${options.reviews}/${head}`;
-    if let Err(e) = fs::create_dir_all(&records) {
+    if let Err(e) = fs::create_dir_all(records) {
         fail(`${e}`);
     }
     let earlier: Option<Attempt> = if options.report_again { Some(last_attempt(&records)) } else { null };
@@ -189,10 +189,10 @@ ${commits.trim()}`;
     };
     let mut incomplete = result.failures();
     if let Some(e) = &report_error {
-        incomplete.push(`The findings are not placed: ${*e}`);
+        incomplete.push(`The findings are not placed: ${e}`);
     }
     for let s of &incomplete {
-        eprintln(`eddy: ${*s}`);
+        eprintln(`eddy: ${s}`);
     }
 
     let attempt = Attempt {
@@ -213,7 +213,7 @@ ${commits.trim()}`;
     // Each review is a file of its own, so writers of one head's record only
     // ever add files. The name sorts by when the review ended.
     let path = `${records}/${Instant::now().epoch_milliseconds()}-${token_hex(4)}.json`;
-    fs::write(&path, &to_bytes_pretty(&attempt).unwrap()).unwrap();
+    fs::write(path, &to_bytes_pretty(&attempt).unwrap()).unwrap();
     eprintln(
         `recorded in ${path}: ${result.searches.len()} searches, ${result.findings.len()} findings, ${result.total_turns()} turns`,
     );
@@ -236,7 +236,7 @@ ${commits.trim()}`;
         &incomplete,
     ));
     if let Some(e) = &result.error {
-        fail(*e);
+        fail(e);
     }
     eprintln(`the review's comment and each finding's, in ${dir}`);
     print_report(result.findings);
@@ -253,11 +253,11 @@ fn last_attempt(records: &String) -> Attempt with (Stderr, Exit, Preopens) {
         names.push(entry.name);
     }
     if names.is_empty() {
-        fail(`--report-again reports a recorded review, and ${*records} holds none`);
+        fail(`--report-again reports a recorded review, and ${records} holds none`);
     }
     names.sort();
-    let path = `${*records}/${names[names.len() - 1]}`;
-    return match from_string::<Attempt, String>(fs::read_to_string(&path).unwrap()) {
+    let path = `${records}/${names[names.len() - 1]}`;
+    return match from_string::<Attempt, String>(fs::read_to_string(path).unwrap()) {
         Ok(attempt) => attempt,
         Err(e) => fail(`${path} is not a recorded review: ${e:?}`),
     };
@@ -267,9 +267,9 @@ fn last_attempt(records: &String) -> Attempt with (Stderr, Exit, Preopens) {
 /// their words, before any was placed. Reporting it again tries another
 /// reporter on one review, where a second review would find other things.
 fn reviewed_again(earlier: &Reviewed) -> Reviewed {
-    let mut again = unreported(earlier);
+    let mut again = unreported(&earlier);
     for let r of &mut again.searches {
-        *r = unreported(r);
+        r = unreported(&r);
     }
     return again;
 }
@@ -294,7 +294,7 @@ test "a review reported again keeps what did not finish, and nothing it spent" {
 /// `step` with nothing a report added, and nothing spent: the earlier attempt
 /// holds what the review took.
 fn unreported(step: &Reviewed) -> Reviewed {
-    let mut again = *step;
+    let mut again = step;
     again.usage = null;
     again.requests = [];
     for let f of &mut again.findings {
@@ -309,10 +309,10 @@ fn unreported(step: &Reviewed) -> Reviewed {
 fn write_review(dir: &String, head: &String, findings: &List<Finding>, text: &String) with Preopens {
     fs::remove_dir_all(dir).unwrap();
     fs::create_dir_all(dir).unwrap();
-    fs::write(`${*dir}/review.md`, text).unwrap();
+    fs::write(`${dir}/review.md`, &text).unwrap();
     for let [i, f] of findings.into_iter().enumerate() {
         let n = i + 1;
-        fs::write(`${*dir}/${n}.md`, &comment(&f, &finding_id(head, n))).unwrap();
+        fs::write(`${dir}/${n}.md`, &comment(&f, &finding_id(&head, n))).unwrap();
     }
 }
 

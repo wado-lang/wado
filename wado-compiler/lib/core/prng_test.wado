@@ -352,7 +352,7 @@ test "SampleUniform draws through a bound" {
 }
 
 fn bounded<T: SampleUniform, R: Rng>(rng: &mut R, low: T, high: T) -> T {
-    return T::sample_inclusive(rng, low, high);
+    return T::sample_inclusive(&mut rng, low, high);
 }
 
 // A jump and a draw are both the same linear transition, so they commute. A

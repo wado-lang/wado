@@ -120,7 +120,7 @@ impl CstStore {
         token_names: &List<String>,
     ) -> String {
         let mut out = String::with_capacity(256);
-        let _ = render_node(&mut out, &self.tag, &self.id, i, toks, rule_names, token_names);
+        let _ = render_node(&mut out, &self.tag, &self.id, i, &toks, &rule_names, &token_names);
         return out;
     }
 }
@@ -132,6 +132,12 @@ pub struct ParseResult {
     pub output: String = "",
 }
 
+pub variant TreeEvent {
+    Open([NodeKind, i32, i32]),
+    Close,
+    Token([i32, TokenKind, i32, i32]),
+}
+
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
         return self.diagnostics.into_iter().any(&|d| d.is_error());
@@ -141,23 +147,18 @@ impl ParseResult {
         return !self.has_errors();
     }
 
-    pub fn walk(
-        &self,
-        open: &mut fn(NodeKind, i32, i32) with _,
-        close: &mut fn() with _,
-        token: &mut fn(i32, TokenKind, i32, i32) with _,
-    ) with _ {
+    pub fn walk(&self, visit: &mut fn(TreeEvent) with _) with _ {
         for let mut i = 0; i < self.cst.row_count(); i += 1 {
             match self.cst.tag[i] {
                 _::Open => {
                     let span = self.cst.span(i);
-                    open(self.cst.kind(i), span.start, span.end);
+                    visit(TreeEvent::Open([self.cst.kind(i), span.start, span.end]));
                 },
-                _::Close => close(),
+                _::Close => visit(TreeEvent::Close),
                 _::Tok => {
                     let t = self.cst.token_index(i);
                     let span = self.tokens.span_at(t);
-                    token(t, self.tokens.kind_at(t), span.start, span.end);
+                    visit(TreeEvent::Token([t, self.tokens.kind_at(t), span.start, span.end]));
                 },
                 _::Miss | _::Skip => {
                 },
@@ -369,7 +370,7 @@ impl TreeBuilder {
     }
 
     internal fn render_open(&self, toks: &TokenStream, rule_names: &List<String>, token_names: &List<String>) -> String {
-        return self.render_at(self.innermost_open(), toks, rule_names, token_names);
+        return self.render_at(self.innermost_open(), &toks, &rule_names, &token_names);
     }
 
     internal fn render_at(
@@ -383,7 +384,7 @@ impl TreeBuilder {
             return String::new();
         }
         let mut out = String::with_capacity(128);
-        let _ = render_node(&mut out, &self.tag, &self.id, row, toks, rule_names, token_names);
+        let _ = render_node(&mut out, &self.tag, &self.id, row, &toks, &rule_names, &token_names);
         return out;
     }
 
@@ -393,7 +394,7 @@ impl TreeBuilder {
             if i < self.open.len() - 1 {
                 out.push_str(", ");
             }
-            out.push_str(node_name(rule_names, self.node_kind(self.open[i])));
+            out.push_str(node_name(&rule_names, self.node_kind(self.open[i])));
         }
         out.push_str("]");
         return out;
@@ -405,7 +406,7 @@ impl TreeBuilder {
         rule_names: &List<String>,
         token_names: &List<String>,
     ) -> String {
-        return self.render_at(self.last_finished, toks, rule_names, token_names);
+        return self.render_at(self.last_finished, &toks, &rule_names, &token_names);
     }
 }
 
@@ -422,7 +423,7 @@ fn render_node(
     rule_names: &List<String>,
     token_names: &List<String>,
 ) -> i32 {
-    let name = node_name(rule_names, id[i] as NodeKind);
+    let name = node_name(&rule_names, id[i] as NodeKind);
     if i + 1 >= tag.len() || tag[i + 1] matches { _::Close } {
         out.push_str(name);
         if i + 1 < tag.len() {
@@ -437,7 +438,7 @@ fn render_node(
         match tag[c] {
             _::Open => {
                 out.push_str(" ");
-                c = render_node(out, tag, id, c, toks, rule_names, token_names);
+                c = render_node(&mut out, &tag, &id, c, &toks, &rule_names, &token_names);
             },
             _::Close => {
                 out.push_str(")");
@@ -446,7 +447,7 @@ fn render_node(
             _::Tok => {
                 if !toks.is_empty_text(id[c]) {
                     out.push_str(" ");
-                    toks.push_token_text_escaped(out, id[c]);
+                    toks.push_token_text_escaped(&mut out, id[c]);
                 }
                 c += 1;
             },
@@ -456,7 +457,7 @@ fn render_node(
             },
             _::Skip => {
                 out.push_str(" <skip ");
-                toks.push_token_text_escaped(out, id[c]);
+                toks.push_token_text_escaped(&mut out, id[c]);
                 out.push_str(">");
                 c += 1;
             },

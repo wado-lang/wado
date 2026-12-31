@@ -74,8 +74,8 @@ impl Eq for Symbol {
 
 impl Hash for Symbol {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        self.name.hash(h);
-        self.is_derived().hash(h);
+        self.name.hash(&mut h);
+        self.is_derived().hash(&mut h);
     }
 }
 
@@ -95,7 +95,7 @@ impl Symbol {
     }
 
     fn reads(&self, name: &String) -> bool {
-        return Poly::of(*self).symbols().contains_str(name);
+        return Poly::of(self).symbols().contains_str(name);
     }
 
     /// Whether the value never falls as the input symbol `name`, which it
@@ -106,10 +106,10 @@ impl Symbol {
         };
         let [a, b] = [d.operands[0], d.operands.get(1)];
         return match d.op {
-            _::Min | _::Max => a.grows_with(name) && b.unwrap().grows_with(name),
-            _::CeilDiv | _::FloorDiv => a.grows_with(name) && !b.unwrap().symbols().contains_str(name),
+            _::Min | _::Max => a.grows_with(&name) && b.unwrap().grows_with(&name),
+            _::CeilDiv | _::FloorDiv => a.grows_with(&name) && !b.unwrap().symbols().contains_str(name),
             // The index itself or the index past the extent, whichever it takes.
-            _::FromEnd => !a.symbols().contains_str(name) && b.unwrap().grows_with(name),
+            _::FromEnd => !a.symbols().contains_str(name) && b.unwrap().grows_with(&name),
             _::Wrap32 => false,
         };
     }
@@ -117,21 +117,21 @@ impl Symbol {
     /// The symbol read as `Poly::presumed` reads it.
     fn presumed(&self, conditions: &mut List<Condition>) -> Option<Poly> {
         let Some(d) = self.derivation else {
-            return Option::Some(Poly::of(*self));
+            return Option::Some(Poly::of(self));
         };
         let mut operands: List<Poly> = [];
         for let o of &d.operands {
-            operands.push(o.presumed(conditions)?);
+            operands.push(o.presumed(&mut conditions)?);
         }
         let a = operands[0];
         let presumed = match d.op {
-            _::Min => owes(conditions, &d.origin, operands[1].try_sub(&a), `${a} must be at most ${operands[1]}`),
-            _::Max => owes(conditions, &d.origin, a.try_sub(&operands[1]), `${a} must be at least ${operands[1]}`),
-            _::FromEnd => owes(conditions, &d.origin, Option::Some(a), `${a} must not be negative`),
+            _::Min => owes(&mut conditions, &d.origin, operands[1].try_sub(&a), `${a} must be at most ${operands[1]}`),
+            _::Max => owes(&mut conditions, &d.origin, a.try_sub(&operands[1]), `${a} must be at least ${operands[1]}`),
+            _::FromEnd => owes(&mut conditions, &d.origin, Option::Some(a), `${a} must not be negative`),
             _::Wrap32 => {
                 let condition = `${a} must fit in int32`;
-                owes(conditions, &d.origin, Poly::constant(i32::MAX as i64).try_sub(&a), condition)
-                    && owes(conditions, &d.origin, a.try_sub(&Poly::constant(i32::MIN as i64)), condition);
+                owes(&mut conditions, &d.origin, Poly::constant(i32::MAX as i64).try_sub(&a), condition)
+                    && owes(&mut conditions, &d.origin, a.try_sub(&Poly::constant(i32::MIN as i64)), condition);
             },
             _::CeilDiv | _::FloorDiv => {
                 return Option::Some(Poly::quotient(d.op, &a, &operands[1], &d.origin));
@@ -151,7 +151,7 @@ pub fn owe(conditions: &mut List<Condition>, site: &String, slack: &Poly, condit
     if slack.is_negative() {
         return Result::Err(`${condition}, and it is not`);
     }
-    conditions.push(Condition { slack: *slack, reason: `${*site}: ${condition}` });
+    conditions.push(Condition { slack: slack, reason: `${site}: ${condition}` });
     return Result::Ok(());
 }
 
@@ -164,20 +164,20 @@ pub fn owe_equal(
     condition: String,
 ) -> Result<(), String> {
     let [Some(above), Some(below)] = [
-        a.try_sub(b),
-        b.try_sub(a),
+        a.try_sub(&b),
+        b.try_sub(&a),
     ] else {
-        return Result::Err(`${condition}, and the difference of ${*a} and ${*b} leaves i64`);
+        return Result::Err(`${condition}, and the difference of ${a} and ${b} leaves i64`);
     };
-    owe(conditions, site, &above, condition)?;
-    return owe(conditions, site, &below, condition);
+    owe(&mut conditions, &site, &above, condition)?;
+    return owe(&mut conditions, &site, &below, condition);
 }
 
 /// The slacks `conditions` owe to be 0, as `owe_equal` owes an equality: each
 /// owed beside its negation.
 pub fn equalities(conditions: &List<Condition>) -> List<Poly> {
     let mut zero: List<Poly> = [];
-    for let c of conditions {
+    for let c of &conditions {
         let negated = Poly::constant(0).try_sub(&c.slack);
         if conditions.into_iter().any(&|d| Option::Some(d.slack) == negated) {
             zero.push(c.slack);
@@ -192,14 +192,14 @@ fn owes(conditions: &mut List<Condition>, origin: &String, slack: Option<Poly>, 
     let Some(s) = slack else {
         return false;
     };
-    return owe(conditions, origin, &s, condition) matches { Ok(_) };
+    return owe(&mut conditions, &origin, &s, condition) matches { Ok(_) };
 }
 
 impl Derivation {
     /// The derived symbol as the generated module computes it, or, where not
     /// `code`, as a message writes it.
     fn written(&self, names: &HashMap<String, String>, code: bool) -> String {
-        let args: List<String> = self.operands.into_iter().map(|o| o.written(names, code)).collect();
+        let args: List<String> = self.operands.into_iter().map(|o| o.written(&names, code)).collect();
         return match self.op {
             _::Min | _::Max => {
                 let name = if self.op matches { _::Min } { "min" } else { "max" };
@@ -226,7 +226,7 @@ impl Derivation {
     fn at(&self, lengths: &HashMap<String, i64>) -> Option<i64> {
         let mut operands: List<Poly> = [];
         for let o of &self.operands {
-            operands.push(Poly::constant(o.at(lengths)?));
+            operands.push(Poly::constant(o.at(&lengths)?));
         }
         let a = operands[0];
         let value = match self.op {
@@ -297,17 +297,17 @@ impl Derivation {
     fn at_least(&self, x: &Poly, budget: &mut i32) -> bool {
         let a = self.operands[0];
         return match self.op {
-            _::Min => x.at_most_within(&a, budget) && x.at_most_within(&self.operands[1], budget),
-            _::Max => x.at_most_within(&a, budget) || x.at_most_within(&self.operands[1], budget),
+            _::Min => x.at_most_within(&a, &mut budget) && x.at_most_within(&self.operands[1], &mut budget),
+            _::Max => x.at_most_within(&a, &mut budget) || x.at_most_within(&self.operands[1], &mut budget),
             // `floor(a / d) >= x` exactly where `a >= d * x`, and the ceiling is
             // never below the floor.
             _::CeilDiv | _::FloorDiv => match x.try_mul(&self.operands[1]) {
-                Some(dx) => dx.at_most_within(&a, budget),
+                Some(dx) => dx.at_most_within(&a, &mut budget),
                 null => false,
             },
-            _::FromEnd => x.at_most_within(&a, budget)
+            _::FromEnd => x.at_most_within(&a, &mut budget)
                 && match a.try_add(&self.operands[1]) {
-                    Some(past) => x.at_most_within(&past, budget),
+                    Some(past) => x.at_most_within(&past, &mut budget),
                     null => false,
                 },
             _::Wrap32 => false,
@@ -318,17 +318,17 @@ impl Derivation {
     fn at_most(&self, x: &Poly, budget: &mut i32) -> bool {
         let a = self.operands[0];
         return match self.op {
-            _::Min => a.at_most_within(x, budget) || self.operands[1].at_most_within(x, budget),
-            _::Max => a.at_most_within(x, budget) && self.operands[1].at_most_within(x, budget),
+            _::Min => a.at_most_within(&x, &mut budget) || self.operands[1].at_most_within(&x, &mut budget),
+            _::Max => a.at_most_within(&x, &mut budget) && self.operands[1].at_most_within(&x, &mut budget),
             // `ceil(a / d) <= x` exactly where `a <= d * x`, for an integer `x`.
             _::CeilDiv => match x.try_mul(&self.operands[1]) {
-                Some(dx) => a.at_most_within(&dx, budget),
+                Some(dx) => a.at_most_within(&dx, &mut budget),
                 null => false,
             },
-            _::FloorDiv => floor_at_most(&a, &self.operands[1], x, budget).unwrap_or(false),
-            _::FromEnd => a.at_most_within(x, budget)
+            _::FloorDiv => floor_at_most(&a, &self.operands[1], &x, &mut budget).unwrap_or(false),
+            _::FromEnd => a.at_most_within(&x, &mut budget)
                 && match a.try_add(&self.operands[1]) {
-                    Some(past) => past.at_most_within(x, budget),
+                    Some(past) => past.at_most_within(&x, &mut budget),
                     null => false,
                 },
             _::Wrap32 => false,
@@ -340,7 +340,7 @@ impl Derivation {
 /// `a + 1 <= d * (x + 1)`; `None` where no polynomial holds a side.
 fn floor_at_most(a: &Poly, d: &Poly, x: &Poly, budget: &mut i32) -> Option<bool> {
     let one = Poly::constant(1);
-    return Option::Some(a.try_add(&one)?.at_most_within(&x.try_add(&one)?.try_mul(d)?, budget));
+    return Option::Some(a.try_add(&one)?.at_most_within(&x.try_add(&one)?.try_mul(&d)?, &mut budget));
 }
 
 /// An input symbol's name as a message writes it: quoted unless it is an
@@ -354,7 +354,7 @@ fn quoted(name: &String) -> String {
         null => false,
     };
     if identifier {
-        return *name;
+        return name;
     }
     let mut f = Formatter::new(String::with_capacity(name.len() + 2));
     f.precision = Formatter::PRECISION_INFINITE;
@@ -364,7 +364,7 @@ fn quoted(name: &String) -> String {
 
 /// `text`, spelling `p`, as a factor: in parentheses where it has more than one term.
 fn grouped(p: &Poly, text: &String) -> String {
-    return if p.terms.len() > 1 { `(${*text})` } else { *text };
+    return if p.terms.len() > 1 { `(${text})` } else { text };
 }
 
 /// `p`, written as `text`, as the receiver of an `i64` method call: a lone
@@ -372,9 +372,9 @@ fn grouped(p: &Poly, text: &String) -> String {
 /// bare literal receiver is an `i32`.
 fn receiver(p: &Poly, text: &String) -> String {
     if p.terms.len() == 1 && p.terms[0].coefficient == 1 && p.terms[0].symbols.len() == 1 {
-        return *text;
+        return text;
     }
-    return if p.as_constant() matches { Some(_) } { `(${*text} as i64)` } else { `(${*text})` };
+    return if p.as_constant() matches { Some(_) } { `(${text} as i64)` } else { `(${text})` };
 }
 
 impl Poly {
@@ -393,7 +393,7 @@ impl Poly {
     /// The length the symbol `name` stands for.
     pub fn symbol(name: &String) -> Poly {
         return Poly::of(Symbol {
-            name: *name,
+            name: name,
             derivation: null,
             range: [0, i32::MAX as i128],
         });
@@ -413,7 +413,7 @@ impl Poly {
     /// The symbol the run computes by `op` over `operands`, for the node
     /// `origin` names.
     fn derived(op: Op, operands: List<Poly>, origin: &String) -> Poly {
-        let d = Derivation { op, operands, origin: *origin };
+        let d = Derivation { op, operands, origin: origin };
         return Poly::of(Symbol {
             name: d.written(&HashMap::<String, String>::new(), false),
             range: d.range(),
@@ -423,40 +423,40 @@ impl Poly {
 
     /// The lesser of `a` and `b`, as the node `origin` names computes it.
     pub fn min_of(a: &Poly, b: &Poly, origin: &String) -> Poly {
-        if a.at_most(b) {
-            return *a;
+        if a.at_most(&b) {
+            return a;
         }
-        if b.at_most(a) {
-            return *b;
+        if b.at_most(&a) {
+            return b;
         }
-        return Poly::derived(Op::Min, [*a, *b], origin);
+        return Poly::derived(Op::Min, [a, b], &origin);
     }
 
     /// The greater of `a` and `b`, as `min_of` computes the lesser.
     pub fn max_of(a: &Poly, b: &Poly, origin: &String) -> Poly {
-        if b.at_most(a) {
-            return *a;
+        if b.at_most(&a) {
+            return a;
         }
-        if a.at_most(b) {
-            return *b;
+        if a.at_most(&b) {
+            return b;
         }
-        return Poly::derived(Op::Max, [*a, *b], origin);
+        return Poly::derived(Op::Max, [a, b], &origin);
     }
 
     /// `x` raised to `lo`, then lowered to `hi`, as ONNX clamps a `Slice` bound.
     pub fn clamped(x: &Poly, lo: &Poly, hi: &Poly, origin: &String) -> Poly {
-        return Poly::min_of(&Poly::max_of(x, lo, origin), hi, origin);
+        return Poly::min_of(&Poly::max_of(&x, &lo, &origin), &hi, &origin);
     }
 
     /// `a / d` rounded up, for a `d` positive for every input the build
     /// accepts: a positive number, or a polynomial the caller has owed positive.
     pub fn ceil_div(a: &Poly, d: &Poly, origin: &String) -> Poly {
-        return Poly::quotient(Op::CeilDiv, a, d, origin);
+        return Poly::quotient(Op::CeilDiv, &a, &d, &origin);
     }
 
     /// `ceil_div` rounded down.
     pub fn floor_div(a: &Poly, d: &Poly, origin: &String) -> Poly {
-        return Poly::quotient(Op::FloorDiv, a, d, origin);
+        return Poly::quotient(Op::FloorDiv, &a, &d, &origin);
     }
 
     fn quotient(op: Op, a: &Poly, d: &Poly, origin: &String) -> Poly {
@@ -466,22 +466,22 @@ impl Poly {
                 return Poly::constant(rounded(op, m as i128, n as i128) as i64);
             }
         }
-        if let Some(q) = a.divided_by(d) {
+        if let Some(q) = a.divided_by(&d) {
             return q;
         }
-        return Poly::derived(op, [*a, *d], origin);
+        return Poly::derived(op, [a, d], &origin);
     }
 
     /// Index `i` into an axis of `extent`, counted from the end where negative,
     /// or `None` where no polynomial holds the sum.
     pub fn from_end(i: &Poly, extent: &Poly, origin: &String) -> Option<Poly> {
         if i.is_nonnegative() {
-            return Option::Some(*i);
+            return Option::Some(i);
         }
         if i.is_negative() {
-            return i.try_add(extent);
+            return i.try_add(&extent);
         }
-        return Option::Some(Poly::derived(Op::FromEnd, [*i, *extent], origin));
+        return Option::Some(Poly::derived(Op::FromEnd, [i, extent], &origin));
     }
 
     /// What an int32 holds of `a`: its low 32 bits.
@@ -491,9 +491,9 @@ impl Poly {
         }
         let [low, high] = a.bounds();
         if i32::MIN as i128 <= low && high <= i32::MAX as i128 {
-            return *a;
+            return a;
         }
-        return Poly::derived(Op::Wrap32, [*a], origin);
+        return Poly::derived(Op::Wrap32, [a], &origin);
     }
 
     /// The polynomial with each derived symbol read as the operand it takes
@@ -507,7 +507,7 @@ impl Poly {
         for let t of &self.terms {
             let mut factors = Poly::constant(t.coefficient);
             for let s of &t.symbols {
-                factors = factors.try_mul(&s.presumed(conditions)?)?;
+                factors = factors.try_mul(&s.presumed(&mut conditions)?)?;
             }
             sum = sum.try_add(&factors)?;
         }
@@ -551,9 +551,9 @@ impl Poly {
             for let s of &t.symbols {
                 if let Some(d) = s.derivation {
                     for let o of &d.operands {
-                        o.collect_symbols(names);
+                        o.collect_symbols(&mut names);
                     }
-                } else if !names.contains_str(&s.name) {
+                } else if !names.contains_str(s.name) {
                     names.push(s.name);
                 }
             }
@@ -595,7 +595,7 @@ impl Poly {
     /// or the polynomial itself does. `None` is a division the build cannot
     /// prove exact, which a symbol's value might still make exact at run time.
     pub fn divided_by(&self, divisor: &Poly) -> Option<Poly> {
-        if *self == *divisor && !self.terms.is_empty() {
+        if self == divisor && !self.terms.is_empty() {
             return Option::Some(Poly::constant(1));
         }
         if divisor.terms.len() != 1 {
@@ -623,11 +623,11 @@ impl Poly {
     /// reading `name` must grow with it.
     pub fn grows_with(&self, name: &String) -> bool {
         for let t of &self.terms {
-            let reading: List<Symbol> = t.symbols.into_iter().filter(|s| s.reads(name)).collect();
+            let reading: List<Symbol> = t.symbols.into_iter().filter(|s| s.reads(&name)).collect();
             if reading.is_empty() {
                 continue;
             }
-            if t.coefficient < 0 || !reading.into_iter().all(&|s| s.grows_with(name)) {
+            if t.coefficient < 0 || !reading.into_iter().all(&|s| s.grows_with(&name)) {
                 return false;
             }
             if t.symbols.len() > 1 && !t.symbols.into_iter().all(&|s| s.range[0] >= 0) {
@@ -643,14 +643,14 @@ impl Poly {
         let mut coefficient: i64 = 0;
         let mut rest: List<Term> = [];
         for let t of &self.terms {
-            if t.symbols.len() == 1 && !t.symbols[0].is_derived() && t.symbols[0].name == *name {
+            if t.symbols.len() == 1 && !t.symbols[0].is_derived() && t.symbols[0].name == name {
                 coefficient = t.coefficient;
                 continue;
             }
-            if t.symbols.into_iter().any(&|s| s.reads(name)) {
+            if t.symbols.into_iter().any(&|s| s.reads(&name)) {
                 return null;
             }
-            rest.push(*t);
+            rest.push(t);
         }
         if coefficient == 0 {
             return null;
@@ -664,13 +664,13 @@ impl Poly {
     /// Whether every input makes this at most `other`.
     fn at_most(&self, other: &Poly) -> bool {
         let mut budget = PROOF_BUDGET;
-        return self.at_most_within(other, &mut budget);
+        return self.at_most_within(&other, &mut budget);
     }
 
     /// `at_most`, spending `budget` as `nonnegative_within` does.
     fn at_most_within(&self, other: &Poly, budget: &mut i32) -> bool {
-        return match other.try_sub(self) {
-            Some(d) => d.nonnegative_within(budget),
+        return match other.try_sub(&self) {
+            Some(d) => d.nonnegative_within(&mut budget),
             null => false,
         };
     }
@@ -693,7 +693,7 @@ impl Poly {
             return true;
         }
         for let [i, t] of self.terms.into_iter().enumerate() {
-            if *budget <= 0 {
+            if budget <= 0 {
                 return false;
             }
             if t.symbols.len() != 1 || !(t.coefficient == 1 || t.coefficient == -1) {
@@ -702,21 +702,21 @@ impl Poly {
             let Some(d) = t.symbols[0].derivation else {
                 continue;
             };
-            let mut rest = *self;
+            let mut rest = self;
             rest.terms.remove(i);
             // `rest + v >= 0` is `v >= -rest`, and `rest - v >= 0` is `v <= rest`.
             let holds = if t.coefficient == 1 {
                 match Poly::constant(0).try_sub(&rest) {
-                    Some(floor) => d.at_least(&floor, budget),
+                    Some(floor) => d.at_least(&floor, &mut budget),
                     null => false,
                 }
             } else {
-                d.at_most(&rest, budget);
+                d.at_most(&rest, &mut budget);
             };
             if holds {
                 return true;
             }
-            *budget -= 1;
+            budget -= 1;
         }
         return false;
     }
@@ -727,7 +727,7 @@ impl Poly {
         if high < 0 {
             return true;
         }
-        return match Poly::constant(-1).try_sub(self) {
+        return match Poly::constant(-1).try_sub(&self) {
             Some(below) => below.is_nonnegative(),
             null => false,
         };
@@ -755,13 +755,13 @@ impl Poly {
     pub fn fits_i64(&self, counts: &List<Poly>) -> bool {
         let [mut low, mut high] = [0 as i128, 0 as i128];
         for let t of &self.terms {
-            let [l, h] = t.range_within(counts);
+            let [l, h] = t.range_within(&counts);
             low += i128::min(l, 0);
             high += i128::max(h, 0);
             for let s of &t.symbols {
                 if let Some(d) = s.derivation {
                     for let o of &d.operands {
-                        if !o.fits_i64(counts) {
+                        if !o.fits_i64(&counts) {
                             return false;
                         }
                     }
@@ -780,7 +780,7 @@ impl Poly {
             let mut value = Poly::constant(t.coefficient);
             for let s of &t.symbols {
                 let factor = match s.derivation {
-                    Some(d) => d.at(lengths)?,
+                    Some(d) => d.at(&lengths)?,
                     null => lengths.get(s.name)?,
                 };
                 value = value.try_mul(&Poly::constant(factor))?;
@@ -793,7 +793,7 @@ impl Poly {
     /// `terms` summed into canonical form, or `None` where a sum leaves `i64`.
     fn collected(terms: List<Term>) -> Option<Poly> {
         let mut sorted = terms;
-        sorted.sort_by(&|a, b| order(a, b));
+        sorted.sort_by(&|a, b| order(&a, &b));
         let mut out: List<Term> = [];
         for let t of sorted {
             let last = out.len() - 1;
@@ -838,7 +838,7 @@ impl Term {
         if self.symbols.into_iter().any(&|s| s.range[0] < 0) {
             return [low, high];
         }
-        for let count of *counts {
+        for let count of counts {
             // A term is at most the whole only where no other is negative.
             if !count.terms.into_iter().all(&|t| t.range()[0] >= 0) {
                 continue;
@@ -933,8 +933,8 @@ fn order(a: &Term, b: &Term) -> Ordering {
 
 /// `whole` with each of `part` taken out once, or `None` where one is missing.
 fn without(whole: &List<Symbol>, part: &List<Symbol>) -> Option<List<Symbol>> {
-    let mut rest = *whole;
-    for let s of *part {
+    let mut rest = whole;
+    for let s of part {
         rest.remove(rest.position(&|r| r == s)?);
     }
     return Option::Some(rest);
@@ -945,7 +945,7 @@ impl Poly {
     /// `names` maps it, which it must, and each derived one as the runtime
     /// computes it.
     pub fn spelled(&self, names: &HashMap<String, String>) -> String {
-        return self.written(names, true);
+        return self.written(&names, true);
     }
 
     fn written(&self, names: &HashMap<String, String>, code: bool) -> String {
@@ -970,11 +970,11 @@ impl Poly {
             }
             for let s of t.symbols {
                 factors.push(match s.derivation {
-                    Some(d) => d.written(names, code),
+                    Some(d) => d.written(&names, code),
                     null => if code { names.get(s.name).unwrap() } else { quoted(&s.name) },
                 });
             }
-            out.push_str(&factors.join(" * "));
+            out.push_str(factors.join(" * "));
         }
         return out;
     }
@@ -1016,7 +1016,7 @@ impl Poly {
                     Some(d) => {
                         let mut operands: List<String> = [];
                         for let o of &d.operands {
-                            operands.push(o.lowered(to));
+                            operands.push(o.lowered(&mut to));
                         }
                         to.derived(d.op, operands);
                     },

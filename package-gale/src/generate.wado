@@ -18,7 +18,7 @@ impl From<AssembleError> for GenerateError;
 /// The parser source `gale gen` writes for `inputs`, each a `.g4` file's name
 /// and text.
 pub fn generate_from_g4(inputs: &List<[String, String]>, prediction: PredictionMode) -> Result<String, GenerateError> {
-    let mut grammar = assemble_grammar(inputs)?;
+    let mut grammar = assemble_grammar(&inputs)?;
     let generated = generate(&mut grammar, &GenerateOptions { prediction });
     let refusals = generated.report();
     if !refusals.is_empty() {

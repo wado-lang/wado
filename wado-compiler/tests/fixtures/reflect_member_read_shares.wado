@@ -22,7 +22,7 @@ impl Size for List<i32> {
 fn total<T: ReflectStruct<FieldTypes = [..F]>, ..F: Size>(t: &T) -> i32 {
     let mut n = 0;
     for let f of ReflectStruct::<T>::members() {
-        let v = f.get(t);
+        let v = f.get(&t);
         n = n + v.size();
     }
     return n;

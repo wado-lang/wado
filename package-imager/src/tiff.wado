@@ -41,7 +41,7 @@ internal fn read_tiff<S: Sample>(
     order: ByteOrder,
     budget: &mut Budget,
 ) -> Result<Image<S>, ImageError> {
-    let directory = Directory::first(file, order)?;
+    let directory = Directory::first(&file, order)?;
     let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;
     let layout = Layout::read(&directory, area)?;
     let colors = Colors::<S>::read(&directory, layout.depth)?;
@@ -61,7 +61,8 @@ internal fn read_tiff<S: Sample>(
     for let plane of planes {
         for let place of 0..<covering {
             let count = layout.row_bytes() * layout.rows_of(place, area) as i64;
-            unpacked.push(layout.pieces[plane * covering + place].unpacked(file, layout.compression, count, budget)?);
+            let piece = layout.pieces[plane * covering + place];
+            unpacked.push(piece.unpacked(&file, layout.compression, count, &mut budget)?);
         }
     }
     let mut image = Image::<S>::over(canvas);
@@ -146,13 +147,13 @@ fn draw<S: Sample>(
         place / layout.across * layout.size.height(),
     ];
     for let row of 0..<i32::min(layout.size.height(), image.height - top) {
-        let numbers = layout.row(bytes, row, order);
+        let numbers = layout.row(&bytes, row, order);
         for let column of 0..<i32::min(layout.size.width(), image.width - left) {
             let to = image.index_of(left + column, top + row);
             for let { channel, from } of taken {
-                let number = numbers[column * layout.interleaved() + *from] as i64;
+                let number = numbers[column * layout.interleaved() + from] as i64;
                 if let Some(channel) = channel {
-                    colors.put(image, to, *channel, number, most);
+                    colors.put(&mut image, to, channel, number, most);
                 } else {
                     image.samples[to + alpha_channel] = to_sample::<S>(number, most);
                 }
@@ -520,7 +521,7 @@ struct Field {
 
 impl Directory {
     fn first(file: &ByteSlice, order: ByteOrder) -> Result<Directory, ImageError> {
-        let file = Reader::of(file, order);
+        let file = Reader::of(&file, order);
         let start = file.from(4)?.long(4)?;
         let mut entries = file.from(start)?;
         let mut fields: List<Field> = [];

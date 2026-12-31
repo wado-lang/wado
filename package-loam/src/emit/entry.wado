@@ -1,0 +1,370 @@
+//! What `compute` and `decode` share: an entry's inputs checked, its lengths padded,
+//! and the arguments of its program.
+
+use { HashSet } from "core:collections";
+use { FnSpec, wado } from "wado-lang:wadopoet";
+use { CoreNode } from "../core.wado";
+use { Graph } from "../graph.wado";
+use { BACKEND_PARAM, CACHE, CHOSEN, LENGTHS } from "../idents.wado";
+use { Checked } from "../infer.wado";
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Crossed, ProgramArgument, ProgramArguments } from "./arguments.wado";
+use { Caller, branch_checks, checks_at, held_extent, input_checks } from "./checks.wado";
+use { ExpertPlan } from "./experts.wado";
+use { Built, Crossing, Prepared } from "./prepared.wado";
+use { EmitError, GrownLength, Names, Symbols, capacity_key } from "./symbols.wado";
+use { BACKEND_BOUND, tensor_type } from "./types.wado";
+use { held_initializers } from "./weights.wado";
+
+/// A length a call asks a capacity to hold more of: `symbol`, and every past
+/// that grows, read as `spelled` more.
+internal struct Room {
+    internal symbol: String,
+    internal spelled: String,
+}
+
+/// What `compute` and `decode` each read of the graph: what `emit` prepared,
+/// and `build`.
+internal struct EntryContext {
+    internal graph: Graph<CoreNode>,
+    internal checked: Checked,
+    internal prepared: Prepared,
+    internal built: Built,
+    internal caller: Caller,
+}
+
+/// What an entry has made by the time it can run its program: its `lines`, the
+/// lengths, what the program takes, what tells its programs apart, the fields
+/// of `chosen`, and what `fitted_fields` fits the cache to the capacities by.
+internal struct Entry {
+    internal lines: List<String>,
+    internal symbols: Symbols,
+    internal arguments: ProgramArguments,
+    internal class: List<String>,
+    internal chosen: List<String>,
+    internal cache_fits: String,
+}
+
+/// The lengths of an entry whose rows each decode at a past of their own: the
+/// total the host spells at the past `past`, which every row shares.
+internal struct Apart {
+    internal total: String,
+    internal past: String,
+}
+
+/// The lengths an entry runs its program at.
+internal variant EntryLengths {
+    /// The lengths the inputs give.
+    Given,
+    /// Those, and room past them for the steps to come.
+    Room(Room),
+    /// Each row's own, moved from the host's to the row's past in `pasts`.
+    Apart(Apart),
+}
+
+/// The entry `spec`, its inputs and the cache given, up to the program it runs
+/// at `lengths`.
+internal fn prepared_entry(
+    context: &EntryContext,
+    spec: &mut FnSpec,
+    mut symbols: Symbols,
+    lengths: &EntryLengths,
+) -> Result<Entry, EmitError> {
+    let EntryContext { graph, checked, prepared, built, caller } = context;
+    let Prepared { names, carriers, padded, kept, experts, crossing, grown, conditions, .. } = prepared;
+    let shapes = checked.shapes;
+    let has_cache = crossing.has_cache();
+    // The cache holds a past at a capacity, so its length is what the graph
+    // owes it to be, given the other inputs'.
+    symbols.derive_owed(&grown);
+    spec.add_generic(BACKEND_BOUND).add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` });
+    let mut lines: List<String> = [];
+    let taken = crossing.taken(&graph);
+    // Every symbolic axis is its symbols' arithmetic over the lengths, but for
+    // the axis a symbol is read from as itself. One spelling arithmetic over it
+    // may hold no length the arithmetic gives.
+    for let vi of &taken {
+        let ident = names.get(&vi.name);
+        if !caller.gives_seed(&vi.name) {
+            spec.add_param({ name: ident, type: `&${tensor_type(&checked, &vi.name)}` });
+        }
+        for let [i, axis] of shapes[vi.name].axes.into_iter().enumerate() {
+            let Symbolic(length) = axis.extent else {
+                continue;
+            };
+            let carries = carriers.into_iter().any(&|c| c.input == vi.name && c.axis == i);
+            if carries && axis.extent.lone_symbol() matches { Some(_) } {
+                continue;
+            }
+            lines.push(
+                caller.shape_line(
+                    wado`extent_mismatch("${vi.name}", "${axis.name}", ${ident}.extents[${i}], "${length}", ${symbols.spell(
+                        &length,
+                    )?})`,
+                ),
+            );
+        }
+    }
+    if has_cache {
+        spec.add_param({ name: "cache", type: `&${CACHE}<${BACKEND_PARAM}>` });
+    }
+    // A step past what the graph owes reads past a table, and answers anyway.
+    let mut at_end: Option<Symbols> = null;
+    if let Room(r) = &lengths {
+        let mut end = symbols;
+        let mut moving: List<String> = [r.symbol];
+        moving.extend(&grown.into_iter().map(|g| g.grown.symbol).collect());
+        for let symbol of moving {
+            if moves_a_step(&symbol, &r.symbol, &grown)? {
+                end.spell_as(&symbol, `(${symbols.ident(&symbol)} + ${r.spelled})`);
+            }
+        }
+        at_end = Option::Some(end);
+    }
+    lines.extend(&checks_at(&checked, &mut symbols, &mut at_end, &caller)?);
+    lines.extend(&branch_checks(&graph, &checked, &names, &conditions, &mut symbols, &mut at_end, &caller)?);
+    if let Some(end) = &at_end {
+        symbols.use_what(&end);
+    }
+    // Each `If` on an input takes its branch on the host, so the program holds
+    // the one branch, at lengths it holds at.
+    let chosen: List<String> = conditions.into_iter().map(|c| names.get(&c)).collect();
+    if !chosen.is_empty() {
+        let fields: List<String> = chosen.into_iter().map(|c| `${c}: Option::Some(${c}.data[0])`).collect();
+        lines.push(`let chosen = ${CHOSEN} { ${fields.join(", ")} };`);
+    }
+    let mut nonnegative = HashSet::<String>::new();
+    for let { grown: g, .. } of grown {
+        let past = symbols.spell(&Poly::symbol(&g.symbol))?;
+        let positions = `${held_extent(&`cache.${names.get(&g.past)}`, g.axis)} as i64`;
+        if nonnegative.insert(g.symbol) {
+            lines.push(wado`refuse(unmet(${past}, "${g.symbol} must not be negative"));`);
+        }
+        lines.push(wado`refuse(unmet(${positions} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
+    }
+    let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, &lengths, &caller)?;
+    // The cache was computed before the pass this call begins.
+    if has_cache {
+        lines.push("retain_fields(&mut backend, &cache);");
+    }
+    lines.push("backend.begin();");
+    for let vi of &taken {
+        let ident = names.get(&vi.name);
+        let padded_to = `&resized(&${ident}, ${capacities.spell_shape(&shapes[vi.name])?})`;
+        lines.push(`let ${ident} = backend.upload(${padded_to});`);
+    }
+    // The cache at the capacities, both as the pass takes it and as it returns it.
+    let cache_fits = fits_at_capacities(&crossing, &grown, &padded, &mut capacities)?;
+    if has_cache {
+        lines.push(`let cache = fitted_fields(&mut backend, &cache, ${cache_fits});`);
+    }
+    // A capacity reads its length, and an unpadded symbol is its own capacity.
+    symbols.use_what(&capacities);
+    let mut arguments = ProgramArguments {};
+    for let vi of &taken {
+        arguments.push(ProgramArgument::of(&checked, &names, &vi.name, Crossed::Input));
+    }
+    for let [past, _] of crossing.pairs {
+        arguments.push(ProgramArgument::of(&checked, &names, &past, Crossed::Cache));
+    }
+    // The extents of the inputs and the cache are the shape class.
+    let mut class: List<String> = arguments.taken
+        .into_iter()
+        .take(arguments.first(Crossed::Length))
+        .map(|a| `backend.extents_of(&${a.held()})`)
+        .collect();
+    // The branches the host took tell the programs apart too.
+    for let c of chosen {
+        class.push(`[chosen.${c}.unwrap() as i32]`);
+    }
+    let read = built.read;
+    if !read.is_empty() {
+        // The host's one length, which every row shares, or each row's own.
+        let [axes, extents] = if lengths matches { Apart(_) } {
+            ["[Slots]", "[pasts.len()]"];
+        } else if built.per_row {
+            ["[Slots]", "[1]"];
+        } else {
+            ["[]", "[]"];
+        };
+        let mut fields: List<String> = [];
+        for let symbol of read {
+            let ident = symbols.ident(&symbol);
+            let host = symbols.spell(&Poly::symbol(&symbol))?;
+            let data = match &lengths {
+                _::Given | Room(_) => `[${host}]`,
+                Apart(a) => if moves_a_step(&symbol, &a.total, &grown)? {
+                    at_each_past(host, symbols.spell(&Poly::symbol(&a.past))?);
+                } else {
+                    `List::<i64>::filled(pasts.len(), ${host})`;
+                },
+            };
+            fields.push(`${ident}: backend.upload(&Tensor::<i64, ${axes}> { data: ${data}, extents: ${extents} })`);
+            arguments.push(ProgramArgument {
+                crossed: Crossed::Length,
+                tensor: symbol,
+                ident,
+                element: ElementKind::I64,
+                axes,
+            });
+        }
+        lines.push(`let lengths = ${LENGTHS}::<${BACKEND_PARAM}> { ${fields.join(", ")} };`);
+        // A program holds as many rows of lengths as it was recorded with.
+        class.push(`backend.extents_of(&lengths.${symbols.ident(&read[0])})`);
+    }
+    for let weight of weight_names(&graph, &kept, &experts) {
+        arguments.push(ProgramArgument::of(&checked, &names, &weight, Crossed::Weight));
+    }
+    return Result::Ok(Entry {
+        lines,
+        symbols,
+        arguments,
+        class,
+        chosen,
+        cache_fits,
+    });
+}
+
+/// An entry's body: the line `seed` that holds the seed, where it takes one,
+/// then the checks, as a binding reads an extent they check is there.
+internal fn entry_lines(
+    context: &EntryContext,
+    symbols: &Symbols,
+    seed: &Option<String>,
+    lines: &List<String>,
+) -> List<String> {
+    let Prepared { names, crossing, .. } = context.prepared;
+    let mut all: List<String> = [];
+    if let Some(line) = seed {
+        all.push(line);
+    }
+    all.extend(
+        &input_checks(
+            &context.graph,
+            &context.checked.shapes,
+            &names,
+            &crossing.cached,
+            context.caller,
+            held_extent,
+        ).host,
+    );
+    all.extend(&symbols.bindings());
+    all.extend(&lines);
+    return all;
+}
+
+/// The input a decoding program feeds its picks to and the input it opens a
+/// position of, the output it picks from, and the length a step adds 1 to.
+internal struct DecodingAxes {
+    internal ids: String,
+    internal mask: String,
+    internal logits: String,
+    internal total: String,
+}
+
+/// `host`, a length the host spells at the past `past`, moved to each row's
+/// own past in the generated `pasts`.
+internal fn at_each_past(host: String, past: String) -> String {
+    return `pasts.into_iter().map(|past| ${host} + past - (${past})).collect()`;
+}
+
+/// Whether `symbol` moves in a step, by 1 as `total` does. One that no past's
+/// arithmetic ties to `total` is an input's other than the mask's, which no
+/// step changes.
+internal fn moves_a_step(symbol: &String, total: &String, grown: &List<GrownLength>) -> Result<bool, EmitError> {
+    if symbol == total {
+        return Result::Ok(true);
+    }
+    let Some({ owed: Some(v), .. }) = grown.into_iter().find(&|g| g.grown.symbol == symbol) else {
+        return Result::Ok(false);
+    };
+    if !v.symbols().contains(&total) {
+        return Result::Ok(false);
+    }
+    if !v.linear_in(&total) matches { Some([1, _]) } {
+        builtin::cold_path();
+        return Result::Err(EmitError::Undecodable(`${symbol} must move one position a step`));
+    }
+    return Result::Ok(true);
+}
+
+/// `symbols` with each padded length's capacity standing for it in every
+/// extent, each bound by a line `lines` takes. A grown past's holds the present
+/// too, which the pass writes into it, so where the present is the past and
+/// more, the past's capacity is what the present's leaves of it.
+internal fn at_capacities(
+    symbols: &mut Symbols,
+    lines: &mut List<String>,
+    padded: &List<String>,
+    grown: &List<GrownLength>,
+    names: &Names,
+    lengths: &EntryLengths,
+    caller: &Caller,
+) -> Result<Symbols, EmitError> {
+    let mut capacities = symbols;
+    let grows = |symbol: &String| grown.into_iter().find(&|g| g.grown.symbol == symbol);
+    let more = if let Room(r) = &lengths {
+        ` + ${r.spelled}`;
+    } else {
+        "";
+    };
+    // The rest of a present is spelled at the capacities of the lengths it reads.
+    let mut ordered: List<String> = padded.into_iter().filter(|s| grows(&s) matches { null }).collect();
+    ordered.extend(&padded.into_iter().filter(|s| grows(&s) matches { Some(_) }).collect());
+    for let symbol of ordered {
+        let capacity = names.get(&capacity_key(&symbol));
+        let Some({ grown: g, .. }) = grows(&symbol) else {
+            let own_more = if &lengths matches { Room(r) && r.symbol == symbol } { more } else { "" };
+            let held = caller.value_of(`capacity_within(${symbols.spell(&Poly::symbol(&symbol))?}${own_more})`);
+            lines.push(`let ${capacity} = ${held};`);
+            capacities.spell_as(&symbol, capacity);
+            continue;
+        };
+        let present = caller.value_of(`capacity_within(${symbols.spell(&g.present)?}${more})`);
+        lines.push(match g.present.linear_in(&symbol) {
+            Some([1, rest]) => `let ${capacity} = ${present} - (${capacities.spell(&rest)?});`,
+            _ => `let ${capacity} = ${present};`,
+        });
+        capacities.spell_as(&symbol, capacity);
+    }
+    return Result::Ok(capacities);
+}
+
+/// The `Cache` the program's results hold from `first` on.
+internal fn cache_from_results(first: i32) -> String {
+    return `restored_fields(&backend, &results, ${first})`;
+}
+
+/// The weights as the program takes them.
+internal global ERASED_WEIGHTS: String = "erased_fields(&backend, &model.weights)";
+
+/// The initializers held as they are, the folded literals `kept`, then every
+/// layer's pooled weights, as `Params` holds them.
+fn weight_names(graph: &Graph<CoreNode>, kept: &List<String>, experts: &ExpertPlan) -> List<String> {
+    let mut weights: List<String> = held_initializers(&graph, &experts).into_iter().map(|vi| vi.name).collect();
+    weights.extend(&kept);
+    weights.extend(&experts.pools());
+    return weights;
+}
+
+/// The fits `fitted_fields` takes for the cache: each grown axis whose length
+/// is padded, to its present's capacity.
+fn fits_at_capacities(
+    crossing: &Crossing,
+    grown: &List<GrownLength>,
+    padded: &List<String>,
+    capacities: &mut Symbols,
+) -> Result<String, EmitError> {
+    let mut fields: List<String> = [];
+    for let [past, _] of crossing.pairs {
+        let mut fits: List<String> = [];
+        for let { grown: g, .. } of grown {
+            if g.past == past && padded.contains(&g.symbol) {
+                fits.push(`[${g.axis}, ${capacities.spell_extent(&g.present)?}]`);
+            }
+        }
+        fields.push(`[${fits.join(", ")}]`);
+    }
+    return Result::Ok(`&[${fields.join(", ")}]`);
+}

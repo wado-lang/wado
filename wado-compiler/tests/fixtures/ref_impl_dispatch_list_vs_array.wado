@@ -34,15 +34,15 @@ trait Emit with () {
 
 impl Emit for i32 {
     fn emit<S: Sink>(&self, s: &mut S) {
-        s.take(*self);
+        s.take(self);
     }
 }
 
 // Generic impl whose body iterates `&List<T>` via `for ... of self` (SliceRefIter).
 impl<T: Emit> Emit for List<T> {
     fn emit<S: Sink>(&self, s: &mut S) {
-        for let item of self {
-            item.emit(s);
+        for let item of &self {
+            item.emit(&mut s);
         }
     }
 }
@@ -60,7 +60,7 @@ export fn run() with Stdout {
     a[2] = 30;
     let mut asum = 0;
     for let x of &a {
-        asum += *x;
+        asum += x;
     }
     println(`${asum}`);
 }

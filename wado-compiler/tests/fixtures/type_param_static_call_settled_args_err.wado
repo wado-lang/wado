@@ -32,11 +32,11 @@ fn receiver<T: Conv>(t: &T) -> i32 {
 }
 
 fn turbofish<T: Conv>(t: &T) -> u8 {
-    return T::conv::<u8>(t, "not a u8");
+    return T::conv::<u8>(&t, "not a u8");
 }
 
 fn self_param<T: Conv>(t: &T) -> i32 {
-    return T::merge(t, "not a T");
+    return T::merge(&t, "not a T");
 }
 
 test "every argument is checked against its settled parameter" {
@@ -45,4 +45,4 @@ test "every argument is checked against its settled parameter" {
 }
 
 __DATA__
-{"compile_error": ":31:19: analysis error: type mismatch: expected '&T', found '&String'; 35:29: type mismatch: expected 'u8', found 'String'; 39:24: type mismatch: expected 'T', found 'String'", "compile_error_codes": ["TYPE_MISMATCH"]}
+{"compile_error": ":31:19: analysis error: type mismatch: expected '&T', found '&String'; 35:30: type mismatch: expected 'u8', found 'String'; 39:25: type mismatch: expected 'T', found 'String'", "compile_error_codes": ["TYPE_MISMATCH"]}

@@ -8,7 +8,7 @@ use { println, Stdout } from "core:cli";
 fn derived(opt: &Option<i32>) -> i32 {
     let x = 1;
     // The arm binds `v`, so the body's `x` is the outer one: a derivation.
-    let x = match *opt {
+    let x = match opt {
         Some(v) => x + v,
         null => 0,
     };
@@ -18,7 +18,7 @@ fn derived(opt: &Option<i32>) -> i32 {
 fn scoped(opt: &Option<i32>) -> i32 {
     let total = 0;
     // The arm binds `total`, so the body reads that binder, not the outer one.
-    let sum = match *opt {
+    let sum = match opt {
         Some(total) => total,
         null => total,
     };

@@ -7,6 +7,7 @@ use crate::tir::{TemplateHole, TemplateShape, TypeId};
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
+use super::template::HoleUse;
 use super::types::{FunctionContext, TypeError};
 use crate::tir::StructDef;
 use crate::token::Span;
@@ -80,7 +81,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         template: &ast::TemplateStringExpr,
         ctx: &mut FunctionContext,
     ) -> Option<TemplateShape> {
-        let parts = self.resolve_template_parts(template, ctx);
+        let parts = self.resolve_template_parts(template, ctx, HoleUse::Held);
         let mut sound = true;
         let holes: Vec<TemplateHole> = parts
             .holes

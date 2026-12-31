@@ -72,8 +72,8 @@ impl DeflateParams {
 internal fn negotiate(offers: &List<ExtensionOffer>, max_window_bits: i32) -> Option<DeflateParams>
     contract is_window_bits(max_window_bits)
 {
-    for let offer of offers {
-        if offer.name == NAME && let Some(params) = answer(offer, max_window_bits) {
+    for let offer of &offers {
+        if offer.name == NAME && let Some(params) = answer(&offer, max_window_bits) {
             return Option::Some(params);
         }
     }
@@ -93,7 +93,7 @@ fn answer(offer: &ExtensionOffer, max_window_bits: i32) -> Option<DeflateParams>
     };
     let mut seen: List<String> = [];
     for let [name, value] of offer.params {
-        if seen.contains_str(&name) {
+        if seen.contains_str(name) {
             return null;
         }
         seen.push(name);
@@ -136,7 +136,7 @@ fn answer(offer: &ExtensionOffer, max_window_bits: i32) -> Option<DeflateParams>
 /// inclusive".
 fn window_bits(text: &String) -> Option<i32> {
     for let bits of MIN_WINDOW_BITS..=MAX_WINDOW_BITS {
-        if *text == `${bits}` {
+        if text == `${bits}` {
             return Option::Some(bits);
         }
     }
@@ -199,7 +199,7 @@ impl MessageDeflate {
         contract max_output >= 0
     {
         let mut out: ByteList = [];
-        self.inflate(fragment, max_output, &mut out)?;
+        self.inflate(&fragment, max_output, &mut out)?;
         if fin {
             self.inflate(&TAIL, max_output, &mut out)?;
             if !self.inflater matches { Some(stream) && stream.is_flushed() } {
@@ -220,7 +220,7 @@ impl MessageDeflate {
             self.inflater = Option::Some(InflateStream::new(Format::Raw, window));
         }
         return match &mut self.inflater {
-            Some(stream) => inflate_through(stream, input, max_output, out),
+            Some(stream) => inflate_through(&mut stream, &input, max_output, &mut out),
             null => unreachable(),
         };
     }

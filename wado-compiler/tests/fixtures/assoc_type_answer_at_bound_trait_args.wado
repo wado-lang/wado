@@ -37,7 +37,7 @@ impl Holder<String> for X {
 fn half<H: Holder<i32, Out = A> + Holder<String>>(h: &H) -> i32 {
     let o = h.out("xyz");
     let a: A = h.out(4);
-    return a.n + takes_string_out(h, o);
+    return a.n + takes_string_out(&h, o);
 }
 
 fn takes_string_out<H: Holder<String>>(h: &H, o: H::Out) -> i32 {

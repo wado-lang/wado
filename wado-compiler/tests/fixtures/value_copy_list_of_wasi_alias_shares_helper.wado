@@ -13,7 +13,7 @@ interface Api {
 }
 
 fn grown(a: &List<u32>) -> List<u32> {
-    let mut b = *a;
+    let mut b = a;
     b.push(3);
     return b;
 }
@@ -30,6 +30,6 @@ __DATA__
     "wir_scope": "$value_copy$core:prelude/list.wado/List<u32>\"",
     "wir_expect:O0": ["builtin::array_copy<u32>"],
     "wir_contrast": {"O0": [
-        {"    let mut b = *a;": "    let mut b: List<u32> = [1, 2];", "    Api::bind(null);\n": ""}
+        {"    let mut b = a;": "    let mut b: List<u32> = [1, 2];", "    Api::bind(null);\n": ""}
     ]}
 }

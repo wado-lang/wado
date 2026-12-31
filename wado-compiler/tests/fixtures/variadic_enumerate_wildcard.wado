@@ -9,14 +9,14 @@ trait Rendered with () {
 impl<..T: Display> Rendered for [..T] {
     fn rendered(&self) -> String {
         let mut parts: List<String> = [];
-        for let [_, v] of (*self).enumerate() {
+        for let [_, v] of self.enumerate() {
             parts.push(`${v}`);
         }
         return parts.join(",");
     }
 
     fn rendered_comprehension(&self) -> String {
-        let rendered = [for let [_, v] of (*self).enumerate() { `${v}` }];
+        let rendered = [for let [_, v] of self.enumerate() { `${v}` }];
         let mut parts: List<String> = [];
         for let s of rendered {
             parts.push(s);

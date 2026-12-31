@@ -724,15 +724,15 @@ impl Interpreter<'_> {
             }
             ExprKind::Assign { target, value } => {
                 let (target, value) = (*target, *value);
-                let mut changed = self.reduce_in_place_operand(body, value);
                 let receiver = match &body.exprs[target].kind {
                     ExprKind::FieldAccess { expr: inner, .. }
                     | ExprKind::Index { expr: inner, .. } => Some(*inner),
                     _ => None,
                 };
-                if let Some(receiver) = receiver {
-                    changed |= self.reduce_in_place_operand(body, receiver);
-                }
+                // The place is found ahead of the value.
+                let mut changed =
+                    receiver.is_some_and(|receiver| self.reduce_in_place_operand(body, receiver));
+                changed |= self.reduce_in_place_operand(body, value);
                 changed
             }
             // A container written as a literal has its backing cut to the

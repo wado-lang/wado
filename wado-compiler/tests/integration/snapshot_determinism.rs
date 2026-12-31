@@ -192,3 +192,36 @@ export fn run() with Stdout { println(Tool::TEXT); }
         "the output differs on a snapshot"
     );
 }
+
+/// A dependency's type derives a method that a trait of the program declares
+/// too. The program's impl is written, and the derived one lies in a snapshot
+/// or beside it.
+#[test]
+fn an_ambiguity_lists_its_candidates_alike() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| write_file(dir.path(), path, text);
+    write(
+        "dep.wado",
+        "pub struct Point { pub x: i32 }\npub fn alike(a: &Point) -> bool { return a == a; }\n",
+    );
+    write("app/wado.toml", &manifest("../dep.wado"));
+    let source = r#"
+use { Point, alike } from "lib:dep";
+trait Alike { fn eq(&self, other: &Self) -> bool; }
+impl Alike for Point { fn eq(&self, other: &Self) -> bool { return true; } }
+export fn run() {
+    let p = Point { x: 1 };
+    assert alike(&p) && p.eq(&p);
+}
+"#;
+    let path = dir.path().join("app/main.wado");
+    let reported = || match compile_in_package(&path, source, CompilerOptions::default()) {
+        Ok(_) => panic!("two traits answer the call"),
+        Err(error) => format!("{error:?}"),
+    };
+    let first = reported();
+    assert!(first.contains("'Alike' and 'Eq'"), "{first}");
+    for _ in 0..2 {
+        assert_eq!(reported(), first);
+    }
+}

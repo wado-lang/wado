@@ -47,10 +47,10 @@ test "the next iteration reads the field before it is overwritten" {
     assert taken == [[2], [2, 0], [2, 0, 1]];
 }
 
-test "a reference to the local reads the old field" {
-    let mut p = Pair { x: [1], y: [2, 2] };
-    let r = &mut p;
-    [p.x, p.y] = [p.y, p.x];
-    r.x.push(7);
-    assert p.x == [2, 2, 7] && p.y == [1];
+test "another name of the cell reads the swapped field" {
+    let p = Shared::new(Pair { x: [1], y: [2, 2] });
+    let r = p;
+    [p.value.x, p.value.y] = [p.value.y, p.value.x];
+    r.value.x.push(7);
+    assert p.value.x == [2, 2, 7] && p.value.y == [1];
 }

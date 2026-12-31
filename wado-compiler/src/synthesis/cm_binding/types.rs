@@ -142,32 +142,27 @@ impl LiftContext<'_> {
                 }
             }
             Type::Tuple(elems) if !elems.is_empty() => {
-                let ids: Vec<TypeId> = elems.iter().map(|e| self.cm_held_type_id(e, tt)).collect();
+                let ids: Vec<TypeId> = elems.iter().map(|e| self.cm_type_id(e, tt)).collect();
                 tt.make_tuple(ids)
             }
             Type::Generic(g) => match self.cm_interface_registry.type_decls().item_of(ty) {
                 Some(CompilerItem::List) => {
-                    let elem = self.cm_held_type_id(&g.args[0], tt);
+                    let elem = self.cm_type_id(&g.args[0], tt);
                     tt.make_list(elem)
                 }
                 Some(CompilerItem::Option) => {
-                    let inner = self.cm_held_type_id(&g.args[0], tt);
+                    let inner = self.cm_type_id(&g.args[0], tt);
                     tt.make_option(inner)
                 }
                 Some(CompilerItem::Result) => {
-                    let ok = self.cm_held_type_id(&g.args[0], tt);
-                    let err = self.cm_held_type_id(&g.args[1], tt);
+                    let ok = self.cm_type_id(&g.args[0], tt);
+                    let err = self.cm_type_id(&g.args[1], tt);
                     tt.make_result(ok, err)
                 }
                 _ => cm_type_to_type_id(ty, tt, self.cm_interface_registry),
             },
             _ => cm_type_to_type_id(ty, tt, self.cm_interface_registry),
         }
-    }
-
-    /// [`Self::cm_type_id`] for a type a container holds.
-    pub(super) fn cm_held_type_id(&self, ty: &Type, tt: &mut TypeTable) -> TypeId {
-        held_type(ty, tt, |t, tt| self.cm_type_id(t, tt))
     }
 }
 
@@ -242,42 +237,43 @@ pub fn cm_type_to_type_id(
             }
         },
         Type::Generic(g) => {
-            let held = |i: usize, type_table: &mut TypeTable| {
-                cm_held_type_to_type_id(&g.args[i], type_table, registry)
-            };
-            let bare = |i: usize, type_table: &mut TypeTable| {
+            let arg = |i: usize, type_table: &mut TypeTable| {
                 cm_type_to_type_id(&g.args[i], type_table, registry)
             };
             match item {
                 Some(CompilerItem::List) => {
-                    let elem = held(0, type_table);
+                    let elem = arg(0, type_table);
                     type_table.make_list(elem)
                 }
                 Some(CompilerItem::HashMap) => {
-                    let key = bare(0, type_table);
-                    let value = bare(1, type_table);
+                    let key = arg(0, type_table);
+                    let value = arg(1, type_table);
                     type_table.make_hash_map(key, value)
                 }
                 Some(CompilerItem::Option) => {
-                    let inner = held(0, type_table);
+                    let inner = arg(0, type_table);
                     type_table.make_option(inner)
                 }
                 Some(CompilerItem::Result) => {
-                    let ok = held(0, type_table);
-                    let err = held(1, type_table);
+                    let ok = arg(0, type_table);
+                    let err = arg(1, type_table);
                     type_table.make_result(ok, err)
                 }
                 Some(CompilerItem::Stream) => {
-                    let inner = bare(0, type_table);
+                    let inner = arg(0, type_table);
                     type_table.make_stream(inner)
                 }
                 Some(CompilerItem::Future) => {
-                    let inner = bare(0, type_table);
+                    let inner = arg(0, type_table);
                     type_table.make_future(inner)
                 }
                 Some(CompilerItem::AsyncCall) => {
-                    let inner = bare(0, type_table);
+                    let inner = arg(0, type_table);
                     type_table.make_async_call(inner)
+                }
+                Some(CompilerItem::Borrow) => {
+                    let resource = arg(0, type_table);
+                    type_table.make_borrow(resource)
                 }
                 _ => panic!("unsupported generic type at CM boundary: {}", g.name),
             }
@@ -286,7 +282,7 @@ pub fn cm_type_to_type_id(
         Type::Tuple(types) => {
             let resolved: Vec<TypeId> = types
                 .iter()
-                .map(|t| cm_held_type_to_type_id(t, type_table, registry))
+                .map(|t| cm_type_to_type_id(t, type_table, registry))
                 .collect();
             type_table.make_tuple(resolved)
         }
@@ -295,39 +291,15 @@ pub fn cm_type_to_type_id(
         {
             cm_type_to_type_id(inner, type_table, registry)
         }
-        // Borrowed resource handles are i32 at the CM boundary.
-        Type::Reference(_) | Type::MutReference(_) => TypeTable::I32,
-        other => panic!("unsupported type at CM boundary: {other:?}"),
-    }
-}
-
-/// The same conversion for a type a container holds, where a `borrow<t>` is the
-/// `&T` the call site passes rather than the `i32` handle a bare one lowers to.
-pub fn cm_held_type_to_type_id(
-    ty: &Type,
-    type_table: &mut TypeTable,
-    registry: &CmInterfaceRegistry,
-) -> TypeId {
-    held_type(ty, type_table, |t, tt| cm_type_to_type_id(t, tt, registry))
-}
-
-/// A container's element type, resolved by `element`. Only a bare `borrow<t>`
-/// is the `i32` the boundary passes; held, it is the `&T` of the call site.
-fn held_type(
-    ty: &Type,
-    type_table: &mut TypeTable,
-    element: impl FnOnce(&Type, &mut TypeTable) -> TypeId,
-) -> TypeId {
-    match ty {
         Type::Reference(inner) => {
-            let inner = element(inner, type_table);
-            type_table.make_ref(inner)
+            let lent = cm_type_to_type_id(inner, type_table, registry);
+            type_table.make_ref(lent)
         }
         Type::MutReference(inner) => {
-            let inner = element(inner, type_table);
-            type_table.make_mut_ref(inner)
+            let lent = cm_type_to_type_id(inner, type_table, registry);
+            type_table.make_mut_ref(lent)
         }
-        _ => element(ty, type_table),
+        other => panic!("unsupported type at CM boundary: {other:?}"),
     }
 }
 
@@ -540,6 +512,10 @@ fn check_cm_boundary_representable_inner(
                         return Err(reason);
                     }
                     return recurse(value, Slot::Value, visited);
+                }
+                if type_table.is_compiler_item_type(type_id, CompilerItem::Borrow) {
+                    let resource = type_args[0];
+                    return recurse(resource, Slot::Value, visited);
                 }
                 let name = type_table.struct_head_mangled_name(*def);
                 match struct_decl_of(*def, type_args, tir_modules) {
@@ -949,6 +925,9 @@ fn flat_types_from_type_id_inner(
             out.push(cm_abi::CmValType::I32); // ptr
             out.push(cm_abi::CmValType::I32); // len
         }
+        _ if type_table.is_compiler_item_type(type_id, CompilerItem::Borrow) => {
+            out.push(cm_abi::CmValType::I32);
+        }
         ResolvedType::Struct { def, type_args } => {
             if type_table.is_string(type_id) {
                 out.push(cm_abi::CmValType::I32); // ptr
@@ -1119,7 +1098,7 @@ pub(super) fn cm_zero(vt: cm_abi::CmValType) -> TirExpr {
 
 /// The compiler items a CM signature names, which the registry tells apart by
 /// declaration.
-const CM_ITEMS: [CompilerItem; 10] = [
+const CM_ITEMS: [CompilerItem; 11] = [
     CompilerItem::String,
     CompilerItem::ByteList,
     CompilerItem::List,
@@ -1130,6 +1109,7 @@ const CM_ITEMS: [CompilerItem; 10] = [
     CompilerItem::Stream,
     CompilerItem::Future,
     CompilerItem::AsyncCall,
+    CompilerItem::Borrow,
 ];
 
 /// The compiler item among [`CM_ITEMS`] that declares `type_id`.

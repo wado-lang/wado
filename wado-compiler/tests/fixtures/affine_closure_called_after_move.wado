@@ -1,0 +1,21 @@
+// A closure is lent the affine variable it names, so it is not called once the
+// variable moved.
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+test {
+    let t = Tok { id: 7 };
+    let read = || t.id;
+    assert read() == 7;
+    builtin::drop(move t);
+    assert read() == 7;   // ERROR: `read` refers into `t`, which moved
+}
+
+__DATA__
+{"test": {}, "compile_error": ":17:12: analysis error: `read` refers into `t`, which moved at 16:24"}

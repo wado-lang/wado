@@ -1,11 +1,6 @@
-// Regression: a generic static trait call `T::deser(d)` whose method type
-// param `D` is inferred (no turbofish) from an argument that is a reference to
-// a reference (`&mut de`, where `de: &mut MyDe`) inferred `D = &mut
-// MyDe`. The generic impl's body projects `D::Acc`; resolving the projection on
-// a reference type found no impl and left an unsubstituted `AssocTypeProjection`
-// that reached codegen and panicked. Associated types are inherited through
-// references (like method-call auto-deref), so the projection must peel
-// references before resolving.
+// A generic static trait call `T::deser(&mut d)` infers its method type param `D`
+// from the place it is lent, not from the `&mut`: the generic impl's body
+// projects `D::Acc`, which only the place's type has.
 
 trait Seq with () {
     fn get(&mut self) -> i32;
@@ -46,7 +41,7 @@ impl<T: Deser> Deser for Wrap<T> {
     fn deser<affine D: De>(d: &mut D) -> Self {
         let mut acc = d.begin();
         let _ = acc.get();
-        let inner = T::deser(d);
+        let inner = T::deser(&mut d);
         return Wrap { inner };
     }
 }
@@ -57,19 +52,17 @@ impl Deser for i32 {
     }
 }
 
-affine struct Access {
-    de: &mut MyDe,
+struct Access {
+    de: MyDe,
 }
 impl Access {
     fn step<T: Deser>(&mut self) -> T {
-        let mut de: &mut MyDe = self.de;
-        return T::deser(&mut de);
+        return T::deser(&mut self.de);
     }
 }
 
-test "infer reference deserializer through a ref-to-ref argument" {
-    let mut d = MyDe { x: 7 };
-    let mut a = Access { de: &mut d };
+test "infer a deserializer lent from a field" {
+    let mut a = Access { de: MyDe { x: 7 } };
     let w: Wrap<i32> = a.step::<Wrap<i32>>();
     assert w.inner == 7;
 }

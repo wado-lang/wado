@@ -178,7 +178,7 @@ fn is_lexer_rule_name<S: AsStrSlice>(name: S) -> bool {
 }
 
 fn is_valid_not_set_element(elem: &Element) -> bool {
-    return match elem {
+    return match &elem {
         TokenRef(_) | Literal(_) => true,
         Group(g) => {
             let mut ok = true;
@@ -196,13 +196,13 @@ fn is_valid_not_set_element(elem: &Element) -> bool {
 
 /// The span of the first action or predicate a `~` set's alternatives carry.
 fn not_set_code_span(elem: &Element) -> Option<Span> {
-    if let Group(g) = elem {
+    if let Group(g) = &elem {
         for let alt of &g.alternatives {
             if !alt.actions.is_empty() {
                 return Option::Some(alt.actions[0].source.span);
             }
             for let e of &alt.elements {
-                if let Some(span) = not_set_code_span(e) {
+                if let Some(span) = not_set_code_span(&e) {
                     return Option::Some(span);
                 }
             }
@@ -212,13 +212,13 @@ fn not_set_code_span(elem: &Element) -> Option<Span> {
 }
 
 fn lexer_not_set_code_span(elem: &LexerElement) -> Option<Span> {
-    if let Group(alts) = elem {
-        for let alt of alts {
+    if let Group(alts) = &elem {
+        for let alt of &alts {
             if !alt.actions.is_empty() {
                 return Option::Some(alt.actions[0].source.span);
             }
             for let e of &alt.elements {
-                if let Some(span) = lexer_not_set_code_span(e) {
+                if let Some(span) = lexer_not_set_code_span(&e) {
                     return Option::Some(span);
                 }
             }
@@ -240,12 +240,12 @@ fn not_set_code_error(span: Span) -> ParseError {
 }
 
 fn is_valid_lexer_not_element(elem: &LexerElement) -> bool {
-    return match elem {
+    return match &elem {
         Literal(s) => s.chars().count() == 1,
         CharRange(_) | CharClass(_) => true,
         Group(alts) => {
             let mut ok = true;
-            for let alt of alts {
+            for let alt of &alts {
                 if alt.elements.len() != 1 || !is_valid_lexer_not_element(&alt.elements[0]) {
                     ok = false;
                     break;
@@ -373,7 +373,7 @@ impl G4Parser {
                 }
                 self.advance();
                 let mode_name_tok = self.expect(G4Token::Identifier)?;
-                current_mode = intern_str(&mut mode_names, &mode_name_tok.text);
+                current_mode = intern_str(&mut mode_names, mode_name_tok.text);
                 self.expect(G4Token::Semicolon)?;
                 continue;
             }
@@ -406,7 +406,7 @@ impl G4Parser {
             let rule_name = rule_name_tok.text;
             let rule_name_span = rule_name_tok.span;
 
-            let is_lexer_rule = is_frag || is_lexer_rule_name(&rule_name);
+            let is_lexer_rule = is_frag || is_lexer_rule_name(rule_name);
             if misplaced_rule matches { null } {
                 if is_parser_grammar && is_lexer_rule {
                     misplaced_rule = Option::Some(
@@ -479,7 +479,7 @@ impl G4Parser {
                 }
             }
             if !found {
-                let mut rule = LexerRule::virtual_token(&vt, TokenSource::Tokens);
+                let mut rule = LexerRule::virtual_token(vt, TokenSource::Tokens);
                 rule.tokens_at = tokens_at;
                 lexer_rules.push(rule);
             }
@@ -521,7 +521,7 @@ impl G4Parser {
                 let text = self.peek().text;
                 if text == "tokens" {
                     self.advance();
-                    self.parse_tokens_block(virtual_tokens)?;
+                    self.parse_tokens_block(&mut virtual_tokens)?;
                     continue;
                 }
                 if text == "channels" {
@@ -592,7 +592,7 @@ impl G4Parser {
         for let name of names {
             let mut dup = false;
             for let existing of &self.channels {
-                if *existing == name {
+                if existing == name {
                     dup = true;
                 }
             }
@@ -665,7 +665,7 @@ impl G4Parser {
     /// The integer literal at the cursor, rejected past `i32::MAX`.
     fn take_i32_literal(&mut self) -> Result<i32, ParseError> {
         let tok = self.advance();
-        return match i32::from_str(&tok.text) {
+        return match i32::from_str(tok.text) {
             Ok(v) => Result::Ok(v),
             Err(_) => Result::Err(ParseError::new(`${tok.text} is out of range`, tok.span, [`at most ${i32::MAX}`])),
         };
@@ -800,7 +800,7 @@ impl G4Parser {
             if name == "assoc" {
                 let mut valid = false;
                 if let Ident(v) = &value {
-                    if *v == "left" || *v == "right" {
+                    if v == "left" || v == "right" {
                         valid = true;
                     }
                 }
@@ -847,10 +847,10 @@ impl G4Parser {
     fn reject_prequel_labels(&self, prequel: &RulePrequel) -> Result<(), ParseError> {
         let prequels: List<Option<ActionSource>> = [prequel.init_action, prequel.after_action];
         for let action of &prequels {
-            let Some(a) = *action else {
+            let Some(a) = action else {
                 continue;
             };
-            for let r of find_attr_refs(&a.text) {
+            for let r of find_attr_refs(a.text) {
                 if self.rule_labels.into_iter().any(&|l| l.name == r.name) {
                     return Result::Err(
                         ParseError::new(
@@ -870,7 +870,7 @@ impl G4Parser {
         loop {
             if self.is_kind(G4Token::CharClass) {
                 let act = self.extract_action(b'[', b']');
-                for let d of parse_attr_decls(&act.text, act.span) {
+                for let d of parse_attr_decls(act.text, act.span) {
                     p.args.push(d);
                 }
                 continue;
@@ -883,7 +883,7 @@ impl G4Parser {
                     let what = if is_returns { "`[...]` after `returns`" } else { "`[...]` after `locals`" };
                     self.advance();
                     let act = self.expect_action(G4Token::CharClass, what)?;
-                    for let d of parse_attr_decls(&act.text, act.span) {
+                    for let d of parse_attr_decls(act.text, act.span) {
                         if is_returns {
                             p.returns_decls.push(d);
                         } else {
@@ -1002,11 +1002,11 @@ impl G4Parser {
             if of_rule {
                 for let label of &self.alt_labels {
                     if let Some(prev) = self.rule_labels.into_iter().find(&|l| l.name == label.name) {
-                        if conflict matches { null } && prev.mismatch(label) {
-                            conflict = Option::Some(label_mismatch_error(label));
+                        if conflict matches { null } && prev.mismatch(&label) {
+                            conflict = Option::Some(label_mismatch_error(&label));
                         }
                     } else {
-                        self.rule_labels.push(*label);
+                        self.rule_labels.push(label);
                     }
                 }
             }
@@ -1091,7 +1091,7 @@ impl G4Parser {
                 self.advance();
                 let inner = self.parse_atom()?;
                 if let Group(g) = &inner {
-                    if !is_labelable_set(g) {
+                    if !is_labelable_set(&g) {
                         let expected: List<String> = ["a set of terminals, or an atom"];
                         return Result::<Element, ParseError>::Err(
                             ParseError::new(
@@ -1131,7 +1131,7 @@ impl G4Parser {
             if self.is_kind(G4Token::LAngle) {
                 options = self.parse_angle_options()?;
             }
-            if is_lexer_rule_name(&name) {
+            if is_lexer_rule_name(name) {
                 if let Some(arg) = &arg_action {
                     return Result::Err(
                         ParseError::new(`token reference ${name} takes no argument`, arg.span, ["a rule reference"]),
@@ -1294,7 +1294,7 @@ impl G4Parser {
         let mut actions = LexerCommands::empty();
         if self.is_kind(G4Token::Arrow) {
             self.advance();
-            self.parse_lexer_actions(&mut actions, mode_names)?;
+            self.parse_lexer_actions(&mut actions, &mut mode_names)?;
         }
 
         self.expect(G4Token::Semicolon)?;
@@ -1352,7 +1352,7 @@ impl G4Parser {
         if arg.text == "HIDDEN" {
             return Result::Ok(HIDDEN_CHANNEL);
         }
-        let i = index_of_str(&self.channels, &arg.text);
+        let i = index_of_str(&self.channels, arg.text);
         if i >= 0 {
             return Result::Ok(i + 2);
         }
@@ -1387,14 +1387,14 @@ impl G4Parser {
                 },
                 "pushMode" => {
                     let mode_name = self.parse_lexer_command_arg("pushMode", false)?;
-                    actions.mode_ops.push(ModeOp::Push(intern_str(mode_names, &mode_name)));
+                    actions.mode_ops.push(ModeOp::Push(intern_str(&mut mode_names, mode_name)));
                 },
                 "popMode" => {
                     actions.mode_ops.push(ModeOp::Pop);
                 },
                 "mode" => {
                     let mode_name = self.parse_lexer_command_arg("mode", false)?;
-                    actions.mode_ops.push(ModeOp::Set(intern_str(mode_names, &mode_name)));
+                    actions.mode_ops.push(ModeOp::Set(intern_str(&mut mode_names, mode_name)));
                 },
                 "channel" => {
                     self.expect(G4Token::LParen)?;
@@ -1501,7 +1501,7 @@ impl G4Parser {
         }
         if self.is_kind(G4Token::CharClass) {
             let tok = self.advance();
-            let cc = parse_char_class(&tok.text, tok.span, &mut self.written_ranges)?;
+            let cc = parse_char_class(tok.text, tok.span, &mut self.written_ranges)?;
             return Result::<LexerElement, ParseError>::Ok(LexerElement::CharClass(cc));
         }
         if self.is_kind(G4Token::Dot) {
@@ -1565,21 +1565,21 @@ impl G4Parser {
 }
 
 fn advance_char(src: &StrSlice, pos: &mut i32) -> char {
-    let c = char_at(src, *pos);
-    *pos = src.ceil_char_boundary(*pos + 1);
+    let c = char_at(&src, pos);
+    pos = src.ceil_char_boundary(pos + 1);
     return c;
 }
 
 /// Code point of the next char-set item, escapes resolved, or
 /// `INVALID_ESCAPE`. Surrogates come back verbatim, for `clip_to_scalars`.
 fn resolve_char_code(src: &StrSlice, pos: &mut i32) -> i32 {
-    let c = advance_char(src, pos);
+    let c = advance_char(&src, &mut pos);
     if c != '\\' {
         return c as i32;
     }
-    let ec = advance_char(src, pos);
+    let ec = advance_char(&src, &mut pos);
     return match ec {
-        'u' => resolve_unicode_escape_code(src, pos),
+        'u' => resolve_unicode_escape_code(&src, &mut pos),
         '-' | ']' => ec as i32,
         _ => decode_shared_escape(ec),
     };
@@ -1615,16 +1615,16 @@ fn property_range_error(span: Span) -> ParseError {
 /// The next char-set item, or the `error(156)` ANTLR4 reports for an escape
 /// the lexicon does not define. `class_span` places the error in the source.
 fn take_char_code(src: &StrSlice, pos: &mut i32, class_span: Span) -> Result<i32, ParseError> {
-    let start = *pos;
-    let code = resolve_char_code(src, pos);
+    let start = pos;
+    let code = resolve_char_code(&src, &mut pos);
     if code != INVALID_ESCAPE {
         return Result::<i32, ParseError>::Ok(code);
     }
     let expected: List<String> = ["a defined escape sequence"];
     return Result::<i32, ParseError>::Err(
         ParseError::new(
-            `invalid escape sequence ${src.slice(start, *pos)}`,
-            Span::new(class_span.start + start, class_span.start + *pos),
+            `invalid escape sequence ${src.slice(start, pos)}`,
+            Span::new(class_span.start + start, class_span.start + pos),
             expected,
         ),
     );
@@ -1658,10 +1658,10 @@ fn parse_char_class<S: AsStrSlice>(text: S, span: Span, written: &mut List<CharR
             let prop = src.slice(start + 3, pos).to_string();
             pos += 1;
             let mut prop_ranges: List<CharRange> = [];
-            if !expand_unicode_property(&prop, &mut prop_ranges) {
+            if !expand_unicode_property(prop, &mut prop_ranges) {
                 let expected: List<String> = ["a supported Unicode property"];
                 return Result::<CharClass, ParseError>::Err(
-                    ParseError::new(unsupported_property_message(&prop), span, expected),
+                    ParseError::new(unsupported_property_message(prop), span, expected),
                 );
             }
             if opens_char_range(&src, pos, end) {
@@ -1669,7 +1669,7 @@ fn parse_char_class<S: AsStrSlice>(text: S, span: Span, written: &mut List<CharR
             }
             let items = if complement { complement_char_ranges(&prop_ranges) } else { prop_ranges };
             for let r of &items {
-                ranges.push(*r);
+                ranges.push(r);
             }
             continue;
         }
@@ -1684,7 +1684,7 @@ fn parse_char_class<S: AsStrSlice>(text: S, span: Span, written: &mut List<CharR
             c2 = take_char_code(&src, &mut pos, span)?;
         }
         clip_to_scalars(&mut ranges, c, c2);
-        clip_to_scalars(written, c, c2);
+        clip_to_scalars(&mut written, c, c2);
     }
 
     return Result::<CharClass, ParseError>::Ok(CharClass { ranges, negated: false });
@@ -1703,10 +1703,10 @@ fn scalar_char_range(lo: i32, hi: i32) -> LexerElement {
 }
 
 fn action_language_from_options(options: &List<GrammarOption>) -> ActionLanguage {
-    for let opt of options {
+    for let opt of &options {
         if opt.name == "language" {
             let name = match &opt.value {
-                Ident(v) | Str(v) => Option::<String>::Some(*v),
+                Ident(v) | Str(v) => Option::<String>::Some(v),
                 Qualified(_) | Int(_) | Action(_) => null,
             };
             if let Some(v) = name {
@@ -1791,9 +1791,9 @@ internal fn parse<S: AsStrSlice>(input: S) -> Result<Grammar, ParseError> {
 /// followed by the whole-grammar checks. One definition so a new check cannot
 /// reach `assemble_grammar` and miss `parse_checked`.
 fn finish_grammar(grammar: &mut Grammar) -> Result<(), ParseError> {
-    synthesize_implicit_tokens(grammar);
-    check_references(grammar)?;
-    check_rule_shapes(grammar)?;
+    synthesize_implicit_tokens(&mut grammar);
+    check_references(&grammar)?;
+    check_rule_shapes(&grammar)?;
     return Result::Ok(());
 }
 
@@ -1814,36 +1814,36 @@ internal fn parse_checked<S: AsStrSlice>(input: S) -> Result<Grammar, ParseError
 /// combined one reaches through imports is exempt from the second.
 fn check_admission(grammars: &List<Grammar>) -> Result<(), [i32, ParseError]> {
     let mut under_combined: List<String> = [];
-    for let g of grammars {
+    for let g of &grammars {
         if g.kind matches { _::Combined } {
-            mark_imports(&g.imports, grammars, &mut under_combined);
+            mark_imports(&g.imports, &grammars, &mut under_combined);
         }
     }
     for let mut i = 0; i < grammars.len(); i += 1 {
         let g = grammars[i];
         if !g.kind matches { _::Combined } {
             for let name of &g.imports {
-                if let Some(d) = grammars.into_iter().find(&|d| d.name == *name) && d.kind != g.kind {
+                if let Some(d) = grammars.into_iter().find(&|d| d.name == name) && d.kind != g.kind {
                     let msg = `${kind_word(&g.kind)} grammar ${g.name} cannot import ${kind_word(&d.kind)} grammar ${d.name}`;
                     return Result::Err([i, ParseError::new(msg, Span::new(0, 0), ["a grammar of the same kind"])]);
                 }
             }
         }
         if let Some(e) = &g.misplaced_rule && !under_combined.contains(&g.name) {
-            return Result::Err([i, *e]);
+            return Result::Err([i, e]);
         }
     }
     return Result::Ok(());
 }
 
 fn mark_imports(imports: &List<String>, grammars: &List<Grammar>, marked: &mut List<String>) {
-    for let name of imports {
-        if marked.contains(name) {
+    for let name of &imports {
+        if marked.contains(&name) {
             continue;
         }
-        marked.push(*name);
-        if let Some(d) = grammars.into_iter().find(&|d| d.name == *name) {
-            mark_imports(&d.imports, grammars, marked);
+        marked.push(name);
+        if let Some(d) = grammars.into_iter().find(&|d| d.name == name) {
+            mark_imports(&d.imports, &grammars, &mut marked);
         }
     }
 }
@@ -1858,7 +1858,7 @@ fn kind_word(kind: &GrammarKind) -> String {
 
 internal fn assemble_grammar(inputs: &List<[String, String]>) -> Result<Grammar, AssembleError> {
     let mut grammars: List<Grammar> = [];
-    for let inp of inputs {
+    for let inp of &inputs {
         match parse(inp.1) {
             Ok(mut g) => {
                 g.source_files.push(inp.0);

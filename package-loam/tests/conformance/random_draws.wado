@@ -25,7 +25,7 @@ pub fn chances() -> Tensor<f32, [random::N, random::Seed1]> {
 }
 
 pub fn over_seed<affine Bk: Backend>(device: &mut Bk, seed: u64) -> random::Outputs with _ {
-    let mut model = random::Model::new(random::Params::embedded(device));
+    let mut model = random::Model::new(random::Params::embedded(&mut device));
     // The logarithms of 1, 2 and 5, a class never picked, and one row of one
     // class alone.
     let scores = Tensor::<f32, [random::R, random::Scores1]> {
@@ -39,13 +39,13 @@ pub fn over_seed<affine Bk: Backend>(device: &mut Bk, seed: u64) -> random::Outp
         data: [2],
         extents: [],
     };
-    return random::compute(device, &chances(), &scores, &runs, &mut model, seed).unwrap();
+    return random::compute(&mut device, &chances(), &scores, &runs, &mut model, seed).unwrap();
 }
 
 /// How far each kind of draw on `device` sits from the host's of the same seed.
 /// The words are the same, so a coin and a class are too.
 pub fn draws_apart<affine Bk: Backend>(device: &mut Bk) -> List<[String, f32]> with _ {
-    let got = over_seed(device, 1);
+    let got = over_seed(&mut device, 1);
     let want = over_seed(&mut CpuBackend {}, 1);
     let coins = if got.Coins.data == want.Coins.data { 0.0 as f32 } else { f32::NAN };
     let classes = if got.Classes.data == want.Classes.data { 0.0 as f32 } else { f32::NAN };

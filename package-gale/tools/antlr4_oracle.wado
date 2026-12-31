@@ -96,9 +96,9 @@ internal variant JdkProblem {
 
 impl Display for JdkProblem {
     fn fmt(&self, f: &mut Formatter) {
-        let message: String = match self {
-            Missing(m) => *m,
-            Unreachable(m) => *m,
+        let message: String = match &self {
+            Missing(m) => m,
+            Unreachable(m) => m,
         };
         f.write_str(message);
     }
@@ -147,7 +147,7 @@ internal fn ensure_jar(pinned: Option<String>) -> Result<Jar, String> with (Proc
         },
     };
     let path = `${CACHE_DIR}/antlr-${version}-complete.jar`;
-    if !fs::exists(&path) {
+    if !fs::exists(path) {
         let url = `https://www.antlr.org/download/antlr-${version}-complete.jar`;
         eprintln(`oracle: downloading ${url} → ${path}`);
         let partial = `${path}.tmp`;
@@ -155,10 +155,10 @@ internal fn ensure_jar(pinned: Option<String>) -> Result<Jar, String> with (Proc
             return Err(`${e}`);
         }
         if let Err(e) = verify_jar_checksum(partial, version) {
-            let _ = fs::remove_file(&partial);
+            let _ = fs::remove_file(partial);
             return Err(e);
         }
-        if let Err(e) = fs::rename(&partial, &path) {
+        if let Err(e) = fs::rename(partial, path) {
             return Err(`${e}`);
         }
     }
@@ -199,21 +199,21 @@ struct MavenDoc {
 
 fn resolve_latest_version() -> Result<String, String> with (Process, Preopens, SystemClock) {
     let cache = `${CACHE_DIR}/antlr4-latest-version`;
-    if let Ok(meta) = fs::metadata(&cache)
+    if let Ok(meta) = fs::metadata(cache)
         && let Some(modified) = meta.modified
         && SystemClock::now().seconds - modified.seconds < LATEST_VERSION_TTL_SECONDS
         && let Ok(version) = fs::read_to_string(
-            &cache,
+            cache,
         ) {
         return Ok(version);
     }
     let body = match Command::new("curl").args(["-fsSL", MAVEN_SEARCH_URL]).read() {
-        Ok(body) => String::from_utf8_lossy(&body),
+        Ok(body) => String::from_utf8_lossy(body),
         Err(e) => {
             return Err(`${e}`);
         },
     };
-    let search = match from_string::<MavenSearch>(&body) {
+    let search = match from_string::<MavenSearch>(body) {
         Ok(search) => search,
         Err(e) => {
             return Err(`${e}`);
@@ -223,7 +223,7 @@ fn resolve_latest_version() -> Result<String, String> with (Process, Preopens, S
         return Err("no antlr4 artifact in the answer");
     }
     let version = search.response.docs[0].latest_version;
-    if let Err(e) = fs::write(&cache, &version) {
+    if let Err(e) = fs::write(cache, &version) {
         return Err(`${e}`);
     }
     return Ok(version);
@@ -245,7 +245,7 @@ fn verify_jar_checksum(jar: String, version: String) -> Result<(), String> with 
     let sha_url = `https://repo1.maven.org/maven2/org/antlr/antlr4/${version}/antlr4-${version}-complete.jar.sha1`;
     // A `.sha1` file holds the bare hex digest.
     let expected = match Command::new("curl").args(["-fsSL", sha_url]).read() {
-        Ok(body) => first_field_lowercase(String::from_utf8_lossy(&body)),
+        Ok(body) => first_field_lowercase(String::from_utf8_lossy(body)),
         Err(e) => {
             return Err(`cannot fetch the published SHA-1 for ${version} to verify the jar with: ${e}`);
         },
@@ -269,7 +269,7 @@ fn sha1_of(path: String) -> Result<Option<String>, String> with Process {
     for let [program, flags] of tools {
         match Command::new(program).args(flags).arg(path).read() {
             Ok(out) => {
-                return Ok(Some(first_field_lowercase(String::from_utf8_lossy(&out))));
+                return Ok(Some(first_field_lowercase(String::from_utf8_lossy(out))));
             },
             Err(e) && e.kind matches { Spawn(_::NotFound) } => {
                 continue;
@@ -437,7 +437,7 @@ Options:
 }
 
 fn read_grammar(path: String, what: String) -> Result<Grammar, String> with Preopens {
-    let text = match fs::read_to_string(&path) {
+    let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) => {
             return Err(`oracle: cannot read the ${what}: ${e}\n`);
@@ -576,10 +576,10 @@ internal fn run_request<T: AsByteSlice>(
     input: &T,
     keep: bool,
 ) -> Ran with (Process, Preopens, Random) {
-    let recognizer = Recognizer::new(jar, request);
+    let recognizer = Recognizer::new(&jar, &request);
     let mut ran = match compile(&recognizer) {
         Some(failure) => failure,
-        null => parse(&recognizer, input),
+        null => parse(&recognizer, &input),
     };
     ran.stderr = `${discard(&recognizer, keep)}${ran.stderr}`;
     return ran;
@@ -595,7 +595,7 @@ internal struct Recognizer {
 
 impl Recognizer {
     internal fn new(jar: &Jar, request: &Request) -> Recognizer with Random {
-        return Recognizer { jar: *jar, request: *request, work: `${WORK_ROOT}/${token_hex(8)}` };
+        return Recognizer { jar: jar, request: request, work: `${WORK_ROOT}/${token_hex(8)}` };
     }
 }
 
@@ -604,12 +604,12 @@ internal fn discard(recognizer: &Recognizer, keep: bool) -> String with Preopens
     if keep {
         return `oracle: keeping work dir: ${recognizer.work}\n`;
     }
-    let _ = fs::remove_dir_all(&recognizer.work);
+    let _ = fs::remove_dir_all(recognizer.work);
     return "";
 }
 
 fn output_text(out: &Output) -> String {
-    return `${String::from_utf8_lossy(&out.stdout)}${String::from_utf8_lossy(&out.stderr)}`;
+    return `${String::from_utf8_lossy(out.stdout)}${String::from_utf8_lossy(out.stderr)}`;
 }
 
 fn succeeded(out: &Output) -> bool {
@@ -621,7 +621,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
     let jar = recognizer.jar;
     let request = recognizer.request;
     let work = recognizer.work;
-    if let Err(e) = fs::create_dir_all(&work) {
+    if let Err(e) = fs::create_dir_all(work) {
         return Some(failed(`oracle: ${e}\n`));
     }
     // The lexer goes first, so its `.tokens` exists when the parser's
@@ -634,7 +634,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
     sources.push(request.grammar);
     for let g of &sources {
         let path = `${work}/${g.name}.g4`;
-        if let Err(e) = fs::write(&path, &g.text) {
+        if let Err(e) = fs::write(path, &g.text) {
             return Some(failed(`oracle: ${e}\n`));
         }
         grammars.push(path);
@@ -681,7 +681,7 @@ internal fn compile(recognizer: &Recognizer) -> Option<Ran> with (Process, Preop
         },
     }
 
-    let java_files = match fs::read_dir(&work) {
+    let java_files = match fs::read_dir(work) {
         Ok(entries) => entries
             .into_iter()
             .filter(|e| e.name.ends_with(".java"))
@@ -704,7 +704,7 @@ internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran wit
     let request = recognizer.request;
     let work = recognizer.work;
     let input_path = `${work}/input.txt`;
-    if let Err(e) = fs::write(&input_path, input) {
+    if let Err(e) = fs::write(input_path, &input) {
         return failed(`oracle: ${e}\n`);
     }
     let testrig = |props: List<String>| -> Result<Output, String> {
@@ -736,7 +736,7 @@ internal fn parse<T: AsByteSlice>(recognizer: &Recognizer, input: &T) -> Ran wit
             return failed(message);
         },
     };
-    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stderr = String::from_utf8_lossy(out.stderr);
     let code: u8 = if !succeeded(&out) {
         1;
     } else if has_recognizer_error(&stderr) {
@@ -794,9 +794,9 @@ fn probe_report<F: fn(List<String>) -> Result<Output, String> with Process>(
     work: &String,
     testrig: F,
 ) -> Ran with (Process, Preopens) {
-    let reached = `${*work}/reached.txt`;
+    let reached = `${work}/reached.txt`;
     let nothing = "";
-    if let Err(e) = fs::write(&reached, &nothing) {
+    if let Err(e) = fs::write(reached, &nothing) {
         return failed(`oracle: ${e}\n`);
     }
     let log = `-Dgale.probe.log=${reached}`;
@@ -815,7 +815,7 @@ fn probe_report<F: fn(List<String>) -> Result<Output, String> with Process>(
 oracle: NOT an oracle — ${super_class} may also override inherited methods
 oracle: the grammar never names, which this stub does not have.
 `;
-    let members = sorted_unique(match fs::read_to_string(&reached) {
+    let members = sorted_unique(match fs::read_to_string(reached) {
         Ok(text) => text.lines().map(|l| l.to_string()).collect(),
         Err(_) => [],
     });
@@ -827,7 +827,7 @@ oracle: the grammar never names, which this stub does not have.
             report.push_str(`oracle:   ${m}\n`);
         }
     }
-    let when_true = String::from_utf8_lossy(&outs[0]);
+    let when_true = String::from_utf8_lossy(outs[0]);
     if outs[0] == outs[1] {
         report.push_str("oracle: same answer under both predicate polarities:\n");
         report.push_str(prefixed(&when_true, "oracle:   "));
@@ -835,7 +835,7 @@ oracle: the grammar never names, which this stub does not have.
         report.push_str("oracle: with every predicate true:\n");
         report.push_str(prefixed(&when_true, "oracle:   "));
         report.push_str("oracle: with every predicate false:\n");
-        report.push_str(prefixed(&String::from_utf8_lossy(&outs[1]), "oracle:   "));
+        report.push_str(prefixed(&String::from_utf8_lossy(outs[1]), "oracle:   "));
     }
     report.push_str(`oracle: to pin any of this, write ${super_class}.java and pass --super.\n`);
     return Ran { code: 3, stdout: [], stderr: report };
@@ -855,9 +855,9 @@ fn sorted_unique(items: List<String>) -> List<String> {
 fn member_call_sites(text: &String) -> List<[i32, i32]> {
     let mut out: List<[i32, i32]> = [];
     let mut from = 0;
-    while let Some(at) = find_from(text, "this.", from) {
+    while let Some(at) = find_from(&text, "this.", from) {
         from = at + 1;
-        let name = ident_at(text, at + 5);
+        let name = ident_at(&text, at + 5);
         let open = at + 5 + name.len();
         if !name.is_empty() && open < text.len() && text.byte_at(open) == b'(' {
             out.push([at, open]);
@@ -868,13 +868,13 @@ fn member_call_sites(text: &String) -> List<[i32, i32]> {
 
 /// Every `this.<name>(` in `text`, as written.
 fn member_refs(text: &String) -> List<String> {
-    return member_call_sites(text).into_iter().map(|site| text.substr_bytes(site.0, site.1 + 1)).collect();
+    return member_call_sites(&text).into_iter().map(|site| text.substr_bytes(site.0, site.1 + 1)).collect();
 }
 
 /// Every `this.<name>(<args>)` whose argument list holds no parenthesis.
 fn member_calls(text: &String) -> List<String> {
     let mut out: List<String> = [];
-    for let [at, open] of member_call_sites(text) {
+    for let [at, open] of member_call_sites(&text) {
         let mut close = open + 1;
         while close < text.len() && text.byte_at(close) != b'(' && text.byte_at(close) != b')' {
             close += 1;
@@ -893,7 +893,7 @@ fn member_calls(text: &String) -> List<String> {
 fn predicate_refs(text: &String) -> List<String> {
     let mut out: List<String> = [];
     let mut from = 0;
-    while let Some(open) = find_from(text, "{", from) {
+    while let Some(open) = find_from(&text, "{", from) {
         from = open + 1;
         let mut close = open + 1;
         while close < text.len() && text.byte_at(close) != b'{' && text.byte_at(close) != b'}' {
@@ -902,7 +902,7 @@ fn predicate_refs(text: &String) -> List<String> {
         if close >= text.len() || text.byte_at(close) != b'}' {
             continue;
         }
-        let question = skip_spaces(text, close + 1);
+        let question = skip_spaces(&text, close + 1);
         if question < text.len() && text.byte_at(question) == b'?' {
             for let name of member_refs(&text.substr_bytes(open, close + 1)) {
                 out.push(name);
@@ -969,13 +969,13 @@ fn probe_super_source(grammar: &String, super_class: String) -> Result<String, S
     // like `this.f(getText())` has a name and no signature. Say so here rather
     // than let javac report a missing symbol.
     for let name of sorted_unique(member_refs(&flat)) {
-        if !calls.into_iter().any(&|c: String| c.starts_with(&name)) {
+        if !calls.into_iter().any(&|c: String| c.starts_with(name)) {
             return Err(
                 `oracle: cannot infer a signature for ${name}...) — its argument\noracle: list is not a plain literal. Supply the base class with --super.\n`,
             );
         }
     }
-    let [super_type, ctor_param] = if declares_lexer_grammar(grammar) {
+    let [super_type, ctor_param] = if declares_lexer_grammar(&grammar) {
         ["Lexer", "CharStream"];
     } else {
         ["Parser", "TokenStream"];

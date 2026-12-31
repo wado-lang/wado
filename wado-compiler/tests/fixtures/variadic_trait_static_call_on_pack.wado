@@ -7,7 +7,7 @@ impl Tag for String { fn tag(&self) -> String { return "s"; } }
 impl<..T: Tag> Tag for [..T] {
     fn tag(&self) -> String {
         let mut s = "(";
-        for let v of *self { s.push_str(v.tag()); }
+        for let v of self { s.push_str(v.tag()); }
         s.push_str(")");
         return s;
     }

@@ -91,7 +91,7 @@ use t_OptionalSingleElement from "../../grammars/Sets/OptionalSingleElement.g4"
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/CharSetLiteral" {
     let input = "A a B b";
-    let result = t_CharSetLiteral::parse_a(&input);
+    let result = t_CharSetLiteral::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -106,7 +106,7 @@ test "stage_a_parse: Sets/CharSetLiteral" {
 test "stage_c_output: Sets/CharSetLiteral" {
     let input = "A a B b";
     let expected = "A\na\nB\nb\n";
-    let result = t_CharSetLiteral::parse_a(&input);
+    let result = t_CharSetLiteral::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -117,7 +117,7 @@ test "stage_c_output: Sets/CharSetLiteral" {
 test "stage_b_oracle: Sets/CharSetLiteral" {
     let input = "A a B b";
     let expected = "(a A a B b)";
-    let result = t_CharSetLiteral::parse_a(&input);
+    let result = t_CharSetLiteral::parse_a(input);
     let actual = t_CharSetLiteral::to_string_tree(&result);
     assert actual == expected;
 }
@@ -129,7 +129,7 @@ test "stage_b_oracle: Sets/CharSetLiteral" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/LexerOptionalSet" {
     let input = "ac";
-    let result = t_LexerOptionalSet::parse_a(&input);
+    let result = t_LexerOptionalSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -144,7 +144,7 @@ test "stage_a_parse: Sets/LexerOptionalSet" {
 test "stage_c_output: Sets/LexerOptionalSet" {
     let input = "ac";
     let expected = "ac\n";
-    let result = t_LexerOptionalSet::parse_a(&input);
+    let result = t_LexerOptionalSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -155,7 +155,7 @@ test "stage_c_output: Sets/LexerOptionalSet" {
 test "stage_b_oracle: Sets/LexerOptionalSet" {
     let input = "ac";
     let expected = "(a ac)";
-    let result = t_LexerOptionalSet::parse_a(&input);
+    let result = t_LexerOptionalSet::parse_a(input);
     let actual = t_LexerOptionalSet::to_string_tree(&result);
     assert actual == expected;
 }
@@ -167,7 +167,7 @@ test "stage_b_oracle: Sets/LexerOptionalSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/LexerPlusSet" {
     let input = "abaac";
-    let result = t_LexerPlusSet::parse_a(&input);
+    let result = t_LexerPlusSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -182,7 +182,7 @@ test "stage_a_parse: Sets/LexerPlusSet" {
 test "stage_c_output: Sets/LexerPlusSet" {
     let input = "abaac";
     let expected = "abaac\n";
-    let result = t_LexerPlusSet::parse_a(&input);
+    let result = t_LexerPlusSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -193,7 +193,7 @@ test "stage_c_output: Sets/LexerPlusSet" {
 test "stage_b_oracle: Sets/LexerPlusSet" {
     let input = "abaac";
     let expected = "(a abaac)";
-    let result = t_LexerPlusSet::parse_a(&input);
+    let result = t_LexerPlusSet::parse_a(input);
     let actual = t_LexerPlusSet::to_string_tree(&result);
     assert actual == expected;
 }
@@ -205,7 +205,7 @@ test "stage_b_oracle: Sets/LexerPlusSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/LexerStarSet" {
     let input = "abaac";
-    let result = t_LexerStarSet::parse_a(&input);
+    let result = t_LexerStarSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -220,7 +220,7 @@ test "stage_a_parse: Sets/LexerStarSet" {
 test "stage_c_output: Sets/LexerStarSet" {
     let input = "abaac";
     let expected = "abaac\n";
-    let result = t_LexerStarSet::parse_a(&input);
+    let result = t_LexerStarSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -231,7 +231,7 @@ test "stage_c_output: Sets/LexerStarSet" {
 test "stage_b_oracle: Sets/LexerStarSet" {
     let input = "abaac";
     let expected = "(a abaac)";
-    let result = t_LexerStarSet::parse_a(&input);
+    let result = t_LexerStarSet::parse_a(input);
     let actual = t_LexerStarSet::to_string_tree(&result);
     assert actual == expected;
 }
@@ -243,7 +243,7 @@ test "stage_b_oracle: Sets/LexerStarSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/NotChar" {
     let input = "x";
-    let result = t_NotChar::parse_a(&input);
+    let result = t_NotChar::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -258,7 +258,7 @@ test "stage_a_parse: Sets/NotChar" {
 test "stage_c_output: Sets/NotChar" {
     let input = "x";
     let expected = "x\n";
-    let result = t_NotChar::parse_a(&input);
+    let result = t_NotChar::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -269,7 +269,7 @@ test "stage_c_output: Sets/NotChar" {
 test "stage_b_oracle: Sets/NotChar" {
     let input = "x";
     let expected = "(a x)";
-    let result = t_NotChar::parse_a(&input);
+    let result = t_NotChar::parse_a(input);
     let actual = t_NotChar::to_string_tree(&result);
     assert actual == expected;
 }
@@ -281,7 +281,7 @@ test "stage_b_oracle: Sets/NotChar" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/NotCharSet" {
     let input = "x";
-    let result = t_NotCharSet::parse_a(&input);
+    let result = t_NotCharSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -296,7 +296,7 @@ test "stage_a_parse: Sets/NotCharSet" {
 test "stage_c_output: Sets/NotCharSet" {
     let input = "x";
     let expected = "x\n";
-    let result = t_NotCharSet::parse_a(&input);
+    let result = t_NotCharSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -307,7 +307,7 @@ test "stage_c_output: Sets/NotCharSet" {
 test "stage_b_oracle: Sets/NotCharSet" {
     let input = "x";
     let expected = "(a x)";
-    let result = t_NotCharSet::parse_a(&input);
+    let result = t_NotCharSet::parse_a(input);
     let actual = t_NotCharSet::to_string_tree(&result);
     assert actual == expected;
 }
@@ -319,7 +319,7 @@ test "stage_b_oracle: Sets/NotCharSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/NotCharSetWithRuleRef3" {
     let input = "x";
-    let result = t_NotCharSetWithRuleRef3::parse_a(&input);
+    let result = t_NotCharSetWithRuleRef3::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -334,7 +334,7 @@ test "stage_a_parse: Sets/NotCharSetWithRuleRef3" {
 test "stage_c_output: Sets/NotCharSetWithRuleRef3" {
     let input = "x";
     let expected = "x\n";
-    let result = t_NotCharSetWithRuleRef3::parse_a(&input);
+    let result = t_NotCharSetWithRuleRef3::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -345,7 +345,7 @@ test "stage_c_output: Sets/NotCharSetWithRuleRef3" {
 test "stage_b_oracle: Sets/NotCharSetWithRuleRef3" {
     let input = "x";
     let expected = "(a x)";
-    let result = t_NotCharSetWithRuleRef3::parse_a(&input);
+    let result = t_NotCharSetWithRuleRef3::parse_a(input);
     let actual = t_NotCharSetWithRuleRef3::to_string_tree(&result);
     assert actual == expected;
 }
@@ -357,7 +357,7 @@ test "stage_b_oracle: Sets/NotCharSetWithRuleRef3" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/OptionalLexerSingleElement" {
     let input = "bc";
-    let result = t_OptionalLexerSingleElement::parse_a(&input);
+    let result = t_OptionalLexerSingleElement::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -372,7 +372,7 @@ test "stage_a_parse: Sets/OptionalLexerSingleElement" {
 test "stage_c_output: Sets/OptionalLexerSingleElement" {
     let input = "bc";
     let expected = "bc\n";
-    let result = t_OptionalLexerSingleElement::parse_a(&input);
+    let result = t_OptionalLexerSingleElement::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -383,7 +383,7 @@ test "stage_c_output: Sets/OptionalLexerSingleElement" {
 test "stage_b_oracle: Sets/OptionalLexerSingleElement" {
     let input = "bc";
     let expected = "(a bc)";
-    let result = t_OptionalLexerSingleElement::parse_a(&input);
+    let result = t_OptionalLexerSingleElement::parse_a(input);
     let actual = t_OptionalLexerSingleElement::to_string_tree(&result);
     assert actual == expected;
 }
@@ -395,7 +395,7 @@ test "stage_b_oracle: Sets/OptionalLexerSingleElement" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/OptionalSet" {
     let input = "ac";
-    let result = t_OptionalSet::parse_a(&input);
+    let result = t_OptionalSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -410,7 +410,7 @@ test "stage_a_parse: Sets/OptionalSet" {
 test "stage_c_output: Sets/OptionalSet" {
     let input = "ac";
     let expected = "ac\n";
-    let result = t_OptionalSet::parse_a(&input);
+    let result = t_OptionalSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -421,7 +421,7 @@ test "stage_c_output: Sets/OptionalSet" {
 test "stage_b_oracle: Sets/OptionalSet" {
     let input = "ac";
     let expected = "(a a c)";
-    let result = t_OptionalSet::parse_a(&input);
+    let result = t_OptionalSet::parse_a(input);
     let actual = t_OptionalSet::to_string_tree(&result);
     assert actual == expected;
 }
@@ -433,7 +433,7 @@ test "stage_b_oracle: Sets/OptionalSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/OptionalSingleElement" {
     let input = "bc";
-    let result = t_OptionalSingleElement::parse_a(&input);
+    let result = t_OptionalSingleElement::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -448,7 +448,7 @@ test "stage_a_parse: Sets/OptionalSingleElement" {
 test "stage_c_output: Sets/OptionalSingleElement" {
     let input = "bc";
     let expected = "bc\n";
-    let result = t_OptionalSingleElement::parse_a(&input);
+    let result = t_OptionalSingleElement::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -459,7 +459,7 @@ test "stage_c_output: Sets/OptionalSingleElement" {
 test "stage_b_oracle: Sets/OptionalSingleElement" {
     let input = "bc";
     let expected = "(a b c)";
-    let result = t_OptionalSingleElement::parse_a(&input);
+    let result = t_OptionalSingleElement::parse_a(input);
     let actual = t_OptionalSingleElement::to_string_tree(&result);
     assert actual == expected;
 }

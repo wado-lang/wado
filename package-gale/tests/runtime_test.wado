@@ -247,7 +247,7 @@ test "highlight_html escapes HTML and wraps captures" {
     let captures: List<HighlightCapture> = [
         HighlightCapture { capture_id: 0, start: 0, end: 5 },
     ];
-    let html = highlight_html(&source, &captures, &["tag"]);
+    let html = highlight_html(source, &captures, &["tag"]);
     assert html == `<span class="tag">&lt;div&gt;</span>`;
 }
 
@@ -256,7 +256,7 @@ test "highlight_html emits plain text for gaps" {
     let captures: List<HighlightCapture> = [
         HighlightCapture { capture_id: 0, start: 2, end: 3 },
     ];
-    let html = highlight_html(&source, &captures, &["operator"]);
+    let html = highlight_html(source, &captures, &["operator"]);
     assert html == `a <span class="operator">+</span> b`;
 }
 

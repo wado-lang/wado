@@ -296,9 +296,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_env = &self.tysys.trait_env;
         trait_env
             .impl_index
-            .get(&self.impl_target_of(own))
-            .into_iter()
-            .flatten()
+            .gathered(&self.impl_target_of(own))
             .filter_map(|impl_def| trait_env.impl_headers[impl_def].trait_def())
             .filter(|&trait_| defs.kind(trait_).is_effect())
             .collect()
@@ -319,17 +317,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut seen: hashmap::IndexSet<(DefId, Vec<TypeId>)> = hashmap::IndexSet::default();
 
         let trait_env = &self.tysys.trait_env;
-        let written = trait_env
-            .impl_index
-            .get(&self.impl_target_of(handler_type))
-            .into_iter()
-            .flatten()
+        let written = (trait_env.impl_index)
+            .gathered(&self.impl_target_of(handler_type))
             .copied();
-        let blankets = trait_env
-            .blanket_impls
-            .iter()
-            .filter(|(trait_, _)| defs.kind(**trait_).is_effect())
-            .flat_map(|(_, blankets)| blankets.iter().map(|blanket| blanket.def));
+        let blankets = trait_env.blankets().map(|blanket| blanket.def);
         for impl_def in written.chain(blankets) {
             // Everything the block says about itself it says in its own frame:
             // `impl Stream<u8> for Ctx` names `Stream` and resolves `u8` where

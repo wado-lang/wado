@@ -49,7 +49,7 @@ fn parse_args(arguments: List<String>) -> Result<Options, String> {
             if i + 1 >= arguments.len() {
                 return Result::Err("tree: option -L requires a numeric argument");
             }
-            match i32::from_str(&arguments[i + 1]) {
+            match i32::from_str(arguments[i + 1]) {
                 Ok(n) && n >= 0 => {
                     opts.max_depth = n;
                 },
@@ -104,16 +104,16 @@ fn collect_entries(dir: &fs::Path, opts: &Options) -> Result<List<fs::DirEntry>,
 
 /// The directory the options name, and its entries.
 fn list_root(opts: &Options) -> Result<[fs::Path, List<fs::DirEntry>], fs::FsError> with Preopens {
-    let root = fs::Path::parse(&opts.path)?;
-    let entries = collect_entries(&root, opts)?;
+    let root = fs::Path::parse(opts.path)?;
+    let entries = collect_entries(&root, &opts)?;
     return Result::Ok([root, entries]);
 }
 
 /// List `dir` and print it, or print why it could not be listed in place of
 /// its contents.
 fn enter(dir: &fs::Path, depth: i32, prefix: String, opts: &Options, stats: &mut Stats) with (Stdout, Preopens) {
-    match collect_entries(dir, opts) {
-        Ok(entries) => walk(dir, &entries, depth, prefix, opts, stats),
+    match collect_entries(&dir, &opts) {
+        Ok(entries) => walk(&dir, &entries, depth, prefix, &opts, &mut stats),
         Err(e) => println(`${prefix}[${e}]`),
     }
 }
@@ -143,10 +143,10 @@ fn walk(
             let can_recurse = opts.max_depth < 0 || depth < opts.max_depth;
             if can_recurse {
                 let mut child_prefix = String::with_capacity(prefix.len() + 4);
-                child_prefix.push_str(&prefix);
-                child_prefix.push_str(&next_prefix_fragment);
-                match dir.join(&entry.name) {
-                    Ok(child) => enter(&child, depth + 1, child_prefix, opts, stats),
+                child_prefix.push_str(prefix);
+                child_prefix.push_str(next_prefix_fragment);
+                match dir.join(entry.name) {
+                    Ok(child) => enter(&child, depth + 1, child_prefix, &opts, &mut stats),
                     Err(e) => println(`${child_prefix}[${e}]`),
                 }
             }

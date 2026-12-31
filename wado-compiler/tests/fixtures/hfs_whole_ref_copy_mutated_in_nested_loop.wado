@@ -29,13 +29,13 @@ impl CodeWriter {
 
     fn write_indent(&mut self) {
         for let mut i = 0; i < self.level; i += 1 {
-            self.buf.push_str(&"    ");
+            self.buf.push_str("    ");
         }
     }
 
     fn begin(&mut self, opener: &String) {
         self.buf.push_str(opener);
-        self.buf.push_str(&" {\n");
+        self.buf.push_str(" {\n");
         self.level += 1;
     }
 
@@ -48,7 +48,7 @@ impl CodeWriter {
     fn end(&mut self) {
         self.level -= 1;
         self.write_indent();
-        self.buf.push_str(&"}\n");
+        self.buf.push_str("}\n");
     }
 }
 
@@ -61,7 +61,7 @@ impl FlagsSpec {
     fn emit(&self, w: &mut CodeWriter) {
         w.begin(&`flags ${self.name}`);
         for let member of &self.members {
-            w.line(&`${*member},`);
+            w.line(&`${member},`);
         }
         w.end();
     }

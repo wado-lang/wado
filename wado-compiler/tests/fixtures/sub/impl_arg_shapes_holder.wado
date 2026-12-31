@@ -12,7 +12,7 @@ impl Slot<[i32, Tag]> {
     }
 }
 
-impl Slot<&Tag> {
+impl Slot<Option<Tag>> {
     pub fn refr(&self) -> i32 {
         return 2
     }
@@ -28,8 +28,8 @@ pub struct MSlot<affine A> {
     pub a: A
 }
 
-// `&mut Tag`, not `&Tag`: the reference *kind* is part of the shape.
-impl MSlot<&mut Tag> {
+// `Shared<Tag>`, not `Option<Tag>`: the constructor is part of the shape.
+impl MSlot<Shared<Tag>> {
     pub fn refm(&self) -> i32 {
         return 4
     }
