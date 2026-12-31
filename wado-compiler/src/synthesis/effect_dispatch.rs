@@ -24,6 +24,7 @@ use crate::name::{
     effect_namespace, mangle_generic_name, minted_name,
 };
 use crate::package::Package;
+use crate::synthesis::cm_binding::CmCallSites;
 use crate::synthesis::common::{
     alloc_local, alloc_named_local, assign, expr_stmt, is_some, let_mut_stmt, local_ref,
     mut_ref_expr, option_none, option_some, panic_call, ref_expr, some_payload, synth_span,
@@ -1056,6 +1057,7 @@ struct DispatchEnv<'a> {
     impl_index: &'a IndexMap<HandlerImplKey, HandlerImplInfo>,
     type_table: std::rc::Rc<std::cell::RefCell<TypeTable>>,
     entry_source: ModuleSource,
+    call_sites: &'a CmCallSites<'a>,
 }
 
 /// Mutable context threaded through the dispatch-aware lowering walker, holding
@@ -1115,8 +1117,15 @@ fn lower_with_handler_dispatch_in_modules(
     impl_index: &IndexMap<HandlerImplKey, HandlerImplInfo>,
 ) {
     let entry_source = project.entry_module_source.clone();
+    let type_table = project.tir_modules[&entry_source].type_table.clone();
+    let call_sites = CmCallSites::new(
+        &project.cm_interface_registry,
+        &project.tir_modules,
+        type_table.borrow().defs(),
+    );
     for module in project.tir_modules.values_mut() {
         let env = DispatchEnv {
+            call_sites: &call_sites,
             plans,
             impl_index,
             type_table: module.type_table.clone(),
@@ -1551,7 +1560,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
                     handler_type,
                     h_local,
                     &h_name,
-                    &env.entry_source,
+                    env.call_sites,
                     &env.type_table,
                 )
             } else if impl_info.rest == Some(RestClause::Forward) {
@@ -1977,7 +1986,7 @@ fn wrap_async_result(
     op: &TirEffectOp,
     method_call: TirExpr,
     method_ret: TypeId,
-    entry_source: &ModuleSource,
+    call_sites: &CmCallSites<'_>,
     span: token::Span,
 ) -> TirExpr {
     // The elaborator rejects a handler impl for a user-defined async effect.
@@ -1997,7 +2006,7 @@ fn wrap_async_result(
     let wrap_call = TirExpr::new(
         TirExprKind::Call {
             func: Box::new(FunctionRef {
-                module_source: entry_source.clone(),
+                module_source: call_sites.home(&cm_function).clone(),
                 name: cm_wrap_async_func_name(&cm_function),
                 template: None,
                 monomorph_info: None,
@@ -2125,7 +2134,7 @@ fn build_handler_op_closure(
     handler_type: TypeId,
     h_local_index: u32,
     h_name: &str,
-    entry_source: &ModuleSource,
+    call_sites: &CmCallSites<'_>,
     type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
 ) -> TirExpr {
     let span = synth_span();
@@ -2172,7 +2181,7 @@ fn build_handler_op_closure(
 
     let closure_ret = op.return_type;
     let body = if op.is_async {
-        wrap_async_result(op, method_call, method_ret, entry_source, span)
+        wrap_async_result(op, method_call, method_ret, call_sites, span)
     } else {
         method_call
     };

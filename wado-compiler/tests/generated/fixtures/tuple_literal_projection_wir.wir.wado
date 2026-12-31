@@ -58,7 +58,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(23)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(24)
 
-type "functype//./tuple_literal_projection_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -74,10 +74,6 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./tuple_literal_projection_wir.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(115, 105, 100, 101, 58, 32, 98, 111, 111, 109);
-
-fn "./tuple_literal_projection_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./tuple_literal_projection_wir.wado/$cm_export__run"() {
     let $sroa_t_h0_103: i32;
@@ -194,7 +190,7 @@ fn "./tuple_literal_projection_wir.wado/$cm_export__run"() {
         break $inline_core_prelude_string_wado_String__format___tuple_literal_projection_wir_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_37;
     };
     "core:cli/println"($sroa_out_repr_524, $sroa_out_used_525);
-    "core:cli/println"(local.tee $sroa_write_back_526(struct.new "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(107, 101, 112, 116), used: 4 }, 1: $sroa_t_h0_103 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"())); $sroa_out_used_525 = builtin::i32_wrap_i64(x >> 32_i64); $sroa_t_h0_103 = "./tuple_literal_projection_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_103); builtin::array_copy<u8>(local.tee $sroa_out_repr_524(builtin::array_new<u8>(11)), 0, global:./tuple_literal_projection_wir.wado::$const_obj_0, 0, 10); builtin::array_set<u8>($sroa_out_repr_524, 10, 10); "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_out_used_525, $sroa_out_repr_524); ; "wasi/stream-drop-writable"($sroa_out_used_525); ; "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_103); struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98, 111, 111, 109), used: 4 } }.0).repr, $sroa_write_back_526.used);
+    "core:cli/println"(local.tee $sroa_write_back_526(struct.new "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(107, 101, 112, 116), used: 4 }, 1: $sroa_t_h0_103 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"())); $sroa_out_used_525 = builtin::i32_wrap_i64(x >> 32_i64); $sroa_t_h0_103 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_103); builtin::array_copy<u8>(local.tee $sroa_out_repr_524(builtin::array_new<u8>(11)), 0, global:./tuple_literal_projection_wir.wado::$const_obj_0, 0, 10); builtin::array_set<u8>($sroa_out_repr_524, 10, 10); "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_out_used_525, $sroa_out_repr_524); ; "wasi/stream-drop-writable"($sroa_out_used_525); ; "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_103); struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98, 111, 111, 109), used: 4 } }.0).repr, $sroa_write_back_526.used);
     "wasi/task-return"(0);
 }
 
@@ -205,7 +201,7 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./tuple_literal_projection_wir.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(line_18, $mv$message$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_18, $mv$message$used + 1);
@@ -259,6 +255,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

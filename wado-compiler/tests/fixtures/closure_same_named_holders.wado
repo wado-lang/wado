@@ -1,0 +1,19 @@
+// Two modules each hold a closure in a function of one name, and pass it to the
+// same callee: each call runs its own closure.
+
+use { println, Stdout } from "core:cli";
+use other from "./sub/closure_same_named_holders_lib.wado";
+
+fn total(xs: &List<i32>) -> i32 {
+    return xs.into_iter().fold(0, &|sum, x| sum + x * 10);
+}
+
+export fn run() with Stdout {
+    let xs: List<i32> = [1, 2, 3];
+    println(`${total(&xs)} ${other::total(&xs)}`);
+}
+
+__DATA__
+{
+    "stdout": "60 6\n"
+}

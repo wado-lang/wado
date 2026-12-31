@@ -41,13 +41,13 @@ type "functype//wasi/$wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match" = fn() 
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//./cm_component_import_default_interface_keyword_op.wado/$cm_binding__wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match" = fn() -> u32;  // TypeId(12)
+type "functype//./cm_component_import_default_interface_keyword_op.wado/$cm_export__$test_0" = fn();  // TypeId(12)
 
-type "functype//./cm_component_import_default_interface_keyword_op.wado/$cm_export__$test_0" = fn();  // TypeId(13)
+type "functype//./cm_component_import_default_interface_keyword_op.wado/$test_0$cold0" = fn(u32);  // TypeId(13)
 
-type "functype//./cm_component_import_default_interface_keyword_op.wado/$test_0$cold0" = fn(u32);  // TypeId(14)
+type "functype//./cm_component_import_default_interface_keyword_op.wado/$test_0$cold1" = fn(u32);  // TypeId(14)
 
-type "functype//./cm_component_import_default_interface_keyword_op.wado/$test_0$cold1" = fn(u32);  // TypeId(15)
+type "functype//./sub/wasm_import_cm_keyword_op.wat/$cm_binding__wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match" = fn() -> u32;  // TypeId(15)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(16)
 
@@ -143,18 +143,14 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./cm_component_import_default_interface_keyword_op.wado/$cm_binding__wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match"() with Kw {
-    return "wasi/$wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match"();
-}
-
 fn "./cm_component_import_default_interface_keyword_op.wado/$cm_export__$test_0"() {
     let $v_0: u32;
-    if @unlikely(local.tee $v_0("./cm_component_import_default_interface_keyword_op.wado/$cm_binding__wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match"()) != 7) {
+    if @unlikely(local.tee $v_0("./sub/wasm_import_cm_keyword_op.wat/$cm_binding__wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match"()) != 7) {
         cold_path;
         "./cm_component_import_default_interface_keyword_op.wado/$test_0$cold1"($v_0);
         unreachable;
     }
-    if @unlikely(local.tee $v_0("./cm_component_import_default_interface_keyword_op.wado/$cm_binding__wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match"()) != 7) {
+    if @unlikely(local.tee $v_0("./sub/wasm_import_cm_keyword_op.wat/$cm_binding__wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match"()) != 7) {
         cold_path;
         "./cm_component_import_default_interface_keyword_op.wado/$test_0$cold0"($v_0);
         unreachable;
@@ -176,6 +172,10 @@ fn "./cm_component_import_default_interface_keyword_op.wado/$test_0$cold1"($v_0)
 condition: Kw::match() == 7
 Kw::match(): "), used: 130 }, "core:rt/core:rt/inspect_slot_value<u32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
+}
+
+fn "./sub/wasm_import_cm_keyword_op.wat/$cm_binding__wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match"() with Kw {
+    return "wasi/$wado:kw-dependency297f50fd2cc5de7a/kw@0.1.0#match"();
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

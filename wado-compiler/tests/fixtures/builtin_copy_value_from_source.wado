@@ -16,3 +16,16 @@ test "a copy_value the source wrote" {
     assert a.x == 1;
     assert b.x == 9;
 }
+
+#[inline(never)]
+fn duplicate<T>(value: T) -> T {
+    return builtin::copy_value::<T>(value);
+}
+
+test "a copy_value written in a generic function" {
+    let a = Point { x: 1, y: 2 };
+    let mut b = duplicate(a);
+    b.x = 9;
+    assert a.x == 1;
+    assert duplicate(4 as i64) == 4;
+}

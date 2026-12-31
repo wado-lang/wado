@@ -102,7 +102,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(40)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(41)
 
-type "functype//./dead_field_discarded_pattern.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(42)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(42)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -178,16 +178,12 @@ fn "./dead_field_discarded_pattern.wado/report"(ss) with Stdout {
     };
     self_19 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_99 = builtin::i32_wrap_i64(x >> 32_i64);
-    self_19 = "./dead_field_discarded_pattern.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(self_19);
+    self_19 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(self_19);
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee start_312(out_32.used) + 1)), 0, out_32.repr, 0, start_312);
     builtin::array_set<u8>(arr, start_312, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_99, arr, start_312 + 1);
     "wasi/stream-drop-writable"(is_negative_99);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(self_19);
-}
-
-fn "./dead_field_discarded_pattern.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./dead_field_discarded_pattern.wado/$cm_export__run"() {
@@ -359,6 +355,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

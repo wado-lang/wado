@@ -51,7 +51,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(21)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(22)
 
-type "functype//./const_object_globalization_pure_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -224,16 +224,12 @@ fn "./const_object_globalization_pure_call.wado/run"() with Stdout {
     };
     acc = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     $sroa_$iter_0_next_130 = builtin::i32_wrap_i64(x >> 32_i64);
-    acc = "./const_object_globalization_pure_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(acc);
+    acc = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(acc);
     builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(local.tee $mv_used_2(out_23.used) + 1)), 0, out_23.repr, 0, $mv_used_2);
     builtin::array_set<u8>($mv_repr_1, $mv_used_2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$iter_0_next_130, $mv_repr_1, $mv_used_2 + 1);
     "wasi/stream-drop-writable"($sroa_$iter_0_next_130);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(acc);
-}
-
-fn "./const_object_globalization_pure_call.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./const_object_globalization_pure_call.wado/$cm_export__run"() {
@@ -287,6 +283,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

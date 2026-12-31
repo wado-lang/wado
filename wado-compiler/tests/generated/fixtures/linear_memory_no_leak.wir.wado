@@ -126,44 +126,38 @@ struct core:prelude/list.wado//List<u32> {  // TypeId(14)
     used: i32,
 }
 
-struct core:linear//ListView<u8> {  // TypeId(15)
-    ptr: i32,
-    len: i32,
-    owned_bytes: i32,
-}
-
-struct core:prelude/list.wado//List<i32> {  // TypeId(16)
+struct core:prelude/list.wado//List<i32> {  // TypeId(15)
     mut repr: ref Array<i32>,
     mut used: i32,
 }
 
-struct core:prelude/slice.wado//Slice<u8> {  // TypeId(17)
+struct core:prelude/slice.wado//Slice<u8> {  // TypeId(16)
     repr: ref Array<u8>,
     start: i32,
     end: i32,
 }
 
-struct core:prelude/list.wado//List<u8> {  // TypeId(18)
+struct core:prelude/list.wado//List<u8> {  // TypeId(17)
     mut repr: ref Array<u8>,
     mut used: i32,
 }
 
-struct core:linear//LinearArray<u8> {  // TypeId(19)
+struct core:linear//LinearArray<u8> {  // TypeId(18)
     mut block: ref null "core:linear//Block",
     mut len: i32,
 }
 
-struct core:prelude/list.wado//List<u16> {  // TypeId(20)
+struct core:prelude/list.wado//List<u16> {  // TypeId(19)
     repr: ref Array<u16>,
     used: i32,
 }
 
-struct core:linear//LinearArray<i32> {  // TypeId(21)
+struct core:linear//LinearArray<i32> {  // TypeId(20)
     mut block: ref null "core:linear//Block",
     len: i32,
 }
 
-struct core:prelude/option.wado//$tmpl$ed6d1e6920e9a5de {  // TypeId(22)
+struct core:prelude/option.wado//$tmpl$ed6d1e6920e9a5de {  // TypeId(21)
     h0: ref "core:prelude/string.wado//String",
     h1: "core:deflate//enum:DeflateError",
     s0: ref "core:prelude/string.wado//String",
@@ -172,6 +166,12 @@ struct core:prelude/option.wado//$tmpl$ed6d1e6920e9a5de {  // TypeId(22)
     r1: ref "core:prelude/string.wado//String",
     s2: ref "core:prelude/string.wado//String",
     r2: ref "core:prelude/string.wado//String",
+}
+
+struct core:linear//ListView<u8> {  // TypeId(22)
+    ptr: i32,
+    len: i32,
+    owned_bytes: i32,
 }
 
 struct core:prelude/list.wado//List<[i32,i32,i32]> {  // TypeId(23)
@@ -307,9 +307,9 @@ type "functype//./linear_memory_no_leak.wado/run" = fn();  // TypeId(57)
 
 type "functype//./linear_memory_no_leak.wado/$cm_export__run" = fn();  // TypeId(58)
 
-type "functype//./linear_memory_no_leak.wado/growth$$Closure_0$dae[step]" = fn() -> i32;  // TypeId(59)
+type "functype//./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_0@run$dae[step]" = fn() -> i32;  // TypeId(59)
 
-type "functype//./linear_memory_no_leak.wado/growth$$Closure_1" = fn(ref "core:prelude/list.wado//List<u8>", ref "core:prelude/list.wado//List<u8>") -> i32;  // TypeId(60)
+type "functype//./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_1@run" = fn(ref "core:prelude/list.wado//List<u8>", ref "core:prelude/list.wado//List<u8>") -> i32;  // TypeId(60)
 
 type "functype//./linear_memory_no_leak.wado/$initialize_modules$cold0" = fn();  // TypeId(61)
 
@@ -657,11 +657,11 @@ type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole
 
 type "functype//core:prelude/traits.wado/core:deflate/DeflateError^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]" = fn("core:deflate//enum:DeflateError", ref "core:prelude/string.wado//String");  // TypeId(233)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(234)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(234)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(235)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(235)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(236)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(236)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$specialized0" = fn(ref Array<u8>, i32) -> i32;  // TypeId(237)
 
@@ -679,7 +679,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(243)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(244)
 
-type "functype//./linear_memory_no_leak.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(245)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(245)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -838,8 +838,8 @@ fn "./linear_memory_no_leak.wado/run"() with Stdout {
             continue l13;
         };
     };
-    $sroa_text_used_471 = "./linear_memory_no_leak.wado/growth$$Closure_0$dae[step]"();
-    $sroa_$iter_0_next_233 = "./linear_memory_no_leak.wado/growth$$Closure_1"(output_353, data);
+    $sroa_text_used_471 = "./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_0@run$dae[step]"();
+    $sroa_$iter_0_next_233 = "./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_1@run"(output_353, data);
     $sroa_text_repr_470 = builtin::array_new<u8>(33);
     current = 0;
     $inline_core_prelude_string_wado_String__internal_push_view_36: block {
@@ -894,16 +894,12 @@ fn "./linear_memory_no_leak.wado/run"() with Stdout {
     };
     $sroa_text_used_471 = builtin::i32_wrap_i64(local.tee bits("wasi/stream-new"()));
     $sroa_$iter_0_next_233 = builtin::i32_wrap_i64(bits >> 32_i64);
-    $sroa_text_used_471 = "./linear_memory_no_leak.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_text_used_471);
+    $sroa_text_used_471 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_text_used_471);
     builtin::array_copy<u8>(local.tee $mv$other_23$repr(builtin::array_new<u8>(current + 1)), 0, $sroa_text_repr_470, 0, current);
     builtin::array_set<u8>($mv$other_23$repr, current, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$iter_0_next_233, $mv$other_23$repr, current + 1);
     "wasi/stream-drop-writable"($sroa_$iter_0_next_233);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_text_used_471);
-}
-
-fn "./linear_memory_no_leak.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./linear_memory_no_leak.wado/$cm_export__run"() {
@@ -916,7 +912,7 @@ fn "./linear_memory_no_leak.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "./linear_memory_no_leak.wado/growth$$Closure_0$dae[step]"() {
+fn "./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_0@run$dae[step]"() {
     let written_51: i32;
     let written_88: i32;
     let b_77: i32;
@@ -962,7 +958,7 @@ fn "./linear_memory_no_leak.wado/growth$$Closure_0$dae[step]"() {
     return builtin::memory_size() - self_69;
 }
 
-fn "./linear_memory_no_leak.wado/growth$$Closure_1"($mv$step$$capture_0, $mv$step$$capture_1) {
+fn "./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_1@run"($mv$step$$capture_0, $mv$step$$capture_1) {
     let b_end_17: i32;
     let i_41: i32;
     let $match_scrut_0: i32;
@@ -6180,6 +6176,10 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
     let f_1: ref "core:prelude/format.wado//Formatter";
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
@@ -10017,32 +10017,6 @@ fn "core:prelude/traits.wado/core:deflate/DeflateError^core:prelude/traits.wado/
     }
 }
 
-fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
-    let is_negative: bool;
-    let tens: i32;
-    let pair: i32;
-    let x: i64;
-    let q: u64;
-    let arr: ref Array<u8>;
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, builtin::array_new<u8>(0), 0, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
-    arr = f.buf.repr;
-    self = is_negative + self;
-    b1517: block {
-        l1518: loop {
-            break_if b1517 (self - is_negative) < 2;
-            tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
-            builtin::array_set<u8>(arr, self - 2, 48 + tens);
-            self = self - 2;
-            x = q;
-            continue l1518;
-        };
-    };
-    if self > is_negative {
-        builtin::array_set<u8>(arr, is_negative, 48 + builtin::i32_wrap_i64(x %u 10_i64));
-    }
-}
-
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
     let $hfs_used_35: i32;
     let i: i32;
@@ -10054,11 +10028,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-    b1520: block {
-        l1521: loop {
+    b1517: block {
+        l1518: loop {
             if i >= n {
                 self.used = $hfs_used_35;
-                break b1520;
+                break b1517;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -10082,7 +10056,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_35 = $hfs_used_35 + "core:prelude/string.wado/encode_char"($licm_repr_32, $hfs_used_35, c);
             };
             i = i + 1;
-            continue l1521;
+            continue l1518;
         };
     };
 }
@@ -10093,6 +10067,32 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
     }));
+}
+
+fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
+    let is_negative: bool;
+    let tens: i32;
+    let pair: i32;
+    let x: i64;
+    let q: u64;
+    let arr: ref Array<u8>;
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, builtin::array_new<u8>(0), 0, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
+    arr = f.buf.repr;
+    self = is_negative + self;
+    b1524: block {
+        l1525: loop {
+            break_if b1524 (self - is_negative) < 2;
+            tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
+            builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
+            builtin::array_set<u8>(arr, self - 2, 48 + tens);
+            self = self - 2;
+            x = q;
+            continue l1525;
+        };
+    };
+    if self > is_negative {
+        builtin::array_set<u8>(arr, is_negative, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    }
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$specialized0"($mv$bytes$repr, $mv$bytes$end) {

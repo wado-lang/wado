@@ -292,7 +292,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(129)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(130)
 
-type "functype//./opt_sroa_single_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(131)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(131)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -507,16 +507,12 @@ condition: `${w2.inner}` == \"99\"
     }
     $sroa_w_inner_176 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     $v_0 = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_w_inner_176 = "./opt_sroa_single_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_w_inner_176);
+    $sroa_w_inner_176 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_w_inner_176);
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(3)), 0, global:./opt_sroa_single_field.wado::$const_obj_0, 0, 2);
     builtin::array_set<u8>(arr, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($v_0, arr);
     "wasi/stream-drop-writable"($v_0);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_w_inner_176);
-}
-
-fn "./opt_sroa_single_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./opt_sroa_single_field.wado/$cm_export__run"() {
@@ -1268,6 +1264,10 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
         }
         continue l118;
     };
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(value) {

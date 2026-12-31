@@ -35,17 +35,23 @@ use crate::tir::{
 use crate::type_table::{TypeMemo, TypeTable};
 use funcset::{FuncKeyMap, FuncKeySet};
 
-/// The `T` of a `builtin::copy_value::<T>` callee, which is the helper the fold
+/// The `T` of a `builtin::copy_value::<T>` call, which is the helper the fold
 /// rewrites the marker into. The seed and the rewrite must name the same one.
-pub fn copy_value_type_arg(func: &tir::FunctionRef) -> Option<TypeId> {
-    if !func.is_intrinsic(Intrinsic::CopyValue) {
+pub fn copy_value_type_arg(func: &tir::FunctionRef, type_args: &[TypeId]) -> Option<TypeId> {
+    func.is_intrinsic(Intrinsic::CopyValue)
+        .then(|| type_args[0])
+}
+
+/// The `T` of a `copy_value::<T>` call the source wrote, or `None` for any other
+/// expression.
+fn copy_marker_type_arg(expr: &TirExpr) -> Option<TypeId> {
+    let TirExprKind::Call {
+        func, type_args, ..
+    } = &expr.kind
+    else {
         return None;
-    }
-    let mono = func.monomorph_info.as_ref()?;
-    mono.impl_type_args
-        .first()
-        .or(mono.method_type_args.first())
-        .copied()
+    };
+    copy_value_type_arg(func, type_args)
 }
 
 /// Whether the builtin `intrinsic` copies its array's elements as values, so
@@ -64,15 +70,16 @@ pub fn copies_array_elements(intrinsic: Intrinsic) -> bool {
 /// The element type `T` of a builtin call [`copies_array_elements`] holds of,
 /// or `None` for any other expression.
 fn copied_element_type_arg(expr: &TirExpr) -> Option<TypeId> {
-    let TirExprKind::Call { func, .. } = &expr.kind else {
+    let TirExprKind::Call {
+        func, type_args, ..
+    } = &expr.kind
+    else {
         return None;
     };
     if !func.intrinsic().is_some_and(copies_array_elements) {
         return None;
     }
-    func.monomorph_info
-        .as_ref()
-        .and_then(|mi| mi.impl_type_args.first().copied())
+    type_args.first().copied()
 }
 
 /// Which helper copies a type, keyed by the structural mangle that is the

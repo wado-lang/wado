@@ -51,7 +51,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(21)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(22)
 
-type "functype//./opt_inline_cycle_cut.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -209,16 +209,12 @@ fn "./opt_inline_cycle_cut.wado/run"() with Stdout {
     };
     total = builtin::i32_wrap_i64(local.tee x_92("wasi/stream-new"()));
     $sroa_self_end_137 = builtin::i32_wrap_i64(x_92 >> 32_i64);
-    total = "./opt_inline_cycle_cut.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
+    total = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
     builtin::array_copy<u8>(local.tee arr(builtin::array_new<u8>(local.tee $sroa_$iter_0_next_138(out_28.used) + 1)), 0, out_28.repr, 0, $sroa_$iter_0_next_138);
     builtin::array_set<u8>(arr, $sroa_$iter_0_next_138, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_self_end_137, arr, $sroa_$iter_0_next_138 + 1);
     "wasi/stream-drop-writable"($sroa_self_end_137);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(total);
-}
-
-fn "./opt_inline_cycle_cut.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./opt_inline_cycle_cut.wado/$cm_export__run"() {
@@ -272,6 +268,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

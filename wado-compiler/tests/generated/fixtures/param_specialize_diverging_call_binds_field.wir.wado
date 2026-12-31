@@ -164,7 +164,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(63)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(64)
 
-type "functype//./param_specialize_diverging_call_binds_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(65)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(65)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -239,7 +239,7 @@ fn "./param_specialize_diverging_call_binds_field.wado/run"() with Stdout {
     };
     total = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     item = builtin::i32_wrap_i64(x >> 32_i64);
-    total = "./param_specialize_diverging_call_binds_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
+    total = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
     builtin::array_copy<u8>(local.tee line_34(builtin::array_new<u8>($sroa_$iter_0_index_48 + 1)), 0, $sroa_out_repr_524, 0, $sroa_$iter_0_index_48);
     builtin::array_set<u8>(line_34, $sroa_$iter_0_index_48, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(item, line_34, $sroa_$iter_0_index_48 + 1);
@@ -255,10 +255,6 @@ fn "./param_specialize_diverging_call_binds_field.wado/$hole_fmt$./param_special
     } else {
         unreachable;
     }
-}
-
-fn "./param_specialize_diverging_call_binds_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./param_specialize_diverging_call_binds_field.wado/$cm_export__run"() {
@@ -506,6 +502,10 @@ fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/string.wado/String>"(f, text) {

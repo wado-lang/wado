@@ -79,18 +79,13 @@ impl Templates {
     fn get(&self, id: &TemplateId) -> Option<&Rc<RefCell<TirFunction>>> {
         self.by_id.get(id)
     }
+}
 
-    /// The templates with a body, which a transitive scan may instantiate.
-    fn with_bodies(&self) -> Self {
-        Self {
-            by_id: self
-                .by_id
-                .iter()
-                .filter(|(_, func)| func.borrow().body.is_some())
-                .map(|(id, func)| (id.clone(), Rc::clone(func)))
-                .collect(),
-        }
-    }
+/// Whether a call of `func`, or a reference to it, is pointed at an instance. A
+/// template with no body has nothing to instantiate: each keeps its type
+/// arguments, so a builtin is one function whatever types it is called at.
+fn instantiates(func: &TirFunction) -> bool {
+    func.is_template() && func.body.is_some()
 }
 
 /// The bodies a run has yet to rewrite: an earlier run left the functions
@@ -294,7 +289,7 @@ pub fn monomorphize(
 ) -> Monomorphization {
     let mut generic_functions = Templates::default();
     for func_rc in &flat.functions {
-        if func_rc.borrow().is_template() {
+        if instantiates(&func_rc.borrow()) {
             generic_functions.insert(func_rc);
         }
     }
@@ -779,7 +774,7 @@ impl Monomorphizer {
         let mut generic_functions = external_generic_functions.clone();
 
         for func_rc in &module.functions {
-            if func_rc.borrow().is_template() {
+            if instantiates(&func_rc.borrow()) {
                 generic_functions.insert(func_rc);
             }
         }
@@ -898,9 +893,7 @@ impl Monomorphizer {
         drop(tt);
         unscanned.append(&mut self.pool.released);
 
-        // Phase 9: instantiate functions and structs to one fixpoint. A bodyless
-        // template is a codegen intrinsic, never scanned again.
-        let scannable_generic_functions = generic_functions.with_bodies();
+        // Phase 9: instantiate functions and structs to one fixpoint.
         let mut new_functions: Vec<Rc<RefCell<TirFunction>>> = Vec::new();
         loop {
             let taken = std::mem::take(&mut unscanned);
@@ -985,7 +978,7 @@ impl Monomorphizer {
                     let mut type_table = module.type_table.borrow_mut();
                     let mut collector = func_inst::InstantiationCollector {
                         mono: self,
-                        generic_functions: &scannable_generic_functions,
+                        generic_functions: &generic_functions,
                         type_table: &mut type_table,
                         template: None,
                         asker: Some((concrete.module_source.clone(), concrete.name.clone())),

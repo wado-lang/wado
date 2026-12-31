@@ -66,8 +66,11 @@ enum Slot {
     Field(FieldKey),
     /// One callee's parameter, tainted inside that callee's body alone.
     Param(FuncId, usize),
-    /// One callee's result, tainted at every call of it.
+    /// The result of a callee with a body, tainted at every call of it.
     Ret(FuncId),
+    /// The result of one call to a bodyless callee, tainted in the body of the
+    /// function making it.
+    Call(FuncId, ExprId),
 }
 
 /// Memoized [`Slot`] verdicts over one `NirPackage`.
@@ -100,11 +103,44 @@ impl<'a> SharedEscape<'a> {
         }
     }
 
-    /// Whether a constant handed to `func_id`'s parameter at `pos` may be
-    /// shared by every call: no write reaches it, through the callee or
-    /// through anywhere the callee leaves it.
-    pub(super) fn param_shareable(&self, func_id: FuncId, pos: usize) -> bool {
-        self.slot_ok(&Slot::Param(func_id, pos))
+    /// Whether a constant handed to `callee`'s parameter at `pos` may be shared
+    /// by every run of the call: no write reaches it, through the callee or
+    /// through anywhere the callee leaves it. `caller` and `call` say which
+    /// call, in `body`.
+    pub(super) fn arg_shareable(
+        &self,
+        body: &Body,
+        (caller, call): (FuncId, ExprId),
+        callee: FuncId,
+        pos: usize,
+    ) -> bool {
+        let mut obligations = IndexSet::default();
+        self.check_arg(body, (caller, call), callee, pos, &mut obligations)
+            && obligations.iter().all(|slot| self.slot_ok(slot))
+    }
+
+    /// Whether handing an object to `callee`'s parameter at `pos` may be sound,
+    /// raising the slot it then rests in: the parameter, or, for a callee with
+    /// no body, the result of `call` where the callee hands the object back.
+    /// `false` refuses the object.
+    fn check_arg(
+        &self,
+        body: &Body,
+        (caller, call): (FuncId, ExprId),
+        callee: FuncId,
+        pos: usize,
+        obligations: &mut IndexSet<Slot>,
+    ) -> bool {
+        let function = self.functions[callee.index()].borrow();
+        if function.body.is_some() {
+            obligations.insert(Slot::Param(callee, pos));
+            return true;
+        }
+        let clauses = self.declared_arg(&function, pos, body.exprs[call].type_id);
+        if clauses.hands_back {
+            obligations.insert(Slot::Call(caller, call));
+        }
+        clauses.reads
     }
 
     /// Whether a constant written into the field at `index` of a `holder` may
@@ -143,14 +179,6 @@ impl<'a> SharedEscape<'a> {
     /// The slots `slot` holds only if they hold too, or `None` where a use of
     /// it is refused outright.
     fn own_check(&self, slot: &Slot) -> Option<IndexSet<Slot>> {
-        // A bodyless owner's `Slot::Ret` stays with the walk: a pass-through
-        // hands the object to its caller, where the walk reads it.
-        if let Slot::Param(id, pos) = slot {
-            let owner = self.functions[id.index()].borrow();
-            if owner.body.is_none() {
-                return self.declared_check(&owner, *id, *pos);
-            }
-        }
         let mut obligations: IndexSet<Slot> = IndexSet::default();
         for idx in self.readers.of(slot) {
             let func = self.functions[idx].borrow();
@@ -161,30 +189,6 @@ impl<'a> SharedEscape<'a> {
         }
         compiler_trace!("shared_escape", "{slot:?} clear, owes {obligations:?}");
         Some(obligations)
-    }
-
-    /// The check for a parameter of a bodyless owner, which the program walk
-    /// would clear having looked at nothing.
-    fn declared_check(
-        &self,
-        owner: &NirFunction,
-        id: FuncId,
-        pos: usize,
-    ) -> Option<IndexSet<Slot>> {
-        let clauses = self.declared_arg(owner, pos);
-        let check = clauses.reads.then(|| {
-            let mut obligations = IndexSet::default();
-            if clauses.hands_back {
-                obligations.insert(Slot::Ret(id));
-            }
-            obligations
-        });
-        compiler_trace!(
-            "shared_escape",
-            "param {pos} of bodyless `{}` declares {check:?}",
-            owner.name
-        );
-        check
     }
 
     /// Taint `func`'s body from `slot` and check every use, collecting the
@@ -201,11 +205,15 @@ impl<'a> SharedEscape<'a> {
         };
         let seed_field = match slot {
             Slot::Field(field) => Some(*field),
-            Slot::Param(..) | Slot::Ret(_) => None,
+            Slot::Param(..) | Slot::Ret(_) | Slot::Call(..) => None,
+        };
+        let seed_callee = match slot {
+            Slot::Ret(id) => Some(*id),
+            Slot::Field(_) | Slot::Param(..) | Slot::Call(..) => None,
         };
         let seed_call = match slot {
-            Slot::Ret(id) => Some(*id),
-            Slot::Field(_) | Slot::Param(..) => None,
+            Slot::Call(_, call) => Some(*call),
+            Slot::Field(_) | Slot::Param(..) | Slot::Ret(_) => None,
         };
         let mut locals: IndexSet<u32> = IndexSet::default();
         if let Slot::Param(id, pos) = slot {
@@ -226,6 +234,7 @@ impl<'a> SharedEscape<'a> {
             body,
             type_table: self.type_table,
             seed_field,
+            seed_callee,
             seed_call,
             locals,
             exprs: IndexSet::default(),
@@ -270,7 +279,7 @@ impl<'a> SharedEscape<'a> {
                     }
                     true
                 }
-                NodeRef::Expr(e) => self.check_expr_use(taint, e, obligations),
+                NodeRef::Expr(e) => self.check_expr_use(taint, owner, e, obligations),
                 NodeRef::Block(_) | NodeRef::Pat(_) => true,
             };
         });
@@ -290,6 +299,7 @@ impl<'a> SharedEscape<'a> {
     fn check_expr_use(
         &self,
         taint: &Taint<'_>,
+        owner: FuncId,
         expr: ExprId,
         obligations: &mut IndexSet<Slot>,
     ) -> bool {
@@ -343,25 +353,18 @@ impl<'a> SharedEscape<'a> {
                 !taint.operand(*callee) && !args.iter().any(|&a| taint.operand(a))
             }
             ExprKind::CmRawCall { args, .. } => !args.iter().any(|&a| taint.operand(a)),
-            // Handing the object to a callee is a question about that callee's
-            // parameter, which [`Self::declared_slot`] answers for a bodyless
-            // one and the program walk for the rest.
-            ExprKind::Call { func_id, args, .. } => {
-                for (pos, _) in args
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, a)| taint.operand(a.expr))
-                {
-                    obligations.insert(Slot::Param(*func_id, pos));
-                }
-                true
-            }
+            ExprKind::Call { func_id, args, .. } => args
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| taint.operand(a.expr))
+                .all(|(pos, _)| self.check_arg(body, (owner, expr), *func_id, pos, obligations)),
             _ => true,
         }
     }
 
-    /// What a bodyless callee's clauses say about the argument at `pos`.
-    fn declared_arg(&self, callee: &NirFunction, pos: usize) -> ArgClauses {
+    /// What a bodyless callee's clauses say about the argument at `pos` of a call
+    /// with a `result`.
+    fn declared_arg(&self, callee: &NirFunction, pos: usize, result: TypeId) -> ArgClauses {
         // Every declaration answers the same way, wherever it comes from, from
         // what its `#[storage]` implies. Only a callee nothing describes is
         // refused.
@@ -384,8 +387,8 @@ impl<'a> SharedEscape<'a> {
         // Only a result that can hold a reference is a way out of the call. An
         // owned result is not the object given, and `part_of_args` says it may
         // be — which makes the result the caller's to account for, under
-        // `Slot::Ret`.
-        let escapes = holds_reference(self.type_table, callee.return_type);
+        // `Slot::Call`.
+        let escapes = holds_reference(self.type_table, result);
         let hands_back = escapes
             && declarations
                 .part_of_params(reference)
@@ -469,7 +472,8 @@ struct Taint<'a> {
     body: &'a Body,
     type_table: &'a TypeTable,
     seed_field: Option<FieldKey>,
-    seed_call: Option<FuncId>,
+    seed_callee: Option<FuncId>,
+    seed_call: Option<ExprId>,
     locals: IndexSet<u32>,
     exprs: IndexSet<ExprId>,
 }
@@ -583,7 +587,8 @@ impl Taint<'_> {
             // An accessor hands back a handle into its first argument. A bodied
             // callee is read the same way, its parameter being the real answer.
             ExprKind::Call { func_id, args, .. } => {
-                self.seed_call == Some(*func_id)
+                self.seed_callee == Some(*func_id)
+                    || self.seed_call == Some(e)
                     || args.first().is_some_and(|a| self.operand(a.expr))
             }
             // Builds a container around the object rather than naming it, so
@@ -797,11 +802,12 @@ impl Readers {
         readers
     }
 
-    /// The bodies `slot` is asked of, ascending. A `Param` slot seeds its
-    /// owner's body alone, there being no name for another body to match.
+    /// The bodies `slot` is asked of, ascending. A `Param` or a `Call` slot
+    /// seeds its owner's body alone, there being no name for another body to
+    /// match.
     fn of(&self, slot: &Slot) -> Vec<usize> {
         match slot {
-            Slot::Param(id, _) => vec![id.index()],
+            Slot::Param(id, _) | Slot::Call(id, _) => vec![id.index()],
             Slot::Ret(id) => self.of_call.get(id).cloned().unwrap_or_default(),
             Slot::Field(field) => {
                 let mut bodies: Vec<usize> = self

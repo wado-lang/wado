@@ -46,6 +46,8 @@ static CORE_PRELUDE_LIST: LazyLock<Arc<str>> =
     LazyLock::new(|| Arc::<str>::from("prelude/list.wado"));
 static CORE_PRELUDE_ARRAY: LazyLock<Arc<str>> =
     LazyLock::new(|| Arc::<str>::from("prelude/array.wado"));
+static CORE_PRELUDE_ASYNC: LazyLock<Arc<str>> =
+    LazyLock::new(|| Arc::<str>::from("prelude/async.wado"));
 static CORE_PRELUDE_FORMAT: LazyLock<Arc<str>> =
     LazyLock::new(|| Arc::<str>::from("prelude/format.wado"));
 static CORE_PRELUDE_PRIMITIVE: LazyLock<Arc<str>> =
@@ -85,6 +87,7 @@ fn well_known_arcs() -> Vec<Arc<str>> {
         CORE_PRELUDE_STRING.clone(),
         CORE_PRELUDE_LIST.clone(),
         CORE_PRELUDE_ARRAY.clone(),
+        CORE_PRELUDE_ASYNC.clone(),
         CORE_PRELUDE_FORMAT.clone(),
         CORE_PRELUDE_PRIMITIVE.clone(),
         CORE_PRELUDE_NUMERIC.clone(),
@@ -1249,6 +1252,8 @@ impl ModuleSource {
         pub fn list() = Core { name: CORE_PRELUDE_LIST },
         /// `core:prelude/array.wado` — the raw GC `Array<T>` type.
         pub fn array() = Core { name: CORE_PRELUDE_ARRAY },
+        /// `core:prelude/async.wado` — `Future<T>`, `Stream<T>` and their ends.
+        pub fn future_stream() = Core { name: CORE_PRELUDE_ASYNC },
         /// `core:prelude/format.wado` — format trait helpers.
         pub fn format() = Core { name: CORE_PRELUDE_FORMAT },
         /// `core:prelude/primitive.wado` — the `()`, `bool` and `char` methods.

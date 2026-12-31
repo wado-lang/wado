@@ -25,19 +25,19 @@ type "functype//wasi/$wasi:clocks/monotonic-clock@0.3.0#now" = fn() -> i64;  // 
 
 type "functype//./niri_if_arm_meet_nested_match_arm.wado/check_match_arm_meet" = fn(bool) -> i32;  // TypeId(9)
 
-type "functype//./niri_if_arm_meet_nested_match_arm.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now" = fn() -> u64;  // TypeId(10)
+type "functype//./niri_if_arm_meet_nested_match_arm.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//./niri_if_arm_meet_nested_match_arm.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(11)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(12)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(12)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(13)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(13)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(14)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(14)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(15)
+type "functype//core:rt/unreachable" = fn();  // TypeId(15)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(16)
+type "functype//wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now" = fn() -> u64;  // TypeId(16)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(17)
 
@@ -57,7 +57,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(24)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(25)
 
-type "functype//./niri_if_arm_meet_nested_match_arm.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -90,14 +90,6 @@ fn "./niri_if_arm_meet_nested_match_arm.wado/check_match_arm_meet"(flag) {
     return 16 + flag;
 }
 
-fn "./niri_if_arm_meet_nested_match_arm.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"() with MonotonicClock {
-    return "wasi/$wasi:clocks/monotonic-clock@0.3.0#now"();
-}
-
-fn "./niri_if_arm_meet_nested_match_arm.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./niri_if_arm_meet_nested_match_arm.wado/$cm_export__run"() {
     let $sroa_out_used_913: i32;
     let a: i32;
@@ -107,7 +99,7 @@ fn "./niri_if_arm_meet_nested_match_arm.wado/$cm_export__run"() {
     let $sroa_out_repr_912: ref Array<u8>;
     let x_89: i64;
     let $sroa_write_back_916: ref "core:prelude/string.wado//String";
-    drop("./niri_if_arm_meet_nested_match_arm.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"());
+    drop("wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"());
     a = "./niri_if_arm_meet_nested_match_arm.wado/check_match_arm_meet"(1);
     b = "./niri_if_arm_meet_nested_match_arm.wado/check_match_arm_meet"(0);
     $sroa_out_repr_912 = builtin::array_new<u8>(33);
@@ -165,7 +157,7 @@ fn "./niri_if_arm_meet_nested_match_arm.wado/$cm_export__run"() {
     $sroa_write_back_916 = struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_912, used: $sroa_out_used_913 };
     a = builtin::i32_wrap_i64(local.tee x_89("wasi/stream-new"()));
     b = builtin::i32_wrap_i64(x_89 >> 32_i64);
-    a = "./niri_if_arm_meet_nested_match_arm.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(a);
+    a = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(a);
     builtin::array_copy<u8>(local.tee $sroa_out_repr_912(builtin::array_new<u8>($sroa_out_used_913 + 1)), 0, $sroa_write_back_916.repr, 0, $sroa_out_used_913);
     builtin::array_set<u8>($sroa_out_repr_912, $sroa_out_used_913, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(b, $sroa_out_repr_912, $sroa_out_used_913 + 1);
@@ -302,6 +294,14 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"() with MonotonicClock {
+    return "wasi/$wasi:clocks/monotonic-clock@0.3.0#now"();
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
