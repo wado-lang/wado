@@ -42,6 +42,18 @@ pub fn copy_value_type_arg(func: &tir::FunctionRef, type_args: &[TypeId]) -> Opt
         .then(|| type_args[0])
 }
 
+/// The `T` of a `copy_value::<T>` call the source wrote, or `None` for any other
+/// expression.
+fn copy_marker_type_arg(expr: &TirExpr) -> Option<TypeId> {
+    let TirExprKind::Call {
+        func, type_args, ..
+    } = &expr.kind
+    else {
+        return None;
+    };
+    copy_value_type_arg(func, type_args)
+}
+
 /// Whether the builtin `intrinsic` copies its array's elements as values, so
 /// WIR build calls the element type's `$value_copy$` helper with no call edge
 /// to it.

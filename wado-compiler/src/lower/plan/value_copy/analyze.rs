@@ -9,7 +9,7 @@ use crate::hashmap::IndexSet;
 use crate::intrinsic::Intrinsic;
 use crate::lower::plan::value_copy;
 use crate::lower::plan::value_copy::last_use::RefTargets;
-use crate::lower::plan::value_copy::{copied_element_type_arg, copy_value_type_arg};
+use crate::lower::plan::value_copy::{copied_element_type_arg, copy_marker_type_arg};
 use crate::optimize::pass_dump;
 use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, PatternPart, TirBlock, TirExpr, TirExprKind,
@@ -76,13 +76,7 @@ impl TirRefVisitor for SeedWalker<'_> {
         // A `copy_value::<T>` the source wrote is rewritten into the helper for
         // `T` whatever `T` is, a scalar included, so the copy rules do not
         // decide whether this one exists.
-        if let TirExprKind::Call {
-            func, type_args, ..
-        } = &expr.kind
-            && let Some(marked) = copy_value_type_arg(func, type_args)
-        {
-            self.out.insert(marked);
-        }
+        self.out.extend(copy_marker_type_arg(expr));
         self.walk_expr(expr);
     }
 }

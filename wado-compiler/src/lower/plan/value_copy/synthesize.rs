@@ -25,7 +25,7 @@ use crate::type_table::TypeTable;
 use super::{ValueCopyHelpers, needs_value_copy};
 use crate::ast::Visibility;
 use crate::lower::plan::value_copy;
-use crate::lower::plan::value_copy::{copied_element_type_arg, copy_value_type_arg};
+use crate::lower::plan::value_copy::{copied_element_type_arg, copy_marker_type_arg};
 use crate::name::{minted_name, value_copy_helper_name};
 use crate::optimize::pass_dump;
 
@@ -99,13 +99,7 @@ impl TirRefVisitor for Collector<'_> {
         if self.copies_owned && value_copy::needs_value_copy(expr.type_id, self.type_table) {
             self.out.insert(expr.type_id);
         }
-        if let TirExprKind::Call {
-            func, type_args, ..
-        } = &expr.kind
-            && let Some(t) = copy_value_type_arg(func, type_args)
-        {
-            self.out.insert(t);
-        }
+        self.out.extend(copy_marker_type_arg(expr));
         // When `T` is value-typed, WIR build lowers `array_clone::<T>(arr)` and
         // its kin to a loop calling `T`'s `$value_copy$` on each element, so each
         // destination element is fresh rather than an aliased ref. The helper

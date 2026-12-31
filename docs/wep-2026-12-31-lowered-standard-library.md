@@ -1,6 +1,6 @@
 # WEP: The Lowered Standard Library
 
-Status: proposed.
+Status: adopted. Step 1 of the [roadmap](#roadmap) is implemented.
 
 ## Context
 
@@ -13,7 +13,8 @@ The table counts the instructions one more file adds to a `wado test` run. The
 first file is `test { assert 1 + 1 == 2; }`. The second serializes a struct with
 `core:json`. The count is
 `valgrind --tool=callgrind wado test -p 1 -O0 --no-cache --no-run` over several
-such files, less the same over fewer, divided by the difference.
+such files, less the same over fewer, divided by the difference. Both tables
+were taken before step 1.
 
 | Phase                        | One line | `core:json` |
 | ---------------------------- | -------: | ----------: |
@@ -39,15 +40,9 @@ replaced by one name.
 | Uses of a standard library function whose body is the usual one |  99.4% |
 | Standard library lines that its non-generic functions reach     |    92% |
 
-The other bodies differ for three reasons:
-
-- The program installs an effect handler, which the functions beneath take as an
-  argument.
-- A closure is named by a number counted over the whole program.
-- A call to a generic builtin is spelled in one of two ways.
-
-The path the comparison replaces is a fourth. A value-copy helper and a
-Component Model binding are named after the entry module.
+With the names of step 1, the second row is over 99.99%, taken over 342 fixtures.
+The one reason left for a body to differ is an effect handler, which the
+functions beneath take as an argument.
 
 ## Decision
 
@@ -94,10 +89,11 @@ test, lowers none.
 ### Names
 
 A synthesized function belongs to the module of the type or the interface it is
-made for, never to the entry module. A closure is numbered within the function
-that holds it. A builtin call has one spelling. The layer needs all three, and
-they are right without it: the name of a function should not depend on which
-program calls it.
+made for, never to the entry module. One made for a type no module declares,
+such as `i64`, belongs to the prelude. A closure is numbered within the function
+that holds it. A generic builtin is one function, and each call states its type
+arguments. The layer needs all of these, and they are right without it: the name
+of a function should not depend on which program calls it.
 
 ### Changing a Lowered Function
 
@@ -138,7 +134,7 @@ compile each fixture both ways and compare the bytes.
 
 Each step stands alone, and each is measured before the next starts.
 
-1. Name each function as § Names says.
+1. Name each function as § Names says. Done.
 2. Do in the snapshot the synthesis that the program does not decide: the
    reflection metadata, the derived impls the layer's own code asks for, and the
    drops.

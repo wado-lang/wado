@@ -114,12 +114,33 @@ impl<'a> SharedEscape<'a> {
         callee: FuncId,
         pos: usize,
     ) -> bool {
-        match self.declared_arg(callee, pos, body.exprs[call].type_id) {
-            Some(clauses) => {
-                clauses.reads && (!clauses.hands_back || self.slot_ok(&Slot::Call(caller, call)))
-            }
-            None => self.slot_ok(&Slot::Param(callee, pos)),
+        let mut obligations = IndexSet::default();
+        self.check_arg(body, (caller, call), callee, pos, &mut obligations)
+            && obligations.iter().all(|slot| self.slot_ok(slot))
+    }
+
+    /// Whether handing an object to `callee`'s parameter at `pos` may be sound,
+    /// raising the slot it then rests in: the parameter, or, for a callee with
+    /// no body, the result of `call` where the callee hands the object back.
+    /// `false` refuses the object.
+    fn check_arg(
+        &self,
+        body: &Body,
+        (caller, call): (FuncId, ExprId),
+        callee: FuncId,
+        pos: usize,
+        obligations: &mut IndexSet<Slot>,
+    ) -> bool {
+        let function = self.functions[callee.index()].borrow();
+        if function.body.is_some() {
+            obligations.insert(Slot::Param(callee, pos));
+            return true;
         }
+        let clauses = self.declared_arg(&function, pos, body.exprs[call].type_id);
+        if clauses.hands_back {
+            obligations.insert(Slot::Call(caller, call));
+        }
+        clauses.reads
     }
 
     /// Whether a constant written into the field at `index` of a `holder` may
@@ -332,44 +353,18 @@ impl<'a> SharedEscape<'a> {
                 !taint.operand(*callee) && !args.iter().any(|&a| taint.operand(a))
             }
             ExprKind::CmRawCall { args, .. } => !args.iter().any(|&a| taint.operand(a)),
-            // Handing the object to a callee is a question about that callee's
-            // parameter, which [`Self::declared_arg`] answers for a bodyless
-            // one and the program walk for the rest.
             ExprKind::Call { func_id, args, .. } => args
                 .iter()
                 .enumerate()
                 .filter(|(_, a)| taint.operand(a.expr))
-                .all(
-                    |(pos, _)| match self.declared_arg(*func_id, pos, body.exprs[expr].type_id) {
-                        Some(clauses) => {
-                            // The walk already reads what the first argument
-                            // hands back: see [`Taint::taints`].
-                            if clauses.hands_back && pos > 0 {
-                                obligations.insert(Slot::Call(owner, expr));
-                            }
-                            clauses.reads
-                        }
-                        None => {
-                            obligations.insert(Slot::Param(*func_id, pos));
-                            true
-                        }
-                    },
-                ),
+                .all(|(pos, _)| self.check_arg(body, (owner, expr), *func_id, pos, obligations)),
             _ => true,
         }
     }
 
-    /// What the clauses of `func_id` say about the argument at `pos` of a call
-    /// with a `result`; `None` where a body answers instead.
-    fn declared_arg(&self, func_id: FuncId, pos: usize, result: TypeId) -> Option<ArgClauses> {
-        let callee = &*self.functions[func_id.index()].borrow();
-        callee
-            .body
-            .is_none()
-            .then(|| self.clauses_at(callee, pos, result))
-    }
-
-    fn clauses_at(&self, callee: &NirFunction, pos: usize, result: TypeId) -> ArgClauses {
+    /// What a bodyless callee's clauses say about the argument at `pos` of a call
+    /// with a `result`.
+    fn declared_arg(&self, callee: &NirFunction, pos: usize, result: TypeId) -> ArgClauses {
         // Every declaration answers the same way, wherever it comes from, from
         // what its `#[storage]` implies. Only a callee nothing describes is
         // refused.

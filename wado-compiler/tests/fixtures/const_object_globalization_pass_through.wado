@@ -1,14 +1,13 @@
 // A callee that hands its argument straight back keeps nothing, so it raises no
 // obligation of its own. The object lands in the caller, where every read of it
-// is asked about.
-// `#[storage(part_of_args)]` declares this, and `builtin::black_box` says it
-// of a by-value parameter.
+// is asked about. `#[storage(part_of_args)]` declares this, and
+// `builtin::black_box` says it of a by-value parameter.
 //
 // `#[inline(never)]` keeps each call out of the caller's template block. A
 // tainted node anywhere under a block taints the block's value
 // (`Taint::subtree_tainted`), so inlining one into `${…}` would refuse the query
 // for a reason that has nothing to do with the pass-through.
-//
+
 use { println, Stdout } from "core:cli";
 
 struct Weights {
@@ -47,7 +46,7 @@ fn bump() -> f64 {
     return total_bias(&b);
 }
 
-// Written through an element of a list the compiler infers the type of.
+// The same, through an element of a list: `black_box` serves both types.
 #[inline(never)]
 fn mark(i: i32) -> i32 {
     let mut xs: List<i32> = builtin::black_box([1, 2, 3]);
