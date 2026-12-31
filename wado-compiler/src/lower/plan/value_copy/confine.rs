@@ -88,7 +88,7 @@ impl ParamEscape {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
-    /// A body-less function with a declaration link snapshot.
+    /// A body-less function whose declaration states its facts.
     Declared,
     ValueCopy,
     HasBody,
@@ -176,9 +176,9 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    /// A body-less callee reads the declaration link snapshot, found by the
-    /// generic name for a monomorphized instance absent from the table. One
-    /// with no snapshot states nothing, so it is opaque.
+    /// A body-less callee reads its declaration, found by the generic name for a
+    /// monomorphized instance absent from the table. One with none states
+    /// nothing, so it is opaque.
     fn kind(&self, func: &FunctionRef) -> Kind {
         if let Some(kind) = self.kinds.get(&func.module_source, &func.name) {
             return *kind;

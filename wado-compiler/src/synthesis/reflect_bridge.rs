@@ -70,8 +70,8 @@ fn subjects(flat: &FlatPackage) -> Subjects {
 /// names one of.
 pub fn synthesize_reflect_bridges(flat: &mut FlatPackage) {
     let mut generated = Vec::new();
-    let subjects = subjects(flat);
-    collect_struct_bridges(flat, &subjects, &mut generated);
+    let mut subjects = subjects(flat);
+    collect_struct_bridges(flat, &mut subjects, &mut generated);
     collect_variant_bridges(flat, &subjects, &mut generated);
     // The generators mark moves for drop elaboration, which has already run.
     for function in &generated {
@@ -80,13 +80,13 @@ pub fn synthesize_reflect_bridges(flat: &mut FlatPackage) {
     flat.functions.extend(generated);
 }
 
-/// `$field_get$S$F` and `$field_ref$S$F` for each `ReflectStruct`-derived
-/// struct, and for each anonymous shape only a substitution reached, which
+/// `$field_get$S$F` and `$field_ref$S$F` for each subject that is a
+/// `ReflectStruct`-derived struct, and for each anonymous shape only a substitution reached, which
 /// synthesis did not see; `$hole_get$S$V`,
 /// `$hole_ref$S$V` and `$template_segment$S` where that shape is a template's.
 fn collect_struct_bridges(
     flat: &FlatPackage,
-    subjects: &Subjects,
+    subjects: &mut Subjects,
     generated: &mut Vec<Rc<RefCell<TirFunction>>>,
 ) {
     let targets: Vec<usize> = {
@@ -105,13 +105,6 @@ fn collect_struct_bridges(
             .collect()
     };
 
-    // The subject is the bridge's identity, so a type reached twice — the same
-    // instantiation appearing more than once in `flat.structs` — collapses onto
-    // one helper, as the variant path already does.
-    // Keyed on the subject's mangle, not its `TypeId`: the mangle is what the
-    // helper is named after, so two ids that spell the same way would still
-    // produce one name twice. The variant path keys the same way.
-    let mut seen_subjects: IndexSet<String> = IndexSet::default();
     for index in targets {
         let decl = &flat.structs[index];
         let fields: Vec<(TypeId, u32)> = decl.fields.iter().map(|f| (f.type_id, f.index)).collect();
@@ -127,7 +120,8 @@ fn collect_struct_bridges(
             .type_table
             .borrow()
             .mangle_type_arg_for_generic(subject);
-        if !subjects.contains_key(&subject_mangle) || !seen_subjects.insert(subject_mangle) {
+        // Taken, since `flat.structs` may hold one instantiation twice.
+        if subjects.shift_remove(&subject_mangle).is_none() {
             continue;
         }
         let shape: Option<TemplateShape> = match decl.def {
@@ -150,8 +144,8 @@ fn collect_struct_bridges(
     }
 }
 
-/// `$case_extract$V$P` / `$case_construct$V$P` for each `ReflectVariant`-derived
-/// variant type. A generic variant keeps a single declaration, so its instances
+/// `$case_extract$V$P` / `$case_construct$V$P` for each subject that is a
+/// variant. A generic variant keeps a single declaration, so its instances
 /// are the `Variant` types naming it with arguments.
 fn collect_variant_bridges(
     flat: &FlatPackage,
