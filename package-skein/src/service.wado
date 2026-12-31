@@ -14,14 +14,16 @@ use {
     Trailers,
 } from "wasi:http";
 use { AppView, Bluesky } from "./bluesky.wado";
-use { answer, Reply, RequestHeaders } from "./mcp.wado";
+use { answer, Reply, RequestHeaders, Subscription } from "./mcp.wado";
 
 /// A call's arguments are a few short strings.
 global MAX_REQUEST_BYTES: i32 = 65_536;
 
-/// How often a quiet subscription is written to: a proxy closes an idle
-/// connection, and a write is what tells that the client has left.
-global KEEP_ALIVE: Duration = 15_000_000_000;
+/// How long a subscription is held. The client then opens another, so it finds a
+/// newer server even where the old one keeps the connections it has, as a Worker
+/// may. Nothing is sent meanwhile to keep it alive: that costs processor time,
+/// of which Cloudflare's free plan gives a request 10 ms.
+global SUBSCRIPTION_LIFETIME: Duration = 90_000_000_000;
 
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Request, Response, Client, MonotonicClock) {
     let reply = reply_to(move request);
@@ -30,7 +32,7 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Re
     let mut fields: List<[FieldName, FieldValue]> = [];
     if !reply.body.is_empty() {
         fields.push(["content-type", b"application/json"]);
-    } else if !reply.subscription.is_empty() {
+    } else if reply.subscription matches { Some(_) } {
         fields.push(["content-type", b"text/event-stream"]);
         fields.push(["cache-control", b"no-store"]);
         fields.push(["x-accel-buffering", b"no"]);
@@ -47,26 +49,26 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Re
 
     task return Result::<Response, ErrorCode>::Ok(move response);
 
-    if reply.subscription.is_empty() {
-        body_tx.write_all(reply.body.bytes().collect());
+    if let Some(subscription) = reply.subscription {
+        hold(&body_tx, &subscription);
     } else {
-        keep_open(&body_tx, reply.subscription);
+        body_tx.write_all(reply.body.bytes().collect());
     }
     (move body_tx).drop();
     (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
 }
 
-/// Send `messages` as server-sent events, and then comments until the client
-/// leaves.
-fn keep_open(out: &StreamWritable<u8>, messages: List<String>) with (StreamWritable, MonotonicClock) {
-    let mut text = "";
-    for let message of messages {
-        text.push_str(`data: ${message}\n\n`);
+fn hold(out: &StreamWritable<u8>, subscription: &Subscription) with (StreamWritable, MonotonicClock) {
+    for let message of subscription.beginning {
+        send_event(&out, message);
     }
-    while out.write_all(text.bytes().collect()) == CopyResult::Completed {
-        MonotonicClock::wait_for(KEEP_ALIVE).wait();
-        text = ":\n\n";
-    }
+    MonotonicClock::wait_for(SUBSCRIPTION_LIFETIME).wait();
+    send_event(&out, subscription.end);
+}
+
+/// Send `message` as a server-sent event.
+fn send_event(out: &StreamWritable<u8>, message: String) with StreamWritable {
+    out.write_all(`data: ${message}\n\n`.bytes().collect());
 }
 
 fn reply_to(request: Request) -> Reply with (Request, Client) {

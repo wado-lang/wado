@@ -103,13 +103,15 @@ test "a subscription is acknowledged, then told that the tools changed" {
     };
     let reply = listen(`"a"`, `,"notifications":{"toolsListChanged":true,"promptsListChanged":true}`);
     assert reply.status == 200 && reply.body.is_empty();
-    assert reply.subscription == [
+    let subscription = reply.subscription.unwrap();
+    assert subscription.beginning == [
         `{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged","params":{"_meta":{"io.modelcontextprotocol/subscriptionId":"a"},"notifications":{"toolsListChanged":true}}}`,
         `{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{"_meta":{"io.modelcontextprotocol/subscriptionId":"a"}}}`,
     ] as List<String>;
-    let unwanted = listen("1", `,"notifications":{}`);
-    assert unwanted.subscription.len() == 1;
-    assert unwanted.subscription[0].contains(`"io.modelcontextprotocol/subscriptionId":1},"notifications":{}`);
+    assert subscription.end == `{"jsonrpc":"2.0","id":"a","result":{"resultType":"complete","_meta":{"io.modelcontextprotocol/subscriptionId":"a"}}}`;
+    let unwanted = listen("1", `,"notifications":{}`).subscription.unwrap().beginning;
+    assert unwanted.len() == 1;
+    assert unwanted[0].contains(`"io.modelcontextprotocol/subscriptionId":1},"notifications":{}`);
     assert listen("1", "").status == 400;
 }
 

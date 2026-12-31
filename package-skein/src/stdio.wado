@@ -32,8 +32,10 @@ pub fn serve() with (Stdin, Stdout, Bluesky) {
             if !reply.body.is_empty() {
                 println(reply.body);
             }
-            for let message of reply.subscription {
-                println(message);
+            if let Some(subscription) = reply.subscription {
+                for let message of subscription.beginning {
+                    println(message);
+                }
             }
         }
         if chunk.result != CopyResult::Completed {

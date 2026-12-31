@@ -44,9 +44,15 @@ pub struct Reply {
     pub status: u16,
     /// One JSON-RPC message, or empty for none.
     pub body: String = "",
-    /// In place of a body, the messages that begin a subscription. It then stays
-    /// open with nothing more to say, until the client or the server ends it.
-    pub subscription: List<String> = [],
+    /// In place of a body, a subscription to hold open.
+    pub subscription: Option<Subscription> = null,
+}
+
+/// Between its beginning and its end a subscription has nothing to say.
+pub struct Subscription {
+    pub beginning: List<String>,
+    /// What the server sends if it is the one to end it.
+    pub end: String,
 }
 
 struct Failure {
@@ -58,7 +64,7 @@ struct Failure {
 
 variant Outcome {
     Result(Value),
-    Subscription(List<String>),
+    Subscription(Subscription),
 }
 
 /// Answer the JSON-RPC message in `body`. Only one sent over HTTP has `headers`.
@@ -87,7 +93,10 @@ pub fn answer(headers: &Option<RequestHeaders>, body: &ByteList) -> Reply with B
             status: 200,
             body: `{"jsonrpc":"2.0","id":${id.unwrap()},"result":${to_string(&result).unwrap()}}`,
         },
-        Ok(Subscription(messages)) => Reply { status: 200, subscription: messages },
+        Ok(Subscription(subscription)) => Reply {
+            status: 200,
+            subscription: Option::<Subscription>::Some(subscription),
+        },
         Err(failure) => failed(id, failure),
     };
 }
@@ -155,28 +164,31 @@ fn dispatch(
             tools: Value::List(TOOLS.iter_value().map(|t| t.definition()).collect()),
         }))),
         "tools/call" => call_tool(&params).map(&|result| Outcome::Result(result)),
-        "subscriptions/listen" => begin_subscription(&id, &params).map(&|messages| Outcome::Subscription(messages)),
+        "subscriptions/listen" => subscribe(&id, &params).map(&|subscription| Outcome::Subscription(subscription)),
         _ => Result::Err(Failure { status: 404, code: METHOD_NOT_FOUND, message: `Method not found: ${method}` }),
     };
 }
 
-/// The messages that begin the subscription `id`. The tools change only with the
-/// server itself, which ends every subscription. So the client opening one may
-/// hold an earlier server's tools, and is told at once that they changed.
-fn begin_subscription(id: &String, params: &Value) -> Result<List<String>, Failure> {
+/// The subscription `id`. The tools change only with the server itself, which
+/// ends every subscription. So the client opening one may hold an earlier
+/// server's tools, and is told at once that they changed.
+fn subscribe(id: &String, params: &Value) -> Result<Subscription, Failure> {
     let Some(wanted) = member(&params, "notifications") else {
         return Result::Err(invalid_params(400, "params.notifications must be an object"));
     };
     let is_wanted = member(&wanted, "toolsListChanged") matches { Some(Bool(true)) };
     let meta = `"_meta":{"io.modelcontextprotocol/subscriptionId":${id}}`;
     let agreed = if is_wanted { `{"toolsListChanged":true}` } else { "{}" };
-    let mut messages: List<String> = [
+    let mut beginning: List<String> = [
         `{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged","params":{${meta},"notifications":${agreed}}}`,
     ];
     if is_wanted {
-        messages.push(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{${meta}}}`);
+        beginning.push(`{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{${meta}}}`);
     }
-    return Result::Ok(messages);
+    return Result::Ok(Subscription {
+        beginning,
+        end: `{"jsonrpc":"2.0","id":${id},"result":{"resultType":"complete",${meta}}}`,
+    });
 }
 
 /// The protocol version a request names in its metadata.
