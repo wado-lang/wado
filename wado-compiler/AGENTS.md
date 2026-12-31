@@ -11,6 +11,9 @@ The Wado compiler crate. The standard library under `lib/` has its own
 - Nothing in this crate writes to a stream: `println!`, `eprintln!` and `dbg!`
   are denied at the crate root. A user-facing message goes through `Logger` and
   a developer trace through `compiler_trace!`.
+- Nothing in this crate reads the environment: the host passes what a compile is
+  to do in `CompilerOptions`. A switch for whoever develops the compiler goes in
+  `DeveloperOptions`.
 - An `assert!` states an invariant the compiler establishes for itself. What a
   source file can violate is a `Diagnostic`: a panic on user input is a crash,
   whatever it asserts.

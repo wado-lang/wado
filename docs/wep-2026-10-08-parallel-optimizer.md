@@ -211,7 +211,7 @@ which callees to clone or which parameters to drop, stay sequential.
   pool, for one). `licm` still writes some bodies it does not change, and
   `const_object_globalization` memoizes per visit.
 - The DCE closure runs on one thread.
-- Developer traces (`WADO_TRACE`) interleave across threads, so their order
+- Developer traces (`--compiler-trace`) interleave across threads, so their order
   varies between runs.
 - The frontend and the backend stay sequential.
 - A sweep clones the callees the interpreter may read, and a clone keeps every

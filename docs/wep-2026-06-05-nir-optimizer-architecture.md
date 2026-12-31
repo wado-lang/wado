@@ -391,7 +391,7 @@ Self CPU on `json_twitter`, sampled with `samply`.
 
 ### What the value tier buys
 
-`WADO_SKIP_PASS=<pass> wado test -O2 --allocator freelist --report-fuel` over
+`wado test -O2 --allocator freelist --report-fuel --compiler-skip-optimizer-pass <pass>` over
 twenty fuel regions of ten benchmarks, and the size of four compiled
 benchmarks. A positive figure is a loss when the pass is skipped. Nine regions
 move under none of them.
@@ -406,7 +406,7 @@ move under none of them.
 
 ### What the pool reaches
 
-`WADO_TRACE=arena_census`.
+`--compiler-trace arena_census`.
 
 | At end-of-optimize                         | `sqlite_parse` | `json_twitter` |
 | ------------------------------------------ | -------------: | -------------: |
@@ -414,7 +414,7 @@ move under none of them.
 | Arena expressions per reachable expression |         2.15 × |         2.78 × |
 | Arena statements per reachable statement   |         2.64 × |         3.51 × |
 
-`WADO_TRACE=freeze_refusals`. These describe the program the optimizer sees,
+`--compiler-trace freeze_refusals`. These describe the program the optimizer sees,
 not its output: how much a freeze promotes, and how many local reads a
 flow-free value query could resolve.
 

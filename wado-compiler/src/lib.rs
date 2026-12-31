@@ -36,6 +36,7 @@ mod cut_memo;
 pub mod defs;
 pub(crate) mod demanded_imports;
 pub(crate) mod dependency_snapshot;
+pub mod developer;
 pub(crate) mod divergence;
 pub mod doc;
 pub mod effect_check;
@@ -163,6 +164,7 @@ pub use compiler_host::{
     ProbeRequest, Severity, SourceError, SourceReader,
 };
 use compiler_host::{ErasedHost, LocalBoxFuture};
+use developer::DeveloperOptions;
 pub use logger::{Bail, Logger};
 pub use remarks::{
     EntryCode, Remark, collect_const_region_remarks, collect_param_gate_remarks,
@@ -504,10 +506,6 @@ pub const MAX_INLINE_THRESHOLD: usize = 1 << 15;
 /// the level decides".
 #[derive(Debug, Clone, Default)]
 pub struct OptOverrides {
-    /// Passes to skip, named as `WADO_LIST_PASSES` lists them, or one run of a
-    /// pass as `WADO_SKIP_PASS` names it. A test names the pass whose work it
-    /// checks, and shows that the check fails without it.
-    pub skip_passes: Vec<String>,
     pub inline_threshold: Option<usize>,
     /// The threshold at a call site a profile measured hot.
     pub inline_hot_callsite_threshold: Option<usize>,
@@ -560,6 +558,8 @@ pub struct CompilerOptions {
     /// What to override in the optimizer instead of taking `opt_level`'s
     /// defaults.
     pub opt: OptOverrides,
+    /// What to show or leave out for whoever develops the compiler.
+    pub developer: DeveloperOptions,
     /// Log level for compiler diagnostics.
     /// When `None`, uses the default (`Info`).
     pub log_level: Option<LogLevel>,
@@ -645,6 +645,7 @@ impl Default for CompilerOptions {
             skip_validation: false,
             retain_wir: false,
             opt: OptOverrides::default(),
+            developer: DeveloperOptions::default(),
             log_level: None,
             allocator: None,
             invocations: kiln::InvocationIndex::default(),
@@ -1630,7 +1631,11 @@ fn compile_erased<'a>(
     filename: Option<&'a str>,
     options: CompilerOptions,
 ) -> LocalBoxFuture<'a, Result<CompileResult, CompileFailure>> {
-    Box::pin(compile_body(source, host, filename, options))
+    let developer = options.developer.clone();
+    developer::scoped(
+        &developer,
+        Box::pin(compile_body(source, host, filename, options)),
+    )
 }
 
 async fn compile_body(
@@ -1752,6 +1757,7 @@ async fn resolve_inline_providers(
             is_provider: true,
             opt_level: parent.opt_level,
             opt: parent.opt.clone(),
+            developer: parent.developer.clone(),
             log_level: parent.log_level,
             codegen_flags: parent.codegen_flags.clone(),
             params: parent.params.clone(),
@@ -2045,7 +2051,6 @@ fn build_after_load<H: CompilerHost>(
     mut views: Option<&mut DumpViews>,
     checked_marks: CheckedMarks<'_>,
 ) -> Result<Pipeline, Bail> {
-    let _skipped = optimize::pass_dump::SkipScope::enter(&options.opt.skip_passes);
     let module_name = filename.unwrap_or_else(|| "module".to_string());
     // Kept for attributing optimizer remarks to the entry file; `module_name`
     // itself is moved into the `Package` before remarks are emitted.
@@ -2857,7 +2862,7 @@ fn build_after_load<H: CompilerHost>(
     // `remarks` and WEP `wep-2026-06-03-optimizer-remarks.md`. Gated on the log
     // level so the NIR walk is skipped entirely when remarks would be filtered
     // out (the default CLI level is `warn`), unless its trace is asked for.
-    if remarks_logged || trace::filter().enabled(remarks::CONST_REGION_TRACE) {
+    if remarks_logged || trace::enabled(remarks::CONST_REGION_TRACE) {
         let entry = EntryCode::new(&nir, &space_modules);
         let needless_vouched = remarks::needless_vouched_calls(&nir, &entry, &marked_calls);
         let needless_vouched = match reverify {
@@ -3033,6 +3038,8 @@ impl Reverify {
         let logger = Logger::new(host, LogLevel::Off);
         loop {
             let checked = needless.keys().copied().collect();
+            // A compile of its own, so it skips the runs the first one did.
+            let _scope = developer::Scope::enter(&self.options.developer);
             let Ok(Pipeline::Reverified(removed)) = build_after_load(
                 self.load_result.clone(),
                 self.dependencies.clone(),
@@ -3138,7 +3145,11 @@ fn dump_erased<'a>(
     options: CompilerOptions,
     inline_decisions: Option<&'a str>,
 ) -> LocalBoxFuture<'a, Result<DumpResult, Bail>> {
-    Box::pin(dump_body(source, host, filename, options, inline_decisions))
+    let developer = options.developer.clone();
+    developer::scoped(
+        &developer,
+        Box::pin(dump_body(source, host, filename, options, inline_decisions)),
+    )
 }
 
 async fn dump_body(

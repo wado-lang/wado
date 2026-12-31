@@ -28,8 +28,8 @@ use crate::cache::BuildOwner;
 use crate::compile::{self, Artifact, CompileFlags, CompileOptions, EntryPackage};
 use crate::input_cache::{OwnedCache, Slot};
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, EmbedPolicy, GraphKnobOpt, GraphKnobs,
-    HostKnobOpt, HostKnobs, cores,
+    CompileKnobOpt, CompileKnobs, DeveloperKnobOpt, EmbedOpt, EmbedOptions, EmbedPolicy,
+    GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, cores,
 };
 use crate::manifest::{self, EntryPointKind, openable_dir};
 use crate::metadata_embed::embed_metadata_sections;
@@ -161,6 +161,7 @@ fn format_usage() -> String {
             .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(EmbedOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
+            .with_developer_knobs()
             .render()
     )
     .unwrap();
@@ -184,6 +185,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(d) = args::match_opt(&arg, DeveloperKnobOpt::ALL, |d| d.spec()) {
+            knobs.apply_developer(d, &mut parser)?;
         } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
             graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {

@@ -48,8 +48,8 @@ use crate::parallel::Executor;
 /// cannot trade unbounded code size for constant propagation;
 /// `--optimize-specializations` overrides it. Clones are minted first come,
 /// first served and a dead one still counts, so a cap a real program reaches
-/// decides by visit order which calls specialize. `WADO_TRACE=param_specialize`
-/// names each callee it turned down.
+/// decides by visit order which calls specialize. The `param_specialize`
+/// developer trace names each callee it turned down.
 pub(super) const MAX_TOTAL_SPECIALIZATIONS: usize = 4096;
 
 /// Largest callee body (expression nodes) worth cloning. A body this large

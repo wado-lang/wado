@@ -510,5 +510,6 @@ wado check --world test --log-level info lib.wado  # a library with test blocks
 `wado spec diagnostics#remarks` lists each remark with an example.
 
 What a pass decided or missed is a developer trace instead, for work on the
-compiler. `WADO_TRACE=<target>` prints one, and § Output of `docs/compiler.md`
-says which kind of output is which.
+compiler. `--compiler-trace <target>` prints one, and § Output of
+`docs/compiler.md` says which kind of output is which. The `optimizer-debug`
+skill covers the rest of the `--compiler-*` options.

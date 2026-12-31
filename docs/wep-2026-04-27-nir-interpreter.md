@@ -203,8 +203,8 @@ than by what looks important.
   body. It fires from the final IR, never from a refusal a pass recorded, so it
   retires itself as the fold reaches each shape. A region or a call nothing
   explains is no remark, since its author has nothing to change.
-  `WADO_TRACE=const_region` names those.
-- `WADO_TRACE=ctfe_call` names what each declined call wanted that the frame
+  `--compiler-trace const_region` names those.
+- `--compiler-trace ctfe_call` names what each declined call wanted that the frame
   could not give, `ctfe_stmt` the statement a frame abandoned at, and
   `region_seed` every refusal along the fold path, under the function it walked.
   The remark reports the region, the traces the call and the statement inside it.

@@ -3,8 +3,9 @@
 The optimizer rewrites NIR ([WEP: NIR](./wep-2026-05-11-nir.md)), then a smaller
 set of passes rewrites WIR before emission. This document says what each pass
 does, one section per pass, in the order `src/optimize.rs` and
-`src/wir_optimize.rs` run them. A heading is the name `WADO_LIST_PASSES` prints
-and `WADO_SKIP_PASS` takes, without its `nir/` or `wir/` prefix. How a pass
+`src/wir_optimize.rs` run them. A heading is the name
+`--compiler-list-optimizer-passes` prints and
+`--compiler-skip-optimizer-pass` takes, without its `nir/` or `wir/` prefix. How a pass
 works is its module doc's to say.
 
 ## Philosophy
@@ -46,7 +47,7 @@ the whole program. No level sets it.
 
 Specializing a callee on its constant arguments mints a clone per distinct set
 of constants, up to a cap per module. `--optimize-specializations <n>` sets the
-cap. `WADO_TRACE=param_specialize` names each callee that kept its general
+cap. `--compiler-trace param_specialize` names each callee that kept its general
 version because of it.
 
 Lowering, at every level, compiles a copy of a function for each closure passed
@@ -54,7 +55,7 @@ to it, so the copy calls the closure directly. A large function that would need
 more than four copies is compiled once instead, and calls its closures
 indirectly. `--optimize-closure-specializations <n>` sets that limit. Copies for
 a closure that a loop runs do not count toward it, and are always made.
-`WADO_TRACE=closure_specialize` names each function compiled once this way.
+`--compiler-trace closure_specialize` names each function compiled once this way.
 
 A pass reports a change only when it made one, because the fixed-point loop
 stops once no pass reports a change. At `-O2`, `-O3`, and `-Os` the loop must
@@ -77,7 +78,7 @@ Of the NIR passes, `-O0` runs only DCE, and of the WIR passes, what
 ## Lowering
 
 Lowering makes a few decisions an optimizer would otherwise make. Each is named
-like a pass, so `WADO_SKIP_PASS` can turn it off.
+like a pass, so `--compiler-skip-optimizer-pass` can turn it off.
 
 ### `lower/value_copy/move`
 
@@ -138,7 +139,7 @@ backtrace or a profile names the merged function after its first instance.
 #### DCE
 
 Remove unreachable functions, types, globals, literals, and imports. It runs
-again after the loop, and no `WADO_SKIP_PASS` name skips it.
+again after the loop, and `--compiler-skip-optimizer-pass` has no name for it.
 
 #### `dead_field`
 

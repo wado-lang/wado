@@ -134,8 +134,8 @@ fn successive_programs_over_one_dependency_compile_on_its_snapshot() {
     )
     .unwrap();
     let output = wado_in(&app)
-        .env("WADO_TRACE", "dependency_snapshot")
-        .args(["test", "app_test.wado"])
+        .args(["test", "--compiler-trace", "dependency_snapshot"])
+        .arg("app_test.wado")
         .output()
         .unwrap();
     assert_compiled_on_a_snapshot(&output);
@@ -172,9 +172,10 @@ fn a_dependencys_generated_module_compiles_on_its_snapshot() {
         .unwrap();
     }
     let output = wado_in(&app)
-        .env("WADO_TRACE", "dependency_snapshot")
         .args([
             "test",
+            "--compiler-trace",
+            "dependency_snapshot",
             "-p",
             "1",
             "t1_test.wado",

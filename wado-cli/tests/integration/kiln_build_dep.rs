@@ -966,6 +966,51 @@ export fn run() with Stdout {{
         ));
 }
 
+/// A `--compiler-*` option reaches a generator's compile, cached or not, and
+/// what it builds is not taken for what a run without the option builds.
+#[test]
+fn a_compiler_option_reaches_the_generators_compile() {
+    let tmp = tempfile::tempdir().unwrap();
+    greeting_generator(&tmp.path().join("gen"), "generated");
+    let app = tmp.path().join("app");
+    fs::create_dir_all(&app).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+         [build-dependencies]\n\"lib:gen\" = { path = \"../gen\" }\n",
+    )
+    .unwrap();
+    fs::write(app.join("schema.idl"), "anything\n").unwrap();
+    fs::write(
+        app.join("greet.wado"),
+        "use { greeting } from \"./schema.idl\" with { generator: { module: \"lib:gen\" } };\n\
+         pub fn hello() -> String { return greeting(); }\n",
+    )
+    .unwrap();
+    let check = |options: &[&str]| {
+        wado_in(&app)
+            .arg("check")
+            .args(options)
+            .arg("greet.wado")
+            .assert()
+            .success()
+    };
+    check(&[]);
+    let index = || fs::read(app.join("build/kiln/generators.json")).unwrap();
+    let recorded = index();
+    // `check` compiles the module itself at `-O0`, which inlines nothing, so
+    // only the generator's compile runs this pass.
+    let traced = check(&[
+        "--compiler-dump-after-optimizer-pass",
+        "nir/inline",
+        "--compiler-skip-optimizer-pass",
+        "nir/licm",
+    ]);
+    traced.stderr(predicate::str::contains("=== NIR after nir/inline ==="));
+    assert_eq!(recorded, index());
+    check(&["--log-level", "debug"]).stderr(predicate::str::contains("kiln/run"));
+}
+
 /// A clause in a file no `wado.toml` governs has no `[build-dependencies]` to
 /// name its generator through, whatever its importer declares.
 #[test]

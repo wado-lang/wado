@@ -1,5 +1,5 @@
-//! The stderr [`TraceSink`] every native host installs, so `WADO_TRACE` and
-//! `WADO_DUMP_PASS_*` reach a stream wherever the compiler is driven from.
+//! The stderr [`TraceSink`] every native host installs, so a developer trace
+//! reaches a stream wherever the compiler is driven from.
 
 use wado_compiler::{TraceSink, set_trace_sink};
 

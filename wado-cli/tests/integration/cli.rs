@@ -256,8 +256,8 @@ fn test_specialization_cap_is_traced() {
     let traced = "[param_specialize] reached the cap of 0 clones: ";
     let compile = |target: &str, extra: &[&str]| {
         wado()
-            .env("WADO_TRACE", target)
-            .args(["compile", "--log-level", "info", "-o"])
+            .args(["compile", "--compiler-trace", target])
+            .args(["--log-level", "info", "-o"])
             .arg(tmp.path().join("out.wasm"))
             .args(extra)
             .arg(&main)
@@ -279,8 +279,7 @@ fn test_shared_closure_callee_is_traced() {
         .join("../wado-compiler/tests/fixtures/closure_param_large_callee_shared.wado");
     let compile = |extra: &[&str]| {
         wado()
-            .env("WADO_TRACE", "closure_specialize")
-            .args(["compile", "-o"])
+            .args(["compile", "--compiler-trace", "closure_specialize", "-o"])
             .arg(tmp.path().join("out.wasm"))
             .args(extra)
             .arg(&fixture)
@@ -303,8 +302,8 @@ fn test_unexplained_constant_is_traced() {
         .join("../wado-compiler/tests/fixtures/const_object_globalization_impure_call.wado");
     let compile = |target: &str| {
         wado()
-            .env("WADO_TRACE", target)
-            .args(["compile", "--log-level", "info", "-o"])
+            .args(["compile", "--compiler-trace", target])
+            .args(["--log-level", "info", "-o"])
             .arg(tmp.path().join("out.wasm"))
             .arg(&fixture)
             .assert()
@@ -1997,15 +1996,58 @@ fn test_run_announces_nothing() {
         .stderr(predicate::str::is_empty());
 }
 
-/// Traces reach stderr, which every `optimizer-debug` recipe depends on.
+/// Every subcommand that compiles takes the `--compiler-*` options, and lists
+/// them apart from the options for whoever writes a program.
 #[test]
-fn test_trace_env_var_reaches_stderr() {
-    wado()
-        .env("WADO_LIST_PASSES", "1")
-        .args(["run", "example/hello.wado"])
-        .assert()
-        .success()
-        .stderr(predicate::str::contains("[pass] nir/"));
+fn test_every_compiling_subcommand_takes_the_compiler_options() {
+    for command in [
+        "build", "check", "compile", "dump", "exe", "lean", "run", "serve", "test",
+    ] {
+        let help = wado()
+            .args([command, "--compiler-trace", "inline"])
+            .args(["--compiler-list-optimizer-passes", "--help"])
+            .assert()
+            .success();
+        let help = String::from_utf8(help.get_output().stderr.clone()).unwrap();
+        let (_, developer) = help
+            .split_once("\nFor developing the compiler itself")
+            .unwrap_or_else(|| panic!("`wado {command} --help` has no such heading:\n{help}"));
+        assert_eq!(developer.matches("  --compiler-").count(), 5, "{help}");
+    }
+}
+
+/// What a `--compiler-*` option prints reaches stderr, which every
+/// `optimizer-debug` recipe depends on.
+#[test]
+fn test_compiler_options_print_to_stderr() {
+    let run = |options: &[&str]| {
+        wado()
+            .arg("run")
+            .args(options)
+            .arg("example/hello.wado")
+            .assert()
+            .success()
+    };
+    let listed = "[pass] nir/inline\n";
+    run(&["--compiler-list-optimizer-passes"]).stderr(predicate::str::contains(listed));
+    run(&[
+        "--compiler-dump-before-optimizer-pass",
+        "nir/inline",
+        "--compiler-dump-after-optimizer-pass",
+        "wir/peephole, nir/inline",
+    ])
+    .stderr(
+        predicate::str::contains("=== NIR before nir/inline ===")
+            .and(predicate::str::contains("=== NIR after nir/inline ==="))
+            .and(predicate::str::contains(listed).not()),
+    );
+    run(&[
+        "--compiler-skip-optimizer-pass",
+        "nir/inline",
+        "--compiler-dump-after-optimizer-pass",
+        "nir/inline",
+    ])
+    .stderr(predicate::str::is_empty());
 }
 
 #[test]
@@ -2476,19 +2518,25 @@ fn test_a_package_root_is_found_where_the_module_path_names() {
 }
 
 #[test]
-fn test_test_keys_its_cache_by_the_compilers_environment() {
-    // The compiler reads `WADO_*` itself, and they change what it emits.
+fn test_test_reruns_a_passed_file_under_a_compiler_option() {
+    // A pass from the cache compiles nothing, so it would print nothing.
     let tmp = tempfile::tempdir().unwrap();
     let main = tmp.path().join("env_test.wado");
     std::fs::write(&main, "test \"t\" {\n    assert 1 + 1 == 2;\n}\n").unwrap();
-    wado().arg("test").arg(&main).assert().success();
-    wado()
-        .env("WADO_SKIP_PASS", "inline")
-        .arg("test")
-        .arg(&main)
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("cached:").not());
+    let run = |options: &[&str]| {
+        wado()
+            .arg("test")
+            .args(options)
+            .arg(&main)
+            .assert()
+            .success()
+    };
+    run(&[]);
+    for _ in 0..2 {
+        run(&["--compiler-skip-optimizer-pass", "nir/inline"])
+            .stdout(predicate::str::contains("cached:").not());
+    }
+    run(&[]).stdout(predicate::str::contains("cached:"));
 }
 
 /// A file without tests compiles to the same outcome while nothing it read

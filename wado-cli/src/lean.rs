@@ -10,7 +10,7 @@ use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
 use crate::compile::{Settled, load_nearest_manifest, load_source};
-use crate::knobs::{CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs};
+use crate::knobs::{CompileKnobOpt, CompileKnobs, DeveloperKnobOpt, GraphKnobOpt, GraphKnobs};
 
 pub struct LeanOptions {
     pub input: String,
@@ -92,6 +92,7 @@ fn format_usage() -> String {
             .add(Opt::ALL, |o| o.spec())
             .add(Opt::KNOBS, |o| o.spec())
             .add(GraphKnobOpt::ALL, |o| o.spec())
+            .with_developer_knobs()
             .render()
     )
     .unwrap();
@@ -109,6 +110,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<LeanOptions, CliExit> {
     while let Some(arg) = args::next_arg(&mut parser)? {
         if let Some(k) = args::match_opt(&arg, Opt::KNOBS, |k| k.spec()) {
             knobs.apply(k, &mut parser)?;
+        } else if let Some(d) = args::match_opt(&arg, DeveloperKnobOpt::ALL, |d| d.spec()) {
+            knobs.apply_developer(d, &mut parser)?;
         } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
             graph.apply(g);
         } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {

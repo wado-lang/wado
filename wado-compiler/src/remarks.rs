@@ -558,7 +558,7 @@ fn branch_gate(body: &Body, node: NodeRef) -> Option<(Operand, Span)> {
     }
 }
 
-/// The `WADO_TRACE` target of the constants [`collect_const_region_remarks`]
+/// The developer trace target of the constants [`collect_const_region_remarks`]
 /// finds no cause for.
 pub(crate) const CONST_REGION_TRACE: &str = "const_region";
 
@@ -634,7 +634,7 @@ pub fn collect_const_region_remarks(package: &NirPackage, entry: &EntryCode) -> 
 /// Report that the `what` at `span` computes a constant at run time. Without a
 /// `cause` its author has nothing to change: the fold waits on a value the
 /// engine cannot represent rather than a body it cannot run. So that is a
-/// developer trace, and `WADO_TRACE=ctfe_stmt` locates the value.
+/// developer trace, and the `ctfe_stmt` one locates the value.
 fn report_constant(
     sink: &mut RemarkSink,
     what: &str,

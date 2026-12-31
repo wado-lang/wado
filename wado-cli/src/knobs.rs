@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use lexopt::Parser;
 use wado_compiler::LogLevel;
+use wado_compiler::developer::{DeveloperOptions, comma_list};
 use wado_compiler::param_resolution::ParamInputs;
 use wado_compiler::pgo::{Cutoff, Percent};
 
@@ -17,8 +18,8 @@ use crate::graph_access::set_graph_access;
 use crate::host_memory::{FreedMemory, set_freed_memory};
 
 pub use wado_host::options::{
-    CompileKnobOpt, GraphKnobOpt, HostKnobOpt, OptLevel, RuntimeKnobOpt, RuntimeKnobs,
-    parse_opt_level_arg,
+    CompileKnobOpt, DeveloperKnobOpt, GraphKnobOpt, HostKnobOpt, OptLevel, RuntimeKnobOpt,
+    RuntimeKnobs, parse_opt_level_arg,
 };
 
 /// The cores this process may run on, one where the platform cannot say.
@@ -47,6 +48,9 @@ pub struct CompileKnobs {
     /// may run before it reports the chain as unsettled.
     pub generator_rounds: u32,
     pub opt: wado_compiler::OptOverrides,
+    /// The `--compiler-*` options, for every compile of the run, a Kiln
+    /// generator's and a `core:eval` program's among them.
+    pub developer: DeveloperOptions,
     /// `--optimize-threads`, where given; see [`Self::optimize_threads`].
     pub opt_threads: Option<usize>,
     pub allocator: Option<String>,
@@ -70,6 +74,7 @@ impl Default for CompileKnobs {
             no_cache: false,
             generator_rounds: wado_compiler::kiln::DEFAULT_GENERATION_ROUNDS,
             opt: wado_compiler::OptOverrides::default(),
+            developer: DeveloperOptions::default(),
             opt_threads: None,
             allocator: None,
             codegen_flags: Vec::new(),
@@ -120,6 +125,7 @@ impl CompileKnobs {
             opt_level: self.compiler_opt_level(),
             skip_validation: self.skip_validation,
             opt: self.opt.clone(),
+            developer: self.developer.clone(),
             parallelism: self.optimize_threads(),
             log_level: Some(self.log_level),
             allocator: self.allocator.clone(),
@@ -135,6 +141,33 @@ impl CompileKnobs {
     pub fn host(&self, base_path: PathBuf) -> FilesystemCompilerHost {
         FilesystemCompilerHost::with_log_level(base_path, self.log_level)
             .with_generator_rounds(self.generator_rounds)
+            .with_developer_options(self.developer.clone())
+    }
+
+    /// Apply a matched [`DeveloperKnobOpt`], consuming its value from the
+    /// parser. What a cache answers for prints nothing, so none is read.
+    pub fn apply_developer(
+        &mut self,
+        opt: DeveloperKnobOpt,
+        parser: &mut Parser,
+    ) -> Result<(), CliExit> {
+        self.no_cache = true;
+        let list = match opt {
+            DeveloperKnobOpt::ListOptimizerPasses => {
+                self.developer.list_optimizer_passes = true;
+                return Ok(());
+            }
+            DeveloperKnobOpt::Trace => &mut self.developer.trace,
+            DeveloperKnobOpt::SkipOptimizerPass => &mut self.developer.skip_optimizer_passes,
+            DeveloperKnobOpt::DumpBeforeOptimizerPass => {
+                &mut self.developer.dump_before_optimizer_passes
+            }
+            DeveloperKnobOpt::DumpAfterOptimizerPass => {
+                &mut self.developer.dump_after_optimizer_passes
+            }
+        };
+        list.extend(comma_list(&args::require_string(parser)?));
+        Ok(())
     }
 
     /// Apply a matched [`CompileKnobOpt`], consuming its value from the parser.

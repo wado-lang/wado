@@ -844,8 +844,8 @@ skipped (three runs each):
 |                            24566 |  11628 |                       0.88 |                          0.95 |
 
 ```sh
-WADO_TRACE=prelower_reach wado compile -O1 --world core:kiln/generator \
-  --log-level debug package-gale/src/generator.wado -o scratchpad/gale.wasm
+wado compile -O1 --world core:kiln/generator \
+  --compiler-trace prelower_reach --log-level debug package-gale/src/generator.wado -o scratchpad/gale.wasm
 ```
 
 The trace gives the counts and the `lower` and `optimize` spans the times. No
@@ -884,7 +884,7 @@ first fixture that exercises it, rather than surfacing as an unresolved call at
 WIR build.
 
 The two checks answer different questions and both are needed.
-`WADO_TRACE=prelower_reach` reports per compile how much of the TIR the walk
+`--compiler-trace prelower_reach` reports per compile how much of the TIR the walk
 reached, which is how to size a root set. Comparing the output bytes of every
 fixture compiled both ways is the correctness check: no fixture may differ, or
 fail in one arm alone. Some fixtures fail to compile under `--world test` either

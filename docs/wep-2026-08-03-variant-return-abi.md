@@ -365,7 +365,7 @@ of its gates block the traffic this pass sends it.
 
 #### Trait methods carry the benefit
 
-Confirmed SROA candidates at `-O2` (`WADO_TRACE=sroa_variant_return`):
+Confirmed SROA candidates at `-O2` (`--compiler-trace sroa_variant_return`):
 
 | program                       | functions widened | of which trait methods |
 | ----------------------------- | ----------------- | ---------------------- |
@@ -498,7 +498,7 @@ coincide at first. On `cbor_twitter` the NIR pass took 74 functions and left 87
 to the WIR side — more than it took.
 
 Closing those shapes one at a time took the leftovers to zero. Counted at `-O2`
-with `WADO_TRACE=sroa_variant_return`, `widen` is what the WIR pass still
+with `--compiler-trace sroa_variant_return`, `widen` is what the WIR pass still
 confirmed behind the NIR one on the run that cleared `widen.rs` for deletion:
 
 | program            | widen | slot-flatten |

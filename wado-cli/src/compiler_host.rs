@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use indexmap::IndexMap;
+use wado_compiler::developer::DeveloperOptions;
 use wado_compiler::hashmap;
 use wado_compiler::kiln::PackageUseSite;
 use wado_compiler::remote::{Integrity, is_remote};
@@ -58,6 +59,8 @@ pub struct FilesystemCompilerHost {
     log_level: LogLevel,
     /// How many rounds of Kiln generation a build through this host may run.
     generator_rounds: u32,
+    /// What the compile of each generator is given.
+    developer: DeveloperOptions,
     stale_outputs: StaleOutputs,
     start_time: Instant,
     /// Per-host by default; a `wado test` run shares one across all
@@ -240,6 +243,7 @@ impl FilesystemCompilerHost {
             output,
             log_level,
             generator_rounds: wado_compiler::kiln::DEFAULT_GENERATION_ROUNDS,
+            developer: DeveloperOptions::default(),
             stale_outputs: StaleOutputs::Deleted,
             start_time: Instant::now(),
             run: Arc::new(RunCache::new()),
@@ -296,6 +300,17 @@ impl FilesystemCompilerHost {
     #[must_use]
     pub fn generator_rounds(&self) -> u32 {
         self.generator_rounds
+    }
+
+    #[must_use]
+    pub fn with_developer_options(mut self, developer: DeveloperOptions) -> Self {
+        self.developer = developer;
+        self
+    }
+
+    #[must_use]
+    pub fn developer_options(&self) -> &DeveloperOptions {
+        &self.developer
     }
 
     #[must_use]
@@ -570,6 +585,7 @@ impl FilesystemCompilerHost {
             output: self.output.clone(),
             log_level: self.log_level,
             generator_rounds: self.generator_rounds,
+            developer: self.developer.clone(),
             stale_outputs: self.stale_outputs,
             start_time: self.start_time,
             run: Arc::clone(&self.run),
