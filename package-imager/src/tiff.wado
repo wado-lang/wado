@@ -43,8 +43,12 @@ global PALETTE: i64 = 3;
 global ASSOCIATED_ALPHA: i64 = 1;
 global UNASSOCIATED_ALPHA: i64 = 2;
 
+internal fn is_tiff(file: &ByteSlice) -> bool {
+    return tiff_order(&file) matches { Some(_) };
+}
+
 internal fn read_tiff(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
-    let order = tiff_order(&file).ok_or(ImageError::Malformed)?;
+    let order = tiff_order(&file).ok_or(ImageError::UnknownFormat)?;
     let directory = Directory::first(&file, order)?;
     let orientation = Orientation::read(&directory);
     let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;

@@ -33,6 +33,11 @@ internal fn unsupported<affine T>(kind: String) -> Result<T, ImageError> {
     return Result::Err(ImageError::Unsupported(kind));
 }
 
+/// The error of a file that is not of the format it is read as.
+internal fn unknown_format<affine T>() -> Result<T, ImageError> {
+    return Result::Err(ImageError::UnknownFormat);
+}
+
 internal fn malformed<affine T>() -> Result<T, ImageError> {
     return Result::Err(ImageError::Malformed);
 }

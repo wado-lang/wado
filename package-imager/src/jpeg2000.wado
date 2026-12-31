@@ -3,20 +3,42 @@
 
 use { Budget } from "./budget.wado";
 use { Color } from "./color.wado";
-use { ImageError, malformed, unsupported } from "./error.wado";
+use { ImageError, malformed, unknown_format, unsupported } from "./error.wado";
 use { Image } from "./image.wado";
-use { Codestream, decode_codestream } from "./jpeg2000_codestream.wado";
+use { Codestream, decode_codestream, is_codestream } from "./jpeg2000_codestream.wado";
 use { Rect } from "./jpeg2000_packets.wado";
 use { StreamComponent } from "./jpeg2000_tile.wado";
 use { rgb_of_ycbcr } from "./luma.wado";
 use { Area, most_of } from "./numbers.wado";
 use { Raster, finished } from "./raster.wado";
-use { ByteOrder, Reader } from "./reader.wado";
+use { ByteOrder, Reader, is_marked } from "./reader.wado";
 use { Sample, is_deep, to_sample } from "./sample.wado";
+
+/// The "JPEG 2000 Signature box", which a JP2 file begins with.
+global JP2_SIGNATURE: ByteList = b"\x00\x00\x00\x0cjP  \r\n\x87\n";
+
+fn is_jp2(file: &ByteSlice) -> bool {
+    return is_marked(&file, &JP2_SIGNATURE);
+}
+
+/// Whether `file` is a JP2 file, or a codestream alone.
+internal fn is_jpeg2000(file: &ByteSlice) -> bool {
+    return is_jp2(&file) || is_codestream(&file);
+}
+
+internal fn read_jpeg2000(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
+    if is_jp2(&file) {
+        return read_jp2(&file, &mut budget);
+    }
+    if is_codestream(&file) {
+        return image_of(&decode_codestream(&file, &mut budget)?, &[], &mut budget);
+    }
+    return unknown_format();
+}
 
 /// The image of `file`, which is a JP2 file. "a conforming reader shall ignore
 /// all codestreams after the first", so nothing after that is read.
-internal fn read_jp2(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
+fn read_jp2(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
     let mut header: Option<List<FileBox>> = null;
     let mut reader = Reader::of(&file, ByteOrder::MostFirst);
     while reader.left() > 0 {
@@ -30,11 +52,6 @@ internal fn read_jp2(file: &ByteSlice, budget: &mut Budget) -> Result<Image, Ima
         }
     }
     return malformed();
-}
-
-/// The image of the codestream `file`, of gray samples or of red, green and blue.
-internal fn read_j2k(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
-    return image_of(&decode_codestream(&file, &mut budget)?, &[], &mut budget);
 }
 
 /// "I.4 Box definition".

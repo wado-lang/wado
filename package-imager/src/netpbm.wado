@@ -4,22 +4,40 @@
 
 use { Budget, Canvas } from "./budget.wado";
 use { Color } from "./color.wado";
-use { ImageError, malformed } from "./error.wado";
+use { ImageError, malformed, unknown_format } from "./error.wado";
 use { Image } from "./image.wado";
 use { Area, packed_number } from "./numbers.wado";
 use { Raster, finished } from "./raster.wado";
-use { ByteOrder } from "./reader.wado";
+use { ByteOrder, is_marked } from "./reader.wado";
 use { Sample, is_deep, to_sample } from "./sample.wado";
 
-/// The first image of a file whose magic number is `P1` to `P6`.
+/// The "magic number" of a file is `MAGIC`, then one of the kinds after it.
+global MAGIC: ByteList = b"P";
+global PLAIN_PBM: u8 = b'1';
+global PLAIN_PGM: u8 = b'2';
+global PLAIN_PPM: u8 = b'3';
+global RAW_PBM: u8 = b'4';
+global RAW_PGM: u8 = b'5';
+global RAW_PPM: u8 = b'6';
+
+internal fn is_netpbm(file: &ByteSlice) -> bool {
+    return is_marked(&file, &MAGIC)
+        && file.len() >= 2
+        && file[1] matches { == PLAIN_PBM | == PLAIN_PGM | == PLAIN_PPM | == RAW_PBM | == RAW_PGM | == RAW_PPM };
+}
+
+/// The first image of a file.
 internal fn read_netpbm(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
+    if !is_netpbm(&bytes) {
+        return unknown_format();
+    }
     let mut text = TextReader { bytes, at: 2 };
     let [width, height] = [
         text.number().ok_or(ImageError::Malformed)?,
         text.number().ok_or(ImageError::Malformed)?,
     ];
     let area = Area::of(width, height)?;
-    let color = if bytes[1] == b'3' || bytes[1] == b'6' { Color::Rgb } else { Color::Gray };
+    let color = if bytes[1] matches { == PLAIN_PPM | == RAW_PPM } { Color::Rgb } else { Color::Gray };
     // PBM has no Maxval: "Each bit represents a pixel: 1 is black, 0 is white."
     let most = if is_bitmap(&bytes) { 1 } else { text.number().ok_or(ImageError::Malformed)? };
     if !(1 <= most < 65536) {
@@ -35,7 +53,7 @@ internal fn read_netpbm(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image,
 }
 
 fn is_bitmap(bytes: &ByteSlice) -> bool {
-    return bytes[1] == b'1' || bytes[1] == b'4';
+    return bytes[1] matches { == PLAIN_PBM | == RAW_PBM };
 }
 
 /// The raster over `canvas` whose samples, of `0..=most`, follow in `header`, or
@@ -43,7 +61,7 @@ fn is_bitmap(bytes: &ByteSlice) -> bool {
 fn read_raster<S: Sample>(bytes: &ByteSlice, header: TextReader, most: i64, canvas: Canvas) -> Option<Raster<S>> {
     let area = canvas.area();
     let mut text = header;
-    let is_plain = bytes[1] <= b'3';
+    let is_plain = bytes[1] matches { == PLAIN_PBM | == PLAIN_PGM | == PLAIN_PPM };
     let is_bitmap = is_bitmap(&bytes);
     let channels = canvas.color().channels();
     if is_plain {

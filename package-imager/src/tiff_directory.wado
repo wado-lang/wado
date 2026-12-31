@@ -2,19 +2,19 @@
 //! information patterned after the TIFF structure".
 
 use { ImageError, malformed } from "./error.wado";
-use { ByteOrder, Reader } from "./reader.wado";
+use { ByteOrder, Reader, is_marked } from "./reader.wado";
+
+/// The byte order, "II" or "MM", and then 42 in that order.
+global LEAST_FIRST_SIGNATURE: ByteList = b"II*\x00";
+global MOST_FIRST_SIGNATURE: ByteList = b"MM\x00*";
 
 /// The order of the numbers of `file`, or null where it does not begin as a TIFF
 /// file does.
 internal fn tiff_order(file: &ByteSlice) -> Option<ByteOrder> {
-    if file.len() < 4 {
-        return null;
-    }
-    let mark = file.slice(0, 4);
-    if mark == b"II*\x00".as_byte_slice() {
+    if is_marked(&file, &LEAST_FIRST_SIGNATURE) {
         return Option::Some(ByteOrder::LeastFirst);
     }
-    return if mark == b"MM\x00*".as_byte_slice() { Option::Some(ByteOrder::MostFirst) } else { null };
+    return if is_marked(&file, &MOST_FIRST_SIGNATURE) { Option::Some(ByteOrder::MostFirst) } else { null };
 }
 
 /// The first image file directory.
