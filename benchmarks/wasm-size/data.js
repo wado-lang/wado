@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798757709951,
+  "lastUpdate": 1798761435530,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108649,6 +108649,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f216053bd991182c02a54bf80873f89bc1658f70"
         },
         "date": 1798757708787,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341433,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1218d390dcf8c111c88058b409c69a42320a933d",
+          "message": "Merge pull request #3454 from wado-lang/gfx/trusting-brown-faqr9y\n\nfix(ci): stop tagpr reopening a release that was just merged",
+          "timestamp": "2026-12-31T22:46:37Z",
+          "tree_id": "fd4f862b3fde19539e77d91791fbbecab5940d1e",
+          "url": "https://github.com/wado-lang/wado/commit/1218d390dcf8c111c88058b409c69a42320a933d"
+        },
+        "date": 1798761434726,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
