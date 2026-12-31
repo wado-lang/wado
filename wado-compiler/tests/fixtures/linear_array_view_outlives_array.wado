@@ -1,17 +1,17 @@
-// A view an array lends refers into the array, so it is read only while the
-// array lives, though the call that lent it returned it.
+// A view reads the block it was lent, and is lent itself, so none is kept to
+// be read once the block is gone.
 use { LinearArray, ListArg, ListView } from "core:linear";
 
-fn lent(array: &LinearArray<u8>) -> ListView<u8> {
+fn kept(array: &LinearArray<u8>) -> ListView<u8> {
     return array.lowered();
 }
 
 test {
     let array = LinearArray::<u8>::filled(4, 1);
-    let view = lent(&array);
+    let view = kept(&array);
     builtin::drop(move array);
     assert view.at(0) == 1;
 }
 
 __DATA__
-{"test": {}, "compile_error": ":13:12: analysis error: `view` refers into `array`, which moved at 12:24"}
+{"test": {}, "compile_error": ":6:12: analysis error: cannot move affine type `ListView<u8>` out of a reference"}

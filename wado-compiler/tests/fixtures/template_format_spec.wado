@@ -189,7 +189,7 @@ impl Display for Loud {
     fn fmt(&self, f: &mut Formatter) {
         f.sign_plus = true;
         f.indent += 3;
-        self.n.fmt(f);
+        self.n.fmt(&mut f);
     }
 }
 
@@ -198,7 +198,7 @@ struct Nested { inner: i32 }
 impl Display for Nested {
     fn fmt(&self, f: &mut Formatter) {
         f.write_str(`<${self.inner:03}>`);
-        self.inner.fmt(f);
+        self.inner.fmt(&mut f);
     }
 }
 

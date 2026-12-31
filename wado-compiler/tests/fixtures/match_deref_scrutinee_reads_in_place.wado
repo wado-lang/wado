@@ -8,7 +8,7 @@ variant Rule { S(Simple), M(Multi) }
 
 #[inline(never)]
 fn walk(rule: &Rule) -> i32 {
-    match *rule {
+    match rule {
         Rule::S(s) => { return s.ids.len(); },
         Rule::M(m) => { return m.alts.len(); },
     }
@@ -17,7 +17,7 @@ fn walk(rule: &Rule) -> i32 {
 export fn run() {
     let rules: List<Rule> = [Rule::S(Simple { name: "a", ids: [1, 2] })];
     let mut n = 0;
-    for let r of &rules { n += walk(r); }
+    for let r of &rules { n += walk(&r); }
     assert n == 2;
 }
 

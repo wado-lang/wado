@@ -120,11 +120,11 @@ internal variant GrammarKind {
 }
 
 internal fn is_parser_members(act: &NamedAction, kind: &GrammarKind) -> bool {
-    return is_members(act, "parser", !kind matches { _::Lexer });
+    return is_members(&act, "parser", !kind matches { _::Lexer });
 }
 
 internal fn is_lexer_members(act: &NamedAction, kind: &GrammarKind) -> bool {
-    return is_members(act, "lexer", kind matches { _::Lexer });
+    return is_members(&act, "lexer", kind matches { _::Lexer });
 }
 
 /// Whether a named action is a `@members` block for one recognizer: scoped to it
@@ -155,17 +155,17 @@ internal variant ModeOp {
 impl ModeOp {
     /// The mode the command enters by name.
     pub fn target(&self) -> Option<i32> {
-        return match self {
-            Push(m) | Set(m) => Some(*m),
+        return match &self {
+            Push(m) | Set(m) => Some(m),
             _::Pop => null,
         };
     }
 
     /// The command with its target renumbered through `remap`.
     pub fn remapped(&self, remap: &List<i32>) -> ModeOp {
-        return match self {
-            Push(m) => Push(remap[*m]),
-            Set(m) => Set(remap[*m]),
+        return match &self {
+            Push(m) => Push(remap[m]),
+            Set(m) => Set(remap[m]),
             _::Pop => Pop,
         };
     }
@@ -219,8 +219,8 @@ internal struct AltAction {
 /// matched nothing, and none on a path past an action.
 internal fn prediction_guards(actions: &List<AltAction>) -> List<AltAction> {
     let mut out: List<AltAction> = [];
-    for let a of actions {
-        out.push(*a);
+    for let a of &actions {
+        out.push(a);
         if a.kind matches { _::Action } {
             break;
         }
@@ -231,7 +231,7 @@ internal fn prediction_guards(actions: &List<AltAction>) -> List<AltAction> {
 /// The predicates prediction answers at an alternative's left edge, where a
 /// dispatch gates it: those placed there ahead of its first action.
 internal fn edge_gates(actions: &List<AltAction>) -> List<AltAction> {
-    return prediction_guards(actions)
+    return prediction_guards(&actions)
         .into_iter()
         .filter(|a| a.before_index == 0 && a.kind matches { _::Predicate })
         .collect();

@@ -34,17 +34,17 @@ pub fn fold<Op>(
         };
         operands.push(k);
     }
-    if !elements_agree(op, &operands) {
+    if !elements_agree(&op, &operands) {
         return Result::Ok(null);
     }
     let x = operands[0];
-    let found = match *op {
+    let found = match op {
         Binary(kind) && !kind matches { _::Maximum | _::Minimum } => arithmetic(
             kind,
             &x,
             &operands[1],
-            operation,
-            counts,
+            &operation,
+            &counts,
         )?,
         Convert(to) => {
             if x.element() == to {
@@ -76,7 +76,7 @@ pub fn fold<Op>(
         Unary(kind) => exactly(kind, &x),
         Binary(_) | BitCast(_) | Scatter(_) | Running(_) | ArgSort(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Transpose(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | PackedGather(_) | Experts(_) => null,
     };
-    return Result::Ok(found.map(&|k| in_width(k, operation)));
+    return Result::Ok(found.map(&|k| in_width(k, &operation)));
 }
 
 /// Whether the elements `op` reads agree as its definition requires: one element
@@ -90,7 +90,7 @@ fn elements_agree(op: &ComputedOp, operands: &List<Known>) -> bool {
         let element = operands[0].element();
         return computes.admits(element) && (op matches { Binary(_::Power) } || operands[1].element() == element);
     }
-    return match *op {
+    return match op {
         _::Select => operands[0].element() == ElementKind::Bool && operands[1].element() == operands[2].element(),
         _ => true,
     };
@@ -118,7 +118,7 @@ pub fn in_width<Op>(k: Known, operation: &CoreNode<Op>) -> Known {
 /// Each of `extents` as a number, or `None` where one is symbolic.
 internal fn statics(extents: &List<Extent>) -> Option<List<i32>> {
     let mut found: List<i32> = [];
-    for let e of *extents {
+    for let e of extents {
         let Static(n) = e else {
             return null;
         };
@@ -136,10 +136,10 @@ pub fn reshape_target(
     owed: &mut List<Condition>,
 ) -> Result<List<Extent>, String> {
     return reshape_extents(
-        &polys_at(node, known, 1, "shape")?.ok_or("the target shape is absent")?,
-        input,
-        int_attr(node, "allowzero")? != 0,
-        owed,
+        &polys_at(&node, &known, 1, "shape")?.ok_or("the target shape is absent")?,
+        &input,
+        int_attr(&node, "allowzero")? != 0,
+        &mut owed,
         &node.site(),
     );
 }
@@ -159,7 +159,7 @@ fn reshape_extents(
     owed: &mut List<Condition>,
     site: &String,
 ) -> Result<List<Extent>, String> {
-    let total = count_of(input).expect("`held` or a known tensor bounded the operand's count");
+    let total = count_of(&input).expect("`held` or a known tensor bounded the operand's count");
     let mut extents: List<Extent> = [];
     let mut inferred = -1;
     for let [i, w] of written.into_iter().enumerate() {
@@ -177,37 +177,37 @@ fn reshape_extents(
             return Result::Err(`the target shape holds ${w}`);
         };
         if !allow_zero && w.as_constant() matches { null } {
-            owe_not_zero(&w, input.get(i), owed, site)?;
+            owe_not_zero(&w, input.get(i), &mut owed, &site)?;
         }
         extents.push(extent);
     }
     if !fits(&extents) {
-        return Result::Err(`the target shape ${spelled(written)} multiplies past what a list can hold`);
+        return Result::Err(`the target shape ${spelled(&written)} multiplies past what a list can hold`);
     }
     let stated = count_of(&extents).unwrap();
     if inferred >= 0 {
         // ONNX finds no extent for a `-1` beside extents multiplying to 0.
         let rest = `the target's extents besides -1 multiply to ${stated}`;
         let above_zero = stated.try_sub(&Poly::constant(1)).ok_or(`${stated} - 1 leaves i64`)?;
-        owe(owed, site, &above_zero, `${rest}, which must not be 0`)?;
-        let q = Poly::floor_div(&total, &stated, site);
+        owe(&mut owed, &site, &above_zero, `${rest}, which must not be 0`)?;
+        let q = Poly::floor_div(&total, &stated, &site);
         extents[inferred] = Extent::of(q).ok_or(`${total} / ${stated} is more than a list holds`)?;
         // The quotient rounds down, so the shortfall is at most 0; the inputs
         // owe that it is 0.
         let shortfall = count_of(&extents).unwrap().try_sub(&total).ok_or(`${stated} * ${q} leaves i64`)?;
-        owe(owed, site, &shortfall, `${rest}, which must divide ${total}`)?;
+        owe(&mut owed, &site, &shortfall, `${rest}, which must divide ${total}`)?;
         return Result::Ok(extents);
     }
-    let more = excess(&extents, &total, owed);
+    let more = excess(&extents, &total, &mut owed);
     if more == Option::Some(Poly::constant(0)) {
         return Result::Ok(extents);
     }
     if let Some(m) = more && extents.into_iter().chain(input.into_iter()).any(&|e| e.is_counted()) {
-        let whole = `the shape ${spelled(written)} must hold the input's ${total} elements`;
-        owe_equal(owed, site, &m, &Poly::constant(0), whole)?;
+        let whole = `the shape ${spelled(&written)} must hold the input's ${total} elements`;
+        owe_equal(&mut owed, &site, &m, &Poly::constant(0), whole)?;
         return Result::Ok(extents);
     }
-    return Result::Err(`${total} elements cannot take the shape ${spelled(written)}`);
+    return Result::Err(`${total} elements cannot take the shape ${spelled(&written)}`);
 }
 
 /// What a symbolic target extent `w` owes. It is read as written, which is
@@ -216,7 +216,7 @@ fn reshape_extents(
 /// 0, unless `copied` is the same length, or reads as it under what
 /// `Extent::agreement` owes.
 fn owe_not_zero(w: &Poly, copied: Option<Extent>, owed: &mut List<Condition>, site: &String) -> Result<(), String> {
-    if let Some(e) = copied && let Some(agreed) = e.agreement(&Extent::Symbolic(*w)) {
+    if let Some(e) = copied && let Some(agreed) = e.agreement(&Extent::Symbolic(w)) {
         owed.extend(&agreed);
         return Result::Ok(());
     }
@@ -224,21 +224,21 @@ fn owe_not_zero(w: &Poly, copied: Option<Extent>, owed: &mut List<Condition>, si
         Some(e) => `which reads the input's extent ${e} instead`,
         null => "which ONNX reads nowhere past the input's axes",
     };
-    let above_zero = w.try_sub(&Poly::constant(1)).ok_or(`${*w} - 1 leaves i64`)?;
-    return owe(owed, site, &above_zero, `the target's ${*w} must not be 0, ${instead}`);
+    let above_zero = w.try_sub(&Poly::constant(1)).ok_or(`${w} - 1 leaves i64`)?;
+    return owe(&mut owed, &site, &above_zero, `the target's ${w} must not be 0, ${instead}`);
 }
 
 /// How many more elements `extents` hold than `total`, read as `Poly::presumed`
 /// reads it, or `None` where no polynomial holds that.
 fn excess(extents: &List<Extent>, total: &Poly, owed: &mut List<Condition>) -> Option<Poly> {
-    return count_of(extents)?.try_sub(total)?.presumed(owed);
+    return count_of(&extents)?.try_sub(&total)?.presumed(&mut owed);
 }
 
 /// The elements a tensor of `extents` holds, which the caller has shown
 /// stated, or `None` where no polynomial holds the product.
 pub fn count_of(extents: &List<Extent>) -> Option<Poly> {
     let mut p = Poly::constant(1);
-    for let e of *extents {
+    for let e of extents {
         p = p.try_mul(&e.poly())?;
     }
     return Option::Some(p);
@@ -249,12 +249,12 @@ pub fn count_of(extents: &List<Extent>) -> Option<Poly> {
 /// only raise the product, so the stated ones decide the first.
 pub fn fits(extents: &List<Extent>) -> bool {
     let mut stated: List<i32> = [];
-    for let e of *extents {
+    for let e of extents {
         if let Static(n) = e {
             stated.push(n);
         }
     }
-    return checked_element_count(&stated) matches { Some(_) } && count_of(extents) matches { Some(_) };
+    return checked_element_count(&stated) matches { Some(_) } && count_of(&extents) matches { Some(_) };
 }
 
 fn spelled(values: &List<Poly>) -> String {
@@ -296,7 +296,7 @@ pub fn shape_span(node: &Node, rank: i32) -> Result<Span, String> {
         Some(a) => clamped(a.int().map_err(&|e| `${e}`)?, r, 0, r),
         null => r,
     };
-    let start = clamped(int_attr(node, "start")?, r, 0, r);
+    let start = clamped(int_attr(&node, "start")?, r, 0, r);
     return Result::Ok(Span { start: start as i32, end: i64::max(start, end) as i32 });
 }
 
@@ -304,7 +304,7 @@ pub fn shape_span(node: &Node, rank: i32) -> Result<Span, String> {
 pub fn shape_of(input: &String, span: &Span, known: &HashMap<String, Known>, shapes: &HashMap<String, Shape>) -> Known {
     let extents: List<Poly> = match known.get_str(input) {
         Some(k) => k.extents.into_iter().map(|e| Poly::constant(e as i64)).collect(),
-        null => shapes[*input].polys(),
+        null => shapes[input].polys(),
     };
     let values = extents[span.start..<span.end].to_list();
     return Known {
@@ -328,7 +328,7 @@ fn gather(data: &Known, indices: &Known, a: i32) -> Result<Option<Known>, String
     let leading = data.extents[0..<a].to_list();
     let trailing = data.extents[a + 1..<rank].to_list();
     let inner = element_count(&trailing);
-    let Some(wanted) = numbers_of(indices)? else {
+    let Some(wanted) = numbers_of(&indices)? else {
         return Result::Ok(null);
     };
     let mut picks: List<i32> = [];
@@ -346,7 +346,7 @@ fn gather(data: &Known, indices: &Known, a: i32) -> Result<Option<Known>, String
     let mut extents = leading;
     extents.extend(&indices.extents);
     extents.extend(&trailing);
-    return Result::Ok(Option::Some(Known { ..*data, extents, elements: picked(&data.elements, &picks) }));
+    return Result::Ok(Option::Some(Known { ..data, extents, elements: picked(&data.elements, &picks) }));
 }
 
 /// For each output axis of an `Unsqueeze` or `Squeeze`, the operand axis it
@@ -358,8 +358,8 @@ pub fn carried_axes(
     input: &List<Extent>,
 ) -> Result<List<Option<i32>>, String> {
     return match node.op {
-        _::Unsqueeze => unsqueezed(input.len(), &axes_of(node, known, 1, "axes")?.ok_or("axes is absent")?),
-        _::Squeeze => squeezed(input, axes_of(node, known, 1, "axes")?),
+        _::Unsqueeze => unsqueezed(input.len(), &axes_of(&node, &known, 1, "axes")?.ok_or("axes is absent")?),
+        _::Squeeze => squeezed(&input, axes_of(&node, &known, 1, "axes")?),
         _ => unreachable(),
     };
 }
@@ -369,7 +369,7 @@ pub fn carried_axes(
 fn unsqueezed(rank: i32, axes: &List<i64>) -> Result<List<Option<i32>>, String> {
     let out = rank + axes.len();
     let mut inserted = List::<bool>::filled(out, false);
-    for let i of axis_indices(axes, out)? {
+    for let i of axis_indices(&axes, out)? {
         inserted[i] = true;
     }
     let mut carried: List<Option<i32>> = [];
@@ -421,7 +421,7 @@ fn concat(parts: &List<Known>, a: i32) -> Result<Known, String> {
     let mut offsets: List<i32> = [];
     let mut joined = 0;
     let mut along = 0;
-    for let p of *parts {
+    for let p of parts {
         if p.extents.len() != rank
             || p.extents[0..<a] != first.extents[0..<a]
             || p.extents[a + 1..<rank] != first.extents[a + 1..<rank] {
@@ -444,7 +444,7 @@ fn concat(parts: &List<Known>, a: i32) -> Result<Known, String> {
     }
     let mut extents = first.extents;
     extents[a] = along;
-    return Result::Ok(Known { ..first, extents, elements: picked(&joined_elements(parts)?, &picks) });
+    return Result::Ok(Known { ..first, extents, elements: picked(&joined_elements(&parts)?, &picks) });
 }
 
 /// A `Slice`'s operands: one start, end, axis and step per axis it lists. A
@@ -459,14 +459,14 @@ pub struct SliceBounds {
 /// The operands of `Slice` `node`, with ONNX's defaults filled in: the leading
 /// axes where it lists none, and a step of 1.
 pub fn slice_bounds(node: &Node, known: &HashMap<String, Known>) -> Result<SliceBounds, String> {
-    let starts = polys_at(node, known, 1, "starts")?.ok_or("starts is absent")?;
-    let ends = polys_at(node, known, 2, "ends")?.ok_or("ends is absent")?;
+    let starts = polys_at(&node, &known, 1, "starts")?.ok_or("starts is absent")?;
+    let ends = polys_at(&node, &known, 2, "ends")?.ok_or("ends is absent")?;
     let sliced = starts.len();
-    let axes = match axes_of(node, known, 3, "axes")? {
+    let axes = match axes_of(&node, &known, 3, "axes")? {
         Some(listed) => listed,
         null => (0..<sliced).into_iter().map(|i| i as i64).collect(),
     };
-    let steps = axes_of(node, known, 4, "steps")?.unwrap_or(List::<i64>::filled(sliced, 1));
+    let steps = axes_of(&node, &known, 4, "steps")?.unwrap_or(List::<i64>::filled(sliced, 1));
     if ends.len() != sliced || axes.len() != sliced || steps.len() != sliced {
         return Result::Err(
             `${sliced} starts, ${ends.len()} ends, ${axes.len()} axes and ${steps.len()} steps do not pair up`,
@@ -482,7 +482,7 @@ fn slice(x: &Known, cuts: &List<Cut>) -> Option<Known> {
     let mut begin = List::<i64>::filled(rank, 0);
     let mut step = List::<i64>::filled(rank, 1);
     let mut extents = x.extents;
-    for let cut of *cuts {
+    for let cut of cuts {
         let [Some(b), Static(n)] = [cut.start.as_constant(), cut.extent] else {
             return null;
         };
@@ -503,7 +503,7 @@ fn slice(x: &Known, cuts: &List<Cut>) -> Option<Known> {
         }
         picks.push(at);
     }
-    return Option::Some(Known { ..*x, extents, elements: picked(&x.elements, &picks) });
+    return Option::Some(Known { ..x, extents, elements: picked(&x.elements, &picks) });
 }
 
 /// `Cast` to a float, int32, int64 or bool. A float becomes an integer by
@@ -513,7 +513,7 @@ fn slice(x: &Known, cuts: &List<Cut>) -> Option<Known> {
 fn cast(x: &Known, to: ElementKind) -> Option<Known> {
     let stored = Stored::of(to);
     if x.elements matches { Symbolic(_) } {
-        return if to matches { _::I32 | _::I64 } { Option::Some(Known { ..*x, stored }) } else { null };
+        return if to matches { _::I32 | _::I64 } { Option::Some(Known { ..x, stored }) } else { null };
     }
     let count = x.len();
     let elements = match to {
@@ -553,7 +553,7 @@ fn cast(x: &Known, to: ElementKind) -> Option<Known> {
 
 /// Element `i` as a float. `cast` has taken the symbolic case already.
 fn as_float(elements: &Elements, i: i32) -> f32 {
-    return match elements {
+    return match &elements {
         Ints(v) => v[i] as f32,
         Symbolic(_) => unreachable(),
         Floats(v) => v[i],
@@ -563,7 +563,7 @@ fn as_float(elements: &Elements, i: i32) -> f32 {
 
 /// Element `i` as an integer. `cast` has taken the symbolic case already.
 fn as_int(elements: &Elements, i: i32) -> i64 {
-    return match elements {
+    return match &elements {
         Ints(v) => v[i],
         Symbolic(_) => unreachable(),
         Floats(v) => v[i] as i64,
@@ -608,7 +608,7 @@ fn range(start: &Known, limit: &Known, delta: &Known) -> Result<Option<Known>, S
 /// `fill` over a shape the build knows every number of, or `None` where a
 /// symbol stands for one and the run fills it.
 fn constant_of_shape(fill: &Known, shape: &Known) -> Result<Option<Known>, String> {
-    let Some(values) = numbers_of(shape)? else {
+    let Some(values) = numbers_of(&shape)? else {
         return Result::Ok(null);
     };
     let mut extents: List<i32> = [];
@@ -618,10 +618,10 @@ fn constant_of_shape(fill: &Known, shape: &Known) -> Result<Option<Known>, Strin
         }
         extents.push(e as i32);
     }
-    let Some(count) = spread_count(&extents, &[*fill])? else {
+    let Some(count) = spread_count(&extents, &[fill])? else {
         return Result::Ok(null);
     };
-    return Result::Ok(Option::Some(Known { ..*fill, extents, elements: picked(&fill.elements, &List::<i32>::filled(
+    return Result::Ok(Option::Some(Known { ..fill, extents, elements: picked(&fill.elements, &List::<i32>::filled(
         count,
         0,
     )) }));
@@ -652,17 +652,17 @@ pub fn fill_of(node: &Node) -> Result<Known, AttrError> {
 /// them, or `None` where the run spreads them.
 fn aligned(operands: &List<Known>) -> Result<Option<[List<i32>, List<Elements>]>, String> {
     let mut extents = operands[0].extents;
-    for let o of operands {
+    for let o of &operands {
         let Some(wider) = broadcast_extents(&extents, &o.extents) else {
             return Result::Err(`operands of extents ${extents:?} and ${o.extents:?} do not broadcast`);
         };
         extents = wider;
     }
-    if spread_count(&extents, operands)? matches { null } {
+    if spread_count(&extents, &operands)? matches { null } {
         return Result::Ok(null);
     }
     let mut elements: List<Elements> = [];
-    for let o of operands {
+    for let o of &operands {
         elements.push(picked(&o.elements, &positions(&o.extents, &extents)?));
     }
     return Result::Ok(Option::Some([extents, elements]));
@@ -671,15 +671,15 @@ fn aligned(operands: &List<Known>) -> Result<Option<[List<i32>, List<Elements>]>
 /// Each element of `direction` over `a` and `b`, or `None` where the run
 /// compares them, as where a symbol stands for one.
 fn compared(direction: Comparison, a: &Known, b: &Known) -> Result<Option<Known>, String> {
-    let Some([extents, elements]) = aligned(&[*a, *b])? else {
+    let Some([extents, elements]) = aligned(&[a, b])? else {
         return Result::Ok(null);
     };
-    let truths: List<bool> = match [&elements[0], &elements[1]] {
+    let truths: List<bool> = match [elements[0], elements[1]] {
         [Floats(l), Floats(r)] => (0..<l.len()).into_iter().map(|i| compared_f32(direction, l[i], r[i])).collect(),
         [l, r] => {
             let [Some(l), Some(r)] = [
-                exact_integers(l),
-                exact_integers(r),
+                exact_integers(&l),
+                exact_integers(&r),
             ] else {
                 return Result::Ok(null);
             };
@@ -691,28 +691,28 @@ fn compared(direction: Comparison, a: &Known, b: &Known) -> Result<Option<Known>
 
 /// Integer or bool elements as numbers; `None` where a symbol stands for one.
 fn exact_integers(elements: &Elements) -> Option<List<i64>> {
-    return match elements {
+    return match &elements {
         Bools(v) => Option::Some(v.into_iter().map(|b| b as i64).collect()),
-        _ => numbers(&integer_polys(elements)?),
+        _ => numbers(&integer_polys(&elements)?),
     };
 }
 
 /// `on_true`'s element where `condition`'s is true, and `on_false`'s elsewhere,
 /// whose elements `elements_agree` checked, or `None` where the run spreads them.
 fn selected(condition: &Known, on_true: &Known, on_false: &Known) -> Result<Option<Known>, String> {
-    let Some([extents, elements]) = aligned(&[*condition, *on_true, *on_false])? else {
+    let Some([extents, elements]) = aligned(&[condition, on_true, on_false])? else {
         return Result::Ok(null);
     };
     let Bools(holds) = elements[0] else {
         unreachable();
     };
-    let chosen = match [&elements[1], &elements[2]] {
-        [Floats(t), Floats(f)] => Elements::Floats(chose(&holds, t, f)),
-        [Bools(t), Bools(f)] => Elements::Bools(chose(&holds, t, f)),
+    let chosen = match [elements[1], elements[2]] {
+        [Floats(t), Floats(f)] => Elements::Floats(chose(&holds, &t, &f)),
+        [Bools(t), Bools(f)] => Elements::Bools(chose(&holds, &t, &f)),
         [t, f] => {
             let [Some(t), Some(f)] = [
-                integer_polys(t),
-                integer_polys(f),
+                integer_polys(&t),
+                integer_polys(&f),
             ] else {
                 unreachable();
             };
@@ -746,7 +746,7 @@ fn exactly(op: UnaryOp, x: &Known) -> Option<Known> {
             return null;
         },
     };
-    return Option::Some(Known { ..*x, elements: Elements::Floats(values.into_iter().map(apply).collect()) });
+    return Option::Some(Known { ..x, elements: Elements::Floats(values.into_iter().map(apply).collect()) });
 }
 
 /// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it, or
@@ -758,7 +758,7 @@ fn arithmetic<Op>(
     operation: &CoreNode<Op>,
     counts: &List<Poly>,
 ) -> Result<Option<Known>, String> {
-    let Some([extents, operands]) = aligned(&[*a, *b])? else {
+    let Some([extents, operands]) = aligned(&[a, b])? else {
         return Result::Ok(null);
     };
     let [x, y] = [operands[0], operands[1]];
@@ -787,7 +787,7 @@ fn arithmetic<Op>(
             if is_for_run(op, &l[i], &r[i]) {
                 return Result::Ok(null);
             }
-            out.push(poly_op(op, &l[i], &r[i], &site, counts)?);
+            out.push(poly_op(op, &l[i], &r[i], &site, &counts)?);
         }
         Elements::integers(out);
     };
@@ -801,13 +801,13 @@ fn arithmetic<Op>(
 fn is_for_run(op: Binary, l: &Poly, r: &Poly) -> bool {
     let are_numbers = l.as_constant() matches { Some(_) } && r.as_constant() matches { Some(_) };
     let exact = match op {
-        _::Add => l.try_add(r),
-        _::Subtract => l.try_sub(r),
-        _::Multiply => l.try_mul(r),
+        _::Add => l.try_add(&r),
+        _::Subtract => l.try_sub(&r),
+        _::Multiply => l.try_mul(&r),
         _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => {
             return !are_numbers;
         },
-        _::Divide | _::Remainder | _::Power | _::Maximum | _::Minimum => Option::Some(*l),
+        _::Divide | _::Remainder | _::Power | _::Maximum | _::Minimum => Option::Some(l),
     };
     return are_numbers && exact matches { null };
 }
@@ -815,7 +815,7 @@ fn is_for_run(op: Binary, l: &Poly, r: &Poly) -> bool {
 /// `x` broadcast against the extents `shape` lists, as `Expand` does, or
 /// `None` where an extent only the run knows leaves it to the run.
 fn expand(x: &Known, shape: &Known) -> Result<Option<Known>, String> {
-    let Some(written) = numbers_of(shape)? else {
+    let Some(written) = numbers_of(&shape)? else {
         return Result::Ok(null);
     };
     let mut target: List<i32> = [];
@@ -828,10 +828,10 @@ fn expand(x: &Known, shape: &Known) -> Result<Option<Known>, String> {
     let Some(extents) = broadcast_extents(&x.extents, &target) else {
         return Result::Err(`extents ${x.extents:?} do not broadcast to ${target:?}`);
     };
-    if spread_count(&extents, &[*x])? matches { null } {
+    if spread_count(&extents, &[x])? matches { null } {
         return Result::Ok(null);
     }
-    return Result::Ok(Option::Some(Known { ..*x, extents, elements: picked(
+    return Result::Ok(Option::Some(Known { ..x, extents, elements: picked(
         &x.elements,
         &positions(&x.extents, &extents)?,
     ) }));
@@ -842,12 +842,12 @@ fn expand(x: &Known, shape: &Known) -> Result<Option<Known>, String> {
 /// which a symbolic one takes as rounding down: a dividend not negative for any
 /// input, over a positive number, since a symbol may be 0.
 fn poly_op(op: Binary, l: &Poly, r: &Poly, site: &String, counts: &List<Poly>) -> Result<Poly, String> {
-    let overflow = `${*l} ${op} ${*r} leaves i64`;
+    let overflow = `${l} ${op} ${r} leaves i64`;
     return match op {
-        _::Add => in_int64(l.try_add(r), counts, overflow),
-        _::Subtract => in_int64(l.try_sub(r), counts, overflow),
-        _::Multiply => in_int64(l.try_mul(r), counts, overflow),
-        _::Divide | _::Remainder => division(op, l, r, site, counts, overflow),
+        _::Add => in_int64(l.try_add(&r), &counts, overflow),
+        _::Subtract => in_int64(l.try_sub(&r), &counts, overflow),
+        _::Multiply => in_int64(l.try_mul(&r), &counts, overflow),
+        _::Divide | _::Remainder => division(op, &l, &r, &site, &counts, overflow),
         _::Power => Result::Err(`${op} of integers is not evaluated`),
         _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => Result::Ok(
             Poly::constant(binary_i64(op, l.as_constant().unwrap(), r.as_constant().unwrap())),
@@ -868,7 +868,7 @@ fn division(
 ) -> Result<Poly, String> {
     let sign = if op == Binary::Remainder { "%" } else { "/" };
     if r.as_constant() == Option::Some(0) {
-        return Result::Err(`${*l} ${sign} 0 divides by zero`);
+        return Result::Err(`${l} ${sign} 0 divides by zero`);
     }
     if let [Some(n), Some(d)] = [
         l.as_constant(),
@@ -884,33 +884,33 @@ fn division(
     }
     if !l.is_nonnegative() || !r.as_constant() matches { Some(d) && d > 0 } {
         return Result::Err(
-            `${*l} ${sign} ${*r} truncates, which the build computes only for a dividend never negative over a positive number`,
+            `${l} ${sign} ${r} truncates, which the build computes only for a dividend never negative over a positive number`,
         );
     }
-    let quotient = Poly::floor_div(l, r, site);
+    let quotient = Poly::floor_div(&l, &r, &site);
     if op == Binary::Divide {
         return Result::Ok(quotient);
     }
-    let Some(taken) = quotient.try_mul(r) else {
+    let Some(taken) = quotient.try_mul(&r) else {
         return Result::Err(overflow);
     };
-    return in_int64(l.try_sub(&taken), counts, overflow);
+    return in_int64(l.try_sub(&taken), &counts, overflow);
 }
 
 /// An int64 the graph computed, or `overflow` where no polynomial holds it or
 /// some input carries it past i64, where ONNX's int64 wraps and it does not.
 fn in_int64(exact: Option<Poly>, counts: &List<Poly>, overflow: String) -> Result<Poly, String> {
     return match exact {
-        Some(v) && v.fits_i64(counts) => Result::Ok(v),
+        Some(v) && v.fits_i64(&counts) => Result::Ok(v),
         _ => Result::Err(overflow),
     };
 }
 
 /// Integer elements as polynomials, symbolic or not; `None` for any other.
 internal fn integer_polys(elements: &Elements) -> Option<List<Poly>> {
-    return match elements {
+    return match &elements {
         Ints(v) => Option::Some(v.into_iter().map(|c| Poly::constant(c)).collect()),
-        Symbolic(v) => Option::Some(*v),
+        Symbolic(v) => Option::Some(v),
         _ => null,
     };
 }
@@ -930,8 +930,8 @@ fn float_op(op: Binary, l: f32, r: f32) -> f32 {
 /// For each element of a tensor of `out` extents, the element a tensor of
 /// `extents` broadcast to it reads.
 fn positions(extents: &List<i32>, out: &List<i32>) -> Result<List<i32>, String> {
-    let count = listed_count(out)?;
-    let strides = stretched_strides(extents, out.len());
+    let count = listed_count(&out)?;
+    let strides = stretched_strides(&extents, out.len());
     let mut at: List<i32> = [];
     for let n of 0..<count {
         let mut rest = n;
@@ -953,7 +953,7 @@ global MOST_SPREAD: i32 = 65_536;
 /// How many elements a tensor of `extents` holds that the build spreads
 /// `operands` over, or `None` where it leaves that to the run.
 fn spread_count(extents: &List<i32>, operands: &List<Known>) -> Result<Option<i32>, String> {
-    let count = listed_count(extents)?;
+    let count = listed_count(&extents)?;
     let spreads = !operands.into_iter().any(&|o| o.len() >= count);
     return Result::Ok(if spreads && count > MOST_SPREAD { null } else { Option::Some(count) });
 }
@@ -961,21 +961,21 @@ fn spread_count(extents: &List<i32>, operands: &List<Known>) -> Result<Option<i3
 /// How many elements a tensor of `extents` the build computes holds, refused
 /// where no list holds them.
 fn listed_count(extents: &List<i32>) -> Result<i32, String> {
-    return checked_element_count(extents).ok_or(`extents ${*extents:?} multiply past what a list can hold`);
+    return checked_element_count(&extents).ok_or(`extents ${extents:?} multiply past what a list can hold`);
 }
 
 fn picked(elements: &Elements, at: &List<i32>) -> Elements {
-    return match elements {
-        Ints(v) => Elements::Ints(pick(v, at)),
-        Symbolic(v) => Elements::integers(pick(v, at)),
-        Floats(v) => Elements::Floats(pick(v, at)),
-        Bools(v) => Elements::Bools(pick(v, at)),
+    return match &elements {
+        Ints(v) => Elements::Ints(pick(&v, &at)),
+        Symbolic(v) => Elements::integers(pick(&v, &at)),
+        Floats(v) => Elements::Floats(pick(&v, &at)),
+        Bools(v) => Elements::Bools(pick(&v, &at)),
     };
 }
 
 fn pick<T>(values: &List<T>, at: &List<i32>) -> List<T> {
     let mut out = List::<T>::with_capacity(at.len());
-    for let i of *at {
+    for let i of at {
         out.push(values[i]);
     }
     return out;
@@ -988,15 +988,15 @@ fn joined_elements(parts: &List<Known>) -> Result<Elements, String> {
     for let i of 1..<parts.len() {
         let more = parts[i].elements;
         if let Ints(a) = &mut joined && let Ints(b) = &more {
-            a.extend(b);
+            a.extend(&b);
             continue;
         }
         if let Floats(a) = &mut joined && let Floats(b) = &more {
-            a.extend(b);
+            a.extend(&b);
             continue;
         }
         if let Bools(a) = &mut joined && let Bools(b) = &more {
-            a.extend(b);
+            a.extend(&b);
             continue;
         }
         let [Some(l), Some(r)] = [
@@ -1017,19 +1017,19 @@ internal fn polys_of(k: &Known) -> Result<List<Poly>, String> {
 }
 
 fn ints_of(k: &Known) -> Result<List<i64>, String> {
-    let values = polys_of(k)?;
+    let values = polys_of(&k)?;
     return numbers(&values).ok_or(`an operand read as numbers holds ${spelled(&values)}, which only the run knows`);
 }
 
 /// The numbers `k` holds, or `None` where a symbol stands for one.
 fn numbers_of(k: &Known) -> Result<Option<List<i64>>, String> {
-    return Result::Ok(numbers(&polys_of(k)?));
+    return Result::Ok(numbers(&polys_of(&k)?));
 }
 
 /// The numbers `values` holds, or `None` where a symbol stands for one.
 fn numbers(values: &List<Poly>) -> Option<List<i64>> {
     let mut out: List<i64> = [];
-    for let v of *values {
+    for let v of values {
         out.push(v.as_constant()?);
     }
     return Option::Some(out);
@@ -1044,7 +1044,7 @@ pub fn axes_of(
     attr: String,
 ) -> Result<Option<List<i64>>, String> {
     if node.has_operand(index) {
-        return ints_of(&known_tensor(&node.inputs[index], known)?).map(&|v| Option::Some(v));
+        return ints_of(&known_tensor(&node.inputs[index], &known)?).map(&|v| Option::Some(v));
     }
     let Some(a) = node.attr(attr) else {
         return Result::Ok(null);
@@ -1055,12 +1055,12 @@ pub fn axes_of(
 /// The integers operand `index` holds, which the operator requires and the
 /// build must know, symbolic or not.
 pub fn operand_polys(node: &Node, known: &HashMap<String, Known>, index: i32) -> Result<List<Poly>, String> {
-    return known_polys(&node.inputs[index], known);
+    return known_polys(&node.inputs[index], &known);
 }
 
 /// The integers `tensor` holds, which the build must know, symbolic or not.
 pub fn known_polys(tensor: &String, known: &HashMap<String, Known>) -> Result<List<Poly>, String> {
-    return polys_of(&known_tensor(tensor, known)?);
+    return polys_of(&known_tensor(&tensor, &known)?);
 }
 
 /// `axes_of` for an operand that may hold a symbol: a `Reshape` target, or a
@@ -1072,20 +1072,20 @@ pub fn polys_at(
     attr: String,
 ) -> Result<Option<List<Poly>>, String> {
     if node.has_operand(index) {
-        return operand_polys(node, known, index).map(&|v| Option::Some(v));
+        return operand_polys(&node, &known, index).map(&|v| Option::Some(v));
     }
-    return axes_of(node, known, index, attr).map(
+    return axes_of(&node, &known, index, attr).map(
         &|read| read.map(&|v| v.into_iter().map(|c| Poly::constant(c)).collect()),
     );
 }
 
 fn known_tensor(tensor: &String, known: &HashMap<String, Known>) -> Result<Known, String> {
-    return known.get(*tensor).ok_or(known_at_run_time(tensor));
+    return known.get(tensor).ok_or(known_at_run_time(&tensor));
 }
 
 /// Why the build cannot read `tensor`, which it has not folded.
 internal fn known_at_run_time(tensor: &String) -> String {
-    return `operand ${*tensor} is computed at run time, and the build reads it`;
+    return `operand ${tensor} is computed at run time, and the build reads it`;
 }
 
 fn int_attr(node: &Node, name: String) -> Result<i64, String> {
@@ -1104,7 +1104,7 @@ fn axis_index(axis: i64, rank: i32) -> Result<i32, String> {
 /// axis twice undefined, so one stops the build.
 pub fn axis_indices(axes: &List<i64>, rank: i32) -> Result<List<i32>, String> {
     let mut resolved: List<i32> = [];
-    for let axis of *axes {
+    for let axis of axes {
         let i = axis_index(axis, rank)?;
         if resolved.contains(&i) {
             return Result::Err(`axis ${axis} is listed twice`);

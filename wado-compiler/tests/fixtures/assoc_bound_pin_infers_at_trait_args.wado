@@ -94,13 +94,13 @@ fn both<T: Mix<i32, Out = P> + Mix<String, Out = Q>, P, Q>(t: &T) -> [P, Q] {
 /// The owner is the caller's own parameter, so `Q` is its projection, which
 /// the caller's bound pins.
 fn forwards_pinned<U: Mix<i32, Out = P> + Mix<String, Out = W>, P, W>(u: &U) -> W {
-    let w = second(u);
+    let w = second(&u);
     return w;
 }
 
 /// No pin: `Q` stays the projection `U::Out`.
 fn forwards_unpinned<U: Mix<String>>(u: &U) -> U::Out {
-    let w = second(u);
+    let w = second(&u);
     return w;
 }
 

@@ -26,12 +26,12 @@ fn compute_stats(data: &List<f64>) -> Stats {
 
     // Phase 1: SIMD sum and min/max
     let mut sum_vec = f64x2::splat(0.0);
-    let mut min_vec = f64x2::splat((*data)[0]);
-    let mut max_vec = f64x2::splat((*data)[0]);
+    let mut min_vec = f64x2::splat(data[0]);
+    let mut max_vec = f64x2::splat(data[0]);
 
     let mut i = 0;
     while i + 2 <= len {
-        let chunk: f64x2 = [(*data)[i], (*data)[i + 1]];
+        let chunk: f64x2 = [data[i], data[i + 1]];
         sum_vec += chunk;
         min_vec = min_vec.min(&chunk);
         max_vec = max_vec.max(&chunk);
@@ -45,9 +45,9 @@ fn compute_stats(data: &List<f64>) -> Stats {
 
     // Handle odd element
     if i < len {
-        sum += (*data)[i];
-        min_val = f64::min(min_val, (*data)[i]);
-        max_val = f64::max(max_val, (*data)[i]);
+        sum += data[i];
+        min_val = f64::min(min_val, data[i]);
+        max_val = f64::max(max_val, data[i]);
     }
 
     let mean = sum / len as f64;
@@ -58,7 +58,7 @@ fn compute_stats(data: &List<f64>) -> Stats {
 
     i = 0;
     while i + 2 <= len {
-        let chunk: f64x2 = [(*data)[i], (*data)[i + 1]];
+        let chunk: f64x2 = [data[i], data[i + 1]];
         let diff = chunk - mean_vec;
         sq_sum_vec += diff * diff;
         i += 2;
@@ -66,7 +66,7 @@ fn compute_stats(data: &List<f64>) -> Stats {
 
     let mut sq_sum = sq_sum_vec.extract_lane(0) + sq_sum_vec.extract_lane(1);
     if i < len {
-        let diff = (*data)[i] - mean;
+        let diff = data[i] - mean;
         sq_sum += diff * diff;
     }
 
@@ -82,7 +82,7 @@ fn std_dev(s: &Stats) -> f64 {
 // Normalize data to zero mean, unit variance (z-score)
 
 fn normalize(data: &List<f64>) -> List<f64> {
-    let s = compute_stats(data);
+    let s = compute_stats(&data);
     let sd = std_dev(&s);
     let len = data.len();
     let mut result: List<f64> = [];
@@ -92,7 +92,7 @@ fn normalize(data: &List<f64>) -> List<f64> {
 
     let mut i = 0;
     while i + 2 <= len {
-        let chunk: f64x2 = [(*data)[i], (*data)[i + 1]];
+        let chunk: f64x2 = [data[i], data[i + 1]];
         let normalized = (chunk - mean_vec) / sd_vec;
         result.push(normalized.extract_lane(0));
         result.push(normalized.extract_lane(1));
@@ -100,7 +100,7 @@ fn normalize(data: &List<f64>) -> List<f64> {
     }
 
     if i < len {
-        result.push(((*data)[i] - s.mean) / sd);
+        result.push((data[i] - s.mean) / sd);
     }
 
     return result;
@@ -114,15 +114,15 @@ fn dot_product(a: &List<f64>, b: &List<f64>) -> f64 {
 
     let mut i = 0;
     while i + 2 <= len {
-        let va: f64x2 = [(*a)[i], (*a)[i + 1]];
-        let vb: f64x2 = [(*b)[i], (*b)[i + 1]];
+        let va: f64x2 = [a[i], a[i + 1]];
+        let vb: f64x2 = [b[i], b[i + 1]];
         sum_vec += va * vb;
         i += 2;
     }
 
     let mut sum = sum_vec.extract_lane(0) + sum_vec.extract_lane(1);
     if i < len {
-        sum += (*a)[i] * (*b)[i];
+        sum += a[i] * b[i];
     }
 
     return sum;

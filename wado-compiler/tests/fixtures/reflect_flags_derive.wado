@@ -12,7 +12,7 @@ impl<T: ReflectFlags<Members = [..B]>, ..B> BitNames for T {
     fn bit_names(&self) -> String {
         let mut out = "";
         for let b of ReflectFlags::<T>::members() {
-            if b.is_set(self) {
+            if b.is_set(&self) {
                 if out != "" {
                     out = `${out}|`;
                 }

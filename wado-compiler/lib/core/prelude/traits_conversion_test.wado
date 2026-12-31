@@ -532,11 +532,11 @@ variant PortError {
 
 impl Display for PortError {
     fn fmt(&self, f: &mut Formatter) {
-        let message: String = match *self {
+        let message: String = match self {
             Digits(e) => `bad port: ${e}`,
             _::OutOfRange => "port out of range",
         };
-        f.write_str(&message);
+        f.write_str(message);
     }
 }
 
@@ -546,7 +546,7 @@ impl Error for PortError {
 impl From<ParseIntError> for PortError;
 
 fn parse_port(s: String) -> Result<i32, PortError> {
-    let n = i32::from_str(&s)?;
+    let n = i32::from_str(s)?;
     if n < 0 || n > 65535 {
         return Result::Err(PortError::OutOfRange);
     }

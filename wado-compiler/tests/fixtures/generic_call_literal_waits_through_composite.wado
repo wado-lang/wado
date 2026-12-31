@@ -31,9 +31,9 @@ fn same<T>(a: T, b: T) -> T {
 test "through a reference" {
     let bx: Box<u64> = Box { value: 7 };
     let x: u64 = 7;
-    assert same(&wrap(3000000000), &bx).value == 3000000000;
-    assert same(&Box { value: 3000000000 }, &bx).value == 3000000000;
-    assert *same(&wrap(3000000000).value, &x) == 3000000000;
+    assert same(wrap(3000000000), bx).value == 3000000000;
+    assert same(Box { value: 3000000000 }, bx).value == 3000000000;
+    assert same(wrap(3000000000).value, x) == 3000000000;
 }
 
 test "through a tuple" {

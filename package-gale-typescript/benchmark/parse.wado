@@ -10,7 +10,7 @@ use { parse_typescript, Dialect } from "../src/lib.wado";
 global INPUT: String = #include_str("./input.ts");
 
 fn parse_input() {
-    let result = parse_typescript(&INPUT, Dialect::Ts);
+    let result = parse_typescript(INPUT, Dialect::Ts);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`typescript: ${d.line}:${d.col}: ${d.message}`);

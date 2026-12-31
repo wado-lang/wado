@@ -94,7 +94,7 @@ fn elements_per_word(t: &DeviceTensor) -> i32 {
 
 /// `t`'s offset from the start of `span`, a binding of its buffer.
 internal fn rebased(t: &DeviceTensor, span: &Span) -> i32 {
-    return t.offset - span.first * elements_per_word(t);
+    return t.offset - span.first * elements_per_word(&t);
 }
 
 /// Whether `t` holds f16s, which a kernel moving them may store as f16s.
@@ -110,7 +110,7 @@ internal fn row_major_view(t: &DeviceTensor, extents: List<i32>) -> DeviceTensor
 /// The elements a pack of `operands` holds, each copied whole.
 internal fn packed_count(operands: &List<DeviceTensor>) -> i32 {
     let mut total = 0;
-    for let o of *operands {
+    for let o of operands {
         total += element_count(&o.extents);
     }
     return total;
@@ -120,14 +120,14 @@ internal fn packed_count(operands: &List<DeviceTensor>) -> i32 {
 internal fn fresh(t: &DeviceTensor) -> Span
     contract t.offset == 0
 {
-    let words = element_count(&t.extents).div_ceil(elements_per_word(t));
+    let words = element_count(&t.extents).div_ceil(elements_per_word(&t));
     return Span { slot: t.slot, first: 0, count: i32::max(words, 1), packed: t.packed };
 }
 
 /// The first and last word of its buffer `t` reads.
 internal fn words_read(t: &DeviceTensor) -> [i32, i32] {
-    let per_word = elements_per_word(t);
-    let [first, last] = reach(t);
+    let per_word = elements_per_word(&t);
+    let [first, last] = reach(&t);
     return [first / per_word, last / per_word];
 }
 
@@ -149,7 +149,7 @@ fn reach(t: &DeviceTensor) -> [i32, i32] {
 
 /// `t` along `axis` from `start`, `length` of it.
 internal fn sliced(t: &DeviceTensor, axis: i32, start: i32, length: i32) -> DeviceTensor {
-    let mut view = *t;
+    let mut view = t;
     view.offset += start * t.strides[axis];
     view.extents[axis] = length;
     return view;
@@ -173,7 +173,7 @@ internal fn slots_view(pool: &DeviceTensor, extents: List<i32>) -> DeviceTensor 
     }
     let mut all: List<i32> = [pool.extents[0]];
     all.extend(&extents);
-    return DeviceTensor { ..*pool, extents: all, strides };
+    return DeviceTensor { ..pool, extents: all, strides };
 }
 
 /// A view of `extents` laid out row-major from `offset`.
@@ -192,7 +192,7 @@ internal fn row_major(extents: &List<i32>) -> List<i32> {
 
 /// Whether `t`'s elements lie row-major from its offset.
 internal fn is_contiguous(t: &DeviceTensor) -> bool {
-    return reads_as(t, t.offset, &row_major(&t.extents));
+    return reads_as(&t, t.offset, &row_major(&t.extents));
 }
 
 /// Whether `t` reads the elements a view from `offset` with `strides` reads
@@ -225,7 +225,7 @@ internal fn stretched(t: &DeviceTensor, out: &List<i32>) -> List<i32> {
 /// The extents every operand broadcasts to.
 internal fn broadcast_all(operands: &List<DeviceTensor>) -> List<i32> {
     let mut extents: List<i32> = [];
-    for let o of *operands {
+    for let o of operands {
         extents = broadcast_extents(&extents, &o.extents).unwrap();
     }
     return extents;
@@ -235,11 +235,11 @@ internal fn broadcast_all(operands: &List<DeviceTensor>) -> List<i32> {
 internal fn permuted(t: &DeviceTensor, perm: &List<i32>) -> DeviceTensor {
     let mut extents: List<i32> = [];
     let mut strides: List<i32> = [];
-    for let p of *perm {
+    for let p of perm {
         extents.push(t.extents[p]);
         strides.push(t.strides[p]);
     }
-    return DeviceTensor { ..*t, extents, strides };
+    return DeviceTensor { ..t, extents, strides };
 }
 
 /// `t`'s elements under `extents`, in row-major order, as a view of the same
@@ -247,7 +247,7 @@ internal fn permuted(t: &DeviceTensor, perm: &List<i32>) -> DeviceTensor {
 /// of `t`'s axes that `extents` regroups must step through memory as one axis
 /// would, as numpy's reshape asks before it copies.
 internal fn regrouped(t: &DeviceTensor, extents: &List<i32>) -> Option<DeviceTensor> {
-    if element_count(extents) == 0 {
+    if element_count(&extents) == 0 {
         return null;
     }
     // An axis of 1 steps nowhere, so it joins no run.
@@ -286,7 +286,7 @@ internal fn regrouped(t: &DeviceTensor, extents: &List<i32>) -> Option<DeviceTen
         oi = oj;
         ni = nj;
     }
-    return Option::Some(DeviceTensor { ..*t, extents: *extents, strides });
+    return Option::Some(DeviceTensor { ..t, extents: extents, strides });
 }
 
 /// The permutation undoing `perm`.
@@ -301,7 +301,7 @@ internal fn inverse(perm: &List<i32>) -> List<i32> {
 /// A rank-1 operand on the left of a product: one row.
 internal fn as_row(t: &DeviceTensor) -> DeviceTensor {
     return DeviceTensor {
-        ..*t,
+        ..t,
         extents: [1, t.extents[0]],
         strides: [0, t.strides[0]],
     };
@@ -310,7 +310,7 @@ internal fn as_row(t: &DeviceTensor) -> DeviceTensor {
 /// A rank-1 operand on the right of a product: one column.
 internal fn as_column(t: &DeviceTensor) -> DeviceTensor {
     return DeviceTensor {
-        ..*t,
+        ..t,
         extents: [t.extents[0], 1],
         strides: [t.strides[0], 0],
     };
@@ -321,9 +321,9 @@ internal fn as_column(t: &DeviceTensor) -> DeviceTensor {
 internal fn batch_strides(m: &DeviceTensor, batch: &List<i32>) -> List<i32> {
     let r = m.extents.len();
     let own = DeviceTensor {
-        ..*m,
+        ..m,
         extents: m.extents[0..<r - 2].to_list(),
         strides: m.strides[0..<r - 2].to_list(),
     };
-    return stretched(&own, batch);
+    return stretched(&own, &batch);
 }

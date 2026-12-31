@@ -38,13 +38,13 @@ impl Near for Bare {
     }
 }
 
-impl<T: Near> Echo<i32> for &T {
+impl<T: Near> Echo<i32> for Option<T> {
     fn echo(&self, a: i32) -> i32 {
         return a;
     }
 }
 
-impl<T: Near> Echo<bool> for &T {
+impl<T: Near> Echo<bool> for Option<T> {
     fn echo(&self, a: bool) -> bool {
         return a;
     }
@@ -68,11 +68,11 @@ test "impls for the receiver" {
     let plain = Plain {};
     let sink = Sink {};
     assert sink.accept(plain.echo(true)) == 2;
-    assert sink.accept((&plain).echo(7 as i32)) == 1;
+    assert sink.accept(plain.echo(7 as i32)) == 1;
 }
 
-test "reference blankets" {
-    let bare = Bare {};
+test "blankets for the receiver" {
+    let bare = Option::Some(Bare {});
     let sink = Sink {};
-    assert sink.accept((&bare).echo(true)) == 2;
+    assert sink.accept(bare.echo(true)) == 2;
 }

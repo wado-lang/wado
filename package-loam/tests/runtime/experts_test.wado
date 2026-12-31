@@ -13,9 +13,10 @@ test "a token whose other logits are -inf runs its one expert once, in either fo
     let alone = [5.0, -f32::INFINITY, -f32::INFINITY, -f32::INFINITY] as List<f32>;
     let mut twice = alone;
     twice.extend(&alone);
+    let first = c.x.data[0..<32].to_list();
     let mut rows = c.x;
-    rows.data = c.x.data[0..<32].to_list();
-    rows.data.extend(&rows.data);
+    rows.data = first;
+    rows.data.extend(&first);
     let up = [
         cpu.upload(&c.up.0),
         cpu.upload(&c.up.1),

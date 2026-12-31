@@ -15,7 +15,7 @@ global STEPS: i32 = 8;
 /// `STEPS` greedy tokens after `ids`, and the milliseconds each took after the
 /// first, which reads the whole prompt.
 fn continued(model: &mut Model<CpuBackend>, ids: &List<i32>) -> [List<i32>, f64, f64] with MonotonicClock {
-    let mut all = *ids;
+    let mut all = ids;
     let started = MonotonicClock::now();
     all.push(model.next_token(&all));
     let prompted = MonotonicClock::now();

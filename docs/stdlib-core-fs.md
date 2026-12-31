@@ -58,14 +58,14 @@ swapped for a symlink fails rather than resolving through it.
 ```wado
 let dir = Path::parse("target/core-fs-synopsis").unwrap();
 let path = dir.join("reports/summary.txt").unwrap();
-create_dir_all(&path.parent().unwrap()).unwrap();
-write(&path, &"3 passed, 0 failed\n").unwrap();
+create_dir_all(path.parent().unwrap()).unwrap();
+write(path, &"3 passed, 0 failed\n").unwrap();
 
-assert read_to_string(&path).unwrap().len() == 19;
-assert metadata(&path).unwrap().size == 19;
+assert read_to_string(path).unwrap().len() == 19;
+assert metadata(path).unwrap().size == 19;
 assert path.file_name().unwrap() == "summary.txt";
 
-let missing = read_to_string(&dir.join("missing.txt").unwrap()).unwrap_err();
+let missing = read_to_string(dir.join("missing.txt").unwrap()).unwrap_err();
 assert `${missing}`.contains("no such file or directory");
 ```
 

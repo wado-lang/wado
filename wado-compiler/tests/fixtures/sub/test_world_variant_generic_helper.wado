@@ -40,9 +40,9 @@ impl Visitor for Recorder {
 pub fn walk_node<affine V: Visitor>(v: &mut V, node: &NodeData) {
     v.enter(&node.name);
     for let child of &node.children {
-        match child {
-            TokenChild(t) => v.token(t),
-            NodeChild(n) => walk_node(v, n),
+        match &child {
+            TokenChild(t) => v.token(&t),
+            NodeChild(n) => walk_node(&mut v, &n),
         }
     }
     v.exit(&node.name);
@@ -50,7 +50,7 @@ pub fn walk_node<affine V: Visitor>(v: &mut V, node: &NodeData) {
 
 pub fn to_tree(node: &NodeData) -> NodeData {
     let mut rec = Recorder { count: 0 };
-    walk_node(&mut rec, node);
+    walk_node(&mut rec, &node);
     return NodeData { name: `counted:${rec.count}`, children: [] };
 }
 

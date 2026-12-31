@@ -40,7 +40,7 @@ pub struct TokenizerError {
 
 impl Display for TokenizerError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.message);
+        f.write_str(self.message);
     }
 }
 
@@ -110,8 +110,8 @@ struct ModelType {
 
 /// That `kind`, a model's type, is the one Loam generates.
 fn bpe(kind: &String) -> Result<(), TokenizerError> {
-    if *kind != "BPE" {
-        return refused(`model: ${*kind} is not supported`);
+    if kind != "BPE" {
+        return refused(`model: ${kind} is not supported`);
     }
     return Result::Ok(());
 }
@@ -319,7 +319,7 @@ fn spelling_of(file: &TokenizerFile) -> Result<[TokenSpelling, PieceSplit], Toke
 /// How a byte-level `pre` splits text: by GPT-2's pattern, which `ByteLevel`
 /// applies itself, or by o200k's, which a `Split` ahead of it applies.
 fn byte_level_split(pre: &Option<PreTokenizer>) -> Result<PieceSplit, TokenizerError> {
-    match *pre {
+    match pre {
         Some(ByteLevel(level)) => {
             byte_level(&level, true)?;
             return Result::Ok(PieceSplit::Gpt2);
@@ -343,7 +343,7 @@ fn byte_level_split(pre: &Option<PreTokenizer>) -> Result<PieceSplit, TokenizerE
             return refused(`pre_tokenizer: Sequence of ${kinds.join(", ")} is not supported`);
         },
         _ => {
-            return refused(`pre_tokenizer: ${kind_of(pre)} is not supported`);
+            return refused(`pre_tokenizer: ${kind_of(&pre)} is not supported`);
         },
     }
 }
@@ -367,7 +367,7 @@ fn is_space_replacement(replace: &Replace, pattern: String, content: String) -> 
 
 /// How `stage` reads in a refusal: its type, or none.
 fn kind_of<V: ReflectVariant<CasePayloads = [..P]>, ..P>(stage: &Option<V>) -> String {
-    return match *stage {
+    return match stage {
         Some(given) => case_name(&given),
         null => "none",
     };
@@ -376,7 +376,7 @@ fn kind_of<V: ReflectVariant<CasePayloads = [..P]>, ..P>(stage: &Option<V>) -> S
 /// The name of the case `value` holds.
 fn case_name<V: ReflectVariant<CasePayloads = [..P]>, ..P>(value: &V) -> String {
     for let case of ReflectVariant::<V>::members() {
-        if case.holds(value) {
+        if case.holds(&value) {
             return case.name();
         }
     }
@@ -406,7 +406,7 @@ fn spelled_in_bytes(pipeline: &BpePipeline, ids: &HashMap<String, i32>) -> Resul
 /// The ids a `TemplateProcessing` puts before a single sequence. Only special
 /// tokens before it are supported, as a beginning-of-sequence token is.
 fn prefix_of(processor: &Option<PostProcessor>, ids: &HashMap<String, i32>) -> Result<List<i32>, TokenizerError> {
-    let Some(processor) = *processor else {
+    let Some(processor) = processor else {
         return Result::Ok([]);
     };
     let TemplateProcessing(template) = processor else {
@@ -422,7 +422,7 @@ fn prefix_of(processor: &Option<PostProcessor>, ids: &HashMap<String, i32>) -> R
                 return Result::Ok(prefix);
             },
             SpecialToken(special) => {
-                prefix.push(id_of(ids, &special.id, "post_processor: the special token")?);
+                prefix.push(id_of(&ids, &special.id, "post_processor: the special token")?);
             },
         }
     }
@@ -430,9 +430,9 @@ fn prefix_of(processor: &Option<PostProcessor>, ids: &HashMap<String, i32>) -> R
 }
 
 fn id_of(ids: &HashMap<String, i32>, token: &String, what: String) -> Result<i32, TokenizerError> {
-    return match ids.get(*token) {
+    return match ids.get(token) {
         Some(id) => Result::Ok(id),
-        null => refused(`${what} ${*token} is not in the vocabulary`),
+        null => refused(`${what} ${token} is not in the vocabulary`),
     };
 }
 
@@ -460,7 +460,7 @@ fn tokens_of(vocab: &HashMap<String, i32>) -> Result<List<String>, TokenizerErro
 /// Each merge as the ids it joins and joins to.
 fn merges_of(merges: &List<Merge>, ids: &HashMap<String, i32>) -> Result<List<[i32, i32, i32]>, TokenizerError> {
     let mut resolved: List<[i32, i32, i32]> = [];
-    for let { left, right } of *merges {
+    for let { left, right } of merges {
         let mut joined: List<i32> = [];
         for let part of [left, right, `${left}${right}`] {
             let Some(id) = ids.get(part) else {
@@ -483,7 +483,7 @@ fn specials_of(
     normalizes: bool,
 ) -> Result<List<String>, TokenizerError> {
     let mut specials: List<String> = [];
-    for let token of *added {
+    for let token of added {
         let at = `added_tokens: ${token.content}`;
         for let [key, set] of [
             ["single_word", token.single_word],
@@ -545,16 +545,16 @@ impl Visitor for MergeVisitor {
     }
 
     fn visit_seq<affine D: Deserializer>(&mut self, d: &mut D, mut seq: D::SeqAccess) -> Result<Merge, DeserializeError> {
-        let Some(left) = seq.next_element::<String>(d)? else {
+        let Some(left) = seq.next_element::<String>(&mut d)? else {
             return self.neither();
         };
-        let Some(right) = seq.next_element::<String>(d)? else {
+        let Some(right) = seq.next_element::<String>(&mut d)? else {
             return self.neither();
         };
-        if seq.next_element::<String>(d)? matches { Some(_) } {
+        if seq.next_element::<String>(&mut d)? matches { Some(_) } {
             return self.neither();
         }
-        seq.end(d)?;
+        seq.end(&mut d)?;
         return Result::Ok(Merge { left, right });
     }
 

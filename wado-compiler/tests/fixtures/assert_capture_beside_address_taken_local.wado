@@ -12,9 +12,14 @@ fn wrapper(f: fn() with Stdout) with Stdout {
     f();
 }
 
+#[inline(never)]
+fn seen(b: &bool) {
+    builtin::black_box(b);
+}
+
 export fn run() with Stdout {
     let ok = false;
-    if builtin::black_box(false) { builtin::black_box(&ok); }
+    if builtin::black_box(false) { seen(&ok); }
     wrapper(|| {
         assert ok || total([1, 2, 3]) == 3;
         println("ok");

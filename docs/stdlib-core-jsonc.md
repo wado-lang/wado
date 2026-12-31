@@ -35,7 +35,7 @@ assert from_string::<Server>(src) matches { Ok(s) && s.port == 8080 };
 
 let edited = set(src, "/port", &9090).unwrap();
 assert edited.contains("// where to listen");
-assert from_string::<Server>(&edited) matches { Ok(s) && s.port == 9090 };
+assert from_string::<Server>(edited) matches { Ok(s) && s.port == 9090 };
 ```
 
 ## Functions

@@ -35,11 +35,11 @@ test "an iterator over a borrowed temporary" {
     assert LOG == ["read 1", "read 2", "drop 1", "drop 2", "after"] as List<String>;
 }
 
-test "a tuple of borrowed temporaries" {
+test "a tuple of temporaries, lent" {
     LOG = [];
-    for let t of [&make(1), &make(2)] {
+    for let t of &[make(1), make(2)] {
         LOG.push(`read ${t.n}`);
     }
     LOG.push("after");
-    assert LOG == ["read 1", "read 2", "drop 2", "drop 1", "after"] as List<String>;
+    assert LOG == ["read 1", "read 2", "drop 1", "drop 2", "after"] as List<String>;
 }

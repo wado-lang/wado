@@ -21,7 +21,7 @@ use super::sem::BodyKey;
 use super::solver_bridge::{BoundImpls, Commitment};
 use super::synth::ArgClass;
 use super::trait_query::SelfBinding;
-use super::typecheck::{Dereference, SlotFrame, TypeCheckResult, check_assignable};
+use super::typecheck::{LendHint, SlotFrame, TypeCheckResult, check_assignable};
 use super::types::TypeError;
 use super::tysys::TypeSystem;
 use super::util;
@@ -711,7 +711,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let _ = self.emit(TypeError::TypeMismatch {
                     expected: self.tysys.type_id_to_string(bound),
                     found: self.tysys.type_id_to_string(answer),
-                    dereference: Dereference::UNKNOWN,
+                    hint: LendHint::None,
                     span,
                 });
             }

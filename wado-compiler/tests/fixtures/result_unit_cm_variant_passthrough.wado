@@ -52,7 +52,7 @@ use { ErrorCode } from "wasi:filesystem/types.wado";
 fn write_helper(dir: &Descriptor, path: &String, content: &String) -> Result<(), ErrorCode> with Descriptor {
     let opened = dir.open_at(
         PathFlags::none(),
-        *path,
+        path,
         OpenFlags::Create | OpenFlags::Truncate,
         DescriptorFlags::Read | DescriptorFlags::Write,
     ).wait();

@@ -39,22 +39,22 @@ impl Uses {
     /// The position of the node making `tensor`, none for what the scope is
     /// given.
     pub fn maker(&self, tensor: &String) -> Option<i32> {
-        return self.made.get(*tensor);
+        return self.made.get(tensor);
     }
 
     /// The nodes reading `tensor`, by position.
     pub fn readers(&self, tensor: &String) -> List<i32> {
-        return self.read_by.get(*tensor).unwrap_or([]);
+        return self.read_by.get(tensor).unwrap_or([]);
     }
 
     pub fn returns(&self, tensor: &String) -> bool {
-        return self.returned.contains(*tensor);
+        return self.returned.contains(tensor);
     }
 
     /// The node reading `tensor`, where nothing else does.
     pub fn sole(&self, tensor: &String) -> Option<i32> {
-        let by = self.readers(tensor);
-        return if by.len() == 1 && !self.returns(tensor) { Option::Some(by[0]) } else { null };
+        let by = self.readers(&tensor);
+        return if by.len() == 1 && !self.returns(&tensor) { Option::Some(by[0]) } else { null };
     }
 }
 

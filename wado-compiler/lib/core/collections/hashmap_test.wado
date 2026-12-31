@@ -99,7 +99,7 @@ test "try_insert and get_or_insert keep the first value" {
 test "update writes the stored value in place, inserting a missing key first" {
     let mut counts = HashMap::<String, i32>::new();
     for let word of ["b", "a", "b"] as List<String> {
-        counts.update(word, 0, &|n| *n += 1);
+        counts.update(word, 0, &|n| n += 1);
     }
     assert counts["b"] == 2 && counts["a"] == 1;
     assert keys_of(&counts) == ["b", "a"];
@@ -124,12 +124,12 @@ test "update stores under the key wherever a closure reaching the map moved it" 
         map.value.remove("a");
         map.value["b"] = 100;
         map.value["c"] = 3;
-        *n += 10;
+        n += 10;
     });
     assert map.value["b"] == 12 && map.value.len() == 2;
     map.value.update("c", 0, &|n| {
         map.value.remove("c");
-        *n = 7;
+        n = 7;
     });
     assert !map.value.contains_key("c");
 }
@@ -343,7 +343,7 @@ test "a map round-trips through a JSON object in insertion order, and no seed" {
     map["alpha"] = 2;
     let json = to_string(&map).unwrap();
     assert json == `{"zeta":1,"alpha":2}`;
-    let back: HashMap<String, i32> = from_string(&json).unwrap();
+    let back: HashMap<String, i32> = from_string(json).unwrap();
     assert back == map;
     assert from_string::<HashMap<String, i32>>(`{"a":1,"a":2}`) matches { Err(e) && e.kind == DeserializeErrorKind::DuplicateField };
 }
@@ -354,7 +354,7 @@ test "a set round-trips through a JSON array in insertion order" {
     set.insert(1);
     let json = to_string(&set).unwrap();
     assert json == "[3,1]";
-    let back: HashSet<i32> = from_string(&json).unwrap();
+    let back: HashSet<i32> = from_string(json).unwrap();
     assert back == set;
     assert from_string::<HashSet<i32>>("[1,1]") matches { Err(e) && e.kind == DeserializeErrorKind::DuplicateField };
 }
@@ -366,7 +366,7 @@ struct Unwritable {
 
 impl Hash for Unwritable {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        self.n.hash(h);
+        self.n.hash(&mut h);
     }
 }
 
@@ -377,7 +377,7 @@ impl Serialize for Unwritable {
 }
 
 fn refused<T: Serialize>(value: &T) -> bool {
-    return to_string(value) matches { Err(e) && e.kind == SerializeErrorKind::UnsupportedValue };
+    return to_string(&value) matches { Err(e) && e.kind == SerializeErrorKind::UnsupportedValue };
 }
 
 test "a map or a set passes on what its entries and its shape fail with" {

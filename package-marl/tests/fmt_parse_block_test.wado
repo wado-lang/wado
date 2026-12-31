@@ -286,14 +286,14 @@ test "parse_document rejects a table whose delimiter row column count differs fr
     // otherwise it is not a table and stays a paragraph (matches
     // pulldown-cmark / dprint). Here the header has 3 columns, the delimiter 2.
     let source = "| a | b | c |\n| - | - |\n| 1 | 2 | 3 |";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 1;
     assert children.get(0) matches { Some(Node::Paragraph(_)) };
 }
 
 test "parse_document reads a GFM table with alignment" {
     let source = "| a | b | c |\n| :-- | :-: | --: |\n| 1 | 2 | 3 |";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 1;
     if let Some(Node::Table(t)) = children.get(0) {
         assert t.align.len() == 3;
@@ -313,7 +313,7 @@ test "parse_document does not split a table row on a pipe inside a code span" {
     // docs/research-operator-precedence.md's "`&` (8), `^` (9), `|` (10)"
     // cell.
     let source = "| a | b |\n| - | - |\n| `x \\| y` | 2 |";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     if let Some(Node::Table(t)) = children.get(0) {
         assert t.rows.len() == 1;
         if let Some(row) = t.rows.get(0) {
@@ -331,7 +331,7 @@ test "parse_document keeps a backslash-escaped pipe in a table cell's plain text
     // via a real corpus idempotency check against
     // docs/research-operator-precedence.md's "Mixed (& > ==, \| < =)" cell.
     let source = "| a | b |\n| - | - |\n| x \\| y | 2 |";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     if let Some(Node::Table(t)) = children.get(0) {
         assert t.rows.len() == 1;
         if let Some(row) = t.rows.get(0) {
@@ -354,7 +354,7 @@ test "parse_document lazily continues a nested list item's paragraph at less tha
     // not the nested item's own content column, to remain part of the same
     // paragraph — CommonMark's "lazy continuation line" rule.
     let source = "- [ ] outer\n  - inner one line\n  - inner two lines\n  continued\n";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     if let Some(Node::List(outer)) = children.get(0) {
         if let Some(Node::List(inner)) = outer.items[0].children.get(1) {
             assert inner.items.len() == 2;
@@ -384,7 +384,7 @@ test "parse_document reads a marker four columns into an item's paragraph as tex
 
 test "parse_document reads YAML front matter only at document start" {
     let source = "---\ntitle: x\n---\n\nBody.";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 2;
     if let Some(Node::FrontMatter(fm)) = children.get(0) {
         assert fm.kind matches { FrontMatterKind::Yaml };
@@ -397,7 +397,7 @@ test "parse_document reads YAML front matter only at document start" {
 
 test "parse_document reads a raw HTML block" {
     let source = "<div class=\"x\">\n  <span>y</span>\n</div>\n\nBody.";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 2;
     if let Some(Node::Html(s)) = children.get(0) {
         assert s == "<div class=\"x\">\n  <span>y</span>\n</div>";
@@ -408,7 +408,7 @@ test "parse_document reads a raw HTML block" {
 
 test "parse_document does not treat a standalone autolink line as an HTML block" {
     let source = "See docs:\n<https://example.com/x>";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 1;
     assert children.get(0) matches { Some(Node::Paragraph(_)) };
 }
@@ -417,14 +417,14 @@ test "parse_document keeps a bare tag on a continuation line in the paragraph" {
     // A CommonMark type-7 HTML block (a complete tag alone on a line) cannot
     // interrupt an open paragraph, so this stays a single paragraph.
     let source = "text line\n<n> more text";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 1;
     assert children.get(0) matches { Some(Node::Paragraph(_)) };
 }
 
 test "parse_document still starts a raw HTML block at the top of a block" {
     let source = "<div>\ntext\n</div>";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.get(0) matches { Some(Node::Html(_)) };
 }
 
@@ -540,12 +540,12 @@ test "parse_document reads a long lazy continuation in nested quotes in linear t
     for let _ of 0..<500 {
         source.push_str("\nb");
     }
-    assert quoted_children(&source).len() == 1;
+    assert quoted_children(source).len() == 1;
 }
 
 test "parse_document lets an HTML comment interrupt an open paragraph" {
     let source = "text line\n<!-- c -->";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 2;
     assert children.get(0) matches { Some(Node::Paragraph(_)) };
     assert children.get(1) matches { Some(Node::Comment(_)) };
@@ -553,7 +553,7 @@ test "parse_document lets an HTML comment interrupt an open paragraph" {
 
 test "parse_document ends an HTML comment at its closing marker" {
     let source = "<!-- c -->\n```wado\nlet x = 1;\n```";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 2;
     if let Some(Node::Comment(s)) = children.get(0) {
         assert s == " c ";
@@ -565,7 +565,7 @@ test "parse_document ends an HTML comment at its closing marker" {
 
 test "parse_document keeps a blank line inside a multi-line HTML comment" {
     let source = "<!-- a\n\nb -->\nafter";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 2;
     if let Some(Node::Comment(s)) = children.get(0) {
         assert s == " a\n\nb ";
@@ -577,7 +577,7 @@ test "parse_document keeps a blank line inside a multi-line HTML comment" {
 
 test "parse_document keeps a comment block that holds more than the comment as HTML" {
     for let source of ["<!-- c --> <b>", "<!-- a --><!-- b -->"] {
-        let children = doc_children(&source);
+        let children = doc_children(source);
         assert children.len() == 1;
         if let Some(Node::Html(s)) = children.get(0) {
             assert s == source;
@@ -593,7 +593,7 @@ test "parse_document reads an empty or indented comment block as a comment" {
         ["<!--->\nafter", ""],
         ["   <!-- c -->\nafter", " c "],
     ] {
-        let children = doc_children(&source);
+        let children = doc_children(source);
         assert children.len() == 2;
         assert children.get(0) == Option::Some(Node::Comment(text));
         assert children.get(1) matches { Some(Node::Paragraph(_)) };
@@ -606,7 +606,7 @@ test "parse_document ends a processing instruction, declaration, and CDATA at th
         ["<!DOCTYPE html>\ntext", "<!DOCTYPE html>"],
         ["<![CDATA[\n\nx]]>\ntext", "<![CDATA[\n\nx]]>"],
     ] {
-        let children = doc_children(&source);
+        let children = doc_children(source);
         assert children.len() == 2;
         if let Some(Node::Html(s)) = children.get(0) {
             assert s == html;
@@ -618,7 +618,7 @@ test "parse_document ends a processing instruction, declaration, and CDATA at th
 
 test "parse_document keeps a blank line inside a pre block" {
     let source = "<pre>\na\n\nb\n</pre>\ntext";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 2;
     if let Some(Node::Html(s)) = children.get(0) {
         assert s == "<pre>\na\n\nb\n</pre>";
@@ -632,7 +632,7 @@ test "parse_document ends a raw-text block at any raw-text end tag" {
         ["<script>\nx\n</pre>\n# after", "<script>\nx\n</pre>"],
         ["<pre>a</textarea>\n# after", "<pre>a</textarea>"],
     ] {
-        let children = doc_children(&source);
+        let children = doc_children(source);
         assert children.len() == 2;
         if let Some(Node::Html(s)) = children.get(0) {
             assert s == html;
@@ -651,7 +651,7 @@ test "parse_document lets a pre block interrupt a paragraph" {
 
 test "parse_document records the source line of a code block" {
     let source = "# T\n\n```wado\nx\n```\n\n    indented\n";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     if let Some(Node::CodeBlock(cb)) = children.get(1) {
         assert cb.line == 3;
     } else {
@@ -666,7 +666,7 @@ test "parse_document records the source line of a code block" {
 
 test "parse_document records the source line of a nested code block" {
     let source = "intro\n\n- item\n\n  ```wado\n  x\n  ```\n\n> quote\n>\n> ```wado\n> y\n> ```\n";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     if let Some(Node::List(list)) = children.get(1) {
         if let Some(Node::CodeBlock(cb)) = list.items[0].children.get(1) {
             assert cb.line == 5;
@@ -689,7 +689,7 @@ test "parse_document records the source line of a nested code block" {
 
 test "parse_document resolves a forward-referenced link reference definition" {
     let source = "See [the WEP][cli-wep] for details.\n\n[cli-wep]: ./wep.md";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     // The definition still resolves the forward reference in the paragraph,
     // but is also emitted as its own node (in its original position) rather
     // than being dropped — otherwise the printer would have nothing to
@@ -710,7 +710,7 @@ test "parse_document resolves a forward-referenced link reference definition" {
 
 test "parse_document does not treat a footnote-shaped line as a link reference definition" {
     let source = "[^note]: this stays literal text, not a link reference";
-    let children = doc_children(&source);
+    let children = doc_children(source);
     assert children.len() == 1;
     assert children.get(0) matches { Some(Node::Paragraph(_)) };
 }

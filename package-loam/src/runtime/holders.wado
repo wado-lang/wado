@@ -46,7 +46,7 @@ fn cut<E, In, Out>(x: &Tensor<E, In>, axis: i32, lengths: &List<i32>) -> List<Te
     let step = x.extents[axis] * inner;
     let mut parts: List<Tensor<E, Out>> = [];
     let mut start = 0;
-    for let length of *lengths {
+    for let length of lengths {
         let mut extents = x.extents;
         extents[axis] = length;
         let mut data = List::<E>::with_capacity(outer * length * inner);
@@ -71,7 +71,7 @@ pub fn tensors_chunked<E, In, Out>(x: &Tensor<E, In>, axis: i32, size: i64) -> R
         lengths.push(i64::min(left, size) as i32);
         left -= size;
     }
-    return Result::Ok(cut(x, axis, &lengths));
+    return Result::Ok(cut(&x, axis, &lengths));
 }
 
 /// `x` along `axis` in parts of `sizes`, which must fill it.
@@ -93,13 +93,13 @@ pub fn tensors_split<E, I: Element, In, S, Out>(
     if left != 0 {
         return Result::Err(failed(`the parts leave ${left} of the axis they split`));
     }
-    return Result::Ok(cut(x, axis, &lengths));
+    return Result::Ok(cut(&x, axis, &lengths));
 }
 
 /// The slices of `x` along `axis`, which each drops.
 pub fn tensors_unstacked<E, In, Out>(x: &Tensor<E, In>, axis: i32) -> List<Tensor<E, Out>> {
     let ones = List::<i32>::filled(x.extents[axis], 1);
-    let mut slices: List<Tensor<E, Out>> = cut(x, axis, &ones);
+    let mut slices: List<Tensor<E, Out>> = cut(&x, axis, &ones);
     for let slice of &mut slices {
         slice.extents.remove(axis);
     }
@@ -117,7 +117,7 @@ pub fn with_tensor<E, In, X, Out>(
     x: &Tensor<E, X>,
     at: i64,
 ) -> Result<List<Tensor<E, Out>>, RunError> {
-    let mut held: List<Tensor<E, Out>> = each_renamed(all);
+    let mut held: List<Tensor<E, Out>> = each_renamed(&all);
     // "Accepted range for 'position' is in `[-n, n]`".
     let place = if at == all.len() as i64 { all.len() } else { placed(at, all.len())? };
     held.insert(place, Tensor { data: x.data, extents: x.extents });
@@ -126,7 +126,7 @@ pub fn with_tensor<E, In, X, Out>(
 
 /// `all` without the tensor at position `at`.
 pub fn without_tensor<E, In, Out>(all: &List<Tensor<E, In>>, at: i64) -> Result<List<Tensor<E, Out>>, RunError> {
-    let mut held: List<Tensor<E, Out>> = each_renamed(all);
+    let mut held: List<Tensor<E, Out>> = each_renamed(&all);
     held.remove(placed(at, all.len())?);
     return Result::Ok(held);
 }
@@ -152,7 +152,7 @@ pub fn tensors_joined<E, In, Out>(all: &List<Tensor<E, In>>, axis: i32) -> Resul
     }
     let mut extents = all[0].extents;
     extents[axis] = 0;
-    for let t of all {
+    for let t of &all {
         let mut other = t.extents;
         other[axis] = extents[axis];
         if other != extents {
@@ -165,7 +165,7 @@ pub fn tensors_joined<E, In, Out>(all: &List<Tensor<E, In>>, axis: i32) -> Resul
     let [outer, inner] = runs(&extents, axis);
     let mut data = List::<E>::with_capacity(element_count(&extents));
     for let o of 0..<outer {
-        for let t of all {
+        for let t of &all {
             let run = t.extents[axis] * inner;
             data.extend_from_slice(t.data[o * run..<(o + 1) * run]);
         }
@@ -176,7 +176,7 @@ pub fn tensors_joined<E, In, Out>(all: &List<Tensor<E, In>>, axis: i32) -> Resul
 /// The tensors of `all`, which are alike, side by side along a new axis at
 /// `axis`.
 pub fn tensors_stacked<E, In, Out>(all: &List<Tensor<E, In>>, axis: i32) -> Result<Tensor<E, Out>, RunError> {
-    let mut raised: List<Tensor<E, Out>> = each_renamed(all);
+    let mut raised: List<Tensor<E, Out>> = each_renamed(&all);
     for let t of &mut raised {
         t.extents.insert(axis, 1);
     }
@@ -191,7 +191,7 @@ pub fn tensors_gathered<E, In, Out>(all: &List<Tensor<E, In>>, extents: List<i32
         none.extend(&extents);
         return Result::Ok(Tensor { data: [], extents: none });
     }
-    return tensors_stacked(all, 0);
+    return tensors_stacked(&all, 0);
 }
 
 /// The scalar `value`.
@@ -215,5 +215,5 @@ pub fn optional_value<T>(held: &Option<T>) -> Result<T, RunError> {
     let Some(value) = held else {
         return Result::Err(failed("an optional without a value is read"));
     };
-    return Result::Ok(*value);
+    return Result::Ok(value);
 }

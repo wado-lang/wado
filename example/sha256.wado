@@ -157,7 +157,7 @@ impl Sha256 {
 
 fn sha256(data: &List<u8>) -> List<u8> {
     let mut hasher = Sha256::new();
-    hasher.update(data);
+    hasher.update(&data);
     return hasher.finalize();
 }
 
@@ -193,7 +193,7 @@ test "abc" {
 
 test "two-block message" {
     let msg = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-    let digest = sha256(&bytes_of(&msg));
+    let digest = sha256(&bytes_of(msg));
     assert to_hex(&digest) == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
 }
 
@@ -214,7 +214,7 @@ export fn run() with Stdout {
     let inputs: List<String> = ["", "abc", "hello, world"];
     println("SHA-256 (FIPS 180-4 / RFC 6234)");
     for let s of inputs {
-        let digest = sha256(&bytes_of(&s));
+        let digest = sha256(&bytes_of(s));
         println(`  "${s}" -> ${to_hex(&digest)}`);
     }
 }

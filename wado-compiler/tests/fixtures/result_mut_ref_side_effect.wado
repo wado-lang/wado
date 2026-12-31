@@ -28,7 +28,7 @@ impl Parser {
         if self.tokens[self.pos].kind == kind {
             return Result::<Token, ParseError>::Ok(self.advance());
         }
-        let tok = &self.tokens[self.pos];
+        let tok = self.tokens[self.pos];
         return Result::<Token, ParseError>::Err(ParseError::new(
             `expected ${name}, got "${tok.text}"`,
             tok.span,
@@ -71,12 +71,12 @@ fn parse_name(p: &mut Parser) -> Result<Token, ParseError> {
 
 fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
     let start = p.peek().span.start;
-    let mut result = parse_atom(p)?;
+    let mut result = parse_atom(&mut p)?;
     loop {
         let suffix_kind = p.peek_kind();
         if suffix_kind == 4 {
             let tok = p.expect(4, "'||'")?;
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             result = E::Alt4(P4 { span: Span::new(start, p.last_end()), expr: result, tok, expr2 });
         } else if suffix_kind == 51 || suffix_kind == 52 || suffix_kind == 53 {
             let grp_kind = p.peek_kind();
@@ -87,7 +87,7 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
             } else if grp_kind == 53 {
                 let tok = p.expect(53, "'%'")?;
             }
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             result = E::Alt5(P5 { span: Span::new(start, p.last_end()), expr: result, expr2 });
         } else if suffix_kind == 61 || suffix_kind == 62 {
             let grp_kind = p.peek_kind();
@@ -96,7 +96,7 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
             } else if grp_kind == 62 {
                 let tok = p.expect(62, "'-'")?;
             }
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             result = E::Alt6(P6 { span: Span::new(start, p.last_end()), expr: result, expr2 });
         } else if suffix_kind == 71 || suffix_kind == 72 || suffix_kind == 73 || suffix_kind == 74 {
             let grp_kind = p.peek_kind();
@@ -109,7 +109,7 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
             } else if grp_kind == 74 {
                 let tok = p.expect(74, "'|'")?;
             }
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             result = E::Alt7(P7 { span: Span::new(start, p.last_end()), expr: result, expr2 });
         } else if suffix_kind == 81 || suffix_kind == 82 || suffix_kind == 83 || suffix_kind == 84 {
             let grp_kind = p.peek_kind();
@@ -122,7 +122,7 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
             } else if grp_kind == 84 {
                 let tok = p.expect(84, "'>='")?;
             }
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             result = E::Alt8(P8 { span: Span::new(start, p.last_end()), expr: result, expr2 });
         } else if suffix_kind == 91 || suffix_kind == 92 || suffix_kind == 93 || suffix_kind == 94 {
             let grp_kind = p.peek_kind();
@@ -135,7 +135,7 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
             } else if grp_kind == 94 {
                 let tok = p.expect(94, "'<>'")?;
             }
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             result = E::Alt9(P9 { span: Span::new(start, p.last_end()), expr: result, expr2 });
         } else if suffix_kind == 10 {
             let k_not: Option<Token> = if p.peek_kind() == 10 {
@@ -149,7 +149,7 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
                 let saved_pos = p.pos;
                 let mut bt_done = false;
                 if !bt_done {
-                    let r = parse_expr(p);
+                    let r = parse_expr(&mut p);
                     if let Err(_) = r {
                         p.pos = saved_pos;
                     } else {
@@ -157,10 +157,10 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
                     }
                 }
                 if !bt_done {
-                    let tok = parse_expr(p)?;
+                    let tok = parse_expr(&mut p)?;
                     while p.peek_kind() == 130 {
                         let comma = p.expect(130, "','")?;
-                        let tok2 = parse_expr(p)?;
+                        let tok2 = parse_expr(&mut p)?;
                     }
                 }
                 let close = p.expect(121, "')'")?;
@@ -168,21 +168,21 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
                 // table name path
                 let saved_pos = p.pos;
                 opt_bt: {
-                    let r1 = parse_name(p);
+                    let r1 = parse_name(&mut p);
                     if let Err(_) = r1 { p.pos = saved_pos; break opt_bt; }
                     let r2 = p.expect(140, "'.'");
                     if let Err(_) = r2 { p.pos = saved_pos; break opt_bt; }
                 }
-                let name = parse_name(p)?;
+                let name = parse_name(&mut p)?;
             }
             result = E::Alt10(P10 { span: Span::new(start, p.last_end()), expr: result, opt: k_not, tok });
         } else if suffix_kind == 111 {
             let tok = p.expect(111, "AND")?;
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             result = E::Alt11(P11 { span: Span::new(start, p.last_end()), expr: result, tok, expr2 });
         } else if suffix_kind == 112 {
             let tok = p.expect(112, "OR")?;
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             result = E::Alt12(P12 { span: Span::new(start, p.last_end()), expr: result, tok, expr2 });
         } else if suffix_kind == 116 {
             let tok = p.expect(116, "COLLATE")?;
@@ -203,13 +203,13 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
             } else if grp_kind == 174 {
                 let tok = p.expect(174, "MATCH")?;
             }
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             if p.peek_kind() == 175 {
                 let saved_pos = p.pos;
                 opt_bt: {
                     let r1 = p.expect(175, "ESCAPE");
                     if let Err(_) = r1 { p.pos = saved_pos; break opt_bt; }
-                    let r2 = parse_expr(p);
+                    let r2 = parse_expr(&mut p);
                     if let Err(_) = r2 { p.pos = saved_pos; break opt_bt; }
                 }
             }
@@ -231,7 +231,7 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
                 let k_not = p.expect(191, "NOT")?;
                 Option::<Token>::Some(k_not)
             } else { null };
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             result = E::Alt19(P19 { span: Span::new(start, p.last_end()), expr: result, tok, opt: k_not, expr2 });
         } else if suffix_kind == 20 {
             let k_not: Option<Token> = if p.peek_kind() == 20 {
@@ -239,9 +239,9 @@ fn parse_expr(p: &mut Parser) -> Result<E, ParseError> {
                 Option::<Token>::Some(k_not)
             } else { null };
             let tok = p.expect(200, "BETWEEN")?;
-            let expr2 = parse_expr(p)?;
+            let expr2 = parse_expr(&mut p)?;
             let tok2 = p.expect(201, "AND")?;
-            let expr3 = parse_expr(p)?;
+            let expr3 = parse_expr(&mut p)?;
             result = E::Alt20(P20 { span: Span::new(start, p.last_end()), expr: result, opt: k_not, tok, expr2, tok2, expr3 });
         } else {
             break;

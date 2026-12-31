@@ -179,13 +179,17 @@ impl Table {
         if step == 1 && count == 4 {
             return self.four(at);
         }
-        let one = |i: i32| i32x4::splat(if i < count { self.bytes.load_at::<i32>((at + i * step) * 4) } else { 0 });
         return turned([
-            one(0),
-            one(1),
-            one(2),
-            one(3),
+            self.all_of(at, count > 0),
+            self.all_of(at + step, count > 1),
+            self.all_of(at + 2 * step, count > 2),
+            self.all_of(at + 3 * step, count > 3),
         ]).0;
+    }
+
+    /// The one at `at` in every lane, or zeroes where it is not there.
+    fn all_of(&self, at: i32, is_there: bool) -> i32x4 {
+        return i32x4::splat(if is_there { self.bytes.load_at::<i32>(at * 4) } else { 0 });
     }
 
     /// Set the `count` from `at`, at most 4, `step` apart.
@@ -217,8 +221,8 @@ internal fn rebuild<N: Coefficient>(
     down: LevelAxis,
     budget: &mut Budget,
 ) -> Result<(), ImageError> {
-    rebuild_along::<N>(values, 1, across, stride, down.length, budget)?;
-    return rebuild_along::<N>(values, stride, down, 1, across.length, budget);
+    rebuild_along::<N>(&mut values, 1, across, stride, down.length, &mut budget)?;
+    return rebuild_along::<N>(&mut values, stride, down, 1, across.length, &mut budget);
 }
 
 /// "1D_SR", over `count` signals `apart` from each other, whose coefficients
@@ -242,20 +246,20 @@ fn rebuild_along<N: Coefficient>(
     // A place of the line is odd where the coefficient's is.
     let first = MARGIN + is_odd as i32;
     let last = first + length;
-    let mut line = Line::of(last + MARGIN, budget)?;
+    let mut line = Line::of(last + MARGIN, &mut budget)?;
     let lows = (length + 1 - is_odd as i32) / 2;
     for let mut top = 0; top < count; top += LANES {
         let signals = Signals { from: top * apart, step, apart, count: i32::min(LANES, count - top) };
-        signals.gather(values, &mut line, 0, lows, first + is_odd as i32);
-        signals.gather(values, &mut line, lows, length - lows, first + 1 - is_odd as i32);
+        signals.gather(&values, &mut line, 0, lows, first + is_odd as i32);
+        signals.gather(&values, &mut line, lows, length - lows, first + 1 - is_odd as i32);
         for let n of 1..=MARGIN {
             line.copy_place(first + mirrored(-n, length), first - n);
             line.copy_place(first + mirrored(length - 1 + n, length), last - 1 + n);
         }
         N::synthesize(&mut line, first, last);
-        signals.scatter(&line, values, length, first);
+        signals.scatter(&line, &mut values, length, first);
     }
-    (move line).end(budget);
+    (move line).end(&mut budget);
     return Result::Ok(());
 }
 
@@ -279,12 +283,11 @@ impl Signals {
             let mut k = 0;
             if held == 4 && self.apart != 1 {
                 while k + 4 <= length {
-                    let row = |i: i32| values.four(from + k + i * self.apart);
                     let columns = turned([
-                        row(0),
-                        row(1),
-                        row(2),
-                        row(3),
+                        values.four(from + k),
+                        values.four(from + k + self.apart),
+                        values.four(from + k + 2 * self.apart),
+                        values.four(from + k + 3 * self.apart),
                     ]);
                     line.vectors[to + k * 2 * VECTORS] = columns.0;
                     line.vectors[to + (k + 1) * 2 * VECTORS] = columns.1;
@@ -310,12 +313,9 @@ impl Signals {
             let mut k = 0;
             if held == 4 && self.apart != 1 {
                 while k + 4 <= length {
-                    let column = |i: i32| line.vectors[from + (k + i) * VECTORS];
                     let rows = turned([
-                        column(0),
-                        column(1),
-                        column(2),
-                        column(3),
+                        line.vectors[from + k * VECTORS], line.vectors[from + (k + 1) * VECTORS],
+                        line.vectors[from + (k + 2) * VECTORS], line.vectors[from + (k + 3) * VECTORS],
                     ]);
                     values.set_four(to + k, rows.0);
                     values.set_four(to + k + self.apart, rows.1);

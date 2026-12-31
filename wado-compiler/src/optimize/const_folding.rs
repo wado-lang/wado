@@ -971,23 +971,22 @@ impl ConstFoldVisitor<'_> {
     }
 
     /// Walk an `Assign { target, value }` expression. The outer `target` shape
-    /// is left opaque (lvalue); only its inner sub-expression is folded.
+    /// is left opaque (lvalue); only its inner sub-expression is folded, ahead
+    /// of the value, which may write what it reads.
     fn visit_assign(&mut self, engine: &mut Engine, e: ExprId) -> bool {
         let (target, value) = match &engine.body.exprs[e].kind {
             ExprKind::Assign { target, value } => (*target, *value),
             _ => unreachable!("visit_assign called on non-Assign"),
         };
         self.interpreter.enter_store(NodeRef::Expr(e));
-        let mut changed = self.visit_operand(engine, value);
         let inner_to_walk = match &engine.body.exprs[target].kind {
             ExprKind::FieldAccess { expr: inner, .. } | ExprKind::Index { expr: inner, .. } => {
                 Some(*inner)
             }
             _ => None,
         };
-        if let Some(inner) = inner_to_walk {
-            changed |= self.visit_operand(engine, inner);
-        }
+        let mut changed = inner_to_walk.is_some_and(|inner| self.visit_operand(engine, inner));
+        changed |= self.visit_operand(engine, value);
         // A bare `local = …` reassignment drops the local's lattice to unknown;
         // a field / deref / index store drops what the frame knows about the
         // storage written, which a reference reaches under another name.

@@ -96,13 +96,13 @@ fn next_at(q: &Queue) -> i32 {
 // read on the panic path alone: it is loaded at every call too.
 #[inline("never")]
 fn advanced(q: &Queue) -> i32 {
-    return q.step * 2 + next_at(q);
+    return q.step * 2 + next_at(&q);
 }
 
 // A `&mut` handed to a `&S` reads at the call all the same.
 #[inline("never")]
 fn through_mut(w: &mut Pair) -> i32 {
-    return total_plus(w, bump_a(w));
+    return total_plus(&w, bump_a(&mut w));
 }
 
 // `p.b` is read only past an early return. Splitting loads it at every call
@@ -138,7 +138,7 @@ fn bump(w: &mut Pair) {
 #[inline("never")]
 fn read_around_a_callee(w: &mut Pair, r: &Pair) -> i32 {
     let before = r.b;
-    bump(w);
+    bump(&mut w);
     return r.b - before;
 }
 
@@ -158,8 +158,9 @@ export fn run() {
     assert total_plus(&mut m, bump_a(&mut m)) == 1003;
     let mut n = Pair { a: builtin::black_box(1), b: builtin::black_box(2) };
     assert through_mut(&mut n) == 1003;
-    assert store_then_read(&mut x, &x) == 12;
-    assert read_around_a_callee(&mut x, &x) == 100;
+    let c = Shared::new(Pair { a: builtin::black_box(1), b: builtin::black_box(2) });
+    assert store_then_read(&mut c.value, &c.value) == 12;
+    assert read_around_a_callee(&mut c.value, &c.value) == 100;
     let s = Span { tag: builtin::black_box(5), start: builtin::black_box(1), end: builtin::black_box(3) };
     let t = Span { tag: builtin::black_box(5), start: builtin::black_box(2), end: builtin::black_box(2) };
     assert span_head(&s) == 5;
@@ -176,7 +177,7 @@ __DATA__
     "stdout": "",
     "wir_pass": {"O2": ["nir/multi_value_param"]},
     "wir_contrast": {"O2": [
-        {"    w.a = 10;\n    return r.a + r.b;": "    return r.a + r.b;", "    let before = r.b;\n    bump(w);\n": "    let before = r.b;\n"}
+        {"    w.a = 10;\n    return r.a + r.b;": "    return r.a + r.b;", "    let before = r.b;\n    bump(&mut w);\n": "    let before = r.b;\n"}
     ]},
     "wir_expect:O2": [
         "total\" = fn(i32, i32) -> i32",

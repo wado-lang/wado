@@ -2,12 +2,12 @@
 // reborrowed there, as in any call, so it stays usable after the call.
 struct W { n: i32 }
 
-fn pick(w: &mut W, xs: &List<i32>, ys: &List<i32> = xs) {
+fn pick(w: &mut W, xs: &List<i32>, ys: &List<i32> = &xs) {
     w.n += xs.len() + ys.len();
 }
 
 fn run(w: &mut W, xs: &List<i32>) {
-    pick(w, xs);
+    pick(&mut w, &xs);
     w.n += 1;
 }
 

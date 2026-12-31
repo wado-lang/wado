@@ -45,13 +45,13 @@ pub fn read_tensor<S: AsByteSlice>(bytes: S) -> Result<onnx::TensorProto, String
 /// A tensor's elements, from its typed field or the little-endian `raw_data`
 /// every exporter writes. `None` for an element type not read.
 pub fn known_tensor(t: &onnx::TensorProto) -> Result<Option<Known>, String> {
-    let name = name_of(t);
+    let name = name_of(&t);
     let Some(element) = kind_of_number(t.data_type.unwrap_or(0) as i64) else {
         return Result::Ok(null);
     };
     let width = element.width();
     let stored = Stored::of(element);
-    let bytes = element_bytes(t, &name, element)?;
+    let bytes = element_bytes(&t, &name, element)?;
     if bytes.len() % width != 0 {
         return Result::Err(`${name}: ${bytes.len()} raw bytes is not whole elements of ${width} bytes`);
     }
@@ -73,7 +73,7 @@ pub fn known_tensor(t: &onnx::TensorProto) -> Result<Option<Known>, String> {
             Elements::Floats(List::<u16>::from_le_bytes(bytes).into_iter().map(|b| stored.widened(b)).collect());
         },
     };
-    let known = Known { extents: extents_of(t, &name)?, elements, stored };
+    let known = Known { extents: extents_of(&t, &name)?, elements, stored };
     if known.len() == 0 && check_element_count(&name, 0, &known.extents).is_err() {
         return Result::Err(constant_without_values(&name));
     }
@@ -97,7 +97,7 @@ fn element_bytes(t: &onnx::TensorProto, name: &String, element: ElementKind) -> 
         _::F16 | _::BF16 | _::U8 | _::I8 | _::U16 | _::I16 | _::Bool => {
             let mut narrow: List<u64> = [];
             for let v of t.int32_data {
-                narrow.push(bit_pattern(name, element, v)? as u64);
+                narrow.push(bit_pattern(&name, element, v)? as u64);
             }
             narrow;
         },
@@ -175,9 +175,9 @@ fn text_tensor(t: &onnx::TensorProto) -> Result<Option<TextTensor>, String> {
     if dtype_name(t.data_type.unwrap_or(0)) != Option::Some(TEXT_DTYPE) {
         return Result::Ok(null);
     }
-    let name = name_of(t);
+    let name = name_of(&t);
     let texts = t.string_data.into_iter().map(|bytes| String::from_utf8_lossy(bytes)).collect();
-    return Result::Ok(Option::Some(TextTensor::of(&name, extents_of(t, &name)?, texts)?));
+    return Result::Ok(Option::Some(TextTensor::of(&name, extents_of(&t, &name)?, texts)?));
 }
 
 fn name_of(t: &onnx::TensorProto) -> String {
@@ -187,7 +187,7 @@ fn name_of(t: &onnx::TensorProto) -> String {
 fn extents_of(t: &onnx::TensorProto, name: &String) -> Result<List<i32>, String> {
     let mut extents: List<i32> = [];
     for let d of t.dims {
-        extents.push(extent(d, name)?);
+        extents.push(extent(d, &name)?);
     }
     return Result::Ok(extents);
 }
@@ -202,8 +202,8 @@ fn extent(dim: i64, tensor: &String) -> Result<i32, String> {
 
 fn read_dim(d: &onnx::TensorShapeProtoDimension, tensor: &String) -> Result<Dim, String> {
     return match &d.value {
-        Some(DimParam(name)) => Result::Ok(Dim::Symbol(*name)),
-        Some(DimValue(value)) => Result::Ok(Dim::Static(extent(*value, tensor)?)),
+        Some(DimParam(name)) => Result::Ok(Dim::Symbol(name)),
+        Some(DimValue(value)) => Result::Ok(Dim::Static(extent(value, &tensor)?)),
         null => Result::Ok(Dim::Unknown),
     };
 }
@@ -220,14 +220,14 @@ fn read_holder(
     name: String,
     key: String = "",
 ) -> Result<ValueInfo, String> {
-    let inner = read_type(held, name)?;
+    let inner = read_type(&held, name)?;
     let form = inner.form.held_in(&holder, key).map_err(&|reason| `${name}: ${reason}`)?;
     return Result::Ok(ValueInfo { ..inner, form });
 }
 
 /// The value `name` of type `ty`: a tensor, a sequence, an optional or a map.
 fn read_type(ty: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, String> {
-    let Some(ty) = *ty else {
+    let Some(ty) = ty else {
         return Result::Err(`${name}: a value with no type`);
     };
     let [elem_type, extents] = match &ty.value {
@@ -277,27 +277,27 @@ fn is_external(t: &onnx::TensorProto) -> bool {
 
 /// The `external_data` entry `key` of `t` as a number, where `t` has one.
 fn external_number(t: &onnx::TensorProto, name: &String, key: String) -> Result<Option<i64>, String> {
-    let Some(text) = external_entry(t, key) else {
+    let Some(text) = external_entry(&t, key) else {
         return Result::Ok(null);
     };
-    return Result::Ok(Option::Some(i64::from_str(&text).map_err(&|_| `${*name}: external data ${key} ${text}`)?));
+    return Result::Ok(Option::Some(i64::from_str(text).map_err(&|_| `${name}: external data ${key} ${text}`)?));
 }
 
 fn external_location(t: &onnx::TensorProto, name: &String) -> Result<String, String> {
-    return external_entry(t, "location").ok_or(`${*name}: external data with no location`);
+    return external_entry(&t, "location").ok_or(`${name}: external data with no location`);
 }
 
 /// `t`'s bytes out of the file its `external_data` names, among `files`.
 fn external_bytes(t: &onnx::TensorProto, name: &String, files: &HashMap<String, ByteList>) -> Result<ByteList, String> {
-    let location = external_location(t, name)?;
-    let Some(file) = files.get_str(&location) else {
-        return Result::Err(`${*name}: external data in ${location}, which the reader was not given`);
+    let location = external_location(&t, &name)?;
+    let Some(file) = files.get_str(location) else {
+        return Result::Err(`${name}: external data in ${location}, which the reader was not given`);
     };
-    let offset = external_number(t, name, "offset")?.unwrap_or(0);
-    let length = external_number(t, name, "length")?.unwrap_or(file.len() as i64 - offset);
+    let offset = external_number(&t, &name, "offset")?.unwrap_or(0);
+    let length = external_number(&t, &name, "length")?.unwrap_or(file.len() as i64 - offset);
     if offset < 0 || length < 0 || length > file.len() as i64 - offset {
         return Result::Err(
-            `${*name}: external data at ${offset} for ${length} bytes, past the end of ${location}'s ${file.len()}`,
+            `${name}: external data at ${offset} for ${length} bytes, past the end of ${location}'s ${file.len()}`,
         );
     }
     return Result::Ok(file[offset as i32..<(offset + length) as i32].to_list() as ByteList);
@@ -312,17 +312,17 @@ fn read_initializer(
     files: &HashMap<String, ByteList>,
     in_place: &mut Option<InPlace>,
 ) -> Result<ValueInfo, String> {
-    let extents = extents_of(t, &name)?;
+    let extents = extents_of(&t, &name)?;
     let mut dims: List<Dim> = [];
     for let e of extents {
         dims.push(Dim::Static(e));
     }
-    let data = if !is_external(t) {
-        payload(t, &name, &dtype, &extents)?;
-    } else if files.contains_key(external_location(t, &name)?) {
-        Option::Some(external_payload(t, &name, &dtype, &extents, files)?);
+    let data = if !is_external(&t) {
+        payload(&t, &name, &dtype, &extents)?;
+    } else if files.contains_key(external_location(&t, &name)?) {
+        Option::Some(external_payload(&t, &name, &dtype, &extents, &files)?);
     } else {
-        leave_in_place(t, &name, in_place)?;
+        leave_in_place(&t, &name, &mut in_place)?;
         null;
     };
     return Result::Ok(ValueInfo { name, dtype, rank: rank_of(dims), data });
@@ -331,22 +331,21 @@ fn read_initializer(
 /// Records where `t`'s external data sits in its file, which the reader was
 /// not given, for `Params::load` to read it there.
 fn leave_in_place(t: &onnx::TensorProto, name: &String, in_place: &mut Option<InPlace>) -> Result<(), String> {
-    let location = external_location(t, name)?;
-    let Some(length) = external_number(t, name, "length")? else {
-        return Result::Err(`${*name}: external data in ${location} with no length, which a weight left in place states`);
+    let location = external_location(&t, &name)?;
+    let Some(length) = external_number(&t, &name, "length")? else {
+        return Result::Err(`${name}: external data in ${location} with no length, which a weight left in place states`);
     };
-    let offset = external_number(t, name, "offset")?.unwrap_or(0);
+    let offset = external_number(&t, &name, "offset")?.unwrap_or(0);
     if offset < 0 || length < 0 || length > i32::MAX as i64 - offset {
-        return Result::Err(`${*name}: external data at ${offset} for ${length} bytes, past what a module can address`);
+        return Result::Err(`${name}: external data at ${offset} for ${length} bytes, past what a module can address`);
     }
     let range = WeightRange { file: location, start: offset as i32, end: (offset + length) as i32 };
-    let Some(held) = in_place else {
-        let mut ranges = HashMap::<String, WeightRange>::new();
-        ranges[*name] = range;
-        *in_place = Option::Some(InPlace { ranges });
-        return Result::Ok(());
-    };
-    held.ranges[*name] = range;
+    if in_place matches { null } {
+        in_place = Option::Some(InPlace { ranges: HashMap::new() });
+    }
+    if let Some(held) = &mut in_place {
+        held.ranges[name] = range;
+    }
     return Result::Ok(());
 }
 
@@ -360,11 +359,11 @@ fn external_payload(
     extents: &List<i32>,
     files: &HashMap<String, ByteList>,
 ) -> Result<ByteList, String> {
-    let Some(element) = payload_kind(dtype) else {
-        return Result::Err(`${*name}: external ${*dtype} data`);
+    let Some(element) = payload_kind(&dtype) else {
+        return Result::Err(`${name}: external ${dtype} data`);
     };
-    let bytes = external_bytes(t, name, files)?;
-    check_payload_len(name, dtype, element.width(), bytes.len(), extents)?;
+    let bytes = external_bytes(&t, &name, &files)?;
+    check_payload_len(&name, &dtype, element.width(), bytes.len(), &extents)?;
     return Result::Ok(bytes);
 }
 
@@ -375,16 +374,16 @@ fn payload(
     dtype: &String,
     extents: &List<i32>,
 ) -> Result<Option<ByteList>, String> {
-    let Some(element) = payload_kind(dtype) else {
+    let Some(element) = payload_kind(&dtype) else {
         return Result::Ok(null);
     };
-    let bytes = element_bytes(t, name, element)?;
+    let bytes = element_bytes(&t, &name, element)?;
     // No value field at all, on a shape that has elements: the checkpoint
     // supplies them, as a textual initializer written without `=` says.
-    if bytes.is_empty() && check_element_count(name, 0, extents).is_err() {
+    if bytes.is_empty() && check_element_count(&name, 0, &extents).is_err() {
         return Result::Ok(null);
     }
-    check_payload_len(name, dtype, element.width(), bytes.len(), extents)?;
+    check_payload_len(&name, &dtype, element.width(), bytes.len(), &extents)?;
     return Result::Ok(Option::Some(bytes));
 }
 
@@ -416,23 +415,23 @@ fn read_attr(a: &onnx::AttributeProto) -> Result<Attr, String> {
         // A tensor has no text form, so it travels whole.
         Some(onnx::AttributeProtoAttributeType::Tensor) => {
             if let Some(t) = &a.t {
-                if let Some(texts) = text_tensor(t)? {
+                if let Some(texts) = text_tensor(&t)? {
                     return Result::Ok(texts.attr(name));
                 }
-                if let Some(known) = known_tensor(t)? {
+                if let Some(known) = known_tensor(&t)? {
                     return Result::Ok(Attr { name, values, is_list, tensor: Option::Some(known) });
                 }
             }
         },
         Some(onnx::AttributeProtoAttributeType::SparseTensor) => {
-            if let Some(t) = &a.sparse_tensor && let Some(known) = known_tensor(&dense(t)?)? {
+            if let Some(t) = &a.sparse_tensor && let Some(known) = known_tensor(&dense(&t)?)? {
                 return Result::Ok(Attr { name, values, is_list, tensor: Option::Some(known) });
             }
         },
         Some(onnx::AttributeProtoAttributeType::Graph) => {
             if let Some(g) = &a.g {
                 // An external weight of its own stays in its file.
-                let graph = read_graph(g, &HashMap::<String, ByteList>::new())?;
+                let graph = read_graph(&g, &HashMap::<String, ByteList>::new())?;
                 return Result::Ok(Attr { name, values, is_list, graph: Option::Some(graph) });
             }
         },
@@ -469,7 +468,7 @@ pub fn read<S: AsByteSlice>(bytes: S) -> Result<Graph<Node>, ReadError> {
 /// Read a graph whose initializers may keep their data in other files: `files`
 /// holds each such file's bytes under the location the model names it by.
 pub fn read_with_external<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, ReadError> {
-    return read_model(bytes, files).map_err(&|reason| ReadError { reason });
+    return read_model(bytes, &files).map_err(&|reason| ReadError { reason });
 }
 
 /// The files a model's initializers keep their data in, each named once, as
@@ -503,8 +502,8 @@ pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteLi
         }
         let read_at_build = ReadAtBuild::by(&nodes);
         for let t of &mut graph.initializer {
-            if is_external(t) {
-                return Result::Err(ReadError { reason: `${name_of(t)}: external data already` });
+            if is_external(&t) {
+                return Result::Err(ReadError { reason: `${name_of(&t)}: external data already` });
             }
             let Some(raw) = t.raw_data else {
                 continue;
@@ -512,7 +511,7 @@ pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteLi
             let Some(dtype) = dtype_name(t.data_type.unwrap_or(0)) else {
                 continue;
             };
-            if read_at_build.holds(&name_of(t), &dtype) {
+            if read_at_build.holds(&name_of(&t), &dtype) {
                 continue;
             }
             let entry = |key: String, value: String| onnx::StringStringEntryProto {
@@ -537,11 +536,11 @@ pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteLi
 /// printed for Loam to read again is this one, since a function body's nodes
 /// take forms the model's opset may not define.
 pub fn read_as_written<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, ReadError> {
-    return written_model(bytes, files).map_err(&|reason| ReadError { reason });
+    return written_model(bytes, &files).map_err(&|reason| ReadError { reason });
 }
 
 fn read_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, String> {
-    let written = written_model(bytes, files)?;
+    let written = written_model(bytes, &files)?;
     return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, &written.opsets)? });
 }
 
@@ -550,7 +549,7 @@ fn written_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) ->
     let Some(graph) = model.graph else {
         return Result::Err("a model without a graph");
     };
-    let written = read_graph(&graph, files)?;
+    let written = read_graph(&graph, &files)?;
     let imports: List<[String, i64]> = model.opset_import
         .into_iter()
         .map(|o| [
@@ -574,7 +573,7 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
     let mut texts: List<Node> = [];
     let mut whole: List<onnx::TensorProto> = [];
     for let t of &graph.sparse_initializer {
-        whole.push(dense(t)?);
+        whole.push(dense(&t)?);
     }
     for let t of graph.initializer.into_iter().chain(whole.into_iter()) {
         let name = name_of(&t);
@@ -588,13 +587,13 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
         };
         if read_at_build.holds(&name, &dtype) {
             let inline = if is_external(&t) {
-                onnx::TensorProto { ..t, raw_data: Option::Some(external_bytes(&t, &name, files)?) };
+                onnx::TensorProto { ..t, raw_data: Option::Some(external_bytes(&t, &name, &files)?) };
             } else {
                 t;
             };
             constants[name] = known_tensor(&inline)?.ok_or(unread_element(&name, &dtype))?;
         } else {
-            initializers.push(read_initializer(&t, name, dtype, files, &mut in_place)?);
+            initializers.push(read_initializer(&t, name, dtype, &files, &mut in_place)?);
         }
     }
     let mut declared: List<ValueInfo> = [];

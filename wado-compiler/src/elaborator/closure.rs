@@ -13,9 +13,8 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
-use super::held_mut_ref::Holder;
 use super::item::reaches_location;
-use super::typecheck::Dereference;
+use super::typecheck::LendHint;
 use super::types::{FunctionContext, LendTaken, TypeError};
 use super::tysys::TypeSystem;
 use crate::elaborator::sem::types::{
@@ -81,7 +80,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::TypeMismatch {
                 expected,
                 found: format!("a closure of {} or more parameters", index + 1),
-                dereference: Dereference::UNKNOWN,
+                hint: LendHint::None,
                 span: param.name_span,
             });
             return TypeTable::ERROR;
@@ -213,11 +212,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         };
 
-        for (param, (_, type_id)) in closure.params.iter().zip(&params) {
-            self.refuse_held_mut_ref(*type_id, Holder::Param, param.name_span);
-        }
-        self.refuse_held_mut_ref(return_type, Holder::Held("a returned value"), closure.span);
-
         let (captures, lent) = self.settle_captures(&closure_ctx, ctx);
         if let Some(lend) = &lent {
             self.check_lent(closure.id, closure.span, lend, ctx);
@@ -342,7 +336,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .filter(|site| site.expr == expr)
             .map(|site| site.taken);
         let error = match taken {
-            None => TypeError::LentClosureKept {
+            // The method may take its receiver by value.
+            None | Some(LendTaken::Receiver) => TypeError::LentClosureKept {
                 lend: lend.clone(),
                 span,
             },
@@ -401,6 +396,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let facts = WalkInProgress {
             types: &types,
             sem: &self.sem,
+            resolutions: &self.tysys.resolutions,
             cm_registry: &self.tysys.cm_interface_registry,
         };
         Some(walk(

@@ -70,8 +70,8 @@ impl HostOp {
     /// The axes that are as long as the operation counts, lengths only the run
     /// knows, each with the result it is of.
     pub fn counted_axes(&self) -> List<[i32, i32]> {
-        let of_first: List<i32> = match self {
-            Kept(axis) => [*axis],
+        let of_first: List<i32> = match &self {
+            Kept(axis) => [axis],
             Length(_) | Ranged(_) => [0],
             Image(_) => [0, 1],
             Texts(op) => match op.counted_axis() {
@@ -91,7 +91,7 @@ impl HostOp {
 
     /// The model the host runs for the operation, where it runs one.
     pub fn body(&self) -> Option<Graph<Node>> {
-        return match self {
+        return match &self {
             Mapped(mapping) => Option::Some(mapping.body),
             Looped(looping) => Option::Some(looping.body),
             Kept(_) | Length(_) | Ranged(_) | Image(_) | Texts(_) | Holders(_) | Maps(_) => null,
@@ -190,8 +190,8 @@ pub struct Joining {
 
 impl HolderOp {
     fn counted_axes(&self) -> List<i32> {
-        return match self {
-            At(counted) | Value(counted) => *counted,
+        return match &self {
+            At(counted) | Value(counted) => counted,
             Joined(joining) => joining.counted,
             _::Listed | Empty(_) | Pieces(_) | Slices(_) | _::Inserted | _::Erased | _::Count | _::Present | _::IsPresent | _::Same => [],
         };
@@ -220,7 +220,7 @@ impl MapKeys {
     }
 
     pub fn len(&self) -> i32 {
-        return match self {
+        return match &self {
             Numbers(v) => v.len(),
             Texts(v) => v.len(),
         };
@@ -324,7 +324,7 @@ pub struct Tokenizing {
 impl TextOp {
     /// The axis of the result that is as long as the operation counts.
     fn counted_axis(&self) -> Option<i32> {
-        return match self {
+        return match &self {
             // Without a word to stop, every text stays.
             Normalize(n) => if n.stop.is_empty() { null } else { Option::Some(n.axis) },
             Split(s) => Option::Some(s.axis),
@@ -335,21 +335,21 @@ impl TextOp {
 
     /// What operand `index` holds.
     pub fn reads(&self, index: i32) -> TextElement {
-        return match self {
+        return match &self {
             Held(_) => unreachable(),
             Spell(_) | Place(Numbers(_)) => TextElement::Of(ElementKind::I64),
             _::At && index == 0 => TextElement::Of(ElementKind::I64),
-            Write(from) => TextElement::Of(*from),
+            Write(from) => TextElement::Of(from),
             _::Join | _::Equal | Place(Texts(_)) | Number(_) | Normalize(_) | Split(_) | SplitCount(_) | Match(_) | Tokenize(_) | _::At | _::Rank | Hash(_) | Read(_) => TextElement::Text,
         };
     }
 
     /// What the result holds.
     pub fn gives(&self) -> TextElement {
-        return match self {
+        return match &self {
             Place(_) | Number(_) | SplitCount(_) | _::Rank | Hash(_) => TextElement::Of(ElementKind::I64),
             _::Equal | Match(_) => TextElement::Of(ElementKind::Bool),
-            Read(to) => TextElement::Of(*to),
+            Read(to) => TextElement::Of(to),
             Held(_) | _::Join | Spell(_) | Normalize(_) | Split(_) | Tokenize(_) | _::At | Write(_) => TextElement::Text,
         };
     }
@@ -364,7 +364,7 @@ pub variant TextElement {
 impl TextElement {
     /// ONNX's name for it.
     pub fn dtype(&self) -> String {
-        return match self {
+        return match &self {
             Of(element) => element.dtype(),
             _::Text => TEXT_DTYPE,
         };
@@ -374,7 +374,7 @@ impl TextElement {
 /// The symbol of the length a host operation counts along `axis` of its result
 /// `tensor`. No two tensors share a name, so no two of these lengths do.
 pub fn counted_length(tensor: &String, axis: i32) -> String {
-    return `${COUNTED}${*tensor}[${axis}])`;
+    return `${COUNTED}${tensor}[${axis}])`;
 }
 
 /// How each `counted_length` begins, and no `dim_param`.
@@ -823,40 +823,40 @@ impl SoftmaxLane {
 
 impl Display for CoreOp {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
-            Computed(c) => c.fmt(f),
+        match &self {
+            Computed(c) => c.fmt(&mut f),
             Constant(_) => f.write_str("Constant"),
             ShapeOf(_) => f.write_str("ShapeOf"),
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
-            Host(h) => h.fmt(f),
+            Host(h) => h.fmt(&mut f),
         }
     }
 }
 
 impl Display for RunOp {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
-            Computed(c) => c.fmt(f),
+        match &self {
+            Computed(c) => c.fmt(&mut f),
             Attention(_) => f.write_str("Attention"),
             _::If => f.write_str("If"),
             Scan(_) => f.write_str("Scan"),
-            Host(h) => h.fmt(f),
+            Host(h) => h.fmt(&mut f),
         }
     }
 }
 
 impl Display for HostOp {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             Kept(_) => f.write_str("Kept"),
             Length(_) => f.write_str("Length"),
             Ranged(_) => f.write_str("Ranged"),
             Image(_) => f.write_str("Image"),
-            Texts(op) => op.fmt(f),
-            Holders(op) => op.fmt(f),
-            Maps(op) => op.fmt(f),
+            Texts(op) => op.fmt(&mut f),
+            Holders(op) => op.fmt(&mut f),
+            Maps(op) => op.fmt(&mut f),
             Mapped(_) => f.write_str("Mapped"),
             Looped(_) => f.write_str("Looped"),
         }
@@ -918,7 +918,7 @@ impl Display for TextOp {
 
 impl Display for ComputedOp {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             Unary(k) => f.write_str(`${k}`),
             Binary(k) => f.write_str(`${k}`),
             Compare(d) => f.write_str(`Compare${d}`),
@@ -1036,7 +1036,7 @@ impl OpFacts {
 impl RunOp {
     /// What the analyses read of the operation.
     pub fn facts(&self) -> OpFacts {
-        return match self {
+        return match &self {
             Computed(c) => c.facts(),
             Attention(_) => ATTENTION_FACTS,
             _::If | Scan(_) | Host(_) => OpFacts {},
@@ -1094,7 +1094,7 @@ impl ComputedOp {
     /// What both operands of an arithmetic or a comparison compute in, one
     /// element alike. `Power`'s exponent may be of another type.
     pub fn paired_in(&self) -> Option<Computes> {
-        return match self {
+        return match &self {
             Binary(k) => Option::Some(match k {
                 _::Power => Computes::Floats,
                 _::And | _::Or | _::Xor => Computes::Bits,
@@ -1109,11 +1109,11 @@ impl ComputedOp {
 
     /// One row per operation, so a new one states every fact in one place.
     pub fn facts(&self) -> OpFacts {
-        return match self {
+        return match &self {
             Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | BitCast(_) => OpFacts { elementwise: true },
             _::Range | Fill(_) => OpFacts { known_operands: KnownOperands::Every },
             _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
-            Gather(axis) => OpFacts { gather_axis: Option::Some(*axis) },
+            Gather(axis) => OpFacts { gather_axis: Option::Some(axis) },
             PackedGather(_) => OpFacts { gather_axis: Option::Some(0) },
             Scatter(_) | Running(_) | ArgSort(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | Experts(_) => OpFacts {},
         };

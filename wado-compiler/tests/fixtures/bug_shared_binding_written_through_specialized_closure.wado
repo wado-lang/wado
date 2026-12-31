@@ -5,8 +5,8 @@
 use { println, Stdout } from "core:cli";
 
 fn drain(rows: &mut List<i32>) -> List<i32> {
-    let leaving = *rows;
-    *rows = [];
+    let leaving = rows;
+    rows = [];
     return leaving;
 }
 
@@ -15,7 +15,7 @@ fn call(body: &mut fn() -> List<i32>) -> List<i32> {
 }
 
 fn drain_captured(rows: &mut List<i32>) -> List<i32> {
-    return call(&mut || drain(rows));
+    return call(&mut || drain(&mut rows));
 }
 
 export fn run() with Stdout {

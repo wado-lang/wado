@@ -8,11 +8,11 @@ struct S {
 global mut order: i32 = 0;
 
 fn peek(o: &Option<i32>) -> i32 {
-    return match o { Some(v) => *v, null => 0 };
+    return match &o { Some(v) => v, null => 0 };
 }
 
-fn put(o: &mut Option<i32>, v: i32 = peek(o) + 1) {
-    *o = Some(v);
+fn put(o: &mut Option<i32>, v: i32 = peek(&o) + 1) {
+    o = Some(v);
 }
 
 fn push_by(v: &mut List<i32>, by: i32, n: i32 = v.len() + by) {
@@ -24,12 +24,12 @@ fn push2(v: &mut List<i32>, n: i32 = v.len()) {
     v.push(n);
 }
 
-fn bump(c: &mut i32, by: i32 = *c) {
-    *c += by;
+fn bump(c: &mut i32, by: i32 = c) {
+    c += by;
 }
 
 fn via(p: &mut Option<i32>) {
-    put(&mut *p);
+    put(&mut p);
 }
 
 fn slot() -> i32 {

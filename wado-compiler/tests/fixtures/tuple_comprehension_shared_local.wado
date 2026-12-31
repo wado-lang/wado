@@ -3,7 +3,7 @@
 
 fn tag(base: String, v: String) -> String {
     let mut b = base;
-    b.push_str(&v);
+    b.push_str(v);
     return b;
 }
 
@@ -13,7 +13,7 @@ trait Tagged with () {
 
 impl<..T: Display> Tagged for [..T] {
     fn tagged(&self, base: String) -> String {
-        let parts = [for let v of *self { tag(base, `${v}`) }];
+        let parts = [for let v of self { tag(base, `${v}`) }];
         let mut out: List<String> = [];
         for let s of parts {
             out.push(s);

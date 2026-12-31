@@ -670,7 +670,7 @@ fn rows_gathered(g: &mut CpuBackend, table: &CpuTensor<f32, [A, B]>) -> CpuTenso
         index_vector_dim: 1,
         slice_sizes: [1, 2],
     };
-    return g.gather(table, &indices, &dims);
+    return g.gather(&table, &indices, &dims);
 }
 
 test "gather takes a row per index, the index vector implicit, and clamps each start" {
@@ -1054,7 +1054,12 @@ test "conditional runs the branch its predicate picks" {
             data: [p],
             extents: [1],
         });
-        return g.conditional(&pred, &mut || g.unary(Unary::Negate, &x), &mut || g.binary(Binary::Add, &x, &x)).value().data;
+        let picked = g.conditional(&pred, &mut |g, taken| if taken {
+            g.unary(Unary::Negate, &x);
+        } else {
+            g.binary(Binary::Add, &x, &x);
+        });
+        return picked.value().data;
     };
     assert pick(true) == [-1.0, -2.0] as List<f32>;
     assert pick(false) == [2.0, 4.0] as List<f32>;
@@ -1163,8 +1168,8 @@ fn attended_directly<Batch, S, Q, K, H, P, T, Depth, Place, Turn, BB, BH>(
             extents: [batch, kv, total, d],
         };
     };
-    let present_k = cached(past_k, k, true);
-    let present_v = cached(past_v, v, false);
+    let present_k = cached(&past_k, &k, true);
+    let present_v = cached(&past_v, &v, false);
     let mut out = List::<f32>::filled(batch * s * heads * d, 0.0);
     let mut query = List::<f32>::filled(d, 0.0);
     let mut weights = List::<f32>::filled(total, 0.0);
@@ -1483,18 +1488,18 @@ test "each row attends over its own past, and writes its new positions after it"
 
 /// `x`'s row `r` along its first axis.
 fn row_of<Axes>(g: &mut CpuBackend, x: &CpuTensor<f32, Axes>, r: i32) -> CpuTensor<f32, Axes> {
-    let extents = g.extents_of(x);
+    let extents = g.extents_of(&x);
     let mut start = List::<i32>::filled(extents.len(), 0);
     start[0] = r;
     let mut limits = extents;
     limits[0] = r + 1;
-    return g.slice(x, start, limits, List::<i32>::filled(extents.len(), 1));
+    return g.slice(&x, start, limits, List::<i32>::filled(extents.len(), 1));
 }
 
 /// `x`'s first `n` positions along `axis`.
 fn prefix<Axes>(g: &mut CpuBackend, x: &CpuTensor<f32, Axes>, axis: i32, n: i32) -> CpuTensor<f32, Axes> {
-    let mut limits = g.extents_of(x);
+    let mut limits = g.extents_of(&x);
     limits[axis] = n;
     let rank = limits.len();
-    return g.slice(x, List::<i32>::filled(rank, 0), limits, List::<i32>::filled(rank, 1));
+    return g.slice(&x, List::<i32>::filled(rank, 0), limits, List::<i32>::filled(rank, 1));
 }

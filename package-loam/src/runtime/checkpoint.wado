@@ -20,8 +20,8 @@ pub affine trait WeightSource with _ {
     /// one. A source that reads them faster at once does.
     fn read_many(&self, ranges: &List<[String, i32, i32]>) -> Result<List<LinearArray<u8>>, LoadError> {
         let mut read: List<LinearArray<u8>> = [];
-        for let [file, start, end] of ranges {
-            read.push(self.read(file, *start, *end)?);
+        for let [file, start, end] of &ranges {
+            read.push(self.read(&file, start, end)?);
         }
         return Result::Ok(move read);
     }
@@ -34,17 +34,17 @@ pub struct FileSource {
 
 impl WeightSource for FileSource {
     fn read(&self, file: &String, start: i32, end: i32) -> Result<LinearArray<u8>, LoadError> with Preopens {
-        return fs::read_linear_range(self.path(file)?, start as u64, end - start).map_err(&failed);
+        return fs::read_linear_range(self.path(&file)?, start as u64, end - start).map_err(&failed);
     }
 
     fn len(&self, file: &String) -> Result<i64, LoadError> with Preopens {
-        return fs::metadata(self.path(file)?).map(&|meta| meta.size as i64).map_err(&failed);
+        return fs::metadata(self.path(&file)?).map(&|meta| meta.size as i64).map_err(&failed);
     }
 
     fn read_many(&self, ranges: &List<[String, i32, i32]>) -> Result<List<LinearArray<u8>>, LoadError> with Preopens {
         let mut files: List<FileRange> = [];
-        for let [file, start, end] of ranges {
-            files.push(FileRange { path: self.path(file)?.to_string(), start: *start as u64, len: *end - *start });
+        for let [file, start, end] of &ranges {
+            files.push(FileRange { path: self.path(&file)?.to_string(), start: start as u64, len: end - start });
         }
         return fs::read_linear_ranges(&files).map_err(&failed);
     }
@@ -52,7 +52,7 @@ impl WeightSource for FileSource {
 
 impl FileSource {
     fn path(&self, file: &String) -> Result<fs::Path, LoadError> {
-        return fs::Path::parse(&self.dir).map_err(&failed)?.join(file).map_err(&failed);
+        return fs::Path::parse(self.dir).map_err(&failed)?.join(file).map_err(&failed);
     }
 }
 
@@ -64,25 +64,25 @@ fn failed(e: FsError) -> LoadError {
 /// Files the guest holds whole, by the name the model gives each.
 impl WeightSource for HashMap<String, ByteList> {
     fn read(&self, file: &String, start: i32, end: i32) -> Result<LinearArray<u8>, LoadError> {
-        let bytes = given(self, file)?;
+        let bytes = given(&self, &file)?;
         if end > bytes.len() {
             return Result::Err(
-                LoadError { reason: `${*file}: bytes ${start} to ${end} asked for, past the ${bytes.len()} it holds` },
+                LoadError { reason: `${file}: bytes ${start} to ${end} asked for, past the ${bytes.len()} it holds` },
             );
         }
         return Result::Ok(LinearArray::<u8>::of_bytes(bytes, start, end - start));
     }
 
     fn len(&self, file: &String) -> Result<i64, LoadError> {
-        return Result::Ok(given(self, file)?.len() as i64);
+        return Result::Ok(given(&self, &file)?.len() as i64);
     }
 }
 
 fn given(files: &HashMap<String, ByteList>, file: &String) -> Result<ByteSlice, LoadError> {
     if !files.contains_key_str(file) {
-        return Result::Err(LoadError { reason: `${*file}: not given` });
+        return Result::Err(LoadError { reason: `${file}: not given` });
     }
-    return Result::Ok(files[*file].as_byte_slice());
+    return Result::Ok(files[file].as_byte_slice());
 }
 
 /// Why the weights do not load: a file the source cannot read, or a checkpoint
@@ -93,7 +93,7 @@ pub struct LoadError {
 
 impl Display for LoadError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.reason);
+        f.write_str(self.reason);
     }
 }
 
@@ -122,18 +122,18 @@ impl Deserialize for Header {
         let on_duplicate = d.on_duplicate_field();
         let mut map = d.begin_map()?;
         let mut entries = HashMap::<String, HeaderEntry>::new();
-        while let Some(key) = map.next_key::<String>(d)? {
+        while let Some(key) = map.next_key::<String>(&mut d)? {
             if key == METADATA_KEY {
-                let _ = map.next_value::<IgnoredAny>(d)?;
+                let _ = map.next_value::<IgnoredAny>(&mut d)?;
                 continue;
             }
-            let entry = map.next_value::<HeaderEntry>(d)?;
+            let entry = map.next_value::<HeaderEntry>(&mut d)?;
             if !entries.try_insert(key, entry) {
                 report_duplicate_field(on_duplicate, &key)?;
                 entries[key] = entry;
             }
         }
-        map.end(d)?;
+        map.end(&mut d)?;
         return Result::Ok(Header { entries });
     }
 }
@@ -166,17 +166,17 @@ fn read_checkpoint<affine Src: WeightSource>(
     file: &String,
     refuse: fn(String) -> LoadError,
 ) -> Result<Checkpoint, LoadError> with _ {
-    let len = source.len(file)?;
+    let len = source.len(&file)?;
     if len < 8 {
         return Result::Err(refuse(`the header is 8 bytes, past the ${len} given`));
     }
-    let data_start = declared_header_end(source.read(file, 0, 8)?.to_list() as ByteList).map_err(
+    let data_start = declared_header_end(source.read(&file, 0, 8)?.to_list() as ByteList).map_err(
         &|e: LoadError| refuse(e.reason),
     )?;
     if data_start as i64 > len {
         return Result::Err(refuse(`the header is ${data_start - 8} bytes, past the ${len - 8} given`));
     }
-    let header = match json::from_bytes::<Header>(source.read(file, 8, data_start)?.to_list() as ByteList) {
+    let header = match json::from_bytes::<Header>(source.read(&file, 8, data_start)?.to_list() as ByteList) {
         Ok(header) => header,
         Err(e) => {
             return Result::Err(refuse(`the header is not JSON: ${e}`));
@@ -306,7 +306,7 @@ pub fn read_headers<affine Src: WeightSource>(source: &Src, files: List<String>)
     let mut headers = HashMap::<String, Checkpoint>::new();
     for let file of files {
         let refuse = |reason: String| LoadError { reason: `${file}: ${reason}` };
-        let checkpoint = read_checkpoint(source, &file, refuse)?;
+        let checkpoint = read_checkpoint(&source, &file, refuse)?;
         let end = checkpoint.data_end();
         if end > checkpoint.len {
             return Result::Err(refuse(`the header places tensors up to byte ${end}, past the ${checkpoint.len} given`));
@@ -327,8 +327,8 @@ impl Headers {
     ) -> Result<HostWeight, LoadError> with _
         contract e.width == U::kind().width()
     {
-        let [start, end] = self.range(file, e)?;
-        return payload_at::<U, Src>(source, file, e.tensor, e.extents, start, end);
+        let [start, end] = self.range(file, &e)?;
+        return payload_at::<U, Src>(&source, file, e.tensor, e.extents, start, end);
     }
 
     /// The bytes of `file` holding `e`, once its header states it as the
@@ -336,6 +336,6 @@ impl Headers {
     pub fn range(&self, file: String, e: &Expected) -> Result<[i32, i32], LoadError>
         contract self.headers.contains_key(file), "`file` must be one `read_headers` read"
     {
-        return self.headers[file].range(e).map_err(&|err| LoadError { reason: `${file}: ${err}` });
+        return self.headers[file].range(&e).map_err(&|err| LoadError { reason: `${file}: ${err}` });
     }
 }

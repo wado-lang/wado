@@ -28,15 +28,15 @@ fn last<..Bs, M>(a: &Shape<[..Bs, M]>) -> Shape<[..Bs, M]> {
 }
 
 fn through_free<..Bs, M>(a: &Shape<[..Bs, M]>) -> i32 {
-    return last(a).n;
+    return last(&a).n;
 }
 
 fn through_method<..Bs, M>(k: &Kernels, a: &Shape<[..Bs, M]>) -> i32 {
-    return k.last(a).n;
+    return k.last(&a).n;
 }
 
 fn through_turbofish<..Bs, M>(k: &Kernels, a: &Shape<[..Bs, M]>) -> i32 {
-    return k.last::<[..Bs], M>(a).n;
+    return k.last::<[..Bs], M>(&a).n;
 }
 
 // The caller's pack under the method's own name, spread whole.

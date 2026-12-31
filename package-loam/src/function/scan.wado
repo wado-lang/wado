@@ -42,11 +42,11 @@ internal fn scan(op: ScanOp, decomposed: &mut Decomposed, body: &mut FunctionBod
             `${site}: is given ${given} operands, ${states} of them states, and names ${returned} outputs, and its body takes ${graph.inputs.len()} and returns ${graph.outputs.len()}`,
         );
     }
-    let input_axes = each_of(decomposed, "scan_input_axes", scan_input_axes, given - states)?;
-    let input_backward = each_backward(decomposed, "scan_input_directions", scan_input_directions, given - states)?;
-    let output_axes = each_of(decomposed, "scan_output_axes", scan_output_axes, returned - states)?;
+    let input_axes = each_of(&decomposed, "scan_input_axes", scan_input_axes, given - states)?;
+    let input_backward = each_backward(&decomposed, "scan_input_directions", scan_input_directions, given - states)?;
+    let output_axes = each_of(&decomposed, "scan_output_axes", scan_output_axes, returned - states)?;
     let output_backward = each_backward(
-        decomposed,
+        &decomposed,
         "scan_output_directions",
         scan_output_directions,
         returned - states,
@@ -124,7 +124,7 @@ fn each_backward(
     count: i32,
 ) -> Result<List<bool>, String> {
     let mut backward: List<bool> = [];
-    for let d of each_of(decomposed, name, values, count)? {
+    for let d of each_of(&decomposed, name, values, count)? {
         if d != 0 && d != 1 {
             return Result::Err(`${decomposed.node.site()}: ${name} holds ${d}, which is not 0 or 1`);
         }

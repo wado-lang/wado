@@ -5,7 +5,7 @@ use { FollowEnv, FollowSet, build } from "../src/follow_env.wado";
 use { tk, rr, opt, group, alt, mk_rule } from "./support/fixtures.wado";
 
 fn mk_ctx(rules: &List<ParserRule>) -> GrammarAnalysis {
-    return GrammarAnalysis::new(rules);
+    return GrammarAnalysis::new(&rules);
 }
 
 fn no_start() -> String {
@@ -19,8 +19,8 @@ fn follows<S: AsStrSlice>(ctx: &GrammarAnalysis, fs: &FollowSet, kind: S) -> boo
 test "FollowEnv::empty has no rules" {
     let env = FollowEnv::empty();
     let rule_name = "anything";
-    assert env.tail_greedy(&rule_name).is_empty();
-    let fs = env.rule_follow(&rule_name);
+    assert env.tail_greedy(rule_name).is_empty();
+    let fs = env.rule_follow(rule_name);
     assert fs.kinds.is_empty();
     assert !fs.closed;
 }
@@ -29,9 +29,9 @@ test "build: empty grammar produces empty env" {
     let rules: List<ParserRule> = [];
     let mut ctx = mk_ctx(&rules);
     let start = no_start();
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let unknown = "no_such_rule";
-    assert env.tail_greedy(&unknown).is_empty();
+    assert env.tail_greedy(unknown).is_empty();
 }
 
 test "build: rule with tail-greedy Y? has TokenKind::Y in tail_greedy" {
@@ -45,9 +45,9 @@ test "build: rule with tail-greedy Y? has TokenKind::Y in tail_greedy" {
     ];
     let mut ctx = mk_ctx(&rules);
     let start = no_start();
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let name = "a";
-    let tg = ctx.token_names_of(&env.tail_greedy(&name));
+    let tg = ctx.token_names_of(&env.tail_greedy(name));
     assert tg.len() == 1;
     assert tg[0] == "TokenKind::Y";
 }
@@ -63,9 +63,9 @@ test "build: rule with mandatory tail has empty tail_greedy" {
     ];
     let mut ctx = mk_ctx(&rules);
     let start = no_start();
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let name = "b";
-    assert env.tail_greedy(&name).is_empty();
+    assert env.tail_greedy(name).is_empty();
 }
 
 test "build: tail-greedy unions across alts" {
@@ -83,9 +83,9 @@ test "build: tail-greedy unions across alts" {
     ];
     let mut ctx = mk_ctx(&rules);
     let start = no_start();
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let name = "c";
-    let mut sorted = ctx.token_names_of(&env.tail_greedy(&name));
+    let mut sorted = ctx.token_names_of(&env.tail_greedy(name));
     sorted.sort();
     assert sorted.len() == 2 && sorted[0] == "TokenKind::W" && sorted[1] == "TokenKind::Y";
 }
@@ -102,11 +102,11 @@ test "build: transitive tail-greedy through RuleRef" {
     ];
     let mut ctx = mk_ctx(&rules);
     let start = no_start();
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let d = "d";
     let a = "a";
-    assert ctx.token_names_of(&env.tail_greedy(&a)) == ["TokenKind::Y"];
-    assert ctx.token_names_of(&env.tail_greedy(&d)) == ["TokenKind::Y"];
+    assert ctx.token_names_of(&env.tail_greedy(a)) == ["TokenKind::Y"];
+    assert ctx.token_names_of(&env.tail_greedy(d)) == ["TokenKind::Y"];
 }
 
 test "build: left-recursive rule does not infinitely recurse" {
@@ -122,18 +122,18 @@ test "build: left-recursive rule does not infinitely recurse" {
     ];
     let mut ctx = mk_ctx(&rules);
     let start = no_start();
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let name = "e";
-    let _tg = env.tail_greedy(&name);
+    let _tg = env.tail_greedy(name);
 }
 
 test "rule_follow: start rule seeded with EOF when named" {
     let rules: List<ParserRule> = [mk_rule("r", [alt([tk("X")])])];
     let mut ctx = mk_ctx(&rules);
     let start = "r";
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let r = "r";
-    let fs = env.rule_follow(&r);
+    let fs = env.rule_follow(r);
     assert fs.closed, "start rule's FOLLOW must be closed";
     assert follows(&ctx, &fs, "TokenKind::EOF"), "start rule's FOLLOW must contain TokenKind::EOF";
 }
@@ -151,9 +151,9 @@ test "rule_follow: callee gets first(suffix) of caller alt" {
     ];
     let mut ctx = mk_ctx(&rules);
     let start = "r";
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let a = "a";
-    let fs_a = env.rule_follow(&a);
+    let fs_a = env.rule_follow(a);
     assert follows(&ctx, &fs_a, "TokenKind::B"), "expected TokenKind::B in FOLLOW(a)";
 }
 
@@ -167,9 +167,9 @@ test "rule_follow: callee at deep-nullable suffix inherits caller's FOLLOW" {
     ];
     let mut ctx = mk_ctx(&rules);
     let start = "r";
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let a = "a";
-    let fs_a = env.rule_follow(&a);
+    let fs_a = env.rule_follow(a);
     assert follows(&ctx, &fs_a, "TokenKind::EOF"), "FOLLOW(a) must include TokenKind::EOF transitively from FOLLOW(r)";
 }
 
@@ -202,13 +202,13 @@ test "rule_follow: ll_ctx_follow grammar yields FOLLOW(a) = {TokenKind::Y, Token
     ];
     let mut ctx = mk_ctx(&rules);
     let start = "r";
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let a = "a";
     let wrapper = "wrapper";
     let b = "b";
-    let fs_a = env.rule_follow(&a);
-    let fs_w = env.rule_follow(&wrapper);
-    let fs_b = env.rule_follow(&b);
+    let fs_a = env.rule_follow(a);
+    let fs_w = env.rule_follow(wrapper);
+    let fs_b = env.rule_follow(b);
     assert follows(&ctx, &fs_a, "TokenKind::Y"), "expected TokenKind::Y in FOLLOW(a) (via wrapper b)";
     assert follows(&ctx, &fs_a, "TokenKind::EOF"), "expected TokenKind::EOF in FOLLOW(a) (via wrapper alone in alt 1)";
     assert follows(&ctx, &fs_w, "TokenKind::Y"), "expected TokenKind::Y in FOLLOW(wrapper) (via wrapper b in r alt 0)";
@@ -239,9 +239,9 @@ test "rule_follow: nullable suffix propagates FOLLOW through Optional" {
     ];
     let mut ctx = mk_ctx(&rules);
     let start = "r";
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let a = "a";
-    let fs_a = env.rule_follow(&a);
+    let fs_a = env.rule_follow(a);
     assert follows(&ctx, &fs_a, "TokenKind::Y"), "FOLLOW(a) must include TokenKind::Y from b?";
     assert follows(&ctx, &fs_a, "TokenKind::EOF"), "FOLLOW(a) must include TokenKind::EOF since b? is nullable";
 }
@@ -260,9 +260,9 @@ test "rule_follow: terminates on left recursion" {
     ];
     let mut ctx = mk_ctx(&rules);
     let start = "e";
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let e = "e";
-    let fs_e = env.rule_follow(&e);
+    let fs_e = env.rule_follow(e);
     // FOLLOW(e) at least includes EOF (start) and TokenKind::PLUS (recursive caller's suffix).
     assert follows(&ctx, &fs_e, "TokenKind::EOF");
     assert follows(&ctx, &fs_e, "TokenKind::PLUS");
@@ -291,9 +291,9 @@ test "rule_follow: an optional's callee does not receive the inner's own FIRST" 
     ];
     let mut ctx = mk_ctx(&rules);
     let start = "r";
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let a = "a";
-    let fs_a = env.rule_follow(&a);
+    let fs_a = env.rule_follow(a);
     assert follows(&ctx, &fs_a, "TokenKind::B"), "FOLLOW(a) must include the token after the optional";
     assert !follows(&ctx, &fs_a, "TokenKind::X"), "an optional cannot iterate, so FIRST(a) must not leak into FOLLOW(a)";
 }
@@ -313,9 +313,9 @@ test "rule_follow: a star's callee does receive the inner's own FIRST" {
     ];
     let mut ctx = mk_ctx(&rules);
     let start = "r";
-    let env = build(&rules, &mut ctx, &start);
+    let env = build(&rules, &mut ctx, start);
     let a = "a";
-    let fs_a = env.rule_follow(&a);
+    let fs_a = env.rule_follow(a);
     assert follows(&ctx, &fs_a, "TokenKind::B");
     assert follows(&ctx, &fs_a, "TokenKind::X"), "a star iteration follows itself";
 }

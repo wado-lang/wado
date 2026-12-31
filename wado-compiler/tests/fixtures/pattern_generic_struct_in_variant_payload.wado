@@ -40,8 +40,8 @@ fn w<T>(v: Option<G<T>>) -> i32 {
 }
 
 fn i(v: &Option<G<[i32, String]>>) -> i32 {
-    if let Some({ a: [x, _], n }) = v {
-        return *x + *n;
+    if let Some({ a: [x, _], n }) = &v {
+        return x + n;
     }
     return -1;
 }
@@ -50,8 +50,8 @@ struct Box2 {
     v: i32,
 }
 
-fn write(v: Option<&mut G<Option<Box2>>>) {
-    if let Some({ a: Some(b), .. }) = move v {
+fn write(v: &mut Option<G<Option<Box2>>>) {
+    if let Some({ a: Some(b), .. }) = &mut v {
         b.v = 9;
     }
 }
@@ -78,7 +78,7 @@ test "a tuple field behind a reference" {
 }
 
 test "a binding through a mutable reference writes the place" {
-    let mut held = G { a: Option::Some(Box2 { v: 1 }), n: 0 };
-    write(Option::Some(&mut held));
-    assert held.a.unwrap().v == 9;
+    let mut held = Option::Some(G { a: Option::Some(Box2 { v: 1 }), n: 0 });
+    write(&mut held);
+    assert held.unwrap().a.unwrap().v == 9;
 }

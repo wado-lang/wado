@@ -52,7 +52,7 @@ impl DfaRouter {
     pub fn build(patterns: &List<RoutePattern>) -> DfaRouter {
         let mut r = DfaRouter { states: [] };
         r.states.push(new_state());
-        for let p of patterns {
+        for let p of &patterns {
             r.insert_pattern(p.method, &p.path, p.handler_id);
         }
         return r;
@@ -68,7 +68,7 @@ impl DfaRouter {
                 Wildcard(name) => {
                     self.states[cur].wildcard_handler = handler_id;
                     self.states[cur].wildcard_method = method;
-                    self.states[cur].wildcard_name = *name;
+                    self.states[cur].wildcard_name = name;
                     return;
                 },
                 Param(name) => {
@@ -76,12 +76,12 @@ impl DfaRouter {
                         let new_id = self.states.len();
                         self.states.push(new_state());
                         self.states[cur].param_target = new_id;
-                        self.states[cur].param_name = *name;
+                        self.states[cur].param_name = name;
                     }
                     cur = self.states[cur].param_target;
                 },
                 Literal(lit) => {
-                    let key = *lit;
+                    let key = lit;
                     let [pos, found] = bsearch_label(&self.states[cur].literals, &key);
                     if found {
                         cur = self.states[cur].literals[pos].target;
@@ -167,7 +167,7 @@ fn bsearch_label(edges: &List<DfaLiteralEdge>, key: &String) -> [i32, bool] {
     let mut hi = edges.len();
     while lo < hi {
         let mid = (lo + hi) / 2;
-        match edges[mid].label.cmp(key) {
+        match edges[mid].label.cmp(&key) {
             _::Less => {
                 lo = mid + 1;
             },
@@ -190,7 +190,7 @@ fn bsearch_target_by_bytes(edges: &List<DfaLiteralEdge>, segment: &StrSlice) -> 
     let mut hi = edges.len();
     while lo < hi {
         let mid = (lo + hi) / 2;
-        match edges[mid].label.as_str_slice().cmp(segment) {
+        match edges[mid].label.as_str_slice().cmp(&segment) {
             _::Less => {
                 lo = mid + 1;
             },

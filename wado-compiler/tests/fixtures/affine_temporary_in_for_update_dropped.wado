@@ -1,5 +1,7 @@
-// A C-style `for` update is a statement of its own: a temporary it borrows
-// drops as it ends, so the next iteration cannot read what it kept.
+// A C-style `for` update is a statement of its own: a temporary it lends drops
+// as it ends, ahead of the next iteration.
+
+global mut DROPPED: i32 = 0;
 
 affine struct Tok {
     n: i32,
@@ -7,6 +9,7 @@ affine struct Tok {
 
 impl Drop for Tok {
     fn drop(self) {
+        DROPPED += 1;
     }
 }
 
@@ -14,18 +17,16 @@ fn make(n: i32) -> Tok {
     return Tok { n };
 }
 
-fn id(t: &Tok) -> &Tok {
-    yield t;
+fn number(t: &Tok) -> i32 {
+    return t.n;
 }
 
 test {
-    let a = make(1);
-    let mut r = &a;
-    for let mut i = 0; i < 2; r = &id(&make(i)) {
-        assert r.n >= 0;
+    let mut last = 0;
+    for let mut i = 0; i < 2; last = number(&make(i)) {
+        assert DROPPED == i;
+        assert last == i;
         i += 1;
     }
+    assert DROPPED == 2;
 }
-
-__DATA__
-{"test": {}, "compile_error": ":25:16: analysis error: `r` refers into the temporary at 24:40, which dropped as its statement ended"}

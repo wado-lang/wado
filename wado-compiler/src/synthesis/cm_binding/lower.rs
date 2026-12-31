@@ -26,8 +26,8 @@ use crate::synthesis::common::{
 
 use super::types::{
     CmStdlibNames, LowerContext, OPTION_OR_RESULT_CASES, binary_add, cm_discriminant_byte_size,
-    cm_held_type_to_type_id, cm_layout_i32, cm_val_type_from_type_id, coerce_flat_lower,
-    disc_store_op, flatten_param_type, kebab_to_pascal, scalar_store_op, variant_tag,
+    cm_layout_i32, cm_type_to_type_id, cm_val_type_from_type_id, coerce_flat_lower, disc_store_op,
+    flatten_param_type, kebab_to_pascal, scalar_store_op, variant_tag,
 };
 use crate::compiler_item::CompilerItem;
 use crate::name::{FqTypeName, UNIT_TYPE_NAME};
@@ -172,8 +172,11 @@ pub fn synthesize_lower(
                 TypeTable::UNIT,
             ))],
         },
-        // A stream or a future is an i32 handle.
-        Type::Generic(_) if let Some(CompilerItem::Stream | CompilerItem::Future) = item => {
+        // Each is an i32 handle.
+        Type::Generic(_)
+            if let Some(CompilerItem::Stream | CompilerItem::Future | CompilerItem::Borrow) =
+                item =>
+        {
             vec![expr_stmt(builtin_call(
                 Intrinsic::I32Store,
                 vec![addr, affine_handle(value, &ctx.type_table.borrow())],
@@ -242,7 +245,7 @@ pub(super) fn synthesize_lower_tuple(
         // type lacks args (shouldn't happen for a well-formed tuple value).
         let field_type_id = elem_type_ids.get(i).copied().unwrap_or_else(|| {
             let mut tt = ctx.type_table.borrow_mut();
-            cm_held_type_to_type_id(elem_ty, &mut tt, ctx.cm_interface_registry)
+            cm_type_to_type_id(elem_ty, &mut tt, ctx.cm_interface_registry)
         });
 
         let field_expr = field_access(
@@ -383,7 +386,7 @@ pub(super) fn synthesize_lower_wasi_variant_to_memory(
             let payload = case.payload.map(|ty| {
                 let tid = {
                     let mut tt = ctx.type_table.borrow_mut();
-                    cm_held_type_to_type_id(&ty, &mut tt, ctx.cm_interface_registry)
+                    cm_type_to_type_id(&ty, &mut tt, ctx.cm_interface_registry)
                 };
                 (ty, tid)
             });
@@ -463,7 +466,7 @@ pub(super) fn synthesize_lower_option_to_memory(
             ResolvedType::Variant { type_args, .. } if !type_args.is_empty() => type_args[0],
             _ => {
                 drop(tt);
-                cm_held_type_to_type_id(
+                cm_type_to_type_id(
                     inner_type,
                     &mut ctx.type_table.borrow_mut(),
                     ctx.cm_interface_registry,
@@ -688,7 +691,7 @@ pub(super) fn synthesize_lower_list_to_buffer(
         } else {
             drop(tt);
             let mut tt = ctx.type_table.borrow_mut();
-            cm_held_type_to_type_id(&elem_resolved, &mut tt, ctx.cm_interface_registry)
+            cm_type_to_type_id(&elem_resolved, &mut tt, ctx.cm_interface_registry)
         }
     };
 
@@ -1297,8 +1300,11 @@ pub(super) fn synthesize_flatten_value_to_flat_args(
         Type::Named(_) | Type::Reference(_) | Type::MutReference(_) => {
             flat_args.push(handle_in_memory(value, &ctx.type_table.borrow()));
         }
-        // A stream or a future is an i32 handle (single flat arg).
-        Type::Generic(_) if let Some(CompilerItem::Stream | CompilerItem::Future) = item => {
+        // Each is an i32 handle (single flat arg).
+        Type::Generic(_)
+            if let Some(CompilerItem::Stream | CompilerItem::Future | CompilerItem::Borrow) =
+                item =>
+        {
             flat_args.push(affine_handle(value, &ctx.type_table.borrow()));
         }
         other => panic!("unsupported type for CM value flattening: {other:?}"),
@@ -1328,7 +1334,7 @@ fn synthesize_flatten_tuple_to_flat_args(
     for (i, elem_ty) in elems.iter().enumerate() {
         let elem_type_id = elem_type_ids.get(i).copied().unwrap_or_else(|| {
             let mut tt = ctx.type_table.borrow_mut();
-            cm_held_type_to_type_id(elem_ty, &mut tt, ctx.cm_interface_registry)
+            cm_type_to_type_id(elem_ty, &mut tt, ctx.cm_interface_registry)
         });
         let elem_expr = field_access(
             local_ref(val_local, &val_name, tuple_type_id),
@@ -1372,7 +1378,7 @@ pub(super) fn flatten_cm_record_fields(
         let resolved_field = ctx.cm_interface_registry.value_type(field_ty);
         let field_type_id = {
             let mut tt = ctx.type_table.borrow_mut();
-            cm_held_type_to_type_id(&resolved_field, &mut tt, ctx.cm_interface_registry)
+            cm_type_to_type_id(&resolved_field, &mut tt, ctx.cm_interface_registry)
         };
         let field_expr = field_access(
             local_ref(val_local, val_name, value_type_id),
@@ -1615,7 +1621,7 @@ fn flatten_case_arm(
     };
     let payload_type_id = {
         let mut tt = ctx.type_table.borrow_mut();
-        cm_held_type_to_type_id(payload_type, &mut tt, ctx.cm_interface_registry)
+        cm_type_to_type_id(payload_type, &mut tt, ctx.cm_interface_registry)
     };
     let binding_local = alloc_local(next_local, locals, payload_type_id);
     let binding_name = minted_name(binding, binding_local);
@@ -1687,7 +1693,7 @@ pub(super) fn synthesize_lower_wasi_type_to_memory(
                     let offset = offsets[field_idx];
                     let field_type_id = {
                         let mut tt = ctx.type_table.borrow_mut();
-                        cm_held_type_to_type_id(field_ty, &mut tt, ctx.cm_interface_registry)
+                        cm_type_to_type_id(field_ty, &mut tt, ctx.cm_interface_registry)
                     };
                     let field_expr = field_access(
                         local_ref(val_local, "$struct_val", value_type_id),

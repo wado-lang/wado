@@ -8,7 +8,7 @@ use crate::ast::{self, Expr};
 use crate::compiler_host::CompilerHost;
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
-use crate::name::{display_generic_name, unalias_namespace_member};
+use crate::name::{RefKind, display_generic_name, unalias_namespace_member};
 use crate::resolve::Resolution;
 use crate::tir::{
     EffectRows, FunctionRef, ResolvedType, TraitFrame, TraitRef, TypeArgMap, TypeId, TypeParamId,
@@ -34,7 +34,7 @@ use super::trait_env;
 use super::trait_env::ImplTargetKey;
 use super::trait_query::DerivedAt;
 use super::type_resolution::{ArgList, ParamSpace};
-use super::typecheck::{TypeCheckResult, TypeMismatchPayload, borrows, check_assignable};
+use super::typecheck::{TypeCheckResult, TypeMismatchPayload, check_assignable};
 use super::types::{FunctionContext, LendTaken, TypeError, VarRef, newtype_member_owner};
 use super::tysys::TypeSystem;
 use super::util::{integer_digits, parse_i128_literal};
@@ -49,7 +49,6 @@ use crate::elaborator::types::{RealTypeParams, VariantCaseData, VariantInfo};
 use crate::escape::bytes_value;
 use crate::intrinsic::Intrinsic;
 use crate::primitive::PrimitiveType;
-use crate::source_place::{Step, bases_through};
 use crate::syntax::BUILTIN_NAMESPACE;
 use crate::{Span, token};
 
@@ -197,8 +196,6 @@ pub(super) enum ArgSite {
     Written {
         span: Span,
         value: AstId,
-        /// Whether the argument is written `&e`.
-        borrows: bool,
     },
     Template(Span),
     /// A trailing argument the callee's default filled.
@@ -221,7 +218,6 @@ impl ArgSite {
         Self::Written {
             span: value.span(),
             value: value.id(),
-            borrows: borrows(value),
         }
     }
 
@@ -229,8 +225,7 @@ impl ArgSite {
     /// fault, since no source spells the template's type.
     pub(super) fn mismatch(self, payload: TypeMismatchPayload) -> TypeError {
         match self {
-            Self::Written { span, borrows, .. } => payload.of_value(borrows).at(span),
-            Self::Defaulted(span) => payload.at(span),
+            Self::Written { span, .. } | Self::Defaulted(span) => payload.at(span),
             Self::Template(span) => TypeError::TagParamNotTemplate {
                 param: payload.expected,
                 span,
@@ -466,9 +461,7 @@ fn names_a_place(arg: &Expr) -> bool {
         Expr::Ident(_) => true,
         Expr::FieldAccess(fa) => names_a_place(&fa.expr),
         Expr::Index(ix) => names_a_place(&ix.expr),
-        Expr::Unary(u) => {
-            matches!(u.op, ast::UnaryOp::MutRef | ast::UnaryOp::Deref) && names_a_place(&u.expr)
-        }
+        Expr::Unary(u) => u.op == ast::UnaryOp::MutRef && names_a_place(&u.expr),
         _ => false,
     }
 }
@@ -805,15 +798,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.record_write(callee, ctx);
     }
 
-    /// Whether calling `callee`, of type `callee_type`, goes through a `&mut`,
-    /// one a written `*` crosses included: `(*f)()` calls what `f()` does.
+    /// Whether calling `callee`, of type `callee_type`, goes through a `&mut`.
     fn callee_crosses_mut_ref(&self, callee: &Expr, callee_type: TypeId) -> bool {
-        let table = self.tysys.type_table.borrow();
-        let types = &self.sem.types.expression_types;
-        bases_through(callee, |step| step == Step::Deref)
-            .filter_map(|base| types.get(&base.id()).copied())
-            .chain([callee_type])
-            .any(|ty| table.crosses_mut_ref(ty))
+        self.lends(callee) == Some(RefKind::Mut)
+            || self.tysys.type_table.borrow().crosses_mut_ref(callee_type)
     }
 
     /// Resolve a call's arguments, each pinning the variables of `inst` it
@@ -2931,9 +2919,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.sem.types.static_method_dispatch.insert(
             key,
             StaticMethodDispatch {
-                // A free function, whose spelled callee already records the
-                // edge; this fact exists for reify's `FunctionRef` shape.
-                method_def: None,
+                method_def: callee.def(),
                 function_ref: func_ref,
                 param_is_mut,
                 type_args: type_args.clone(),
@@ -4351,7 +4337,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         choice: SigChoice,
     ) -> Option<MethodSig> {
-        let mut inheriting = (self.tysys.trait_env.impl_index.get(key)?.iter())
+        let mut inheriting = (self.tysys.trait_env.impl_index.gathered(key))
             .filter_map(|&block| self.tysys.inherited_default_sig(block, method_name));
         let sig = inheriting.next()?;
         if matches!(choice, SigChoice::Unique) && inheriting.next().is_some() {

@@ -18,11 +18,11 @@ fn nested(depth: i32, statements: i32) -> String {
 }
 
 export(Command::run) fn run() with (Stdout, MonotonicClock) {
-    parse_rust(&nested(1, 10));
+    parse_rust(nested(1, 10));
     for let depth of [0, 1, 2, 4, 8, 16] as List<i32> {
         let source = nested(depth, 2000);
         let start = MonotonicClock::now();
-        let result = parse_rust(&source);
+        let result = parse_rust(source);
         let elapsed = MonotonicClock::now() - start;
         assert result.ok();
         println(`depth ${depth}: ${elapsed as f64 / 1000.0 / (source.len() as f64 / 1024.0):.1} us/KB`);

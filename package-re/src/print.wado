@@ -6,19 +6,19 @@ use { is_syntax_char } from "./parse.wado";
 
 internal fn print(node: &Node) -> String {
     let mut out = "";
-    node_to(node, &mut out);
+    node_to(&node, &mut out);
     return out;
 }
 
 fn node_to(node: &Node, out: &mut String) {
-    match *node {
-        Char(c) => char_to(c, out, false),
+    match node {
+        Char(c) => char_to(c, &mut out, false),
         _::Any => out.push('.'),
         _::Start => out.push('^'),
         _::End => out.push('$'),
         _::WordBoundary => out.push_str(#"\b"#),
         _::NotWordBoundary => out.push_str(#"\B"#),
-        Set(set) => set_to(&set, out),
+        Set(set) => set_to(&set, &mut out),
         Group(g) => {
             match g.index {
                 Some(_) => match g.name {
@@ -27,7 +27,7 @@ fn node_to(node: &Node, out: &mut String) {
                 },
                 null => out.push_str("(?:"),
             }
-            node_to(&g.body, out);
+            node_to(&g.body, &mut out);
             out.push(')');
         },
         Lookaround(l) => {
@@ -37,27 +37,27 @@ fn node_to(node: &Node, out: &mut String) {
                 [false, false] => "(?<=",
                 [false, true] => "(?<!",
             });
-            node_to(&l.body, out);
+            node_to(&l.body, &mut out);
             out.push(')');
         },
         Modified(m) => {
             out.push_str("(?");
-            flags_to(m.add, out);
+            flags_to(m.add, &mut out);
             if m.remove != Flag::none() {
                 out.push('-');
-                flags_to(m.remove, out);
+                flags_to(m.remove, &mut out);
             }
             out.push(':');
-            node_to(&m.body, out);
+            node_to(&m.body, &mut out);
             out.push(')');
         },
-        Repeat(r) => repeat_to(&r, out),
+        Repeat(r) => repeat_to(&r, &mut out),
         Concat(nodes) => {
             for let n of &nodes {
                 if n matches { Alternation(_) } {
-                    grouped_to(n, out);
+                    grouped_to(&n, &mut out);
                 } else {
-                    node_to(n, out);
+                    node_to(&n, &mut out);
                 }
             }
         },
@@ -66,7 +66,7 @@ fn node_to(node: &Node, out: &mut String) {
                 if i > 0 {
                     out.push('|');
                 }
-                node_to(&nodes[i], out);
+                node_to(&nodes[i], &mut out);
             }
         },
     }
@@ -74,7 +74,7 @@ fn node_to(node: &Node, out: &mut String) {
 
 fn grouped_to(node: &Node, out: &mut String) {
     out.push_str("(?:");
-    node_to(node, out);
+    node_to(&node, &mut out);
     out.push(')');
 }
 
@@ -85,9 +85,9 @@ fn repeat_to(r: &Repeat, out: &mut String) {
         _ => false,
     };
     if atom {
-        node_to(&r.body, out);
+        node_to(&r.body, &mut out);
     } else {
-        grouped_to(&r.body, out);
+        grouped_to(&r.body, &mut out);
     }
     match [r.min, r.max] {
         [0, null] => out.push('*'),
@@ -122,7 +122,7 @@ fn flags_to(flags: Flag, out: &mut String) {
 fn set_to(set: &CharSet, out: &mut String) {
     // `\d` alone parses to a set of the one escape.
     if !set.negated && set.items.len() == 1 && let Named(named) = set.items[0] {
-        named_to(&named, out);
+        named_to(&named, &mut out);
         return;
     }
     out.push('[');
@@ -130,15 +130,15 @@ fn set_to(set: &CharSet, out: &mut String) {
         out.push('^');
     }
     for let item of &set.items {
-        match *item {
+        match item {
             Range([lo, hi]) => {
-                char_to(lo, out, true);
+                char_to(lo, &mut out, true);
                 if hi != lo {
                     out.push('-');
-                    char_to(hi, out, true);
+                    char_to(hi, &mut out, true);
                 }
             },
-            Named(named) => named_to(&named, out),
+            Named(named) => named_to(&named, &mut out),
         }
     }
     out.push(']');

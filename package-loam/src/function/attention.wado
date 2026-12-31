@@ -38,24 +38,24 @@ internal fn attention(op: AttentionOp, decomposed: &mut Decomposed, body: &mut F
         decomposed.ranked(operand, rank)?;
         decomposed.fitted([operand, 0], [query, 0], _::Equal)?;
     }
-    let q = by_head(decomposed, body, query, "q_num_heads", q_num_heads)?;
-    let mut k = by_head(decomposed, body, key, "kv_num_heads", kv_num_heads)?;
-    let mut v = by_head(decomposed, body, value, "kv_num_heads", kv_num_heads)?;
-    grouped(&site, [&q, &k, &v])?;
+    let q = by_head(&decomposed, &mut body, query, "q_num_heads", q_num_heads)?;
+    let mut k = by_head(&decomposed, &mut body, key, "kv_num_heads", kv_num_heads)?;
+    let mut v = by_head(&decomposed, &mut body, value, "kv_num_heads", kv_num_heads)?;
+    grouped(&site, &q, &k, &v)?;
     if past_key matches { Some(_) } != past_value matches { Some(_) } {
         return Result::Err(`${site}: is given one of past_key and past_value, which go together`);
     }
     if let Some(keys) = past_key && let Some(values) = past_value {
         decomposed.ranked(keys, 4)?;
         decomposed.ranked(values, 4)?;
-        k = extended(body, &keys, &k);
-        v = extended(body, &values, &v);
+        k = extended(&mut body, &keys, &k);
+        v = extended(&mut body, &values, &v);
     }
     body.kept_as(&k.tensor, &present_key);
     body.kept_as(&v.tensor, &present_value);
 
     body.computes_in(ElementKind::F32);
-    let raw = scored(body, &q, &k, scale);
+    let raw = scored(&mut body, &q, &k, scale);
     let mut capped = raw;
     if softcap != 0.0 {
         capped = body.soft_capped(&raw, softcap);
@@ -71,7 +71,7 @@ internal fn attention(op: AttentionOp, decomposed: &mut Decomposed, body: &mut F
             right_window_size.unwrap_or(-1),
         ],
     };
-    let biased = masking.masked(decomposed, body, &capped, &q, &k)?;
+    let biased = masking.masked(&mut decomposed, &mut body, &capped, &q, &k)?;
     // The softmax is in f32 where a half is asked for too, as onnxruntime's is.
     if let Some(number) = softmax_precision {
         decomposed.element_numbered("softmax_precision", number)?;
@@ -99,9 +99,9 @@ internal fn attention(op: AttentionOp, decomposed: &mut Decomposed, body: &mut F
         return Result::Ok(());
     }
 
-    let mut read = by_group(body, &Heads { ..q, tensor: chances }, k.count, &body.cast(v.tensor));
+    let mut read = by_group(&mut body, &Heads { ..q, tensor: chances }, k.count, &body.cast(v.tensor));
     if rank == 3 {
-        read = packed(body, &Heads { tensor: read, count: q.count, width: v.width });
+        read = packed(&mut body, &Heads { tensor: read, count: q.count, width: v.width });
     }
     body.output_like(&read, &query, &y);
     return Result::Ok(());
@@ -149,7 +149,7 @@ impl Masking {
             } else {
                 null;
             };
-            let mut p = query_positions(body, q, &past);
+            let mut p = query_positions(&mut body, &q, &past);
             if past matches { null } && let Some(valid) = lengths {
                 let offset = body.binary(_::Sub, &valid, &body.extent(&q.tensor, 2));
                 p = body.binary(_::Add, &p, &offset);
@@ -167,13 +167,13 @@ impl Masking {
         let mut added: Option<String> = null;
         if let Some(mask) = self.mask {
             if decomposed.holds(mask, ElementKind::Bool) {
-                attended.push(self.lengthened(decomposed, body, mask, &mask, &body.truth(false))?);
+                attended.push(self.lengthened(&decomposed, &mut body, mask, &mask, &body.truth(false))?);
             } else {
                 let none = body.constant(f32::NEG_INFINITY);
-                added = Option::Some(self.lengthened(decomposed, body, mask, &body.cast(mask), &none)?);
+                added = Option::Some(self.lengthened(&decomposed, &mut body, mask, &body.cast(mask), &none)?);
             }
         }
-        let mut y = *scores;
+        let mut y = scores;
         if !attended.is_empty() {
             y = body.node(_::Where, [
                 body.folded(_::And, attended),
@@ -182,7 +182,7 @@ impl Masking {
             ], []);
         }
         if let Some(bias) = &added {
-            y = body.binary(_::Add, &y, bias);
+            y = body.binary(_::Add, &y, &bias);
         }
         return Result::Ok(y);
     }
@@ -209,7 +209,7 @@ impl Masking {
             total = total.try_add(&past).ok_or(`${site}: ${total} + ${past} leaves i64`)?;
         }
         if last < 0 || extents[last].is_one() {
-            return Result::Ok(*given);
+            return Result::Ok(given);
         }
         let held = extents[last].poly();
         let short = total.try_sub(&held).ok_or(`${site}: ${total} - ${held} leaves i64`)?;
@@ -218,6 +218,6 @@ impl Masking {
         if short < 0 {
             return Result::Err(`${site}: the mask has ${held} positions, and the keys ${total}`);
         }
-        return Result::Ok(body.resized(given, last, [0, short], none));
+        return Result::Ok(body.resized(&given, last, [0, short], &none));
     }
 }

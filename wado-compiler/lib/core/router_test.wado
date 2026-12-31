@@ -24,7 +24,7 @@ test "a path given as a view or a reference" {
     let text = "/users/42?x=1";
     let view = text.as_str_slice().slice(0, 9);
     assert r.match_path(Method::Get, view) matches { Some(m) && m.params["id"] == "42" };
-    assert r.match_path(Method::Get, &text) matches { Some(m) && m.params["id"] == "42?x=1" };
+    assert r.match_path(Method::Get, text) matches { Some(m) && m.params["id"] == "42?x=1" };
     assert r.allowed_methods(view) == [Method::Get];
 }
 

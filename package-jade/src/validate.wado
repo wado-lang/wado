@@ -38,7 +38,7 @@ pub struct ValidationError {
 impl Display for ValidationError {
     fn fmt(&self, f: &mut Formatter) {
         f.write_str(`${self.instance}: ${self.message} (`);
-        write_place(f, &self.uri, &self.keyword);
+        write_place(&mut f, &self.uri, &self.keyword);
         f.write_str(")");
     }
 }
@@ -82,10 +82,10 @@ impl SchemaSet {
         uri: &Uri,
         fetch: &mut fn(&Uri) -> Result<Schema, E> with X,
     ) -> Result<(), LoadError<E>> with X
-        contract self.uris.contains(uri), "`uri` must name a document the set holds"
+        contract self.uris.contains(&uri), "`uri` must name a document the set holds"
     {
-        let [mut c, _] = Compiler::rooted(self, uri, CompileOptions {})?;
-        return self.load_into(&mut c, fetch);
+        let [mut c, _] = Compiler::rooted(&self, &uri, CompileOptions {})?;
+        return self.load_into(&mut c, &mut fetch);
     }
 
     /// Resolves every reference `c` reaches, fetching through `fetch` each
@@ -119,16 +119,16 @@ impl SchemaSet {
 
     /// The document held under `uri`.
     internal fn get(&self, uri: &Uri) -> Option<Schema> {
-        return self.find(uri).map(&|k| self.schemas[k]);
+        return self.find(&uri).map(&|k| self.schemas[k]);
     }
 
     /// Where each `$ref` that the document under `uri` reaches points, by the
     /// `uri#pointer` of the subschema holding it: the `uri#pointer` of the
     /// subschema it names. Resolved as `Validator::compile_in` resolves it.
     internal fn reference_targets(&self, uri: &Uri) -> Result<HashMap<String, String>, CompileError>
-        contract self.uris.contains(uri), "`uri` must name a document the set holds"
+        contract self.uris.contains(&uri), "`uri` must name a document the set holds"
     {
-        let [mut c, _] = Compiler::rooted(self, uri, CompileOptions {})?;
+        let [mut c, _] = Compiler::rooted(&self, &uri, CompileOptions {})?;
         c.resolve_reached()?;
         let mut targets = HashMap::<String, String>::new();
         for let r of &c.refs {
@@ -140,7 +140,7 @@ impl SchemaSet {
     }
 
     fn find(&self, uri: &Uri) -> Option<i32> {
-        return self.uris.into_iter().position(&|u| u == *uri);
+        return self.uris.into_iter().position(&|u| u == uri);
     }
 }
 
@@ -179,9 +179,9 @@ impl From<UnresolvedRef> for CompileError;
 
 impl Display for CompileError {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
-            Invalid(e) => e.fmt(f),
-            Unresolved(e) => e.fmt(f),
+        match &self {
+            Invalid(e) => e.fmt(&mut f),
+            Unresolved(e) => e.fmt(&mut f),
         }
     }
 }
@@ -202,7 +202,7 @@ pub struct UnresolvedRef {
 
 impl Display for UnresolvedRef {
     fn fmt(&self, f: &mut Formatter) {
-        write_location(f, &self.uri, &self.pointer);
+        write_location(&mut f, &self.uri, &self.pointer);
         f.write_str(`refers to ${self.target}, a document nobody supplied`);
     }
 }
@@ -220,9 +220,9 @@ impl<E> From<SchemaError> for LoadError<E>;
 
 impl<E: Display> Display for LoadError<E> {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
-            Invalid(e) => e.fmt(f),
-            Failed(e) => e.fmt(f),
+        match &self {
+            Invalid(e) => e.fmt(&mut f),
+            Failed(e) => e.fmt(&mut f),
         }
     }
 }
@@ -254,9 +254,9 @@ impl Validator {
     /// that neither `schema` nor Draft 2020-12's meta-schemas hold is an
     /// error; a `SchemaSet` supplies more documents.
     pub fn compile(schema: &Schema, options: CompileOptions = CompileOptions {}) -> Result<Validator, CompileError> {
-        let base = Uri::from_str(&DEFAULT_BASE).unwrap();
+        let base = Uri::from_str(DEFAULT_BASE).unwrap();
         let mut set = SchemaSet::new();
-        set.insert(base, *schema);
+        set.insert(base, schema);
         return Validator::compile_in(&set, &base, options);
     }
 
@@ -267,9 +267,9 @@ impl Validator {
         uri: &Uri,
         options: CompileOptions = CompileOptions {},
     ) -> Result<Validator, CompileError>
-        contract set.uris.contains(uri), "`uri` must name a document the set holds"
+        contract set.uris.contains(&uri), "`uri` must name a document the set holds"
     {
-        let [mut c, root] = Compiler::rooted(set, uri, options)?;
+        let [mut c, root] = Compiler::rooted(&set, &uri, options)?;
         c.resolve_reached()?;
         return Result::Ok(Compiler::into_validator(move c, root));
     }
@@ -283,10 +283,10 @@ impl Validator {
         fetch: &mut fn(&Uri) -> Result<Schema, E> with X,
         options: CompileOptions = CompileOptions {},
     ) -> Result<Validator, LoadError<E>> with X
-        contract set.uris.contains(uri), "`uri` must name a document the set holds"
+        contract set.uris.contains(&uri), "`uri` must name a document the set holds"
     {
-        let [mut c, root] = Compiler::rooted(set, uri, options)?;
-        set.load_into(&mut c, fetch)?;
+        let [mut c, root] = Compiler::rooted(&set, &uri, options)?;
+        set.load_into(&mut c, &mut fetch)?;
         return Result::Ok(Compiler::into_validator(move c, root));
     }
 
@@ -294,7 +294,7 @@ impl Validator {
     /// when it fails none.
     pub fn validate(&self, instance: &Node) -> Result<(), List<ValidationError>> {
         let mut run = Run {};
-        self.eval(self.root, instance, &"", &mut run);
+        self.eval(self.root, &instance, &"", &mut run);
         let errors = run.sinks[0].errors;
         if errors.is_empty() {
             return Result::Ok(());
@@ -303,14 +303,14 @@ impl Validator {
     }
 
     fn eval(&self, i: i32, inst: &Node, ip: &String, run: &mut Run) -> Evaluated {
-        return self.eval_at(&self.nodes[i], inst, ip, run);
+        return self.eval_at(&self.nodes[i], &inst, &ip, &mut run);
     }
 
     fn eval_at(&self, n: &Compiled, inst: &Node, ip: &String, run: &mut Run) -> Evaluated {
         let mut out = Evaluated {};
         if let Some(admits) = n.always {
             if !admits {
-                run.fail(ip, n, "", "no value is valid against `false`");
+                run.fail(&ip, &n, "", "no value is valid against `false`");
             }
             return out;
         }
@@ -319,16 +319,16 @@ impl Validator {
             run.scope.push(n.owner);
         }
         if let Some(t) = n.reference {
-            self.follow(n, "$ref", t, inst, ip, run, &mut out);
+            self.follow(&n, "$ref", t, &inst, &ip, &mut run, &mut out);
         }
         if let Some(d) = &n.dynamic_ref {
-            self.follow(n, "$dynamicRef", self.dynamic_target(d, &run.scope), inst, ip, run, &mut out);
+            self.follow(&n, "$dynamicRef", self.dynamic_target(&d, &run.scope), &inst, &ip, &mut run, &mut out);
         }
-        self.assert_value(n, inst, ip, run);
-        self.apply_logic(n, inst, ip, run, &mut out);
+        self.assert_value(&n, &inst, &ip, &mut run);
+        self.apply_logic(&n, &inst, &ip, &mut run, &mut out);
         match inst.kind() {
-            _::Array => self.eval_array(n, inst, ip, run, &mut out),
-            _::Object => self.eval_object(n, inst, ip, run, &mut out),
+            _::Array => self.eval_array(&n, &inst, &ip, &mut run, &mut out),
+            _::Object => self.eval_object(&n, &inst, &ip, &mut run, &mut out),
             _::Null | _::Bool | _::Number | _::String => {
             },
         }
@@ -341,7 +341,7 @@ impl Validator {
     /// `d`'s target: the outermost schema in the dynamic scope that declares
     /// the anchor, when `d` names one, or else the target its URI names.
     fn dynamic_target(&self, d: &DynamicRef, scope: &List<i32>) -> i32 {
-        if let Some(name) = &d.anchor && let Some(t) = self.outermost(name, scope) {
+        if let Some(name) = &d.anchor && let Some(t) = self.outermost(&name, &scope) {
             return t;
         }
         return d.target;
@@ -350,7 +350,7 @@ impl Validator {
     /// The schema the outermost resource in `scope` declares the dynamic
     /// anchor `name` at.
     fn outermost(&self, name: &String, scope: &List<i32>) -> Option<i32> {
-        for let r of *scope {
+        for let r of scope {
             if let Some(t) = self.resources[r].dynamic_anchors.get_str(name) {
                 return Option::Some(t);
             }
@@ -371,15 +371,15 @@ impl Validator {
         out: &mut Evaluated,
     ) {
         for let [held, at] of run.following {
-            if held == t && Document::same_node(&at, inst) {
+            if held == t && Document::same_node(&at, &inst) {
                 run.cycles += 1;
-                run.fail(ip, n, keyword, "refers back to itself without moving into the instance");
+                run.fail(&ip, &n, keyword, "refers back to itself without moving into the instance");
                 return;
             }
         }
         if !self.nodes[t].shared {
-            run.following.push([t, *inst]);
-            self.apply(t, inst, ip, run, out);
+            run.following.push([t, inst]);
+            self.apply(t, &inst, &ip, &mut run, &mut out);
             run.following.pop();
             return;
         }
@@ -387,22 +387,22 @@ impl Validator {
         // anchor alike, so two references reaching it at one value share it.
         let mut anchors: List<i32> = [];
         for let a of &self.dynamic_anchors {
-            anchors.push(self.outermost(a, &run.scope).unwrap_or(-1));
+            anchors.push(self.outermost(&a, &run.scope).unwrap_or(-1));
         }
-        let key = MemoKey { target: t, at: Document::position(inst), anchors };
+        let key = MemoKey { target: t, at: Document::position(&inst), anchors };
         if let Some(k) = run.memo().get(key) {
-            run.replay(k, out);
+            run.replay(k, &mut out);
             return;
         }
         let cycles = run.cycles;
         run.sinks.push(Sink {});
-        run.following.push([t, *inst]);
-        let evaluated = self.eval(t, inst, ip, run);
+        run.following.push([t, inst]);
+        let evaluated = self.eval(t, &inst, &ip, &mut run);
         run.following.pop();
         let errors = run.sinks.pop().unwrap().errors;
         let k = run.outcomes.len();
         run.outcomes.push(Outcome { errors, evaluated });
-        run.replay(k, out);
+        run.replay(k, &mut out);
         // A cycle's error depends on the references being followed, which the
         // next reference to `t` may not share.
         if run.cycles == cycles {
@@ -416,7 +416,7 @@ impl Validator {
     /// passes.
     fn apply(&self, t: i32, inst: &Node, ip: &String, run: &mut Run, out: &mut Evaluated) {
         let before = run.failures;
-        let ev = self.eval(t, inst, ip, run);
+        let ev = self.eval(t, &inst, &ip, &mut run);
         if run.failures == before {
             out.merge(&ev);
         }
@@ -424,14 +424,14 @@ impl Validator {
 
     /// Evaluates subschema `t` against a child of the instance.
     fn check(&self, t: i32, inst: &Node, ip: &String, run: &mut Run) {
-        self.eval(t, inst, ip, run);
+        self.eval(t, &inst, &ip, &mut run);
     }
 
     /// Evaluates subschema `t` without reporting what it fails.
     fn passes(&self, t: i32, inst: &Node, ip: &String, run: &mut Run) -> [bool, Evaluated] {
         let before = run.failures;
         run.sinks.push(Sink { quiet: true });
-        let ev = self.eval(t, inst, ip, run);
+        let ev = self.eval(t, &inst, &ip, &mut run);
         run.sinks.pop();
         let ok = run.failures == before;
         run.failures = before;
@@ -441,47 +441,47 @@ impl Validator {
     /// The keywords that assert on the instance's value: `type`, `const`,
     /// `enum`, and those on a number or a string.
     fn assert_value(&self, n: &Compiled, inst: &Node, ip: &String, run: &mut Run) {
-        if n.type != JsonTypes::none() && !has_type(inst, n.type) {
-            run.fail(ip, n, "type", `must be ${type_names(n.type).join(" or ")}`);
+        if n.type != JsonTypes::none() && !has_type(&inst, n.type) {
+            run.fail(&ip, &n, "type", `must be ${type_names(n.type).join(" or ")}`);
         }
-        if let Some(c) = &n.const && *inst != c.root() {
-            run.fail(ip, n, "const", "must equal the constant");
+        if let Some(c) = &n.const && inst != c.root() {
+            run.fail(&ip, &n, "const", "must equal the constant");
         }
-        if let Some(values) = &n.enum && !values.into_iter().any(&|v| *inst == v.root()) {
-            run.fail(ip, n, "enum", "must equal one of the values");
+        if let Some(values) = &n.enum && !values.into_iter().any(&|v| inst == v.root()) {
+            run.fail(&ip, &n, "enum", "must equal one of the values");
         }
         if let Some(x) = inst.as_number() {
             if let Some(m) = &n.multiple_of && !m.divides(&x) {
-                run.fail(ip, n, "multipleOf", "must be a multiple");
+                run.fail(&ip, &n, "multipleOf", "must be a multiple");
             }
-            if let Some(m) = &n.minimum && x < *m {
-                run.fail(ip, n, "minimum", `must be at least ${m}`);
+            if let Some(m) = &n.minimum && x < m {
+                run.fail(&ip, &n, "minimum", `must be at least ${m}`);
             }
-            if let Some(m) = &n.exclusive_minimum && x <= *m {
-                run.fail(ip, n, "exclusiveMinimum", `must be greater than ${m}`);
+            if let Some(m) = &n.exclusive_minimum && x <= m {
+                run.fail(&ip, &n, "exclusiveMinimum", `must be greater than ${m}`);
             }
-            if let Some(m) = &n.maximum && x > *m {
-                run.fail(ip, n, "maximum", `must be at most ${m}`);
+            if let Some(m) = &n.maximum && x > m {
+                run.fail(&ip, &n, "maximum", `must be at most ${m}`);
             }
-            if let Some(m) = &n.exclusive_maximum && x >= *m {
-                run.fail(ip, n, "exclusiveMaximum", `must be less than ${m}`);
+            if let Some(m) = &n.exclusive_maximum && x >= m {
+                run.fail(&ip, &n, "exclusiveMaximum", `must be less than ${m}`);
             }
         }
         if let Some(s) = inst.as_str() {
             if n.min_length matches { Some(_) } || n.max_length matches { Some(_) } {
                 let len = s.chars().count();
                 if let Some(m) = n.min_length && len < m {
-                    run.fail(ip, n, "minLength", `must have at least ${m} characters`);
+                    run.fail(&ip, &n, "minLength", `must have at least ${m} characters`);
                 }
                 if let Some(m) = n.max_length && len > m {
-                    run.fail(ip, n, "maxLength", `must have at most ${m} characters`);
+                    run.fail(&ip, &n, "maxLength", `must have at most ${m} characters`);
                 }
             }
             if let Some(re) = &n.pattern && !re.is_match(s) {
-                run.fail(ip, n, "pattern", `must match ${re}`);
+                run.fail(&ip, &n, "pattern", `must match ${re}`);
             }
             if let Some(f) = n.format && !f.admits(s) {
-                run.fail(ip, n, "format", `must be a valid ${f.name()}`);
+                run.fail(&ip, &n, "format", `must be a valid ${f.name()}`);
             }
         }
     }
@@ -489,46 +489,46 @@ impl Validator {
     /// `allOf`, `anyOf`, `oneOf`, `not`, and `if` with `then` and `else`.
     fn apply_logic(&self, n: &Compiled, inst: &Node, ip: &String, run: &mut Run, out: &mut Evaluated) {
         for let t of n.all_of {
-            self.apply(t, inst, ip, run, out);
+            self.apply(t, &inst, &ip, &mut run, &mut out);
         }
         if !n.any_of.is_empty() {
             let mut any = false;
             for let t of n.any_of {
-                let [ok, ev] = self.passes(t, inst, ip, run);
+                let [ok, ev] = self.passes(t, &inst, &ip, &mut run);
                 if ok {
                     any = true;
                     out.merge(&ev);
                 }
             }
             if !any {
-                run.fail(ip, n, "anyOf", "must be valid against at least one schema");
+                run.fail(&ip, &n, "anyOf", "must be valid against at least one schema");
             }
         }
         if !n.one_of.is_empty() {
             let mut valid = 0;
             for let t of n.one_of {
-                let [ok, ev] = self.passes(t, inst, ip, run);
+                let [ok, ev] = self.passes(t, &inst, &ip, &mut run);
                 if ok {
                     valid += 1;
                     out.merge(&ev);
                 }
             }
             if valid != 1 {
-                run.fail(ip, n, "oneOf", `must be valid against exactly one schema, not ${valid}`);
+                run.fail(&ip, &n, "oneOf", `must be valid against exactly one schema, not ${valid}`);
             }
         }
-        if let Some(t) = n.not && self.passes(t, inst, ip, run).0 {
-            run.fail(ip, n, "not", "must not be valid against the schema");
+        if let Some(t) = n.not && self.passes(t, &inst, &ip, &mut run).0 {
+            run.fail(&ip, &n, "not", "must not be valid against the schema");
         }
         if let Some(t) = n.if {
-            let [ok, ev] = self.passes(t, inst, ip, run);
+            let [ok, ev] = self.passes(t, &inst, &ip, &mut run);
             if ok {
                 out.merge(&ev);
                 if let Some(then) = n.then {
-                    self.apply(then, inst, ip, run, out);
+                    self.apply(then, &inst, &ip, &mut run, &mut out);
                 }
             } else if let Some(otherwise) = n.else {
-                self.apply(otherwise, inst, ip, run, out);
+                self.apply(otherwise, &inst, &ip, &mut run, &mut out);
             }
         }
     }
@@ -537,17 +537,17 @@ impl Validator {
         let items: List<Node> = inst.items().collect();
         let len = items.len();
         if let Some(m) = n.min_items && len < m {
-            run.fail(ip, n, "minItems", `must have at least ${m} items`);
+            run.fail(&ip, &n, "minItems", `must have at least ${m} items`);
         }
         if let Some(m) = n.max_items && len > m {
-            run.fail(ip, n, "maxItems", `must have at most ${m} items`);
+            run.fail(&ip, &n, "maxItems", `must have at most ${m} items`);
         }
         if n.unique_items {
             duplicates: {
                 for let a of 0..<len {
                     for let b of a + 1..<len {
                         if items[a] == items[b] {
-                            run.fail(ip, n, "uniqueItems", `has equal items at ${a} and ${b}`);
+                            run.fail(&ip, &n, "uniqueItems", `has equal items at ${a} and ${b}`);
                             break duplicates;
                         }
                     }
@@ -556,35 +556,35 @@ impl Validator {
         }
         let prefix = i32::min(len, n.prefix_items.len());
         for let k of 0..<prefix {
-            self.check(n.prefix_items[k], &items[k], &`${*ip}/${k}`, run);
+            self.check(n.prefix_items[k], &items[k], &`${ip}/${k}`, &mut run);
             out.items.insert(k);
         }
         if let Some(t) = n.items {
             for let k of prefix..<len {
-                self.check(t, &items[k], &`${*ip}/${k}`, run);
+                self.check(t, &items[k], &`${ip}/${k}`, &mut run);
             }
             out.all_items = true;
         }
         if let Some(t) = n.contains {
             let mut count = 0;
             for let k of 0..<len {
-                if self.passes(t, &items[k], &`${*ip}/${k}`, run).0 {
+                if self.passes(t, &items[k], &`${ip}/${k}`, &mut run).0 {
                     count += 1;
                     out.items.insert(k);
                 }
             }
             if count < n.min_contains {
                 let keyword = if n.min_contains == 1 { "contains" } else { "minContains" };
-                run.fail(ip, n, keyword, `must contain at least ${n.min_contains} matching items`);
+                run.fail(&ip, &n, keyword, `must contain at least ${n.min_contains} matching items`);
             }
             if let Some(m) = n.max_contains && count > m {
-                run.fail(ip, n, "maxContains", `must contain at most ${m} matching items`);
+                run.fail(&ip, &n, "maxContains", `must contain at most ${m} matching items`);
             }
         }
         if let Some(t) = n.unevaluated_items && !out.all_items {
             for let k of 0..<len {
                 if !out.items.contains(k) {
-                    self.check(t, &items[k], &`${*ip}/${k}`, run);
+                    self.check(t, &items[k], &`${ip}/${k}`, &mut run);
                 }
             }
             out.all_items = true;
@@ -594,23 +594,23 @@ impl Validator {
     fn eval_object(&self, n: &Compiled, inst: &Node, ip: &String, run: &mut Run, out: &mut Evaluated) {
         let len = inst.len();
         if let Some(m) = n.min_properties && len < m {
-            run.fail(ip, n, "minProperties", `must have at least ${m} properties`);
+            run.fail(&ip, &n, "minProperties", `must have at least ${m} properties`);
         }
         if let Some(m) = n.max_properties && len > m {
-            run.fail(ip, n, "maxProperties", `must have at most ${m} properties`);
+            run.fail(&ip, &n, "maxProperties", `must have at most ${m} properties`);
         }
         for let name of n.required {
-            if inst.get(&name) matches { null } {
-                run.fail(ip, n, "required", `must have the property ${name:?}`);
+            if inst.get(name) matches { null } {
+                run.fail(&ip, &n, "required", `must have the property ${name:?}`);
             }
         }
         for let [key, names] of n.dependent_required.entries() {
             if inst.get(key) matches { Some(_) } {
                 for let name of names {
-                    if inst.get(&name) matches { null } {
+                    if inst.get(name) matches { null } {
                         run.fail(
-                            ip,
-                            n,
+                            &ip,
+                            &n,
                             `dependentRequired/${pointer_token(key)}`,
                             `must have the property ${name:?}`,
                         );
@@ -619,20 +619,20 @@ impl Validator {
             }
         }
         for let [key, value] of inst.entries() {
-            let kp = `${*ip}/${pointer_token(key)}`;
+            let kp = `${ip}/${pointer_token(key)}`;
             let mut matched = false;
             if let Some(t) = n.properties.get_str(key) {
-                self.check(t, &value, &kp, run);
+                self.check(t, &value, &kp, &mut run);
                 matched = true;
             }
             for let [re, t] of n.pattern_properties {
                 if re.is_match(key) {
-                    self.check(t, &value, &kp, run);
+                    self.check(t, &value, &kp, &mut run);
                     matched = true;
                 }
             }
             if !matched && let Some(t) = n.additional_properties {
-                self.check(t, &value, &kp, run);
+                self.check(t, &value, &kp, &mut run);
                 matched = true;
             }
             if matched {
@@ -641,20 +641,20 @@ impl Validator {
             if let Some(t) = n.property_names {
                 run.memos.push(HashMap::new());
                 let kept = run.outcomes.len();
-                self.check(t, &Document::string(key).root(), &kp, run);
+                self.check(t, &Document::string(key).root(), &kp, &mut run);
                 run.memos.pop();
                 run.outcomes.truncate(kept);
             }
         }
         for let [key, t] of n.dependent_schemas.entries() {
             if inst.get(key) matches { Some(_) } {
-                self.apply(t, inst, ip, run, out);
+                self.apply(t, &inst, &ip, &mut run, &mut out);
             }
         }
         if let Some(t) = n.unevaluated_properties {
             for let [key, value] of inst.entries() {
                 if out.props.insert(key.to_string()) {
-                    self.check(t, &value, &`${*ip}/${pointer_token(key)}`, run);
+                    self.check(t, &value, &`${ip}/${pointer_token(key)}`, &mut run);
                 }
             }
         }
@@ -785,7 +785,7 @@ impl Run {
             return;
         }
         let pointer = if keyword.is_empty() { n.at } else { `${n.at}/${keyword}` };
-        self.keep(ValidationError { instance: *ip, uri: n.source, keyword: pointer, message });
+        self.keep(ValidationError { instance: ip, uri: n.source, keyword: pointer, message });
     }
 
     fn keep(&mut self, e: ValidationError) {
@@ -890,9 +890,9 @@ impl Compiler {
     /// A compiler that starts from `set`'s document under `uri`, and that
     /// document's root subschema.
     fn rooted(set: &SchemaSet, uri: &Uri, options: CompileOptions) -> Result<[Compiler, i32], SchemaError> {
-        let mut c = Compiler { unloaded: *set, options };
-        c.load(uri)?;
-        let root = c.documents.get_str(&`${*uri}`).unwrap();
+        let mut c = Compiler { unloaded: set, options };
+        c.load(&uri)?;
+        let root = c.documents.get_str(`${uri}`).unwrap();
         c.reach(c.node_document[root]);
         return Result::Ok([move c, root]);
     }
@@ -900,7 +900,7 @@ impl Compiler {
     /// Adds the supplied document retrieved from `uri`, answering whether one
     /// was waiting.
     fn load(&mut self, uri: &Uri) -> Result<bool, SchemaError> {
-        let Some(k) = self.unloaded.find(uri) else {
+        let Some(k) = self.unloaded.find(&uri) else {
             return Result::Ok(false);
         };
         let held = self.unloaded.uris.remove(k);
@@ -924,8 +924,8 @@ impl Compiler {
     /// one.
     fn load_meta_schema(&mut self, uri: &Uri) -> Result<bool, SchemaError> {
         for let [held, schema] of &META_SCHEMAS {
-            if *held == *uri {
-                self.add_document(held, schema)?;
+            if held == uri {
+                self.add_document(&held, &schema)?;
                 return Result::Ok(true);
             }
         }
@@ -942,14 +942,14 @@ impl Compiler {
 
     fn add_document(&mut self, uri: &Uri, schema: &Schema) -> Result<(), SchemaError> {
         self.added.push(AddedDocument {});
-        self.source = if `${*uri}` == DEFAULT_BASE { null } else { Option::Some(*uri) };
+        self.source = if `${uri}` == DEFAULT_BASE { null } else { Option::Some(uri) };
         // The URI a document was retrieved from names it, whatever its `$id`
         // says, so it is a resource of its own around the root.
         let retrieved = self.resources.len();
-        self.resources.push(Resource { uri: *uri, at: "", parent: null });
-        return match self.add(schema, "", uri, retrieved) {
+        self.resources.push(Resource { uri: uri, at: "", parent: null });
+        return match self.add(&schema, "", &uri, retrieved) {
             Ok(root) => {
-                self.documents[`${*uri}`] = root;
+                self.documents[`${uri}`] = root;
                 Result::Ok(());
             },
             Err(e) => Result::Err(SchemaError { ..e, uri: self.source }),
@@ -958,12 +958,12 @@ impl Compiler {
 
     fn add(&mut self, schema: &Schema, at: String, base: &Uri, parent: i32) -> Result<i32, SchemaError> {
         let i = self.nodes.len();
-        let mut uri = *base;
+        let mut uri = base;
         let mut r = parent;
         let mut identified_at = at;
-        if let Object(o) = schema && let Some(id) = &o.id {
+        if let Object(o) = &schema && let Some(id) = &o.id {
             identified_at = `${at}/$id`;
-            uri = base.resolve(&parse_uri(id, identified_at)?).without_fragment();
+            uri = base.resolve(&parse_uri(&id, identified_at)?).without_fragment();
             r = self.resources.len();
             self.resources.push(Resource { uri, at, parent: Option::Some(parent) });
         }
@@ -976,9 +976,9 @@ impl Compiler {
         let mut node = Compiled { source: self.source, at, owner: r };
         self.nodes.push(node);
         self.node_document.push(self.added.len() - 1);
-        let o = match schema {
+        let o = match &schema {
             Bool(b) => {
-                node.always = Option::Some(*b);
+                node.always = Option::Some(b);
                 self.nodes[i] = node;
                 return Result::Ok(i);
             },
@@ -986,17 +986,17 @@ impl Compiler {
         };
         o.check(&at)?;
         if let Some(a) = &o.anchor {
-            self.claim(`${uri}#${*a}`, i, &`${at}/$anchor`)?;
+            self.claim(`${uri}#${a}`, i, &`${at}/$anchor`)?;
         }
         if let Some(a) = &o.dynamic_anchor {
-            self.claim(`${uri}#${*a}`, i, &`${at}/$dynamicAnchor`)?;
-            self.resources[r].dynamic_anchors[*a] = i;
+            self.claim(`${uri}#${a}`, i, &`${at}/$dynamicAnchor`)?;
+            self.resources[r].dynamic_anchors[a] = i;
         }
         if let Some(reference) = &o.reference {
-            self.add_ref(i, uri.resolve(&parse_uri(reference, `${at}/$ref`)?), false);
+            self.add_ref(i, uri.resolve(&parse_uri(&reference, `${at}/$ref`)?), false);
         }
         if let Some(reference) = &o.dynamic_ref {
-            self.add_ref(i, uri.resolve(&parse_uri(reference, `${at}/$dynamicRef`)?), true);
+            self.add_ref(i, uri.resolve(&parse_uri(&reference, `${at}/$dynamicRef`)?), true);
         }
         node.type = o.type;
         node.const = o.const;
@@ -1009,7 +1009,7 @@ impl Compiler {
         node.then = self.add_some(&o.then, `${at}/then`, &uri, r)?;
         node.else = self.add_some(&o.else, `${at}/else`, &uri, r)?;
         if let Some(m) = &o.multiple_of {
-            node.multiple_of = Option::Some(Divisor::of(m));
+            node.multiple_of = Option::Some(Divisor::of(&m));
         }
         node.minimum = o.minimum;
         node.exclusive_minimum = o.exclusive_minimum;
@@ -1018,10 +1018,10 @@ impl Compiler {
         node.min_length = o.min_length;
         node.max_length = o.max_length;
         if self.options.assert_format && let Some(name) = &o.format {
-            node.format = Format::named(name);
+            node.format = Format::named(&name);
         }
         if let Some(p) = &o.pattern {
-            node.pattern = Option::Some(regex(p, `${at}/pattern`)?);
+            node.pattern = Option::Some(regex(&p, `${at}/pattern`)?);
         }
         node.items = self.add_some(&o.items, `${at}/items`, &uri, r)?;
         node.prefix_items = self.add_list(&o.prefix_items, `${at}/prefixItems`, &uri, r)?;
@@ -1065,16 +1065,16 @@ impl Compiler {
     /// Points `uri` at subschema `i`. A URI identifies at most one schema, so
     /// another one claiming it is the error Core §9.1.2 asks for, at `at`.
     fn claim(&mut self, uri: String, i: i32, at: &String) -> Result<(), SchemaError> {
-        if let Some(held) = self.targets.get_str(&uri) && held != i {
-            return Result::Err(SchemaError { pointer: *at, message: `identifies ${uri}, as another schema does` });
+        if let Some(held) = self.targets.get_str(uri) && held != i {
+            return Result::Err(SchemaError { pointer: at, message: `identifies ${uri}, as another schema does` });
         }
         self.targets[uri] = i;
         return Result::Ok(());
     }
 
     fn add_some(&mut self, s: &Option<Schema>, at: String, base: &Uri, r: i32) -> Result<Option<i32>, SchemaError> {
-        if let Some(s) = s {
-            return Result::Ok(Option::Some(self.add(s, at, base, r)?));
+        if let Some(s) = &s {
+            return Result::Ok(Option::Some(self.add(&s, at, &base, r)?));
         }
         return Result::Ok(null);
     }
@@ -1082,7 +1082,7 @@ impl Compiler {
     fn add_list(&mut self, list: &List<Schema>, at: String, base: &Uri, r: i32) -> Result<List<i32>, SchemaError> {
         let mut out: List<i32> = [];
         for let k of 0..<list.len() {
-            out.push(self.add(&list[k], `${at}/${k}`, base, r)?);
+            out.push(self.add(&list[k], `${at}/${k}`, &base, r)?);
         }
         return Result::Ok(out);
     }
@@ -1096,7 +1096,7 @@ impl Compiler {
     ) -> Result<HashMap<String, i32>, SchemaError> {
         let mut out = HashMap::<String, i32>::new();
         for let [k, s] of map.entries() {
-            out[k] = self.add(&s, `${at}/${pointer_token(k)}`, base, r)?;
+            out[k] = self.add(&s, `${at}/${pointer_token(k)}`, &base, r)?;
         }
         return Result::Ok(out);
     }
@@ -1117,7 +1117,7 @@ impl Compiler {
         // the keyword holding them.
         let mut leads: List<i32> = List::filled(self.nodes.len(), 1);
         for let d of &self.defs {
-            leads[*d] = 0;
+            leads[d] = 0;
         }
         let mut anchors: List<String> = [];
         for let r of self.refs {
@@ -1131,15 +1131,15 @@ impl Compiler {
             }
             let mut anchor: Option<String> = null;
             if !fragment.starts_with("/") {
-                let declared = self.resources[self.nodes[target].owner].dynamic_anchors.get_str(&fragment);
+                let declared = self.resources[self.nodes[target].owner].dynamic_anchors.get_str(fragment);
                 if declared matches { Some(t) && t == target } {
                     anchor = Option::Some(fragment);
                     for let declaring of &self.resources {
-                        if let Some(t) = declaring.dynamic_anchors.get_str(&fragment) && t != target {
+                        if let Some(t) = declaring.dynamic_anchors.get_str(fragment) && t != target {
                             leads[t] += 1;
                         }
                     }
-                    if !anchors.contains_str(&fragment) {
+                    if !anchors.contains_str(fragment) {
                         anchors.push(fragment);
                     }
                 }
@@ -1181,7 +1181,7 @@ impl Compiler {
         let document = r.uri.without_fragment();
         let held = self.targets.contains_key(`${document}#`);
         if !held && (self.load(&document)? || self.load_meta_schema(&document)? || self.load_all()?) {
-            return self.resolve(r);
+            return self.resolve(&r);
         }
         let n = self.nodes[r.node];
         let pointer = `${n.at}/${if r.dynamic { "$dynamicRef" } else { "$ref" }}`;
@@ -1214,7 +1214,7 @@ impl Compiler {
 /// `n` as `uri#pointer`, its document named by the URI it was supplied under.
 fn place(n: &Compiled) -> String {
     let uri = match &n.source {
-        Some(u) => `${*u}`,
+        Some(u) => `${u}`,
         null => DEFAULT_BASE,
     };
     return `${uri}#${n.at}`;

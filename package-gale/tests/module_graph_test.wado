@@ -41,8 +41,8 @@ fn import_graph<S: AsStrSlice>(root: S) -> HashMap<String, List<String>> with Pr
         }
         let dir = path.parent().unwrap();
         let mut targets: List<String> = [];
-        for let target of imported_paths(&fs::read_to_string(&path).unwrap()) {
-            targets.push(dir.join(&target).unwrap().to_string());
+        for let target of imported_paths(&fs::read_to_string(path).unwrap()) {
+            targets.push(dir.join(target).unwrap().to_string());
         }
         graph[path.to_string()] = targets;
     }
@@ -56,40 +56,40 @@ fn find_cycle(
     stack: &mut List<String>,
     done: &mut List<String>,
 ) -> List<String> {
-    if done.contains(node) {
+    if done.contains(&node) {
         return [];
     }
     for let mut i = 0; i < stack.len(); i += 1 {
-        if stack[i] == *node {
+        if stack[i] == node {
             let mut cycle: List<String> = [];
             for let mut j = i; j < stack.len(); j += 1 {
                 cycle.push(stack[j]);
             }
-            cycle.push(*node);
+            cycle.push(node);
             return cycle;
         }
     }
-    stack.push(*node);
-    if let Some(targets) = graph.get(*node) {
+    stack.push(node);
+    if let Some(targets) = graph.get(node) {
         for let target of targets {
-            let cycle = find_cycle(graph, &target, stack, done);
+            let cycle = find_cycle(&graph, &target, &mut stack, &mut done);
             if !cycle.is_empty() {
                 return cycle;
             }
         }
     }
     stack.pop();
-    done.push(*node);
+    done.push(node);
     return [];
 }
 
 /// The modules `root` reaches through its imports, `root` included.
 fn reachable(graph: &HashMap<String, List<String>>, root: &String) -> List<String> {
-    let mut seen: List<String> = [*root];
+    let mut seen: List<String> = [root];
     for let mut i = 0; i < seen.len(); i += 1 {
         for let target of &graph[seen[i]] {
-            if !seen.contains(target) {
-                seen.push(*target);
+            if !seen.contains(&target) {
+                seen.push(target);
             }
         }
     }
@@ -109,8 +109,8 @@ test "the emit reaches the surface IR only through what settle produced" {
         }
         emit_modules += 1;
         for let target of &reachable(&graph, &module) {
-            if graph[*target].contains_str("./src/ir.wado") && !reached.contains(target) {
-                reached.push(*target);
+            if graph[target].contains_str("./src/ir.wado") && !reached.contains(&target) {
+                reached.push(target);
             }
         }
     }

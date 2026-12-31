@@ -632,8 +632,7 @@ called. So is a declaration carrying `#[cm(...)]`, which its adapter calls.
 States what a call to a declaration with no body shares with its arguments and
 what it keeps of them. Its body cannot be read for these facts, so the
 attribute is their only source.
-[Reference Retention](./spec-memory.md#reference-retention) states what keeping
-is, and that no function type carries it.
+See [Declared Storage](./spec-memory.md#declared-storage).
 
 <!-- {"source":"wado-compiler/lib/core/builtin.wado"} -->
 
@@ -665,9 +664,9 @@ The first argument is one of seven values:
 
 A `holds_args` result holds the very objects it was handed, so a write through
 one is seen through the other. A `copies_args` result holds copies made as a
-value copy makes them, so making it reads everything the arguments reach. A
-reference among them still names the object it named, so the result holds what
-the arguments hold, as a `holds_args` one does.
+value copy makes them, so making it reads everything the arguments reach. The
+copy of a [shared cell](./spec-memory.md#shared-cells) is that cell, so the
+result holds what the arguments hold, as a `holds_args` one does.
 
 <!-- {"source":"wado-compiler/lib/core/builtin.wado"} -->
 
@@ -681,8 +680,8 @@ The attribute names no parameter, since the types say which ones it means. Only
 a parameter whose type can carry storage counts, and a type parameter does,
 since some instantiation carries storage. A by-value parameter contributes
 itself: `builtin::select` hands back one of its two operands, so its
-`part_of_args` result may be part of either. A reference parameter contributes
-what it points to, so `array_copy` stores the elements of `src`. The
+`part_of_args` result may be part of either. A `&` parameter contributes
+what it is lent, so `array_copy` stores the elements of `src`. The
 destination of `stores_args` is the one `&mut` parameter.
 
 `len = p` says the returned array holds `p` elements. It goes with `fresh`,
@@ -714,8 +713,8 @@ pub fn i32_load(addr: i32) -> i32;
 
 The signature states facts of its own, so no identifier lists them:
 
-- A `&mut` parameter is written through, and the write may reach everything the
-  referent reaches, as far as the `Array<T>` rule below and an `outside` range
+- A `&mut` parameter is written, and the write may reach everything the lent
+  place reaches, as far as the `Array<T>` rule below and an `outside` range
   (see [Trap Conditions](#trap-conditions)) allow.
 - A declaration returning `!` never returns: every call ends in a trap. That is
   not `trap`, which says a call that returns may instead trap.

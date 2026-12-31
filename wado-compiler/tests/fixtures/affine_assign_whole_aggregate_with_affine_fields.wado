@@ -40,9 +40,13 @@ test "a whole assignment after a field moved out" {
     assert p.x.id == 30 && p.y.id == 400;
 }
 
-test "a reference to the whole reads the new value" {
-    let mut p = Pair { x: Tok { id: 1 }, y: Tok { id: 2 } };
-    let r = &p;
+fn replace(p: &mut Pair) -> i32 {
     p = Pair { x: Tok { id: 30 }, y: Tok { id: 400 } };
-    assert r.x.id == 30 && r.y.id == 400;
+    return p.x.id;
+}
+
+test "the whole assigned through a `&mut` reads the new value" {
+    let mut p = Pair { x: Tok { id: 1 }, y: Tok { id: 2 } };
+    assert replace(&mut p) == 30;
+    assert p.x.id == 30 && p.y.id == 400;
 }

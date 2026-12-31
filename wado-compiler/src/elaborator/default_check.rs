@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use crate::ast::Module;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
-use crate::elaborator::typecheck::{Dereference, TypeCheckResult, check_assignable};
+use crate::elaborator::typecheck::{LendHint, TypeCheckResult, check_assignable};
 use crate::elaborator::types::TypeError;
 use crate::elaborator::vouched::BodyFault;
 use crate::hashmap::IndexMap;
@@ -57,7 +57,7 @@ pub(super) fn mismatched_defaults(
                 diagnostic: TypeError::TypeMismatch {
                     expected: type_table.name(expected),
                     found: type_table.name(found_type),
-                    dereference: Dereference::UNKNOWN,
+                    hint: LendHint::None,
                     span: site.span,
                 }
                 .into(),

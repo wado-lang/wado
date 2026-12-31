@@ -1019,16 +1019,12 @@ impl NirPackage {
         let is_constructor_or_static = |func: &CmFunctionInfo| {
             of_resource(func) && matches!(kind(func), Some(ResKind::Constructor | ResKind::Static))
         };
-        let functions = &interface.functions;
-        let constructors = functions
-            .iter()
-            .filter(|func| is_constructor_or_static(func));
-        let own = functions
-            .iter()
-            .filter(|func| !of_resource(func) && self.emits_cm_function(func));
+        let functions = || interface.functions.iter().copied();
+        let constructors = functions().filter(|func| is_constructor_or_static(func));
+        let own = functions().filter(|func| !of_resource(func) && self.emits_cm_function(func));
         // An unused method would reference a resource type the instance never
         // emits, such as `RequestOptions`.
-        let methods = functions.iter().filter(|func| {
+        let methods = functions().filter(|func| {
             of_resource(func)
                 && matches!(kind(func), Some(ResKind::Method))
                 && self.used_wasi_functions.contains(&func.cm_identifier())

@@ -246,12 +246,12 @@ internal fn translate_java_lexer_stmts<S: AsStrSlice>(body: S, env: &JEnv) -> Re
     let bindings: List<AltBinding> = [];
     let tokens = tokenize_java(body)?;
     let stmts = parse_java_stmts(&tokens)?;
-    return emit_java_stmts(&rule, &rules, &stmts, false, &bindings, &with_locals(env, &stmts));
+    return emit_java_stmts(&rule, &rules, &stmts, false, &bindings, &with_locals(&env, &stmts));
 }
 
 /// Translate a lexer `{ ... }?` predicate body to a Wado boolean expression.
 internal fn translate_java_lexer_expr<S: AsStrSlice>(body: S, env: &JEnv) -> Result<String, String> {
-    let mut env = *env;
+    let mut env = env;
     env.sink = false;
     env.read_only = true;
     let rule = RuleAttrs { name: "" };
@@ -272,7 +272,7 @@ internal fn translate_java_expr<S: AsStrSlice>(
 ) -> Result<String, String> {
     let tokens = tokenize_java(body)?;
     let expr = parse_java_expr(&tokens)?;
-    return emit_expr(rule, rules, &expr, vals_in_scope, bindings, env);
+    return emit_expr(&rule, &rules, &expr, vals_in_scope, &bindings, &env);
 }
 
 internal fn translate_java_stmts<S: AsStrSlice>(
@@ -285,7 +285,7 @@ internal fn translate_java_stmts<S: AsStrSlice>(
 ) -> Result<String, String> {
     let tokens = tokenize_java(body)?;
     let stmts = parse_java_stmts(&tokens)?;
-    return emit_java_stmts(rule, rules, &stmts, vals_in_scope, bindings, &with_locals(env, &stmts));
+    return emit_java_stmts(&rule, &rules, &stmts, vals_in_scope, &bindings, &with_locals(&env, &stmts));
 }
 
 /// `env` plus the locals a statement list declares. `emit_local` emits them as
@@ -294,10 +294,10 @@ internal fn translate_java_stmts<S: AsStrSlice>(
 /// assigned: the caller may already have seeded a scope the body's own
 /// declarations join (a rule's arguments, a member method's parameters).
 internal fn with_locals(env: &JEnv, stmts: &List<JStmt>) -> JEnv {
-    let mut scoped = *env;
-    for let st of stmts {
-        if let Local(l) = st {
-            scoped.add_local(&l.name, l.ty == "String");
+    let mut scoped = env;
+    for let st of &stmts {
+        if let Local(l) = &st {
+            scoped.add_local(l.name, l.ty == "String");
         }
     }
     return scoped;
@@ -312,13 +312,13 @@ internal fn emit_java_stmts(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Result<String, String> {
-    let env = with_nullable_locals(rule, rules, stmts, bindings, env);
+    let env = with_nullable_locals(&rule, &rules, &stmts, &bindings, &env);
     let mut out = String::from("");
     for let mut i = 0; i < stmts.len(); i += 1 {
         if i > 0 {
             out.push_str(" ");
         }
-        out.push_str(&emit_stmt(rule, rules, &stmts[i], vals_in_scope, bindings, &env)?);
+        out.push_str(emit_stmt(&rule, &rules, &stmts[i], vals_in_scope, &bindings, &env)?);
     }
     return Result::Ok(out);
 }
@@ -333,20 +333,20 @@ fn with_nullable_locals(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> JEnv {
-    let mut scoped = *env;
+    let mut scoped = env;
     // A branch may store into a local declared outside it; Java forbids a
     // branch's own local to reuse an enclosing one's name, so one list serves.
-    let all = flattened(stmts);
+    let all = flattened(&stmts);
     let mut grew = true;
     while grew {
         grew = false;
         for let st of &all {
-            let Some([name, value]) = local_store(st) else {
+            let Some([name, value]) = local_store(&st) else {
                 continue;
             };
             if scoped.string_locals.contains(&name)
                 && !scoped.nullable_locals.contains(&name)
-                && value_presence(rule, rules, &value, bindings, &scoped) matches { Some(_) } {
+                && value_presence(&rule, &rules, &value, &bindings, &scoped) matches { Some(_) } {
                 scoped.nullable_locals.push(name);
                 grew = true;
             }
@@ -358,9 +358,9 @@ fn with_nullable_locals(
 /// `stmts` and every statement nested in a branch of one.
 fn flattened(stmts: &List<JStmt>) -> List<JStmt> {
     let mut out: List<JStmt> = [];
-    for let st of stmts {
-        out.push(*st);
-        if let If(i) = st {
+    for let st of &stmts {
+        out.push(st);
+        if let If(i) = &st {
             for let inner of flattened(&i.then) {
                 out.push(inner);
             }
@@ -375,10 +375,10 @@ fn flattened(stmts: &List<JStmt>) -> List<JStmt> {
 /// The local `st` stores a whole value in, beside that value: a declaration's
 /// initializer or a plain `=`.
 fn local_store(st: &JStmt) -> Option<[String, JExpr]> {
-    return match st {
+    return match &st {
         Local(l) => l.init.map(&|init| [l.name, init]),
         Assign(a) && a.op == "=" => match &a.target {
-            Name(n) => Option::Some([*n, a.value]),
+            Name(n) => Option::Some([n, a.value]),
             _ => null,
         },
         _ => null,
@@ -394,8 +394,8 @@ fn refuse_nullable_args(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Result<(), String> {
-    for let a of args {
-        if value_presence(rule, rules, a, bindings, env) matches { Some(_) } {
+    for let a of &args {
+        if value_presence(&rule, &rules, &a, &bindings, &env) matches { Some(_) } {
             return Result::Err(
                 "java2wado: a method argument that may be null is unsupported: a String parameter cannot hold null",
             );
@@ -420,10 +420,10 @@ fn value_presence(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Option<String> {
-    let presence = match &without_parens(e) {
-        Name(n) && *n == "null" => Option::Some("false"),
-        Name(n) && env.nullable_locals.contains(n) => Option::Some(present_local(n)),
-        _ => text_presence_of(rule, rules, e, bindings),
+    let presence = match &without_parens(&e) {
+        Name(n) && n == "null" => Option::Some("false"),
+        Name(n) && env.nullable_locals.contains(&n) => Option::Some(present_local(n)),
+        _ => text_presence_of(&rule, &rules, &e, &bindings),
     };
     return match presence {
         Some(p) && p == "true" => null,
@@ -440,10 +440,10 @@ fn string_value(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Result<String, String> {
-    if name_is(&without_parens(e), "null") {
+    if name_is(&without_parens(&e), "null") {
         return Result::Ok("\"null\"");
     }
-    return emit_expr(rule, rules, e, vals_in_scope, bindings, env);
+    return emit_expr(&rule, &rules, &e, vals_in_scope, &bindings, &env);
 }
 
 fn emit_stmt(
@@ -454,35 +454,35 @@ fn emit_stmt(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Result<String, String> {
-    return match s {
+    return match &s {
         Expr(e) => {
-            let w = emit_expr(rule, rules, e, vals_in_scope, bindings, env)?;
+            let w = emit_expr(&rule, &rules, &e, vals_in_scope, &bindings, &env)?;
             Result::Ok(`${w};`);
         },
-        Local(l) => emit_local(rule, rules, l, vals_in_scope, bindings, env),
+        Local(l) => emit_local(&rule, &rules, &l, vals_in_scope, &bindings, &env),
         Assign(a) => {
-            let target = emit_assign_target(rule, rules, a, vals_in_scope, bindings, env)?;
-            let stored = local_store(s);
+            let target = emit_assign_target(&rule, &rules, &a, vals_in_scope, &bindings, &env)?;
+            let stored = local_store(&s);
             let value = match &stored {
-                Some([name, v]) && env.string_locals.contains(name) => string_value(
-                    rule,
-                    rules,
-                    v,
+                Some([name, v]) && env.string_locals.contains(&name) => string_value(
+                    &rule,
+                    &rules,
+                    &v,
                     vals_in_scope,
-                    bindings,
-                    env,
+                    &bindings,
+                    &env,
                 )?,
                 _ => {
-                    if value_presence(rule, rules, &a.value, bindings, env) matches { Some(_) } {
+                    if value_presence(&rule, &rules, &a.value, &bindings, &env) matches { Some(_) } {
                         return Result::Err(
                             "java2wado: storing a String that may be null outside a local is unsupported",
                         );
                     }
-                    emit_expr(rule, rules, &a.value, vals_in_scope, bindings, env)?;
+                    emit_expr(&rule, &rules, &a.value, vals_in_scope, &bindings, &env)?;
                 },
             };
             let target_kind = if let Attr(text) = &a.target {
-                attr_kind_type(text, rule, rules, bindings, env)?;
+                attr_kind_type(text, &rule, &rules, &bindings, &env)?;
             } else {
                 null;
             };
@@ -493,15 +493,15 @@ fn emit_stmt(
             let store = `${target} ${a.op} ${value};`;
             match stored {
                 Some([name, v]) && env.nullable_locals.contains(&name) => {
-                    let present = value_presence(rule, rules, &v, bindings, env).unwrap_or("true");
-                    Result::Ok(`${store} ${present_local(&name)} = ${present};`);
+                    let present = value_presence(&rule, &rules, &v, &bindings, &env).unwrap_or("true");
+                    Result::Ok(`${store} ${present_local(name)} = ${present};`);
                 },
                 _ => Result::Ok(store),
             }
         },
-        Return(v) => match v {
+        Return(v) => match &v {
             Some(e) => {
-                let w = emit_expr(rule, rules, e, vals_in_scope, bindings, env)?;
+                let w = emit_expr(&rule, &rules, &e, vals_in_scope, &bindings, &env)?;
                 Result::Ok(`return ${w};`);
             },
             null => Result::Ok("return;"),
@@ -509,19 +509,19 @@ fn emit_stmt(
         // Java's assertions need `-ea`; Wado's always run. A live assert is the
         // stronger reading, and the one Gale takes everywhere else.
         Assert(a) => {
-            let cond = emit_expr(rule, rules, &a.cond, vals_in_scope, bindings, env)?;
+            let cond = emit_expr(&rule, &rules, &a.cond, vals_in_scope, &bindings, &env)?;
             match &a.message {
-                Some(m) => Result::Ok(wado`assert ${cond}, "${*m}";`),
+                Some(m) => Result::Ok(wado`assert ${cond}, "${m}";`),
                 null => Result::Ok(`assert ${cond};`),
             }
         },
         If(i) => {
-            let cond = emit_expr(rule, rules, &i.cond, vals_in_scope, bindings, env)?;
-            let then = emit_java_stmts(rule, rules, &i.then, vals_in_scope, bindings, &with_locals(env, &i.then))?;
+            let cond = emit_expr(&rule, &rules, &i.cond, vals_in_scope, &bindings, &env)?;
+            let then = emit_java_stmts(&rule, &rules, &i.then, vals_in_scope, &bindings, &with_locals(&env, &i.then))?;
             if i.els.is_empty() {
                 return Result::Ok(`if ${cond} { ${then} }`);
             }
-            let els = emit_java_stmts(rule, rules, &i.els, vals_in_scope, bindings, &with_locals(env, &i.els))?;
+            let els = emit_java_stmts(&rule, &rules, &i.els, vals_in_scope, &bindings, &with_locals(&env, &i.els))?;
             Result::Ok(`if ${cond} { ${then} } else { ${els} }`);
         },
     };
@@ -544,9 +544,9 @@ fn emit_assign_target(
 ) -> Result<String, String> {
     if let Attr(text) = &a.target && env.lexer && !env.in_members {
         let use_ = if a.op == "=" { AttrUse::Write } else { AttrUse::ReadWrite };
-        return resolve_lexer_attr_ref(text, &lexer_attr_env(env), use_);
+        return resolve_lexer_attr_ref(text, &lexer_attr_env(&env), use_);
     }
-    return emit_expr(rule, rules, &a.target, vals_in_scope, bindings, env);
+    return emit_expr(&rule, &rules, &a.target, vals_in_scope, &bindings, &env);
 }
 
 fn emit_local(
@@ -557,7 +557,7 @@ fn emit_local(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Result<String, String> {
-    let ty = match map_java_type(&l.ty) {
+    let ty = match map_java_type(l.ty) {
         Some(t) => t,
         null => {
             return Result::Err(`java2wado: unsupported local type '${l.ty}'`);
@@ -567,16 +567,16 @@ fn emit_local(
         return Result::Err(`java2wado: local '${l.name}' needs an initializer`);
     };
     let init = if env.string_locals.contains(&l.name) {
-        string_value(rule, rules, &e, vals_in_scope, bindings, env)?;
+        string_value(&rule, &rules, &e, vals_in_scope, &bindings, &env)?;
     } else {
-        emit_expr(rule, rules, &e, vals_in_scope, bindings, env)?;
+        emit_expr(&rule, &rules, &e, vals_in_scope, &bindings, &env)?;
     };
-    let decl = `let mut ${escape_ident(&l.name)}: ${ty} = ${init};`;
+    let decl = `let mut ${escape_ident(l.name)}: ${ty} = ${init};`;
     if !env.nullable_locals.contains(&l.name) {
         return Result::Ok(decl);
     }
-    let present = value_presence(rule, rules, &e, bindings, env).unwrap_or("true");
-    return Result::Ok(`${decl} let mut ${present_local(&l.name)}: bool = ${present};`);
+    let present = value_presence(&rule, &rules, &e, &bindings, &env).unwrap_or("true");
+    return Result::Ok(`${decl} let mut ${present_local(l.name)}: bool = ${present};`);
 }
 
 /// Emit `System.out.print`/`println` as `<this>.emit(<template>)`, rendering the
@@ -592,7 +592,7 @@ fn emit_print(
 ) -> Result<String, String> {
     let mut tmpl = String::from("`");
     if !args.is_empty() {
-        append_part(rule, rules, &args[0], vals_in_scope, bindings, env, &mut tmpl)?;
+        append_part(&rule, &rules, &args[0], vals_in_scope, &bindings, &env, &mut tmpl)?;
     }
     if newline {
         tmpl.push_str("\\n");
@@ -629,7 +629,7 @@ fn attr_kind_type<S: AsStrSlice>(
     env: &JEnv,
 ) -> Result<Option<String>, String> {
     if !env.lexer {
-        let resolved = resolve_attrs(text, rule, rules, bindings)?;
+        let resolved = resolve_attrs(text, &rule, &rules, &bindings)?;
         return Result::Ok(if resolved.into_iter().any(&|r| is_token_type(&r)) { Some("TokenKind") } else { null });
     }
     let refs = find_attr_refs(text);
@@ -699,25 +699,25 @@ internal fn emit_expr(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Result<String, String> {
-    return match e {
-        Int(v) => Result::Ok(*v),
-        Char(code) => Result::Ok(`${*code}`),
-        Bool(b) => Result::Ok(if *b { String::from("true") } else { String::from("false") }),
-        Str(c) => Result::Ok(`"${*c}"`),
+    return match &e {
+        Int(v) => Result::Ok(v),
+        Char(code) => Result::Ok(`${code}`),
+        Bool(b) => Result::Ok(if b { String::from("true") } else { String::from("false") }),
+        Str(c) => Result::Ok(`"${c}"`),
         Attr(text) => {
             if env.in_members {
                 builtin::cold_path();
                 Result::Err(
-                    `java2wado: @members: '${*text}' is an attribute of a match, which a member method stands outside of`,
+                    `java2wado: @members: '${text}' is an attribute of a match, which a member method stands outside of`,
                 );
             } else {
                 let read = if env.lexer {
-                    resolve_lexer_attr_ref(text, &lexer_attr_env(env))?;
+                    resolve_lexer_attr_ref(text, &lexer_attr_env(&env))?;
                 } else {
-                    resolve_attr_ref(rule, rules, text, vals_in_scope, bindings, &env.this_bind)?;
+                    resolve_attr_ref(&rule, &rules, text, vals_in_scope, &bindings, &env.this_bind)?;
                 };
                 Result::Ok(
-                    if attr_kind_type(text, rule, rules, bindings, env)? matches { Some(_) } {
+                    if attr_kind_type(text, &rule, &rules, &bindings, &env)? matches { Some(_) } {
                         `(${read} as i32)`;
                     } else {
                         read;
@@ -726,14 +726,14 @@ internal fn emit_expr(
             }
         },
         Name(n) => {
-            if *n == "this" {
+            if n == "this" {
                 Result::Ok(env.this_bind);
             } else {
-                name_expr(rule, rules, n, vals_in_scope, bindings, env);
+                name_expr(&rule, &rules, n, vals_in_scope, &bindings, &env);
             }
         },
-        Member(m) => emit_member(rule, rules, m, vals_in_scope, bindings, env),
-        Call(c) => emit_call(rule, rules, c, vals_in_scope, bindings, env),
+        Member(m) => emit_member(&rule, &rules, &m, vals_in_scope, &bindings, &env),
+        Call(c) => emit_call(&rule, &rules, &c, vals_in_scope, &bindings, &env),
         Cast(c) => {
             // An integer target is left to Wado's inference. A floating one
             // asks for Java's numeric promotion, which the subset does not model.
@@ -741,29 +741,29 @@ internal fn emit_expr(
                 builtin::cold_path();
                 Result::Err(`java2wado: a '(${c.ty})' cast needs Java's numeric promotion, which is unsupported`);
             } else {
-                emit_expr(rule, rules, &c.operand, vals_in_scope, bindings, env);
+                emit_expr(&rule, &rules, &c.operand, vals_in_scope, &bindings, &env);
             }
         },
         Unary(u) => {
-            let operand = emit_expr(rule, rules, &u.operand, vals_in_scope, bindings, env)?;
+            let operand = emit_expr(&rule, &rules, &u.operand, vals_in_scope, &bindings, &env)?;
             Result::Ok(`${u.op}${operand}`);
         },
         Paren(p) => {
-            let inner = emit_expr(rule, rules, &p.inner, vals_in_scope, bindings, env)?;
+            let inner = emit_expr(&rule, &rules, &p.inner, vals_in_scope, &bindings, &env)?;
             Result::Ok(`(${inner})`);
         },
         New(_) => Result::Err("java2wado: `new` is supported only as the initializer of a deque field"),
         Binary(b) => {
             if b.op == "+" {
-                emit_plus(rule, rules, e, vals_in_scope, bindings, env);
-            } else if let Some(test) = token_presence_test(rule, rules, b, bindings, env) {
+                emit_plus(&rule, &rules, &e, vals_in_scope, &bindings, &env);
+            } else if let Some(test) = token_presence_test(&rule, &rules, &b, &bindings, &env) {
                 Result::Ok(test);
             } else {
-                let l = emit_expr(rule, rules, &b.lhs, vals_in_scope, bindings, env)?;
-                let r = emit_expr(rule, rules, &b.rhs, vals_in_scope, bindings, env)?;
+                let l = emit_expr(&rule, &rules, &b.lhs, vals_in_scope, &bindings, &env)?;
+                let r = emit_expr(&rule, &rules, &b.rhs, vals_in_scope, &bindings, &env)?;
                 let presence = [
-                    text_presence_of(rule, rules, &b.lhs, bindings),
-                    text_presence_of(rule, rules, &b.rhs, bindings),
+                    text_presence_of(&rule, &rules, &b.lhs, &bindings),
+                    text_presence_of(&rule, &rules, &b.rhs, &bindings),
                 ];
                 let folded = match text_identity(&presence) {
                     Some(same) && b.op == "==" => same,
@@ -795,15 +795,15 @@ fn emit_member(
     env: &JEnv,
 ) -> Result<String, String> {
     if name_is(&m.recv, "this") {
-        return this_field_expr(env, &m.name);
+        return this_field_expr(&env, m.name);
     }
-    if let Name(qualifier) = &m.recv && names_kind_constant(env, &m.name) {
-        if is_grammar_class(env, qualifier) {
-            return Result::Ok(java_kind_constant(env, &m.name));
+    if let Name(qualifier) = &m.recv && names_kind_constant(&env, m.name) {
+        if is_grammar_class(&env, qualifier) {
+            return Result::Ok(java_kind_constant(&env, m.name));
         }
-        return Result::Err(`java2wado: unknown constant '${*qualifier}.${m.name}'`);
+        return Result::Err(`java2wado: unknown constant '${qualifier}.${m.name}'`);
     }
-    let r = emit_expr(rule, rules, &m.recv, vals_in_scope, bindings, env)?;
+    let r = emit_expr(&rule, &rules, &m.recv, vals_in_scope, &bindings, &env)?;
     return Result::Ok(`${r}.${m.name}`);
 }
 
@@ -817,7 +817,7 @@ fn emit_call(
 ) -> Result<String, String> {
     if let Member(m) = &c.callee {
         if is_ctx_expr(&m.recv) {
-            return emit_ctx_child(rule, m, &c.args, bindings);
+            return emit_ctx_child(&rule, &m, &c.args, &bindings);
         }
         // `getExpectedTokens().toString(getVocabulary())`: the site fixes the
         // set and the grammar the vocabulary, so the idiom is one constant. The
@@ -842,15 +842,15 @@ fn emit_call(
     // here. Its Wado form is nullary; drop the redundant parser argument.
     if let Attr(t) = &c.callee {
         if ref_is_ctx_to_string_tree(t) {
-            return resolve_attr_ref(rule, rules, t, vals_in_scope, bindings, &env.this_bind);
+            return resolve_attr_ref(&rule, &rules, t, vals_in_scope, &bindings, &env.this_bind);
         }
     }
-    let args_w = emit_args(rule, rules, &c.args, vals_in_scope, bindings, env)?;
+    let args_w = emit_args(&rule, &rules, &c.args, vals_in_scope, &bindings, &env)?;
     return match &c.callee {
-        Member(m) => emit_member_call(rule, rules, m, &c.args, &args_w, vals_in_scope, bindings, env),
+        Member(m) => emit_member_call(&rule, &rules, &m, &c.args, args_w, vals_in_scope, &bindings, &env),
         Name(n) => {
-            refuse_nullable_args(rule, rules, &c.args, bindings, env)?;
-            emit_recognizer_call(env, n, &args_w);
+            refuse_nullable_args(&rule, &rules, &c.args, &bindings, &env)?;
+            emit_recognizer_call(&env, n, args_w);
         },
         _ => Result::Err("java2wado: unsupported call target"),
     };
@@ -861,32 +861,32 @@ fn emit_call(
 /// belongs to, whether the body may reach it) holds however it is written.
 fn emit_recognizer_call<S: AsStrSlice, S1: AsStrSlice>(env: &JEnv, name: S, args_w: S1) -> Result<String, String> {
     if name.as_str_slice() == "getText" {
-        return api_expr(env, ApiCall::Text, if env.lexer {
+        return api_expr(&env, ApiCall::Text, if env.lexer {
             lexer_matched_text_expr();
         } else {
             `${env.this_bind}.rule_text(${RULE_START_TOK_LOCAL})`;
         });
     }
     if name.as_str_slice() == "getCharPositionInLine" {
-        return api_expr(env, ApiCall::CharPos, lexer_cursor_column_expr());
+        return api_expr(&env, ApiCall::CharPos, lexer_cursor_column_expr());
     }
     if name.as_str_slice() == "getRuleInvocationStack" {
-        return api_expr(env, ApiCall::RuleStack, `${env.this_bind}.rule_stack()`);
+        return api_expr(&env, ApiCall::RuleStack, `${env.this_bind}.rule_stack()`);
     }
-    if let Some(cmd) = lexer_command(name) && !method_declared(env, name) {
+    if let Some(cmd) = lexer_command(name) && !method_declared(&env, name) {
         if env.read_only {
             builtin::cold_path();
             return Result::Err(
                 `java2wado: '${name}()' is a lexer command, which a lexer predicate — evaluated for losing candidates too — must not issue`,
             );
         }
-        let args = match command_kind_type(&cmd) {
+        let args = match command_kind_type(cmd) {
             Some(ty) => `(${args_w}) as ${ty}`,
             null => args_w.to_string(),
         };
-        return api_expr(env, ApiCall::LexerCommand, `${env.this_bind}.${cmd}(${args})`);
+        return api_expr(&env, ApiCall::LexerCommand, `${env.this_bind}.${cmd}(${args})`);
     }
-    check_member_call_reachable(env, name)?;
+    check_member_call_reachable(&env, name)?;
     return Result::Ok(`${env.this_bind}.${to_snake_case(name)}(${args_w})`);
 }
 
@@ -914,42 +914,42 @@ fn token_presence_test(
     };
     let reference = match &without_parens(&operand) {
         Attr(text) => {
-            if let Some(p) = text_presence(rule, rules, text, bindings) {
+            if let Some(p) = text_presence(&rule, &rules, text, &bindings) {
                 return Option::Some(if negated { p } else { `!(${p})` });
             }
-            *text;
+            text;
         },
         Call(c) && c.args.is_empty() => {
             let Some(name) = ctx_token_accessor(&c.callee) else {
                 return null;
             };
-            let count = ctx_token_count(rule, &c.callee, &name);
+            let count = ctx_token_count(&rule, &c.callee, &name);
             if count == 0 {
                 return null;
             }
             if count > 1 {
                 return Option::Some(if negated { "true" } else { "false" });
             }
-            if !bindings.into_iter().any(&|bound| bound.binds(true, &binding_name(&name))) {
+            if !bindings.into_iter().any(&|bound| bound.binds(true, binding_name(name))) {
                 return Option::Some(if negated { "false" } else { "true" });
             }
             `$${name}`;
         },
-        Name(n) && env.string_locals.contains(n) => {
-            let present = value_presence(rule, rules, &operand, bindings, env).unwrap_or("true");
+        Name(n) && env.string_locals.contains(&n) => {
+            let present = value_presence(&rule, &rules, &operand, &bindings, &env).unwrap_or("true");
             return Option::Some(if negated { present } else { `!(${present})` });
         },
         _ => {
             return null;
         },
     };
-    return token_null_test(rule, rules, &reference, bindings, negated);
+    return token_null_test(&rule, &rules, reference, &bindings, negated);
 }
 
 /// The token `callee` names when it is a `$ctx` accessor: `$ctx.ID`, which
 /// the `$`-scanner reads as one reference, or one on a cast.
 fn ctx_token_accessor(callee: &JExpr) -> Option<String> {
-    return match callee {
+    return match &callee {
         Attr(t) => t.strip_prefix("$ctx.").map(&|name| name.to_string()),
         Member(m) && is_ctx_expr(&m.recv) => Option::Some(m.name),
         _ => null,
@@ -959,8 +959,8 @@ fn ctx_token_accessor(callee: &JExpr) -> Option<String> {
 /// The condition under which the label text `e` reads is there
 /// (`text_presence`), or `null` where `e` reads none.
 fn text_presence_of(rule: &RuleAttrs, rules: &List<RuleAttrs>, e: &JExpr, bindings: &List<AltBinding>) -> Option<String> {
-    return match &without_parens(e) {
-        Attr(text) => text_presence(rule, rules, text, bindings),
+    return match &without_parens(&e) {
+        Attr(text) => text_presence(&rule, &rules, text, &bindings),
         _ => null,
     };
 }
@@ -969,8 +969,8 @@ fn text_presence_of(rule: &RuleAttrs, rules: &List<RuleAttrs>, e: &JExpr, bindin
 /// a read returns a fresh `String`, so the two are the same reference only
 /// where both are `null`. `null` where neither side reads one.
 fn text_identity(presence: &[Option<String>, Option<String>]) -> Option<String> {
-    return match presence {
-        [Some(l), Some(r)] => Option::Some(`(!(${*l}) && !(${*r}))`),
+    return match &presence {
+        [Some(l), Some(r)] => Option::Some(`(!(${l}) && !(${r}))`),
         [Some(_), null] | [null, Some(_)] => Option::Some("false"),
         [null, null] => null,
     };
@@ -979,8 +979,8 @@ fn text_identity(presence: &[Option<String>, Option<String>]) -> Option<String> 
 /// Java's `l.equals(r)`, where `r` may be a label text that is not there
 /// (`r_present`): a missing one equals nothing.
 fn text_equals<S: AsStrSlice, S1: AsStrSlice>(r_present: &Option<String>, l: S, r: S1) -> String {
-    return match r_present {
-        Some(p) && *p != "true" => `(${*p} && ${l} == ${r})`,
+    return match &r_present {
+        Some(p) && p != "true" => `(${p} && ${l} == ${r})`,
         _ => `(${l} == ${r})`,
     };
 }
@@ -988,7 +988,7 @@ fn text_equals<S: AsStrSlice, S1: AsStrSlice>(r_present: &Option<String>, l: S, 
 /// Whether evaluating `e` calls a method, the one way a Java expression of the
 /// subset has an effect.
 fn has_call(e: &JExpr) -> bool {
-    return match e {
+    return match &e {
         Call(_) | New(_) => true,
         Member(m) => has_call(&m.recv),
         Cast(c) => has_call(&c.operand),
@@ -1000,17 +1000,21 @@ fn has_call(e: &JExpr) -> bool {
 }
 
 fn without_parens(e: &JExpr) -> &JExpr {
-    yield match e {
-        Paren(p) => &without_parens(&p.inner),
-        _ => e,
-    };
+    match &e {
+        Paren(p) => {
+            yield &without_parens(&p.inner);
+        },
+        _ => {
+            yield &e;
+        },
+    }
 }
 
 /// How often token `name` can occur in one match of the context `ctx` is cast
 /// to: a labeled alternative's own (`#add` → `AddContext`) or, uncast, the
 /// rule's, whose alternatives exclude each other.
 fn ctx_token_count(rule: &RuleAttrs, accessor: &JExpr, name: &String) -> i32 {
-    let class = match accessor {
+    let class = match &accessor {
         Member(m) => ctx_cast_class(&m.recv),
         _ => null,
     };
@@ -1021,7 +1025,7 @@ fn ctx_token_count(rule: &RuleAttrs, accessor: &JExpr, name: &String) -> i32 {
             _ => true,
         };
         if in_context {
-            count = i32::max(count, alt.count(name));
+            count = i32::max(count, alt.count(&name));
         }
     }
     return count;
@@ -1034,13 +1038,13 @@ fn capitalized(label: &String) -> String {
     let first = chars.next().expect("an alternative label is a name");
     let mut out = String::new();
     out.push(first.to_ascii_uppercase());
-    out.push_str(&label.substr_bytes(first.len_utf8(), label.len()));
+    out.push_str(label.substr_bytes(first.len_utf8(), label.len()));
     return out;
 }
 
 /// The class `e` casts `$ctx` to (`((AddContext)$ctx)`), or `null` uncast.
 fn ctx_cast_class(e: &JExpr) -> Option<String> {
-    return match e {
+    return match &e {
         Paren(p) => ctx_cast_class(&p.inner),
         Cast(c) => Option::Some(c.ty),
         _ => null,
@@ -1050,8 +1054,8 @@ fn ctx_cast_class(e: &JExpr) -> Option<String> {
 /// Whether `e` reduces (through parens and casts) to the `$ctx` special — the
 /// receiver of a ctx-child accessor `((BinaryContext)$ctx).e(0)`.
 fn is_ctx_expr(e: &JExpr) -> bool {
-    return match e {
-        Attr(t) => *t == "$ctx",
+    return match &e {
+        Attr(t) => t == "$ctx",
         Paren(p) => is_ctx_expr(&p.inner),
         Cast(c) => is_ctx_expr(&c.operand),
         _ => false,
@@ -1077,7 +1081,7 @@ fn emit_ctx_child(
         return Result::Err(`java2wado: $ctx.${m.name}(): token/child accessor form not yet supported`);
     }
     let idx = match &args[0] {
-        Int(s) => *s,
+        Int(s) => s,
         _ => {
             return Result::Err(`java2wado: $ctx.${m.name}(...): child index must be an integer literal`);
         },
@@ -1085,7 +1089,7 @@ fn emit_ctx_child(
     if idx == "0" {
         return Result::Ok(LR_ACC_LOCAL);
     }
-    return Result::Ok(rule_binding_for(bindings, &m.name));
+    return Result::Ok(rule_binding_for(&bindings, m.name));
 }
 
 fn emit_member_call<S: AsStrSlice>(
@@ -1103,63 +1107,63 @@ fn emit_member_call<S: AsStrSlice>(
     // node, so the call the `$`-attr scanner left behind is dropped.
     if meth == "toStringTree" {
         if let Attr(t) = &m.recv && ref_is_call_ctx(t) {
-            return resolve_attr_ref(rule, rules, t, vals_in_scope, bindings, &env.this_bind);
+            return resolve_attr_ref(&rule, &rules, t, vals_in_scope, &bindings, &env.this_bind);
         }
     }
-    if let Some(field) = deque_field(env, &m.recv) {
-        return emit_deque_call(env, &field, &meth, args_w);
+    if let Some(field) = deque_field(&env, &m.recv) {
+        return emit_deque_call(&env, &field, &meth, args_w);
     }
     if (meth == "println" || meth == "print") && is_system_out(&m.recv) {
         let newline = meth == "println";
-        return emit_print(rule, rules, raw_args, vals_in_scope, bindings, env, newline);
+        return emit_print(&rule, &rules, &raw_args, vals_in_scope, &bindings, &env, newline);
     }
     // `this.m()` is the bare `m()` under another spelling, recognizer API
     // included: `this.getText()` in a lexer is the matched slice, not a token's.
     if name_is(&m.recv, "this") {
-        refuse_nullable_args(rule, rules, raw_args, bindings, env)?;
-        return emit_recognizer_call(env, &meth, args_w);
+        refuse_nullable_args(&rule, &rules, &raw_args, &bindings, &env)?;
+        return emit_recognizer_call(&env, meth, args_w);
     }
     if meth == "getText" {
         if name_is(&m.recv, "_input") {
-            return api_expr(env, ApiCall::InputText, `${env.this_bind}.input_text()`);
+            return api_expr(&env, ApiCall::InputText, `${env.this_bind}.input_text()`);
         }
-        let r = emit_expr(rule, rules, &m.recv, vals_in_scope, bindings, env)?;
-        return api_expr(env, ApiCall::TokenText, `${env.this_bind}.token_text(${r})`);
+        let r = emit_expr(&rule, &rules, &m.recv, vals_in_scope, &bindings, &env)?;
+        return api_expr(&env, ApiCall::TokenText, `${env.this_bind}.token_text(${r})`);
     }
     if meth == "LA" && name_is(&m.recv, "_input") {
         // A lexer's `_input` is the char stream; the parser's, its tokens.
         if env.lexer {
-            return api_expr(env, ApiCall::CharLa, `${LEXER_VIEW_HERE}.la(${args_w})`);
+            return api_expr(&env, ApiCall::CharLa, `${LEXER_VIEW_HERE}.la(${args_w})`);
         }
-        return api_expr(env, ApiCall::La, `(${env.this_bind}.la(${args_w}) as i32)`);
+        return api_expr(&env, ApiCall::La, `(${env.this_bind}.la(${args_w}) as i32)`);
     }
     if meth == "LT" && name_is(&m.recv, "_input") {
-        return api_expr(env, ApiCall::Lt, `${env.this_bind}.lt(${args_w})`);
+        return api_expr(&env, ApiCall::Lt, `${env.this_bind}.lt(${args_w})`);
     }
     if meth == "equals" {
         if raw_args.is_empty() {
             return Result::Err("java2wado: .equals() with no argument");
         }
-        let r = emit_expr(rule, rules, &m.recv, vals_in_scope, bindings, env)?;
-        let a = string_value(rule, rules, &raw_args[0], vals_in_scope, bindings, env)?;
+        let r = emit_expr(&rule, &rules, &m.recv, vals_in_scope, &bindings, &env)?;
+        let a = string_value(&rule, &rules, &raw_args[0], vals_in_scope, &bindings, &env)?;
         // A missing receiver throws in the jar; a missing argument equals nothing.
-        let eq = text_equals(&value_presence(rule, rules, &raw_args[0], bindings, env), &r, &a);
-        return Result::Ok(match value_presence(rule, rules, &m.recv, bindings, env) {
+        let eq = text_equals(&value_presence(&rule, &rules, &raw_args[0], &bindings, &env), r, a);
+        return Result::Ok(match value_presence(&rule, &rules, &m.recv, &bindings, &env) {
             Some(p) => `(if ${p} { ${eq} } else { panic("NullPointerException") })`,
             null => eq,
         });
     }
-    check_member_call_reachable(env, &meth)?;
-    refuse_nullable_args(rule, rules, raw_args, bindings, env)?;
-    let recv_w = emit_expr(rule, rules, &m.recv, vals_in_scope, bindings, env)?;
-    return Result::Ok(`${recv_w}.${to_snake_case(&meth)}(${args_w})`);
+    check_member_call_reachable(&env, meth)?;
+    refuse_nullable_args(&rule, &rules, &raw_args, &bindings, &env)?;
+    let recv_w = emit_expr(&rule, &rules, &m.recv, vals_in_scope, &bindings, &env)?;
+    return Result::Ok(`${recv_w}.${to_snake_case(meth)}(${args_w})`);
 }
 
 /// The deque field `recv` names, bare or through `this.`, snake_cased.
 fn deque_field(env: &JEnv, recv: &JExpr) -> Option<String> {
-    let name = match recv {
-        Name(n) && resolve_name(env, n) matches { _::Field } => to_snake_case(n),
-        Member(m) && name_is(&m.recv, "this") => to_snake_case(&m.name),
+    let name = match &recv {
+        Name(n) && resolve_name(&env, n) matches { _::Field } => to_snake_case(n),
+        Member(m) && name_is(&m.recv, "this") => to_snake_case(m.name),
         _ => {
             return null;
         },
@@ -1171,7 +1175,7 @@ fn deque_field(env: &JEnv, recv: &JExpr) -> Option<String> {
 /// methods reach from the other end is not one, so they are refused.
 fn emit_deque_call<S: AsStrSlice>(env: &JEnv, field: &String, meth: &String, args_w: S) -> Result<String, String> {
     let recv = `${env.this_bind}.${field}`;
-    let writes = *meth == "push" || *meth == "pop";
+    let writes = meth == "push" || meth == "pop";
     if writes && env.read_only {
         builtin::cold_path();
         return Result::Err(
@@ -1236,14 +1240,14 @@ fn name_expr<S: AsStrSlice>(
     env: &JEnv,
 ) -> Result<String, String> {
     if name.as_str_slice() == "_tokenStartCharPositionInLine" {
-        return api_expr(env, ApiCall::TokenStartCharPos, lexer_token_start_column_expr());
+        return api_expr(&env, ApiCall::TokenStartCharPos, lexer_token_start_column_expr());
     }
-    return match resolve_name(env, name) {
+    return match resolve_name(&env, name) {
         _::Local => Result::Ok(escape_ident(name)),
-        _::RuleArg => resolve_attr_ref(rule, rules, `$${name}`, vals_in_scope, bindings, &env.this_bind),
-        _::Field => this_field_expr(env, name),
-        _::Unknown => if names_kind_constant(env, name) {
-            Result::Ok(java_kind_constant(env, name));
+        _::RuleArg => resolve_attr_ref(&rule, &rules, `$${name}`, vals_in_scope, &bindings, &env.this_bind),
+        _::Field => this_field_expr(&env, name),
+        _::Unknown => if names_kind_constant(&env, name) {
+            Result::Ok(java_kind_constant(&env, name));
         } else if env.lexer {
             builtin::cold_path();
             Result::Err(`java2wado: unsupported lexer name '${name}': not a @members field`);
@@ -1273,7 +1277,7 @@ fn this_field_expr<S: AsStrSlice>(env: &JEnv, name: S) -> Result<String, String>
 /// Refuse a member call this body cannot make. Both spellings — `this.m()` and
 /// the bare `m()` — reach the same method, so both come through here.
 fn check_member_call_reachable<S: AsStrSlice>(env: &JEnv, meth: S) -> Result<(), String> {
-    if !method_declared(env, meth) {
+    if !method_declared(&env, meth) {
         builtin::cold_path();
         return Result::Err(unknown_method_err(meth));
     }
@@ -1311,14 +1315,14 @@ fn emit_args(
         if i > 0 {
             out.push_str(", ");
         }
-        out.push_str(&emit_expr(rule, rules, &args[i], vals_in_scope, bindings, env)?);
+        out.push_str(emit_expr(&rule, &rules, &args[i], vals_in_scope, &bindings, &env)?);
     }
     return Result::Ok(out);
 }
 
 /// Whether `e` is a no-argument call of `name` (`getExpectedTokens()`).
 fn call_names<S: AsStrSlice>(e: &JExpr, name: S) -> bool {
-    if let Call(c) = e {
+    if let Call(c) = &e {
         return name_is(&c.callee, name) && c.args.is_empty();
     }
     return false;
@@ -1326,14 +1330,14 @@ fn call_names<S: AsStrSlice>(e: &JExpr, name: S) -> bool {
 
 /// Whether `e` is the bare name `s`.
 internal fn name_is<S: AsStrSlice>(e: &JExpr, s: S) -> bool {
-    return match e {
+    return match &e {
         Name(n) => s.eq_str(n),
         _ => false,
     };
 }
 
 fn is_system_out(e: &JExpr) -> bool {
-    return match e {
+    return match &e {
         Member(m) => name_is(&m.recv, "System") && m.name == "out",
         _ => false,
     };
@@ -1357,25 +1361,25 @@ fn is_upper_ident<S: AsStrSlice>(name: S) -> bool {
 /// concatenation. Java decides by the operands' static types, so this answers
 /// from the declarations the body can see.
 fn is_java_string(rule: &RuleAttrs, rules: &List<RuleAttrs>, e: &JExpr, bindings: &List<AltBinding>, env: &JEnv) -> bool {
-    return match e {
+    return match &e {
         Str(_) => true,
-        Attr(text) => attr_is_string(rule, rules, text, bindings),
-        Name(n) => match resolve_name(env, n) {
+        Attr(text) => attr_is_string(&rule, &rules, &text, &bindings),
+        Name(n) => match resolve_name(&env, n) {
             _::Local => env.string_locals.contains_str(n),
             _::RuleArg => declares_string(&rule.args, n),
             _::Field => env.members.string_fields.contains(&to_snake_case(n)),
             _::Unknown => false,
         },
-        Member(m) => name_is(&m.recv, "this") && env.members.string_fields.contains(&to_snake_case(&m.name)),
+        Member(m) => name_is(&m.recv, "this") && env.members.string_fields.contains(&to_snake_case(m.name)),
         Call(c) => match &c.callee {
             Name(n) => is_string_api(n) || env.members.string_methods.contains(&to_snake_case(n)),
-            Member(m) => is_string_api(&m.name)
-                || name_is(&m.recv, "this") && env.members.string_methods.contains(&to_snake_case(&m.name)),
+            Member(m) => is_string_api(m.name)
+                || name_is(&m.recv, "this") && env.members.string_methods.contains(&to_snake_case(m.name)),
             _ => false,
         },
         Cast(c) => c.ty == "String",
-        Binary(b) => b.op == "+" && concat_start(rule, rules, &plus_chain(e), bindings, env) matches { Some(_) },
-        Paren(p) => is_java_string(rule, rules, &p.inner, bindings, env),
+        Binary(b) => b.op == "+" && concat_start(&rule, &rules, &plus_chain(&e), &bindings, &env) matches { Some(_) },
+        Paren(p) => is_java_string(&rule, &rules, &p.inner, &bindings, &env),
         Int(_) | Char(_) | Bool(_) | Unary(_) | New(_) => false,
     };
 }
@@ -1386,20 +1390,20 @@ fn attr_is_string(rule: &RuleAttrs, rules: &List<RuleAttrs>, text: &String, bind
     let body = text.substr_bytes(1, text.len());
     let Some(dot) = body.find(".") else {
         return body == "text"
-            || declares_string(&rule.args, &body)
-            || declares_string(&rule.returns_decls, &body)
-            || declares_string(&rule.locals_decls, &body);
+            || declares_string(&rule.args, body)
+            || declares_string(&rule.returns_decls, body)
+            || declares_string(&rule.locals_decls, body);
     };
     let label = body.substr_bytes(0, dot);
     let member = body.substr_bytes(dot + 1, body.len());
     if member == "text" {
         return true;
     }
-    for let b of bindings {
-        if b.binds(false, &label) {
-            for let r of rules {
+    for let b of &bindings {
+        if b.binds(false, label) {
+            for let r of &rules {
                 if r.name == b.ref_name {
-                    return declares_string(&r.returns_decls, &member);
+                    return declares_string(&r.returns_decls, member);
                 }
             }
         }
@@ -1408,8 +1412,8 @@ fn attr_is_string(rule: &RuleAttrs, rules: &List<RuleAttrs>, text: &String, bind
 }
 
 fn declares_string<S: AsStrSlice>(decls: &List<AttrDecl>, name: S) -> bool {
-    for let d of decls {
-        if name.eq_str(&d.name) {
+    for let d of &decls {
+        if name.eq_str(d.name) {
             return d.type_text.trim() == "String";
         }
     }
@@ -1429,12 +1433,12 @@ struct PlusChain {
 }
 
 fn plus_chain(e: &JExpr) -> PlusChain {
-    if let Binary(b) = e && b.op == "+" {
+    if let Binary(b) = &e && b.op == "+" {
         let mut chain = plus_chain(&b.lhs);
-        chain.links.push(*b);
+        chain.links.push(b);
         return chain;
     }
-    return PlusChain { first: *e, links: [] };
+    return PlusChain { first: e, links: [] };
 }
 
 /// Where Java's left-to-right evaluation turns the chain into a concatenation:
@@ -1447,11 +1451,11 @@ fn concat_start(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Option<i32> {
-    if is_java_string(rule, rules, &chain.first, bindings, env) {
+    if is_java_string(&rule, &rules, &chain.first, &bindings, &env) {
         return Option::Some(-1);
     }
     for let i of 0..<chain.links.len() {
-        if is_java_string(rule, rules, &chain.links[i].rhs, bindings, env) {
+        if is_java_string(&rule, &rules, &chain.links[i].rhs, &bindings, &env) {
             return Option::Some(i);
         }
     }
@@ -1468,17 +1472,17 @@ fn emit_plus(
     bindings: &List<AltBinding>,
     env: &JEnv,
 ) -> Result<String, String> {
-    let chain = plus_chain(e);
-    let Some(start) = concat_start(rule, rules, &chain, bindings, env) else {
-        let mut out = emit_expr(rule, rules, &chain.first, vals_in_scope, bindings, env)?;
+    let chain = plus_chain(&e);
+    let Some(start) = concat_start(&rule, &rules, &chain, &bindings, &env) else {
+        let mut out = emit_expr(&rule, &rules, &chain.first, vals_in_scope, &bindings, &env)?;
         for let l of &chain.links {
             out.push_str(" + ");
-            out.push_str(&emit_expr(rule, rules, &l.rhs, vals_in_scope, bindings, env)?);
+            out.push_str(emit_expr(&rule, &rules, &l.rhs, vals_in_scope, &bindings, &env)?);
         }
         return Result::Ok(out);
     };
     let mut out = String::from("`");
-    append_concat(rule, rules, &chain, start, vals_in_scope, bindings, env, &mut out)?;
+    append_concat(&rule, &rules, &chain, start, vals_in_scope, &bindings, &env, &mut out)?;
     out.push('`');
     return Result::Ok(out);
 }
@@ -1496,9 +1500,9 @@ fn append_concat(
     out: &mut String,
 ) -> Result<(), String> {
     let head = if start < 0 { chain.first } else { chain.links[start].lhs };
-    append_part(rule, rules, &head, vals_in_scope, bindings, env, out)?;
+    append_part(&rule, &rules, &head, vals_in_scope, &bindings, &env, &mut out)?;
     for let i of i32::max(start, 0)..<chain.links.len() {
-        append_part(rule, rules, &chain.links[i].rhs, vals_in_scope, bindings, env, out)?;
+        append_part(&rule, &rules, &chain.links[i].rhs, vals_in_scope, &bindings, &env, &mut out)?;
     }
     return Result::Ok(());
 }
@@ -1514,36 +1518,36 @@ fn append_part(
     env: &JEnv,
     out: &mut String,
 ) -> Result<(), String> {
-    return match e {
+    return match &e {
         Str(c) => {
-            out.push_str(&escape_template(c));
+            out.push_str(escape_template(c));
             Result::Ok(());
         },
         // Java appends a `char` as the character, not its code.
         Char(code) => {
-            let Ok(c) = char::try_from(*code as u32) else {
+            let Ok(c) = char::try_from(code as u32) else {
                 return Result::Err("java2wado: a lone surrogate char has no text to print");
             };
             // Decoded, unlike a `Str`'s text, so a `\` or a control char is the
             // character itself and is escaped to stay one.
             if c == '\\' || c < ' ' {
-                out.push_str(`\\u{${*code:x}}`);
+                out.push_str(`\\u{${code:x}}`);
             } else {
-                out.push_str(&escape_template(&c.to_string()));
+                out.push_str(escape_template(c.to_string()));
             }
             Result::Ok(());
         },
         Binary(b) && b.op == "+" => {
-            let chain = plus_chain(e);
-            match concat_start(rule, rules, &chain, bindings, env) {
-                Some(start) => append_concat(rule, rules, &chain, start, vals_in_scope, bindings, env, out),
-                null => append_interp(rule, rules, e, vals_in_scope, bindings, env, out),
+            let chain = plus_chain(&e);
+            match concat_start(&rule, &rules, &chain, &bindings, &env) {
+                Some(start) => append_concat(&rule, &rules, &chain, start, vals_in_scope, &bindings, &env, &mut out),
+                null => append_interp(&rule, &rules, &e, vals_in_scope, &bindings, &env, &mut out),
             }
         },
-        Paren(p) && is_java_string(rule, rules, &p.inner, bindings, env) || p.inner matches { Char(_) | Paren(_) } => {
-            append_part(rule, rules, &p.inner, vals_in_scope, bindings, env, out);
+        Paren(p) && is_java_string(&rule, &rules, &p.inner, &bindings, &env) || p.inner matches { Char(_) | Paren(_) } => {
+            append_part(&rule, &rules, &p.inner, vals_in_scope, &bindings, &env, &mut out);
         },
-        _ => append_interp(rule, rules, e, vals_in_scope, bindings, env, out),
+        _ => append_interp(&rule, &rules, &e, vals_in_scope, &bindings, &env, &mut out),
     };
 }
 
@@ -1556,9 +1560,9 @@ fn append_interp(
     env: &JEnv,
     out: &mut String,
 ) -> Result<(), String> {
-    let expr = emit_expr(rule, rules, e, vals_in_scope, bindings, env)?;
+    let expr = emit_expr(&rule, &rules, &e, vals_in_scope, &bindings, &env)?;
     out.push_str("${");
-    out.push_str(&expr);
+    out.push_str(expr);
     out.push('}');
     return Result::Ok(());
 }

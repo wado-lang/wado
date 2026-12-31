@@ -20,7 +20,7 @@ impl<..T: Countable> Countable for [..T] {
     fn count(&self) -> i32 {
         let mut total: i32 = 0;
         // `v` is `&T_k`; `count` auto-derefs the reference receiver.
-        for let v of self {
+        for let v of &self {
             total = total + v.count();
         }
         return total;

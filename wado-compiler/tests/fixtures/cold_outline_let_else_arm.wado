@@ -4,7 +4,7 @@
 
 fn checked(xs: &List<i32>) -> Option<i32> {
     let mut n = 1;
-    for let x of *xs {
+    for let x of xs {
         n *= x;
     }
     if n < 0 {
@@ -14,20 +14,20 @@ fn checked(xs: &List<i32>) -> Option<i32> {
 }
 
 fn count(xs: &List<i32>) -> i32 {
-    let Some(c) = checked(xs) else {
-        panic(`extents ${*xs} multiply past`);
+    let Some(c) = checked(&xs) else {
+        panic(`extents ${xs} multiply past`);
     };
     return c;
 }
 
 #[inline(never)]
 fn first(xs: &List<i32>) -> i32 {
-    return count(xs) + 1;
+    return count(&xs) + 1;
 }
 
 #[inline(never)]
 fn second(xs: &List<i32>) -> i32 {
-    return count(xs) * 2;
+    return count(&xs) * 2;
 }
 
 export fn run() {

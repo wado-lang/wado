@@ -17,13 +17,13 @@ struct Holder {
 }
 
 fn replace(place: &mut Node, next: Node) -> Node {
-    let before = *place;
-    *place = next;
+    let before = place;
+    place = next;
     return before;
 }
 
 fn is_element(node: &Node) -> bool {
-    return *node matches { _: Element };
+    return node matches { _: Element };
 }
 
 test "a reference to a resource is one to what it extends" {
@@ -63,7 +63,7 @@ struct Shelf {
 }
 
 fn fill(place: &mut Slot, next: Slot) {
-    *place = next;
+    place = next;
 }
 
 test "a two-case variant over a handle is stored back too" {

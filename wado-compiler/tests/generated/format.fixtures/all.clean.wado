@@ -580,10 +580,10 @@ fn method_chains(a: View, b: View) -> View {
         .children([short, broken]);
 }
 
-/// Deref with postfix: (*p)[i] and (*p).field must keep parens
-fn deref_postfix_parens(data: &List<i32>, p: &List<i32>) {
-    let _ = (*data)[0];
-    let _ = (*p)[1];
+/// Prefix with postfix: (-n).abs() must keep its parens
+fn prefix_postfix_parens(n: i32, m: i32) {
+    let _ = (-n).abs();
+    let _ = (~m).abs();
 }
 
 /// World: blank lines between imports are preserved

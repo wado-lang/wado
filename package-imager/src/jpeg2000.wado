@@ -6,6 +6,8 @@ use { Color } from "./color.wado";
 use { ImageError, malformed, unsupported } from "./error.wado";
 use { Image, Sample, to_sample } from "./image.wado";
 use { Codestream, decode_codestream } from "./jpeg2000_codestream.wado";
+use { Rect } from "./jpeg2000_packets.wado";
+use { StreamComponent } from "./jpeg2000_tile.wado";
 use { rgb_of_ycbcr } from "./luma.wado";
 use { Area } from "./numbers.wado";
 use { ByteOrder, Reader } from "./reader.wado";
@@ -14,7 +16,7 @@ use { ByteOrder, Reader } from "./reader.wado";
 /// all codestreams after the first", so nothing after that is read.
 internal fn read_jp2<S: Sample>(file: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
     let mut header: Option<List<FileBox>> = null;
-    let mut reader = Reader::of(file, ByteOrder::MostFirst);
+    let mut reader = Reader::of(&file, ByteOrder::MostFirst);
     while reader.left() > 0 {
         let part = FileBox::read(&mut reader)?;
         if part.is(b"jp2h") && header matches { null } {
@@ -22,7 +24,7 @@ internal fn read_jp2<S: Sample>(file: &ByteSlice, budget: &mut Budget) -> Result
         }
         if part.is(b"jp2c") {
             let boxes = header.ok_or(ImageError::Malformed)?;
-            return image_of::<S>(&decode_codestream(&part.content, budget)?, &boxes, budget);
+            return image_of::<S>(&decode_codestream(&part.content, &mut budget)?, &boxes, &mut budget);
         }
     }
     return malformed();
@@ -30,7 +32,7 @@ internal fn read_jp2<S: Sample>(file: &ByteSlice, budget: &mut Budget) -> Result
 
 /// The image of the codestream `file`, of gray samples or of red, green and blue.
 internal fn read_j2k<S: Sample>(file: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
-    return image_of::<S>(&decode_codestream(file, budget)?, &[], budget);
+    return image_of::<S>(&decode_codestream(&file, &mut budget)?, &[], &mut budget);
 }
 
 /// "I.4 Box definition".
@@ -67,7 +69,7 @@ impl FileBox {
 /// The boxes of `bytes`, one after another.
 fn boxes_of(bytes: &ByteSlice) -> Result<List<FileBox>, ImageError> {
     let mut boxes: List<FileBox> = [];
-    let mut reader = Reader::of(bytes, ByteOrder::MostFirst);
+    let mut reader = Reader::of(&bytes, ByteOrder::MostFirst);
     while reader.left() > 0 {
         boxes.push(FileBox::read(&mut reader)?);
     }
@@ -88,8 +90,8 @@ fn image_of<S: Sample>(
     boxes: &List<FileBox>,
     budget: &mut Budget,
 ) -> Result<Image<S>, ImageError> {
-    let space = space_of(boxes)?;
-    let channels = Channels::<S>::read(codestream.components.len(), boxes)?;
+    let space = space_of(&boxes)?;
+    let channels = Channels::<S>::read(codestream.components.len(), &boxes)?;
     let is_gray = match space {
         _::Counted => channels.colors() < 3,
         _::Gray => true,
@@ -103,11 +105,15 @@ fn image_of<S: Sample>(
     if let Some(definition) = opacity {
         sources.push(channels.sources.get(definition.channel).ok_or(ImageError::Malformed)?);
     }
-    let mut image = drawn(codestream, &channels, &sources, Color::of(is_gray, opacity matches { Some(_) }), budget)?;
+    let color = Color::of(is_gray, opacity matches { Some(_) });
+    let mut image = drawn(&codestream, &channels, &sources, color, &mut budget)?;
     if space == ColorSpace::Ycc {
-        let samples = &mut image.samples;
-        for let mut i = 0; i < samples.len(); i += sources.len() {
-            [samples[i], samples[i + 1], samples[i + 2]] = rgb_of_ycbcr(samples[i], samples[i + 1], samples[i + 2]);
+        for let mut i = 0; i < image.samples.len(); i += sources.len() {
+            [image.samples[i], image.samples[i + 1], image.samples[i + 2]] = rgb_of_ycbcr(
+                image.samples[i],
+                image.samples[i + 1],
+                image.samples[i + 2],
+            );
         }
     }
     if let Some(definition) = opacity && definition.kind == MULTIPLIED_OPACITY {
@@ -136,36 +142,56 @@ fn drawn<S: Sample>(
         if component >= codestream.components.len() {
             return malformed();
         }
-        let component = &codestream.components[component];
-        let values = channels.values(component.depth, column).ok_or(ImageError::Malformed)?;
-        let width = component.rect.width();
-        if component.len() == 0 {
-            return malformed();
-        }
-        // How many pixels a sample is wide and high.
-        let [across, down] = [component.steps.0 / unit, component.steps.1 / unit];
-        let first = nearest(rect.left, across, component.rect.left);
-        for let y of 0..<area.height() {
-            let mut from = nearest(rect.top + y as i64, down, component.rect.top) * width + first;
-            // Where the next sample of the row starts.
-            let mut next = (component.rect.left + first as i64 + 1) * across;
-            let mut at = y * area.width() * sources.len() + channel;
-            for let place of rect.left..<rect.right {
-                if place == next {
-                    from += 1;
-                    next += across;
-                }
-                let value = component.sample(from);
-                if value >= values.len() {
-                    builtin::cold_path();
-                    return malformed();
-                }
-                image.samples[at] = values[value];
-                at += sources.len();
-            }
-        }
+        let values = channels.values(codestream.components[component].depth, column).ok_or(ImageError::Malformed)?;
+        let steps = codestream.components[component].steps;
+        draw_channel(
+            &mut image,
+            channel,
+            &codestream.components[component],
+            &values,
+            [steps.0 / unit, steps.1 / unit],
+            &rect,
+        )?;
     }
     return Result::Ok(image);
+}
+
+/// Draw `component` as channel `channel` of `image`, which is over `rect`. Each
+/// of its samples stands for one of `values`, and is `size` pixels wide and high.
+fn draw_channel<S: Sample>(
+    image: &mut Image<S>,
+    channel: i32,
+    component: &StreamComponent,
+    values: &List<S>,
+    size: [i64, i64],
+    rect: &Rect,
+) -> Result<(), ImageError> {
+    if component.len() == 0 {
+        return malformed();
+    }
+    let [across, down] = size;
+    let channels = image.color.channels();
+    let first = nearest(rect.left, across, component.rect.left);
+    for let y of 0..<image.height {
+        let mut from = nearest(rect.top + y as i64, down, component.rect.top) * component.rect.width() + first;
+        // Where the next sample of the row starts.
+        let mut next = (component.rect.left + first as i64 + 1) * across;
+        let mut at = y * image.width * channels + channel;
+        for let place of rect.left..<rect.right {
+            if place == next {
+                from += 1;
+                next += across;
+            }
+            let value = component.sample(from);
+            if value >= values.len() {
+                builtin::cold_path();
+                return malformed();
+            }
+            image.samples[at] = values[value];
+            at += channels;
+        }
+    }
+    return Result::Ok(());
 }
 
 /// Which sample of a component whose first is at `start` has the pixel at
@@ -187,7 +213,7 @@ fn common_divisor(a: i64, b: i64) -> i64 {
 /// conforming JP2 reader shall ignore all Colour Specification boxes after the
 /// first."
 fn space_of(boxes: &List<FileBox>) -> Result<ColorSpace, ImageError> {
-    for let part of boxes {
+    for let part of &boxes {
         if !part.is(b"colr") {
             continue;
         }

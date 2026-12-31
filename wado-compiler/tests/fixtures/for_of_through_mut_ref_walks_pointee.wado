@@ -10,8 +10,8 @@ variant Once {
 impl Iterator for Once {
     type Item = i32;
     fn next(&mut self) -> Option<i32> {
-        if let Ready(n) = *self {
-            *self = Once::Done;
+        if let Ready(n) = self {
+            self = Once::Done;
             return Option::Some(n);
         }
         return null;

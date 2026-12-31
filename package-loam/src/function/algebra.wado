@@ -28,26 +28,26 @@ internal fn einsum(op: EinsumOp, decomposed: &mut Decomposed, body: &mut Functio
         ranks.push(decomposed.extents_of(x)?.len());
     }
     let equation = Equation::parsed(&written, &ranks).map_err(&|reason| `${decomposed.node.site()}: ${reason}`)?;
-    equation.fitted(decomposed, &inputs)?;
+    equation.fitted(&mut decomposed, &inputs)?;
     let integers = decomposed.is_integer_operand(inputs[0]);
-    body.computes_widened(decomposed, inputs[0]);
+    body.computes_widened(&decomposed, inputs[0]);
     let mut product: Option<Named> = null;
     for let [i, axes] of equation.operands.into_iter().enumerate() {
         let mut read = equation.output;
         for let later of equation.operands.into_iter().skip(i + 1) {
             read.extend(&later);
         }
-        let factor = diagonal(body, Named { tensor: body.cast(inputs[i]), axes });
+        let factor = diagonal(&mut body, Named { tensor: body.cast(inputs[i]), axes });
         product = Option::Some(match &product {
-            null => factor.summed(body, &read),
+            null => factor.summed(&mut body, &read),
             Some(so_far) => {
-                let left = so_far.summed(body, &together([read, factor.axes]));
-                let right = factor.summed(body, &together([read, so_far.axes]));
-                multiplied(body, &left, &right, &read, integers);
+                let left = so_far.summed(&mut body, &together([read, factor.axes]));
+                let right = factor.summed(&mut body, &together([read, so_far.axes]));
+                multiplied(&mut body, &left, &right, &read, integers);
             },
         });
     }
-    let y = product.unwrap().ordered(body, &equation.output);
+    let y = product.unwrap().ordered(&mut body, &equation.output);
     body.output_like(&y, &inputs[0], &output);
     return Result::Ok(());
 }
@@ -144,11 +144,11 @@ fn names_of(term: &String, hidden: i32) -> Result<List<String>, String> {
         if i == 1 {
             names.extend(&elided_axes(hidden));
         } else if i > 1 {
-            return Result::Err(`term ${*term} has more than one ellipsis`);
+            return Result::Err(`term ${term} has more than one ellipsis`);
         }
         for let c of part.chars() {
             if !c.is_ascii_alphabetic() {
-                return Result::Err(`term ${*term} names an axis ${c}, which is no letter`);
+                return Result::Err(`term ${term} names an axis ${c}, which is no letter`);
             }
             names.push(`${c}`);
         }
@@ -194,19 +194,19 @@ fn diagonal(body: &mut FunctionBody, given: Named) -> Named {
 impl Named {
     /// The tensor summed over every axis but `kept`.
     fn summed(&self, body: &mut FunctionBody, kept: &List<String>) -> Named {
-        let away = outside(&self.axes, kept);
+        let away = outside(&self.axes, &kept);
         if away.is_empty() {
-            return *self;
+            return self;
         }
         return Named {
             tensor: body.reduced_away(_::ReduceSum, &self.tensor, away),
-            axes: among(&self.axes, kept),
+            axes: among(&self.axes, &kept),
         };
     }
 
     /// The tensor with its axes in the order of `axes`, which holds each.
     fn ordered(&self, body: &mut FunctionBody, axes: &List<String>) -> String {
-        let order: List<i64> = among(axes, &self.axes)
+        let order: List<i64> = among(&axes, &self.axes)
             .into_iter()
             .map(|a| self.axes.into_iter().position(&|b| b == a).unwrap() as i64)
             .collect();
@@ -215,8 +215,8 @@ impl Named {
 
     /// `ordered`, with an axis of 1 for each of `axes` it lacks.
     fn spread(&self, body: &mut FunctionBody, axes: &List<String>) -> String {
-        let lacking = outside(axes, &self.axes);
-        let y = self.ordered(body, axes);
+        let lacking = outside(&axes, &self.axes);
+        let y = self.ordered(&mut body, &axes);
         return if lacking.is_empty() { y } else { body.binary(_::Unsqueeze, &y, &body.ints(lacking)) };
     }
 }
@@ -225,19 +225,19 @@ impl Named {
 fn together(parts: List<List<String>>) -> List<String> {
     let mut whole: List<String> = [];
     for let part of &parts {
-        whole.extend(part);
+        whole.extend(&part);
     }
     return whole;
 }
 
 /// Those of `axes` that `named` holds.
 fn among(axes: &List<String>, named: &List<String>) -> List<String> {
-    return (*axes).into_iter().filter(|a| named.contains(&a)).collect();
+    return axes.into_iter().filter(|a| named.contains(&a)).collect();
 }
 
 /// Those of `axes` that `named` does not hold.
 fn beyond(axes: &List<String>, named: &List<String>) -> List<String> {
-    return (*axes).into_iter().filter(|a| !named.contains(&a)).collect();
+    return axes.into_iter().filter(|a| !named.contains(&a)).collect();
 }
 
 /// Where in `axes` each one is that `named` does not hold.
@@ -249,18 +249,18 @@ fn outside(axes: &List<String>, named: &List<String>) -> List<i64> {
 /// there are such axes the sum is a `MatMul`, which computes no integer.
 fn multiplied(body: &mut FunctionBody, a: &Named, b: &Named, read: &List<String>, integers: bool) -> Named {
     let both = among(&a.axes, &b.axes);
-    let batch = among(&both, read);
-    let away = beyond(&both, read);
+    let batch = among(&both, &read);
+    let away = beyond(&both, &read);
     let left = beyond(&a.axes, &both);
     let right = beyond(&b.axes, &both);
     let axes = together([batch, left, right]);
     if away.is_empty() || integers {
         let all = together([axes, away]);
-        let y = body.binary(_::Mul, &a.spread(body, &all), &b.spread(body, &all));
-        return Named { tensor: y, axes: all }.summed(body, &axes);
+        let y = body.binary(_::Mul, &a.spread(&mut body, &all), &b.spread(&mut body, &all));
+        return Named { tensor: y, axes: all }.summed(&mut body, &axes);
     }
-    let rows = a.ordered(body, &together([batch, left, away]));
-    let columns = b.ordered(body, &together([batch, away, right]));
+    let rows = a.ordered(&mut body, &together([batch, left, away]));
+    let columns = b.ordered(&mut body, &together([batch, away, right]));
     let [shared, l, k] = [
         batch.len(),
         left.len(),
@@ -268,8 +268,8 @@ fn multiplied(body: &mut FunctionBody, a: &Named, b: &Named, read: &List<String>
     ];
     let mut y = body.binary(
         _::MatMul,
-        &merged(body, &rows, [shared, l, k]),
-        &merged(body, &columns, [shared, k, right.len()]),
+        &merged(&mut body, &rows, [shared, l, k]),
+        &merged(&mut body, &columns, [shared, k, right.len()]),
     );
     if l != 1 || right.len() != 1 {
         y = body.shaped(&y, [
@@ -286,17 +286,17 @@ fn multiplied(body: &mut FunctionBody, a: &Named, b: &Named, read: &List<String>
 fn merged(body: &mut FunctionBody, x: &String, counts: [i32, i32, i32]) -> String {
     let [shared, first, second] = counts;
     if first == 1 && second == 1 {
-        return *x;
+        return x;
     }
     let mut length = |from: i32, count: i32| {
         let mut product = body.ints([1]);
         for let axis of from..<from + count {
-            product = body.binary(_::Mul, &product, &body.extents(x, axis as i64, Option::Some(axis as i64 + 1)));
+            product = body.binary(_::Mul, &product, &body.extents(&x, axis as i64, Option::Some(axis as i64 + 1)));
         }
         return product;
     };
-    return body.shaped(x, [
-        body.extents(x, 0, Option::Some(shared as i64)),
+    return body.shaped(&x, [
+        body.extents(&x, 0, Option::Some(shared as i64)),
         length(shared, first),
         length(shared + first, second),
     ]);
@@ -424,7 +424,7 @@ impl Matrices {
     /// element 0, without that column. `divisor` is the pivot's element.
     fn eliminated(&self, body: &mut FunctionBody, pivot: &Pivot, divisor: &String) -> String {
         let columns = self.rank - 1;
-        let ratio = body.binary(_::Div, &body.sliced(&pivot.others, columns, 0, 1), divisor);
+        let ratio = body.binary(_::Div, &body.sliced(&pivot.others, columns, 0, 1), &divisor);
         let taken = body.binary(_::Mul, &ratio, &body.sliced(&pivot.row, columns, 1, self.columns));
         return body.binary(_::Sub, &body.sliced(&pivot.others, columns, 1, self.columns), &taken);
     }
@@ -436,11 +436,11 @@ impl Matrices {
 internal fn det(op: DetOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x: given, y: output } = op;
     body.computes_in(ElementKind::F32);
-    let mut x = Matrices::square(decomposed, body, given)?;
+    let mut x = Matrices::square(&mut decomposed, &mut body, given)?;
     let one = body.constant(1.0);
     let mut product = one;
     loop {
-        let pivot = x.pivot(body, x.rows);
+        let pivot = x.pivot(&mut body, x.rows);
         let kept = body.binary(_::Equal, &pivot.at, &body.whole(0));
         let signed = body.node(_::Where, [kept, pivot.element, body.unary(_::Neg, &pivot.element)], []);
         product = body.binary(_::Mul, &product, &signed);
@@ -450,7 +450,7 @@ internal fn det(op: DetOp, decomposed: &mut Decomposed, body: &mut FunctionBody)
         let is_zero = body.binary(_::Equal, &pivot.element, &body.constant(0.0));
         let divisor = body.node(_::Where, [is_zero, one, pivot.element], []);
         let left = x.rows - 1;
-        x = Matrices { ..x, tensor: x.eliminated(body, &pivot, &divisor), rows: left, columns: left };
+        x = Matrices { ..x, tensor: x.eliminated(&mut body, &pivot, &divisor), rows: left, columns: left };
     }
     let y = body.shaped(&product, [body.extents(&given, 0, Option::Some(x.rank as i64 - 2))]);
     body.output_like(&y, &given, &output);
@@ -468,15 +468,15 @@ internal fn inverse(
 ) -> Result<(), String> {
     let { x: given, y } = op;
     body.computes_in(ElementKind::F32);
-    let x = Matrices::square(decomposed, body, given)?;
-    body.output_like(&inverted(body, &x.tensor, x.rank, x.rows), &given, &y);
+    let x = Matrices::square(&mut decomposed, &mut body, given)?;
+    body.output_like(&inverted(&mut body, &x.tensor, x.rank, x.rows), &given, &y);
     return Result::Ok(());
 }
 
 /// The inverses of the matrices `tensor` holds in the last two of its `rank`
 /// axes, each `size` by `size`.
 internal fn inverted(body: &mut FunctionBody, tensor: &String, rank: i32, size: i64) -> String {
-    let mut x = Matrices { tensor: *tensor, rank, rows: size, columns: size };
+    let mut x = Matrices { tensor: tensor, rank, rows: size, columns: size };
     let [rows, columns] = [
         int_holder("axis", x.rank as i64 - 2),
         int_holder("axis", x.rank as i64 - 1),
@@ -485,11 +485,11 @@ internal fn inverted(body: &mut FunctionBody, tensor: &String, rank: i32, size: 
     let beside = body.binary(_::Expand, &identity, &body.unary(_::Shape, &x.tensor));
     x = Matrices { ..x, tensor: body.node(_::Concat, [x.tensor, beside], [columns]), columns: 2 * size };
     for let mut candidates = size; candidates > 0; candidates -= 1 {
-        let pivot = x.pivot(body, candidates);
+        let pivot = x.pivot(&mut body, candidates);
         let rest = body.sliced(&pivot.row, x.rank - 1, 1, x.columns);
         let mut next = body.binary(_::Div, &rest, &pivot.element);
         if size > 1 {
-            next = body.node(_::Concat, [x.eliminated(body, &pivot, &pivot.element), next], [rows]);
+            next = body.node(_::Concat, [x.eliminated(&mut body, &pivot, &pivot.element), next], [rows]);
         }
         x = Matrices { ..x, tensor: next, columns: x.columns - 1 };
     }

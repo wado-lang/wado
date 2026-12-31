@@ -1,37 +1,40 @@
 # WEP: Layered Indexes
 
-Status: adopted, not implemented yet.
+Status: implemented.
 
 ## Context
 
-A compile of a one-line program spends a fifth of its time indexing the
-standard library. Snapshots already keep a compile from loading, checking and
-elaborating a stdlib module again
-([WEP: Declaration Identity](./wep-2026-08-12-declaration-identity.md)). The
-whole-program indexes are still made anew by every compile: some are rebuilt
-from every module, and some are copied from the snapshot and then extended.
+A compile keeps whole-program indexes: the declarations, the impls, what the
+trait solver answers from, and others. Snapshots keep a compile from loading,
+checking and elaborating a stdlib module again
+([WEP: Declaration Identity](./wep-2026-08-12-declaration-identity.md)). They do
+not cover an index over all modules. Made anew by every compile, the indexes
+took a fifth of the time of a one-line program, and all but a fraction of that
+went to the standard library.
 
-The table counts the instructions one file adds to a `wado test` run. The file
-holds one line, `test { assert 1 + 1 == 2; }`. The count is
+The table counts the instructions one file adds to a `wado test` run, with each
+index made anew and with it layered. The file holds one line,
+`test { assert 1 + 1 == 2; }`. The count is
 `valgrind --tool=callgrind wado test -p 1 -O0 --no-cache --no-run` over five
-such files, less the same over one, divided by four. The whole file costs
-329.5M.
+such files, less the same over one, divided by four.
 
-| Index                                              | What a compile does | Instructions |
-| -------------------------------------------------- | ------------------- | -----------: |
-| Trait solver (`SolverBridge`)                      | rebuilds            |        24.0M |
-| Effects (`OwnedEffectData`)                        | rebuilds            |        11.4M |
-| Impls and traits (`TraitEnv`)                      | rebuilds            |         8.6M |
-| Symbols (`SymbolTable`, by `analyze`)              | rebuilds            |         6.3M |
-| Which walk holds a node's facts (`FactHomes`)      | rebuilds            |         6.3M |
-| Liveness                                           | rebuilds its graph  |         5.0M |
-| Declarations (`DefTable`)                          | copies and rescans  |         4.8M |
-| Component Model interfaces (`CmInterfaceRegistry`) | copies              |         2.6M |
-| Module scopes (`Scopes`)                           | rebuilds            |         1.9M |
-| Total                                              |                     |        70.9M |
+| Index                                              | Made anew | Layered |
+| -------------------------------------------------- | --------: | ------: |
+| Trait solver (`SolverBridge`)                      |     24.0M |    0.2M |
+| Effects (`OwnedEffectData`)                        |     11.4M |   <0.1M |
+| Impls and traits (`TraitEnv`)                      |      8.6M |   <0.1M |
+| Symbols (`SymbolTable`, by `analyze`)              |      6.3M |   <0.1M |
+| Which walk holds a node's facts (`FactHomes`)      |      6.3M |   <0.1M |
+| Liveness                                           |      5.0M |    2.7M |
+| Declarations (`DefTable`)                          |      4.8M |   <0.1M |
+| Component Model interfaces (`CmInterfaceRegistry`) |      2.6M |   <0.1M |
+| Module scopes (`Scopes`)                           |      1.9M |   <0.1M |
+| The whole file                                     |    329.5M |  261.8M |
 
-The cost grows with the standard library, not with the program. Each module
-added to the prelude's closure makes every test slower.
+The cost of an index made anew grows with the standard library, not with the
+program: each module added to the prelude's closure would make every test
+slower. What liveness still costs is its walk of the functions the program
+reaches.
 
 ## Decision
 
@@ -110,13 +113,15 @@ handle that offers no write.
 ### Order
 
 Which layers serve a program must not change its output. A walk over a layered
-index goes from the bottom up, so its order depends on where the layers divide.
-A walk whose order reaches the output or a diagnostic therefore sorts, by
-declared name and module or by source position. Wasm types are already ordered
-by name for this reason.
+index goes from the bottom up, so the modules are put in that order first,
+whether or not a snapshot serves them: those of the first layer as its snapshot
+holds them, those of the second by name, then the program's own as loaded. A
+compile with no snapshot then walks as one with both does.
 
-Diagnostics that list several candidates, and the recorded IR of the fixtures,
-change their order once when this lands.
+Within one layer an index may enter one kind of statement before another, as the
+solver enters the written impls before the derived ones. Where the layers divide
+then shows in the walk. A walk whose order reaches the output or a diagnostic
+sorts by name, or by source position.
 
 ### Checks
 
@@ -135,29 +140,14 @@ beneath, which the build of their layer compared.
 - Leave the indexes and compile fewer, larger test programs. The fixtures have
   been merged by hand before, and new ones bring the cost back.
 
-## Roadmap
-
-Each step leaves the compiler whole, and gives the same bytes for a program
-whichever snapshots serve it.
-
-1. The property is asserted: building a snapshot, or a compile over one, fails
-   on an impl that states nothing of its own layer.
-2. The two container types exist, and `DefTable`, `SymbolTable` and `Scopes`
-   are layered. The declaration and symbol passes read only the modules of the
-   top layer.
-3. `TraitEnv` is layered, with its checks judging the top layer.
-4. The trait solver is layered. A compile derives only for its own
-   declarations, and for the traits its own layer brings in.
-5. The effect index is layered.
-6. `FactHomes`, the liveness graph and `CmInterfaceRegistry` are layered. No
-   index in the table above does work for a module beneath the top layer.
-
 ## Known Gaps
 
 - The type table is still copied from the snapshot. Monomorphization and
   erasure rewrite it for the whole program, so its lower part does not stay
   fixed.
+- The signatures of the methods and impls (`Signatures`) are still copied into
+  each compile.
 - Each compiling thread builds snapshots of its own, and holds its own copy in
   memory.
 - The phases after elaboration still work on the standard library functions a
-  program reaches. Lowering alone is 66.1M of the 329.5M above.
+  program reaches.

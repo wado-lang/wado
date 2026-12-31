@@ -4,10 +4,11 @@ use { println, Stdout } from "core:cli";
 
 struct P { x: i32 }
 
+fn set(p: &mut P, x: i32) { p.x = x; }
+
 export fn run() with Stdout {
     let mut ps: List<P> = [P { x: 1 }, P { x: 2 }];
-    let s = &mut (vouched ps[0]);
-    s.x = 9;
+    set(&mut (vouched ps[0]), 9);
     (vouched ps[1]).x = 7;
     println(`${ps[0].x} ${ps[1].x}`);
     println(`${(vouched ps[0]).x}`);

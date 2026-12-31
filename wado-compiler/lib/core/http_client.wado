@@ -111,9 +111,9 @@ pub variant HttpError {
 
 impl Display for HttpError {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             InvalidUrl(reason) => f.write_str(`invalid URL: ${reason}`),
-            InvalidMethod(method) => f.write_str(`invalid method: ${*method:?}`),
+            InvalidMethod(method) => f.write_str(`invalid method: ${method:?}`),
             InvalidField(e) => f.write_str(`invalid header: ${e:?}`),
             UnsupportedOption(e) => f.write_str(`unsupported request option: ${e:?}`),
             Transport([stage, code]) => {
@@ -123,7 +123,7 @@ impl Display for HttpError {
                 };
                 f.write_str(`HTTP transport failed while ${when}: ${code:?}`);
             },
-            BodyTooLarge(max_bytes) => f.write_str(`the response body is longer than ${*max_bytes} bytes`),
+            BodyTooLarge(max_bytes) => f.write_str(`the response body is longer than ${max_bytes} bytes`),
             NotUtf8(e) => f.write_str(`not UTF-8: ${e}`),
             Json(e) => f.write_str(`invalid JSON body: ${e}`),
         }
@@ -209,7 +209,7 @@ impl HttpClient {
         let mut trailers = init.trailers;
         match &pending.body_tx {
             Some(tx) => {
-                for let field of write(tx) {
+                for let field of write(&tx) {
                     trailers.push(field);
                 }
             },
@@ -227,7 +227,7 @@ impl HttpClient {
         let target = self.target(path, &init.query)?;
         let mut fields = self.headers;
         for let field of &init.headers {
-            fields.push(*field);
+            fields.push(field);
         }
         let headers = to_fields(&fields)?;
         let options = self.options()?;
@@ -284,9 +284,9 @@ impl HttpClient {
         for let mut i = 0; i < query.len(); i += 1 {
             let [name, value] = query[i];
             target.push_str(if i == 0 { "?" } else { "&" });
-            target.push_str(&percent_encode(name));
+            target.push_str(percent_encode(name));
             target.push_str("=");
-            target.push_str(&percent_encode(value));
+            target.push_str(percent_encode(value));
         }
         return Ok(target);
     }
@@ -313,8 +313,8 @@ impl HttpClient {
 
 fn to_fields(list: &List<[String, String]>) -> Result<Fields, HttpError> with Client {
     let mut entries: List<[FieldName, FieldValue]> = List::with_capacity(list.len());
-    for let [name, value] of list {
-        entries.push([*name as FieldName, value.bytes().collect() as FieldValue]);
+    for let [name, value] of &list {
+        entries.push([name as FieldName, value.bytes().collect() as FieldValue]);
     }
     return Fields::from_list(entries).map_err(&|e| HttpError::InvalidField(e));
 }
@@ -445,9 +445,9 @@ fn push_joined(all: &mut ByteList, value: &FieldValue) {
 
 /// `bytes` as text, viewed where they lie.
 fn text_view(bytes: &ByteSlice) -> Result<StrSlice, Utf8Error> {
-    let prefix = String::utf8_valid_prefix(bytes);
+    let prefix = String::utf8_valid_prefix(&bytes);
     if prefix != bytes.len() {
-        return Err(String::utf8_error_at(bytes, prefix));
+        return Err(String::utf8_error_at(&bytes, prefix));
     }
     let start = bytes.internal_start();
     return Ok(StrSlice::internal_new(&bytes.internal_repr(), start, start + bytes.len()));
@@ -496,7 +496,7 @@ impl HttpResponse {
         contract self.trailers matches { Some(_) }, "the body must be read to its end first"
     {
         if let Some(trailers) = &self.trailers {
-            yield trailers;
+            yield &trailers;
         } else {
             unreachable();
         }

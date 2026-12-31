@@ -27,14 +27,14 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens, Exit)
         eprintln("usage: gen_vocabulary <wado-syntax.json>");
         exit(1);
     }
-    let json = match fs::read_to_string(&arguments[0]) {
+    let json = match fs::read_to_string(arguments[0]) {
         Ok(text) => text,
         Err(e) => {
             eprintln(`gen_vocabulary: ${e}`);
             exit(1);
         },
     };
-    let vocabulary = match from_string::<Vocabulary>(&json) {
+    let vocabulary = match from_string::<Vocabulary>(json) {
         Ok(v) => v,
         Err(e) => {
             eprintln(`gen_vocabulary: ${e}`);
@@ -48,7 +48,7 @@ fn render(vocabulary: &Vocabulary) -> String {
     let mut keywords: List<String> = [];
     for let words of [vocabulary.keywords, vocabulary.contextual_keywords] {
         for let word of words {
-            if !vocabulary.name_keywords.contains_str(&word) {
+            if !vocabulary.name_keywords.contains_str(word) {
                 keywords.push(word);
             }
         }
@@ -85,9 +85,9 @@ fn render(vocabulary: &Vocabulary) -> String {
 /// rejected without a string comparison.
 fn emit_membership(w: &mut CodeWriter, name: String, vis: Vis, words: &List<String>) {
     let mut by_len = HashMap::<i32, List<String>>::new();
-    for let word of words {
+    for let word of &words {
         by_len.get_or_insert(word.len(), []);
-        by_len[word.len()].push(*word);
+        by_len[word.len()].push(word);
     }
     let mut lens: List<i32> = [];
     for let [len, _] of by_len.entries() {
@@ -97,7 +97,7 @@ fn emit_membership(w: &mut CodeWriter, name: String, vis: Vis, words: &List<Stri
 
     let mut f = FnSpec::new(name, vis);
     f.add_generic("S: AsStrSlice").add_param({ name: "name", type: "S" }).set_return_type("bool");
-    f.emit(w, &mut |w| {
+    f.emit(&mut w, &mut |w| {
         w.line("let name = name.as_str_slice();");
         w.begin("return match name.len()");
         for let len of lens {
@@ -108,7 +108,7 @@ fn emit_membership(w: &mut CodeWriter, name: String, vis: Vis, words: &List<Stri
                 if !alternatives.is_empty() {
                     alternatives.push_str(" | ");
                 }
-                alternatives.push_str(&wado`"${word}"`);
+                alternatives.push_str(wado`"${word}"`);
             }
             w.begin(`${len} => match name`);
             w.line(`${alternatives} => true,`);

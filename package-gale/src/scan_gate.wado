@@ -55,16 +55,16 @@ internal fn gate_assignment<S: AsStrSlice>(text: S) -> Option<[String, i32]> {
     if stmts.len() != 1 {
         return null;
     }
-    let [target, rhs] = match one_assignment(&stmts[0]) {
+    let [target, rhs] = match one_assignment(stmts[0]) {
         Some(pair) => pair,
         null => {
             return null;
         },
     };
-    let Some(field) = parser_member(&target) else {
+    let Some(field) = parser_member(target) else {
         return null;
     };
-    return match i32::from_str_radix(&rhs, 10) {
+    return match i32::from_str_radix(rhs, 10) {
         Ok(value) => Option::Some([field, value]),
         Err(_) => null,
     };
@@ -145,11 +145,11 @@ internal fn reads_only_scan_gate_fields<S: AsStrSlice>(code: S, fields: &List<St
     for let f of fields.sorted_by(&|a: &String, b: &String| b.len().cmp(&a.len())) {
         rest = rest.replace(`${SCAN_GATE_HANDLE}.${f}`, "");
     }
-    return ident_words(&rest).into_iter().all(&|w| is_constant_word(&w));
+    return ident_words(rest).into_iter().all(&|w| is_constant_word(&w));
 }
 
 fn is_constant_word(word: &String) -> bool {
-    return *word == "true" || *word == "false" || word.chars().next().unwrap().is_ascii_digit();
+    return word == "true" || word == "false" || word.chars().next().unwrap().is_ascii_digit();
 }
 
 /// The body for `action_id`, or `""` where the translator refused it. A body it
@@ -170,7 +170,7 @@ internal fn gate_scope_of<S: AsStrSlice, S1: AsStrSlice>(init: S, after: S1) -> 
     if restores.len() != 1 {
         return null;
     }
-    let [restored, local] = match one_assignment(&restores[0]) {
+    let [restored, local] = match one_assignment(restores[0]) {
         Some(pair) => pair,
         null => {
             return null;
@@ -186,7 +186,7 @@ internal fn gate_scope_of<S: AsStrSlice, S1: AsStrSlice>(init: S, after: S1) -> 
         return null;
     }
     // `$L = <field>` — the save fills the local the restore reads.
-    let [saved_into, saved_from] = match one_assignment(&stmts[0]) {
+    let [saved_into, saved_from] = match one_assignment(stmts[0]) {
         Some(pair) => pair,
         null => {
             return null;
@@ -195,10 +195,10 @@ internal fn gate_scope_of<S: AsStrSlice, S1: AsStrSlice>(init: S, after: S1) -> 
     if saved_into != local || saved_from != restored {
         return null;
     }
-    let Some(scoped) = parser_member(&restored) else {
+    let Some(scoped) = parser_member(restored) else {
         return null;
     };
-    return match gate_assignment(&stmts[1]) {
+    return match gate_assignment(stmts[1]) {
         Some(w) => if w.0 == scoped { Option::Some(GateScope { field: w.0, value: w.1 }) } else { null },
         null => null,
     };

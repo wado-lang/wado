@@ -82,7 +82,7 @@ fn new_dep() -> Dep {
 /// Whether every dependency still holds what was read, bringing each memo
 /// among them up to date first.
 fn unchanged(deps: &List<Seen>) -> bool {
-    for let seen of deps {
+    for let seen of &deps {
         if let Some(core) = seen.dep.readers.value.memo {
             refresh(core);
         }
@@ -109,7 +109,7 @@ fn refresh(core: Shared<MemoCore>) {
 }
 
 fn id_of(observer: &Observer) -> i32 {
-    return match observer {
+    return match &observer {
         Memo(core) => core.value.id,
         Effect(watcher) => watcher.value.id,
     };
@@ -189,8 +189,8 @@ impl Track for Computation {
 /// Empties `owned` before disposing of any of it, so a disposer that reaches
 /// the same list finds nothing left to dispose of.
 fn dispose_all(owned: &mut List<fn() with Dom>) with Dom {
-    let detached = *owned;
-    *owned = [];
+    let detached = owned;
+    owned = [];
     for let dispose of detached {
         dispose();
     }
@@ -381,7 +381,7 @@ pub fn scope(body: &mut fn() with (Track, Dom)) -> fn() with Dom with Dom {
 /// Runs `body` with its reads untracked and what it creates never disposed
 /// of, as an event listener runs.
 pub fn untracked(body: &mut fn() with (Track, Dom)) with Dom {
-    let _never_disposed = scope(body);
+    let _never_disposed = scope(&mut body);
 }
 
 /// Reruns every effect a write marked, each once, until none is marked. An

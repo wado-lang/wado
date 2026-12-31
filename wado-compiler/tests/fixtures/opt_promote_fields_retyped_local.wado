@@ -14,7 +14,7 @@ struct Point {
 fn rebuilt<S: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F>(v: &S) -> S {
     if builtin::black_box(false) { }
     return ReflectStruct::<S>::from_fields(
-        [for let f of ReflectStruct::<S>::members() { f.get(v) }],
+        [for let f of ReflectStruct::<S>::members() { f.get(&v) }],
     );
 }
 

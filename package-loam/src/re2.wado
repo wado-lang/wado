@@ -12,9 +12,9 @@ pub fn ecma262_of(pattern: &String) -> Result<String, String> {
     let mut reader = Reader { source: pattern.chars().collect() };
     let written = reader.alternation(Flags {}, 0)?;
     if !reader.is_done() {
-        return Result::Err(`pattern ${*pattern}: a \`)\` closes no group`);
+        return Result::Err(`pattern ${pattern}: a \`)\` closes no group`);
     }
-    Regex::new(&written).map_err(&|e| `pattern ${*pattern}: ${e}`)?;
+    Regex::new(written).map_err(&|e| `pattern ${pattern}: ${e}`)?;
     return Result::Ok(written);
 }
 
@@ -166,7 +166,7 @@ global PERL: List<Class> = [
 /// The code points `spans`, lowest first, leave out. Where the flags fold it, a
 /// set holds every case of its members before it is negated.
 fn others(spans: &List<[u32, u32]>, flags: &Flags) -> List<[u32, u32]> {
-    let whole = if flags.folds { simple_fold_closure(*spans) } else { *spans };
+    let whole = if flags.folds { simple_fold_closure(spans) } else { spans };
     let mut found: List<[u32, u32]> = [];
     let mut from: u32 = 0;
     for let [low, high] of whole {
@@ -183,18 +183,18 @@ fn others(spans: &List<[u32, u32]>, flags: &Flags) -> List<[u32, u32]> {
 
 /// The class `name` of `among`, or what it leaves out where `is_negated`.
 fn spans_of(among: &List<Class>, name: &String, is_negated: bool, flags: &Flags) -> Option<List<[u32, u32]>> {
-    let class = among.into_iter().find(&|c| c.name == *name)?;
-    return Option::Some(if is_negated { others(&class.spans, flags) } else { class.spans });
+    let class = among.into_iter().find(&|c| c.name == name)?;
+    return Option::Some(if is_negated { others(&class.spans, &flags) } else { class.spans });
 }
 
 /// `spans` as the inside of an ECMA-262 class.
 fn inside(spans: &List<[u32, u32]>) -> String {
     let mut text = "";
-    for let [low, high] of *spans {
-        text.push_str(&code_point(low));
+    for let [low, high] of spans {
+        text.push_str(code_point(low));
         if low < high {
             text.push_str("-");
-            text.push_str(&code_point(high));
+            text.push_str(code_point(high));
         }
     }
     return text;
@@ -297,12 +297,12 @@ impl Reader {
             let Some(item) = self.item(&mut flags, depth)? else {
                 continue;
             };
-            text.push_str(&item.text);
+            text.push_str(item.text);
             if let Some(times) = self.repetition(&flags)? {
                 if !item.repeats {
                     return Result::Err(self.error("repeats an assertion"));
                 }
-                text.push_str(&times);
+                text.push_str(times);
                 if self.repetition(&flags)? matches { Some(_) } {
                     return Result::Err(self.error("repeats a repetition"));
                 }
@@ -321,14 +321,14 @@ impl Reader {
                 let Some(counts) = self.counts()? else {
                     return Result::Ok(null);
                 };
-                return Result::Ok(Option::Some(self.preferring(counts, flags)));
+                return Result::Ok(Option::Some(self.preferring(counts, &flags)));
             },
             _ => {
                 return Result::Ok(null);
             },
         };
         self.at += 1;
-        return Result::Ok(Option::Some(self.preferring(times, flags)));
+        return Result::Ok(Option::Some(self.preferring(times, &flags)));
     }
 
     /// `times`, preferring fewer where a `?` follows or `U` swaps the two.
@@ -358,7 +358,7 @@ impl Reader {
             bounds.truncate(1);
         }
         for let bound of bounds {
-            if !i32::from_str(&bound) matches { Ok(n) && n <= MOST_REPEATED } {
+            if !i32::from_str(bound) matches { Ok(n) && n <= MOST_REPEATED } {
                 return Result::Err(self.error(`repeats more than ${MOST_REPEATED} times`));
             }
         }
@@ -371,8 +371,8 @@ impl Reader {
     fn item(&mut self, flags: &mut Flags, depth: i32) -> Result<Option<Item>, String> {
         let c = self.next()?;
         return match c {
-            '(' => self.group(flags, depth),
-            '[' => Result::Ok(Option::Some(Item { text: folded(self.class(&*flags)?, flags) })),
+            '(' => self.group(&mut flags, depth),
+            '[' => Result::Ok(Option::Some(Item { text: folded(self.class(&flags)?, &flags) })),
             '.' => Result::Ok(
                 Option::Some(Item { text: if flags.dot_takes_newline { "[^]" } else { #"[^\n]"# } }),
             ),
@@ -380,14 +380,14 @@ impl Reader {
             '^' => Result::Ok(Option::Some(place(if flags.is_multiline { #"(?<![^\n])"# } else { "^" }))),
             '$' => Result::Ok(Option::Some(place(if flags.is_multiline { #"(?![^\n])"# } else { "$" }))),
             '*' | '+' | '?' => Result::Err(self.error(`has a \`${c}\` with nothing to repeat`)),
-            '\\' => self.escape(flags),
-            _ => Result::Ok(Option::Some(literal(c, flags))),
+            '\\' => self.escape(&flags),
+            _ => Result::Ok(Option::Some(literal(c, &flags))),
         };
     }
 
     /// A group whose `(` was read.
     fn group(&mut self, flags: &mut Flags, depth: i32) -> Result<Option<Item>, String> {
-        let mut own = *flags;
+        let mut own = flags;
         if self.took("?P<") || self.took("?<") {
             let name = self.until('>')?;
             if name.is_empty() || !name.chars().all(&|c| c.is_ascii_alphanumeric() || c == '_') {
@@ -406,7 +406,7 @@ impl Reader {
                         break;
                     },
                     ')' => {
-                        *flags = own;
+                        flags = own;
                         return Result::Ok(null);
                     },
                     other => {
@@ -441,7 +441,7 @@ impl Reader {
                 self.at += 1;
                 let mut text = "";
                 while !self.is_done() && !self.took(#"\E"#) {
-                    text.push_str(&literal(self.next()?, flags).text);
+                    text.push_str(literal(self.next()?, &flags).text);
                 }
                 // A repetition after the quotation is of its last character.
                 return Result::Ok(Option::Some(Item { text }));
@@ -449,10 +449,10 @@ impl Reader {
             _ => {
             },
         }
-        if let Some(set) = self.set(flags)? {
-            return Result::Ok(Option::Some(Item { text: folded(`[${set}]`, flags) }));
+        if let Some(set) = self.set(&flags)? {
+            return Result::Ok(Option::Some(Item { text: folded(`[${set}]`, &flags) }));
         }
-        return Result::Ok(Option::Some(literal(self.character()?, flags)));
+        return Result::Ok(Option::Some(literal(self.character()?, &flags)));
     }
 
     /// The class an escape names, whose `\` was read, as the inside of an
@@ -461,7 +461,7 @@ impl Reader {
         let Some(c) = self.peek() else {
             return Result::Ok(null);
         };
-        if let Some(spans) = spans_of(&PERL, &`${c.to_ascii_lowercase()}`, c.is_ascii_uppercase(), flags) {
+        if let Some(spans) = spans_of(&PERL, &`${c.to_ascii_lowercase()}`, c.is_ascii_uppercase(), &flags) {
             self.at += 1;
             return Result::Ok(Option::Some(inside(&spans)));
         }
@@ -481,15 +481,15 @@ impl Reader {
                     [0, LAST],
                 ] as List<[u32, u32]>,
             ];
-        } else if let Ok(category) = GeneralCategoryGroup::from_str(&property) {
+        } else if let Ok(category) = GeneralCategoryGroup::from_str(property) {
             [property, ranges(category)];
-        } else if let Ok(script) = Script::from_str(&property) {
+        } else if let Ok(script) = Script::from_str(property) {
             [`Script=${property}`, ranges(script)];
         } else {
             return Result::Err(self.error(`names the property \`${property}\``));
         };
         return Result::Ok(
-            Option::Some(if is_negated { inside(&others(&spans, flags)) } else { `\\p{${value}}` }),
+            Option::Some(if is_negated { inside(&others(&spans, &flags)) } else { `\\p{${value}}` }),
         );
     }
 
@@ -506,7 +506,7 @@ impl Reader {
             'v' => 0x0B,
             'x' => {
                 let digits = if self.took("{") { self.until('}')? } else { `${self.next()?}${self.next()?}` };
-                i32::from_str_hex(&digits).map_err(&|_| self.error(`has a \`\\x\` of \`${digits}\``))?;
+                i32::from_str_hex(digits).map_err(&|_| self.error(`has a \`\\x\` of \`${digits}\``))?;
             },
             '0'..='7' => {
                 let mut digits = `${c}`;
@@ -516,16 +516,16 @@ impl Reader {
                 }
                 // `\1` is a backreference.
                 if digits.len() == 1 && c != '0' {
-                    return Result::Err(refused(&*self));
+                    return Result::Err(refused(&self));
                 }
-                i32::from_str_radix(&digits, 8).unwrap();
+                i32::from_str_radix(digits, 8).unwrap();
             },
             // "literal *, for any punctuation character *"
             _ => {
                 return if c <= '\u{7F}' && !c.is_ascii_alphanumeric() {
                     Result::Ok(c);
                 } else {
-                    Result::Err(refused(&*self));
+                    Result::Err(refused(&self));
                 };
             },
         };
@@ -545,27 +545,27 @@ impl Reader {
             is_first = false;
             if let Some(written) = self.class_name() {
                 let name = written.trim_prefix("^").to_string();
-                let Some(spans) = spans_of(&CLASSES, &name, name != written, flags) else {
+                let Some(spans) = spans_of(&CLASSES, &name, name != written, &flags) else {
                     return Result::Err(self.error(`names the class \`[:${written}:]\``));
                 };
-                text.push_str(&inside(&spans));
+                text.push_str(inside(&spans));
                 continue;
             }
-            let low = match self.member(flags)? {
+            let low = match self.member(&flags)? {
                 Set(set) => {
-                    text.push_str(&set);
+                    text.push_str(set);
                     continue;
                 },
                 One(c) => c,
             };
-            text.push_str(&code_point(low as u32));
+            text.push_str(code_point(low as u32));
             // A `-` before the `]` is itself.
             if self.peek() == Option::Some('-') && self.source.get(self.at + 1) != Option::Some(']') {
                 self.at += 1;
-                let One(high) = self.member(flags)? else {
+                let One(high) = self.member(&flags)? else {
                     return Result::Err(self.error("ends a range in a class"));
                 };
-                text.push_str(&`-${code_point(high as u32)}`);
+                text.push_str(`-${code_point(high as u32)}`);
             }
         }
     }
@@ -594,7 +594,7 @@ impl Reader {
         if !self.took(#"\"#) {
             return Result::Ok(Member::One(self.next()?));
         }
-        if let Some(set) = self.set(flags)? {
+        if let Some(set) = self.set(&flags)? {
             return Result::Ok(Member::Set(set));
         }
         return Result::Ok(Member::One(self.character()?));
@@ -612,7 +612,7 @@ fn place(text: String) -> Item {
 }
 
 fn literal(c: char, flags: &Flags) -> Item {
-    return Item { text: folded(code_point(c as u32), flags) };
+    return Item { text: folded(code_point(c as u32), &flags) };
 }
 
 /// `text`, an atom, in either case where the flags fold it.

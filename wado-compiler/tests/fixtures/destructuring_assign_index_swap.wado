@@ -1,5 +1,5 @@
 // A transposition within one container is its `index_swap`: a list, a map, a
-// container reached through a field path and through a dereference, an index
+// container reached through a field path and through a lent name, an index
 // written as arithmetic, one index twice, and one index spelled two ways. Each
 // element is a list, so a value copy would show. An affine element, which no
 // read can copy, swaps too.
@@ -65,9 +65,8 @@ struct At {
     n: i32,
 }
 
-// An index read out of a container, even another one, keeps the desugaring,
-// which reads it again after the first write.
-fn index_through_subscript(c: &mut List<At>, a: &List<At>) -> String {
+// An index read out of a container, even another one, keeps the desugaring.
+fn index_through_subscript(c: &mut List<At>, a: List<At>) -> String {
     [c[a[0].n], c[a[1].n]] = [c[a[1].n], c[a[0].n]];
     return `${c[0].n}${c[1].n}`;
 }
@@ -79,7 +78,7 @@ fn through_field() -> String {
 }
 
 fn through_deref(r: &mut List<List<i32>>) {
-    [(*r)[0], (*r)[1]] = [(*r)[1], (*r)[0]];
+    [r[0], r[1]] = [r[1], r[0]];
 }
 
 fn toks() -> List<Tok> {
@@ -105,12 +104,15 @@ fn captured_container() -> i32 {
     return ts[0].id * 10 + ts[1].id;
 }
 
-// A reference local that is not `mut` names one container however it is
-// referenced.
+fn ids(ts: &List<Tok>) -> i32 {
+    return ts[0].id * 10 + ts[1].id;
+}
+
+// A lent container names one container however it is lent on.
 fn referenced_reference(r: &mut List<Tok>) -> i32 {
-    let rr = &r;
-    [(*r)[0], (*r)[1]] = [(*r)[1], (*r)[0]];
-    return (*rr)[0].id * 10 + (*rr)[1].id;
+    ids(&r);
+    [r[0], r[1]] = [r[1], r[0]];
+    return ids(&r);
 }
 
 // A closure's own local is no capture.
@@ -179,12 +181,12 @@ export fn run() with Stdout {
     println(`${captured_container()} ${referenced_reference(&mut ts)}`);
     println(`${closure_local_index()} ${field_index(Pair { a: 0, b: 1 })} ${swap_by_selected_key()}`);
     let mut ats: List<At> = [At { n: 1 }, At { n: 0 }];
-    println(`${in_map_by_case()} ${index_through_subscript(&mut ats, &ats)}`);
+    println(`${in_map_by_case()} ${index_through_subscript(&mut ats, ats)}`);
 }
 
 __DATA__
 {
-    "stdout": "132 21 21 21 21\n21 21\n21 21 21\n21 10\n",
+    "stdout": "132 21 21 21 21\n21 21\n21 21 21\n21 01\n",
     "wir_pass": {"O2": ["nir/inline"]},
     "wir_contrast": {"O0": [
         {"    [xs[i], xs[j]] = [xs[j], xs[i]];": "    [xs[i], xs[j]] = [xs[j], xs[j]];"}

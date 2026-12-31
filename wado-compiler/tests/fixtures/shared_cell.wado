@@ -22,7 +22,7 @@ fn hit(c: &Counter) {
 }
 
 fn bump(n: &mut i32) {
-    *n += 1;
+    n += 1;
 }
 
 test "a cell is written without mut, and through a &" {
@@ -106,7 +106,7 @@ test "a cell inspects as what it holds, and defaults where that does" {
 }
 
 fn bump_all(cells: &List<Shared<i32>>) {
-    for let c of cells {
+    for let c of &cells {
         c.value += 1;
     }
 }
@@ -139,11 +139,7 @@ test "a path through a cell is writable under a &" {
     assert shape.origin.value.sum() == 10;
 }
 
-test "a cell holds a reference, or another cell" {
-    let p = Point { x: 6, y: 2 };
-    let read_only = Shared::new(&p);
-    assert read_only.value.sum() == 8;
-
+test "a cell holds another cell" {
     let inner = Shared::new(Point { x: 1, y: 2 });
     let outer = Shared::new(inner);
     outer.value.value.x = 5;
@@ -159,7 +155,7 @@ test "a newtype over a cell is a cell" {
     let u = t;
     u.value += 1;
     assert t.value == 2;
-    assert ref_eq(&t, &u);
+    assert ref_eq(&t as &Shared<i32>, &u as &Shared<i32>);
 
     let o = Shared::new(Point { x: 1, y: 2 }) as Origin;
     o.value.x = 5;
@@ -174,7 +170,7 @@ variant Watcher {
 }
 
 fn x_of(watcher: &Watcher) -> i32 {
-    return match watcher {
+    return match &watcher {
         Idle(p) => p.value.x,
         Busy(p) => p.value.x,
     };

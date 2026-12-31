@@ -123,7 +123,7 @@ impl u128 {
     pub fn from_str_radix_slice(s: &StrSlice, radix: u32) -> Result<u128, ParseIntError>
         contract 2 <= radix <= 36
     {
-        let digits = match split_plus(s) {
+        let digits = match split_plus(&s) {
             Ok(v) => v,
             Err(k) => {
                 return Result::Err(ParseIntError::new(k));
@@ -170,14 +170,14 @@ impl u128 {
 
     /// The negation modulo 2^128: `0` for `0`, `MAX - self + 1` otherwise.
     pub fn wrapping_neg(&self) -> u128 {
-        return 0 - *self;
+        return 0 - self;
     }
 
     /// `self / rhs` rounded up. Traps where `/` does.
     pub fn div_ceil(&self, rhs: u128) -> u128 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // `- q * rhs` rather than `% rhs`: each is a division in software.
-        return if *self - q * rhs != 0 { q + 1 } else { q };
+        return if self - q * rhs != 0 { q + 1 } else { q };
     }
 
     /// Gets the low 64 bits
@@ -360,8 +360,8 @@ impl u128 {
                     u128::from_u64(r),
                 ];
             }
-        } else if *self < *divisor {
-            return [u128::zero(), *self];
+        } else if self < divisor {
+            return [u128::zero(), self];
         } else {
             // A divisor past 64 bits leaves the quotient in one word. Halving
             // the dividend is what holds the wide step's own dividend below
@@ -380,17 +380,17 @@ impl u128 {
             // self >= divisor >= dn << 64 - n, so the estimate is at least one.
             assert q != 0;
             q -= 1;
-            let mut rem = *self - u128::from_u64(q) * *divisor;
-            if rem >= *divisor {
+            let mut rem = self - u128::from_u64(q) * divisor;
+            if rem >= divisor {
                 q += 1;
-                rem -= *divisor;
+                rem -= divisor;
             }
             return [u128::from_u64(q), rem];
         }
     }
 
     fn fmt_into(&self, f: &mut Formatter) {
-        self.fmt_decimal(f);
+        self.fmt_decimal(&mut f);
     }
 
     /// Convert u128 to String (for template string interpolation)
@@ -401,7 +401,7 @@ impl u128 {
     }
 
     fn fmt_decimal(&self, f: &mut Formatter) {
-        self.fmt_decimal_magnitude(f, false);
+        self.fmt_decimal_magnitude(&mut f, false);
     }
 
     /// Decimal digits of `self` with an optional sign, shared by the
@@ -592,49 +592,49 @@ fn abs_to_u128(val: i128) -> u128 {
 
 impl Display for u128 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl LowerExp for u128 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        write_int_exp_128(f, false, *self, false);
+        write_int_exp_128(&mut f, false, self, false);
     }
 }
 
 impl UpperExp for u128 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        write_int_exp_128(f, false, *self, true);
+        write_int_exp_128(&mut f, false, self, true);
     }
 }
 
 impl Inspect for u128 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Binary for u128 {
     pub fn fmt_binary(&self, f: &mut Formatter) {
-        self.fmt_base(f, 2, false, "0b");
+        self.fmt_base(&mut f, 2, false, "0b");
     }
 }
 
 impl Octal for u128 {
     pub fn fmt_octal(&self, f: &mut Formatter) {
-        self.fmt_base(f, 8, false, "0o");
+        self.fmt_base(&mut f, 8, false, "0o");
     }
 }
 
 impl LowerHex for u128 {
     pub fn fmt_lower_hex(&self, f: &mut Formatter) {
-        self.fmt_base(f, 16, false, "0x");
+        self.fmt_base(&mut f, 16, false, "0x");
     }
 }
 
 impl UpperHex for u128 {
     pub fn fmt_upper_hex(&self, f: &mut Formatter) {
-        self.fmt_base(f, 16, true, "0x");
+        self.fmt_base(&mut f, 16, true, "0x");
     }
 }
 
@@ -810,7 +810,7 @@ impl Shl for u128 {
             };
         }
         if shift == 0 {
-            return *self;
+            return self;
         }
         // 0 < shift < 64
         let s = shift as u64;
@@ -838,7 +838,7 @@ impl Shr for u128 {
             };
         }
         if shift == 0 {
-            return *self;
+            return self;
         }
         // 0 < shift < 64
         let s = shift as u64;
@@ -856,7 +856,7 @@ impl Div for u128 {
     type Output = u128;
 
     pub fn div(&self, other: &Self) -> Self::Output {
-        let result = self.div_rem(other);
+        let result = self.div_rem(&other);
         return result[0];
     }
 }
@@ -867,7 +867,7 @@ impl Rem for u128 {
     type Output = u128;
 
     pub fn rem(&self, other: &Self) -> Self::Output {
-        let result = self.div_rem(other);
+        let result = self.div_rem(&other);
         return result[1];
     }
 }
@@ -940,7 +940,7 @@ impl i128 {
     pub fn from_str_radix_slice(s: &StrSlice, radix: u32) -> Result<i128, ParseIntError>
         contract 2 <= radix <= 36
     {
-        let [is_negative, digits] = match split_sign(s) {
+        let [is_negative, digits] = match split_sign(&s) {
             Ok(p) => p,
             Err(k) => {
                 return Result::Err(ParseIntError::new(k));
@@ -1008,15 +1008,15 @@ impl i128 {
 
     /// `self / rhs` rounded toward negative infinity. Traps where `/` does.
     pub fn div_floor(&self, rhs: i128) -> i128 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // `- q * rhs` rather than `% rhs`: each is a division in software.
-        return if *self - q * rhs != 0 && (*self ^ rhs).is_negative() { q - 1 } else { q };
+        return if self - q * rhs != 0 && (self ^ rhs).is_negative() { q - 1 } else { q };
     }
 
     /// `self / rhs` rounded toward positive infinity. Traps where `/` does.
     pub fn div_ceil(&self, rhs: i128) -> i128 {
-        let q = *self / rhs;
-        return if *self - q * rhs != 0 && !(*self ^ rhs).is_negative() { q + 1 } else { q };
+        let q = self / rhs;
+        return if self - q * rhs != 0 && !(self ^ rhs).is_negative() { q + 1 } else { q };
     }
 
     /// Gets the low 64 bits (unsigned)
@@ -1041,9 +1041,9 @@ impl i128 {
         if self.is_negative() {
             // i128::MIN wraps to itself under negation; the reinterpret
             // still yields the correct magnitude 2^127.
-            return u128::from_i128(-*self);
+            return u128::from_i128(-self);
         }
-        return u128::from_i128(*self);
+        return u128::from_i128(self);
     }
 
     /// Create i128 from u128 (reinterpret bits)
@@ -1114,7 +1114,7 @@ impl i128 {
     }
 
     fn fmt_into(&self, f: &mut Formatter) {
-        self.fmt_decimal(f);
+        self.fmt_decimal(&mut f);
     }
 
     /// Convert i128 to String (for template string interpolation)
@@ -1125,7 +1125,7 @@ impl i128 {
     }
 
     fn fmt_decimal(&self, f: &mut Formatter) {
-        self.abs_u128().fmt_decimal_magnitude(f, self.is_negative());
+        self.abs_u128().fmt_decimal_magnitude(&mut f, self.is_negative());
     }
 }
 
@@ -1148,25 +1148,25 @@ impl LenientFromStr for i128 {
 
 impl Display for i128 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl LowerExp for i128 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        write_int_exp_128(f, *self < 0, abs_to_u128(*self), false);
+        write_int_exp_128(&mut f, self < 0, abs_to_u128(self), false);
     }
 }
 
 impl UpperExp for i128 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        write_int_exp_128(f, *self < 0, abs_to_u128(*self), true);
+        write_int_exp_128(&mut f, self < 0, abs_to_u128(self), true);
     }
 }
 
 impl Inspect for i128 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
@@ -1174,25 +1174,25 @@ impl Binary for i128 {
     pub fn fmt_binary(&self, f: &mut Formatter) {
         // Negative values print their 128-bit two's complement
         // pattern, matching Rust.
-        u128::from_i128(*self).fmt_base(f, 2, false, "0b");
+        u128::from_i128(self).fmt_base(&mut f, 2, false, "0b");
     }
 }
 
 impl Octal for i128 {
     pub fn fmt_octal(&self, f: &mut Formatter) {
-        u128::from_i128(*self).fmt_base(f, 8, false, "0o");
+        u128::from_i128(self).fmt_base(&mut f, 8, false, "0o");
     }
 }
 
 impl LowerHex for i128 {
     pub fn fmt_lower_hex(&self, f: &mut Formatter) {
-        u128::from_i128(*self).fmt_base(f, 16, false, "0x");
+        u128::from_i128(self).fmt_base(&mut f, 16, false, "0x");
     }
 }
 
 impl UpperHex for i128 {
     pub fn fmt_upper_hex(&self, f: &mut Formatter) {
-        u128::from_i128(*self).fmt_base(f, 16, true, "0x");
+        u128::from_i128(self).fmt_base(&mut f, 16, true, "0x");
     }
 }
 
@@ -1310,7 +1310,7 @@ impl Neg for i128 {
 
     pub fn neg(&self) -> Self::Output {
         // -x = ~x + 1 = 0 - x
-        return i128::zero() - *self;
+        return i128::zero() - self;
     }
 }
 
@@ -1382,7 +1382,7 @@ impl Shl for i128 {
             };
         }
         if shift == 0 {
-            return *self;
+            return self;
         }
         // 0 < shift < 64
         let s = shift as u64;
@@ -1411,7 +1411,7 @@ impl Shr for i128 {
             };
         }
         if shift == 0 {
-            return *self;
+            return self;
         }
         // 0 < shift < 64
         let s = shift as u64;
@@ -1429,7 +1429,7 @@ impl Div for i128 {
     type Output = i128;
 
     pub fn div(&self, other: &Self) -> Self::Output {
-        let result = self.div_rem(other);
+        let result = self.div_rem(&other);
         return result[0];
     }
 }
@@ -1629,19 +1629,19 @@ impl TryFrom<u128> for f32 {
 impl Step for u128 {
     fn next_step(&self) -> Option<u128> {
         let max = u128::from_pair(u64::MAX, u64::MAX);
-        if *self == max {
+        if self == max {
             return null;
         }
-        return Option::Some(*self + 1 as u128);
+        return Option::Some(self + 1 as u128);
     }
 }
 
 impl Step for i128 {
     fn next_step(&self) -> Option<i128> {
         let max = i128::from_pair(u64::MAX, i64::MAX);
-        if *self == max {
+        if self == max {
             return null;
         }
-        return Option::Some(*self + 1 as i128);
+        return Option::Some(self + 1 as i128);
     }
 }

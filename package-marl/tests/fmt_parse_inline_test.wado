@@ -61,7 +61,7 @@ test "parse_inline resolves underscore emphasis" {
 
 test "parse_inline reads a single * between word characters as text" {
     for let source of ["a*b+c*d", "*word*s", "(24*60*60*1e9)."] as List<String> {
-        let nodes = parse_inline(&source, &no_refs());
+        let nodes = parse_inline(source, &no_refs());
         for let node of nodes {
             assert node matches { Node::Text(_) };
         }
@@ -174,7 +174,7 @@ test "parse_inline reads an HTML comment span" {
 
 test "parse_inline reads `<!-->` and `<!--->` as empty comments" {
     for let source of ["a <!--> b -->", "a <!---> b -->"] {
-        let nodes = parse_inline(&source, &no_refs());
+        let nodes = parse_inline(source, &no_refs());
         assert nodes.get(1) == Option::Some(Node::Comment(""));
         assert nodes.get(2) == Option::Some(Node::Text(" b -->"));
     }

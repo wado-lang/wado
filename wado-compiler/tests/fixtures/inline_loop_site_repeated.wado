@@ -21,13 +21,13 @@ fn decode_at(bytes: &Array<u8>, pos: i32) -> [i32, i32] {
 fn tally(bytes: &Array<u8>, modes: &List<i32>) -> i32 {
     let mut total = 0;
     let mut pos = 0;
-    for let mode of modes {
-        if *mode == 0 {
-            let [code, len] = decode_at(bytes, pos);
+    for let mode of &modes {
+        if mode == 0 {
+            let [code, len] = decode_at(&bytes, pos);
             total += code;
             pos += len;
         } else {
-            let [code, len] = decode_at(bytes, pos);
+            let [code, len] = decode_at(&bytes, pos);
             total -= code;
             pos += len;
         }

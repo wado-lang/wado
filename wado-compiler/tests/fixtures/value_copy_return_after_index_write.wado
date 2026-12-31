@@ -11,13 +11,13 @@ struct Span {
 #[inline(never)]
 fn merged(spans: &List<Span>) -> List<Span> {
     let mut out: List<Span> = [];
-    for let s of spans {
+    for let s of &spans {
         if !out.is_empty() && s.start <= out[out.len() - 1].end + 1 {
             let last = out.len() - 1;
             out[last].end = s.end;
             continue;
         }
-        out.push(*s);
+        out.push(s);
     }
     return out;
 }
@@ -35,8 +35,8 @@ __DATA__
     "wir_not_expect:O2": ["$value_copy$"],
     "wir_contrast": {"O2": [
         {
-            "fn merged(spans: &List<Span>)": "fn merged(spans: &List<Span>, sink: &mut List<&Span>)",
-            "            out[last].end = s.end;": "            out[last].end = s.end;\n            sink.push(&out[last]);",
+            "fn merged(spans: &List<Span>)": "fn merged(spans: &List<Span>, sink: &mut List<List<Span>>)",
+            "            out[last].end = s.end;": "            out[last].end = s.end;\n            sink.push(out);",
             "merged(&spans)": "merged(&spans, &mut [])"
         }
     ]}

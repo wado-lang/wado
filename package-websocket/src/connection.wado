@@ -127,8 +127,8 @@ impl Utf8Check {
     /// follows.
     fn feed(&mut self, piece: &ByteList) -> bool {
         let mut text = builtin::replace(&mut self.tail, []);
-        text.extend(piece);
-        let Err(error) = String::try_from_utf8(&text) else {
+        text.extend(&piece);
+        let Err(error) = String::try_from_utf8(text) else {
             return true;
         };
         if error.error_len() matches { Some(_) } {
@@ -199,7 +199,7 @@ impl Connection {
     /// ignored (§7.1.7).
     pub fn push(&mut self, bytes: &ByteList) {
         if self.state != State::Closed {
-            self.decoder.push(bytes);
+            self.decoder.push(&bytes);
         }
     }
 

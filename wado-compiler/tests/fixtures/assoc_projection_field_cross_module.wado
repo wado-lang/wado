@@ -5,12 +5,12 @@
 use { Back, Held, Passed, hold, pass } from "./sub/assoc_projection_field_cross_module_lib.wado";
 
 fn go<B: Back>(b: &mut B) -> i32 {
-    let p: Passed<B> = pass(b);
+    let p: Passed<B> = pass(&mut b);
     return b.read(&p.x);
 }
 
 fn unheld<B: Back>(b: &mut B) -> i32 {
-    return match hold(b) {
+    return match hold(&mut b) {
         Some(t) => b.read(&t),
         _::Empty => -1,
     };

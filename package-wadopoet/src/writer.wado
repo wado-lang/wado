@@ -28,6 +28,7 @@ internal struct FnHead {
     internal pre: String,
     internal signature: String,
     internal name: String,
+    /// Each parameter as the argument that passes it on.
     internal params: List<String>,
     /// Each parameter's default; empty for none.
     internal defaults: List<String>,
@@ -96,7 +97,7 @@ struct Seg {
     movable: bool = false,
     /// `Close`: a blank line follows.
     blank_after: bool = false,
-    /// `FnOpen`: the name, the parameter names joined by `, `, each
+    /// `FnOpen`: the name, `FnHead::params` joined by `, `, each
     /// parameter's default (empty for none) ending in a newline, and what
     /// `prune` may do with it.
     name_start: i32 = 0,
@@ -288,14 +289,14 @@ impl CodeWriter {
             },
         };
         seg.text_start = self.buf.len();
-        self.buf.push_str(&call.callee);
+        self.buf.push_str(call.callee);
         seg.text_end = self.buf.len();
         seg.args_start = self.buf.len();
         for let mut i = 0; i < call.args.len(); i += 1 {
             if i > 0 {
                 self.buf.push_str(", ");
             }
-            self.buf.push_str(&call.args[i]);
+            self.buf.push_str(call.args[i]);
         }
         seg.args_end = self.buf.len();
         self.push_seg(seg);
@@ -321,7 +322,7 @@ impl CodeWriter {
         self.flush_text();
         let text_base = self.buf.len();
         let names_base = self.names.len();
-        self.buf.push_str(&other.buf);
+        self.buf.push_str(other.buf);
         self.names.extend(&other.names);
         let d = self.indent_level;
         for let seg of &other.segs {
@@ -349,20 +350,20 @@ impl CodeWriter {
             returns_unit: head.returns_unit,
         };
         seg.pre_start = self.buf.len();
-        self.buf.push_str(&head.pre);
+        self.buf.push_str(head.pre);
         seg.pre_end = self.buf.len();
         seg.text_start = self.buf.len();
-        self.buf.push_str(&head.signature);
+        self.buf.push_str(head.signature);
         seg.text_end = self.buf.len();
         seg.name_start = self.buf.len();
-        self.buf.push_str(&head.name);
+        self.buf.push_str(head.name);
         seg.name_end = self.buf.len();
         seg.params_start = self.buf.len();
         for let mut i = 0; i < head.params.len(); i += 1 {
             if i > 0 {
                 self.buf.push_str(", ");
             }
-            self.buf.push_str(&head.params[i]);
+            self.buf.push_str(head.params[i]);
         }
         seg.params_end = self.buf.len();
         seg.defaults_start = self.buf.len();
@@ -441,7 +442,7 @@ impl CodeWriter {
     ) -> String with E
         contract !self.pruned, "CodeWriter: nothing is interned after prune, which may drop what a key names"
     {
-        if let Some(hit) = self.interned_names.into_iter().find(&|kn| key.eq_str(&kn.0)) {
+        if let Some(hit) = self.interned_names.into_iter().find(&|kn| key.eq_str(kn.0)) {
             return hit.1;
         }
         let mut n = self.interned_names.len();
@@ -474,7 +475,7 @@ impl CodeWriter {
         let defs = self.interned_defs;
         self.interned_defs = [];
         for let def of &defs {
-            self.append(def);
+            self.append(&def);
         }
     }
 
@@ -497,9 +498,9 @@ impl CodeWriter {
         }
         let mut out = String::with_capacity(self.buf.len());
         for let seg of &self.segs {
-            self.print_seg(seg, &mut out);
+            self.print_seg(&seg, &mut out);
         }
-        out.push_str(&self.slice(self.cur.text_start, self.buf.len()));
+        out.push_str(self.slice(self.cur.text_start, self.buf.len()));
         return out;
     }
 
@@ -517,7 +518,7 @@ impl CodeWriter {
     ///
     /// A prunable function forwards when its body, apart from `note`d names, is
     /// one call returned, one call then `return;`, or one `stmt` line then
-    /// `return;`. A call to it passing its own parameters by name becomes that
+    /// `return;`. A call to it passing its own parameters on becomes that
     /// body, the call's statements and the callee's `pre` included. A call
     /// passing anything else is renamed to the inner callee instead, where the
     /// body forwards every parameter in order and runs nothing before.
@@ -599,8 +600,8 @@ impl CodeWriter {
     fn forward_calls(&mut self, items: &List<Item>, item_of: &HashMap<String, i32>) -> bool {
         let mut forwards: List<Option<Forward>> = [];
         let mut any = false;
-        for let item of items {
-            let fw = if self.segs[item.start].prunable { self.forward_of(item) } else { null };
+        for let item of &items {
+            let fw = if self.segs[item.start].prunable { self.forward_of(&item) } else { null };
             any = any || fw matches { Some(_) };
             forwards.push(fw);
         }
@@ -613,13 +614,13 @@ impl CodeWriter {
             if !site.kind matches { _::Call } {
                 continue;
             }
-            let Some(k) = self.item_called(&site, item_of) else {
+            let Some(k) = self.item_called(&site, &item_of) else {
                 continue;
             };
             let Some(fw) = forwards[k] else {
                 continue;
             };
-            if let Some(seg) = self.forward_site(i, items[k].start, &fw, items, item_of) {
+            if let Some(seg) = self.forward_site(i, items[k].start, &fw, &items, &item_of) {
                 self.segs[i] = seg;
                 changed = true;
             }
@@ -709,7 +710,7 @@ impl CodeWriter {
         // A body discarding the inner result forwards a value only where there is
         // none to discard.
         if inner.form matches { _::Discard } && !site.form matches { _::Discard } {
-            let Some(k) = self.item_called(&inner, item_of) else {
+            let Some(k) = self.item_called(&inner, &item_of) else {
                 return null;
             };
             if !self.segs[items[k].start].returns_unit {
@@ -732,7 +733,7 @@ impl CodeWriter {
         }
         if inner.pre_start != inner.pre_end
             || !self.same_text(inner.args_start, inner.args_end, head.params_start, head.params_end)
-            || !self.renamed_call_keeps_defaults(&site, &head, &inner, items, item_of) {
+            || !self.renamed_call_keeps_defaults(&site, &head, &inner, &items, &item_of) {
             return null;
         }
         return Option::Some(seg);
@@ -751,12 +752,12 @@ impl CodeWriter {
         if site.arg_count == head.param_count {
             return true;
         }
-        let Some(k) = self.item_called(inner, item_of) else {
+        let Some(k) = self.item_called(&inner, &item_of) else {
             return false;
         };
         let target = self.segs[items[k].start];
         for let mut i = site.arg_count; i < head.param_count; i += 1 {
-            if i >= target.param_count || self.default_of(head, i) != self.default_of(&target, i) {
+            if i >= target.param_count || self.default_of(&head, i) != self.default_of(&target, i) {
                 return false;
             }
         }
@@ -822,7 +823,7 @@ impl CodeWriter {
         }
         let start = self.buf.len();
         let joined = `${self.slice(a.0, a.1)}${self.slice(b.0, b.1)}`;
-        self.buf.push_str(&joined);
+        self.buf.push_str(joined);
         return [start, self.buf.len()];
     }
 
@@ -838,10 +839,10 @@ impl CodeWriter {
         for let mut i = from; i <= to; i += 1 {
             let seg = self.segs[i];
             if seg.kind matches { _::Call } {
-                reach(self.slice(seg.text_start, seg.text_end), item_of, kept, queue);
+                reach(self.slice(seg.text_start, seg.text_end), &item_of, &mut kept, &mut queue);
             }
             for let mut n = seg.names_start; n < seg.names_end; n += 1 {
-                reach(&self.names[n], item_of, kept, queue);
+                reach(self.names[n], &item_of, &mut kept, &mut queue);
             }
         }
     }
@@ -850,7 +851,7 @@ impl CodeWriter {
     fn drop_unreached(&mut self, items: &List<Item>, item_of: &HashMap<String, i32>) {
         let mut kept: List<bool> = [];
         let mut queue: List<i32> = [];
-        for let item of items {
+        for let item of &items {
             let root = !self.segs[item.start].prunable;
             kept.push(root);
             if root {
@@ -858,13 +859,13 @@ impl CodeWriter {
             }
         }
         let mut from = 0;
-        for let item of items {
-            self.reach_from(from, item.start - 1, item_of, &mut kept, &mut queue);
+        for let item of &items {
+            self.reach_from(from, item.start - 1, &item_of, &mut kept, &mut queue);
             from = item.end + 1;
         }
-        self.reach_from(from, self.segs.len() - 1, item_of, &mut kept, &mut queue);
+        self.reach_from(from, self.segs.len() - 1, &item_of, &mut kept, &mut queue);
         while let Some(k) = queue.pop() {
-            self.reach_from(items[k].start, items[k].end, item_of, &mut kept, &mut queue);
+            self.reach_from(items[k].start, items[k].end, &item_of, &mut kept, &mut queue);
         }
         let mut out: List<Seg> = [];
         let mut next = 0;
@@ -884,20 +885,20 @@ impl CodeWriter {
 
     fn print_seg(&self, seg: &Seg, out: &mut String) {
         match seg.kind {
-            _::Text => print_shifted(out, self.slice(seg.text_start, seg.text_end), seg.depth),
+            _::Text => print_shifted(&mut out, self.slice(seg.text_start, seg.text_end), seg.depth),
             _::FnOpen => {
-                print_lines(out, self.slice(seg.pre_start, seg.pre_end), seg.depth);
-                push_indent(out, seg.depth);
+                print_lines(&mut out, self.slice(seg.pre_start, seg.pre_end), seg.depth);
+                push_indent(&mut out, seg.depth);
                 out.push_str(self.slice(seg.text_start, seg.text_end));
                 out.push_str(" {\n");
             },
             _::Close => {
-                push_indent(out, seg.depth);
+                push_indent(&mut out, seg.depth);
                 out.push_str(if seg.blank_after { "}\n\n" } else { "}\n" });
             },
             _::Call => {
-                print_lines(out, self.slice(seg.pre_start, seg.pre_end), seg.depth);
-                push_indent(out, seg.depth);
+                print_lines(&mut out, self.slice(seg.pre_start, seg.pre_end), seg.depth);
+                push_indent(&mut out, seg.depth);
                 match seg.form {
                     _::Discard => {
                     },
@@ -910,13 +911,13 @@ impl CodeWriter {
                 out.push_str(");\n");
             },
             _::Line => {
-                print_lines(out, self.slice(seg.pre_start, seg.pre_end), seg.depth);
-                push_indent(out, seg.depth);
+                print_lines(&mut out, self.slice(seg.pre_start, seg.pre_end), seg.depth);
+                push_indent(&mut out, seg.depth);
                 out.push_str(self.slice(seg.text_start, seg.text_end));
                 out.push('\n');
             },
             _::Return => {
-                push_indent(out, seg.depth);
+                push_indent(&mut out, seg.depth);
                 out.push_str("return;\n");
             },
         }
@@ -958,7 +959,7 @@ impl Seg {
     /// hold that writer's from `t` and `names_base` on, `levels` deeper.
     fn moved(&self, t: i32, names_base: i32, levels: i32) -> Seg {
         return Seg {
-            ..*self,
+            ..self,
             depth: self.depth + levels,
             text_start: self.text_start + t,
             text_end: self.text_end + t,
@@ -987,7 +988,7 @@ fn print_lines(out: &mut String, lines: StrSlice, depth: i32) {
     let mut start = 0;
     for let mut i = 0; i < lines.len(); i += 1 {
         if vouched lines.byte_at(i) == b'\n' {
-            push_indent(out, depth);
+            push_indent(&mut out, depth);
             out.push_str(lines.slice(start, i + 1));
             start = i + 1;
         }
@@ -1011,7 +1012,7 @@ fn print_shifted(out: &mut String, text: StrSlice, levels: i32) {
         if c == '\n' {
             fresh = true;
         } else if fresh {
-            push_indent(out, levels);
+            push_indent(&mut out, levels);
             fresh = false;
         }
         out.push(c);

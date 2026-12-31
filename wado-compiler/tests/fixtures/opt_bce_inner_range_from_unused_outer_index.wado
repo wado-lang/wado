@@ -20,8 +20,8 @@ fn bump(cs: &mut List<Cell>) {
 }
 
 export fn run() with Stdout {
-    let mut cs: List<Cell> = [{ acc: 0.0 }, { acc: 0.0 }, { acc: 0.0 }];
-    bump(builtin::black_box(&mut cs));
+    let mut cs = builtin::black_box::<List<Cell>>([{ acc: 0.0 }, { acc: 0.0 }, { acc: 0.0 }]);
+    bump(&mut cs);
     println(`${cs[0].acc} ${cs[1].acc} ${cs[2].acc}`);
 }
 

@@ -25,12 +25,12 @@ global SETTING_WEIGHT: i64 = 32;
 
 /// The image of the codestream `bytes`.
 internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<Codestream, ImageError> {
-    let mut reader = Reader::of(bytes, ByteOrder::MostFirst);
+    let mut reader = Reader::of(&bytes, ByteOrder::MostFirst);
     if reader.number(2)? != START || reader.number(2)? != SIZE {
         return malformed();
     }
     let mut segment = reader.segment()?;
-    let [mut image, grid] = read_size(&mut segment, budget)?;
+    let [mut image, grid] = read_size(&mut segment, &mut budget)?;
     let places = (grid.across * grid.down) as i64 * image.components.len() as i64;
     budget.hold(places * SETTING_WEIGHT)?;
     let mut main = Header::of(image.components.len());
@@ -41,10 +41,11 @@ internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<
     }
     let tiles = read_tiles(&mut reader, &main, grid.across * grid.down, image.components.len())?;
     for let index of 0..<tiles.len() {
-        let Some(tile) = &tiles[index] else {
+        if let Some(tile) = &tiles[index] {
+            tile.decode(&grid.tile(index, &image.rect), &main, &mut image.components, &mut budget)?;
+        } else {
             return malformed();
-        };
-        tile.decode(&grid.tile(index, &image.rect), &main, &mut image.components, budget)?;
+        }
     }
     return Result::Ok(move image);
 }
@@ -81,7 +82,7 @@ fn read_tiles(reader: &mut Reader, main: &Header, count: i32, components: i32) -
         }
         // In place, as a tile may have many parts, and a copy takes all of them.
         if let Some(tile) = &mut tiles[index] {
-            tile.read_part(reader, &mut all_headers, end)?;
+            tile.read_part(&mut reader, &mut all_headers, end)?;
         }
         marker = if reader.left() == 0 { END } else { reader.number(2)? };
     }
@@ -147,7 +148,7 @@ fn read_size(segment: &mut Reader, budget: &mut Budget) -> Result<[Codestream, G
         return malformed();
     }
     let rect = Rect { left, top, right, bottom };
-    let grid = Grid::read(segment, &rect)?;
+    let grid = Grid::read(&mut segment, &rect)?;
     let count = segment.number(2)?;
     // "Csiz" is "1 to 16 384".
     if !(1 <= count <= 16384) || segment.left() < 3 * count {
@@ -156,7 +157,7 @@ fn read_size(segment: &mut Reader, budget: &mut Budget) -> Result<[Codestream, G
     let mut components: List<StreamComponent> = [];
     let mut held = 0 as i64;
     for let _ of 0..<count {
-        let component = StreamComponent::read(segment, &rect, held, budget)?;
+        let component = StreamComponent::read(&mut segment, &rect, held, &mut budget)?;
         held += component.len() as i64;
         components.push(move component);
     }

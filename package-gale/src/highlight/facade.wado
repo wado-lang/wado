@@ -52,7 +52,7 @@ pub fn run_cli(highlight: fn(&String) -> String, args: List<String>) with (Stder
     let mut min: u64 = 0;
     let mut max: u64 = 0;
     for let path of &opts.inputs {
-        if let Some(ns) = highlight_file(path, &opts.output_dir, highlight) {
+        if let Some(ns) = highlight_file(path, opts.output_dir, highlight) {
             if count == 0 || ns < min {
                 min = ns;
             }
@@ -97,7 +97,7 @@ fn highlight_file<S: AsStrSlice, S1: AsStrSlice>(
     let ms = elapsed as f64 / 1000000.0;
 
     let out_path = `${output_dir}/${path}.html`;
-    let created = match fs::Path::parse(&out_path) {
+    let created = match fs::Path::parse(out_path) {
         Ok(out) => fs::create_dir_all(out.parent().unwrap()),
         Err(e) => Result::Err(e),
     };
@@ -105,7 +105,7 @@ fn highlight_file<S: AsStrSlice, S1: AsStrSlice>(
         error(`cannot create output directory`, { out_path, reason: `${e}` });
         return null;
     }
-    if let Err(e) = fs::write(&out_path, &html) {
+    if let Err(e) = fs::write(out_path, &html) {
         error(`cannot write output`, { out_path, reason: `${e}` });
         return null;
     }

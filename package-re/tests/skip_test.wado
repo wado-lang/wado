@@ -46,8 +46,8 @@ test "a search that skips finds what one that reads each offset does" {
     ] as List<String> {
         let r = Regex::new(pattern).unwrap();
         for let text of &texts() {
-            let want = spans_at_each_offset(&r, text);
-            assert spans(&r, text) == want, `${pattern} in ${text:?}`;
+            let want = spans_at_each_offset(&r, &text);
+            assert spans(&r, &text) == want, `${pattern} in ${text:?}`;
             found += want.len();
         }
     }
@@ -64,8 +64,8 @@ test "a match may lie at either end of the text" {
 
 test "a text full of near misses takes linear time" {
     let text = "a".repeat(200_000);
-    assert !Regex::new("aaaaaaaaaaaaaaab").unwrap().is_match(&text);
-    assert !Regex::new("baaaaaaaaaaaaaaa").unwrap().is_match(&text);
+    assert !Regex::new("aaaaaaaaaaaaaaab").unwrap().is_match(text);
+    assert !Regex::new("baaaaaaaaaaaaaaa").unwrap().is_match(text);
 }
 
 test "a long run ahead of a landmark takes linear time" {

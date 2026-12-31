@@ -91,7 +91,7 @@ use t_OrderingPredicates from "../../grammars/ParserExec/OrderingPredicates.g4"
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/LabelAliasingAcrossLabeledAlternatives" {
     let input = "xy";
-    let result = t_LabelAliasingAcrossLabeledAlternatives::parse_start(&input);
+    let result = t_LabelAliasingAcrossLabeledAlternatives::parse_start(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -106,7 +106,7 @@ test "stage_a_parse: ParserExec/LabelAliasingAcrossLabeledAlternatives" {
 test "stage_c_output: ParserExec/LabelAliasingAcrossLabeledAlternatives" {
     let input = "xy";
     let expected = "x\ny\n";
-    let result = t_LabelAliasingAcrossLabeledAlternatives::parse_start(&input);
+    let result = t_LabelAliasingAcrossLabeledAlternatives::parse_start(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -117,7 +117,7 @@ test "stage_c_output: ParserExec/LabelAliasingAcrossLabeledAlternatives" {
 test "stage_b_oracle: ParserExec/LabelAliasingAcrossLabeledAlternatives" {
     let input = "xy";
     let expected = "(start (a (subrule x)) (a y))";
-    let result = t_LabelAliasingAcrossLabeledAlternatives::parse_start(&input);
+    let result = t_LabelAliasingAcrossLabeledAlternatives::parse_start(input);
     let actual = t_LabelAliasingAcrossLabeledAlternatives::to_string_tree(&result);
     assert actual == expected;
 }
@@ -129,7 +129,7 @@ test "stage_b_oracle: ParserExec/LabelAliasingAcrossLabeledAlternatives" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/Labels" {
     let input = "abc 34;";
-    let result = t_Labels::parse_a(&input);
+    let result = t_Labels::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -143,7 +143,7 @@ test "stage_a_parse: ParserExec/Labels" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/ListLabelForClosureContext" {
     let input = "a";
-    let result = t_ListLabelForClosureContext::parse_expression(&input);
+    let result = t_ListLabelForClosureContext::parse_expression(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -157,7 +157,7 @@ test "stage_a_parse: ParserExec/ListLabelForClosureContext" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/ListLabelsOnRuleRefStartOfAlt" {
     let input = "a and b";
-    let result = t_ListLabelsOnRuleRefStartOfAlt::parse_expression(&input);
+    let result = t_ListLabelsOnRuleRefStartOfAlt::parse_expression(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -171,7 +171,7 @@ test "stage_a_parse: ParserExec/ListLabelsOnRuleRefStartOfAlt" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/ListLabelsOnSet" {
     let input = "abc 34;";
-    let result = t_ListLabelsOnSet::parse_a(&input);
+    let result = t_ListLabelsOnSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -185,7 +185,7 @@ test "stage_a_parse: ParserExec/ListLabelsOnSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/MultipleEOFHandling" {
     let input = "x";
-    let result = t_MultipleEOFHandling::parse_prog(&input);
+    let result = t_MultipleEOFHandling::parse_prog(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -199,7 +199,7 @@ test "stage_a_parse: ParserExec/MultipleEOFHandling" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/OpenDeviceStatement_Case1" {
     let input = "OPEN DEVICE DEVICE";
-    let result = t_OpenDeviceStatement_Case1::parse_statement(&input);
+    let result = t_OpenDeviceStatement_Case1::parse_statement(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -214,7 +214,7 @@ test "stage_a_parse: ParserExec/OpenDeviceStatement_Case1" {
 test "stage_c_output: ParserExec/OpenDeviceStatement_Case1" {
     let input = "OPEN DEVICE DEVICE";
     let expected = "OPEN DEVICE DEVICE\n";
-    let result = t_OpenDeviceStatement_Case1::parse_statement(&input);
+    let result = t_OpenDeviceStatement_Case1::parse_statement(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -225,7 +225,7 @@ test "stage_c_output: ParserExec/OpenDeviceStatement_Case1" {
 test "stage_b_oracle: ParserExec/OpenDeviceStatement_Case1" {
     let input = "OPEN DEVICE DEVICE";
     let expected = "(statement OPEN DEVICE DEVICE)";
-    let result = t_OpenDeviceStatement_Case1::parse_statement(&input);
+    let result = t_OpenDeviceStatement_Case1::parse_statement(input);
     let actual = t_OpenDeviceStatement_Case1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -237,7 +237,7 @@ test "stage_b_oracle: ParserExec/OpenDeviceStatement_Case1" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/OpenDeviceStatement_Case2" {
     let input = "OPEN DEVICE DEVICE";
-    let result = t_OpenDeviceStatement_Case2::parse_statement(&input);
+    let result = t_OpenDeviceStatement_Case2::parse_statement(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -252,7 +252,7 @@ test "stage_a_parse: ParserExec/OpenDeviceStatement_Case2" {
 test "stage_c_output: ParserExec/OpenDeviceStatement_Case2" {
     let input = "OPEN DEVICE DEVICE";
     let expected = "OPEN DEVICE DEVICE\n";
-    let result = t_OpenDeviceStatement_Case2::parse_statement(&input);
+    let result = t_OpenDeviceStatement_Case2::parse_statement(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -264,7 +264,7 @@ test "stage_c_output: ParserExec/OpenDeviceStatement_Case2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/OpenDeviceStatement_Case3" {
     let input = "OPEN DEVICE DEVICE.";
-    let result = t_OpenDeviceStatement_Case2::parse_statement(&input);
+    let result = t_OpenDeviceStatement_Case2::parse_statement(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -279,7 +279,7 @@ test "stage_a_parse: ParserExec/OpenDeviceStatement_Case3" {
 test "stage_c_output: ParserExec/OpenDeviceStatement_Case3" {
     let input = "OPEN DEVICE DEVICE.";
     let expected = "OPEN DEVICE DEVICE\n";
-    let result = t_OpenDeviceStatement_Case2::parse_statement(&input);
+    let result = t_OpenDeviceStatement_Case2::parse_statement(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -290,7 +290,7 @@ test "stage_c_output: ParserExec/OpenDeviceStatement_Case3" {
 test "stage_b_oracle: ParserExec/OpenDeviceStatement_Case2" {
     let input = "OPEN DEVICE DEVICE";
     let expected = "(statement OPEN DEVICE DEVICE)";
-    let result = t_OpenDeviceStatement_Case2::parse_statement(&input);
+    let result = t_OpenDeviceStatement_Case2::parse_statement(input);
     let actual = t_OpenDeviceStatement_Case2::to_string_tree(&result);
     assert actual == expected;
 }
@@ -301,7 +301,7 @@ test "stage_b_oracle: ParserExec/OpenDeviceStatement_Case2" {
 test "stage_b_oracle: ParserExec/OpenDeviceStatement_Case3" {
     let input = "OPEN DEVICE DEVICE.";
     let expected = "(statement OPEN DEVICE DEVICE)";
-    let result = t_OpenDeviceStatement_Case2::parse_statement(&input);
+    let result = t_OpenDeviceStatement_Case2::parse_statement(input);
     let actual = t_OpenDeviceStatement_Case2::to_string_tree(&result);
     assert actual == expected;
 }
@@ -313,7 +313,7 @@ test "stage_b_oracle: ParserExec/OpenDeviceStatement_Case3" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/Optional_1" {
     let input = "x";
-    let result = t_Optional_1::parse_stat(&input);
+    let result = t_Optional_1::parse_stat(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -327,7 +327,7 @@ test "stage_a_parse: ParserExec/Optional_1" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/Optional_2" {
     let input = "if x";
-    let result = t_Optional_1::parse_stat(&input);
+    let result = t_Optional_1::parse_stat(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -341,7 +341,7 @@ test "stage_a_parse: ParserExec/Optional_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/Optional_3" {
     let input = "if x else x";
-    let result = t_Optional_1::parse_stat(&input);
+    let result = t_Optional_1::parse_stat(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -355,7 +355,7 @@ test "stage_a_parse: ParserExec/Optional_3" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/Optional_4" {
     let input = "if if x else x";
-    let result = t_Optional_1::parse_stat(&input);
+    let result = t_Optional_1::parse_stat(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -369,7 +369,7 @@ test "stage_a_parse: ParserExec/Optional_4" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/OrderingPredicates" {
     let input = "POINT AT X";
-    let result = t_OrderingPredicates::parse_expr(&input);
+    let result = t_OrderingPredicates::parse_expr(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);

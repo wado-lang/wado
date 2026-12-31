@@ -1,11 +1,10 @@
-// A local declared without a value, a reference to which a call may keep.
-// An assignment a reference may precede writes in place, behind a flag that
-// says whether the local holds storage yet. The first assignment, which no
-// reference precedes, stores: nothing reads the local before Wasm sees it set,
-// so it stays non-nullable.
+// A local declared without a value and lent to a closure. An assignment the
+// closure may precede writes in place, behind a flag that says whether the local
+// holds storage yet. The first assignment, which no closure precedes, stores:
+// nothing reads the local before Wasm sees it set, so it stays non-nullable.
 //
-// A reference a loop takes precedes every assignment in the loop, since the
-// next turn brings it first, but not one before the loop.
+// A closure a loop makes precedes every assignment in the loop, since the next
+// turn brings it first, but not one before the loop.
 struct P {
     a: i32,
     b: i32,
@@ -20,17 +19,16 @@ impl P {
 fn read_after(n: i32) -> i32 {
     let mut x: P;
     x = P { a: 1, b: 1 };
-    let r = &x;
-    builtin::black_box(r);
+    let mut r = || { x.a += 1; return x.sum(); };
     x = P { a: 5, b: n };
-    return r.a + r.b;
+    return r();
 }
 
 fn unread_after(n: i32) -> i32 {
     let mut x: P;
     x = P { a: 1, b: 1 };
-    let r = &x;
-    builtin::black_box(r);
+    let mut r = || { x.a += 1; return x.sum(); };
+    r();
     x = P { a: 5, b: n };
     return n;
 }
@@ -40,30 +38,30 @@ fn first_assigned_in_an_arm(n: i32) -> i32 {
     match n {
         _ => x = P { a: 1, b: 1 },
     }
-    let r = &x;
+    let mut r = || { x.a += 1; return x.sum(); };
     while builtin::black_box(false) {
-        builtin::black_box(r);
+        r();
     }
     x = P { a: 5, b: n };
-    return r.sum();
+    return r();
 }
 
-fn referenced_by_a_loop_after(n: i32) -> i32 {
+fn lent_by_a_loop_after(n: i32) -> i32 {
     let mut x: P;
-    let mut r = &P { a: 0, b: 0 };
+    let mut seen = 0;
     x = P { a: 1, b: 1 };
-    while r.a < 1 {
-        r = &x;
-        builtin::black_box(r);
+    while seen < 1 {
+        let mut r = || { x.a += 1; return x.sum(); };
+        seen = r();
     }
     x = P { a: 5, b: n };
-    return r.a + r.b;
+    return x.sum() + seen;
 }
 
-test "the reference reads the reassigned value" {
-    assert read_after(5) == 10;
-    assert first_assigned_in_an_arm(5) == 10;
-    assert referenced_by_a_loop_after(5) == 10;
+test "the closure reads the reassigned value" {
+    assert read_after(5) == 11;
+    assert first_assigned_in_an_arm(5) == 11;
+    assert lent_by_a_loop_after(5) == 13;
 }
 
 test "no read follows the reassignment" {
@@ -75,6 +73,6 @@ __DATA__
     "test": {},
     "wir_not_expect:O0": ["let x: ref null"],
     "wir_contrast": {"O0": [
-        {"    x = P { a: 1, b: 1 };\n    while r.a < 1 {\n        r = &x;": "    while r.a < 1 {\n        x = P { a: 1, b: 1 };\n        r = &x;"}
+        {"    x = P { a: 1, b: 1 };\n    while seen < 1 {": "    while seen < 1 {\n        x = P { a: 1, b: 1 };"}
     ]}
 }

@@ -66,10 +66,10 @@ internal fn members_present(members: &MemberDecls) -> bool {
 internal fn member_names(members: &MemberDecls) -> MemberNames {
     let mut out = MemberNames {};
     for let m of &members.methods {
-        out.add_method(&m.name, m.mutates, m.returns == "String");
+        out.add_method(m.name, m.mutates, m.returns == "String");
     }
     for let f of &members.fields {
-        out.add_field(&f.name, f.ty == "String", f.deque);
+        out.add_field(f.name, f.ty == "String", f.deque);
     }
     return out;
 }
@@ -115,9 +115,9 @@ internal fn translate_java_members<S: AsStrSlice, S1: AsStrSlice>(
         let name = member_ident(&tokens, pos, "name")?;
         pos += 1;
         if punct_is(&tokens, pos, "(") {
-            parsed.push(parse_method(&tokens, &mut pos, &name, &ty)?);
+            parsed.push(parse_method(&tokens, &mut pos, name, ty)?);
         } else {
-            fields.push(parse_field(&tokens, &mut pos, &name, &ty, &env)?);
+            fields.push(parse_field(&tokens, &mut pos, name, ty, &env)?);
         }
     }
     let mut deques: List<String> = [];
@@ -136,14 +136,14 @@ internal fn translate_java_members<S: AsStrSlice, S1: AsStrSlice>(
         // and so do the body's own locals.
         let mut menv = env;
         for let p of &m.params {
-            menv.add_local(&p.0, p.1 == "String");
+            menv.add_local(p.0, p.1 == "String");
         }
         let scoped = with_locals(&menv, &m.stmts);
         let body_wado = emit_java_stmts(&dummy, &no_rules, &m.stmts, false, &no_bindings, &scoped)?;
-        let name = to_snake_case(&m.name);
+        let name = to_snake_case(m.name);
         let mutates = mut_methods.contains(&name);
-        let returns = wado_return_type(&m.ret_java)?;
-        let source = build_method(&name, &m.params, &returns, &body_wado, mutates);
+        let returns = wado_return_type(m.ret_java)?;
+        let source = build_method(name, &m.params, returns, body_wado, mutates);
         methods.push(MemberMethod { name, mutates, returns, source });
     }
     return Result::Ok(MemberDecls { fields, methods });
@@ -163,13 +163,13 @@ struct Writers {
 /// Iterated to a fixed point, so a read-only method keeps `&self` however deep
 /// its call chain.
 fn mutating_methods(ms: &List<ParsedMethod>, deques: List<String>) -> List<String> {
-    let declared = ms.into_iter().map(|m: ParsedMethod| to_snake_case(&m.name)).collect();
+    let declared = ms.into_iter().map(|m: ParsedMethod| to_snake_case(m.name)).collect();
     let mut writers = Writers { methods: [], deques, declared };
     let mut changed = true;
     while changed {
         changed = false;
-        for let m of ms {
-            let name = to_snake_case(&m.name);
+        for let m of &ms {
+            let name = to_snake_case(m.name);
             if writers.methods.contains(&name) {
                 continue;
             }
@@ -185,7 +185,7 @@ fn mutating_methods(ms: &List<ParsedMethod>, deques: List<String>) -> List<Strin
 
 fn param_names(params: &List<[String, String]>) -> List<String> {
     let mut out: List<String> = [];
-    for let p of params {
+    for let p of &params {
         out.push(p.0);
     }
     return out;
@@ -195,45 +195,45 @@ fn param_names(params: &List<[String, String]>) -> List<String> {
 /// `scope` grows with each local the list declares, so an assignment to one is
 /// not a field write.
 fn stmts_mutate(stmts: &List<JStmt>, scope: &mut List<String>, writers: &Writers) -> bool {
-    for let s of stmts {
-        match s {
+    for let s of &stmts {
+        match &s {
             Assign(a) => {
-                if assigns_field(&a.target, scope) || expr_mutates(&a.value, scope, writers) {
+                if assigns_field(&a.target, &scope) || expr_mutates(&a.value, &scope, &writers) {
                     return true;
                 }
             },
             Local(l) => {
                 if let Some(e) = &l.init {
-                    if expr_mutates(e, scope, writers) {
+                    if expr_mutates(&e, &scope, &writers) {
                         return true;
                     }
                 }
                 scope.push(l.name);
             },
             Expr(e) => {
-                if expr_mutates(e, scope, writers) {
+                if expr_mutates(&e, &scope, &writers) {
                     return true;
                 }
             },
             Return(v) => {
-                if let Some(e) = v {
-                    if expr_mutates(e, scope, writers) {
+                if let Some(e) = &v {
+                    if expr_mutates(&e, &scope, &writers) {
                         return true;
                     }
                 }
             },
             Assert(a) => {
-                if expr_mutates(&a.cond, scope, writers) {
+                if expr_mutates(&a.cond, &scope, &writers) {
                     return true;
                 }
             },
             If(i) => {
                 // A branch's locals end with it.
-                let mut then_scope = *scope;
-                let mut els_scope = *scope;
-                if expr_mutates(&i.cond, scope, writers)
-                    || stmts_mutate(&i.then, &mut then_scope, writers)
-                    || stmts_mutate(&i.els, &mut els_scope, writers) {
+                let mut then_scope = scope;
+                let mut els_scope = scope;
+                if expr_mutates(&i.cond, &scope, &writers)
+                    || stmts_mutate(&i.then, &mut then_scope, &writers)
+                    || stmts_mutate(&i.els, &mut els_scope, &writers) {
                     return true;
                 }
             },
@@ -245,60 +245,60 @@ fn stmts_mutate(stmts: &List<JStmt>, scope: &mut List<String>, writers: &Writers
 /// Whether an assignment target names a recognizer field: `this.x`, or a bare
 /// name the method did not declare.
 fn assigns_field(target: &JExpr, scope: &List<String>) -> bool {
-    return match target {
-        Name(n) => !scope.contains(n),
+    return match &target {
+        Name(n) => !scope.contains(&n),
         Member(m) => name_is(&m.recv, "this"),
         _ => false,
     };
 }
 
 fn expr_mutates(e: &JExpr, scope: &List<String>, writers: &Writers) -> bool {
-    return match e {
+    return match &e {
         Call(c) => {
             // `System.out.print` appends to the recognizer's output sink, which
             // is a write like any field's.
             let method = call_method_name(&c.callee);
             if is_print_call(&c.callee)
-                || writers.methods.contains(&to_snake_case(&method))
-                || lexer_command(&method) matches { Some(_) } && !writers.declared.contains(&to_snake_case(&method))
-                || writes_deque(&c.callee, scope, writers) {
+                || writers.methods.contains(&to_snake_case(method))
+                || lexer_command(method) matches { Some(_) } && !writers.declared.contains(&to_snake_case(method))
+                || writes_deque(&c.callee, &scope, &writers) {
                 return true;
             }
             // The callee too: `this.bump().toString()` hides the write one
             // receiver down.
-            if expr_mutates(&c.callee, scope, writers) {
+            if expr_mutates(&c.callee, &scope, &writers) {
                 return true;
             }
-            args_mutate(&c.args, scope, writers);
+            args_mutate(&c.args, &scope, &writers);
         },
         Unary(u) => {
             assert u.op == "!" || u.op == "-", "parse_unary forms only `!` and `-`, and neither writes its operand";
-            expr_mutates(&u.operand, scope, writers);
+            expr_mutates(&u.operand, &scope, &writers);
         },
-        Member(m) => expr_mutates(&m.recv, scope, writers),
-        Cast(c) => expr_mutates(&c.operand, scope, writers),
-        Binary(b) => expr_mutates(&b.lhs, scope, writers) || expr_mutates(&b.rhs, scope, writers),
-        Paren(p) => expr_mutates(&p.inner, scope, writers),
-        New(n) => args_mutate(&n.args, scope, writers),
+        Member(m) => expr_mutates(&m.recv, &scope, &writers),
+        Cast(c) => expr_mutates(&c.operand, &scope, &writers),
+        Binary(b) => expr_mutates(&b.lhs, &scope, &writers) || expr_mutates(&b.rhs, &scope, &writers),
+        Paren(p) => expr_mutates(&p.inner, &scope, &writers),
+        New(n) => args_mutate(&n.args, &scope, &writers),
         Int(_) | Char(_) | Str(_) | Bool(_) | Attr(_) | Name(_) => false,
     };
 }
 
 fn args_mutate(args: &List<JExpr>, scope: &List<String>, writers: &Writers) -> bool {
-    return args.into_iter().any(&|a| expr_mutates(&a, scope, writers));
+    return args.into_iter().any(&|a| expr_mutates(&a, &scope, &writers));
 }
 
 /// Whether the callee is `push` or `pop` on a deque field, bare or through `this.`.
 fn writes_deque(callee: &JExpr, scope: &List<String>, writers: &Writers) -> bool {
-    let Member(m) = *callee else {
+    let Member(m) = callee else {
         return false;
     };
     if m.name != "push" && m.name != "pop" {
         return false;
     }
     let field = match &m.recv {
-        Name(n) && !scope.contains(n) => to_snake_case(n),
-        Member(r) && name_is(&r.recv, "this") => to_snake_case(&r.name),
+        Name(n) && !scope.contains(&n) => to_snake_case(n),
+        Member(r) && name_is(&r.recv, "this") => to_snake_case(r.name),
         _ => {
             return false;
         },
@@ -309,7 +309,7 @@ fn writes_deque(callee: &JExpr, scope: &List<String>, writers: &Writers) -> bool
 /// Whether the callee is a qualified `print` / `println` — the sink write. A
 /// bare one is a member method and resolves as such.
 fn is_print_call(callee: &JExpr) -> bool {
-    return match callee {
+    return match &callee {
         Member(m) => m.name == "print" || m.name == "println",
         _ => false,
     };
@@ -319,8 +319,8 @@ fn is_print_call(callee: &JExpr) -> bool {
 /// A call on anything else (`s.trim()`, `_input.LT(1).getText()`) only shares
 /// the name — it writes through no recognizer, so it is not one.
 fn call_method_name(callee: &JExpr) -> String {
-    return match callee {
-        Name(n) => *n,
+    return match &callee {
+        Name(n) => n,
         Member(m) => if name_is(&m.recv, "this") { m.name } else { "" },
         _ => "",
     };
@@ -333,30 +333,30 @@ fn scan_member_names(tokens: &List<JToken>) -> MemberNames {
     let mut out = MemberNames {};
     let mut pos = 0;
     while pos < tokens.len() {
-        skip_modifiers(tokens, &mut pos);
-        let Ok(ty) = parse_java_type(tokens, &mut pos) else {
+        skip_modifiers(&tokens, &mut pos);
+        let Ok(ty) = parse_java_type(&tokens, &mut pos) else {
             break;
         };
-        let Some(name) = ident_at(tokens, pos) else {
+        let Some(name) = ident_at(&tokens, pos) else {
             break;
         };
         pos += 1;
-        if punct_is(tokens, pos, "(") {
+        if punct_is(&tokens, pos, "(") {
             // Which methods write is a fixed point over the bodies this scan
             // precedes; a member body holds a writable handle, so none asks.
-            out.add_method(to_snake_case(&name), false, ty == "String");
-            pos = skip_parens(tokens, pos);
-            if !punct_is(tokens, pos, "{") {
+            out.add_method(to_snake_case(name), false, ty == "String");
+            pos = skip_parens(&tokens, pos);
+            if !punct_is(&tokens, pos, "{") {
                 break;
             }
-            let close = find_braced_end(tokens, pos);
+            let close = find_braced_end(&tokens, pos);
             if close matches { Err(_) } {
                 break;
             }
             pos = close.unwrap() + 1;
         } else {
-            out.add_field(to_snake_case(&name), ty == "String", map_java_deque_type(&ty) matches { Some(_) });
-            while pos < tokens.len() && !punct_is(tokens, pos, ";") {
+            out.add_field(to_snake_case(name), ty == "String", map_java_deque_type(ty) matches { Some(_) });
+            while pos < tokens.len() && !punct_is(&tokens, pos, ";") {
                 pos += 1;
             }
             if pos < tokens.len() {
@@ -370,9 +370,9 @@ fn scan_member_names(tokens: &List<JToken>) -> MemberNames {
 fn skip_parens(tokens: &List<JToken>, open: i32) -> i32 {
     let mut depth = 0;
     for let mut i = open; i < tokens.len(); i += 1 {
-        if punct_is(tokens, i, "(") {
+        if punct_is(&tokens, i, "(") {
             depth += 1;
-        } else if punct_is(tokens, i, ")") {
+        } else if punct_is(&tokens, i, ")") {
             depth -= 1;
             if depth == 0 {
                 return i + 1;
@@ -389,8 +389,8 @@ fn parse_field<S: AsStrSlice, S1: AsStrSlice>(
     ty_java: S1,
     env: &JEnv,
 ) -> Result<MemberField, String> {
-    if let Some(ty) = map_java_deque_type(&ty_java) {
-        let init = deque_field_init(tokens, pos, &name)?;
+    if let Some(ty) = map_java_deque_type(ty_java) {
+        let init = deque_field_init(&tokens, &mut pos, name)?;
         return Result::Ok(MemberField { name: to_snake_case(name), ty, init, deque: true });
     }
     let ty = match map_java_type(ty_java) {
@@ -399,19 +399,19 @@ fn parse_field<S: AsStrSlice, S1: AsStrSlice>(
             return Result::Err(`java2wado: @members: unsupported field type '${ty_java}'`);
         },
     };
-    let init = if punct_is(tokens, *pos, "=") {
-        *pos += 1;
-        let slice = collect_until_semi(tokens, pos);
+    let init = if punct_is(&tokens, pos, "=") {
+        pos += 1;
+        let slice = collect_until_semi(&tokens, &mut pos);
         let e = parse_java_expr(&slice)?;
-        emit_member_expr(&e, env)?;
-    } else if let Some(default) = java_field_default(&ty) {
+        emit_member_expr(&e, &env)?;
+    } else if let Some(default) = java_field_default(ty) {
         default;
     } else {
         return Result::Err(
             `java2wado: @members: field '${name}' needs an initializer: Java's default for a ${ty_java} is null`,
         );
     };
-    expect_punct(tokens, pos, ";", `java2wado: @members: expected ';' after field '${name}'`)?;
+    expect_punct(&tokens, &mut pos, ";", `java2wado: @members: expected ';' after field '${name}'`)?;
     // snake_cased at the declaration, as a method name is: every read of it —
     // `this.nestLevel` and the bare `nestLevel` alike — resolves through
     // `to_snake_case`, so the field must be spelled the same way.
@@ -423,16 +423,16 @@ fn parse_field<S: AsStrSlice, S1: AsStrSlice>(
 /// the subset does not model.
 fn deque_field_init<S: AsStrSlice>(tokens: &List<JToken>, pos: &mut i32, name: S) -> Result<String, String> {
     let refused = `java2wado: @members: deque field '${name}' must be initialized with an empty 'new ArrayDeque<>()'`;
-    expect_punct(tokens, pos, "=", &refused)?;
-    let slice = collect_until_semi(tokens, pos);
+    expect_punct(&tokens, &mut pos, "=", refused)?;
+    let slice = collect_until_semi(&tokens, &mut pos);
     let is_empty_deque = match parse_java_expr(&slice)? {
-        New(n) => n.args.is_empty() && deque_type_args(&n.ty) matches { Some(_) },
+        New(n) => n.args.is_empty() && deque_type_args(n.ty) matches { Some(_) },
         _ => false,
     };
     if !is_empty_deque {
         return Result::Err(refused);
     }
-    expect_punct(tokens, pos, ";", &refused)?;
+    expect_punct(&tokens, &mut pos, ";", refused)?;
     return Result::Ok("[]");
 }
 
@@ -442,13 +442,13 @@ fn parse_method<S: AsStrSlice, S1: AsStrSlice>(
     name: S,
     ret_java: S1,
 ) -> Result<ParsedMethod, String> {
-    let params = parse_params(tokens, pos)?;
-    if !punct_is(tokens, *pos, "{") {
+    let params = parse_params(&tokens, &mut pos)?;
+    if !punct_is(&tokens, pos, "{") {
         return Result::Err(`java2wado: @members: expected '{' for method '${name}'`);
     }
-    let close = find_braced_end(tokens, *pos)?;
-    let body_tokens = slice_tokens(tokens, *pos + 1, close);
-    *pos = close + 1;
+    let close = find_braced_end(&tokens, pos)?;
+    let body_tokens = slice_tokens(&tokens, pos + 1, close);
+    pos = close + 1;
     let stmts = parse_java_stmts(&body_tokens)?;
     return Result::Ok(ParsedMethod {
         name: name.to_string(),
@@ -474,7 +474,7 @@ fn emit_member_expr(e: &JExpr, env: &JEnv) -> Result<String, String> {
     let dummy = RuleAttrs { name: "" };
     let no_rules: List<RuleAttrs> = [];
     let no_bindings: List<AltBinding> = [];
-    return emit_expr(&dummy, &no_rules, e, false, &no_bindings, env);
+    return emit_expr(&dummy, &no_rules, &e, false, &no_bindings, &env);
 }
 
 /// `&self` unless the body writes: the narrower receiver is what lets a lexer
@@ -484,7 +484,7 @@ fn wado_return_type<S: AsStrSlice>(ret_java: S) -> Result<String, String> {
     if ret_java.as_str_slice() == "void" {
         return Result::Ok("");
     }
-    return map_java_type(&ret_java).ok_or(`java2wado: @members: unsupported return type '${ret_java}'`);
+    return map_java_type(ret_java).ok_or(`java2wado: @members: unsupported return type '${ret_java}'`);
 }
 
 fn build_method<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
@@ -496,8 +496,8 @@ fn build_method<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
 ) -> String {
     let recv = if mutates { "&mut self" } else { "&self" };
     let mut sig = `fn ${name}(${recv}`;
-    for let p of params {
-        sig.push_str(`, ${escape_ident(&p.0)}: ${p.1}`);
+    for let p of &params {
+        sig.push_str(`, ${escape_ident(p.0)}: ${p.1}`);
     }
     sig.push(')');
     if !returns.is_empty() {
@@ -509,30 +509,30 @@ fn build_method<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
 /// Parse a Java parameter list `( Type name (, Type name)* )`; `pos` at `(`,
 /// left just past `)`. Each param is `[name, wado_type]`.
 fn parse_params(tokens: &List<JToken>, pos: &mut i32) -> Result<List<[String, String]>, String> {
-    *pos += 1;
+    pos += 1;
     let mut ps: List<[String, String]> = [];
-    if punct_is(tokens, *pos, ")") {
-        *pos += 1;
+    if punct_is(&tokens, pos, ")") {
+        pos += 1;
         return Result::Ok(ps);
     }
     loop {
-        let ty = member_ident(tokens, *pos, "parameter type")?;
-        *pos += 1;
-        let nm = member_ident(tokens, *pos, "parameter name")?;
-        *pos += 1;
-        let wty = match map_java_type(&ty) {
+        let ty = member_ident(&tokens, pos, "parameter type")?;
+        pos += 1;
+        let nm = member_ident(&tokens, pos, "parameter name")?;
+        pos += 1;
+        let wty = match map_java_type(ty) {
             Some(t) => t,
             null => {
                 return Result::Err(`java2wado: @members: unsupported parameter type '${ty}'`);
             },
         };
         ps.push([nm, wty]);
-        if punct_is(tokens, *pos, ",") {
-            *pos += 1;
+        if punct_is(&tokens, pos, ",") {
+            pos += 1;
             continue;
         }
-        if punct_is(tokens, *pos, ")") {
-            *pos += 1;
+        if punct_is(&tokens, pos, ")") {
+            pos += 1;
             return Result::Ok(ps);
         }
         return Result::Err("java2wado: @members: expected ',' or ')' in parameter list");
@@ -540,20 +540,20 @@ fn parse_params(tokens: &List<JToken>, pos: &mut i32) -> Result<List<[String, St
 }
 
 fn skip_modifiers(tokens: &List<JToken>, pos: &mut i32) {
-    while is_modifier(tokens, *pos) {
-        *pos += 1;
+    while is_modifier(&tokens, pos) {
+        pos += 1;
     }
 }
 
 fn is_modifier(tokens: &List<JToken>, pos: i32) -> bool {
-    return match ident_at(tokens, pos) {
+    return match ident_at(&tokens, pos) {
         Some(n) => n == "public" || n == "private" || n == "protected" || n == "static" || n == "final",
         null => false,
     };
 }
 
 fn member_ident<S: AsStrSlice>(tokens: &List<JToken>, pos: i32, what: S) -> Result<String, String> {
-    return match ident_at(tokens, pos) {
+    return match ident_at(&tokens, pos) {
         Some(n) => Result::Ok(n),
         null => Result::Err(`java2wado: @members: expected ${what} identifier`),
     };
@@ -562,20 +562,20 @@ fn member_ident<S: AsStrSlice>(tokens: &List<JToken>, pos: i32, what: S) -> Resu
 /// Collect tokens from `pos` up to (not including) the next top-level `;`;
 /// leaves `pos` at the `;`. Field initializers carry no nested `;`.
 fn collect_until_semi(tokens: &List<JToken>, pos: &mut i32) -> List<JToken> {
-    let start = *pos;
-    while *pos < tokens.len() && !punct_is(tokens, *pos, ";") {
-        *pos += 1;
+    let start = pos;
+    while pos < tokens.len() && !punct_is(&tokens, pos, ";") {
+        pos += 1;
     }
-    return slice_tokens(tokens, start, *pos);
+    return slice_tokens(&tokens, start, pos);
 }
 
 /// Index of the `}` matching the `{` at `open`, tracking brace depth.
 fn find_braced_end(tokens: &List<JToken>, open: i32) -> Result<i32, String> {
     let mut depth = 0;
     for let mut i = open; i < tokens.len(); i += 1 {
-        if punct_is(tokens, i, "{") {
+        if punct_is(&tokens, i, "{") {
             depth += 1;
-        } else if punct_is(tokens, i, "}") {
+        } else if punct_is(&tokens, i, "}") {
             depth -= 1;
             if depth == 0 {
                 return Result::Ok(i);

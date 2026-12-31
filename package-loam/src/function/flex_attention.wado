@@ -22,10 +22,10 @@ internal fn flex_attention(
         // "Input Shapes (MUST be rank-4 tensors)".
         decomposed.ranked(operand, 4)?;
         decomposed.fitted([operand, 0], [query, 0], _::Equal)?;
-        heads.push(split_by_head(decomposed, body, operand, null)?);
+        heads.push(split_by_head(&decomposed, &mut body, operand, null)?);
     }
     let [q, k, v] = [heads[0], heads[1], heads[2]];
-    grouped(&site, [&q, &k, &v])?;
+    grouped(&site, &q, &k, &v)?;
     // "defaults to float32 for non-double inputs".
     let precision = if let Some(number) = softmax_precision {
         decomposed.element_numbered("softmax_precision", number)?;
@@ -37,11 +37,11 @@ internal fn flex_attention(
     }
 
     body.computes_in(ElementKind::F32);
-    let scores = body.cast_to(scored(body, &q, &k, scale), precision);
-    let scores = modified(decomposed, body, "score_mod", score_mod, scores)?;
+    let scores = body.cast_to(scored(&mut body, &q, &k, scale), precision);
+    let scores = modified(&decomposed, &mut body, "score_mod", score_mod, scores)?;
     let chances = body.node(_::Softmax, [scores], [int_holder("axis", -1)]);
-    let chances = modified(decomposed, body, "prob_mod", prob_mod, chances)?;
-    let read = by_group(body, &Heads { ..q, tensor: body.cast(chances) }, k.count, &body.cast(v.tensor));
+    let chances = modified(&decomposed, &mut body, "prob_mod", prob_mod, chances)?;
+    let read = by_group(&mut body, &Heads { ..q, tensor: body.cast(chances) }, k.count, &body.cast(v.tensor));
     body.output_like(&read, &query, &y);
     return Result::Ok(());
 }

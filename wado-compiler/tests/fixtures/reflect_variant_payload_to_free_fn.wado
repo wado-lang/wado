@@ -5,7 +5,7 @@
 // an aggregate.
 
 fn show_ref<P: Inspect>(payload: &P) -> String {
-    return `${*payload:?}`;
+    return `${payload:?}`;
 }
 
 // Same spelling as the pack in scope at the call site: the callee's own slot
@@ -18,16 +18,16 @@ fn show_value<P: Inspect>(payload: P) -> String {
 // its argument away — leaving the call under a prelude that must not name a
 // single result type.
 fn wrap<P: Inspect>(payload: &P) -> [String, String] {
-    return [show_ref(payload), show_value(*payload)];
+    return [show_ref(&payload), show_value(payload)];
 }
 
 fn render<V: ReflectVariant<CasePayloads = [..P]>, ..P: Inspect>(v: &V) -> String {
     let mut out = "";
     for let case of ReflectVariant::<V>::members() {
-        if case.holds(v) && !case.is_unit() {
-            let pair = wrap(&case.extract(v));
-            let bound = case.extract(v);
-            out = `${case.name()}:${show_ref(&case.extract(v))}:${show_value(case.extract(v))}:${show_ref(&bound)}:${pair[0]}:${pair[1]}`;
+        if case.holds(&v) && !case.is_unit() {
+            let pair = wrap(&case.extract(&v));
+            let bound = case.extract(&v);
+            out = `${case.name()}:${show_ref(&case.extract(&v))}:${show_value(case.extract(&v))}:${show_ref(&bound)}:${pair[0]}:${pair[1]}`;
         }
     }
     return out;

@@ -55,7 +55,7 @@ fn print_bytes(data: &ByteList) with Stdout {
 }
 
 fn push_hex(line: &mut String, data: &ByteList) {
-    for let b of *data {
+    for let b of data {
         line.push_str(`${b:02x}`);
     }
 }
@@ -65,7 +65,7 @@ fn read_be_u32(buf: &ByteList, offset: i32) -> u32 {
 }
 
 fn read_be_i32(buf: &ByteList, offset: i32) -> i32 {
-    return read_be_u32(buf, offset) as i32;
+    return read_be_u32(&buf, offset) as i32;
 }
 
 export fn run() with (Stdout, Stdin) {

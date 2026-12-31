@@ -39,7 +39,7 @@ internal fn lit_name<S: AsStrSlice>(text: S) -> LitName {
 
 impl Display for LitName {
     pub fn fmt(&self, f: &mut Formatter) {
-        f.write_str(wado`'${*self as String}'`);
+        f.write_str(wado`'${self as String}'`);
     }
 }
 
@@ -53,7 +53,7 @@ internal fn collect_literal_tokens(grammar: &Grammar) -> List<LitToken> {
     let mut lits = LitCollector {
         seen: [],
         result: [],
-        rule_paths: grammar.lexer_rules.into_iter().map(|r| token_kind_path(&r.name)).collect(),
+        rule_paths: grammar.lexer_rules.into_iter().map(|r| token_kind_path(r.name)).collect(),
     };
     for let rule of &grammar.parser_rules {
         for let alt of &rule.alternatives {
@@ -86,21 +86,21 @@ impl LitCollector {
     }
 
     fn taken(&self, name: &String) -> bool {
-        return self.rule_paths.contains_str(name) || self.result.into_iter().any(&|lit| lit.const_name == *name);
+        return self.rule_paths.contains_str(name) || self.result.into_iter().any(&|lit| lit.const_name == name);
     }
 
     fn collect_all(&mut self, elements: &List<Element>) {
-        for let elem of elements {
-            self.collect(elem);
+        for let elem of &elements {
+            self.collect(&elem);
         }
     }
 
     fn collect(&mut self, elem: &Element) {
-        match *elem {
+        match elem {
             Literal(l) => {
-                if !self.seen.contains_str(&l.text) {
+                if !self.seen.contains_str(l.text) {
                     self.seen.push(l.text);
-                    let const_name = self.disambiguate(literal_const_name(&l.text));
+                    let const_name = self.disambiguate(literal_const_name(l.text));
                     self.result.push(LitToken { text: l.text, const_name });
                 }
             },
@@ -162,17 +162,17 @@ fn token_slot_order(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) 
     for let mut i = 0; i < lit_tokens.len(); i += 1 {
         slots.push(TokenSlot::Lit(i));
     }
-    for let at of lexer_tokens_block(lexer_rules) {
+    for let at of lexer_tokens_block(&lexer_rules) {
         slots.push(TokenSlot::Rule(at));
     }
     let unlisted = |r: &LexerRule| r.tokens_at matches { null };
-    push_rules(&mut slots, lexer_rules, &|r| unlisted(r) && r.source matches { _::Rule } && !is_deferred(r));
-    push_rules(&mut slots, lexer_rules, &|r| unlisted(r) && r.source matches { _::Rule } && is_deferred(r));
-    push_rules(&mut slots, lexer_rules, &|r| unlisted(r) && r.source matches { _::Tokens });
-    push_rules(&mut slots, lexer_rules, &|r| r.source matches { _::Implicit });
-    let targets = numeric_targets(lexer_rules);
+    push_rules(&mut slots, &lexer_rules, &|r| unlisted(&r) && r.source matches { _::Rule } && !is_deferred(&r));
+    push_rules(&mut slots, &lexer_rules, &|r| unlisted(&r) && r.source matches { _::Rule } && is_deferred(&r));
+    push_rules(&mut slots, &lexer_rules, &|r| unlisted(&r) && r.source matches { _::Tokens });
+    push_rules(&mut slots, &lexer_rules, &|r| r.source matches { _::Implicit });
+    let targets = numeric_targets(&lexer_rules);
     push_sentinel(&mut slots, &targets, TokenSlot::Eof);
-    if !rule_name_exists(lexer_rules, "ERROR") {
+    if !rule_name_exists(&lexer_rules, "ERROR") {
         push_sentinel(&mut slots, &targets, TokenSlot::Error);
     }
     return slots;
@@ -216,8 +216,8 @@ fn push_rules(slots: &mut List<TokenSlot>, lexer_rules: &List<LexerRule>, wanted
 /// The token types the rules' numeric `-> type(N)` commands name.
 fn numeric_targets(lexer_rules: &List<LexerRule>) -> List<i32> {
     let mut targets: List<i32> = [];
-    for let rule of lexer_rules {
-        if !rule.is_fragment && let Some(target) = &rule.type_override && let Some(n) = numeric_type_target(target) {
+    for let rule of &lexer_rules {
+        if !rule.is_fragment && let Some(target) = &rule.type_override && let Some(n) = numeric_type_target(&target) {
             push_unique(&mut targets, n);
         }
     }
@@ -228,15 +228,15 @@ fn numeric_targets(lexer_rules: &List<LexerRule>) -> List<i32> {
 /// `TOKEN_NAMES` give them.
 internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> LexerTokenTable {
     let mut kinds: List<LexerTokenKind> = [];
-    let slots = token_slot_order(lexer_rules, lit_tokens);
+    let slots = token_slot_order(&lexer_rules, &lit_tokens);
     for let slot of &slots {
-        kinds.push(match *slot {
+        kinds.push(match slot {
             Number(n) => LexerTokenKind { const_name: type_target_path(&`${n}`), name: `${n}`, display: `${n}` },
             Rule(ri) => {
                 let rule = lexer_rules[ri];
                 let alias = lexer_alias_text(&rule);
                 LexerTokenKind {
-                    const_name: token_kind_path(&rule.name),
+                    const_name: token_kind_path(rule.name),
                     name: rule.name,
                     display: match alias {
                         Some(text) => `${lit_name(text)}`,
@@ -261,7 +261,7 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
             },
         });
     }
-    let numeric_types = numeric_targets(lexer_rules)
+    let numeric_types = numeric_targets(&lexer_rules)
         .into_iter()
         .filter(|n| n >= slots.len() || !slots[n] matches { Number(_) })
         .collect();
@@ -269,7 +269,7 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
 }
 
 fn rule_name_exists<S: AsStrSlice>(lexer_rules: &List<LexerRule>, name: S) -> bool {
-    return lexer_rules.into_iter().any(&|rule| !rule.is_fragment && name.eq_str(&rule.name));
+    return lexer_rules.into_iter().any(&|rule| !rule.is_fragment && name.eq_str(rule.name));
 }
 
 /// Bidirectional token-kind table: `id <-> "TokenKind::*" name`. Built once from
@@ -317,14 +317,14 @@ impl TokenKinds {
     /// Recover names for a list of ids, preserving order (the emit boundary).
     pub fn names_of(&self, ids: &List<i32>) -> List<String> {
         let mut out: List<String> = [];
-        for let id of ids {
-            out.push(self.names[*id]);
+        for let id of &ids {
+            out.push(self.names[id]);
         }
         return out;
     }
 
     pub fn build(grammar: &Grammar) -> TokenKinds {
-        let lit_tokens = collect_literal_tokens(grammar);
+        let lit_tokens = collect_literal_tokens(&grammar);
         let table = lexer_token_table(&grammar.lexer_rules, &lit_tokens);
         let mut names: List<String> = [];
         let mut by_name = HashMap::<String, i32>::new();
@@ -366,32 +366,32 @@ impl TokenKinds {
 /// pure rebuild (mirrors `ir::stamp_element`).
 internal fn resolve_kind_ids(grammar: &mut Grammar, kinds: &TokenKinds) {
     for let mut ri = 0; ri < grammar.parser_rules.len(); ri += 1 {
-        grammar.parser_rules[ri].alternatives = resolve_alts(&grammar.parser_rules[ri].alternatives, kinds);
+        grammar.parser_rules[ri].alternatives = resolve_alts(&grammar.parser_rules[ri].alternatives, &kinds);
     }
 }
 
 fn resolve_alts(alts: &List<Alternative>, kinds: &TokenKinds) -> List<Alternative> {
     return alts
         .into_iter()
-        .map(|a: Alternative| Alternative { ..a, elements: resolve_elements(&a.elements, kinds) })
+        .map(|a: Alternative| Alternative { ..a, elements: resolve_elements(&a.elements, &kinds) })
         .collect();
 }
 
 fn resolve_elements(elements: &List<Element>, kinds: &TokenKinds) -> List<Element> {
-    return elements.into_iter().map(|e: Element| resolve_element(&e, kinds)).collect();
+    return elements.into_iter().map(|e: Element| resolve_element(&e, &kinds)).collect();
 }
 
 fn resolve_element(elem: &Element, kinds: &TokenKinds) -> Element {
-    return match *elem {
-        TokenRef(t) => Element::TokenRef(TokenRefElement { ..t, kind_id: kinds.id_of(token_kind_path(&t.name)) }),
+    return match elem {
+        TokenRef(t) => Element::TokenRef(TokenRefElement { ..t, kind_id: kinds.id_of(token_kind_path(t.name)) }),
         Literal(l) => {
             let const_name = kinds.lit_names[l.text];
-            Element::Literal(LiteralElement { ..l, const_name, kind_id: kinds.id_of(&const_name) });
+            Element::Literal(LiteralElement { ..l, const_name, kind_id: kinds.id_of(const_name) });
         },
-        Repeat(rep) => Element::Repeat(RepeatElement { ..rep, element: resolve_element(&rep.element, kinds) }),
-        Group(g) => Element::Group(GroupElement { ..g, alternatives: resolve_alts(&g.alternatives, kinds) }),
-        Label(lab) => Element::Label(LabelElement { ..lab, element: resolve_element(&lab.element, kinds) }),
-        Not(n) => Element::Not(NotElement { ..n, element: resolve_element(&n.element, kinds) }),
-        _ => *elem,
+        Repeat(rep) => Element::Repeat(RepeatElement { ..rep, element: resolve_element(&rep.element, &kinds) }),
+        Group(g) => Element::Group(GroupElement { ..g, alternatives: resolve_alts(&g.alternatives, &kinds) }),
+        Label(lab) => Element::Label(LabelElement { ..lab, element: resolve_element(&lab.element, &kinds) }),
+        Not(n) => Element::Not(NotElement { ..n, element: resolve_element(&n.element, &kinds) }),
+        _ => elem,
     };
 }

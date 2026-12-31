@@ -37,7 +37,7 @@ fn writes() -> i32 {
     return reassigned_read + swapped_read;
 }
 
-affine struct Holder { counter: &mut Counter, n: i32 }
+struct Holder { counter: Shared<Counter>, n: i32 }
 
 affine struct Guard { n: i32 }
 
@@ -49,17 +49,18 @@ impl Drop for Guard {
 
 // A store into a field of a value a name holds writes that name. An index
 // assignment calls `index_assign`, which reads the value it indexes. Through a
-// reference a write lands in what the reference points to, and the drop of an
+// lent name or a cell a write lands in the place it stands for, and the drop of an
 // affine value reads what was written into it.
 fn projections(through_ref: &mut Counter) {
     let mut field_only = Pair { kept: 0, dropped_field: 0 };
     field_only.kept = 1;
     let mut index_only: List<i32> = [0];
     index_only[0] = 1;
-    through_ref.n = 2;
-    let held = Holder { counter: through_ref, n: 0 };
-    held.counter.n += 1;
-    let mut field_beside_ref = Holder { counter: through_ref, n: 0 };
+    through_ref.n = 3;
+    let cell = Shared::new(Counter { n: 0 });
+    let held = Holder { counter: cell, n: 0 };
+    held.counter.value.n += 1;
+    let mut field_beside_ref = Holder { counter: cell, n: 0 };
     field_beside_ref.n = 1;
     let mut dropped = Guard { n: 0 };
     dropped.n = 5;

@@ -17,7 +17,7 @@ global V4_HEADER: i64 = 108;
 
 /// The image of a file that begins with `BM`.
 internal fn read_bmp<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
-    let mut file = Reader::of(bytes, ByteOrder::LeastFirst);
+    let mut file = Reader::of(&bytes, ByteOrder::LeastFirst);
     file.take(10)?;
     let pixels_at = file.long(4)?;
     let header = BmpHeader::read(&mut file)?;
@@ -180,14 +180,14 @@ impl PixelForm {
 fn direct<S: Sample>(pixels: &ByteSlice, form: &PixelForm, stated: &List<i64>) -> Option<Image<S>>
     contract form.depth % 8 == 0
 {
-    let rows = form.rows(pixels)?;
+    let rows = form.rows(&pixels)?;
     let area = form.canvas.area();
     let mut samples = List::<S>::with_capacity(area.pixels() * stated.len());
     let masks: List<Mask> = stated.into_iter().map(|bits| Mask::of(bits)).collect();
     let pixel_bytes = form.depth / 8;
     for let row of rows {
         for let x of 0..<area.width() {
-            let pixel = ByteOrder::LeastFirst.number(pixels, row + x * pixel_bytes, pixel_bytes);
+            let pixel = ByteOrder::LeastFirst.number(&pixels, row + x * pixel_bytes, pixel_bytes);
             for let mask of &masks {
                 samples.push(mask.sample::<S>(pixel));
             }
@@ -228,9 +228,9 @@ fn indexed(pixels: &ByteSlice, form: &PixelForm) -> Option<ByteList> {
     }
     let area = form.canvas.area();
     let mut places = ByteList::with_capacity(area.pixels());
-    for let row of form.rows(pixels)? {
+    for let row of form.rows(&pixels)? {
         for let x of 0..<area.width() {
-            places.push(packed_number(pixels, row, x, form.depth) as u8);
+            places.push(packed_number(&pixels, row, x, form.depth) as u8);
         }
     }
     return Option::Some(places);

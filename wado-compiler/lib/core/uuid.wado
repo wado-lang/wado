@@ -57,12 +57,12 @@ pub variant ParseError {
 
 impl Display for ParseError {
     fn fmt(&self, f: &mut Formatter) {
-        let message: String = match *self {
+        let message: String = match self {
             _::InvalidLength => "not a UUID-shaped length",
             _::InvalidGroups => "hyphens, braces or the `urn:uuid:` prefix are misplaced",
             _::InvalidCharacter => "not a hex digit",
         };
-        f.write_str(&message);
+        f.write_str(message);
     }
 }
 
@@ -121,7 +121,7 @@ impl Uuid {
         if bytes.len() != 16 {
             return null;
         }
-        return Option::Some(from_byte_list(bytes));
+        return Option::Some(from_byte_list(&bytes));
     }
 
     /// The 16 bytes, most significant first.
@@ -222,7 +222,7 @@ impl Serialize for Uuid {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         if s.is_human_readable() {
             let str = self.to_string();
-            return s.serialize_string(&str);
+            return s.serialize_string(str);
         }
         s.serialize_tag(CBOR_TAG_UUID)?;
         return s.serialize_bytes(self.as_bytes().as_byte_slice());
@@ -237,7 +237,7 @@ impl Visitor for UuidVisitor {
     type Value = Uuid;
 
     fn visit_string<S: AsStrSlice>(&mut self, v: S) -> Result<Uuid, DeserializeError> {
-        return match Uuid::from_str(&v) {
+        return match Uuid::from_str(v) {
             Ok(id) => Result::Ok(id),
             Err(e) => Result::Err(DeserializeError::invalid_value(`invalid UUID: ${e}`, -1)),
         };

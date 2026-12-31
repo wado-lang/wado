@@ -69,27 +69,24 @@ theorem modStep_lt (d : ByteArray) : ∀ n q (s : Nat × Nat), s.1 < 65521 → s
   | n + 1, q, _, _, _ => modStep_lt d n (q + 1) _ (Nat.mod_lt _ (by decide)) (Nat.mod_lt _ (by decide))
 
 /-- `extend_checksum` over the `out` a member wrote at `s`, from its checksum
-of the output `X` before it: the checksum of `X` then `out`, the cells aside. -/
+of the output `X` before it: the checksum of `X` then `out`. -/
 theorem extend_from (fmt : Fmt) (X : ByteArray) (bytes : Lin) (P s : Nat) (out : ByteArray) (F : Nat)
     (hp : bytes.block.ptr = Int32.ofNat P) (hs : s + out.size < 2 ^ 31) (hF1 : max out.size 256 < F)
     (hF2 : out.size / 16 + 2049 ≤ F) (mem : Mem) (hm : Holds (P + s) out 0 out.size mem) :
-    ∃ c, «core:deflate/extend_checksum» fmt (chkOf fmt X) bytes (Int32.ofNat s) (Int32.ofNat out.size) mem F =
-      .ok (chkOf fmt (X ++ out), { mem with cells := c }) := by
+    «core:deflate/extend_checksum» fmt (chkOf fmt X) bytes (Int32.ofNat s) (Int32.ofNat out.size) mem F =
+      .ok (chkOf fmt (X ++ out), mem) := by
   have hh := holds_placed hm
   cases fmt with
-  | Raw => exact ⟨mem.cells, rfl⟩
+  | Raw => rfl
   | Zlib =>
     simp only [«core:deflate/extend_checksum»]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (lowered_eq bytes mem F)]
     have hlt := modStep_lt X X.size 0 (1, 0) (by decide) (by decide)
-    have had := TranslatedAdler32.unchecked_returns (placed s out)
-      { ptr := bytes.block.ptr, len := bytes.len, owned_bytes := 0, released := ⟨mem.cells.size⟩, owner := .Some bytes }
+    have had := TranslatedAdler32.unchecked_returns (placed s out) (viewOf bytes)
       P (TranslatedAdler32.G X 1 0 0 X.size).1 (TranslatedAdler32.G X 1 0 0 X.size).2 s out.size F hp hlt.1 hlt.2
-      hs hF2 { mem with cells := mem.cells.push 0 } ⟨hh, by simp⟩
-    rw [show chkOf .Zlib X = _ from TranslatedAdler32.spec_eq_G X, TranslatedAllocator.bind_ok _ _ _ _ _ _ had]
-    simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (drop_view_eq _ _ F rfl (by simp))]
-    refine ⟨(mem.cells.push 0).set! mem.cells.size 1, ?_⟩
+      hs hF2 mem hh
+    rw [show chkOf .Zlib X = _ from TranslatedAdler32.spec_eq_G X, TranslatedAllocator.bind_ok _ _ _ _ _ _ had,
+      TranslatedAllocator.bind_ok _ _ _ _ _ _ (finish_eq bytes mem F)]
     show (pure _ : M UInt32) _ F = _
     rw [TranslatedAllocator.pure_ok]
     have hg : TranslatedAdler32.G (placed s out) (TranslatedAdler32.G X 1 0 0 X.size).1
@@ -101,13 +98,10 @@ theorem extend_from (fmt : Fmt) (X : ByteArray) (bytes : Lin) (P s : Nat) (out :
   | Gzip =>
     simp only [«core:deflate/extend_checksum»]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (lowered_eq bytes mem F)]
-    have hcrc := TranslatedCrc32.unchecked_returns (placed s out)
-      { ptr := bytes.block.ptr, len := bytes.len, owned_bytes := 0, released := ⟨mem.cells.size⟩, owner := .Some bytes }
-      P s out.size F (chkOf .Gzip X) hp hs hF1 { mem with cells := mem.cells.push 0 } ⟨hh, by simp⟩
-    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hcrc]
-    simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (drop_view_eq _ _ F rfl (by simp))]
-    refine ⟨(mem.cells.push 0).set! mem.cells.size 1, ?_⟩
+    have hcrc := TranslatedCrc32.unchecked_returns (placed s out) (viewOf bytes)
+      P s out.size F (chkOf .Gzip X) hp hs hF1 mem hh
+    rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hcrc,
+      TranslatedAllocator.bind_ok _ _ _ _ _ _ (finish_eq bytes mem F)]
     show (pure _ : M UInt32) _ F = _
     rw [TranslatedAllocator.pure_ok]
     have hg : go crcByte (placed s out) out.size s (chkOf .Gzip X ^^^ 0xFFFFFFFF) =
@@ -120,26 +114,16 @@ theorem chkOf_empty (fmt : Fmt) : chkOf fmt .empty = initChk fmt := by cases fmt
 
 /-- Of an output that holds `out` and then `y`: `y` is under 2^31 bytes, and
 `extend_checksum` over it, from the checksum of `X`, is the checksum of `X`
-then `y`, the cells aside. -/
+then `y`. -/
 theorem OutG.extend {base s : Nat} {pre : ByteArray} {S E : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
     {out y : ByteArray} {mem : Mem} {F : Nat} (fmt : Fmt) (X : ByteArray)
     (h : OutG base s pre S E Fr bytes (out ++ y) mem) (hF : 2 ^ 31 < F) :
-    y.size < 2 ^ 31 ∧ ∃ c, «core:deflate/extend_checksum» fmt (chkOf fmt X) bytes (Int32.ofNat (s + out.size))
-      (Int32.ofNat y.size) mem F = .ok (chkOf fmt (X ++ y), { mem with cells := c }) := by
+    y.size < 2 ^ 31 ∧ «core:deflate/extend_checksum» fmt (chkOf fmt X) bytes (Int32.ofNat (s + out.size))
+      (Int32.ofNat y.size) mem F = .ok (chkOf fmt (X ++ y), mem) := by
   obtain ⟨P, B, cap, hp, -, hcap, hcB, hB31, -, -, -, hH⟩ := h
   have hy : (out ++ y).size = out.size + y.size := ByteArray.size_append
   exact ⟨by omega, extend_from fmt X bytes P (s + out.size) y F (by rw [hp]) (by omega) (by omega) (by omega) mem
     (holds_suffix hH)⟩
-
-/-- The output and the heap around it read no cell. -/
-theorem OutG.recells {base s : Nat} {pre : ByteArray} {S E : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
-    {out : ByteArray} {mem : Mem} (hFr : ∀ m (c : Array Int), Fr m → Fr { m with cells := c })
-    (h : OutG base s pre S E Fr bytes out mem) (c : Array Int) :
-    OutG base s pre S E Fr bytes out { mem with cells := c } := by
-  obtain ⟨P, B, cap, h1, h2, h3, h4, h5, h6, h7, ⟨hb1, hb2, hb3, hF, hp, hO, hS, hA, bs, bins, fr, k, hh, hfr, hk⟩,
-    hH⟩ := h
-  exact ⟨P, B, cap, h1, h2, h3, h4, h5, h6, h7, ⟨hb1, hb2, hb3, hFr _ c hF, hp, hO, hS, hA, bs, bins, fr, k,
-    TranslatedAllocator.heap_recell hh c, hfr, hk⟩, hH⟩
 
 /-- How `decode_body` leaves, from a member's output `out0` with the checksum
 of `X` and the size `t`: as `decode_blocks` does, with the output `out0` and
@@ -213,18 +197,16 @@ theorem decode_body_resumes (L : Loop input data a Pi mi Q o base s mx Lc w F pr
     rw [ByteArray.size_append, i32_sub _ _ (by omega), show s + (out.size + y.size) - (s + out.size) = y.size by omega]
   rcases r with _ | e
   · obtain ⟨st', pos', b', out', bytes', hRo, hs', hB', hf', hlo', hb', rfl, hO, y, rfl⟩ := hD
-    obtain ⟨hy, c, hx⟩ := OutG.extend z.format X hO hFo
+    obtain ⟨hy, hx⟩ := OutG.extend z.format X hO hFo
     simp only [withB, outWith, hout, hck, hlen]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hx]
-    refine ⟨_, _, rfl, st', pos', b', bytes', y, hRo, hs', hB', hf', hlo', hb', ?_,
-      OutG.recells (fun _ _ h => h) hO c⟩
+    refine ⟨_, _, rfl, st', pos', b', bytes', y, hRo, hs', hB', hf', hlo', hb', ?_, hO⟩
     simp only [withB, outWith, htot, cast_i32_u32 _ hy]
   · obtain ⟨he, st', o', blk, lb, bytes', out', rfl, hc', hm', rfl, hO, hS, y, rfl⟩ := hD
-    obtain ⟨hy, c, hx⟩ := OutG.extend z.format X hO hFo
+    obtain ⟨hy, hx⟩ := OutG.extend z.format X hO hFo
     simp only [withB, outWith, hout, hck, hlen]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hx]
-    refine ⟨_, _, rfl, he, st', _, blk, lb, bytes', y, ?_, hc', hm', rfl,
-      OutG.recells (fun _ _ h => h) hO c, fun h => ⟨(hS h).1.recells c, (hS h).2⟩⟩
+    refine ⟨_, _, rfl, he, st', _, blk, lb, bytes', y, ?_, hc', hm', rfl, hO, hS⟩
     simp only [withB, outWith, htot, cast_i32_u32 _ hy]
 
 /-- `decode_body`, on a member's stream `z` whose blocks start at `pos` in the

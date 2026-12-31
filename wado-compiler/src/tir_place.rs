@@ -217,18 +217,26 @@ pub fn borrowed(expr: &TirExpr) -> Option<&TirExpr> {
     }
 }
 
-/// The reference a reborrow `&*r` or `&mut *r` lends again, where it has the
-/// reborrow's own type. A cast reinterpreting `r` is part of it: `&mut *(h as
-/// &mut T)` lends `h as &mut T`.
+/// The reference a reborrow `&*r` or `&mut *r` lends again. A `&mut *r` of
+/// another type than `r` takes a `&mut` out of a `&`, which `r` does not stand
+/// for; a `&mut T` stands wherever a `&T` does. A cast reinterpreting `r` is
+/// part of it: `&mut *(h as &mut T)` lends `h as &mut T`.
 #[must_use]
 pub fn reborrowed(expr: &TirExpr) -> Option<&TirExpr> {
-    match &borrowed(expr)?.kind {
-        TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: reference,
-        } if reference.type_id == expr.type_id => Some(reference),
-        _ => None,
-    }
+    let (step, place) = step(expr)?;
+    let TirExprKind::Unary {
+        op: TirUnaryOp::Deref,
+        expr: reference,
+    } = &place.kind
+    else {
+        return None;
+    };
+    let stands = match step {
+        Step::Ref => true,
+        Step::MutRef => reference.type_id == expr.type_id,
+        Step::Field | Step::Payload | Step::Index | Step::Deref => false,
+    };
+    stands.then_some(&**reference)
 }
 
 /// [`reborrowed`], taken out of `expr`.

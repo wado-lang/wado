@@ -20,11 +20,10 @@ impl Fields for FakeFields {
         resume Fields::backed_by(Names { names: ["host"] })
     }
     fn has(&mut self, this: &Fields, name: FieldName) -> bool {
-        let Some(held) = this.backing::<Names>() else { unreachable(); };
-        resume held.names.contains_str(name as String);
+        resume this.backing::<Names>().names.contains_str(name as String);
     }
     fn drop(&mut self, this: Fields) {
-        let _ = this.backing::<Names>();
+        assert this.is_backed_by::<Names>();
         resume ()
     }
     ..trap

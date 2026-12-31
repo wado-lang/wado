@@ -1,18 +1,18 @@
 // A capture taken `&mut`, or indexed before a `&mut self` method, is written
-// in place, and so is one written through a reference it holds.
+// in place, and so is one whose field is written.
 
 use { println, Stdout } from "core:cli";
 
 fn bump(x: &mut i32) {
-    *x += 1;
+    x += 1;
 }
 
 fn call(f: &mut fn()) {
     f();
 }
 
-affine struct Holder {
-    r: &mut List<i32>,
+struct Holder {
+    r: List<i32>,
 }
 
 export fn run() with Stdout {
@@ -32,10 +32,9 @@ export fn run() with Stdout {
     call(&mut || grid[0].push(3));
     println(`grid=${grid:?}`);
 
-    let mut xs: List<i32> = [];
-    let mut h = Holder { r: &mut xs };
+    let mut h = Holder { r: [] };
     call(&mut || h.r.push(1));
-    println(`xs=${xs:?}`);
+    println(`xs=${h.r:?}`);
 }
 
 __DATA__

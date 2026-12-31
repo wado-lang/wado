@@ -17,7 +17,7 @@ internal fn body_names_word<S: AsStrSlice>(body: S, word: &String) -> bool {
     while i < n {
         let [end, spans] = inert_at(&src, i, n);
         if end > i {
-            if spans.into_iter().any(&|s: [i32, i32]| body_names_word(src.slice(s.0, s.1), word)) {
+            if spans.into_iter().any(&|s: [i32, i32]| body_names_word(src.slice(s.0, s.1), &word)) {
                 return true;
             }
             i = end;
@@ -36,33 +36,33 @@ internal fn body_names_word<S: AsStrSlice>(body: S, word: &String) -> bool {
 /// the matching `)`. Else `null`. Shared by op collection and the call-site
 /// rewrite, so both agree on what a call is and where it ends.
 internal fn this_call_at(src: &StrSlice, i: i32, n: i32) -> Option<[String, i32]> {
-    return call_at(src, i, n, "this", ".");
+    return call_at(&src, i, n, "this", ".");
 }
 
 /// The rewritten form: `Foo::<method>(...)`. Recognizing it too keeps
 /// `body_is_base_calls_only` answering the same across the rewrite.
 fn base_call_at<S: AsStrSlice>(src: &StrSlice, i: i32, n: i32, base: S) -> Option<[String, i32]> {
-    return call_at(src, i, n, base, "::");
+    return call_at(&src, i, n, base, "::");
 }
 
 fn call_at<S: AsStrSlice, S1: AsStrSlice>(src: &StrSlice, i: i32, n: i32, receiver: S, sep: S1) -> Option<[String, i32]> {
-    if !word_at(src, i, n, receiver) {
+    if !word_at(&src, i, n, receiver) {
         return null;
     }
-    let after = skip_ws(src, i + receiver.len(), n);
-    if !text_at(src, after, n, sep) {
+    let after = skip_ws(&src, i + receiver.len(), n);
+    if !text_at(&src, after, n, sep) {
         return null;
     }
-    let name_start = skip_ws(src, after + sep.len(), n);
-    let name_stop = name_end(src, name_start, n);
+    let name_start = skip_ws(&src, after + sep.len(), n);
+    let name_stop = name_end(&src, name_start, n);
     if name_stop == name_start {
         return null;
     }
-    let paren = skip_ws(src, name_stop, n);
+    let paren = skip_ws(&src, name_stop, n);
     if paren >= n || src.byte_at(paren) != b'(' {
         return null;
     }
-    let close = match_delim(src, paren, n, b'(', b')')?;
+    let close = match_delim(&src, paren, n, b'(', b')')?;
     return Option::Some([src.slice(name_start, name_stop).to_string(), close]);
 }
 

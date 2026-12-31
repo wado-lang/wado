@@ -67,7 +67,7 @@ pub global ENTER_TREE: String = #"cd "$0" && export MISE_TRUSTED_CONFIG_PATHS="$
 /// reads the checkout it starts in, since cargo stops at a
 /// `.cargo/config.toml` above the tree that it cannot read.
 pub fn running_reviewed(command: Command, tree: &String, output: &String) -> Command {
-    return command.grant_read(".").grant_write(*tree).grant_write(*output);
+    return command.grant_read(".").grant_write(tree).grant_write(output);
 }
 
 /// One run of a program: whether it exited 0, and how it ended with the end of
@@ -188,7 +188,7 @@ impl Workspace {
             );
         }
         if let Some(runner) = &self.runner {
-            out.extend(&running_tools(runner));
+            out.extend(&running_tools(&runner));
         }
         return out;
     }
@@ -304,7 +304,7 @@ impl Workspace {
     /// The most calls of tool `name` one review makes, where it has a limit.
     pub fn call_limit(&self, name: &String) -> Option<i32> {
         return match &self.runner {
-            Some(runner) && *name == "Run" => Some(runner.runs),
+            Some(runner) && name == "Run" => Some(runner.runs),
             _ => null,
         };
     }
@@ -313,7 +313,7 @@ impl Workspace {
     /// again, and so worth keeping beside the call. A Run's output is; Read's,
     /// say, can be read again.
     pub fn observes(&self, name: &String) -> bool {
-        return *name == "Run";
+        return name == "Run";
     }
 
     /// What tool `name` returns for `input`, or the error to report to the
@@ -322,39 +322,39 @@ impl Workspace {
         // A reply names paths as the model does: from the root, not the host's
         // directory the tree is checked out in.
         let host = `${self.root}/`;
-        return match self.dispatch(name, input) {
-            Ok(out) => Ok(clip(out.replace(&host, ""))),
-            Err(e) => Err(e.replace(&host, "")),
+        return match self.dispatch(&name, &input) {
+            Ok(out) => Ok(clip(out.replace(host, ""))),
+            Err(e) => Err(e.replace(host, "")),
         };
     }
 
     fn dispatch(&self, name: &String, input: &Value) -> Result<String, String> with (Preopens, Process) {
         return Ok(match name {
-            "Read" => self.read(&input_of::<ReadInput>(input)?)?,
-            "Grep" => self.grep(&input_of::<GrepInput>(input)?)?,
-            "Glob" => self.glob(&input_of::<GlobInput>(input)?)?,
-            "FindSymbol" | "FindReferences" => self.find(name, &input_of::<SymbolInput>(input)?)?,
+            "Read" => self.read(&input_of::<ReadInput>(&input)?)?,
+            "Grep" => self.grep(&input_of::<GrepInput>(&input)?)?,
+            "Glob" => self.glob(&input_of::<GlobInput>(&input)?)?,
+            "FindSymbol" | "FindReferences" => self.find(&name, &input_of::<SymbolInput>(&input)?)?,
             "Write" | "Run" && self.runner matches { null } => {
-                return Err(`no tool named ${*name}`);
+                return Err(`no tool named ${name}`);
             },
-            "Write" => self.write(&input_of::<WriteInput>(input)?)?,
-            "Run" => self.run(&input_of::<RunInput>(input)?)?,
+            "Write" => self.write(&input_of::<WriteInput>(&input)?)?,
+            "Run" => self.run(&input_of::<RunInput>(&input)?)?,
             _ => {
-                return Err(`no tool named ${*name}`);
+                return Err(`no tool named ${name}`);
             },
         });
     }
 
     fn find(&self, which: &String, input: &SymbolInput) -> Result<String, String> with Preopens {
         let Some(symbols) = self.symbols else {
-            return Err(`no tool named ${*which}`);
+            return Err(`no tool named ${which}`);
         };
         let full = self.resolve(&input.path)?;
         let path = match full.strip_prefix(`${self.root}/`) {
             Some(relative) => relative.to_string(),
             null => "",
         };
-        let found = if *which == "FindSymbol" {
+        let found = if which == "FindSymbol" {
             symbols.find_symbol(&input.name, &path);
         } else {
             symbols.find_references(&input.name, &path, &self.root);
@@ -365,10 +365,10 @@ impl Workspace {
 
     fn write(&self, input: &WriteInput) -> Result<String, String> with Preopens {
         let path = self.resolve(&input.file_path)?;
-        if let Some(parent) = fs::Path::parse(&path).unwrap().parent() {
-            fs::create_dir_all(&parent).map_err(&|e| `${e}`)?;
+        if let Some(parent) = fs::Path::parse(path).unwrap().parent() {
+            fs::create_dir_all(parent).map_err(&|e| `${e}`)?;
         }
-        fs::write(&path, &input.content).map_err(&|e| `${e}`)?;
+        fs::write(path, &input.content).map_err(&|e| `${e}`)?;
         return Ok(`Wrote ${input.file_path}`);
     }
 
@@ -383,7 +383,7 @@ impl Workspace {
     /// the tree's root within `timeout` seconds, or why it could not start.
     pub fn run_command(&self, command: &List<String>, timeout: i32) -> Result<Ran, String> with Process {
         let runner = self.runner.expect("only a workspace with a runner runs a program");
-        if command.is_empty() || !runner.programs.contains_str(&command[0]) {
+        if command.is_empty() || !runner.programs.contains_str(command[0]) {
             return Err(`the program must be one of: ${runner.programs.join(", ")}`);
         }
         // `core:process` starts a child where the guest's grant is, so the
@@ -393,7 +393,7 @@ impl Workspace {
             `export CARGO_TARGET_DIR="$PWD/$1" PATH="$2\${2:+:}$PATH"; ${ENTER_TREE} && shift 2 && exec "$@"`, self.root,
             runner.target_dir, runner.tool_path,
         ] as List<String>;
-        args.extend(command);
+        args.extend(&command);
         let run = running_reviewed(Command::new("timeout").args(args), &self.root, &runner.target_dir)
             .env("CARGO_HOME", runner.cargo_home)
             .env("RUSTUP_HOME", runner.rustup_home)
@@ -444,7 +444,7 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
     /// the reviewer's Run to meet.
     pub fn prebuild(&self, changed: &List<String>) with (Process, Preopens) {
         let mut commands: List<List<String>> = [];
-        for let manifest of self.package_manifests(changed) {
+        for let manifest of self.package_manifests(&changed) {
             commands.push(["cargo", "test", "--no-run", "--manifest-path", manifest]);
         }
         commands.push(["cargo", "build", "--bin", "wado"]);
@@ -462,7 +462,7 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
     /// workspace's own manifest holds, names none.
     internal fn package_manifests(&self, paths: &List<String>) -> List<String> with Preopens {
         let mut out: List<String> = [];
-        for let path of paths {
+        for let path of &paths {
             // A changed name that reads as a drive, such as `C:x`, has no
             // directory a manifest could sit in.
             let Ok(changed) = fs::Path::parse(path) else {
@@ -472,7 +472,7 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
             while let Some(d) = dir && !d.is_preopen() {
                 let manifest = `${d}/Cargo.toml`;
                 if fs::exists(`${self.root}/${manifest}`) {
-                    if !out.contains_str(&manifest) {
+                    if !out.contains_str(manifest) {
                         out.push(manifest);
                     }
                     break;
@@ -488,11 +488,11 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
             return Err("offset must be at least 0 and limit at least 1");
         }
         let path = self.resolve(&input.file_path)?;
-        let meta = fs::metadata(&path).map_err(&|e| `${e}`)?;
+        let meta = fs::metadata(path).map_err(&|e| `${e}`)?;
         if meta.type matches { _::Directory } {
             return Err(`${input.file_path} is a directory; use Glob to list it`);
         }
-        let text = String::from_utf8_lossy(fs::read(&path).map_err(&|e| `${e}`)?);
+        let text = String::from_utf8_lossy(fs::read(path).map_err(&|e| `${e}`)?);
         if text.is_empty() {
             return Ok(`${input.file_path} is empty.`);
         }
@@ -617,12 +617,12 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
 
     /// `path` inside the root, or an error when it leaves the root.
     fn resolve(&self, path: &String) -> Result<String, String> {
-        let root = fs::Path::parse(&self.root).unwrap();
+        let root = fs::Path::parse(self.root).unwrap();
         // Or no path would compare as inside it.
         assert root.as_str_slice() == self.root.as_str_slice(), "a workspace's root must be spelled as a Path spells it";
-        let full = root.join(unrooted(path)).map_err(&|e| `${e}`)?;
+        let full = root.join(unrooted(&path)).map_err(&|e| `${e}`)?;
         if full.as_str_slice() != self.root.as_str_slice() && !full.starts_with(`${self.root}/`) {
-            return Err(`${*path} is outside the repository`);
+            return Err(`${path} is outside the repository`);
         }
         return Ok(full.to_string());
     }
@@ -634,7 +634,7 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
     fn anchor(&self, glob: &String) -> String {
         let [negation, body] = match glob.strip_prefix("!") {
             Some(rest) => ["!", rest.to_string()],
-            null => ["", *glob],
+            null => ["", glob],
         };
         let rooted = if body.contains("/") { `${under_preopen(&self.root)}/${unrooted(&body)}` } else { body };
         return `${negation}${rooted}`;
@@ -665,7 +665,7 @@ fn unrooted(path: &String) -> String {
 }
 
 fn input_of<T: Deserialize>(input: &Value) -> Result<T, String> {
-    return from_value::<T>(input).map_err(&|e| `invalid input: ${e}`);
+    return from_value::<T>(&input).map_err(&|e| `invalid input: ${e}`);
 }
 
 fn page(lines: &List<String>, offset: i32, limit: i32) -> Result<String, String> {
@@ -675,7 +675,7 @@ fn page(lines: &List<String>, offset: i32, limit: i32) -> Result<String, String>
     let mut out = "";
     let end = if limit == 0 || limit > lines.len() - offset { lines.len() } else { offset + limit };
     for let i of offset..<end {
-        out.push_str(&lines[i]);
+        out.push_str(lines[i]);
         out.push_str("\n");
     }
     return Ok(out);

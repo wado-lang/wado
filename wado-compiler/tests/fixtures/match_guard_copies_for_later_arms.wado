@@ -157,10 +157,12 @@ fn lent_scrutinee() -> i32 {
 }
 
 fn scrutinee_through_a_reference() -> i32 {
-    let bag = Bag { xs: list(3), n: 0 };
-    let r = &bag;
-    return match r {
-        _ && grow_bag(bag) > 100 => 0,
+    return lent_parameter(&Bag { xs: list(3), n: 0 });
+}
+
+fn lent_parameter(r: &Bag) -> i32 {
+    return match &r {
+        _ && grow_bag(r) > 100 => 0,
         { xs, .. } => xs.len(),
     };
 }

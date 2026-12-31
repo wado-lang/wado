@@ -1,0 +1,71 @@
+// While a place is lent by `&mut` nothing else uses it, a part of it or what
+// holds it, and while it is lent by `&` nothing writes one of them. A call's
+// lends last until it returns, an arm's, a loop's and a handler's until its
+// body ends.
+
+struct P { x: i32, y: i32, o: Option<i32> }
+
+interface Tick { fn tick() -> i32; }
+
+struct Ticker { n: i32 }
+
+impl Tick for Ticker {
+    fn tick(&mut self) -> i32 {
+        self.n += 1;
+        resume self.n;
+    }
+}
+
+fn two(a: &mut P, b: &P) { a.x = b.x; }
+
+fn both(a: &mut i32, b: &mut i32) { a = 1; b = 2; }
+
+fn take(a: &P, b: P) -> i32 { return a.x + b.x; }
+
+fn run(f: &mut fn(), p: &mut P) { f(); p.x = 1; }
+
+fn first(l: &mut List<P>) -> &mut P { yield &mut l[0]; }
+
+fn bump(v: &mut i32) -> bool { v += 1; return true; }
+
+test "lends exclude other uses" {
+    let mut p = P { x: 1, y: 2, o: null };
+    two(&mut p, &p);
+    take(&p, move p);
+    p = P { x: 1, y: 2, o: null };
+    let mut l: List<P> = [p, p];
+    two(&mut l[0], &l[1]);
+    let mut q = Option::Some(p);
+    if let Some(v) = &mut q { v.x = 1; q = null; }
+    match &q { Some(v) => { q = Some(v); }, _ => {} }
+    for let v of &l { l.push(v); }
+    run(&mut || { p.y += 1; }, &mut p);
+    both(&mut first(&mut l).x, &mut l[1].y);
+    match &mut p.o { Some(v) => { p.x = 3; v += 1; p.o = null; }, _ => {} }
+    match &mut p.o { Some(v) && bump(&mut v) => {}, _ => {} }
+    let mut n = 0;
+    let mut add = || { n += 1; };
+    match &mut n { m => { add(); m += 1; } }
+    let mut t = Ticker { n: 0 };
+    with Tick => &mut t do { assert Tick::tick() == t.n; }
+}
+
+__DATA__
+{
+  "compile_error": ":33:18: analysis error: `&mut p` and `&p` are of one place, and this call holds both at once",
+  "compile_error_codes": ["LENT_PLACE_USE"],
+  "test": {},
+  "compile_errors_contains": [
+    ":34:19: analysis error: `&p` and `move p` are of one place, and this call holds both at once",
+    ":37:21: analysis error: `&mut l[0]` and `&l[1]` are of one place, and this call holds both at once",
+    ":39:40: analysis error: `q` is written while `&mut q` is lent, until the arm ends",
+    ":40:29: analysis error: `q` is written while `&q` is lent, until the arm ends",
+    ":41:23: analysis error: `l` is written while `&l` is lent, until the loop ends",
+    ":42:37: analysis error: a closure lent `p.y` and `&mut p` are of one place, and this call holds both at once",
+    ":43:37: analysis error: `&mut l` and `&mut l[1].y` are of one place, and this call holds both at once",
+    ":44:52: analysis error: `p.o` is written while `&mut p.o` is lent, until the arm ends",
+    ":45:43: analysis error: `v` is written in a guard, which only tests the arm; write it in the arm's body",
+    ":48:27: analysis error: `n` is written while `&mut n` is lent, until the arm ends",
+    ":50:53: analysis error: `t.n` is used while `&mut t` is lent, while the handler is installed"
+  ]
+}

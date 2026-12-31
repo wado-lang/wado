@@ -16,11 +16,11 @@ impl<T: Holder> Holder for Wrap<T> {
 fn need<H: Holder<Item = List<i32>>>(_h: &H) {}
 
 fn pinned<T: Holder<Item = i32>>(w: &Wrap<T>) {
-    need(w);
+    need(&w);
 }
 
 fn free<T: Holder>(w: &Wrap<T>) {
-    need(w);
+    need(&w);
 }
 
 export fn run() {}

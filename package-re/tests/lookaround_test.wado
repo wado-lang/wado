@@ -35,11 +35,11 @@ fn answers(r: &Regex, text: &String) -> String {
 /// of the whole text.
 fn agrees(pattern: &String, texts: &List<String>) -> i32 {
     let r = Regex::new(pattern).unwrap();
-    let by_table = Regex::new(`(?:${*pattern})(?=)`).unwrap();
+    let by_table = Regex::new(`(?:${pattern})(?=)`).unwrap();
     let mut found = 0;
-    for let text of texts {
-        let got = answers(&r, text);
-        assert got == answers(&by_table, text), `${*pattern} in ${*text:?}`;
+    for let text of &texts {
+        let got = answers(&r, &text);
+        assert got == answers(&by_table, &text), `${pattern} in ${text:?}`;
         found += r.find_iter(text).count();
     }
     return found;
@@ -113,9 +113,9 @@ test "an iterator over close matches goes on from a table" {
     }
     for let pattern of [#"(?<=a)b"#, #"(?<!a)b+"#, #"(?<=(a))(b)"#, #"(?<=[ab]{1,9} )\S+"#] as List<String> {
         let r = Regex::new(pattern).unwrap();
-        let mut by_table = Regex::new(`(?:${pattern})(?=)`).unwrap().captures_iter(&text);
+        let mut by_table = Regex::new(`(?:${pattern})(?=)`).unwrap().captures_iter(text);
         let mut found = 0;
-        for let caps of r.captures_iter(&text) {
+        for let caps of r.captures_iter(text) {
             let want = by_table.next().unwrap();
             for let i of 0..<want.len() {
                 assert `${caps.get(i):?}` == `${want.get(i):?}`, `${pattern}, match ${found}`;
@@ -129,7 +129,7 @@ test "an iterator over close matches goes on from a table" {
 
 test "a lookbehind keeps a search linear" {
     let text = "a".repeat(200_000);
-    assert Regex::new(#"(?<=a{60})a"#).unwrap().find_iter(&text).count() == 199_940;
-    assert Regex::new(#"(?<=a)a+"#).unwrap().find_iter(&text).count() == 1;
-    assert !Regex::new(#"(?<=a{60})a+b"#).unwrap().is_match(&text);
+    assert Regex::new(#"(?<=a{60})a"#).unwrap().find_iter(text).count() == 199_940;
+    assert Regex::new(#"(?<=a)a+"#).unwrap().find_iter(text).count() == 1;
+    assert !Regex::new(#"(?<=a{60})a+b"#).unwrap().is_match(text);
 }

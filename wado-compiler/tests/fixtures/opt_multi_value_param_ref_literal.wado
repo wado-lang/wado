@@ -6,7 +6,7 @@
 // guards an empty view, then hands it to `parse_text_bits`, which guards again.
 
 struct View {
-    data: &List<u8>,
+    data: List<u8>,
     start: i32,
     end: i32,
 }
@@ -29,7 +29,7 @@ fn checked_sum(v: &View) -> i32 {
     if v.end < v.start {
         return -2;
     }
-    return digit_sum(v);
+    return digit_sum(&v);
 }
 
 // Only `start` and `end` are read here, and `digit_sum` takes all three: the
@@ -39,22 +39,22 @@ fn ordered_sum(v: &View) -> i32 {
     if v.end <= v.start {
         return 0;
     }
-    return checked_sum(v);
+    return checked_sum(&v);
 }
 
 export fn run() {
     let data: List<u8> = builtin::black_box([b'1', b'2', b'3', b'4', b'5']);
-    let r1 = digit_sum(&View { data: &data, start: builtin::black_box(1), end: builtin::black_box(4) });
+    let r1 = digit_sum(&View { data: data, start: builtin::black_box(1), end: builtin::black_box(4) });
     assert r1 == 9;
-    let r2 = digit_sum(&View { data: &data, start: builtin::black_box(2), end: builtin::black_box(2) });
+    let r2 = digit_sum(&View { data: data, start: builtin::black_box(2), end: builtin::black_box(2) });
     assert r2 == -1;
-    let r3 = checked_sum(&View { data: &data, start: builtin::black_box(0), end: builtin::black_box(5) });
+    let r3 = checked_sum(&View { data: data, start: builtin::black_box(0), end: builtin::black_box(5) });
     assert r3 == 15;
-    let r4 = checked_sum(&View { data: &data, start: builtin::black_box(3), end: builtin::black_box(1) });
+    let r4 = checked_sum(&View { data: data, start: builtin::black_box(3), end: builtin::black_box(1) });
     assert r4 == -2;
-    let r5 = ordered_sum(&View { data: &data, start: builtin::black_box(0), end: builtin::black_box(2) });
+    let r5 = ordered_sum(&View { data: data, start: builtin::black_box(0), end: builtin::black_box(2) });
     assert r5 == 3;
-    let r6 = ordered_sum(&View { data: &data, start: builtin::black_box(2), end: builtin::black_box(2) });
+    let r6 = ordered_sum(&View { data: data, start: builtin::black_box(2), end: builtin::black_box(2) });
     assert r6 == 0;
 }
 

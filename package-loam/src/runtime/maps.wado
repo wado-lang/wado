@@ -52,7 +52,7 @@ impl CastValue for f32 {
     }
 
     fn of_text(v: &String) -> Result<f32, RunError> {
-        return f32::from_str(v).map_err(&|_| failed(`the value ${*v} of a map is no number`));
+        return f32::from_str(v).map_err(&|_| failed(`the value ${v} of a map is no number`));
     }
 }
 
@@ -66,7 +66,7 @@ impl CastValue for i64 {
     }
 
     fn of_text(v: &String) -> Result<i64, RunError> {
-        return i64::from_str(v).map_err(&|_| failed(`the value ${*v} of a map is no integer`));
+        return i64::from_str(v).map_err(&|_| failed(`the value ${v} of a map is no integer`));
     }
 }
 
@@ -80,7 +80,7 @@ impl CastValue for String {
     }
 
     fn of_text(v: &String) -> Result<String, RunError> {
-        return Result::Ok(*v);
+        return Result::Ok(v);
     }
 }
 
@@ -91,13 +91,13 @@ pub trait MapValue with () {
 
 impl MapValue for f32 {
     fn cast_value<T: CastValue>(&self) -> Result<T, RunError> {
-        return Result::Ok(T::of_float(*self));
+        return Result::Ok(T::of_float(self));
     }
 }
 
 impl MapValue for String {
     fn cast_value<T: CastValue>(&self) -> Result<T, RunError> {
-        return T::of_text(self);
+        return T::of_text(&self);
     }
 }
 

@@ -15,12 +15,8 @@ struct Counter {
 impl Counter {
     fn bump(&mut self) {
         if let Some(n) = &mut self.count {
-            *n += 1;
+            n += 1;
         }
-    }
-
-    fn clear(&mut self) {
-        self.count = null;
     }
 }
 
@@ -31,26 +27,26 @@ variant Num {
 }
 
 fn add_one(o: &mut Option<i32>) {
-    if let Some(n) = o {
-        *n += 1;
+    if let Some(n) = &mut o {
+        n += 1;
     }
 }
 
 fn read(o: &mut Option<i32>) -> i32 {
-    if let Some(x) = o {
-        return *x;
+    if let Some(x) = &mut o {
+        return x;
     }
     return 0;
 }
 
 fn grow_then_return(o: &mut Option<i32>) -> i32 {
-    match o {
+    match &mut o {
         Some(n) => {
-            *n *= 10;
-            if *n > 50 {
-                return *n;
+            n *= 10;
+            if n > 50 {
+                return n;
             }
-            *n += 1;
+            n += 1;
             return 0;
         }
         null => return -1,
@@ -58,10 +54,10 @@ fn grow_then_return(o: &mut Option<i32>) -> i32 {
 }
 
 fn parse_into(o: &mut Option<i32>, text: String) -> Result<i32, ParseIntError> {
-    if let Some(n) = o {
-        *n = 7;
-        *n += i32::from_str(text)?;
-        return Ok(*n);
+    if let Some(n) = &mut o {
+        n = 7;
+        n += i32::from_str(text)?;
+        return Ok(n);
     }
     return Ok(0);
 }
@@ -69,7 +65,7 @@ fn parse_into(o: &mut Option<i32>, text: String) -> Result<i32, ParseIntError> {
 test "a case's payload" {
     let mut o: Option<i32> = Some(3);
     if let Some(n) = &mut o {
-        *n += 1;
+        n += 1;
     }
     assert o == Some(4);
     add_one(&mut o);
@@ -84,27 +80,18 @@ test "a field's payload" {
     assert c.count == Some(3);
 }
 
-test "a write by another route is overwritten" {
-    let mut c = Counter { count: Some(1) };
-    if let Some(n) = &mut c.count {
-        c.clear();
-        *n += 1;
-    }
-    assert c.count == Some(2);
-}
-
 test "struct and tuple fields" {
     let mut p = Point { x: 10, y: 20 };
     match &mut p {
         Point { x, y } => {
-            *x = 100;
-            *y = 200;
+            x = 100;
+            y = 200;
         }
     }
     assert p.x == 100 && p.y == 200;
     let mut t: [i32, String] = [1, "a"];
     if let [n, s] = &mut t {
-        *n += 1;
+        n += 1;
         s.push_str("b");
     }
     assert t.0 == 2 && t.1 == "ab";
@@ -113,7 +100,7 @@ test "struct and tuple fields" {
 test "nested cases rebuild" {
     let mut o: Option<Option<i32>> = Some(Some(1));
     if let Some(Some(n)) = &mut o {
-        *n += 41;
+        n += 41;
     }
     assert o == Some(Some(42));
 }
@@ -121,13 +108,13 @@ test "nested cases rebuild" {
 test "a payload written in place takes the store" {
     let mut o: Option<Point> = Some(Point { x: 1, y: 2 });
     if let Some(Point { x, .. }) = &mut o {
-        *x = 5;
+        x = 5;
     }
     let Some(p) = o else { unreachable(); };
     assert p.x == 5 && p.y == 2;
     let mut r: Result<Option<[i32, i32]>, String> = Ok(Some([1, 2]));
     if let Ok(Some([a, _])) = &mut r {
-        *a = 9;
+        a = 9;
     }
     let Ok(Some(pair)) = r else { unreachable(); };
     assert pair.0 == 9 && pair.1 == 2;
@@ -137,7 +124,7 @@ test "or-patterns store along the alternative matched" {
     let mut xs: List<Num> = [Num::Pos(1), Num::Neg(2), Num::Zero];
     for let mut i = 0; i < xs.len(); i += 1 {
         match &mut xs[i] {
-            Pos(n) | Neg(n) => *n *= 10,
+            Pos(n) | Neg(n) => n *= 10,
             _::Zero => {}
         }
     }
@@ -162,12 +149,12 @@ test "loops" {
     let mut o: Option<i32> = Some(0);
     let mut turns = 0;
     while let Some(n) = &mut o {
-        *n += 1;
+        n += 1;
         turns += 1;
-        if *n == 2 {
+        if n == 2 {
             continue;
         }
-        if *n == 4 {
+        if n == 4 {
             break;
         }
     }
@@ -177,7 +164,7 @@ test "loops" {
 fn first_some(xs: &mut List<Option<i32>>) -> i32 {
     for let mut i = 0; i < xs.len(); i += 1 {
         if let Some(n) = &mut xs[i] {
-            *n += 100;
+            n += 100;
             return i;
         }
     }
@@ -193,7 +180,7 @@ test "an element's payload" {
 test "a closure" {
     let mut o: Option<fn() -> i32> = Some(|| 1);
     if let Some(f) = &mut o {
-        *f = || 3;
+        f = || 3;
     }
     let Some(f) = o else { unreachable(); };
     assert f() == 3;
@@ -205,17 +192,17 @@ variant Shape {
 }
 
 fn clear(shape: &mut Shape) {
-    *shape = Shape::Dot;
+    shape = Shape::Dot;
 }
 
 test "a variant payload replaced whole, here or by a callee" {
     let mut held: Option<Shape> = Some(Shape::Circle(1));
     if let Some(shape) = &mut held {
-        *shape = Shape::Circle(2);
+        shape = Shape::Circle(2);
     }
     assert held matches { Some(Circle(2)) };
     if let Some(shape) = &mut held {
-        clear(shape);
+        clear(&mut shape);
     }
     assert held matches { Some(_::Dot) };
 }
@@ -223,9 +210,9 @@ test "a variant payload replaced whole, here or by a callee" {
 test "a guard and matches see the held value" {
     let mut o: Option<i32> = Some(5);
     match &mut o {
-        Some(n) && *n > 3 => *n = 0,
+        Some(n) && n > 3 => n = 0,
         _ => {}
     }
     assert o == Some(0);
-    assert &mut o matches { Some(n) && *n == 0 };
+    assert &mut o matches { Some(n) && n == 0 };
 }

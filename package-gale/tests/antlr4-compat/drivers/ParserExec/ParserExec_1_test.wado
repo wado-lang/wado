@@ -93,7 +93,7 @@ use t_IfIfElseGreedyBinding1 from "../../grammars/ParserExec/IfIfElseGreedyBindi
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/APlus" {
     let input = "a b c";
-    let result = t_APlus::parse_a(&input);
+    let result = t_APlus::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -108,7 +108,7 @@ test "stage_a_parse: ParserExec/APlus" {
 test "stage_c_output: ParserExec/APlus" {
     let input = "a b c";
     let expected = "abc\n";
-    let result = t_APlus::parse_a(&input);
+    let result = t_APlus::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -119,7 +119,7 @@ test "stage_c_output: ParserExec/APlus" {
 test "stage_b_oracle: ParserExec/APlus" {
     let input = "a b c";
     let expected = "(a a b c)";
-    let result = t_APlus::parse_a(&input);
+    let result = t_APlus::parse_a(input);
     let actual = t_APlus::to_string_tree(&result);
     assert actual == expected;
 }
@@ -131,7 +131,7 @@ test "stage_b_oracle: ParserExec/APlus" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/AStar_2" {
     let input = "a b c";
-    let result = t_AStar_1::parse_a(&input);
+    let result = t_AStar_1::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -146,7 +146,7 @@ test "stage_a_parse: ParserExec/AStar_2" {
 test "stage_c_output: ParserExec/AStar_2" {
     let input = "a b c";
     let expected = "abc\n";
-    let result = t_AStar_1::parse_a(&input);
+    let result = t_AStar_1::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -157,7 +157,7 @@ test "stage_c_output: ParserExec/AStar_2" {
 test "stage_b_oracle: ParserExec/AStar_2" {
     let input = "a b c";
     let expected = "(a a b c)";
-    let result = t_AStar_1::parse_a(&input);
+    let result = t_AStar_1::parse_a(input);
     let actual = t_AStar_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -169,7 +169,7 @@ test "stage_b_oracle: ParserExec/AStar_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/AorAPlus" {
     let input = "a b c";
-    let result = t_AorAPlus::parse_a(&input);
+    let result = t_AorAPlus::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -184,7 +184,7 @@ test "stage_a_parse: ParserExec/AorAPlus" {
 test "stage_c_output: ParserExec/AorAPlus" {
     let input = "a b c";
     let expected = "abc\n";
-    let result = t_AorAPlus::parse_a(&input);
+    let result = t_AorAPlus::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -195,7 +195,7 @@ test "stage_c_output: ParserExec/AorAPlus" {
 test "stage_b_oracle: ParserExec/AorAPlus" {
     let input = "a b c";
     let expected = "(a a b c)";
-    let result = t_AorAPlus::parse_a(&input);
+    let result = t_AorAPlus::parse_a(input);
     let actual = t_AorAPlus::to_string_tree(&result);
     assert actual == expected;
 }
@@ -207,7 +207,7 @@ test "stage_b_oracle: ParserExec/AorAPlus" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/AorAStar_2" {
     let input = "a b c";
-    let result = t_AorAStar_1::parse_a(&input);
+    let result = t_AorAStar_1::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -222,7 +222,7 @@ test "stage_a_parse: ParserExec/AorAStar_2" {
 test "stage_c_output: ParserExec/AorAStar_2" {
     let input = "a b c";
     let expected = "abc\n";
-    let result = t_AorAStar_1::parse_a(&input);
+    let result = t_AorAStar_1::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -233,7 +233,7 @@ test "stage_c_output: ParserExec/AorAStar_2" {
 test "stage_b_oracle: ParserExec/AorAStar_2" {
     let input = "a b c";
     let expected = "(a a b c)";
-    let result = t_AorAStar_1::parse_a(&input);
+    let result = t_AorAStar_1::parse_a(input);
     let actual = t_AorAStar_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -245,7 +245,7 @@ test "stage_b_oracle: ParserExec/AorAStar_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/AorB" {
     let input = "34";
-    let result = t_AorB::parse_a(&input);
+    let result = t_AorB::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -260,7 +260,7 @@ test "stage_a_parse: ParserExec/AorB" {
 test "stage_c_output: ParserExec/AorB" {
     let input = "34";
     let expected = "alt 2\n";
-    let result = t_AorB::parse_a(&input);
+    let result = t_AorB::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -271,7 +271,7 @@ test "stage_c_output: ParserExec/AorB" {
 test "stage_b_oracle: ParserExec/AorB" {
     let input = "34";
     let expected = "(a 34)";
-    let result = t_AorB::parse_a(&input);
+    let result = t_AorB::parse_a(input);
     let actual = t_AorB::to_string_tree(&result);
     assert actual == expected;
 }
@@ -283,7 +283,7 @@ test "stage_b_oracle: ParserExec/AorB" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/AorBPlus" {
     let input = "a 34 c";
-    let result = t_AorBPlus::parse_a(&input);
+    let result = t_AorBPlus::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -298,7 +298,7 @@ test "stage_a_parse: ParserExec/AorBPlus" {
 test "stage_c_output: ParserExec/AorBPlus" {
     let input = "a 34 c";
     let expected = "a34c\n";
-    let result = t_AorBPlus::parse_a(&input);
+    let result = t_AorBPlus::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -309,7 +309,7 @@ test "stage_c_output: ParserExec/AorBPlus" {
 test "stage_b_oracle: ParserExec/AorBPlus" {
     let input = "a 34 c";
     let expected = "(a a 34 c)";
-    let result = t_AorBPlus::parse_a(&input);
+    let result = t_AorBPlus::parse_a(input);
     let actual = t_AorBPlus::to_string_tree(&result);
     assert actual == expected;
 }
@@ -321,7 +321,7 @@ test "stage_b_oracle: ParserExec/AorBPlus" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/AorBStar_2" {
     let input = "a 34 c";
-    let result = t_AorBStar_1::parse_a(&input);
+    let result = t_AorBStar_1::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -336,7 +336,7 @@ test "stage_a_parse: ParserExec/AorBStar_2" {
 test "stage_c_output: ParserExec/AorBStar_2" {
     let input = "a 34 c";
     let expected = "a34c\n";
-    let result = t_AorBStar_1::parse_a(&input);
+    let result = t_AorBStar_1::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -347,7 +347,7 @@ test "stage_c_output: ParserExec/AorBStar_2" {
 test "stage_b_oracle: ParserExec/AorBStar_2" {
     let input = "a 34 c";
     let expected = "(a a 34 c)";
-    let result = t_AorBStar_1::parse_a(&input);
+    let result = t_AorBStar_1::parse_a(input);
     let actual = t_AorBStar_1::to_string_tree(&result);
     assert actual == expected;
 }
@@ -359,7 +359,7 @@ test "stage_b_oracle: ParserExec/AorBStar_2" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/Basic" {
     let input = "abc 34";
-    let result = t_Basic::parse_a(&input);
+    let result = t_Basic::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -374,7 +374,7 @@ test "stage_a_parse: ParserExec/Basic" {
 test "stage_c_output: ParserExec/Basic" {
     let input = "abc 34";
     let expected = "abc34\n";
-    let result = t_Basic::parse_a(&input);
+    let result = t_Basic::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -385,7 +385,7 @@ test "stage_c_output: ParserExec/Basic" {
 test "stage_b_oracle: ParserExec/Basic" {
     let input = "abc 34";
     let expected = "(a abc 34)";
-    let result = t_Basic::parse_a(&input);
+    let result = t_Basic::parse_a(input);
     let actual = t_Basic::to_string_tree(&result);
     assert actual == expected;
 }
@@ -397,7 +397,7 @@ test "stage_b_oracle: ParserExec/Basic" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/BuildParseTree_FALSE" {
     let input = "A B";
-    let result = t_BuildParseTree_FALSE::parse_r(&input);
+    let result = t_BuildParseTree_FALSE::parse_r(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -411,7 +411,7 @@ test "stage_a_parse: ParserExec/BuildParseTree_FALSE" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/BuildParseTree_TRUE" {
     let input = "A B";
-    let result = t_BuildParseTree_FALSE::parse_r(&input);
+    let result = t_BuildParseTree_FALSE::parse_r(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -423,9 +423,9 @@ test "stage_a_parse: ParserExec/BuildParseTree_TRUE" {
 test "stage_b: ParserExec/BuildParseTree_TRUE" {
     let input = "A B";
     let expected = "(r (a A) (b B))";
-    let result = t_BuildParseTree_FALSE::parse_r(&input);
+    let result = t_BuildParseTree_FALSE::parse_r(input);
     let actual = t_BuildParseTree_FALSE::to_string_tree(&result);
-    let norm = normalize_tree(&expected);
+    let norm = normalize_tree(expected);
     assert actual == norm;
 }
 
@@ -435,7 +435,7 @@ test "stage_b: ParserExec/BuildParseTree_TRUE" {
 test "stage_b_oracle: ParserExec/BuildParseTree_FALSE" {
     let input = "A B";
     let expected = "(r (a A) (b B))";
-    let result = t_BuildParseTree_FALSE::parse_r(&input);
+    let result = t_BuildParseTree_FALSE::parse_r(input);
     let actual = t_BuildParseTree_FALSE::to_string_tree(&result);
     assert actual == expected;
 }
@@ -447,7 +447,7 @@ test "stage_b_oracle: ParserExec/BuildParseTree_FALSE" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: ParserExec/IfIfElseGreedyBinding1" {
     let input = "if y if y x else x";
-    let result = t_IfIfElseGreedyBinding1::parse_start(&input);
+    let result = t_IfIfElseGreedyBinding1::parse_start(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -462,7 +462,7 @@ test "stage_a_parse: ParserExec/IfIfElseGreedyBinding1" {
 test "stage_c_output: ParserExec/IfIfElseGreedyBinding1" {
     let input = "if y if y x else x";
     let expected = "if y x else x\nif y if y x else x\n";
-    let result = t_IfIfElseGreedyBinding1::parse_start(&input);
+    let result = t_IfIfElseGreedyBinding1::parse_start(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -473,7 +473,7 @@ test "stage_c_output: ParserExec/IfIfElseGreedyBinding1" {
 test "stage_b_oracle: ParserExec/IfIfElseGreedyBinding1" {
     let input = "if y if y x else x";
     let expected = "(start (statement (ifStatement if y (statement (ifStatement if y (statement x) else (statement x))))))";
-    let result = t_IfIfElseGreedyBinding1::parse_start(&input);
+    let result = t_IfIfElseGreedyBinding1::parse_start(input);
     let actual = t_IfIfElseGreedyBinding1::to_string_tree(&result);
     assert actual == expected;
 }

@@ -8,7 +8,7 @@ use std::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 use crate::ast::{AstId, GenericType, Item, Module, NamedType, ResourceDecl, Type};
 use crate::compiler_item::{CompilerItem, parse_compiler_item_attrs};
 use crate::component_model::for_each_signed_type;
-use crate::hashmap::IndexMap;
+use crate::layered::LayeredMap;
 use crate::resolve::Resolutions;
 use crate::token::Span;
 
@@ -16,17 +16,17 @@ use crate::token::Span;
 pub struct CmTypeDecls {
     sites: Sites,
     /// The compiler item each declaration is, with the name it declares.
-    items: IndexMap<AstId, (CompilerItem, String)>,
+    items: LayeredMap<AstId, (CompilerItem, String)>,
     /// The base of each newtype among them (`ByteList`'s `List<u8>`), which no
     /// CM interface declares.
-    newtype_bases: IndexMap<AstId, Type>,
+    newtype_bases: LayeredMap<AstId, Type>,
 }
 
 /// The declaration each type site resolves to. Interior-mutable because
 /// synthesis mints sites over a registry shared as `Arc`, and `Sync` because
 /// the bundled bindings' table is a process-wide `OnceLock`.
 #[derive(Debug, Default)]
-struct Sites(RwLock<IndexMap<AstId, AstId>>);
+struct Sites(RwLock<LayeredMap<AstId, AstId>>);
 
 impl Clone for Sites {
     fn clone(&self) -> Self {
@@ -35,11 +35,16 @@ impl Clone for Sites {
 }
 
 impl Sites {
-    fn read(&self) -> RwLockReadGuard<'_, IndexMap<AstId, AstId>> {
+    /// An empty layer over `beneath`, which takes no site from then on.
+    fn over(beneath: &Self) -> Self {
+        Self(RwLock::new(LayeredMap::over(&beneath.read())))
+    }
+
+    fn read(&self) -> RwLockReadGuard<'_, LayeredMap<AstId, AstId>> {
         self.0.read().expect("type-site table not poisoned")
     }
 
-    fn write(&self) -> RwLockWriteGuard<'_, IndexMap<AstId, AstId>> {
+    fn write(&self) -> RwLockWriteGuard<'_, LayeredMap<AstId, AstId>> {
         self.0.write().expect("type-site table not poisoned")
     }
 
@@ -48,7 +53,24 @@ impl Sites {
     }
 }
 
+/// Record that `site` names `decl`, unless the layers beneath do.
+fn bind(sites: &mut LayeredMap<AstId, AstId>, site: AstId, decl: AstId) {
+    if !sites.lies_beneath(&site) {
+        sites.insert(site, decl);
+    }
+}
+
 impl CmTypeDecls {
+    /// An empty layer over `beneath`.
+    #[must_use]
+    pub fn over(beneath: &Self) -> Self {
+        Self {
+            sites: Sites::over(&beneath.sites),
+            items: LayeredMap::over(&beneath.items),
+            newtype_bases: LayeredMap::over(&beneath.newtype_bases),
+        }
+    }
+
     /// Record the compiler item every declaration in `modules` is, and what each
     /// type the items of `signing` sign resolves to.
     pub fn bind<'m>(
@@ -64,6 +86,11 @@ impl CmTypeDecls {
                 continue;
             };
             if !defs.kind(def).is_type() {
+                continue;
+            }
+            // The bundled bindings answer for a module of theirs that a layer
+            // above loads.
+            if self.items.lies_beneath(&item.id()) {
                 continue;
             }
             self.items
@@ -107,7 +134,7 @@ impl CmTypeDecls {
                     if let Type::Named(n) = ty
                         && n.name == "Self"
                     {
-                        sites.insert(n.id, resource.id);
+                        bind(&mut sites, n.id, resource.id);
                     }
                 });
             }
@@ -121,7 +148,7 @@ impl CmTypeDecls {
             if let Some(site) = ty.id()
                 && let Some(def) = resolutions.declared_if_walked(site)
             {
-                sites.insert(site, defs.ast_id(def));
+                bind(&mut sites, site, defs.ast_id(def));
             }
         });
     }

@@ -110,14 +110,14 @@ fn spill_lanes(out: &mut List<u64>, at: i32, v: u64x2) {
 
 fn spill_batch(out: &mut List<u64>, at: i32, batch: [u64x2, u64x2, u64x2, u64x2, u64x2, u64x2, u64x2, u64x2]) {
     let [a, b, c, d, e, f, g, h] = batch;
-    spill_lanes(out, at, a);
-    spill_lanes(out, at + 2, b);
-    spill_lanes(out, at + 4, c);
-    spill_lanes(out, at + 6, d);
-    spill_lanes(out, at + 8, e);
-    spill_lanes(out, at + 10, f);
-    spill_lanes(out, at + 12, g);
-    spill_lanes(out, at + 14, h);
+    spill_lanes(&mut out, at, a);
+    spill_lanes(&mut out, at + 2, b);
+    spill_lanes(&mut out, at + 4, c);
+    spill_lanes(&mut out, at + 6, d);
+    spill_lanes(&mut out, at + 8, e);
+    spill_lanes(&mut out, at + 10, f);
+    spill_lanes(&mut out, at + 12, g);
+    spill_lanes(&mut out, at + 14, h);
 }
 
 // A generator that repeats a value, or returns zero throughout, would win this
@@ -171,7 +171,7 @@ fn drain_batch_fill<R: VectorRng>(rng: &mut R, buffer: &mut List<u64>, n: i32) -
     let mut acc: u64 = 0;
     for let mut i = 0; i < n; i += buffer.len() {
         for let mut at = 0; at < buffer.len(); at += BATCH_WORDS {
-            spill_batch(buffer, at, rng.next_batch());
+            spill_batch(&mut buffer, at, rng.next_batch());
         }
         for let mut k = 0; k < buffer.len(); k += 1 {
             acc ^= buffer[k];

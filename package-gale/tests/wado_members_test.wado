@@ -23,7 +23,7 @@ test "translate_wado_members keeps a name with multi-byte chars whole" {
 
 test "translate_wado_members parses several fields and a method" {
     let src = "depth: i32 = 0; tag: String = \"\";\nfn deeper(&mut self) { self.depth += 1; }";
-    let m = translate_wado_members(&src).unwrap();
+    let m = translate_wado_members(src).unwrap();
     assert m.fields.len() == 2;
     assert m.fields[0].name == "depth";
     assert m.fields[1].name == "tag";
@@ -64,7 +64,7 @@ test "translate_wado_members keeps the commas inside an initializer" {
     let src = "m: HashMap<String, i32> = HashMap::<String, i32>::new(),
 f: fn(i32, i32) -> i32 = |a: i32, b: i32| a + b,
 n: i32 = 0";
-    let m = translate_wado_members(&src).unwrap();
+    let m = translate_wado_members(src).unwrap();
     assert m.fields.len() == 3;
     assert m.fields[0].init == "HashMap::<String, i32>::new()";
     assert m.fields[1].init == "|a: i32, b: i32| a + b";
@@ -75,7 +75,7 @@ test "translate_wado_members tells a function type from a method, and a comment 
 f:
 fn(i32) -> i32 = |x: i32| x,
 g: fn(i32, i32) -> i32 = /* sum */ |a: i32, b: i32| a + b";
-    let m = translate_wado_members(&src).unwrap();
+    let m = translate_wado_members(src).unwrap();
     assert m.fields.len() == 3 && m.methods.is_empty();
     assert m.fields[0].ty == "HashMap<String, fn(i32) -> i32>";
     assert m.fields[1].ty == "fn(i32) -> i32";
@@ -96,7 +96,7 @@ test "translate_wado_members ends a field at a separator on a line of its own" {
 test "translate_wado_members keeps every closure parameter list whole" {
     let src = "f: fn() -> fn(i32, i32) -> i32 = || |a: i32, b: i32| a + b,
 g: bool = x || y, h: i32 = 1 | 2, n: i32 = 0";
-    let m = translate_wado_members(&src).unwrap();
+    let m = translate_wado_members(src).unwrap();
     assert m.fields.len() == 4;
     assert m.fields[0].init == "|| |a: i32, b: i32| a + b";
     assert m.fields[1].init == "x || y";
@@ -155,7 +155,7 @@ fn bump(&mut self) {
     // }
     self.calls += 1; /* } */
 }";
-    let m = translate_wado_members(&src).unwrap();
+    let m = translate_wado_members(src).unwrap();
     assert m.fields.len() == 2;
     assert m.fields[1].name == "tag" && m.fields[1].init == "\"a;\\\"}\"";
     assert m.methods.len() == 1 && m.methods[0].name == "bump" && m.methods[0].mutates;
@@ -169,7 +169,7 @@ x: i32 = 0; // trails x
 /// Never negative.
 fn depth(&self) -> i32 { return self.x; }
 fn reset(&mut self) { self.x = 0; }";
-    let m = translate_wado_members(&src).unwrap();
+    let m = translate_wado_members(src).unwrap();
     assert m.methods[0].source == "/// Depth of nesting.\n/// Never negative.\nfn depth(&self) -> i32 { return self.x; }";
     assert m.methods[0].returns == "i32" && m.methods[1].returns == "";
 }

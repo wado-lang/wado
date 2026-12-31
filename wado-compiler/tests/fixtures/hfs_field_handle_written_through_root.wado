@@ -20,11 +20,11 @@ fn add(log: &mut Log, v: i32) {
 fn walk(keys: List<i32>, log: &mut Log, nested: Option<i32>) {
     for let k of keys {
         if k > 0 {
-            add(log, k);
+            add(&mut log, k);
         }
         if let Some(n) = nested {
             let kept = log.items.len();
-            add(log, n);
+            add(&mut log, n);
             assert log.items.len() == kept + 1;
             log.items.truncate(kept);
         }

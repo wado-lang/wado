@@ -23,7 +23,24 @@ impl ResourceId {
     /// The identity of `r`. A static function rather than a method, so it
     /// takes no name from any resource.
     pub fn of<affine R: AffineResource>(r: &R) -> ResourceId {
-        return ResourceId { handle: builtin::resource_handle(r) };
+        return ResourceId { handle: builtin::resource_handle(&r) };
+    }
+}
+
+/// What a WIT `borrow<R>` is inside a record, an option or a list, where no
+/// `&` goes: the handle of a resource, which owns nothing. A `borrow<R>` that is
+/// itself a parameter is a `&R`. The host traps on a `Borrow` whose resource is
+/// gone.
+#[compiler_item("borrow")]
+pub struct Borrow<affine R: AffineResource> {
+    internal handle: i32,
+}
+
+impl<affine R: AffineResource> Borrow<R> {
+    /// The handle of `r`. Traps where a guest value backs `r`, since the host
+    /// knows no handle of it.
+    pub fn of(r: &R) -> Borrow<R> {
+        return Borrow::<R> { handle: builtin::resource_handle(&r) };
     }
 }
 
@@ -245,7 +262,7 @@ impl<T> Stream<T> {
     fn read_to_end_in(&self, expected: i32, per_copy: i32) -> List<T> {
         let mut all = List::<T>::with_capacity(expected);
         loop {
-            let chunk = self.begin_read(per_copy, ReadInto::fresh()).settle(self);
+            let chunk = self.begin_read(per_copy, ReadInto::fresh()).settle(&self);
             all.extend(&chunk.items);
             if chunk.result != CopyResult::Completed {
                 return all;
@@ -495,7 +512,7 @@ impl<affine T> Drop for StartedWrite<T> {
 /// copy then counts none: taking it again finds nothing left.
 fn take_written<affine T>(buffer: &mut CopyBuffer, data: &mut List<T>) -> StreamWrite<T> with WaitableSet {
     let packed = buffer.settle();
-    let mut delivered = builtin::replace(data, []);
+    let mut delivered = builtin::replace(&mut data, []);
     let rest = delivered.split_off(cm_packed_upper(packed));
     builtin::forget(move delivered);
     let result = copy_result(packed);
@@ -659,10 +676,10 @@ fn settled_copy(handle: i32, packed: i32, set: &Option<WaitableSet>) -> i32 with
     if let Some(at) = settled_copy_at(handle) {
         return SETTLED_COPIES.remove(at).packed;
     }
-    let Some(set) = set else {
-        unreachable();
-    };
-    return set.wait_copy(ResourceId { handle });
+    if let Some(set) = &set {
+        return set.wait_copy(ResourceId { handle });
+    }
+    unreachable();
 }
 
 /// The packed result of the BLOCKED copy on `handle`, once the host reports it,
@@ -710,7 +727,7 @@ impl CallState {
     /// Whether the call resolved, by returning or by a cancel. Only a resolved
     /// call's subtask may drop: the Component Model traps on one in flight.
     pub fn is_resolved(&self) -> bool {
-        return !*self matches { _::Starting | _::Started };
+        return !self matches { _::Starting | _::Started };
     }
 }
 
@@ -825,7 +842,7 @@ impl WaitableSet {
     internal fn wait_copy(&self, id: ResourceId) -> i32 {
         self.join(id);
         let record = builtin::realloc(0, 0, 4, 8);
-        let _ = builtin::waitable_set_wait(builtin::resource_handle(self), record);
+        let _ = builtin::waitable_set_wait(builtin::resource_handle(&self), record);
         let packed = builtin::i32_load(record + 4);
         let _ = builtin::realloc(record, 8, 4, 0);
         WaitableSet::leave(id);
@@ -1003,7 +1020,7 @@ pub resource Subtask {
 
 impl Waitable for Subtask {
     fn wait_on(&self) -> WaitOn {
-        let id = ResourceId::of(self);
+        let id = ResourceId::of(&self);
         if let Some(state) = delivered_state(id.handle) {
             return WaitOn::Settled(ReadyEvent::Call(state));
         }

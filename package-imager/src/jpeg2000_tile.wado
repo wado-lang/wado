@@ -137,11 +137,11 @@ impl Tile {
         self.header.drop_packet_headers();
         let mut marker = reader.number(2)?;
         while marker != DATA {
-            self.header.read(marker, reader)?;
+            self.header.read(marker, &mut reader)?;
             marker = reader.number(2)?;
         }
         let mut headers = self.header.packet_headers();
-        if let Some(all) = all_headers {
+        if let Some(all) = &mut all_headers {
             let count = all.long(4)?;
             headers = Option::Some(all.take(count)?.to_list() as ByteList);
         }
@@ -165,12 +165,12 @@ impl Tile {
         components: &mut List<StreamComponent>,
         budget: &mut Budget,
     ) -> Result<(), ImageError> {
-        let style = self.header.style(main)?;
+        let style = self.header.style(&main)?;
         let mut codings: List<ComponentCoding> = [];
         let mut coded: List<Coded> = [];
         let mut parts = 0 as i64;
-        for let component of &*components {
-            let coding = self.header.coding(main, codings.len())?;
+        for let component of &components {
+            let coding = self.header.coding(&main, codings.len())?;
             let within = rect.over(component.steps.0, component.steps.1);
             let division = coding.style.division(&within).ok_or(ImageError::Malformed)?;
             budget.hold(division.weight())?;
@@ -183,7 +183,7 @@ impl Tile {
             });
             codings.push(coding);
         }
-        let progressions = self.progressions(main, &style, budget)?;
+        let progressions = self.progressions(&main, &style, &mut budget)?;
         let mut packets = Packets {
             data: self.data,
             headers: self.packet_headers,
@@ -192,16 +192,16 @@ impl Tile {
             may_start: style.may_start,
             has_end: style.has_end,
         };
-        read_packets(&mut packets, &mut coded, rect, &progressions, budget)?;
+        read_packets(&mut packets, &mut coded, &rect, &progressions, &mut budget)?;
         let mut samples: List<TileSamples> = [];
         let mut decoder = BlockDecoder::new();
         for let i of 0..<coded.len() {
-            let [coding, depth] = [&codings[i], components[i].depth];
-            let is_reversible = coding.style.is_reversible;
+            let depth = components[i].depth;
+            let is_reversible = codings[i].style.is_reversible;
             let values = if is_reversible {
-                samples_of::<Reversible>(&coded[i].tile, coding, depth, &mut decoder, budget)?;
+                samples_of::<Reversible>(&coded[i].tile, &codings[i], depth, &mut decoder, &mut budget)?;
             } else {
-                samples_of::<Irreversible>(&coded[i].tile, coding, depth, &mut decoder, budget)?;
+                samples_of::<Irreversible>(&coded[i].tile, &codings[i], depth, &mut decoder, &mut budget)?;
             };
             samples.push(TileSamples { values: move values, is_reversible });
         }
@@ -223,7 +223,7 @@ impl Tile {
         style: &TileStyle,
         budget: &mut Budget,
     ) -> Result<List<Progression>, ImageError> {
-        let mut progressions = self.header.progressions(main);
+        let mut progressions = self.header.progressions(&main);
         budget.spend(progressions.len() as i64)?;
         if progressions.is_empty() {
             progressions.push(Progression {
@@ -253,11 +253,11 @@ fn samples_of<N: Coefficient>(
     let stride = tile.rect.width();
     let mut values = Table::of(stride * tile.rect.height());
     let mut index = 0;
-    // By place, as `enumerate` copies what it walks.
-    for let r of 0..<tile.resolutions.len() {
-        let resolution = &tile.resolutions[r];
-        for let b of 0..<resolution.bands.len() {
-            let band = &resolution.bands[b];
+    // Counted by hand, as `enumerate` copies what it walks.
+    let mut r = 0;
+    for let resolution of &tile.resolutions {
+        let mut b = 0;
+        for let band of &resolution.bands {
             let [exponent, mantissa] = quantization.step(index, style.levels - band.level).ok_or(ImageError::Malformed)?;
             index += 1;
             // "Mb = G + εb - 1".
@@ -270,19 +270,21 @@ fn samples_of<N: Coefficient>(
                         continue;
                     }
                     let size = [block.width, block.height];
-                    let coded = planes + *shift - block.missing;
+                    let coded = planes + shift - block.missing;
                     decoder.decode(size, band.kind, style.block_style, coded, block.segments)?;
                     let first = (band.top + block.top) * stride + band.left + block.left;
-                    let restored = |row: i32x4| N::restored(unshifted(row, *shift), step);
-                    put_block(&mut values, first, stride, decoder, size, &restored);
+                    let restored = |row: i32x4| N::restored(unshifted(row, shift), step);
+                    put_block(&mut values, first, stride, &decoder, size, &restored);
                 }
             }
+            b += 1;
         }
         if r > 0 && !resolution.rect.is_empty() {
             let across = LevelAxis { length: resolution.rect.width(), is_odd: resolution.rect.left % 2 == 1 };
             let down = LevelAxis { length: resolution.rect.height(), is_odd: resolution.rect.top % 2 == 1 };
-            rebuild::<N>(&mut values, stride, across, down, budget)?;
+            rebuild::<N>(&mut values, stride, across, down, &mut budget)?;
         }
+        r += 1;
     }
     return Result::Ok(move values);
 }

@@ -17,7 +17,6 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::unparse::{case_pattern_head, unparse_instance_pattern, unparse_pattern_source};
 
-use super::held_mut_ref::Holder;
 use super::infer_hole::WrittenHole;
 use super::method_call::MethodCallInput;
 use super::method_lookup::REPLACE_ON_ASSIGN_TYPE;
@@ -222,7 +221,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .borrow_mut()
                 .take_solver()
                 .expect("the table holds the built solver");
-            Arc::make_mut(&mut solver).state_local(&self.tysys, &self.sem.decls.local, &defs);
+            Arc::get_mut(&mut solver)
+                .expect("the table held the only solver")
+                .state_local(&self.tysys, &self.sem.decls.local, &defs);
             self.tysys.type_table.borrow_mut().set_solver(solver);
         }
         self.release_bounds(held);
@@ -838,7 +839,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let type_id = self.with_writable_holes(|e| e.resolve_type(annotated_type));
         match (&let_stmt.pattern, let_stmt.pattern.as_name()) {
             (_, Some(n)) => {
-                self.refuse_held_mut_ref(type_id, Holder::Held("a variable"), n.span);
                 self.bind_local(
                     ctx,
                     n.id,
@@ -1205,8 +1205,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if must_bind && self.tysys.is_replace_on_assign_place_type(type_id) {
                     let _ = self.emit(TypeError::CannotMutate {
                         message: format!(
-                            "cannot bind '{name}' as a mutable reference to {REPLACE_ON_ASSIGN_TYPE}: \
-                             destructure by value, or take the reference to the whole value"
+                            "cannot lend '{name}' by `&mut` out of this pattern, since it is of \
+                             {REPLACE_ON_ASSIGN_TYPE}: bind the whole element and write its part"
                         ),
                         span,
                     });
@@ -1709,21 +1709,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     ctx.must_bind.is_some(),
                     *name_span,
                 );
-                // A `for` turn is the scope of the `&mut` it binds.
-                let holder = match ctx.must_bind {
-                    Some(MustBind {
-                        site: BindingSite::Let,
-                        ..
-                    }) => Some(Holder::Held("a variable")),
-                    Some(MustBind {
-                        site: BindingSite::ForOf,
-                        ..
-                    }) => Some(Holder::Param),
-                    None => None,
-                };
-                if let Some(holder) = holder {
-                    self.refuse_held_mut_ref(binding_type, holder, *name_span);
-                }
                 let index = self.bind_local(ctx, *id, name, *name_span, is_mut, binding_type);
                 vec![(name.clone(), index, binding_type)]
             }
@@ -2726,9 +2711,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         .type_implements_trait(&this.annotate_ctx, ty, &trait_)
                 })
             };
-            // `&mut I` is an iterator only where `I: RefMut`, which a loop
-            // could hold across its turns. Any other is walked through the
-            // reference with a `next` on `*it` each turn, as a place is.
+            // An iterator lent by `&mut` is walked with a `next` on it each
+            // turn, as a place is.
             let mut_pointee = self
                 .tysys
                 .type_table
@@ -3307,6 +3291,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(walk)
     }
 
+    /// Whether a `&mut` of `pointee` names an object of its own, which it can
+    /// be held across.
+    fn borrows_in_place(&self, pointee: TypeId) -> bool {
+        let replaced = self
+            .tysys
+            .type_table
+            .borrow()
+            .may_replace_on_assign(pointee);
+        // An `affine T` parameter admits a copyable argument, so only a type
+        // affine in every instantiation counts.
+        !replaced || self.tysys.is_affine(pointee, &[])
+    }
+
     /// [`source_place::names_storage`], over the types recorded so far.
     fn names_storage(&self, expr: &ast::Expr) -> bool {
         source_place::names_storage(
@@ -3318,7 +3315,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .get(&base.id())
                     .is_some_and(|&ty| self.tysys.type_table.borrow().names_elsewhere(ty))
             },
-            |call| self.call_lends(call).is_some(),
+            |root| self.lends(root).is_some(),
         )
     }
 

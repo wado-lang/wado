@@ -62,7 +62,7 @@ export(Command::run) fn run() with (Stderr, Environment, Preopens, Client, Monot
     let arguments = args();
     assert arguments.len() == 2, "usage: confirm.wado <reviews.json> <out.json>";
     let mut credential = Credential::from_env().unwrap();
-    let reviews = from_string::<Baseline, String>(fs::read_to_string(&arguments[0]).unwrap()).unwrap();
+    let reviews = from_string::<Baseline, String>(fs::read_to_string(arguments[0]).unwrap()).unwrap();
     let out_path = arguments[1];
     let mut out = Confirmed { grader: GRADER, runs: [] };
     let mut spent = Usage {};
@@ -87,7 +87,7 @@ export(Command::run) fn run() with (Stderr, Environment, Preopens, Client, Monot
                 Err(error) => confirmed.error = Some(error),
             }
             out.runs.push(confirmed);
-            fs::write(&out_path, &to_bytes_pretty(&out).unwrap()).unwrap();
+            fs::write(out_path, &to_bytes_pretty(&out).unwrap()).unwrap();
             eprintln(`#${e.fix} run ${i + 1}`);
         }
     }
@@ -99,7 +99,7 @@ export(Command::run) fn run() with (Stderr, Environment, Preopens, Client, Monot
 
 fn judges_each_once(judged: &List<Confirmation>, count: i32) -> bool {
     let mut seen = HashSet::<i32>::new();
-    for let c of judged {
+    for let c of &judged {
         if !(0 <= c.finding < count) || !seen.insert(c.finding) {
             return false;
         }
@@ -113,7 +113,7 @@ fn run_outputs(r: &Run) -> String {
     let mut text = "";
     for let c of &r.review().every_call() {
         if let Some(output) = &c.output {
-            text.push_str(`<run input=${to_string(&c.input).unwrap()}>\n${*output}\n</run>\n`);
+            text.push_str(`<run input=${to_string(&c.input).unwrap()}>\n${output}\n</run>\n`);
         }
     }
     return text;

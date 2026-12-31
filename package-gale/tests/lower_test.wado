@@ -45,12 +45,12 @@ use {
 /// kinds the lowering minted.
 fn lower_keeping_kinds(g: &Grammar) -> [LoweredGrammar, GrammarAnalysis] {
     let mut ctx = LowerContext::new(GrammarAnalysis::new(&g.parser_rules), GenSettings {});
-    let lowered = lower(g, &mut ctx);
+    let lowered = lower(&g, &mut ctx);
     return [lowered, ctx.analysis];
 }
 
 fn first_names(an: &GrammarAnalysis, class: &AltClass) -> List<String> {
-    return an.token_names_of(&alt_class_first_set(class));
+    return an.token_names_of(&alt_class_first_set(&class));
 }
 
 test "lower passes through grammar metadata" {
@@ -2256,7 +2256,7 @@ test "lower non-greedy Group Repeat fills exit_second from inner suffix" {
 /// The first tournament order `node` falls back to, depth first: an
 /// `Ambiguous` node's, or a `Dispatch` node's fallback.
 fn first_tournament(node: &RulePrediction) -> List<i32> {
-    return match node {
+    return match &node {
         Leaf(_) => [],
         Consume(c) => first_tournament(&c.child),
         Ambiguous(a) => a.tournament,
@@ -2567,11 +2567,11 @@ test "lower drops the empty shape from a scan-side optional lookahead" {
     let lowered = lower(&g);
 
     let scan_elem = if let Simple(s) = &lowered.parser_rules[0] {
-        &s.scan_body.elements[0];
+        s.scan_body.elements[0];
     } else {
         panic("expected Rule::Simple for r");
     };
-    if let OptionalLookahead(ole) = scan_elem {
+    if let OptionalLookahead(ole) = &scan_elem {
         assert !ole.sigs.is_empty(), "expected at least one shape to survive";
         assert ole.sigs.len() == ole.bodies.len(), "sigs and bodies must stay parallel";
         for let mut i = 0; i < ole.sigs.len(); i += 1 {
@@ -2697,7 +2697,7 @@ test "canonicalizing collapses nested optionals through a bare wrapper" {
         "grammar S;\nr : (A+)+ B ;\nA : 'a' ;\nB : 'b' ;\n",
     ];
     for let src of &sources {
-        let mut g = parse(*src).unwrap();
+        let mut g = parse(src).unwrap();
         canonicalize_empty_alt_groups(&mut g);
         assert_canonical_shape(&g);
         assign_atn_call_sites(&mut g);
@@ -2707,7 +2707,7 @@ test "canonicalizing collapses nested optionals through a bare wrapper" {
             if let Repeat(rep) = &s.body.ops[0] {
                 assert !rep.body matches { Repeat(_) }, "nested Repeat survived";
             } else {
-                panic(`expected Op::Repeat for: ${*src}`);
+                panic(`expected Op::Repeat for: ${src}`);
             }
         } else {
             panic("expected Rule::Simple");
@@ -2937,7 +2937,7 @@ test "lower Transparent Group does not contribute a CST field" {
 /// `assign_atn_call_sites`) must thread onto the lowered `RuleCallOp` so
 /// codegen can push the call's exact ATN return state (P4.2b).
 fn rule_call_site(op: &Op) -> i32 {
-    if let RuleCall(rc) = op {
+    if let RuleCall(rc) = &op {
         return rc.atn_call_site;
     }
     return -2;
@@ -3017,7 +3017,7 @@ use { HashMap } from "core:collections";
 
 fn const_names(lits: &List<LitToken>) -> List<String> {
     let mut out: List<String> = [];
-    for let l of lits {
+    for let l of &lits {
         out.push(l.const_name);
     }
     out.sort();
@@ -3155,13 +3155,13 @@ test "gen_lexer: a dispatch with no wildcard rule still covers every char" {
 
 test "gen_lexer: a catch-all declared last runs once, after the dispatch" {
     let out = lexer_source("lexer grammar L; A : [a-f] '1' ; D : [h] [0-9] ; ANY : . ;");
-    assert count_occurrences(&out, "= try_ANY(") == 1;
+    assert count_occurrences(out, "= try_ANY(") == 1;
     assert out.find("if best_end <= start {").unwrap() < out.find("= try_ANY(").unwrap();
 }
 
 test "gen_lexer: a catch-all declared first stays in the arms it ties in" {
     let out = lexer_source("lexer grammar L; ANY : . ; A : [a-f] '1' ; D : [h] [0-9] ;");
-    assert count_occurrences(&out, "= try_ANY(") == 3;
+    assert count_occurrences(out, "= try_ANY(") == 3;
 }
 
 test "gen_lexer: an alternation of single chars is one class test" {
@@ -3184,14 +3184,14 @@ test "gen_lexer: an ASCII class reads one byte, any other class decodes a char" 
 test "gen_lexer: a large class is one shared function, however many sites test it" {
     let set = "[a\\u00e0b\\u00e1c\\u00e2d\\u00e3e\\u00e4f\\u00e5g\\u00e6h\\u00e7i\\u00e8]";
     let out = lexer_source(`lexer grammar L; A : ${set} '1' ; B : ${set} '2' ; C : ${set}+ ;`);
-    assert count_occurrences(&out, "fn in_char_set_0(c: char) -> bool {") == 1;
-    assert count_occurrences(&out, "in_char_set_0(char_at(&src, pos))") == 4;
+    assert count_occurrences(out, "fn in_char_set_0(c: char) -> bool {") == 1;
+    assert count_occurrences(out, "in_char_set_0(char_at(&src, pos))") == 4;
     assert !out.contains("in_char_set_1");
 }
 
 test "gen_lexer: arm scoring matches the suffix at one site, whatever the arm count" {
     let out = lexer_source("lexer grammar L; I : ('a' | 'ab' | 'abc') 'bcd' ;");
-    assert count_occurrences(&out, "vouched src.byte_at(pos) != b'd'") == 1;
+    assert count_occurrences(out, "vouched src.byte_at(pos) != b'd'") == 1;
 }
 
 test "gen_lexer: an optional element's block is labelled as one, not as a loop" {
@@ -3236,7 +3236,7 @@ test "gen_lexer: tail alternation of equal length keeps the first-match emit" {
 test "gen_lexer: first-match arms are siblings, not a cascade" {
     let two = lexer_source("lexer grammar L; K : ('a' | 'b') 'z' ;");
     let five = lexer_source("lexer grammar L; K : ('a' | 'b' | 'c' | 'd' | 'e') 'z' ;");
-    assert max_indent(&five) == max_indent(&two);
+    assert max_indent(five) == max_indent(two);
 }
 
 fn max_indent<S: AsStrSlice>(source: S) -> i32 {
@@ -3287,32 +3287,32 @@ test "gen_token_constants: numeric type(N) override emits type_<N> = N" {
 
 test "gen_token_constants: duplicate type(N) overrides emit one constant" {
     let out = token_consts_for("lexer grammar L; A: 'a' -> type(99); B: 'b' -> type(99);");
-    assert count_occurrences(&out, "pub const type_99:") == 1;
+    assert count_occurrences(out, "pub const type_99:") == 1;
 }
 
 test "gen_token_constants: type(0) names the reserved kind" {
     let out = token_consts_for("lexer grammar L; A: 'a' -> type(0);");
-    assert count_occurrences(&out, "pub const type_0: TokenKind = 0;") == 1;
+    assert count_occurrences(out, "pub const type_0: TokenKind = 0;") == 1;
 }
 
 test "gen_token_constants: named type(X) override emits no extra constant" {
     let out = token_consts_for("lexer grammar L; A: 'a' -> type(B); B: 'b';");
     // Expected: _0, A, B, EOF, ERROR.
-    assert count_occurrences(&out, "pub const ") == 5;
+    assert count_occurrences(out, "pub const ") == 5;
 }
 
 test "gen_token_constants: user ERROR rule suppresses sentinel emit" {
     let out = token_consts_for("grammar T; a : ID; ID: [a-z]+; ERROR: .;");
-    assert count_occurrences(&out, "pub const ERROR:") == 1;
+    assert count_occurrences(out, "pub const ERROR:") == 1;
 }
 
 test "gen_token_constants: EOF sentinel is always emitted" {
     let out = token_consts_for("grammar T; a : ID; ID: [a-z]+;");
-    assert count_occurrences(&out, "pub const EOF:") == 1;
+    assert count_occurrences(out, "pub const EOF:") == 1;
 }
 
 fn ranges_contain(ranges: &List<[char, char]>, c: char) -> bool {
-    for let r of ranges {
+    for let r of &ranges {
         if c >= r[0] && c <= r[1] {
             return true;
         }
@@ -3645,7 +3645,7 @@ test "lexer dump reports a scored alternation's suffix once" {
 r : I ;
 I : ('a' | 'ab') [0-9]* 'z' ;");
 
-    assert count_occurrences(&report, "repeat [0-9]* then 'z'") == 1;
+    assert count_occurrences(report, "repeat [0-9]* then 'z'") == 1;
     assert report.contains("greedy repeat: plain 1");
 }
 
@@ -3992,7 +3992,7 @@ fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [Str
     // Mirror `generate()`, whose `lit_tokens` never see an aliased text.
     alias_parser_literals(&mut g);
     let lowered = stamp_and_lower(&mut g);
-    let query = parse_highlight_query(&query_src).unwrap();
+    let query = parse_highlight_query(query_src).unwrap();
     let mut diagnostics = Diagnostics {};
     let mut w = CodeWriter::new();
     let tokens = lexer_token_table(&g.lexer_rules, &collect_literal_tokens(&g));
@@ -4018,7 +4018,7 @@ fn assert_one_warning<S: AsStrSlice>(run: &[String, List<Diagnostic>], needle: S
 
 /// A rule capture the generator cannot expand: one warning, no overrides.
 fn assert_capture_refused(run: &[String, List<Diagnostic>]) {
-    assert_one_warning(run, "single token");
+    assert_one_warning(&run, "single token");
     assert !run.0.contains("RuleCapture {");
 }
 
@@ -4057,7 +4057,7 @@ r : B ;
 B : 'b' ;
 ERROR : . ;
 ");
-    let n = count_occurrences(&out, "// TokenKind::ERROR");
+    let n = count_occurrences(out, "// TokenKind::ERROR");
     assert n == 1, "expected exactly one TokenKind::ERROR row (the user rule)";
 }
 
@@ -4101,7 +4101,7 @@ r : name ;
 name : IDENTIFIER | 'test' | 'task' ;
 IDENTIFIER : [a-z]+ ;
 ", "(name) @variable");
-    assert count_occurrences(&out, "RuleCapture {") == 1;
+    assert count_occurrences(out, "RuleCapture {") == 1;
     assert out.contains(
         "rule_captures: [\n        RuleCapture { rule_id: NodeKind::name as i32, capture_id: 0, order: 0 },",
     );
@@ -4136,7 +4136,7 @@ r : B ;
 B : 'b' ;
 ", "(r (B) @string)\n(r) @keyword");
     assert !out.contains("string");
-    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::r as i32, capture_id: 0, order: 0 },  // @keyword") == 1;
+    assert count_occurrences(out, "RuleCapture { rule_id: NodeKind::r as i32, capture_id: 0, order: 0 },  // @keyword") == 1;
 }
 
 test "an override on a kind a rule capture covers takes the capture's order" {
@@ -4145,9 +4145,9 @@ r : name ;
 name : IDENTIFIER ;
 IDENTIFIER : [a-z]+ ;
 ", "(name) @variable\n(name (IDENTIFIER) @type)");
-    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::name as i32, capture_id: 0, order: 0 },  // @type") == 1;
+    assert count_occurrences(out, "RuleCapture { rule_id: NodeKind::name as i32, capture_id: 0, order: 0 },  // @type") == 1;
     assert count_occurrences(
-        &out,
+        out,
         "RuleCapture { rule_id: NodeKind::name as i32, capture_id: 1, order: 0 },  // @variable",
     ) == 1;
 }
@@ -4161,7 +4161,7 @@ field : name ;
 name : IDENTIFIER | 'test' | 'task' ;
 IDENTIFIER : [a-z]+ ;
 ", "(field) @property");
-    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::field as i32") == 1;
+    assert count_occurrences(out, "RuleCapture { rule_id: NodeKind::field as i32") == 1;
 }
 
 test "rule capture follows a delegation chain as long as the grammar makes it" {
@@ -4175,7 +4175,7 @@ e : name ;
 name : IDENTIFIER | 'test' ;
 IDENTIFIER : [a-z]+ ;
 ", "(a) @property");
-    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::a as i32") == 1;
+    assert count_occurrences(out, "RuleCapture { rule_id: NodeKind::a as i32") == 1;
 }
 
 test "rule capture on a delegation cycle warns instead of recurring forever" {
@@ -4234,7 +4234,7 @@ r : B ;
 B : 'b' ;
 ", "(r (B) @string)
 (r (B) @keyword)");
-    assert count_occurrences(&out, "RuleCapture {") == 1;
+    assert count_occurrences(out, "RuleCapture {") == 1;
     assert out.contains("// @keyword");
     assert !out.contains("string");
 }
@@ -4281,7 +4281,7 @@ r : name ;
 name : IDENTIFIER ;
 IDENTIFIER : [a-z]+ ;
 ", "(name) @variable\n(name) @type");
-    assert count_occurrences(&out, "RuleCapture {") == 1;
+    assert count_occurrences(out, "RuleCapture {") == 1;
     assert out.contains("RuleCapture { rule_id: NodeKind::name as i32, capture_id: 0, order: 0 },  // @type");
 }
 
@@ -4331,20 +4331,27 @@ use {
     atn_invocation_prec,
     atn_predict_once,
     atn_predict_with_stack,
-    atn_unasked,
 } from "../src/runtime/atn_predict.wado";
 use { atn_lr_loop_decision, atn_with_lr_tables } from "../src/runtime/atn_lr.wado";
 use { TokenKind } from "../src/runtime/lex.wado";
 use { assign_action_ids } from "../src/ir.wado";
 
 fn decode(atn: &Atn) -> AtnSim {
-    return atn_with_lr_tables(atn_decode(&atn_blob_bytes(atn)));
+    return atn_with_lr_tables(atn_decode(&atn_blob_bytes(&atn)));
 }
 
 /// Prediction with no caller context: the SLL question.
 fn adaptive_predict(sim: &AtnSim, decision: i32, tokens: &Array<TokenKind>, start_pos: i32, eof: TokenKind) -> i32 {
     let empty: List<i32> = [];
-    return atn_predict_with_stack(sim, decision, &empty, tokens, start_pos, eof);
+    return atn_predict_with_stack(&sim, decision, &empty, &tokens, start_pos, eof);
+}
+
+/// What `state` picks at `decision` from the start of `tokens`, where it meets
+/// no predicate.
+fn picked(state: &mut AtnPredictor, sim: &AtnSim, decision: i32, tokens: &Array<TokenKind>, eof: TokenKind) -> i32 {
+    let mut query = state.query([], []);
+    assert state.question(&mut query, &sim, decision, &tokens, 0, eof, 0) matches { null };
+    return state.picked(&query);
 }
 
 /// Decision number of parser rule `rule`'s top-level alternation block.
@@ -4407,7 +4414,7 @@ fn kind_of<S: AsStrSlice>(tk: &TokenKinds, name: S) -> TokenKind {
 /// The kinds of the tokens `TOKEN_NAMES` shows as `names`: a rule by its name,
 /// a literal as `'x'`, and `Eof`.
 fn kinds_named(g: &Grammar, names: List<String>) -> Array<TokenKind> {
-    let tk = TokenKinds::build(g);
+    let tk = TokenKinds::build(&g);
     let mut kinds: List<TokenKind> = [];
     for let name of &names {
         kinds.push(named_kind(&tk, name));
@@ -4419,7 +4426,7 @@ fn kinds_named(g: &Grammar, names: List<String>) -> Array<TokenKind> {
 fn named_kind<S: AsStrSlice>(tk: &TokenKinds, name: S) -> TokenKind {
     for let mut i = 0; i < tk.table.kinds.len(); i += 1 {
         let kind = tk.table.kinds[i];
-        if name.eq_str(&kind.name) || name.eq_str(&kind.display) {
+        if name.eq_str(kind.name) || name.eq_str(kind.display) {
             return i as TokenKind;
         }
     }
@@ -4577,13 +4584,15 @@ test "a predicate that parses another input leaves the prediction its own" {
     let inner = kinds_named(&g, ["'('", "'('", "'('", "I", "')'", "')'", "')'", "D"]);
     let mut asked = 0;
     let met = [left_edge_pred_id(&g, 0, 0)] as List<i32>;
-    let chosen = AtnPredictor::new().predict(-1, &sim, d, &outer, 0, eof, 0, &met, &[], &mut |_| {
+    let mut state = AtnPredictor::new();
+    let mut query = state.query(met, []);
+    while let Some(label) = state.question(&mut query, &sim, d, &outer, 0, eof, 0) {
         asked += 1;
         assert atn_predict_once(&sim, d, &mut AtnPredictor::new(), &inner, 0, eof) == 2;
-        return false;
-    });
+        query.answer(label, false);
+    }
     assert asked == 1;
-    assert chosen == 1;
+    assert state.picked(&query) == 1;
 }
 
 global COVER_G4: String = "grammar C;
@@ -4616,7 +4625,7 @@ test "a failed alternative covering the others does not settle the decision" {
         &sim,
         d,
         &stack,
-        kinds,
+        &kinds,
         0,
         eof,
         0,
@@ -4662,7 +4671,7 @@ test "a failed predicate in a called rule closes only its own path" {
         0,
         eof,
         0,
-        false_preds,
+        &false_preds,
         &[],
         &mut |_| false,
     );
@@ -4906,9 +4915,9 @@ test "a cached prediction answers only its own caller stack" {
     let mut state = AtnPredictor::new();
     for let round of 0..<2 {
         state.stack = [-1, csr[0], csr[1]];
-        assert state.predict(-1, &sim, d, &kinds, 0, eof, 0, &[], &[], &mut atn_unasked) == 0, `round ${round}`;
+        assert picked(&mut state, &sim, d, &kinds, eof) == 0, `round ${round}`;
         state.stack = [-1, csr[0], csr[2]];
-        assert state.predict(-1, &sim, d, &kinds, 0, eof, 0, &[], &[], &mut atn_unasked) == 1, `round ${round}`;
+        assert picked(&mut state, &sim, d, &kinds, eof) == 1, `round ${round}`;
     }
 }
 
@@ -5104,8 +5113,8 @@ ${rule_src}
         src,
         vals_in_scope,
         &NO_BINDINGS,
-        &g.name,
-        members,
+        g.name,
+        &members,
     ).unwrap();
 }
 
@@ -5121,7 +5130,7 @@ ${rule_src}
         src,
         vals_in_scope,
         &NO_BINDINGS,
-        &g.name,
+        g.name,
         &NO_MEMBERS,
     );
 }
@@ -5349,7 +5358,7 @@ e returns [i32 v] : ID ;
         "$x.v + 1",
         false,
         &NO_BINDINGS,
-        &g.name,
+        g.name,
         &NO_MEMBERS,
     ).unwrap();
     assert out == "x.v + 1";
@@ -5367,7 +5376,7 @@ r : ID ;
         "\"ID \" + $ID.text",
         false,
         &NO_BINDINGS,
-        &g.name,
+        g.name,
         &NO_MEMBERS,
     ).unwrap();
     assert out == "`ID ${p.token_text(id)}`";
@@ -5385,7 +5394,7 @@ r returns [i32 v] : ID { $v = 1; } ;
         " $v = 1; ",
         true,
         &NO_BINDINGS,
-        &g.name,
+        g.name,
         &NO_MEMBERS,
     ).unwrap();
     assert out == " vals.v = 1; ";
@@ -5412,8 +5421,8 @@ ${rule_src}
         src,
         vals_in_scope,
         &NO_BINDINGS,
-        &g.name,
-        members,
+        g.name,
+        &members,
     ).unwrap();
 }
 
@@ -5429,7 +5438,7 @@ ${rule_src}
         src,
         vals_in_scope,
         &NO_BINDINGS,
-        &g.name,
+        g.name,
         &NO_MEMBERS,
     );
 }
@@ -5549,7 +5558,7 @@ e returns [i32 v] : e '+' e | INT ;
         "$v = ((BinaryContext)$ctx).e(0).v + ((BinaryContext)$ctx).e(1).v;",
         true,
         &bindings,
-        &g.name,
+        g.name,
         &NO_MEMBERS,
     ).unwrap();
     assert out == "vals.v = _lr_acc.v + e.v;";
@@ -5567,7 +5576,7 @@ e returns [i32 v] : e '+' e | INT ;
         "((BinaryContext)$ctx).e(0).v > 0",
         true,
         &NO_BINDINGS,
-        &g.name,
+        g.name,
         &NO_MEMBERS,
     ).unwrap();
     assert out == "_lr_acc.v > 0";
@@ -5585,7 +5594,7 @@ r returns [i32 v] : INT ;
         "((C)$ctx).r(0).v > 0",
         true,
         &NO_BINDINGS,
-        &g.name,
+        g.name,
         &NO_MEMBERS,
     );
     assert res.is_err(), "$ctx child access outside an LR rule must be a loud error";
@@ -5660,7 +5669,7 @@ test "java members: a lexer member resolves against the lexer's own surface" {
     assert unmodelled.is_err(), "an unmodelled recognizer field must be reported";
 
     let src = "int n = 0; boolean deep() { return this.n > 1; }";
-    let ok = translate_members(&lang, &src, "T", /*lexer=*/ true).unwrap();
+    let ok = translate_members(&lang, src, "T", /*lexer=*/ true).unwrap();
     assert ok.methods.len() == 1;
     assert ok.methods[0].source == "fn deep(&self) -> bool { return self.n > 1; }";
 }
@@ -5713,7 +5722,7 @@ test "a recognizer call resolves the same bare and through `this`" {
     let lang = ActionLanguage::Java;
     for let body of &["getText()", "this.getText()"] {
         let mut g = parse(`lexer grammar L;
-A : 'a' { System.out.println(${*body}); } ;
+A : 'a' { System.out.println(${body}); } ;
 `).unwrap();
         let msgs = stage_lexer_bodies(&mut g, &lang, &NO_MEMBERS);
         assert msgs.is_empty();
@@ -5753,7 +5762,7 @@ test "a ctx token accessor reads the token's binding, or a list where the name r
             "((SContext)$ctx).A() != null",
             false,
             &bindings,
-            &g.name,
+            g.name,
             &NO_MEMBERS,
         );
     };
@@ -5822,7 +5831,7 @@ s : ID A ;
             body,
             false,
             &bindings,
-            &g.name,
+            g.name,
             &members,
         );
         assert out matches { Ok(code) && code == want };
@@ -5941,7 +5950,7 @@ test "java: a parenthesized name is a cast only when an operand follows it" {
         ["(true) == this.b", "(true) == p.b"],
     ];
     for let [java, wado] of cases {
-        let out = java_pred(&java, "a : ID ;", false);
+        let out = java_pred(java, "a : ID ;", false);
         assert out == wado;
     }
 }
@@ -5959,7 +5968,7 @@ test "java action: an increment statement is a compound assignment" {
         ["int n = 0; n++;", "let mut n: i32 = 0; n += 1;"],
     ];
     for let [java, wado] of cases {
-        let out = java_action_m(&java, "a : ID ;", false, &members);
+        let out = java_action_m(java, "a : ID ;", false, &members);
         assert out == wado;
     }
 }
@@ -6001,7 +6010,7 @@ test "java members: a deque field is reached only as a stack" {
         `${decl} boolean same() { return xs == xs; }`, `${decl} void reset() { xs = new java.util.ArrayDeque<>(); }`,
     ];
     for let body of refused {
-        assert translate_members(&lang, &body, "T") matches { Err(_) }, body;
+        assert translate_members(&lang, body, "T") matches { Err(_) }, body;
     }
     let m = translate_members(&lang, `${decl} void add(int v) { xs.push(v); } int top() { return xs.peek(); }`, "T").unwrap();
     let mutates: List<bool> = m.methods.into_iter().map(|f: MemberMethod| f.mutates).collect();
@@ -6039,7 +6048,7 @@ test "java: `+` with a String-typed operand concatenates" {
         ["System.out.print($n + ($t + $n) + $n);", "p.emit(`${vals.n}${vals.t}${vals.n}${vals.n}`);"],
     ];
     for let [java, wado] of cases {
-        let out = java_action_m(&java, rule, true, &members);
+        let out = java_action_m(java, rule, true, &members);
         assert out == wado;
     }
 }
@@ -6176,7 +6185,7 @@ use { atn_groups, no_atn_groups } from "../src/gir/atn_groups.wado";
 
 /// The kinds of the tokens `names` lists by name, space-separated.
 fn kind_ids(g: &Grammar, names: String) -> List<i32> {
-    let tk = TokenKinds::build(g);
+    let tk = TokenKinds::build(&g);
     let mut ids: List<i32> = [];
     for let name of names.split(" ") {
         ids.push(named_kind(&tk, name) as i32);
@@ -6185,7 +6194,7 @@ fn kind_ids(g: &Grammar, names: String) -> List<i32> {
 }
 
 fn kind_id(g: &Grammar, name: String) -> i32 {
-    return kind_ids(g, name)[0];
+    return kind_ids(&g, name)[0];
 }
 
 // `LT` closes nothing in `e`, so only `t`'s angle brackets nest.
@@ -6252,7 +6261,7 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[], anchored
     loop {
         match &dfa.nodes[node] {
             Alt(a) => {
-                return *a;
+                return a;
             },
             _::Ask => {
                 return -1;
@@ -6261,7 +6270,7 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[], anchored
                 if !anchored {
                     return -1;
                 }
-                node = *to;
+                node = to;
             },
             Branch(edges) => {
                 if at >= tokens.len() {

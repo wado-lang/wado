@@ -8,27 +8,27 @@ trait Tag with () {
 
 impl Tag for i32 {
     fn tag(&self) -> String {
-        return `${*self}`;
+        return `${self}`;
     }
 }
 
 impl Tag for String {
     fn tag(&self) -> String {
-        return *self;
+        return self;
     }
 }
 
 impl Tag for bool {
     fn tag(&self) -> String {
-        return `${*self}`;
+        return `${self}`;
     }
 }
 
 impl<T: ReflectVariant<CasePayloads = [..P]>, ..P: Tag> Tag for T {
     fn tag(&self) -> String {
         for let c of ReflectVariant::<T>::members() {
-            if c.holds(self) {
-                return `${c.name()}(${c.extract(self).tag()})`;
+            if c.holds(&self) {
+                return `${c.name()}(${c.extract(&self).tag()})`;
             }
         }
         return "?";

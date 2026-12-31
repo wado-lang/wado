@@ -1,0 +1,28 @@
+// An impl whose trait position names the module's own struct, enum, newtype or
+// function is an error, not a trait impl.
+
+struct S {
+    x: i32,
+}
+
+type M = i32;
+
+fn f() {}
+
+impl S for i32 {}
+
+impl M for i64 {}
+
+impl f for bool {}
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": "cannot implement `S`: no trait, effect or resource by that name is in scope",
+    "compile_errors_contains": [
+        "cannot implement `S`: no trait, effect or resource by that name is in scope",
+        "cannot implement `M`: no trait, effect or resource by that name is in scope",
+        "cannot implement `f`: no trait, effect or resource by that name is in scope"
+    ]
+}

@@ -45,12 +45,12 @@ mlp (float[N, 128] X) => (float[N, 10] Y)
 }`;
 
 fn mlp() -> Graph<Node> {
-    return read(&MLP).unwrap();
+    return read(MLP).unwrap();
 }
 
 fn dims(rank: &Rank) -> List<Dim> {
-    return match rank {
-        Dims(d) => *d,
+    return match &rank {
+        Dims(d) => d,
         _::Scalar => panic("expected a ranked tensor, found a scalar"),
         _::Unranked => panic("expected a ranked tensor, found an unranked one"),
     };
@@ -692,7 +692,7 @@ test "an int32 initializer past int32 names itself rather than being read wide" 
 
 /// The value `X`, declared of type `type`.
 fn declared(type: String) -> Result<ValueInfo, String> {
-    return read(&`agraph (${type} X) => (float[2] Y) { Y = Relu(X) }`)
+    return read(`agraph (${type} X) => (float[2] Y) { Y = Relu(X) }`)
         .map(&|g| g.inputs[0])
         .map_err(&|e| e.reason);
 }
@@ -731,7 +731,7 @@ test "a sequence and an optional are of one type" {
 
 test "a sequence is no initializer, and is given no elements" {
     let of = |initializer: String| read(
-        &`agraph (float[2] X) => (float[2] Y) <${initializer}> { Y = Relu(X) }`,
+        `agraph (float[2] X) => (float[2] Y) <${initializer}> { Y = Relu(X) }`,
     ).unwrap_err().reason;
     let given = of("seq(float[2]) S = {1.0, 2.0}");
     assert given == "S: only a tensor is given elements", given;

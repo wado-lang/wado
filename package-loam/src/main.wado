@@ -139,11 +139,11 @@ fn cmd_gen(g: GenArgs) -> Result<String, String> with Preopens {
         }
         return Result::Ok(source);
     }
-    fs::write(&output, &source).map_err(&|e| `loam: ${e}`)?;
+    fs::write(output, &source).map_err(&|e| `loam: ${e}`)?;
     let place = output.parent().unwrap();
     for let [name, body] of generated.others {
-        let beside = place.join(&name).map_err(&|e| `loam: ${e}`)?;
-        fs::write(&beside, &opened(&module, body)).map_err(&|e| `loam: ${e}`)?;
+        let beside = place.join(name).map_err(&|e| `loam: ${e}`)?;
+        fs::write(beside, &opened(&module, body)).map_err(&|e| `loam: ${e}`)?;
     }
     return Result::Ok("");
 }
@@ -174,20 +174,20 @@ fn checked_model(
     type: &Option<String>,
     options: &Option<String>,
 ) -> Result<Model, String> with Preopens {
-    let Some(spelling) = spelling_of(type) else {
+    let Some(spelling) = spelling_of(&type) else {
         return Result::Err(`${command}: --type is onnx or onnxtext for a graph\n${USAGE}`);
     };
-    let options = match *options {
+    let options = match options {
         Some(file) => {
-            let text = fs::read_to_string(&file).map_err(&|e| `loam: ${e}`)?;
-            from_string::<Options>(&text).map_err(&|e| `loam: '${file}': ${e}`)?;
+            let text = fs::read_to_string(file).map_err(&|e| `loam: ${e}`)?;
+            from_string::<Options>(text).map_err(&|e| `loam: '${file}': ${e}`)?;
         },
         null => Options {},
     };
     if options.embed {
-        return check(path, spelling, read_file(path)?, &options);
+        return check(&path, spelling, read_file(&path)?, &options);
     }
-    return read_stream(path, |content| check_in_place(path, spelling, move content, &options))?;
+    return read_stream(&path, |content| check_in_place(&path, spelling, move content, &options))?;
 }
 
 fn read_file(path: &String) -> Result<ByteList, String> with Preopens {
@@ -197,20 +197,20 @@ fn read_file(path: &String) -> Result<ByteList, String> with Preopens {
 /// A checkpoint's header, read without its payloads, as the Kiln generator
 /// reads one.
 fn read_file_header(path: &String) -> Result<ByteList, String> with Preopens {
-    return read_stream(path, read_header);
+    return read_stream(&path, read_header);
 }
 
 /// What `read` makes of the file at `path` as a stream, as the Kiln generator
 /// is handed one.
 fn read_stream<T>(path: &String, read: fn(Stream<u8>) -> T with Stream) -> Result<T, String> with Preopens {
     let root = fs::root().map_err(&|e| `loam: ${e}`)?;
-    let file = match root.open_at(PathFlags::none(), *path, OpenFlags::none(), DescriptorFlags::Read).wait() {
+    let file = match root.open_at(PathFlags::none(), path, OpenFlags::none(), DescriptorFlags::Read).wait() {
         Ok(file) => move file,
         Err(_::NoEntry) => {
-            return Result::Err(`loam: ${FsError { path: *path, kind: FsErrorKind::NotFound }}`);
+            return Result::Err(`loam: ${FsError { path: path, kind: FsErrorKind::NotFound }}`);
         },
         Err(code) => {
-            return Result::Err(`loam: ${FsError { path: *path, kind: FsErrorKind::Io(code) }}`);
+            return Result::Err(`loam: ${FsError { path: path, kind: FsErrorKind::Io(code) }}`);
         },
     };
     let [content, done] = file.read_via_stream(0 as Filesize);

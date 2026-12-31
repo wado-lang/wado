@@ -29,10 +29,10 @@ impl ProgramArgument {
     internal fn of(checked: &Checked, names: &Names, tensor: &String, crossed: Crossed) -> ProgramArgument {
         return ProgramArgument {
             crossed,
-            tensor: *tensor,
-            ident: names.get(tensor),
-            element: checked.elements[*tensor],
-            axes: `[${axis_list(&checked.shapes[*tensor])}]`,
+            tensor: tensor,
+            ident: names.get(&tensor),
+            element: checked.elements[tensor],
+            axes: `[${axis_list(&checked.shapes[tensor])}]`,
         };
     }
 
@@ -71,22 +71,22 @@ impl ProgramArgument {
 
 /// `place`, a reference to a tensor of `element` under `axes`, as an `Any`.
 fn erased_call(element: &ElementKind, axes: &String, place: &String) -> String {
-    return `Any::${any_case(element)}(backend.relabeled::<${*element}, ${*axes}, Untyped>(${*place}))`;
+    return `Any::${any_case(&element)}(backend.relabeled::<${element}, ${axes}, Untyped>(${place}))`;
 }
 
 /// The `at`th of `list`, which holds an `Any` of `element`, under `axes`.
 fn typed_from(element: &ElementKind, axes: &String, list: &String, at: i32) -> String {
-    return `typed::<${BACKEND_PARAM}, ${*element}, ${*axes}>(backend, &${*list}[${at}])`;
+    return `typed::<${BACKEND_PARAM}, ${element}, ${axes}>(&backend, &${list}[${at}])`;
 }
 
 /// The `at`th of `list` as `tensor`'s type.
 internal fn typed_at(checked: &Checked, tensor: &String, list: String, at: i32) -> String {
-    return typed_from(&checked.elements[*tensor], &`[${axis_list(&checked.shapes[*tensor])}]`, &list, at);
+    return typed_from(&checked.elements[tensor], &`[${axis_list(&checked.shapes[tensor])}]`, &list, at);
 }
 
 /// `place`, a reference to `tensor`, as an `Any`.
 internal fn erased_at(checked: &Checked, tensor: &String, place: String) -> String {
-    return erased_call(&checked.elements[*tensor], &`[${axis_list(&checked.shapes[*tensor])}]`, &place);
+    return erased_call(&checked.elements[tensor], &`[${axis_list(&checked.shapes[tensor])}]`, &place);
 }
 
 /// What an entry's program takes, in the order `recorded` makes its

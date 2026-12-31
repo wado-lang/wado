@@ -78,12 +78,12 @@ enum Size {
 
 impl Ord for Size {
     fn cmp(&self, other: &Self) -> Ordering {
-        return rank(self).cmp(&rank(other));
+        return rank(&self).cmp(&rank(&other));
     }
 }
 
 fn rank(s: &Size) -> i32 {
-    return match *s {
+    return match s {
         _::Tiny | _::Small => 0,
         _::Large => 1,
     };
@@ -97,13 +97,13 @@ flags Access {
 
 impl Ord for Access {
     fn cmp(&self, other: &Self) -> Ordering {
-        return reach(self).cmp(&reach(other));
+        return reach(&self).cmp(&reach(&other));
     }
 }
 
 /// Audit is bookkeeping, so the order ignores it.
 fn reach(a: &Access) -> u32 {
-    return (*a & (Access::Read | Access::Write)) as u32;
+    return (a & (Access::Read | Access::Write)) as u32;
 }
 
 type ByHits = Entry;
@@ -126,7 +126,7 @@ type Rounded = f64;
 
 impl Ord for Rounded {
     fn cmp(&self, other: &Self) -> Ordering {
-        return f64::round(*self as f64).cmp(&f64::round(*other as f64));
+        return f64::round(self as f64).cmp(&f64::round(other as f64));
     }
 }
 
@@ -137,12 +137,12 @@ variant Reading {
 
 impl Ord for Reading {
     fn cmp(&self, other: &Self) -> Ordering {
-        return value(self).cmp(&value(other));
+        return value(&self).cmp(&value(&other));
     }
 }
 
 fn value(r: &Reading) -> i32 {
-    return match *r {
+    return match r {
         Exact(v) | Estimate(v) => v,
     };
 }

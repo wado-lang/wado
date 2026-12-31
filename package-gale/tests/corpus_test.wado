@@ -27,7 +27,7 @@ fn collect(argv: List<String>, flags: List<String>) -> [List<String>, Console] w
 test "a --paths-from list gives one path per line, blank lines skipped" {
     let list = `${scratch(SUITE, "paths-from")}/paths.txt`;
     let text: String = "src/a.rs\n\nsrc/with space.rs\n";
-    fs::write(&list, &text).unwrap();
+    fs::write(list, &text).unwrap();
     let [paths, console] = collect(["--paths-from", list], []);
     assert paths == ["src/a.rs", "src/with space.rs"];
     assert console.stderr() == "";
@@ -49,7 +49,7 @@ test "a list that cannot be read is reported and kept as a path" {
 test "a run that names no path stops rather than checking nothing" {
     let list = `${scratch(SUITE, "paths-from-empty")}/paths.txt`;
     let text: String = "\n";
-    fs::write(&list, &text).unwrap();
+    fs::write(list, &text).unwrap();
     collect(["--paths-from", list, "--update"], ["--update"]);
 }
 
@@ -57,7 +57,7 @@ test "a run that names no path stops rather than checking nothing" {
 test "a listed path without the extension stops the run" {
     let list = `${scratch(SUITE, "paths-from-other")}/paths.txt`;
     let text: String = "src/a.rs\nREADME.md\n";
-    fs::write(&list, &text).unwrap();
+    fs::write(list, &text).unwrap();
     collect(["--paths-from", list], []);
 }
 
@@ -68,15 +68,15 @@ test "an argument that is neither a path nor a flag stops the run" {
 
 test "line_of counts the newlines before the offset" {
     let source = "a\nbb\nccc";
-    assert line_of(&source, 0) == 1;
-    assert line_of(&source, 2) == 2;
-    assert line_of(&source, 5) == 3;
-    assert line_of(&source, source.len()) == 3;
+    assert line_of(source, 0) == 1;
+    assert line_of(source, 2) == 2;
+    assert line_of(source, 5) == 3;
+    assert line_of(source, source.len()) == 3;
 }
 
 fn baseline_with<S: AsStrSlice>(case: S, text: String) -> String with Preopens {
     let path = `${scratch(SUITE, case)}/baseline.json`;
-    fs::write(&path, &text).unwrap();
+    fs::write(path, &text).unwrap();
     return path;
 }
 
@@ -84,7 +84,7 @@ fn baseline_with<S: AsStrSlice>(case: S, text: String) -> String with Preopens {
 fn ratchet_run(baseline: &String, counts: HashMap<String, i32>, update: bool) -> [i32, Console] with (Preopens, Log) {
     let mut console = Console {};
     let status = with &mut console do {
-        ratchet(*baseline, &counts, update, NOUN, REMEDY);
+        ratchet(baseline, &counts, update, NOUN, REMEDY);
     };
     console.end_writes();
     return [status, move console];
@@ -118,7 +118,7 @@ test "an update records the counts as the new baseline" {
     let [status, console] = ratchet_run(&baseline, { "a.rs": 1 }, true);
     assert status == 0;
     assert console.stdout() == "baseline: 1 inline paths in 1 files\n";
-    assert fs::read_to_string(&baseline).unwrap() == "{\n  \"a.rs\": 1\n}\n";
+    assert fs::read_to_string(baseline).unwrap() == "{\n  \"a.rs\": 1\n}\n";
 }
 
 test "an update never records a file that grew" {
@@ -126,7 +126,7 @@ test "an update never records a file that grew" {
     let baseline = baseline_with("ratchet-update-grown", text);
     let [status, _] = ratchet_run(&baseline, { "a.rs": 3 }, true);
     assert status == 1;
-    assert fs::read_to_string(&baseline).unwrap() == text;
+    assert fs::read_to_string(baseline).unwrap() == text;
 }
 
 test "a missing baseline fails the run" {

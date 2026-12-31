@@ -14,7 +14,7 @@ fn start(d: &mut Dfa, p: &Preds) -> i32 {
 
 #[inline("never")]
 fn walk(d: &mut Dfa, p: &Preds, c: i32) -> i32 {
-    return start(d, &Preds { ..*p, origin: c });
+    return start(&mut d, &Preds { ..p, origin: c });
 }
 
 test "a copy shares what only its own parameter reaches" {

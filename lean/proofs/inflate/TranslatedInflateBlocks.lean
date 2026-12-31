@@ -469,11 +469,6 @@ def Cont (st : St) (Q : Nat) (mem : Mem) (pos b : Nat) : OB → Bool → Dec Uni
       (st.fixed = true → ∀ m, Words Q (lt.words 1) m → Words Q dt.dwords m → FixedTabs st st Q m) ∧
       k = (Zlib.Resume.codesRest lt.huff dt.huff >>= fun _ => afterB lb)
 
-/-- The tables read no cell. -/
-theorem Cont.recells {st : St} {Q : Nat} {mem : Mem} {pos b : Nat} {blk : OB} {lb : Bool} {k : Dec Unit}
-    (c : Array Int) (h : Cont st Q mem pos b blk lb k) : Cont st Q { mem with cells := c } pos b blk lb k := by
-  cases blk <;> exact h
-
 /-- Where a stop on short input leaves the stream: its state `st`, as `Base`
 says and with the fixed tables where it says so, holds the bits from `pos`,
 the output is `out`, and on the input followed by any more, `run0` ends as the
@@ -561,13 +556,6 @@ theorem Stop.out_le {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk
   obtain ⟨y, hy⟩ := hk.grows ⟨data ++ x, w⟩ ⟨pos, out⟩
   rw [hr, hy, ByteArray.size_append]
   exact Nat.le_add_right _ _
-
-/-- A stop reads no cell. -/
-theorem Stop.recells {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
-    {out : ByteArray} {mem : Mem} (c : Array Int) (h : Stop data a w run0 Q st blk lb out mem) :
-    Stop data a w run0 Q st blk lb out { mem with cells := c } :=
-  let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
-  ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk.recells c, h5⟩
 
 /-- What is left of a block reads only the table block. -/
 theorem Cont.supported {Q : Nat} {S : List (Nat × Nat)} (st : St) (pos b : Nat) (blk : OB) (lb : Bool)

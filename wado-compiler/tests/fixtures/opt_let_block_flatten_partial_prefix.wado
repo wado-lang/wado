@@ -6,10 +6,10 @@
 
 use { println, Stdout } from "core:cli";
 
-affine struct Seq { buf: &mut String, count: i32 }
+struct Seq { buf: Shared<String>, count: i32 }
 
-fn begin(buf: &mut String) -> Result<Seq, String> {
-    buf.push_str("[");
+fn begin(buf: Shared<String>) -> Result<Seq, String> {
+    buf.value.push_str("[");
     return Result::Ok(Seq { buf: buf, count: 0 });
 }
 
@@ -19,18 +19,18 @@ fn emit(buf: &mut String, x: i32) -> Result<(), String> {
     return Result::Ok(());
 }
 
-fn write_all(xs: &List<i32>, s: &mut String) -> Result<(), String> {
+fn write_all(xs: &List<i32>, s: Shared<String>) -> Result<(), String> {
     let r = done: {
         let mut seq = match begin(s) {
-            Ok(v) => move v,
+            Ok(v) => v,
             Err(e) => { break done: Result::Err(e); },
         };
-        for let x of xs {
-            if seq.count > 0 { seq.buf.push_str(","); }
-            if let Err(e) = emit(seq.buf, *x) { break done: Result::Err(e); }
+        for let x of &xs {
+            if seq.count > 0 { seq.buf.value.push_str(","); }
+            if let Err(e) = emit(&mut seq.buf.value, x) { break done: Result::Err(e); }
             seq.count += 1;
         }
-        seq.buf.push_str("]");
+        seq.buf.value.push_str("]");
         Result::Ok(())
     };
     return r;
@@ -38,13 +38,13 @@ fn write_all(xs: &List<i32>, s: &mut String) -> Result<(), String> {
 
 export fn run() with Stdout {
     let xs: List<i32> = [1, 2, 3];
-    let mut s = "";
-    let r = write_all(&xs, &mut s);
-    println(`${s} ${r.is_ok()}`);
+    let s = Shared::new("");
+    let r = write_all(&xs, s);
+    println(`${s.value} ${r.is_ok()}`);
     let bad: List<i32> = [4, -1];
-    let mut t = "";
-    let e = write_all(&bad, &mut t);
-    println(`${t} ${e.is_ok()}`);
+    let t = Shared::new("");
+    let e = write_all(&bad, t);
+    println(`${t.value} ${e.is_ok()}`);
 }
 
 __DATA__

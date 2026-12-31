@@ -11,14 +11,14 @@ use { ByteOrder } from "./reader.wado";
 
 /// The first image of a file whose magic number is `P1` to `P6`.
 internal fn read_netpbm<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
-    let mut text = TextReader { bytes: *bytes, at: 2 };
+    let mut text = TextReader { bytes, at: 2 };
     let [width, height] = [
         text.number().ok_or(ImageError::Malformed)?,
         text.number().ok_or(ImageError::Malformed)?,
     ];
     let area = Area::of(width, height)?;
     let color = if bytes[1] == b'3' || bytes[1] == b'6' { Color::Rgb } else { Color::Gray };
-    return read_raster(bytes, text, budget.canvas(area, color)?).ok_or(ImageError::Malformed);
+    return read_raster(&bytes, text, budget.canvas(area, color)?).ok_or(ImageError::Malformed);
 }
 
 /// The image over `canvas` whose Maxval and samples follow in `header`, or null
@@ -60,9 +60,9 @@ fn read_raster<S: Sample>(bytes: &ByteSlice, header: TextReader, canvas: Canvas)
     for let i of 0..<image.samples.len() {
         let sample = if is_bitmap {
             let row = text.at + i / area.width() * stride;
-            1 - packed_number(bytes, row, i % area.width(), 1) as i64;
+            1 - packed_number(&bytes, row, i % area.width(), 1) as i64;
         } else {
-            ByteOrder::MostFirst.number(bytes, text.at + i * sample_bytes, sample_bytes);
+            ByteOrder::MostFirst.number(&bytes, text.at + i * sample_bytes, sample_bytes);
         };
         if sample > most {
             return null;

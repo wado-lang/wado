@@ -57,7 +57,7 @@ global ONE: List<String> = [
 /// A drawn digit as the model reads one: white strokes on black, in `[0, 1]`.
 fn image_of(rows: &List<String>) -> Tensor<f32, [mnist::Input30, mnist::Input31, mnist::Input32, mnist::Input33]> {
     let mut data: List<f32> = [];
-    for let row of *rows {
+    for let row of rows {
         assert row.len() == rows.len();
         for let c of row.chars() {
             data.push(if c == '#' { 1.0 } else { 0.0 });
@@ -79,7 +79,7 @@ fn classify(
     model: &mut mnist::Model<CpuBackend>,
     image: &Tensor<f32, [mnist::Input30, mnist::Input31, mnist::Input32, mnist::Input33]>,
 ) -> i32 {
-    let logits = mnist::compute(cpu, image, model).unwrap();
+    let logits = mnist::compute(&mut cpu, &image, &mut model).unwrap();
     let mut best = 0;
     for let [digit, v] of logits.data.into_iter().enumerate() {
         if v > logits.data[best] {

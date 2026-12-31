@@ -75,7 +75,7 @@ use t_UnicodeUnescapedBMPSet from "../../grammars/Sets/UnicodeUnescapedBMPSet.g4
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/UnicodeEscapedBMPRangeSet" {
     let input = "aáäáâåd";
-    let result = t_UnicodeEscapedBMPRangeSet::parse_a(&input);
+    let result = t_UnicodeEscapedBMPRangeSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -90,7 +90,7 @@ test "stage_a_parse: Sets/UnicodeEscapedBMPRangeSet" {
 test "stage_c_output: Sets/UnicodeEscapedBMPRangeSet" {
     let input = "aáäáâåd";
     let expected = "aáäáâåd\n";
-    let result = t_UnicodeEscapedBMPRangeSet::parse_a(&input);
+    let result = t_UnicodeEscapedBMPRangeSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -102,7 +102,7 @@ test "stage_c_output: Sets/UnicodeEscapedBMPRangeSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/UnicodeEscapedBMPSet" {
     let input = "aäあ亜c";
-    let result = t_UnicodeEscapedBMPSet::parse_a(&input);
+    let result = t_UnicodeEscapedBMPSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -117,7 +117,7 @@ test "stage_a_parse: Sets/UnicodeEscapedBMPSet" {
 test "stage_c_output: Sets/UnicodeEscapedBMPSet" {
     let input = "aäあ亜c";
     let expected = "aäあ亜c\n";
-    let result = t_UnicodeEscapedBMPSet::parse_a(&input);
+    let result = t_UnicodeEscapedBMPSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -129,7 +129,7 @@ test "stage_c_output: Sets/UnicodeEscapedBMPSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/UnicodeEscapedSMPRangeSet" {
     let input = "a😉🥂🜀d";
-    let result = t_UnicodeEscapedSMPRangeSet::parse_a(&input);
+    let result = t_UnicodeEscapedSMPRangeSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -144,7 +144,7 @@ test "stage_a_parse: Sets/UnicodeEscapedSMPRangeSet" {
 test "stage_c_output: Sets/UnicodeEscapedSMPRangeSet" {
     let input = "a😉🥂🜀d";
     let expected = "a😉🥂🜀d\n";
-    let result = t_UnicodeEscapedSMPRangeSet::parse_a(&input);
+    let result = t_UnicodeEscapedSMPRangeSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -156,7 +156,7 @@ test "stage_c_output: Sets/UnicodeEscapedSMPRangeSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/UnicodeEscapedSMPSet" {
     let input = "a𝗂𝗎𝖺c";
-    let result = t_UnicodeEscapedSMPSet::parse_a(&input);
+    let result = t_UnicodeEscapedSMPSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -171,7 +171,7 @@ test "stage_a_parse: Sets/UnicodeEscapedSMPSet" {
 test "stage_c_output: Sets/UnicodeEscapedSMPSet" {
     let input = "a𝗂𝗎𝖺c";
     let expected = "a𝗂𝗎𝖺c\n";
-    let result = t_UnicodeEscapedSMPSet::parse_a(&input);
+    let result = t_UnicodeEscapedSMPSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -183,7 +183,7 @@ test "stage_c_output: Sets/UnicodeEscapedSMPSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/UnicodeNegatedBMPSetIncludesSMPCodePoints" {
     let input = "a😳😡😝🤓c";
-    let result = t_UnicodeNegatedBMPSetIncludesSMPCodePoints::parse_a(&input);
+    let result = t_UnicodeNegatedBMPSetIncludesSMPCodePoints::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -198,7 +198,7 @@ test "stage_a_parse: Sets/UnicodeNegatedBMPSetIncludesSMPCodePoints" {
 test "stage_c_output: Sets/UnicodeNegatedBMPSetIncludesSMPCodePoints" {
     let input = "a😳😡😝🤓c";
     let expected = "a😳😡😝🤓c\n";
-    let result = t_UnicodeNegatedBMPSetIncludesSMPCodePoints::parse_a(&input);
+    let result = t_UnicodeNegatedBMPSetIncludesSMPCodePoints::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -210,7 +210,7 @@ test "stage_c_output: Sets/UnicodeNegatedBMPSetIncludesSMPCodePoints" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/UnicodeNegatedSMPSetIncludesBMPCodePoints" {
     let input = "abc";
-    let result = t_UnicodeNegatedSMPSetIncludesBMPCodePoints::parse_a(&input);
+    let result = t_UnicodeNegatedSMPSetIncludesBMPCodePoints::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -225,7 +225,7 @@ test "stage_a_parse: Sets/UnicodeNegatedSMPSetIncludesBMPCodePoints" {
 test "stage_c_output: Sets/UnicodeNegatedSMPSetIncludesBMPCodePoints" {
     let input = "abc";
     let expected = "abc\n";
-    let result = t_UnicodeNegatedSMPSetIncludesBMPCodePoints::parse_a(&input);
+    let result = t_UnicodeNegatedSMPSetIncludesBMPCodePoints::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -236,7 +236,7 @@ test "stage_c_output: Sets/UnicodeNegatedSMPSetIncludesBMPCodePoints" {
 test "stage_b_oracle: Sets/UnicodeNegatedSMPSetIncludesBMPCodePoints" {
     let input = "abc";
     let expected = "(a abc)";
-    let result = t_UnicodeNegatedSMPSetIncludesBMPCodePoints::parse_a(&input);
+    let result = t_UnicodeNegatedSMPSetIncludesBMPCodePoints::parse_a(input);
     let actual = t_UnicodeNegatedSMPSetIncludesBMPCodePoints::to_string_tree(&result);
     assert actual == expected;
 }
@@ -248,7 +248,7 @@ test "stage_b_oracle: Sets/UnicodeNegatedSMPSetIncludesBMPCodePoints" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/UnicodeUnescapedBMPRangeSet" {
     let input = "aáäáâåd";
-    let result = t_UnicodeUnescapedBMPRangeSet::parse_a(&input);
+    let result = t_UnicodeUnescapedBMPRangeSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -263,7 +263,7 @@ test "stage_a_parse: Sets/UnicodeUnescapedBMPRangeSet" {
 test "stage_c_output: Sets/UnicodeUnescapedBMPRangeSet" {
     let input = "aáäáâåd";
     let expected = "aáäáâåd\n";
-    let result = t_UnicodeUnescapedBMPRangeSet::parse_a(&input);
+    let result = t_UnicodeUnescapedBMPRangeSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }
@@ -275,7 +275,7 @@ test "stage_c_output: Sets/UnicodeUnescapedBMPRangeSet" {
 // [input] without returning an error. No parse-tree shape comparison.
 test "stage_a_parse: Sets/UnicodeUnescapedBMPSet" {
     let input = "aäあ亜c";
-    let result = t_UnicodeUnescapedBMPSet::parse_a(&input);
+    let result = t_UnicodeUnescapedBMPSet::parse_a(input);
     if !result.ok() {
         let d = result.diagnostics[0];
         panic(`parse failed: ${d.message} at ${d.span.start}..${d.span.end}`);
@@ -290,7 +290,7 @@ test "stage_a_parse: Sets/UnicodeUnescapedBMPSet" {
 test "stage_c_output: Sets/UnicodeUnescapedBMPSet" {
     let input = "aäあ亜c";
     let expected = "aäあ亜c\n";
-    let result = t_UnicodeUnescapedBMPSet::parse_a(&input);
+    let result = t_UnicodeUnescapedBMPSet::parse_a(input);
     let actual = result.output;
     assert actual == expected;
 }

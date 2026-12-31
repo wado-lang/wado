@@ -71,11 +71,11 @@ struct Tally {
 impl Tally {
     fn add(&mut self, ty: &String) {
         self.total += 1;
-        self.by_type.update(*ty, 0, &|n| *n += 1);
+        self.by_type.update(ty, 0, &|n| n += 1);
     }
 
     fn count(&self, ty: &String) -> i32 {
-        return self.by_type.get(*ty).unwrap_or(0);
+        return self.by_type.get(ty).unwrap_or(0);
     }
 }
 
@@ -88,10 +88,10 @@ fn columns(all: &Tally, top: i32) -> List<String> {
     }
     cols.sort_by(&|a, b| {
         let [na, nb] = [
-            all.count(a),
-            all.count(b),
+            all.count(&a),
+            all.count(&b),
         ];
-        return if na != nb { nb.cmp(&na) } else { a.cmp(b) };
+        return if na != nb { nb.cmp(&na) } else { a.cmp(&b) };
     });
     cols.truncate(top);
     return cols;
@@ -100,7 +100,7 @@ fn columns(all: &Tally, top: i32) -> List<String> {
 fn print_table(label: String, periods: &TreeMap<String, Tally>, all: &Tally, cols: &List<String>) with Stdout {
     let mut header = `| ${label} | total |`;
     let mut rule = "| --- | ---: |";
-    for let ty of cols {
+    for let ty of &cols {
         header.push_str(` ${ty} |`);
         rule.push_str(" ---: |");
     }
@@ -109,16 +109,16 @@ fn print_table(label: String, periods: &TreeMap<String, Tally>, all: &Tally, col
     println(header);
     println(rule);
     for let [period, tally] of periods.entries() {
-        println(row(period, &tally, cols));
+        println(row(period, &tally, &cols));
     }
-    println(row("all", all, cols));
+    println(row("all", &all, &cols));
 }
 
 fn row(period: String, tally: &Tally, cols: &List<String>) -> String {
     let mut line = `| ${period} | ${tally.total} |`;
     let mut listed = 0;
-    for let ty of cols {
-        let n = tally.count(ty);
+    for let ty of &cols {
+        let n = tally.count(&ty);
         listed += n;
         line.push_str(` ${n} |`);
     }

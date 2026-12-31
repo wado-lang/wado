@@ -43,18 +43,18 @@ impl Shape<fn() with Stdout> for S {
     }
 }
 
-trait Lent<F> with _ {
-    fn lent(&self, f: F) -> i32;
+trait Held<F> with _ {
+    fn held(&self, f: F) -> i32;
 }
 
-impl Lent<&fn()> for S {
-    fn lent(&self, f: &fn()) -> i32 {
+impl Held<Shared<fn()>> for S {
+    fn held(&self, f: Shared<fn()>) -> i32 {
         return 1;
     }
 }
 
-impl Lent<fn()> for S {
-    fn lent(&self, f: fn()) -> i32 {
+impl Held<fn()> for S {
+    fn held(&self, f: fn()) -> i32 {
         return 2;
     }
 }
@@ -88,9 +88,10 @@ export fn run() with (Stdout, Stderr) {
     assert s.wide(|| { println("wide"); }) == 2;
     assert s.shape(|| {}) == 1;
     assert s.shape(|| { println("shape"); }) == 2;
-    // A function and a lend of one are apart.
-    assert s.lent(&quiet) == 1;
-    assert s.lent(quiet) == 2;
+    // A function and a cell holding one are apart.
+    let cell: Shared<fn()> = Shared::new(quiet);
+    assert s.held(cell) == 1;
+    assert s.held(quiet) == 2;
     assert s.open(loud) == 1;
 }
 

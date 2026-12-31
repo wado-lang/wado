@@ -29,13 +29,13 @@ variant Slot {
 // it shares the place it was hoisted out of.
 fn filled_len(slot: &mut Slot) -> i32 {
     let mut n = 0;
-    match *slot {
+    match slot {
         Filled(v) => {
             n = v.len();
         }
         _::Empty => {}
     }
-    if let Filled(w) = slot {
+    if let Filled(w) = &mut slot {
         w.push(9);
     }
     return n;
@@ -64,12 +64,11 @@ fn read_only(c: &mut Cell) -> i32 {
 }
 
 fn touch(arr: &mut Array<Cell>) -> i32 {
-    let r = builtin::array_get_ref_mut(arr, 0);
-    return read_only(r);
+    return read_only(&mut builtin::array_get_ref_mut(&mut arr, 0));
 }
 
 fn cell_value(arr: &Array<Cell>) -> i32 {
-    return builtin::array_get_value(arr, 0).v;
+    return builtin::array_get_value(&arr, 0).v;
 }
 
 export fn run() {

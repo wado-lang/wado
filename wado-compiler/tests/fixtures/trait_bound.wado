@@ -79,7 +79,7 @@ trait Stringify with () {
 
 impl Stringify for i32 {
     fn to_str(&self) -> String {
-        return `${*self}`;
+        return `${self}`;
     }
 }
 
@@ -93,13 +93,13 @@ trait ToNum with () {
 
 impl ToNum for i32 {
     fn to_num(&self) -> i32 {
-        return *self;
+        return self;
     }
 }
 
 impl ToNum for bool {
     fn to_num(&self) -> i32 {
-        if *self {
+        if self {
             return 1;
         }
         return 0;
@@ -156,7 +156,7 @@ impl Describe for Point {
 
 impl Describe for i32 {
     fn describe(&self) -> String {
-        return `int:${*self}`;
+        return `int:${self}`;
     }
 }
 
@@ -202,7 +202,7 @@ struct DescBox<T: Describable> {
 
 impl Describable for i32 {
     fn describe(&self) -> String {
-        return `${*self}`;
+        return `${self}`;
     }
 }
 
@@ -363,10 +363,10 @@ test "a bound on the impl block of a container's element" {
     assert h.min() == 1;
 }
 
-test "a list of references" {
-    let a = 10;
-    let b = 20;
-    let arr: List<&i32> = [&a, &b];
-    assert *arr[0] == 10;
-    assert *arr[1] == 20;
+test "a list of cells" {
+    let a = Shared::new(10);
+    let b = Shared::new(20);
+    let arr: List<Shared<i32>> = [a, b];
+    assert arr[0].value == 10;
+    assert arr[1].value == 20;
 }

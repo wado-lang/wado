@@ -24,7 +24,7 @@ fn visible_text<S: AsStrSlice>(html: S) -> String {
 /// merging the languages dropped, duplicated and reordered nothing.
 fn highlighted<S: AsStrSlice>(src: S) -> String {
     let html = highlight(src.to_string());
-    assert visible_text(&html) == src.to_string();
+    assert visible_text(html) == src.to_string();
     return html;
 }
 
@@ -115,5 +115,5 @@ test "broken and empty bodies still highlight" {
 global PAGE: String = #include_str("../example/page.html");
 
 test "the example page round-trips" {
-    highlighted(&PAGE);
+    highlighted(PAGE);
 }

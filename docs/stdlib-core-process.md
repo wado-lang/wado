@@ -128,7 +128,7 @@ and traps otherwise.
 
 Whether spawning is offered, with no side effect.
 
-#### `fn spawn(cmd: Command, cwd: Option<&Descriptor>) -> Result<Spawned, ErrorCode>`
+#### `fn spawn(cmd: Command, cwd: Option<Borrow<Descriptor>>) -> Result<Spawned, ErrorCode>`
 
 `#[cm("core:process/process@0.1.0#spawn")]` `#[cm_params("cmd", "cwd")]`
 

@@ -27,7 +27,7 @@ pub variant EmitError {
 
 impl Display for EmitError {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             Invalid(m) | Unsupported(m) => f.write_str(m),
         }
     }
@@ -60,7 +60,7 @@ pub fn emit(file: &ProtoFile, module: &ModuleSpec, runtime: String) -> Result<St
     }
     let mut enums: List<EnumPlan> = [];
     for let decl of &file.enums {
-        enums.push(e.plan_enum(decl)?);
+        enums.push(e.plan_enum(&decl)?);
     }
     for let decl of &file.messages {
         let name = e.claim(&decl.path, decl.line)?;
@@ -68,7 +68,7 @@ pub fn emit(file: &ProtoFile, module: &ModuleSpec, runtime: String) -> Result<St
     }
     let mut messages: List<MessagePlan> = [];
     for let decl of &file.messages {
-        messages.push(e.plan_message(decl)?);
+        messages.push(e.plan_message(&decl)?);
     }
     let mut w = CodeWriter::new();
     module.emit(&mut w);
@@ -120,36 +120,36 @@ struct EnumPlan {
 impl EnumPlan {
     fn write(&self, w: &mut CodeWriter) {
         if let Some(other) = &self.unrecognized {
-            let mut spec = VariantSpec::new(&self.name, Vis::Pub);
+            let mut spec = VariantSpec::new(self.name, Vis::Pub);
             for let c of &self.cases {
                 spec.add_case({ name: c.name });
             }
-            spec.add_case({ name: *other, payload: Option::Some("i32") });
-            spec.emit(w);
+            spec.add_case({ name: other, payload: Option::Some("i32") });
+            spec.emit(&mut w);
         } else {
-            let mut spec = EnumSpec::new(&self.name, Vis::Pub);
+            let mut spec = EnumSpec::new(self.name, Vis::Pub);
             for let c of &self.cases {
                 spec.add_member({ name: c.name });
             }
-            spec.emit(w);
+            spec.emit(&mut w);
         }
         if !self.aliases.is_empty() {
             w.blank();
-            ImplSpec::new(&self.name).emit(w, &mut |w| {
+            ImplSpec::new(self.name).emit(&mut w, &mut |w| {
                 for let alias of &self.aliases {
                     w.line(`pub const ${alias.0}: ${self.name} = ${self.name}::${alias.1};`);
                 }
             });
         }
         w.blank();
-        ImplSpec::new_trait(`${RUNTIME}::Enumeration`, &self.name).emit(w, &mut |w| {
-            FnSpec::new("number").set_receiver("&self").set_return_type("i32").emit(w, &mut |w| {
+        ImplSpec::new_trait(`${RUNTIME}::Enumeration`, self.name).emit(&mut w, &mut |w| {
+            FnSpec::new("number").set_receiver("&self").set_return_type("i32").emit(&mut w, &mut |w| {
                 w.begin("return match self");
                 for let c of &self.cases {
                     w.line(`${self.name}::${c.name} => ${c.number},`);
                 }
                 if let Some(other) = &self.unrecognized {
-                    w.line(`${self.name}::${other}(n) => *n,`);
+                    w.line(`${self.name}::${other}(n) => n,`);
                 }
                 w.end_with(";");
             });
@@ -157,7 +157,7 @@ impl EnumPlan {
             FnSpec::new("from_number")
                 .add_param({ name: "number", type: "i32" })
                 .set_return_type(`Option<${self.name}>`)
-                .emit(w, &mut |w| {
+                .emit(&mut w, &mut |w| {
                     w.begin("return match number");
                     for let c of &self.cases {
                         w.line(`${c.number} => Option::Some(${self.name}::${c.name}),`);
@@ -170,11 +170,11 @@ impl EnumPlan {
                     w.end_with(";");
                 });
             w.blank();
-            FnSpec::new("first").set_return_type(&self.name).emit(w, &mut |w| {
+            FnSpec::new("first").set_return_type(self.name).emit(&mut w, &mut |w| {
                 w.line(`return ${self.name}::${self.cases[0].name};`);
             });
         });
-        self.write_order(w);
+        self.write_order(&mut w);
     }
 
     /// An enum compares as its number, open or closed. So an open enum's
@@ -182,20 +182,20 @@ impl EnumPlan {
     /// is on the wire.
     fn write_order(&self, w: &mut CodeWriter) {
         w.blank();
-        ImplSpec::new_trait("Eq", &self.name).emit(w, &mut |w| {
+        ImplSpec::new_trait("Eq", self.name).emit(&mut w, &mut |w| {
             FnSpec::new("eq")
                 .set_receiver("&self")
                 .add_param({ name: "other", type: `&${self.name}` })
                 .set_return_type("bool")
-                .emit(w, &mut |w| w.line("return self.number() == other.number();"));
+                .emit(&mut w, &mut |w| w.line("return self.number() == other.number();"));
         });
         w.blank();
-        ImplSpec::new_trait("Ord", &self.name).emit(w, &mut |w| {
+        ImplSpec::new_trait("Ord", self.name).emit(&mut w, &mut |w| {
             FnSpec::new("cmp")
                 .set_receiver("&self")
                 .add_param({ name: "other", type: `&${self.name}` })
                 .set_return_type("Ordering")
-                .emit(w, &mut |w| w.line("return self.number().cmp(&other.number());"));
+                .emit(&mut w, &mut |w| w.line("return self.number().cmp(&other.number());"));
         });
     }
 }
@@ -219,7 +219,7 @@ enum Call {
 }
 
 fn method(call: Call) -> String {
-    return apply_case(CaseStyle::Snake, &`${call}`);
+    return apply_case(CaseStyle::Snake, `${call}`);
 }
 
 /// How a field's value is written, and what the generated code reads it with.
@@ -263,7 +263,7 @@ variant Slot {
 
 impl Slot {
     fn number(&self) -> i32 {
-        return match self {
+        return match &self {
             Field([_, a]) => a.number,
             Member([_, _, m]) => m.number,
         };
@@ -280,11 +280,11 @@ impl MessagePlan {
     /// One runtime call per field, each prefixed by `call`: the size or the write pass.
     fn calls(&self, w: &mut CodeWriter, call: String) {
         for let slot of &self.slots {
-            match slot {
+            match &slot {
                 Field([field, a]) => w.line(`${call}${method(a.put)}${a.types}(${a.number}, &self.${field});`),
                 Member([field, sum, m]) => {
                     w.begin(`if let Some(${sum}::${m.case}(v)) = &self.${field}`);
-                    w.line(`${call}${method(m.put)}${m.types}(${m.number}, v);`);
+                    w.line(`${call}${method(m.put)}${m.types}(${m.number}, &v);`);
                     w.end();
                 },
             }
@@ -296,16 +296,16 @@ impl MessagePlan {
     fn write_each(&self, w: &mut CodeWriter) {
         let mut repeated: List<[String, Access, String]> = [];
         for let slot of &self.slots {
-            if let Field([field, a]) = slot && let Some(element) = &a.element {
-                repeated.push([*field, *a, *element]);
+            if let Field([field, a]) = &slot && let Some(element) = &a.element {
+                repeated.push([field, a, element]);
             }
         }
         if repeated.is_empty() {
             return;
         }
         w.blank();
-        ImplSpec::new(&self.spec.name).emit(
-            w,
+        ImplSpec::new(self.spec.name).emit(
+            &mut w,
             &mut |w| {
                 for let mut i = 0; i < repeated.len(); i += 1 {
                     let [field, a, element] = repeated[i];
@@ -317,7 +317,7 @@ impl MessagePlan {
                         .add_param({ name: "input", type: "LinearBuffer" })
                         .set_return_type(`${RUNTIME}::Messages<${element}>`)
                         .emit(
-                            w,
+                            &mut w,
                             &mut |w| {
                                 w.line(
                                     `return ${RUNTIME}::each::<${element}>(move input, ${a.number}, ${RUNTIME}::WireType::${wire});`,
@@ -330,44 +330,47 @@ impl MessagePlan {
     }
 
     fn write(&self, w: &mut CodeWriter) {
-        self.spec.emit(w);
+        self.spec.emit(&mut w);
         for let v of &self.oneofs {
             w.blank();
-            v.emit(w);
+            v.emit(&mut w);
         }
         let name = self.spec.name;
-        self.write_each(w);
+        self.write_each(&mut w);
         w.blank();
-        ImplSpec::new_trait(`${RUNTIME}::Message`, &name).emit(w, &mut |w| {
+        ImplSpec::new_trait(`${RUNTIME}::Message`, name).emit(&mut w, &mut |w| {
             FnSpec::new("size")
                 .set_receiver("&self")
                 .add_param({ name: "s", type: `&mut ${RUNTIME}::Sizer` })
                 .set_return_type("i64")
-                .emit(w, &mut |w| {
+                .emit(&mut w, &mut |w| {
                     w.line(`let mut n = self.${UNKNOWN_FIELDS}.len() as i64;`);
-                    self.calls(w, "n += s.");
+                    self.calls(&mut w, "n += s.");
                     w.line("return n;");
                 });
             w.blank();
             FnSpec::new("write")
                 .set_receiver("&self")
                 .add_param({ name: "w", type: `&mut ${RUNTIME}::Writer` })
-                .emit(w, &mut |w| {
-                    self.calls(w, "w.");
+                .emit(&mut w, &mut |w| {
+                    self.calls(&mut w, "w.");
                     w.line(`w.raw(&self.${UNKNOWN_FIELDS});`);
                 });
             w.blank();
             FnSpec::new("merge_field")
-                .add_generic(`B: ${RUNTIME}::Input`)
+                .add_generic(`affine B: ${RUNTIME}::Input`)
                 .set_receiver("&mut self")
                 .add_param({ name: "number", type: "i32" })
                 .add_param({ name: "r", type: `&mut ${RUNTIME}::Reader<B>` })
                 .set_return_type(`Result<bool, ${RUNTIME}::DecodeError>`)
-                .emit(w, &mut |w| self.write_merge_body(w));
+                .emit(&mut w, &mut |w| self.write_merge_body(&mut w));
             w.blank();
-            FnSpec::new("unknown_fields").set_receiver("&mut self").set_return_type("&mut ByteList").emit(w, &mut |w| {
-                w.line(`yield &mut self.${UNKNOWN_FIELDS};`);
-            });
+            FnSpec::new("unknown_fields")
+                .set_receiver("&mut self")
+                .set_return_type("&mut ByteList")
+                .emit(&mut w, &mut |w| {
+                    w.line(`yield &mut self.${UNKNOWN_FIELDS};`);
+                });
         });
     }
 
@@ -375,16 +378,16 @@ impl MessagePlan {
         if !self.slots.is_empty() {
             w.begin("match number");
             for let slot of &self.slots {
-                match slot {
+                match &slot {
                     Field([field, a]) => {
                         match &a.take {
                             Into(call) => {
-                                w.line(`${a.number} => return r.${method(*call)}${a.types}(&mut self.${field}),`);
+                                w.line(`${a.number} => return r.${method(call)}${a.types}(&mut self.${field}),`);
                             },
-                            Stored(value) => write_stored_merge(w, a.number, &a.types, field, value),
+                            Stored(value) => write_stored_merge(&mut w, a.number, &a.types, &field, &value),
                         }
                     },
-                    Member([field, sum, m]) => write_member_merge(w, field, sum, m),
+                    Member([field, sum, m]) => write_member_merge(&mut w, &field, &sum, &m),
                 }
             }
             w.line("_ => {},");
@@ -409,12 +412,12 @@ fn write_stored_merge(w: &mut CodeWriter, number: i32, types: &String, field: &S
 /// into the one the case holds, so reading it again copies nothing.
 fn write_member_merge(w: &mut CodeWriter, field: &String, sum: &String, m: &Member) {
     let Some(fresh) = m.fresh else {
-        write_stored_merge(w, m.number, &m.types, field, &`Option::Some(${sum}::${m.case}(v))`);
+        write_stored_merge(&mut w, m.number, &m.types, &field, &`Option::Some(${sum}::${m.case}(v))`);
         return;
     };
     w.begin(`${m.number} =>`);
     w.begin(`if let Some(${sum}::${m.case}(held)) = &mut self.${field}`);
-    w.line(`return r.${method(m.put)}(held);`);
+    w.line(`return r.${method(m.put)}(&mut held);`);
     w.end();
     w.line(`let mut v = ${fresh};`);
     w.begin(`if !r.${method(m.put)}(&mut v)?`);
@@ -485,7 +488,7 @@ impl Emitter {
     }
 
     fn take(&mut self, name: String, owner: String, line: i32) -> Result<String, EmitError> {
-        return self.taken.claim(&name, &owner).map_err(&|clash| {
+        return self.taken.claim(name, owner).map_err(&|clash| {
             return EmitError::Invalid(
                 `${line}: '${clash.claimant}' and '${clash.holder}' are both named ${clash.name} once flattened`,
             );
@@ -494,7 +497,7 @@ impl Emitter {
 
     fn plan_enum(&mut self, decl: &EnumDecl) -> Result<EnumPlan, EmitError> {
         let name = self.claim(&decl.path, decl.line)?;
-        let prefix = `${apply_case(CaseStyle::ScreamingSnake, &decl.path[decl.path.len() - 1])}_`;
+        let prefix = `${apply_case(CaseStyle::ScreamingSnake, decl.path[decl.path.len() - 1])}_`;
         let mut cases: List<PlannedCase> = [];
         let mut aliases: List<[String, String]> = [];
         let mut named_by = HashMap::<String, String>::new();
@@ -505,7 +508,7 @@ impl Emitter {
         for let value of &decl.values {
             let case = case_name(&value.name, &prefix);
             let aliased = case_of.get(value.number);
-            if let Some(other) = named_by.get_str(&case) {
+            if let Some(other) = named_by.get_str(case) {
                 if aliased matches { Some(c) && c == case } {
                     continue;
                 }
@@ -524,7 +527,7 @@ impl Emitter {
                 },
             }
         }
-        let open = self.enum_is_open(decl);
+        let open = self.enum_is_open(&decl);
         let mut unrecognized: Option<String> = null;
         if open {
             if decl.values[0].number != 0 {
@@ -533,7 +536,7 @@ impl Emitter {
                 ));
             }
             let mut other = "Unrecognized";
-            while named_by.contains_key_str(&other) {
+            while named_by.contains_key_str(other) {
                 other.push_str("_");
             }
             unrecognized = Option::Some(other);
@@ -553,7 +556,7 @@ impl Emitter {
 
     fn plan_message(&mut self, decl: &MessageDecl) -> Result<MessagePlan, EmitError> {
         let name = self.names[self.full_name(&decl.path)].name;
-        let mut spec = StructSpec::new(&name, Vis::Pub);
+        let mut spec = StructSpec::new(name, Vis::Pub);
         let mut slots: List<Slot> = [];
         let mut field_names = HashSet::<String>::new();
         field_names.insert(UNKNOWN_FIELDS);
@@ -578,20 +581,20 @@ impl Emitter {
                 let at = match oneof_at.get_str(oneof) {
                     Some(at) => at,
                     null => {
-                        let wado_name = claim_field_name(oneof, &mut field_names, decl, field)?;
-                        let sum = self.take(`${name}${pascal(oneof)}`, `${decl.path.join(".")}.${oneof}`, field.line)?;
+                        let wado_name = claim_field_name(&oneof, &mut field_names, &decl, &field)?;
+                        let sum = self.take(`${name}${pascal(&oneof)}`, `${decl.path.join(".")}.${oneof}`, field.line)?;
                         spec.add_field({
                             name: wado_name,
                             type: `Option<${sum}>`,
                             vis: Vis::Pub,
                             default: Option::Some("null"),
                         });
-                        oneof_at[*oneof] = oneofs.len();
+                        oneof_at[oneof] = oneofs.len();
                         oneofs.push(OneofPlan { field: wado_name, sum, members: HashMap::new() });
                         oneofs.len() - 1;
                     },
                 };
-                let member = self.plan_member(decl, field)?;
+                let member = self.plan_member(&decl, &field)?;
                 if !oneofs[at].members.try_insert(member.case, member) {
                     return Result::Err(EmitError::Invalid(
                         `${field.line}: ${decl.path.join(".")} has two oneof members named ${member.case} in Wado`,
@@ -599,8 +602,8 @@ impl Emitter {
                 }
                 continue;
             }
-            let wado_name = claim_field_name(&field.name, &mut field_names, decl, field)?;
-            let [ty, default, wire] = self.plan_field(decl, field)?;
+            let wado_name = claim_field_name(&field.name, &mut field_names, &decl, &field)?;
+            let [ty, default, wire] = self.plan_field(&decl, &field)?;
             spec.add_field({ name: wado_name, type: ty, vis: Vis::Pub, default: Option::Some(default) });
             slots.push(Slot::Field([wado_name, wire]));
         }
@@ -612,7 +615,7 @@ impl Emitter {
         });
         let mut variants: List<VariantSpec> = [];
         for let oneof of oneofs {
-            let mut v = VariantSpec::new(&oneof.sum, Vis::Pub);
+            let mut v = VariantSpec::new(oneof.sum, Vis::Pub);
             for let [_, m] of oneof.members.entries() {
                 v.add_case({ name: m.case, payload: Option::Some(m.payload) });
                 slots.push(Slot::Member([oneof.field, oneof.sum, m]));
@@ -627,13 +630,13 @@ impl Emitter {
     fn plan_field(&mut self, decl: &MessageDecl, field: &Field) -> Result<[String, String, Access], EmitError> {
         let n = field.number;
         if let Map([key, value]) = &field.type_ {
-            return self.plan_map(decl, field, key, value);
+            return self.plan_map(&decl, &field, &key, &value);
         }
-        let resolved = self.resolve_type(decl, field, &field.type_)?;
+        let resolved = self.resolve_type(&decl, &field, &field.type_)?;
         if field.label matches { _::Repeated } {
             return match resolved {
                 Scalar(s) => {
-                    let put = if self.packed(decl, field) { Call::Packed } else { Call::Repeated };
+                    let put = if self.packed(&decl, &field) { Call::Packed } else { Call::Repeated };
                     Result::Ok(
                         [`List<${s.wado}>`, "[]", access(n, put, Take::Into(Call::Repeated), `::<${s.runtime}>`)],
                     );
@@ -649,7 +652,7 @@ impl Emitter {
         }
         return match resolved {
             Scalar(s) => {
-                match self.presence(decl, field) {
+                match self.presence(&decl, &field) {
                     _::Implicit && s.closed_enum => Result::Err(EmitError::Invalid(
                         `${field.line}: ${field.name}: a closed enum field cannot have implicit presence`,
                     )),
@@ -685,9 +688,9 @@ impl Emitter {
         key: &ScalarType,
         value: &FieldType,
     ) -> Result<[String, String, Access], EmitError> {
-        let k = scalar(*key);
+        let k = scalar(key);
         self.uses_map = true;
-        let [wado, put, types] = match self.resolve_type(decl, field, value)? {
+        let [wado, put, types] = match self.resolve_type(&decl, &field, &value)? {
             Scalar(v) => [v.wado, Call::Map, `::<${k.runtime}, ${v.runtime}, ${k.wado}, ${v.wado}>`],
             // An entry's value is length-prefixed whatever the message's encoding.
             Message([wado, _]) => [wado, Call::MessageMap, `::<${k.runtime}, ${k.wado}, ${wado}>`],
@@ -699,7 +702,7 @@ impl Emitter {
     /// A `oneof` member: its case, and how its value sits on the wire.
     fn plan_member(&self, decl: &MessageDecl, field: &Field) -> Result<Member, EmitError> {
         let case = case_name(&field.name, &"");
-        return match self.resolve_type(decl, field, &field.type_)? {
+        return match self.resolve_type(&decl, &field, &field.type_)? {
             Scalar(s) => Result::Ok(Member {
                 case,
                 payload: s.wado,
@@ -720,12 +723,12 @@ impl Emitter {
     }
 
     fn resolve_type(&self, decl: &MessageDecl, field: &Field, ty: &FieldType) -> Result<Resolved, EmitError> {
-        match ty {
+        match &ty {
             Scalar(s) => {
-                return Result::Ok(Resolved::Scalar(scalar(*s)));
+                return Result::Ok(Resolved::Scalar(scalar(s)));
             },
             Named(n) | Group(n) => {
-                let Some(named) = self.resolve(n, decl) else {
+                let Some(named) = self.resolve(&n, &decl) else {
                     return Result::Err(
                         EmitError::Invalid(
                             `${field.line}: ${field.name}: no message or enum named '${n}' is declared in this file, and Grog reads no import`,
@@ -735,7 +738,7 @@ impl Emitter {
                 return match named.kind {
                     _::Message => Result::Ok(Resolved::Message([
                         named.name,
-                        ty matches { Group(_) } || self.delimited(decl, field),
+                        ty matches { Group(_) } || self.delimited(&decl, &field),
                     ])),
                     Enum([first, closed]) => Result::Ok(Resolved::Scalar(ScalarPlan {
                         wado: named.name,
@@ -762,8 +765,8 @@ impl Emitter {
         scope.extend(&decl.path);
         for let mut depth = scope.len(); depth >= 0; depth -= 1 {
             let prefix = joined_prefix(&scope, depth);
-            let candidate = if prefix.is_empty() { *name } else { `${prefix}.${name}` };
-            if let Some(found) = self.names.get_str(&candidate) {
+            let candidate = if prefix.is_empty() { name } else { `${prefix}.${name}` };
+            if let Some(found) = self.names.get_str(candidate) {
                 return Option::Some(found);
             }
         }
@@ -776,7 +779,7 @@ impl Emitter {
         return match &self.syntax {
             _::Proto2 => Presence::Explicit,
             _::Proto3 => if field.label matches { _::Optional } { Presence::Explicit } else { Presence::Implicit },
-            Edition(_) => match self.feature(decl, field, |f| f.field_presence) {
+            Edition(_) => match self.feature(&decl, &field, |f| f.field_presence) {
                 Some(p) && p == "IMPLICIT" => Presence::Implicit,
                 _ => Presence::Explicit,
             },
@@ -791,13 +794,13 @@ impl Emitter {
         return match &self.syntax {
             _::Proto2 => field.packed matches { Some(true) },
             _::Proto3 => !field.packed matches { Some(false) },
-            Edition(_) => !self.feature(decl, field, |f| f.repeated_field_encoding) matches { Some(e) && e == "EXPANDED" },
+            Edition(_) => !self.feature(&decl, &field, |f| f.repeated_field_encoding) matches { Some(e) && e == "EXPANDED" },
         };
     }
 
     fn delimited(&self, decl: &MessageDecl, field: &Field) -> bool {
         return self.syntax matches { Edition(_) }
-            && self.feature(decl, field, |f| f.message_encoding) matches { Some(e) && e == "DELIMITED" };
+            && self.feature(&decl, &field, |f| f.message_encoding) matches { Some(e) && e == "DELIMITED" };
     }
 
     /// A feature as editions resolve it for a field.
@@ -810,12 +813,12 @@ impl Emitter {
     /// A feature set on a declaration at `path`, else on the innermost enclosing
     /// message, else on the file. `None` is the edition's default.
     fn inherited(&self, own: &Features, path: &List<String>, pick: fn(&Features) -> Option<String>) -> Option<String> {
-        if let Some(v) = pick(own) {
+        if let Some(v) = pick(&own) {
             return Option::Some(v);
         }
         for let mut depth = path.len() - 1; depth > 0; depth -= 1 {
-            let key = joined_prefix(path, depth);
-            if let Some(f) = self.features.get_str(&key) {
+            let key = joined_prefix(&path, depth);
+            if let Some(f) = self.features.get_str(key) {
                 if let Some(v) = pick(&f) {
                     return Option::Some(v);
                 }
@@ -843,7 +846,7 @@ fn claim_field_name(
     decl: &MessageDecl,
     field: &Field,
 ) -> Result<String, EmitError> {
-    let wado_name = field_name_of(name);
+    let wado_name = field_name_of(&name);
     if !taken.insert(wado_name) {
         return Result::Err(EmitError::Invalid(
             `${field.line}: ${decl.path.join(".")} has two fields named ${wado_name} in Wado`,
@@ -853,8 +856,8 @@ fn claim_field_name(
 }
 
 fn field_name_of(name: &String) -> String {
-    let mut out = *name;
-    if is_keyword(&out) || out == UNKNOWN_FIELDS {
+    let mut out = name;
+    if is_keyword(out) || out == UNKNOWN_FIELDS {
         out.push_str("_");
     }
     return out;
@@ -883,7 +886,7 @@ fn scalar(t: ScalarType) -> ScalarPlan {
 
 /// An enum value's case name: its enum's prefix dropped, the rest PascalCased.
 fn case_name(value: &String, prefix: &String) -> String {
-    let mut rest = *value;
+    let mut rest = value;
     if let Some(tail) = value.as_str_slice().strip_prefix(prefix) {
         if tail.chars().next() matches { Some(c) && !c.is_ascii_digit() } {
             rest = tail.to_string();
@@ -893,7 +896,7 @@ fn case_name(value: &String, prefix: &String) -> String {
     if name.is_empty() || name.chars().next().unwrap().is_ascii_digit() {
         name = `N${name}`;
     }
-    if is_keyword(&name) {
+    if is_keyword(name) {
         name.push_str("_");
     }
     return name;

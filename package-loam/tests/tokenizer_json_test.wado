@@ -124,7 +124,7 @@ global O200K: String = #"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{L
 
 /// A `Split` by `pattern` with `behavior`, as JSON.
 fn split_by(pattern: &String, behavior: String) -> String {
-    return `{"type": "Split", "pattern": {"Regex": ${to_string(pattern).unwrap()}}, "behavior": "${behavior}", "invert": false}`;
+    return `{"type": "Split", "pattern": {"Regex": ${to_string(&pattern).unwrap()}}, "behavior": "${behavior}", "invert": false}`;
 }
 
 /// A pre-tokenizer of `steps`, each a JSON value, in order.
@@ -190,7 +190,7 @@ test "a special token may hold what no byte is spelled as" {
     let with_special = `{"vocab": ${vocab(["ab", "<|im start|>"])}, "merges": ["a b"]}`;
     let json = pipeline("model", with_special).replace(
         `[{"id": ${SPECIAL_ID}, "content": "<|endoftext|>", "special": true, "single_word": false, "lstrip": false, "rstrip": false, "normalized": false}]`,
-        &added,
+        added,
     );
     let Ok(bpe) = read(&json) else {
         panic("a special token is text as it stands");

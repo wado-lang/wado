@@ -22,7 +22,6 @@ mod exhaustiveness;
 mod expr;
 pub(crate) mod float_literal;
 mod handlers;
-mod held_mut_ref;
 mod held_types;
 mod infer;
 mod infer_hole;
@@ -455,9 +454,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// A [`TypeLookup`] standing in the frame the AST under resolution was written in.
     pub(crate) fn type_lookup(&self) -> TypeLookup<'_> {
         let frame = self.frame_module();
-        let namespace_imports = self
-            .namespace_imports_in(frame)
-            .expect("a module the walk resolves in is one `TraitEnv` indexed");
+        let namespace_imports = self.namespace_imports_in(frame);
         self.tysys.type_lookup(namespace_imports, &self.sem.decls)
     }
 
@@ -532,9 +529,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn namespace_imports_in<'s>(
         &'s self,
         module: &ModuleSource,
-    ) -> Option<&'s trait_env::NamespaceImports> {
+    ) -> &'s trait_env::NamespaceImports {
         if *module == self.current_module_source {
-            return Some(&self.sem.imports.namespace_imports);
+            return &self.sem.imports.namespace_imports;
         }
         self.tysys.trait_env.namespace_imports(module)
     }
@@ -551,7 +548,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .parse_modules()
             .module_of_space(node.space())
             .unwrap_or(&self.current_module_source);
-        self.namespace_imports_in(home)
+        Some(self.namespace_imports_in(home))
     }
 
     /// Which module the alias `ns` names, as written at `node`.
@@ -597,12 +594,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if self.current_module_source == *module {
             return body(self);
         }
-        let namespaces = self
-            .tysys
-            .trait_env
-            .namespace_imports(module)
-            .cloned()
-            .unwrap_or_default();
+        let namespaces = self.tysys.trait_env.namespace_imports(module).clone();
         util::replaced(
             self,
             |e| &mut e.current_module_source,
@@ -896,12 +888,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         receiver: &trait_env::ImplTargetKey,
         method_name: &str,
     ) -> impl Iterator<Item = &trait_env::ImplMethodEntry> {
-        let bucket: &[trait_env::ImplMethodEntry] = self
-            .tysys
-            .trait_env
-            .impl_method_index
-            .get(receiver)
-            .map_or(&[], Vec::as_slice);
+        let methods = &self.tysys.trait_env.impl_method_index;
         let named = move |entry: &&trait_env::ImplMethodEntry| entry.name == method_name;
         let shadowed = [
             self.tysys.inherent_shadows(receiver, method_name, false),
@@ -911,8 +898,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             entry.inherent || !shadowed[usize::from(entry.has_self)]
         };
         let of_kind = move |has_self: bool| {
-            bucket
-                .iter()
+            methods
+                .gathered(receiver)
                 .filter(named)
                 .filter(survives)
                 .filter(move |e| e.has_self == has_self)
@@ -2424,12 +2411,8 @@ impl TypeSystem {
     ) -> bool {
         self.trait_env
             .impl_method_index
-            .get(receiver)
-            .is_some_and(|bucket| {
-                bucket
-                    .iter()
-                    .any(|e| e.name == method_name && e.has_self == has_self && e.inherent)
-            })
+            .gathered(receiver)
+            .any(|e| e.name == method_name && e.has_self == has_self && e.inherent)
     }
 
     /// The spelling `def` renders to in a mangled head — its declared name,

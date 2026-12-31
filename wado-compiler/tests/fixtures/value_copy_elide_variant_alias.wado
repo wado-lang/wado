@@ -16,12 +16,12 @@ trait Grow with () {
 
 impl Grow for Wrapper {
     pub fn grow(&mut self) {
-        if let Data(v) = self {
+        if let Data(v) = &mut self {
             v.push(99);
         }
     }
     pub fn size(&self) -> i32 {
-        if let Data(v) = *self {
+        if let Data(v) = self {
             return v.len();
         }
         return 0;
@@ -37,7 +37,7 @@ test "copy is independent of mutation through boxed receiver" {
 }
 
 fn grow_slot(slot: &mut Option<List<i32>>) {
-    if let Some(v) = slot {
+    if let Some(v) = &mut slot {
         v.push(5);
     }
 }
@@ -80,7 +80,7 @@ test "sibling pattern-binding copy is independent of root mutation" {
 }
 
 fn observe(x: List<i32>, y: &mut Option<List<i32>>) -> i32 {
-    if let Some(v) = y {
+    if let Some(v) = &mut y {
         v.push(9);
     }
     return x.len();

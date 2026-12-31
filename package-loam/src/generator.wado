@@ -25,7 +25,7 @@ pub use { Options } from "./compile.wado";
 /// The `type` a use site gave a file, as a refusal names it. Loam reads no file
 /// without one, since nothing makes one kind the default.
 fn given(use_type: &Option<String>) -> String {
-    return match *use_type {
+    return match use_type {
         Some(t) => `\`type: "${t}"\``,
         null => "no `type`",
     };
@@ -44,10 +44,10 @@ fn refused(req: Request<Options>, error: KilnError) -> Result<Response, KilnErro
 /// and those it imports beside it.
 fn written(path: String, module: &ModuleSpec, generated: Generated) -> Response {
     let mut files: List<OutputFile> = [
-        OutputFile { path, content: opened(module, generated.entry), is_entry: true },
+        OutputFile { path, content: opened(&module, generated.entry), is_entry: true },
     ];
     for let [name, body] of generated.others {
-        files.push(OutputFile { path: name, content: opened(module, body), is_entry: false });
+        files.push(OutputFile { path: name, content: opened(&module, body), is_entry: false });
     }
     return Response { files };
 }
@@ -128,7 +128,7 @@ fn generate_graph(
     };
     let model = checked.map_err(&|e| KilnError::InvalidSchema(e))?;
     let stem = "model";
-    let generated = generate_model(&model, &path, weights?, runtime, &stem).map_err(&|e| KilnError::InvalidSchema(e))?;
+    let generated = generate_model(&model, &path, weights?, &runtime, &stem).map_err(&|e| KilnError::InvalidSchema(e))?;
     info(`${model.graph.name}: ${model.graph.nodes.len()} operators checked`, NoFields {}, "loam");
-    return Result::Ok(written(`${stem}.wado`, module, generated));
+    return Result::Ok(written(`${stem}.wado`, &module, generated));
 }

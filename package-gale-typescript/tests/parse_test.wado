@@ -428,7 +428,7 @@ test "template interpolation: the base tracks which brace closes the hole" {
 }
 
 fn assert_program_parses(source: String, dialect: Dialect = Dialect::Ts) {
-    let result = parse_typescript(&source, dialect);
+    let result = parse_typescript(source, dialect);
     assert result.diagnostics.is_empty(), `${result.diagnostics.len()}: ${source}`;
 }
 
@@ -487,7 +487,7 @@ test "a .tsx element starts wherever an expression may" {
 /// How many `/` in `source` divide; the parse accepts `/ 2 /` read as a
 /// regular expression too, so only the tokens tell the two apart.
 fn divisions(source: String, dialect: Dialect) -> i32 {
-    let tokens = tokenize_typescript(&source, dialect);
+    let tokens = tokenize_typescript(source, dialect);
     let mut n = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
         assert tokens.kinds[i] != ts::TokenKind::RegularExpressionLiteral, `a division was tokenized as a regex: ${source}`;
@@ -527,7 +527,7 @@ test "a .tsx component tag takes type arguments" {
 
 test "a call takes type arguments" {
     for let source of ["const x = f<T>();", "const y = f<T, U>(a);"] as List<String> {
-        let result = parse_typescript(&source, Dialect::Ts);
+        let result = parse_typescript(source, Dialect::Ts);
         assert result.diagnostics.is_empty(), source;
         assert ts::to_string_tree(&result).contains(
             "(singleExpression (singleExpression (identifierName (identifier f))) (typeArguments",

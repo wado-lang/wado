@@ -25,12 +25,12 @@ struct TextSerializer {
 
 impl Serializer for TextSerializer {
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        self.buf.push_str(&`${v}`);
+        self.buf.push_str(`${v}`);
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn serialize_string(&mut self, v: &String) -> Result<(), SerializeError> {
-        self.buf.push_str(&`"${*v}"`);
+        self.buf.push_str(`"${v}"`);
         return Result::<(), SerializeError>::Ok(());
     }
 }
@@ -38,14 +38,14 @@ impl Serializer for TextSerializer {
 // Implement Serialize for i32
 impl Serialize for i32 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i32(*self);
+        return s.serialize_i32(self);
     }
 }
 
 // Implement Serialize for String
 impl Serialize for String {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_string(self);
+        return s.serialize_string(&self);
     }
 }
 

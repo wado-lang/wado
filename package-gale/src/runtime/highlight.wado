@@ -40,7 +40,7 @@ fn first_written(rule_capture: i32, other: i32) -> i32 {
 
 impl HighlightVisitor {
     pub fn new(mapping: &HighlightMapping) -> HighlightVisitor {
-        return HighlightVisitor { mapping: *mapping, rule_stack: [], rule_capture_stack: [], visited: [], captures: [] };
+        return HighlightVisitor { mapping: mapping, rule_stack: [], rule_capture_stack: [], visited: [], captures: [] };
     }
 
     fn enclosing_rule_capture(&self) -> i32 {
@@ -66,7 +66,7 @@ impl HighlightVisitor {
                     break;
                 }
                 for let rule_id of &self.rule_stack {
-                    if *rule_id == candidate.rule_id {
+                    if rule_id == candidate.rule_id {
                         return candidate.capture_id;
                     }
                 }
@@ -100,7 +100,7 @@ impl HighlightVisitor {
             self.visited.push(false);
         }
         self.visited[idx] = true;
-        self.hl_capture_token(toks, idx);
+        self.hl_capture_token(&toks, idx);
     }
 
     fn hl_capture_token(&mut self, toks: &TokenStream, idx: i32) {
@@ -139,7 +139,7 @@ impl HighlightVisitor {
             if i < self.visited.len() && self.visited[i] {
                 continue;
             }
-            self.hl_capture_token(toks, i);
+            self.hl_capture_token(&toks, i);
         }
         self.visited = List::filled(toks.len(), true);
         if walked > 0 && self.captures.len() != walked {
@@ -171,11 +171,11 @@ fn push_html_escaped<S: AsStrSlice>(out: &mut String, source: S, start: i32, end
 pub fn highlight_html<S: AsStrSlice>(source: S, captures: &List<HighlightCapture>, classes: &List<String>) -> String {
     let mut out = String::with_capacity(source.len() * 5);
     let mut at = 0;
-    for let cap of captures {
+    for let cap of &captures {
         assert at <= cap.start <= cap.end, "captures are in source order and disjoint";
         push_html_escaped(&mut out, source, at, cap.start);
         out.push_str("<span class=\"");
-        out.push_str(&classes[cap.capture_id]);
+        out.push_str(classes[cap.capture_id]);
         out.push_str("\">");
         push_html_escaped(&mut out, source, cap.start, cap.end);
         out.push_str("</span>");
