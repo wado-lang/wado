@@ -376,9 +376,6 @@ struct ShareInputs<'a> {
     /// The storage each mutation's live set can still read, in `mutations`
     /// order, once a verdict asks.
     at_write: Vec<OnceCell<IndexSet<u32>>>,
-    /// The locations each mutation lands in, in `mutations` order, once a
-    /// verdict asks.
-    landed: Vec<OnceCell<Cow<'a, LocSet>>>,
     /// The storage readable where each of `opaque_writes` runs, in order, once
     /// a verdict asks.
     at_opaque_write: Vec<OnceCell<IndexSet<u32>>>,
@@ -625,7 +622,6 @@ impl<'a> Analyzer<'a> {
         let inputs = ShareInputs {
             paths,
             at_write: self.mutations.iter().map(|_| OnceCell::new()).collect(),
-            landed: self.mutations.iter().map(|_| OnceCell::new()).collect(),
             at_opaque_write: self.opaque_writes.iter().map(|_| OnceCell::new()).collect(),
             capacity_observed: capacity_observed_locals(body, self.capacity_reads),
             // What each consumed root's storage reaches, computed once per root
@@ -646,7 +642,7 @@ impl<'a> Analyzer<'a> {
 
     /// One binding's verdict. Each rests on facts the walk already has, so a
     /// chain needs no order: every binding on it answers for itself.
-    fn share_verdict(&self, local: u32, inputs: &ShareInputs<'a>) -> bool {
+    fn share_verdict(&self, local: u32, inputs: &ShareInputs<'_>) -> bool {
         let Some(ShareSource { path, binds }) = self.share_sources.get(&local) else {
             return false;
         };
@@ -708,12 +704,7 @@ impl<'a> Analyzer<'a> {
         // field ends anywhere, so only its type can rule either out. So may a
         // callee's write past a handle of this frame's own, through the
         // references the handle holds.
-        let writes = self
-            .mutations
-            .iter()
-            .zip(&inputs.at_write)
-            .zip(&inputs.landed);
-        writes.into_iter().all(|((m, r), landed)| {
+        self.mutations.iter().zip(&inputs.at_write).all(|(m, r)| {
             let placed = !path.through_ref
                 && (!behind_root
                     || m.path.root == path.root
@@ -722,12 +713,7 @@ impl<'a> Analyzer<'a> {
             !r.get_or_init(|| readable_storage(inputs.paths, &m.live))
                 .contains(&local)
                 || (placed && write_cannot_reach(m, path))
-                || (referent
-                    && !self.root_reaches_written(
-                        path.root,
-                        landed.get_or_init(|| self.landed(m.lands)),
-                        false,
-                    ))
+                || (referent && !self.root_reaches_written(path.root, &self.landed(m.lands), false))
                 || m.written
                     .is_some_and(|written| !self.reach.write_reaches(written, *binds))
         }) && !(referent

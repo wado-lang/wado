@@ -1310,9 +1310,6 @@ pub fn compute(flat: &FlatPackage, fields: &StructFields, functors: &[ClosureFun
         }
     }
     b.g.solve();
-    // Code the analysis cannot see may run under a call writing beyond what
-    // it is handed, and write what escaped to it, as it may what a global
-    // reaches.
     let locals = std::mem::take(&mut b.locals)
         .into_iter()
         .map(|(local, node)| (local, b.g.number(node)))
@@ -1321,6 +1318,9 @@ pub fn compute(flat: &FlatPackage, fields: &StructFields, functors: &[ClosureFun
         .into_iter()
         .map(|(global, node)| (global, b.g.number(node)))
         .collect();
+    // Code the analysis cannot see may run under a call writing beyond what
+    // it is handed, and write what escaped to it, as it may what a global
+    // reaches.
     let unconfined: Vec<Loc> = globals
         .values()
         .copied()

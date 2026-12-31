@@ -3968,8 +3968,8 @@ impl SemEffectWalker<'_, '_> {
 /// which solutions the walk has read.
 #[derive(Default)]
 struct Rows<'a> {
-    /// The solutions a walk part way through a body starts from, which one
-    /// for each call is too many to copy.
+    /// The solutions a walk part way through a body starts from. They are
+    /// borrowed: such a walk runs for each call, and they grow with the body.
     before: Option<&'a EffectRows>,
     /// Those the walk grew, each in place of the one in `before`.
     solved: EffectRows,
