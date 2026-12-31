@@ -1,7 +1,7 @@
 //! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
 //! not match yet is a `#[TODO]` test, so the run lists where the two part.
 
-use { CUBIC_TOLERANCE, agrees_on_cpu } from "../operator_case.wado";
+use { agrees_on_cpu } from "../operator_case.wado";
 use cases from "./cases/image.wado";
 
 test "ImageDecoder reads a file into the pixel format it is asked for" {
@@ -116,12 +116,12 @@ test "GridSample takes the nearest element by each padding" {
 }
 
 test "GridSample interpolates by cubics by each padding" {
-    agrees_on_cpu::<cases::GridSampleCubicCase>(CUBIC_TOLERANCE);
-    agrees_on_cpu::<cases::GridSampleCubicAlignedCase>(CUBIC_TOLERANCE);
-    agrees_on_cpu::<cases::GridSampleCubicBorderCase>(CUBIC_TOLERANCE);
-    agrees_on_cpu::<cases::GridSampleCubicBorderAlignedCase>(CUBIC_TOLERANCE);
-    agrees_on_cpu::<cases::GridSampleCubicReflectionCase>(CUBIC_TOLERANCE);
-    agrees_on_cpu::<cases::GridSampleCubicReflectionAlignedCase>(CUBIC_TOLERANCE);
+    agrees_on_cpu::<cases::GridSampleCubicCase>();
+    agrees_on_cpu::<cases::GridSampleCubicAlignedCase>();
+    agrees_on_cpu::<cases::GridSampleCubicBorderCase>();
+    agrees_on_cpu::<cases::GridSampleCubicBorderAlignedCase>();
+    agrees_on_cpu::<cases::GridSampleCubicReflectionCase>();
+    agrees_on_cpu::<cases::GridSampleCubicReflectionAlignedCase>();
 }
 
 test "GridSample of volumes" {

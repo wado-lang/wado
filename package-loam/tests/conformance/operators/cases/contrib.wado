@@ -245,6 +245,46 @@ impl OperatorCase for FastGeluHalfCase {
     }
 }
 
+use FastGeluHalfFarGraph from "../FastGeluHalfFar.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct FastGeluHalfFarCase {
+}
+
+impl OperatorCase for FastGeluHalfFarCase {
+    fn oracle() -> String {
+        return #include_str("../FastGeluHalfFar.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = FastGeluHalfFarGraph::Model::new(FastGeluHalfFarGraph::Params::embedded(&mut backend));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(FastGeluHalfFarGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = FastGeluHalfFarGraph::Params::embedded(&mut cpu);
+        let output = FastGeluHalfFarGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use QuickGeluGraph from "../QuickGelu.onnx"
     with {
         type: "onnx",
@@ -3802,7 +3842,7 @@ impl OperatorCase for MaskedPoolCase {
     }
 
     fn exact() -> bool {
-        return false;
+        return true;
     }
 
     fn loops() -> bool {
@@ -3842,7 +3882,7 @@ impl OperatorCase for MaskedPoolMaskedCase {
     }
 
     fn exact() -> bool {
-        return false;
+        return true;
     }
 
     fn loops() -> bool {
@@ -3882,7 +3922,7 @@ impl OperatorCase for MaskedPoolGapsCase {
     }
 
     fn exact() -> bool {
-        return false;
+        return true;
     }
 
     fn loops() -> bool {
@@ -3922,7 +3962,7 @@ impl OperatorCase for MaskedPoolPaddedCase {
     }
 
     fn exact() -> bool {
-        return false;
+        return true;
     }
 
     fn loops() -> bool {

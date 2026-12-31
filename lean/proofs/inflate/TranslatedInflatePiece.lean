@@ -197,15 +197,15 @@ def Paused (fmt : «core:deflate/Format») (data : ByteArray) (c Q : Nat) (o : O
     s + out.size ≤ mx ∧ Stop data a w run0 Q z.state z.block z.last_block out mem ∧
     OutG base s pre [(Q, 5800)] E (fun _ => True) bytes out mem
 
-/-- A zlib stream between two pieces of input, its blocks ended where the
-spec's run ends on any more input, and its trailer due at byte `c` of `data`,
-short of all four bytes: the bytes from `c` kept unread, `out` written within
-`max`, and no block of input in the heap. -/
+/-- A zlib stream or a gzip member between two pieces of input, its blocks
+ended where the spec's run ends on any more input, and its trailer due at byte
+`c` of `data`, short of all its bytes: the bytes from `c` kept unread, `out`
+written within `max`, and no block of input in the heap. -/
 def PausedT (fmt : «core:deflate/Format») (data : ByteArray) (c Q : Nat) (o : Output) (base s mx : Nat)
     (pre : ByteArray) (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (z : IS)
     (mem : Mem) : Prop :=
   ∃ pos bytes, (pos + 7) / 8 = c ∧ (∀ more, run0 more = .ok () ⟨pos, out⟩) ∧ c ≤ data.size ∧
-    data.size < c + 4 ∧ HoldsBytes z.unread.repr z.unread.used (data.extract c data.size) ∧ fmt = .Zlib ∧
+    data.size < c + trLen fmt ∧ HoldsBytes z.unread.repr z.unread.used (data.extract c data.size) ∧ fmt ≠ .Raw ∧
     z.format = fmt ∧ z.part = .Trailer ∧ z.output = outWith o bytes (s + out.size) ∧ z.checksum = chkOf z.format X ∧
     z.total = t ∧ s + out.size ≤ mx ∧ z.state.codes = codesAt Q ∧ z.state.«$moved» = false ∧
     OutG base s pre [(Q, 5800)] E (fun _ => True) bytes out mem
@@ -240,47 +240,50 @@ theorem Fails.rebound {R : Zlib.Result Unit} {s m m' : Nat} {e : «core:deflate/
     · simp only [Result.state] at hm; omega
 
 /-- How a stream of format `fmt` whose blocks ended at byte `q` of `D`, with `X`
-all it wrote, ends on `D`: a raw stream there, and a zlib stream past its
-trailer where the trailer is whole and checks; or paused in its trailer where
-`D` ends first, the spec's run `run1` ending as it did on any more input. `m` is
-what the call returns: the bytes taken of `D` past its first `d`, as counted
-from the buffer's start `c`, or all `n` past them where it pauses. -/
+all it wrote and `t` its size, ends on `D`: a raw stream there, and any other
+past its trailer where the trailer is whole and checks; or paused in its
+trailer where `D` ends first, the spec's run `run1` ending as it did on any
+more input. `m` is what the call returns: the bytes taken of `D` past its first
+`d`, as counted from the buffer's start `c`, or all `n` past them where it
+pauses. -/
 def Tail (fmt : «core:deflate/Format») (D : ByteArray) (q c d n Q : Nat) (o : Output) (base s mx : Nat)
     (pre : ByteArray) (E : List (Nat × Nat)) (run1 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (m : Int32)
     (z : IS) (mem : Mem) : Prop :=
   (fmt = .Raw ∧ z.part = .End ∧ m = Int32.ofNat (q - c) - Int32.ofNat (d - c)) ∨
-    (fmt = .Zlib ∧ q + 4 ≤ D.size ∧ chkOf .Zlib X = UInt32.ofNat (u32v D q) ∧ z.part = .End ∧
-      m = Int32.ofNat (q + 4 - c) - Int32.ofNat (d - c)) ∨
+    (fmt ≠ .Raw ∧ q + trLen fmt ≤ D.size ∧ trRes fmt D q (chkOf fmt X) t = .Ok ∧ z.part = .End ∧
+      m = Int32.ofNat (q + trLen fmt - c) - Int32.ofNat (d - c)) ∨
     (m = Int32.ofNat n ∧ PausedT fmt D q Q o base s mx pre E run1 X t out z mem)
 
-/-- A zlib stream's blocks ended at byte `q` of `D`, with `X` all it wrote, and
-its trailer there is whole and does not check. -/
-def Mismatch (fmt : «core:deflate/Format») (D : ByteArray) (q : Nat) (X : ByteArray) (e : «core:deflate/DeflateError») :
-    Prop :=
-  fmt = .Zlib ∧ q + 4 ≤ D.size ∧ chkOf .Zlib X ≠ UInt32.ofNat (u32v D q) ∧ e = .Adler32Mismatch
-
-/-- A stream of format `fmt`, on `D` with `out` written and `X` all it wrote,
-fails with `e` only where the spec's run `R` fails as `Fails` allows, or ends
-its blocks before a trailer that does not check. -/
-def Bad (fmt : «core:deflate/Format») (D : ByteArray) (R : Zlib.Result Unit) (s mx : Nat) (out X : ByteArray)
+/-- A stream's blocks ended at byte `q` of `D`, with `X` all it wrote and `t`
+its size, and its trailer there is whole and does not check. -/
+def Mismatch (fmt : «core:deflate/Format») (D : ByteArray) (q : Nat) (X : ByteArray) (t : UInt32)
     (e : «core:deflate/DeflateError») : Prop :=
+  fmt ≠ .Raw ∧ q + trLen fmt ≤ D.size ∧ trRes fmt D q (chkOf fmt X) t = .Err e
+
+/-- A stream of format `fmt`, on `D` with `out` written, `X` all it wrote and
+`t` its size, fails with `e` only where the spec's run `R` fails as `Fails`
+allows, or ends its blocks before a trailer that does not check. -/
+def Bad (fmt : «core:deflate/Format») (D : ByteArray) (R : Zlib.Result Unit) (s mx : Nat) (out X : ByteArray)
+    (t : UInt32) (e : «core:deflate/DeflateError») : Prop :=
   Fails R s mx e ∨ ∃ pos y, R = .ok () ⟨pos, out ++ y⟩ ∧ s + (out ++ y).size ≤ mx ∧
-    Mismatch fmt D ((pos + 7) / 8) (X ++ y) e
+    Mismatch fmt D ((pos + 7) / 8) (X ++ y) (t + UInt32.ofNat y.size) e
 
 /-- What a stream that has written `y` more fails on, it fails on from before. -/
 theorem Bad.cat {fmt : «core:deflate/Format»} {D : ByteArray} {R : Zlib.Result Unit} {s mx : Nat}
-    {out X y : ByteArray} {e : «core:deflate/DeflateError»} (h : Bad fmt D R s mx (out ++ y) (X ++ y) e) :
-    Bad fmt D R s mx out X e := by
+    {out X y : ByteArray} {t : UInt32} {e : «core:deflate/DeflateError»}
+    (h : Bad fmt D R s mx (out ++ y) (X ++ y) (t + UInt32.ofNat y.size) e) : Bad fmt D R s mx out X t e := by
   rcases h with h | ⟨pos, y', hR, hs, hM⟩
   · exact .inl h
   · rw [ByteArray.append_assoc] at hR hs hM
-    exact .inr ⟨pos, y ++ y', hR, hs, hM⟩
+    refine .inr ⟨pos, y ++ y', hR, hs, ?_⟩
+    rw [ByteArray.size_append, UInt32.ofNat_add, ← UInt32.add_assoc]
+    exact hM
 
 /-- A stream of format `fmt` past its end, its blocks ended at byte `q` of `D`
-with `X` all it wrote: a raw stream there, and a zlib stream past a trailer
-there that checks. -/
-def Done (fmt : «core:deflate/Format») (D : ByteArray) (q : Nat) (X : ByteArray) (z : IS) : Prop :=
-  z.part = .End ∧ (fmt = .Raw ∨ fmt = .Zlib ∧ q + 4 ≤ D.size ∧ chkOf .Zlib X = UInt32.ofNat (u32v D q))
+with `X` all it wrote and `t` its size: a raw stream there, and any other past
+a trailer there that checks. -/
+def Done (fmt : «core:deflate/Format») (D : ByteArray) (q : Nat) (X : ByteArray) (t : UInt32) (z : IS) : Prop :=
+  z.part = .End ∧ (fmt = .Raw ∨ fmt ≠ .Raw ∧ q + trLen fmt ≤ D.size ∧ trRes fmt D q (chkOf fmt X) t = .Ok)
 
 /-- How `decode_piece` leaves a stream `Live` on `data` from `c`, given
 `piece`: paused again on `data ++ piece`, with the run going on through it, or
@@ -296,7 +299,7 @@ def PieceOut (fmt : «core:deflate/Format») (data piece : ByteArray) (c Q : Nat
         OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem ∧
         Tail fmt (data ++ piece) ((pos + 7) / 8) c data.size piece.size Q o base' s mx pre E
           (fun more => run0 (piece ++ more)) (X ++ y) (t + UInt32.ofNat y.size) (out ++ y) m z' mem
-  | (.Err e, z'), mem => Bad fmt (data ++ piece) (run0 piece) s mx out X e ∧ z'.failed = true ∧ ∃ bytes y,
+  | (.Err e, z'), mem => Bad fmt (data ++ piece) (run0 piece) s mx out X t e ∧ z'.failed = true ∧ ∃ bytes y,
       z'.output = outWith o bytes (s + (out ++ y).size) ∧
       OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
 
@@ -352,7 +355,7 @@ theorem piece_tail {fmt : «core:deflate/Format»} {data piece : ByteArray} {c p
     have hq8 : ((pos2 + 7) / 8 * 8 + 0) / 8 = (pos2 + 7) / 8 := by omega
     have hnx : (seekIn st2 (data ++ piece) c ((pos2 + 7) / 8 * 8) 0).next = Int32.ofNat ((pos2 + 7) / 8 - c) := by
       simp only [seekIn, hq8]
-    have hDq := u32v_extract (data ++ piece) (e := (data ++ piece).size) hq2
+    have hDq := trRes_extract fmt (data ++ piece) (e := (data ++ piece).size) hq2
     rcases hT with ⟨hraw, hr⟩ | ⟨hzl, q, hn', hq, hT⟩
     · simp only [Prod.mk.injEq] at hr
       obtain ⟨rfl, rfl⟩ := hr
@@ -364,28 +367,29 @@ theorem piece_tail {fmt : «core:deflate/Format»} {data piece : ByteArray} {c p
     · have hqq : q = (pos2 + 7) / 8 - c := by
         refine i32_ofNat_inj (hn'.symm.trans hnx) (by omega) (by omega)
       subst hqq
-      have hzl' : z.format = .Zlib := hfz.trans hzl
       have hse : (seekIn st2 (data ++ piece) c ((pos2 + 7) / 8 * 8) 0).«end» =
           Int32.ofNat ((data ++ piece).size - c) := hB2.he
       rcases r with _ | e
       · obtain ⟨hq4, hck2, rfl⟩ := hT
+        simp only [withB, hfz] at hq4 hck2
+        rw [hDs] at hq4
+        rw [hDq (by omega) (Nat.le_refl _)] at hck2
         simp only [pieceTail, Builtin.array_len, pure_bind,
           «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<u8>>::from»]
         rw [bind_ok _ _ _ _ _ _ hdrop]
         refine ⟨_, _, rfl, Or.inr ⟨pos2, y, bytes2, hR2, hs2, rfl, hO5,
-          .inr (.inl ⟨hzl, by omega, ?_, rfl, ?_⟩)⟩⟩
-        · rw [← hDq (by omega) (Nat.le_refl _), ← hck2]
-          show _ = chkOf z.format (X ++ y)
-          rw [hzl']
-        · simp only [skip, withB, hnx, show (4 : Int32) = Int32.ofNat 4 from rfl, i32_add]
-          rw [show (pos2 + 7) / 8 - c + 4 = (pos2 + 7) / 8 + 4 - c by omega]
-      · rcases hT with ⟨hq4, hck2, rfl, rfl⟩ | ⟨hsh, rfl, rfl⟩
-        · simp only [pieceTail, skip, withB]
-          rw [bind_ok _ _ _ _ _ _ hdrop]
-          refine ⟨_, _, rfl, .inr ⟨pos2, y, hR2, hs2, hzl, by omega, ?_, rfl⟩, rfl, bytes2, y, rfl, hO5⟩
-          rw [← hDq (by omega) (Nat.le_refl _)]
-          intro h
-          exact hck2 (by show chkOf z.format (X ++ y) = _; rw [hzl']; exact h)
+          .inr (.inl ⟨hzl, by omega, hck2, rfl, ?_⟩)⟩⟩
+        simp only [skip, withB, hnx, hfz, i32_add]
+        rw [show (pos2 + 7) / 8 - c + trLen fmt = (pos2 + 7) / 8 + trLen fmt - c by omega]
+      · rcases hT with ⟨hq4, hck2, rfl⟩ | ⟨hsh, rfl, rfl⟩
+        · simp only [withB, hfz] at hq4 hck2
+          rw [hDs] at hq4
+          rw [hDq (by omega) (Nat.le_refl _)] at hck2
+          cases e <;> first
+            | exact absurd hck2 (trRes_ne _ _ _ _ _)
+            | (simp only [pieceTail, skip, withB]
+               rw [bind_ok _ _ _ _ _ _ hdrop]
+               exact ⟨_, _, rfl, .inr ⟨pos2, y, hR2, hs2, hzl, by omega, hck2⟩, rfl, bytes2, y, rfl, hO5⟩)
         · have hP4 : Piece (data ++ piece) c p mem4 := by
             obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, h, _⟩, _⟩ := hO4
             exact h.1
@@ -406,7 +410,7 @@ theorem piece_tail {fmt : «core:deflate/Format»} {data piece : ByteArray} {c p
               ((data ++ piece).extract ((pos2 + 7) / 8) (data ++ piece).size).size by simp; omega]
             exact holds_self _
           exact ⟨_, _, rfl, Or.inr ⟨pos2, y, bytes2, hR2, hs2, rfl, hO5, .inr (.inr ⟨rfl, pos2, bytes2, rfl,
-            fun more => hends _ _ hR2 more, hqs, by rw [hDs] at hsh; omega, hHB,
+            fun more => hends _ _ hR2 more, hqs, by simp only [withB, hfz] at hsh; rw [hDs] at hsh; omega, hHB,
             hzl, hfz, rfl, rfl, rfl, rfl, hs2, hB2.hc, hB2.hm, hO5⟩)⟩⟩
   · rcases r with _ | e
     · exact absurd rfl hne
@@ -445,12 +449,12 @@ theorem piece_tail {fmt : «core:deflate/Format»} {data piece : ByteArray} {c p
         | (simp only [pieceTail, withB]; rw [bind_ok _ _ _ _ _ _ hdrop]
            exact ⟨_, _, rfl, .inl ⟨he, hE⟩, rfl, bytes2, y, rfl, hO5⟩)
 
-/-- `decode_piece` on a raw or zlib stream `Paused` in its body decodes `piece`,
-the slice's bytes from `at`, as the spec goes on through it. -/
+/-- `decode_piece` on a stream `Paused` in its body decodes `piece`, the
+slice's bytes from `at`, as the spec goes on through it. -/
 theorem decode_piece_body {fmt : «core:deflate/Format»} {data piece : ByteArray} {c Q : Nat} {o : Output}
     {base s mx Lc w F : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
-    {out : ByteArray} {z : IS} (hfmt : fmt = .Raw ∨ fmt = .Zlib)
-    (r : Array UInt8) (a0 b0 «at» : Nat) (hd : ∀ k, k < piece.size → r[a0 + «at» + k]! = piece[k]!)
+    {out : ByteArray} {z : IS} (r : Array UInt8) (a0 b0 «at» : Nat)
+    (hd : ∀ k, k < piece.size → r[a0 + «at» + k]! = piece[k]!)
     (hab : a0 ≤ b0) (hb0 : b0 < 2 ^ 30) (hs : «at» + piece.size ≤ b0 - a0) (hr : b0 ≤ r.size)
     (hn0 : 0 < piece.size) (hn : (data ++ piece).size - c < 2 ^ 30) (hpre : pre.size ≤ s) (oq : Outq o pre s mx w)
     (hroom : base + 8 * (s + out.size + 273) + 1024 + wide ((data ++ piece).size - c) < 2 ^ 32)
@@ -488,8 +492,7 @@ theorem decode_piece_body {fmt : «core:deflate/Format»} {data piece : ByteArra
     funext fun more => (hrun more).symm
   have hpQ : p ≠ Q := by omega
   refine Reaches.bind (decode_parts_body_resumes (Loop.piece hp32 hpQ oq hmem hFd hFo) (run0 piece) hc
-    { z with state := { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - c) } } X t
-    (hfz ▸ hfmt) hpart
+    { z with state := { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - c) } } X t hpart
     rfl hout hseek hB hf hlo hb hsmx hR hck htot hFo) ?_ mem3 ⟨OutG.imp hO3 fun _ => ⟨hH3, hT⟩, hk⟩
   intro a
   rw [hkr]
@@ -603,8 +606,9 @@ theorem decode_piece_header {data piece : ByteArray} {Q : Nat} {o : Output} {bas
       | (dsimp only; rw [bind_ok _ _ _ _ _ _ e5]
          exact ⟨_, _, rfl, .inr (.inl ⟨h2, hh, ⟨_, rfl, hne⟩, rfl, bytes, hout, hO5⟩)⟩)
 
-/-- `decode_piece` on a zlib stream paused in its trailer reads the rest of
-the trailer from `piece`, the slice's bytes from `at`, the spec's run ended. -/
+/-- `decode_piece` on a zlib stream or a gzip member paused in its trailer reads
+the rest of the trailer from `piece`, the slice's bytes from `at`, the spec's
+run ended. -/
 theorem decode_piece_trailer {fmt : «core:deflate/Format»} {data piece : ByteArray} {c Q : Nat} {o : Output}
     {base s mx w F : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
     {out : ByteArray} {z : IS}
@@ -635,12 +639,15 @@ theorem decode_piece_trailer {fmt : «core:deflate/Format»} {data piece : ByteA
   simp only [«core:linear/core:linear/LinearArray<u8>::len», pure_bind, Bool.not_false, ↓reduceIte]
   have hpQ : p ≠ Q := by omega
   have hDs : ((data ++ piece).extract c (data ++ piece).size).size = (data ++ piece).size - c := by simp
-  have hzl : z.format = .Zlib := hfz.trans hz
+  have hzl : z.format ≠ .Raw := hfz ▸ hz
   have hrun' : run0 piece = .ok () ⟨pos, out ++ .empty⟩ := by rw [ByteArray.append_empty]; exact hrun piece
   have hends : ∀ more, run0 (piece ++ more) = .ok () ⟨pos, out ++ .empty⟩ := fun more => by
     rw [ByteArray.append_empty]; exact hrun _
   have hoe : out = out ++ .empty := ByteArray.append_empty.symm
-  have hq0 := u32v_extract (data ++ piece) (Nat.le_refl c) (e := (data ++ piece).size)
+  have hXe : X = X ++ .empty := ByteArray.append_empty.symm
+  have hte : t = t + UInt32.ofNat (ByteArray.empty).size := by
+    rw [ByteArray.size_empty, show UInt32.ofNat 0 = 0 from rfl, UInt32.add_zero]
+  have hq0 := trRes_extract fmt (data ++ piece) (Nat.le_refl c) (e := (data ++ piece).size)
   rw [Nat.sub_self] at hq0
   refine Reaches.bind (decode_parts_trailer (input := linAt p ((data ++ piece).size - c))
     (D := (data ++ piece).extract c (data ++ piece).size) (Pi := p) rfl (by rw [hDs])
@@ -651,6 +658,9 @@ theorem decode_piece_trailer {fmt : «core:deflate/Format»} {data piece : ByteA
         ((data ++ piece).extract c (data ++ piece).size).size m) (fun _ h => h.2)) ?_ mem3 ⟨hO3, hH3⟩
   rintro ⟨_ | e, z'⟩ mem4 ⟨⟨hO4, hH4⟩, hT⟩
   · obtain ⟨h4, hck2, rfl⟩ := hT
+    dsimp only at h4 hck2
+    rw [hfz, hDs] at h4
+    rw [hck, htot, hfz, hq0 (by omega) (Nat.le_refl _)] at hck2
     obtain ⟨mem5, hdrop, hO5, -, -, -⟩ :=
       OutG.drop F hpre (OutG.imp hO4 fun _ => trivial) (fun _ _ _ _ _ => trivial) hpQ
     simp only [Builtin.array_len, pure_bind,
@@ -658,25 +668,27 @@ theorem decode_piece_trailer {fmt : «core:deflate/Format»} {data piece : ByteA
     rw [bind_ok _ _ _ _ _ _ hdrop]
     rw [hoe] at hO5 hsmx
     refine ⟨_, _, rfl, Or.inr ⟨pos, .empty, bytes, hrun', hsmx, by rw [ByteArray.append_empty]; exact hout, hO5,
-      .inr (.inl ⟨hz, by rw [hDs] at h4; omega, ?_, rfl, ?_⟩)⟩⟩
-    · rw [hpc, ← hq0 (by rw [hDs] at h4; omega) (Nat.le_refl _), ByteArray.append_empty, ← hck2]
-      show _ = z.checksum
-      rw [hck, hzl]
-    · simp only [skip, hpc, show (4 : Int32) = Int32.ofNat 4 from rfl]
-      rw [show c + 4 - c = 0 + 4 by omega, ← i32_add]
-      rfl
-  · rcases hT with ⟨h4, hck2, rfl, rfl⟩ | ⟨hsh', rfl, rfl⟩
-    · obtain ⟨mem5, hdrop, hO5, -, -, -⟩ :=
+      .inr (.inl ⟨hz, by rw [hpc]; omega, by rw [hpc, ← hXe, ← hte]; exact hck2, rfl, ?_⟩)⟩⟩
+    simp only [skip, hpc, hfz]
+    rw [show c + trLen fmt - c = 0 + trLen fmt by omega, ← i32_add]
+    rfl
+  · rcases hT with ⟨h4, hck2, rfl⟩ | ⟨hsh', rfl, rfl⟩
+    · dsimp only at h4 hck2
+      rw [hfz, hDs] at h4
+      rw [hck, htot, hfz, hq0 (by omega) (Nat.le_refl _)] at hck2
+      obtain ⟨mem5, hdrop, hO5, -, -, -⟩ :=
         OutG.drop F hpre (OutG.imp hO4 fun _ => trivial) (fun _ _ _ _ _ => trivial) hpQ
-      simp only [skip]
-      rw [bind_ok _ _ _ _ _ _ hdrop]
       rw [hoe] at hO5 hsmx
-      refine ⟨_, _, rfl, .inr ⟨pos, .empty, hrun', hsmx, hz, by rw [hpc, hDs] at *; omega, ?_, rfl⟩, rfl, bytes,
-        .empty, by rw [ByteArray.append_empty]; exact hout, hO5⟩
-      rw [hpc, ← hq0 (by rw [hDs] at h4; omega) (Nat.le_refl _), ByteArray.append_empty]
-      intro h
-      exact hck2 (by show z.checksum = _; rw [hck, hzl]; exact h)
-    · obtain ⟨mem5, hdrop, hO5, -, -, -⟩ :=
+      cases e <;> first
+        | exact absurd hck2 (trRes_ne _ _ _ _ _)
+        | (simp only [skip]
+           rw [bind_ok _ _ _ _ _ _ hdrop]
+           exact ⟨_, _, rfl, .inr ⟨pos, .empty, hrun', hsmx, hz, by rw [hpc]; omega,
+             by rw [hpc, ← hXe, ← hte]; exact hck2⟩, rfl, bytes, .empty, by rw [ByteArray.append_empty]; exact hout,
+             hO5⟩)
+    · dsimp only at hsh'
+      rw [hfz, hDs] at hsh'
+      obtain ⟨mem5, hdrop, hO5, -, -, -⟩ :=
         OutG.drop F hpre (OutG.imp hO4 fun _ => trivial) (fun _ _ _ _ _ => trivial) hpQ
       have hRet := to_list_of_returns (input := linAt p ((data ++ piece).size - c)) (Pi := p)
         (data := (data ++ piece).extract c (data ++ piece).size) (F := F) rfl (by rw [hDs]) (Nat.le_refl _)
@@ -691,7 +703,7 @@ theorem decode_piece_trailer {fmt : «core:deflate/Format»} {data piece : ByteA
       rw [hoe] at hO5 hsmx
       subst hpc
       exact ⟨_, _, rfl, Or.inr ⟨pos, .empty, bytes, hrun', hsmx, by rw [ByteArray.append_empty]; exact hout, hO5,
-        .inr (.inr ⟨rfl, pos, bytes, rfl, hends, by omega, by rw [hDs] at hsh'; omega, hHB, hz, hfz, hpart,
+        .inr (.inr ⟨rfl, pos, bytes, rfl, hends, by omega, by omega, hHB, hz, hfz, hpart,
           by rw [ByteArray.append_empty]; exact hout, by rw [ByteArray.append_empty]; exact hck,
           by rw [ByteArray.size_empty, show UInt32.ofNat 0 = 0 from rfl, UInt32.add_zero]; exact htot, hsmx, hcodes,
           hmv, hO5⟩)⟩⟩
@@ -707,10 +719,10 @@ variable {fmt : «core:deflate/Format»} {data : ByteArray} {c Q : Nat} {o : Out
   {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS}
   {mem : Mem}
 
-/-- `decode_piece` on a raw or zlib stream `Live` between pieces decodes
-`piece`, the slice's bytes from `at`, as the spec goes on through it. -/
-theorem decode_piece_live {piece : ByteArray} {Lc F : Nat} (hfmt : fmt = .Raw ∨ fmt = .Zlib)
-    (r : Array UInt8) (a0 b0 «at» : Nat) (hd : ∀ k, k < piece.size → r[a0 + «at» + k]! = piece[k]!)
+/-- `decode_piece` on a stream `Live` between pieces decodes `piece`, the
+slice's bytes from `at`, as the spec goes on through it. -/
+theorem decode_piece_live {piece : ByteArray} {Lc F : Nat} (r : Array UInt8) (a0 b0 «at» : Nat)
+    (hd : ∀ k, k < piece.size → r[a0 + «at» + k]! = piece[k]!)
     (hab : a0 ≤ b0) (hb0 : b0 < 2 ^ 30) (hs : «at» + piece.size ≤ b0 - a0) (hr : b0 ≤ r.size)
     (hn0 : 0 < piece.size) (hn : (data ++ piece).size - c < 2 ^ 30) (hpre : pre.size ≤ s) (oq : Outq o pre s mx w)
     (hroom : base + 8 * (s + out.size + 273) + 1024 + wide ((data ++ piece).size - c) < 2 ^ 32)
@@ -721,7 +733,7 @@ theorem decode_piece_live {piece : ByteArray} {Lc F : Nat} (hfmt : fmt = .Raw �
       (Live fmt data c Q o base s mx w pre E run0 X t out z)
       (PieceOut fmt data piece c Q o (base + wide ((data ++ piece).size - c)) s mx w pre E run0 X t out) := by
   rintro mem (h | h)
-  · exact decode_piece_body hfmt r a0 b0 «at» hd hab hb0 hs hr hn0 hn hpre oq hroom hmem hFd hFo hc mem h
+  · exact decode_piece_body r a0 b0 «at» hd hab hb0 hs hr hn0 hn hpre oq hroom hmem hFd hFo hc mem h
   · exact decode_piece_trailer r a0 b0 «at» hd hab hb0 hs hr hn0 hn hpre hroom hFo mem h
 
 theorem Live.bound (h : Live fmt data c Q o base s mx w pre E run0 X t out z mem) : s + out.size ≤ mx := by
@@ -753,14 +765,14 @@ theorem Live.raw (h : Live .Raw data c Q o base s mx w pre E run0 X t out z mem)
     Paused .Raw data c Q o base s mx w pre E run0 X t out z mem := by
   rcases h with h | ⟨_, _, _, _, _, _, _, h, -⟩
   · exact h
-  · cases h
+  · exact absurd rfl h
 
 /-- A raw stream fails only as `Fails` allows. -/
 theorem Bad.raw {D : ByteArray} {R : Zlib.Result Unit} {e : «core:deflate/DeflateError»}
-    (h : Bad .Raw D R s mx out X e) : Fails R s mx e := by
+    (h : Bad .Raw D R s mx out X t e) : Fails R s mx e := by
   rcases h with h | ⟨_, _, _, _, h, -⟩
   · exact h
-  · cases h
+  · exact absurd rfl h
 
 end Live
 

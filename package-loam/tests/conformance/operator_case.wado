@@ -25,11 +25,7 @@ use {
 } from "wasi:webgpu";
 use { Backend, CpuBackend, PjrtBackend, RunError, Tensor, WebGpuBackend } from "wado-lang:loam";
 use { PjrtHost } from "wado-lang:pjrt";
-use { EXACT, TOLERANCE, assert_close } from "./oracle.wado";
-
-/// A sample by cubics over an image sums 16 terms of either sign, in another
-/// order than onnxruntime's.
-pub global CUBIC_TOLERANCE: f32 = 3e-6;
+use { assert_close, assert_exact } from "./oracle.wado";
 
 pub trait OperatorCase with _ {
     /// The inputs and the output, a line each.
@@ -137,10 +133,9 @@ fn stated<C: OperatorCase>() -> [Inputs, Spelled] {
     ];
 }
 
-/// `got` is what onnxruntime computed: the same elements, a float within
-/// `tolerance` and `drift` of onnxruntime's, as `assert_close` reads them, where
-/// the case rounds.
-fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, tolerance: f32, nan: NanElement, drift: f32 = 0.0) {
+/// `got` is what onnxruntime computed: the same elements, or floats close to
+/// onnxruntime's where the case rounds.
+fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, nan: NanElement) {
     match got {
         Floats([data, extents]) => {
             assert extents == want.extents;
@@ -154,7 +149,11 @@ fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, tolerance: f32,
                     }
                 }
             }
-            assert_close(&held, &wanted, if C::exact() { EXACT } else { tolerance }, drift);
+            if C::exact() {
+                assert_exact(&held, &wanted);
+            } else {
+                assert_close(&held, &wanted);
+            }
         },
         Ints([data, extents]) => {
             assert extents == want.extents;
@@ -165,11 +164,11 @@ fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, tolerance: f32,
 
 /// `CpuBackend` agrees both ways a module runs: through the program `compute`
 /// compiles, and as `build` adds each operation.
-pub fn agrees_on_cpu<C: OperatorCase>(tolerance: f32 = TOLERANCE) with _ {
+pub fn agrees_on_cpu<C: OperatorCase>() with _ {
     let [inputs, want] = stated::<C>();
     let mut cpu = CpuBackend {};
-    assert_agrees::<C>(stated_output::<C, CpuBackend>(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
-    assert_agrees::<C>(C::built(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
+    assert_agrees::<C>(stated_output::<C, CpuBackend>(&mut cpu, &inputs), &want, NanElement::Held);
+    assert_agrees::<C>(C::built(&mut cpu, &inputs), &want, NanElement::Held);
 }
 
 /// What `compute` gives for `inputs`. The same model then runs over each of
@@ -212,17 +211,14 @@ fn damaged(inputs: &Inputs, loops: bool) -> List<Inputs> {
     return runs;
 }
 
-pub fn agrees_on_pjrt<C: OperatorCase>(tolerance: f32 = TOLERANCE) with (_, PjrtHost) {
+pub fn agrees_on_pjrt<C: OperatorCase>() with (_, PjrtHost) {
     let [inputs, want] = stated::<C>();
     let mut device = PjrtBackend::new();
-    assert_agrees::<C>(stated_output::<C, PjrtBackend>(&mut device, &inputs), &want, tolerance, NanElement::Held);
+    assert_agrees::<C>(stated_output::<C, PjrtBackend>(&mut device, &inputs), &want, NanElement::Held);
 }
 
-pub fn agrees_on_webgpu<C: OperatorCase>(
-    tolerance: f32 = TOLERANCE,
-    drift: f32 = 0.0,
-) with (_, Responder, Webgpu, Gpu, GpuAdapter, GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCommandBuffer, GpuCommandEncoder, GpuComputePassEncoder, GpuComputePipeline, GpuDevice, GpuQuerySet, GpuQueue, GpuShaderModule, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+pub fn agrees_on_webgpu<C: OperatorCase>() with (_, Responder, Webgpu, Gpu, GpuAdapter, GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCommandBuffer, GpuCommandEncoder, GpuComputePassEncoder, GpuComputePipeline, GpuDevice, GpuQuerySet, GpuQueue, GpuShaderModule, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let mut gpu = WebGpuBackend::new().expect("the machine has an adapter");
     let [inputs, want] = stated::<C>();
-    assert_agrees::<C>(stated_output::<C, WebGpuBackend>(&mut gpu, &inputs), &want, tolerance, NanElement::Open, drift);
+    assert_agrees::<C>(stated_output::<C, WebGpuBackend>(&mut gpu, &inputs), &want, NanElement::Open);
 }
