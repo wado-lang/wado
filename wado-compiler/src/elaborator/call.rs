@@ -3081,9 +3081,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let key = receiver.key();
                 let link = self.newtype_static_link(receiver, method_name);
                 let owner = link.as_ref().map_or(key, ReceiverId::key);
-                if let Some(sig) =
+                // The selection first: the name's only declaration may be one
+                // the spelled instance has not.
+                let sig = self.sig_before_args(receiver, method_name).or_else(|| {
                     self.static_call_sig_or_inherited(owner, method_name, SigChoice::Unique, &[])
-                {
+                });
+                if let Some(sig) = sig {
                     // Naming a newtype that takes no arguments writes the
                     // instance its link is.
                     let named = link.filter(|_| self.receiver_generic_arity(receiver).is_none());

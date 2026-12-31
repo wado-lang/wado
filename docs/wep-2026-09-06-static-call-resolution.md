@@ -284,6 +284,11 @@ the arguments would infer. Where nothing answers on any link, the call goes to
 the first link with an impl whose bounds alone are missed, and reports that
 bound. `Type::m(x)` and `x.m()` hold an impl to the same test.
 
+The declaration is selected once. The instance the arguments or the expected
+type then settle must meet its bounds, and selects no other declaration:
+`Bag::w(x)` answers what `Bag::<_>::w(x)` does
+([WEP: Omitted Type Arguments Are Inference Variables](./wep-2026-11-19-omitted-type-arguments.md)).
+
 The arguments cannot decide it, because they are typed against the owner. A
 site that resolves the parameter list first, to give each argument its expected
 type, needs the owner before any argument exists, so choosing the link by

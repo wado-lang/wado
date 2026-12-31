@@ -219,3 +219,48 @@ test "the arguments select among the instance's impls" {
     assert Bag::<String>::mk(true) == 0;
     assert Bag::<i32>::mk(1) == 1;
 }
+
+trait Hold<T> with () {
+    fn hold(x: T) -> i32;
+}
+
+impl<T: Low> Bag<T> {
+    fn hold(_x: T) -> i32 {
+        return 1;
+    }
+}
+
+impl<T> Hold<T> for Bag<T> {
+    fn hold(_x: T) -> i32 {
+        return 2;
+    }
+}
+
+test "the type's own static answers where the argument settles its instance" {
+    assert Bag::hold(true) == 1;
+    assert Bag::<_>::hold(true) == 1;
+    assert Bag::<String>::hold("a") == 2;
+}
+
+type Texts = Bag<String>;
+
+trait Scale with () {
+    fn scale(x: i64) -> i64;
+}
+
+impl<T: Low> Bag<T> {
+    fn scale(x: i32) -> i64 {
+        return x as i64;
+    }
+}
+
+impl<T> Scale for Bag<T> {
+    fn scale(x: i64) -> i64 {
+        return x + 1;
+    }
+}
+
+test "an argument is typed against the static the instance has" {
+    assert Texts::scale(5_000_000_000) == 5_000_000_001;
+    assert Bag::<String>::scale(5_000_000_000) == 5_000_000_001;
+}

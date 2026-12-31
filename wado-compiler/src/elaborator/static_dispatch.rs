@@ -174,6 +174,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ) else {
             return TypeTable::ERROR;
         };
+        let selected = (resolved.found()).and_then(|callee| {
+            let sig = self.selected_static_sig(&callee.method_ref)?;
+            Some((callee.method_ref.clone(), sig))
+        });
         // Before the record, which then holds what stands in for a slot
         // deferred.
         self.defer_uninferred_static_method_type_args(
@@ -356,6 +360,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             receiver,
             receiver_type,
             suffix,
+            selected,
             args,
             &impl_type_args_inferred,
             &method_type_args,
@@ -1520,12 +1525,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         return_type
     }
 
-    /// Resolve a static method call from a qualified name like `Point::origin()`
+    /// Resolve a static method call from a qualified name like `Point::origin()`.
+    /// `selected` is the declaration the call has selected, with its signature,
+    /// which the instance settled since selects no second time; `None` where
+    /// the settled instance is still to select it.
     pub(super) fn resolve_static_method_call_from_qualified(
         &mut self,
         call_receiver: &ReceiverId,
         receiver_type: TypeId,
         method_name: &str,
+        selected: Option<(StaticMethodRef, sig::MethodSig)>,
         args: &[TypeId],
         impl_type_args: &[TypeId],
         method_type_args: &[TypeId],
@@ -1598,17 +1607,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Some((newtype, _, _)) => self.receiver_of(*newtype),
             None => call_receiver.clone(),
         };
-        let Ok(resolution) = self.static_trait_ref(
-            StaticQuery {
-                arg_types: Some(args),
-                receiver_args: impl_type_args,
-                method_args: method_type_args,
-                expected_return: expected_type,
-                ..StaticQuery::of(&query_receiver, method_name)
-            },
-            span,
-        ) else {
-            return TypeTable::ERROR;
+        let resolution = if let Some((method_ref, sig)) = selected {
+            let settled = (impl_type_args, method_type_args);
+            self.selected_trait_ref(&sig, method_ref, inherited, query_receiver.ty(), settled)
+        } else {
+            let Ok(resolution) = self.static_trait_ref(
+                StaticQuery {
+                    arg_types: Some(args),
+                    receiver_args: impl_type_args,
+                    method_args: method_type_args,
+                    expected_return: expected_type,
+                    ..StaticQuery::of(&query_receiver, method_name)
+                },
+                span,
+            ) else {
+                return TypeTable::ERROR;
+            };
+            resolution
         };
         let declaration = resolution.declaration;
         if declaration.is_none()
@@ -1848,6 +1863,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     required_args,
                 )
             })
+    }
+
+    /// The signature of the static `method_name` a call on `receiver` selects
+    /// whatever its arguments are, `None` where they are still to select it.
+    pub(super) fn sig_before_args(
+        &mut self,
+        receiver: &ReceiverId,
+        method_name: &str,
+    ) -> Option<sig::MethodSig> {
+        let written = match receiver.ty() {
+            None if self.receiver_generic_arity(receiver).is_none() => {
+                receiver.at_type(self.static_receiver_type(receiver))
+            }
+            _ => receiver.clone(),
+        };
+        let lookup = self.resolve_static_callee(StaticQuery::of(&written, method_name));
+        self.selected_static_sig(&lookup.found()?.method_ref)
     }
 
     /// The signature of the declaration a static resolution selected, read in

@@ -1,0 +1,35 @@
+// The expected type settles the instance `Bag::make()` is called at, and
+// selects no other declaration for it: the type's own static is reported for
+// the bound it misses, as `Bag::<_>::make()` is.
+// Regression: the bare spelling called the trait's static instead.
+
+trait Low with () {
+    fn low(&self) -> bool;
+}
+
+struct Bag<T> {
+    items: List<T>,
+}
+
+impl<T: Low> Bag<T> {
+    fn make() -> Bag<T> {
+        return Bag { items: [] };
+    }
+}
+
+trait Make with () {
+    fn make() -> Self;
+}
+
+impl<T> Make for Bag<T> {
+    fn make() -> Bag<T> {
+        return Bag { items: [] };
+    }
+}
+
+export fn run() {
+    let texts: Bag<String> = Bag::make();
+}
+
+__DATA__
+{"compile_error": ":30:30: error: type 'String' does not implement trait 'Low' required by bound on 'T'"}

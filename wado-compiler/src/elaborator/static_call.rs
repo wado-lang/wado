@@ -332,6 +332,10 @@ impl Candidate {
 struct StaticOwner {
     /// The link, at its type where the call knows the head's.
     receiver: ReceiverId,
+    /// The link at the instance the walk read, and how its blocks had to fit
+    /// that instance to answer.
+    written: ReceiverId,
+    fit: BlockFit,
     /// The spelled head's type, where the owner is a link below it.
     head: Option<TypeId>,
     /// Where no link answers the name and the owner is the head: the nearest
@@ -341,9 +345,11 @@ struct StaticOwner {
 
 impl StaticOwner {
     /// The spelled head of `query` itself.
-    fn at_head(query: &StaticQuery<'_>) -> Self {
+    fn at_head(query: &StaticQuery<'_>, fit: BlockFit) -> Self {
         Self {
             receiver: query.receiver.clone(),
+            written: query.receiver.clone(),
+            fit,
             head: None,
             nearest: None,
         }
@@ -531,7 +537,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// ask its own question.
     pub(super) fn resolve_static_callee(&mut self, query: StaticQuery<'_>) -> StaticLookup {
         let owner = self.static_owner(&query);
-        let offer = self.link_offer(&owner.query(&query));
+        let offer = self.link_offer(&owner.query(&query), &owner.written, owner.fit);
         // The arguments and the expected type read the head as the owner, and a
         // callee the owner declares reads the owner as the spelled head; no
         // other link is rewritten either way (`spec-types`, "Method Signature
@@ -590,11 +596,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The link of the newtype chain `query`'s receiver heads that the call
     /// belongs to: the first, from the head down, whose cases, derivations or
     /// impls that apply there answer the name; else the first with an impl
-    /// whose bounds alone are missed, for the call to report; else the head. Read without the arguments, and at the instance the spelling
-    /// wrote and the chain declares rather than one the call infers, so every
-    /// site asking reads one owner, the one the resolution then selects in. An
-    /// impl on another instance of a link answers nothing there. A link the
-    /// name reaches owns the call even where no declaration there admits the
+    /// whose bounds alone are missed, for the call to report; else the head.
+    /// Read without the arguments, and at the instance the spelling wrote and
+    /// the chain declares rather than one the call infers, so every site asking
+    /// reads one owner, the one the resolution then selects in. An impl on
+    /// another instance of a link answers nothing there. A link the name
+    /// reaches owns the call even where no declaration there admits the
     /// arguments (`spec-types`, "Inherited Associated Functions and Traits").
     fn static_owner(&mut self, query: &StaticQuery<'_>) -> StaticOwner {
         for fit in BlockFit::OF_CALL {
@@ -602,12 +609,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let mut below = false;
             let mut nearest = None;
             loop {
+                let at_instance = link.at_instance();
                 let written = StaticQuery {
-                    receiver: &link.at_instance(),
+                    receiver: &at_instance,
                     receiver_args: &[],
                     ..*query
                 };
-                let owns = match self.link_offer_fitting(&written, fit) {
+                let owns = match self.link_offer(&written, &at_instance, fit) {
                     LinkOffer::NotStatic | LinkOffer::Candidates { .. } | LinkOffer::Derived(_) => {
                         true
                     }
@@ -628,6 +636,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if owns {
                     return StaticOwner {
                         receiver: link.receiver,
+                        written: at_instance,
+                        fit,
                         head: query.receiver.ty.filter(|_| below),
                         nearest: None,
                     };
@@ -641,17 +651,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             if nearest.is_some() {
                 return StaticOwner {
                     nearest,
-                    ..StaticOwner::at_head(query)
+                    ..StaticOwner::at_head(query, fit)
                 };
             }
         }
         // With no link owning the name, the call stays the head's.
-        StaticOwner::at_head(query)
+        StaticOwner::at_head(query, BlockFit::Reaches)
     }
 
-    /// Every declaration of `query`'s method its receiver supplies, its own and
-    /// its traits', split into those the call reaches and those whose trait is
-    /// out of its scope.
+    /// Every declaration of `query`'s method its receiver supplies from a block
+    /// fitting `written` as `fit` asks, its own and its traits', split into
+    /// those the call reaches and those whose trait is out of its scope.
     ///
     /// A qualified spelling names a trait, so the receiver's own declaration
     /// is not what it asks for.
@@ -659,15 +669,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &self,
         query: &StaticQuery<'_>,
         declaring_args: &[TypeId],
+        written: &ReceiverId,
         fit: BlockFit,
     ) -> (Vec<Candidate>, Vec<Candidate>) {
         let receiver = query.receiver;
         let mut candidates = if query.required_trait.is_some() {
             Vec::new()
         } else {
-            self.own_candidates(receiver, query.method_name, declaring_args, fit)
+            self.own_candidates(receiver, query.method_name, declaring_args)
         };
-        candidates.extend(self.trait_candidates(receiver, query.method_name, declaring_args, fit));
+        candidates.extend(self.trait_candidates(receiver, query.method_name, declaring_args));
+        let written_args = (self.tysys)
+            .receiver_declaring_args(written.ty, &[], written.key.decl())
+            .unwrap_or_default();
+        candidates.retain(|c| match &c.supply {
+            Some(supply) => self.block_fits(supply.impl_def, written.ty, Some(&written_args), fit),
+            None => self.declaration_fits(c.method_id, written.ty, &written_args, fit),
+        });
         candidates.extend(self.blanket_candidates(query.method_name, receiver.ty));
         // As a method call's, a trait's declarations answer only where the
         // trait is in scope (WEP 2026-09-01, "Scope"). A qualified spelling
@@ -692,25 +710,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .partition(|c| (c.supply.as_ref()).is_none_or(|s| self.answers_unqualified(s.impl_def)))
     }
 
-    /// What `query`'s receiver offers its name, read without the arguments.
-    fn link_offer(&mut self, query: &StaticQuery<'_>) -> LinkOffer {
-        let [applying, reaching] = BlockFit::OF_CALL;
-        match self.link_offer_fitting(query, applying) {
-            LinkOffer::Nothing { out_of_scope } if out_of_scope.is_empty() => {
-                self.link_offer_fitting(query, reaching)
-            }
-            offer => offer,
-        }
-    }
-
-    /// [`Self::link_offer`] of the blocks that fit as `fit` asks.
-    fn link_offer_fitting(&mut self, query: &StaticQuery<'_>, fit: BlockFit) -> LinkOffer {
+    /// What `query`'s receiver offers its name, read without the arguments, in
+    /// the blocks that fit it at `written`, the instance the spelling gives, as
+    /// `fit` asks. A bound is never read at the instance the call infers, which
+    /// some spellings of one call know sooner than others.
+    fn link_offer(
+        &mut self,
+        query: &StaticQuery<'_>,
+        written: &ReceiverId,
+        fit: BlockFit,
+    ) -> LinkOffer {
         let key = &query.receiver.key;
         let declaring_args = self
             .tysys
             .receiver_declaring_args(query.receiver.ty, query.receiver_args, key.decl())
             .unwrap_or_default();
-        let (reached, out_of_scope) = self.link_candidates(query, &declaring_args, fit);
+        let (reached, out_of_scope) = self.link_candidates(query, &declaring_args, written, fit);
 
         // A case or member the receiver declares is written on the type, and
         // shadows a static it only *inherits*: its own arm builds the
@@ -1132,19 +1147,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The receiver's own declarations: inherent impls that fit it at
-    /// `receiver_args` as `fit` asks, a `resource`'s statics, and one it
-    /// inherits along its chain.
+    /// The receiver's own declarations: inherent impls reaching `receiver_args`,
+    /// a `resource`'s statics, and one it inherits along its chain.
     fn own_candidates(
         &self,
         receiver: &ReceiverId,
         method_name: &str,
         receiver_args: &[TypeId],
-        fit: BlockFit,
     ) -> Vec<Candidate> {
         let key = &receiver.key;
         let inherent = self
-            .inherent_entries(receiver, receiver_args, method_name, fit)
+            .inherent_entries(receiver, receiver_args, method_name, BlockFit::Reaches)
             .map(|entry| entry.method_id);
         let resource_static = self
             .tysys
@@ -1685,9 +1698,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver: &ReceiverId,
         method_name: &str,
         receiver_args: &[TypeId],
-        fit: BlockFit,
     ) -> Vec<Candidate> {
-        self.trait_impls_for_receiver(receiver, receiver_args, fit)
+        self.trait_impls_for_receiver(receiver, receiver_args, BlockFit::Reaches)
             .into_iter()
             .filter_map(|impl_def| {
                 let header = &self.tysys.trait_env.impl_headers[&impl_def];
