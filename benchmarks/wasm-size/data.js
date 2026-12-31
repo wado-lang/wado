@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798699527819,
+  "lastUpdate": 1798700444252,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107989,6 +107989,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5c8715f533b429a324543d4344c985664aba2efc"
         },
         "date": 1798699526818,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa2e5b1e7c5cf5907c29ff69273c31e3fefbc7a2",
+          "message": "Merge pull request #3434 from wado-lang/gfx/funny-einstein-d5sohu\n\nfeat(imager)!: decoded images come out upright and in their file's own depth",
+          "timestamp": "2026-12-31T05:57:21Z",
+          "tree_id": "eb6e42bfa88f9d3e09b950ff2a4c89d71bf4a0fa",
+          "url": "https://github.com/wado-lang/wado/commit/aa2e5b1e7c5cf5907c29ff69273c31e3fefbc7a2"
+        },
+        "date": 1798700443456,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
