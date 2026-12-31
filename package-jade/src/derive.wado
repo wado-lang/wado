@@ -35,6 +35,9 @@ pub trait JsonSchema with () {
 pub struct SchemaGenerator {
     prefix: String,
     definitions: HashMap<String, Schema>,
+    is_inlining: bool = false,
+    /// The names met again once defined, or while being built.
+    recursive: HashSet<String> = HashSet::new(),
 }
 
 impl SchemaGenerator {
@@ -48,21 +51,34 @@ impl SchemaGenerator {
         return SchemaGenerator { prefix: "#/components/schemas/", definitions: HashMap::new() };
     }
 
+    /// Builds every type in place, for a reader that follows no `$ref`. Only a
+    /// type that holds itself is a definition, under the root schema's `$defs`.
+    pub fn inlining() -> SchemaGenerator {
+        return SchemaGenerator { ..SchemaGenerator::new(), is_inlining: true };
+    }
+
     /// The definitions built so far, by name.
     pub fn definitions(&self) -> HashMap<String, Schema> {
         return self.definitions;
     }
 
     /// Returns a `$ref` to the definition `name`, building it by `build` the
-    /// first time. An anonymous type, named `""`, is built in place instead.
+    /// first time. An anonymous type, named `""`, is built in place instead, and
+    /// so is one that does not hold itself where the generator is `inlining`.
     pub fn define(&mut self, name: String, build: fn(&mut SchemaGenerator) -> Schema) -> Schema {
         if name.is_empty() {
             return build(&mut self);
         }
-        if !self.definitions.contains_key(name) {
+        if self.definitions.contains_key(name) {
+            self.recursive.insert(name);
+        } else {
             // In place before the build, so a recursive use refers to it.
             self.definitions[name] = Schema::Bool(true);
             let body = build(&mut self);
+            if self.is_inlining && !self.recursive.contains(name) {
+                self.definitions.remove(name);
+                return body;
+            }
             self.definitions[name] = body;
         }
         let token = percent_encode(pointer_token(name));
@@ -113,7 +129,7 @@ fn struct_schema<T: ReflectStruct<FieldTypes = [..F]>, ..F: JsonSchema + Seriali
 /// `schema` annotated with a doc comment, its blank lines at either end left
 /// out. A first paragraph of one line, followed by more, is the `title` and the
 /// rest the `description`; any other comment is the `description` whole.
-fn described(schema: Schema, doc: Option<String>) -> Schema {
+pub fn described(schema: Schema, doc: Option<String>) -> Schema {
     let Some(doc) = doc else {
         return schema;
     };

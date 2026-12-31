@@ -26,7 +26,8 @@ use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
 use crate::discover;
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs,
+    CompileKnobOpt, CompileKnobs, DeveloperKnobOpt, GraphKnobOpt, GraphKnobs, HostKnobOpt,
+    HostKnobs,
 };
 use crate::manifest;
 use crate::test::{TEST_WORLD, test_filters};
@@ -118,6 +119,7 @@ fn format_usage() -> String {
             .add(Opt::KNOBS, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
             .add(GraphKnobOpt::ALL, |o| o.spec())
+            .with_developer_knobs()
             .render()
     )
     .unwrap();
@@ -137,6 +139,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<CheckOptions, CliExit> {
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(d) = args::match_opt(&arg, DeveloperKnobOpt::ALL, |d| d.spec()) {
+            knobs.apply_developer(d, &mut parser)?;
         } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
             graph.apply(g);
         } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
@@ -390,6 +394,7 @@ async fn check_package(
     let options = wado_compiler::CompilerOptions {
         log_level: Some(opts.knobs.log_level),
         lints: opts.knobs.lints,
+        developer: opts.knobs.developer.clone(),
         invocations,
         ..Default::default()
     };
@@ -436,6 +441,7 @@ async fn check_entry(
         wado_compiler::CompilerOptions {
             log_level: Some(opts.knobs.log_level),
             lints: opts.knobs.lints,
+            developer: opts.knobs.developer.clone(),
             unused_diagnostics: unused,
             invocations: invocations.clone(),
             ..Default::default()

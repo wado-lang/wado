@@ -472,14 +472,6 @@ theorem pass_reads {G : Nat} (hG : 1 ≤ G) {s : IS × RU} {m0 : Mem} {H : Mem �
   · rintro s' mem ⟨rfl, h⟩
     exact h mem rfl
 
-theorem take_u16_short (z : IS) {t : Nat} (hn : z.state.next = Int32.ofNat t)
-    (he : z.state.«end» = Int32.ofNat data.size) (ht : t ≤ data.size) (hs : data.size < t + 2)
-    (hds : data.size < 2 ^ 31) :
-    «core:deflate/core:deflate/InflateStream::take_field<u16>» z input = pure (.Err .TruncatedDeflateData, z) := by
-  have := hds
-  wado_step [«core:deflate/core:deflate/InflateStream::take_field<u16>», Builtin.size_of, hn, he,
-    show Bits.width UInt16 = 2 from rfl]
-
 /-- The Counted pass: the field's bytes all in the input, or as many as are. -/
 theorem parts_counted (z0 : IS) (he : z0.state.«end» = Int32.ofNat data.size) {p len : Nat} (hp : p ≤ data.size)
     (hl : len < 2 ^ 31) (hds : data.size < 2 ^ 31) (f fl : UInt8) (w : «core:deflate/GzipHeader») (r : RU) :

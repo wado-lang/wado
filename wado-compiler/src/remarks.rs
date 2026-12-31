@@ -15,12 +15,13 @@ use cranelift_entity::EntityRef;
 
 use crate::ast::AstIdSpace;
 use crate::call_args::CallArgs;
+use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::{ModuleSource, ParseModules};
 use crate::nir::{FuncId, FunctionKind, FunctionRef, NirFunction, NirUnaryOp};
 use crate::nir_arena::{ArenaCallArg, Body, ExprId, ExprKind, NodeRef, Operand, StmtKind};
-use crate::nir_package::{NirPackage, SpecializationCapHit};
+use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueId;
 use crate::niri::{
     build_callee_map, build_ctfe_builtin_map, is_ctfe_runnable, materializing_globals,
@@ -63,15 +64,20 @@ impl RemarkSink {
     /// two costs written at one place stay two, while a splice of that place
     /// repeats the same `nth`s.
     fn push_nth(&mut self, remark: Remark, nth: usize) {
-        let key = (
+        if self.is_new(&remark, nth) {
+            self.remarks.push(remark);
+        }
+    }
+
+    /// Whether the walk meets the `nth` of the remarks like `remark` for the
+    /// first time.
+    fn is_new(&mut self, remark: &Remark, nth: usize) -> bool {
+        self.seen.insert((
             remark.module.clone(),
             remark.span,
             remark.message.clone(),
             nth,
-        );
-        if self.seen.insert(key) {
-            self.remarks.push(remark);
-        }
+        ))
     }
 }
 
@@ -557,6 +563,14 @@ fn branch_gate(body: &Body, node: NodeRef) -> Option<(Operand, Span)> {
     }
 }
 
+/// The developer trace target of the constants [`collect_const_region_remarks`]
+/// finds no cause for.
+pub const CONST_REGION_TRACE: &str = "const_region";
+
+/// What a remark and a [`CONST_REGION_TRACE`] line each say of a constant
+/// computed at run time, right before its cause.
+pub const CONST_REGION_CLAIM: &str = "computes a constant at run time: ";
+
 /// Report each block and each call that computes a constant at run time: a
 /// compile-time region, or a runnable callee given constants, the fold did not
 /// reach. Read off the final IR, never off a refusal a pass recorded, so it
@@ -600,14 +614,10 @@ pub fn collect_const_region_remarks(package: &NirPackage, entry: &EntryCode) -> 
                 continue;
             };
             let cause = match region.refusal {
-                Some(refusal) => refusal.describe().to_string(),
+                Some(refusal) => Some(refusal.describe().to_string()),
                 None => surviving_cause(body, NodeRef::Expr(region.expr), &names, &cold),
             };
-            sink.push(Remark {
-                message: format!("this block computes a constant at run time: {cause}"),
-                module,
-                span,
-            });
+            report_constant(&mut sink, "block", cause, module, span);
         }
         for (call, func_id) in constant_calls(body, &names, &cold, type_table) {
             let Some((module, span)) = in_entry(call) else {
@@ -624,14 +634,42 @@ pub fn collect_const_region_remarks(package: &NirPackage, entry: &EntryCode) -> 
                 &names,
                 &RareRuns::of(callee_body, markers, Rarity::Cold).exprs(callee_body),
             );
-            sink.push(Remark {
-                message: format!("this call computes a constant at run time: {cause}"),
-                module,
-                span,
-            });
+            report_constant(&mut sink, "call", cause, module, span);
         }
     });
     sink.remarks
+}
+
+/// Report that the `what` at `span` computes a constant at run time. Without a
+/// `cause` its author has nothing to change: the fold waits on a value the
+/// engine cannot represent rather than a body it cannot run. So that is a
+/// developer trace, and the `ctfe_stmt` one locates the value.
+fn report_constant(
+    sink: &mut RemarkSink,
+    what: &str,
+    cause: Option<String>,
+    module: ModuleSource,
+    span: Span,
+) {
+    let explained = cause.is_some();
+    let cause = cause.unwrap_or_else(|| "no call on its path explains it".to_string());
+    let remark = Remark {
+        message: format!("this {what} {CONST_REGION_CLAIM}{cause}"),
+        module,
+        span,
+    };
+    if explained {
+        sink.push(remark);
+    } else if sink.is_new(&remark, 0) {
+        compiler_trace!(
+            CONST_REGION_TRACE,
+            "{}:{}:{}: {}",
+            remark.module.source_path(),
+            span.line,
+            span.column,
+            remark.message
+        );
+    }
 }
 
 /// Each call `vouched` marks whose check the optimizer removed anyway, and
@@ -707,26 +745,6 @@ pub fn needless_vouched_remarks(needless: IndexMap<Span, ModuleSource>) -> Vec<R
     sink.remarks
 }
 
-/// Report that constant-argument specialization ran out of clones, at the body
-/// of the first callee it then left general. Unlike the remarks above it is not
-/// limited to the entry package: the cap is the program's, wherever it bites.
-pub fn specialization_cap_remark(hit: &SpecializationCapHit) -> Remark {
-    let others = match hit.turned_down - 1 {
-        0 => String::new(),
-        n => format!(" and {n} other function(s)"),
-    };
-    Remark {
-        message: format!(
-            "constant-argument specialization reached its cap of {} clones, so `{}`{others} \
-             kept the general version for calls passing constants; \
-             `--optimize-specializations` raises the cap",
-            hit.limit, hit.callee,
-        ),
-        module: hit.module.clone(),
-        span: hit.span,
-    }
-}
-
 /// The value-producing calls on `body`'s own path that the engine was free to
 /// run, every argument a constant, and did not fold.
 fn constant_calls(
@@ -756,16 +774,13 @@ fn constant_calls(
 
 /// What the remark blames for the constant `root` computes at run time: the
 /// functions on its path the engine was free to run and did not, under the
-/// names their authors wrote.
-///
-/// Finding none is an answer: the fold waits on a value the engine cannot represent
-/// rather than a body it cannot run, which `WADO_TRACE=ctfe_stmt` locates.
+/// names their authors wrote. `None` where there is no such function.
 fn surviving_cause(
     body: &Body,
     root: NodeRef,
     names: &[Option<String>],
     cold: &IndexSet<ExprId>,
-) -> String {
+) -> Option<String> {
     let mut surviving: Vec<&str> = Vec::new();
     walk_hot_calls(body, root, cold, |_, func_id, _| {
         if let Some(name) = &names[func_id.index()]
@@ -775,10 +790,10 @@ fn surviving_cause(
         }
     });
     if surviving.is_empty() {
-        return "no call on its path explains it".to_string();
+        return None;
     }
     let listed: Vec<String> = surviving.iter().map(|n| format!("`{n}`")).collect();
-    format!("{} still runs here", listed.join(", "))
+    Some(format!("{} still runs here", listed.join(", ")))
 }
 
 /// Each call under `root` on its own path. A call under a `cold_path` marker is

@@ -68,9 +68,11 @@ use unbox_handle::unbox_handles;
 /// What a pass run's passes are called: `wir/<pass>` for the main package,
 /// `wir/<module>:<pass>` for a `#![wasm_module]` package's.
 ///
-/// `WADO_SKIP_PASS` and `WADO_DUMP_PASS_*` match on those names and count
-/// occurrences per name, so sharing them across the two runs would make the
-/// allocator occurrence #1 of every pass and bisect the wrong module.
+/// [`DeveloperOptions`] names passes by them and counts occurrences per name,
+/// so sharing them across the two runs would make the allocator occurrence #1 of
+/// every pass and bisect the wrong module.
+///
+/// [`DeveloperOptions`]: crate::developer::DeveloperOptions
 #[derive(Clone, Copy)]
 struct PassScope<'a>(Option<&'a str>);
 
@@ -85,8 +87,8 @@ impl PassScope<'_> {
 
 /// Run a single WIR optimization pass with profiling.
 ///
-/// Honours `WADO_LIST_PASSES`, `WADO_DUMP_PASS_BEFORE`, and
-/// `WADO_DUMP_PASS_AFTER` — see `crate::optimize::pass_dump`.
+/// It lists, skips and dumps the pass as [`crate::developer::DeveloperOptions`]
+/// says.
 fn wir_pass(
     scope: PassScope,
     pass: &str,

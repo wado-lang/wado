@@ -13,11 +13,17 @@ use {
     expert_row,
     f16_widened,
 } from "../../src/runtime/cpu_experts.wado";
+use { deviation } from "../../src/runtime/compare.wado";
 use { ProjectionPlaces } from "../../src/runtime/recorded.wado";
 use { Experts, ProjectionShape } from "../../src/runtime/experts.wado";
 use { Quantized } from "../../src/runtime/hlo.wado";
 use { CpuBackend, Element, ElementKind, Holds, Tensor } from "../../src/runtime/tensor.wado";
 use { HostWeight } from "../../src/runtime/weight.wado";
+
+/// How far the host may deviate. It computes another result on purpose, past
+/// `TOLERANCE`: it quantizes the activations to 8 bits a block, as llama.cpp's
+/// CPU products do, which leaves each value within 1/254 of its block's largest.
+global QUANTIZED: f32 = 1e-2;
 
 test "the host computes each expert as the decomposition does, its scales and biases f32 or f16" {
     computes_as_decomposed::<f32>();
@@ -74,13 +80,7 @@ fn computes_as_decomposed<E: Element>() {
             cpu.upload(&c.down.2),
         ]));
         let got = expert_row(&weights, &up, &down, e, &c.x.data, &experts);
-        let largest = alone.data.into_iter().map(|v| f32::abs(v)).max().unwrap();
-        // The host quantizes the activations to 8 bits a block, as llama.cpp's
-        // CPU products do: each value within 1/254 of its block's largest,
-        // past the 1e-4 a device's product is held to.
-        for let i of 0..<got.len() {
-            assert f32::abs(got[i] - alone.data[i]) <= 1e-2 * largest;
-        }
+        assert deviation(&got, &alone.data) <= QUANTIZED;
     }
 }
 
@@ -177,10 +177,7 @@ test "an expert of many blocks computes as its dequantized weights do" {
             gated.push(gate / (1.0 + f32::exp(-gate * experts.alpha)) * (value + experts.beta));
         }
         let expected = dequantized_product(&down, e, &gated);
-        let largest = expected.into_iter().map(|v| f32::abs(v)).max().unwrap();
-        for let i of 0..<got.len() {
-            assert f32::abs(got[i] - expected[i]) <= 1e-2 * largest;
-        }
+        assert deviation(&got, &expected) <= QUANTIZED;
     }
 }
 

@@ -445,9 +445,11 @@ where the trait declares that parameter with it. Under
 reads the `_` as `String`. A `_` nothing in the call settles is an error, even
 where a single impl applies.
 
-> Not yet implemented: binding `Self` to a type parameter in scope for a method
-> with no `self`. `Tag::<Self = T>::tag()` in the body of `fn f<T: Tag>()` is
-> reported as an unknown function. `T::tag()` calls it.
+> Not yet implemented: binding `Self` to a type parameter in scope, or to an
+> associated type of one, for a method with no `self`. `Tag::<Self = T>::tag()`
+> in the body of `fn f<T: Tag>()` is reported as an unknown function. `T::tag()`
+> calls it. For an associated type neither spelling does, so call a function
+> that takes the type as a parameter: `f::<H::Item>()`.
 
 A reflection trait's one type argument is its subject, with no binding
 ([Trait-Qualified Calls](./spec-reflection.md#trait-qualified-calls)).

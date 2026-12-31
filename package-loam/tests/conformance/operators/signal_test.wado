@@ -27,46 +27,39 @@ test "MelWeightMatrix gives each band the bins around its center" {
     agrees_on_cpu::<cases::MelWeightMatrixWideCase>();
 }
 
-/// A transform sums products that cancel, so what is 0 comes out as the rounding
-/// of terms far greater, in Loam and in onnxruntime alike.
-global TRANSFORM_TOLERANCE: f32 = 1e-5;
-
 test "DFT of real and complex signals" {
-    agrees_on_cpu::<cases::DFTCase>(TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::DFTComplexCase>(TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::DFTAxisCase>(TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::DFTBefore20Case>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTCase>();
+    agrees_on_cpu::<cases::DFTComplexCase>();
+    agrees_on_cpu::<cases::DFTAxisCase>();
+    agrees_on_cpu::<cases::DFTBefore20Case>();
 }
 
 test "DFT pads or crops the signal to dft_length" {
-    agrees_on_cpu::<cases::DFTPaddedCase>(TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::DFTCroppedCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTPaddedCase>();
+    agrees_on_cpu::<cases::DFTCroppedCase>();
 }
 
 test "DFT one-sided and inverse" {
-    agrees_on_cpu::<cases::DFTOnesidedCase>(TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::DFTInverseCase>(TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::DFTInverseOnesidedCase>(TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::DFTInverseOnesidedOddCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTOnesidedCase>();
+    agrees_on_cpu::<cases::DFTInverseCase>();
+    agrees_on_cpu::<cases::DFTInverseOnesidedCase>();
+    agrees_on_cpu::<cases::DFTInverseOnesidedOddCase>();
 }
 
-/// The 600 elements sum to bins of several hundred, which f32 rounds by 3e-5.
-global LONG_TRANSFORM_TOLERANCE: f32 = 1e-4;
-
 test "DFT split by the factors of a long signal" {
-    agrees_on_cpu::<cases::DFTSplitCase>(LONG_TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::DFTSplitOnesidedCase>(LONG_TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::DFTSplitInverseCase>(LONG_TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::DFTSplitAxisCase>(LONG_TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::DFTSplitCase>();
+    agrees_on_cpu::<cases::DFTSplitOnesidedCase>();
+    agrees_on_cpu::<cases::DFTSplitInverseCase>();
+    agrees_on_cpu::<cases::DFTSplitAxisCase>();
 }
 
 test "Rfft of the last axis" {
-    agrees_on_cpu::<cases::RfftCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::RfftCase>();
 }
 
 test "STFT of each frame" {
-    agrees_on_cpu::<cases::STFTCase>(TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::STFTUnweighedCase>(TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::STFTTwosidedCase>(TRANSFORM_TOLERANCE);
-    agrees_on_cpu::<cases::STFTComplexCase>(TRANSFORM_TOLERANCE);
+    agrees_on_cpu::<cases::STFTCase>();
+    agrees_on_cpu::<cases::STFTUnweighedCase>();
+    agrees_on_cpu::<cases::STFTTwosidedCase>();
+    agrees_on_cpu::<cases::STFTComplexCase>();
 }

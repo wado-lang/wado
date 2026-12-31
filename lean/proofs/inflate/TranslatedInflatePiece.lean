@@ -210,6 +210,16 @@ def PausedT (fmt : «core:deflate/Format») (data : ByteArray) (c Q : Nat) (o : 
     z.total = t ∧ s + out.size ≤ mx ∧ z.state.codes = codesAt Q ∧ z.state.«$moved» = false ∧
     OutG base s pre [(Q, 5800)] E (fun _ => True) bytes out mem
 
+/-- A zlib stream between two pieces of input, short of its header's two bytes:
+those it has kept unread, no output yet, the window it allows `W`, and no
+block of input in the heap. -/
+def PausedH (data : ByteArray) (Q : Nat) (o : Output) (base W : Nat) (E : List (Nat × Nat)) (z : IS) (mem : Mem) :
+    Prop :=
+  ∃ bytes, data.size < 2 ∧ HoldsBytes z.unread.repr z.unread.used data ∧ z.format = .Zlib ∧ z.part = .Header ∧
+    z.window = Int32.ofNat W ∧ W ≤ 32768 ∧ z.output = outWith o bytes 0 ∧ z.checksum = chkOf .Zlib .empty ∧
+    z.total = 0 ∧ z.block = .None ∧ Base z.state data 0 Q ∧ z.state.hold = 0 ∧ z.state.bits = 0 ∧
+    z.state.fixed = false ∧ OutG base 0 .empty [(Q, 5800)] E (fun _ => True) bytes .empty mem
+
 /-- A streaming decoder fails with `e` only where the run `R` allows it, and
 never for want of input: it pauses there instead. -/
 def Fails (R : Zlib.Result Unit) (s mx : Nat) (e : «core:deflate/DeflateError») : Prop :=
@@ -290,6 +300,151 @@ def PieceOut (fmt : «core:deflate/Format») (data piece : ByteArray) (c Q : Nat
       z'.output = outWith o bytes (s + (out ++ y).size) ∧
       OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
 
+/-- The frame `decode_parts` runs in on the block at `p` that `decode_piece`
+fills with `D`'s bytes from `c`. -/
+theorem Loop.piece {D : ByteArray} {c p Q : Nat} {o : Output} {base s mx Lc w F : Nat} {pre : ByteArray}
+    (hp32 : p + (D.size - c) < 2 ^ 32) (hpQ : p ≠ Q) (oq : Outq o pre s mx w)
+    (hmem : base + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32) (hFd : 2 * (D.size * 8 + 2 ^ 16) < F)
+    (hFo : 2 ^ 31 < F) : Loop (linAt p (D.size - c)) D c p (D.size - c) Q o base s mx Lc w F pre :=
+  { hpi := rfl, hil := rfl, hdi := Nat.le_refl _, hPi := hp32, hPQ := hpQ, oq := oq, hmem := hmem,
+    hF := Nat.lt_trans (by decide) hFo,
+    hFd := Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (by decide)) hFd,
+    hFl := Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_left (by decide) _)) hFd }
+
+/-- What `decode_piece` does once `decode_parts` answers, on the `n`-byte
+block at `p` holding the `kept` bytes it kept and the `len` of the piece. -/
+def pieceTail (p n kept len : Nat) (a : RU × IS) : Wado.M (RI × IS) :=
+  match a.1 with
+  | .Ok => do
+    let l ← «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<u8>>::from» #[]
+    «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop» { ptr := Int32.ofNat p, bytes := Int32.ofNat n }
+    pure (.Ok (a.2.state.next - Int32.ofNat kept), { a.2 with unread := l })
+  | .Err .TruncatedDeflateData => do
+    let l ← «core:linear/core:linear/LinearArray<u8>::to_list_of<u8>» (linAt p n) a.2.state.next a.2.state.end
+    «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop» { ptr := Int32.ofNat p, bytes := Int32.ofNat n }
+    pure (.Ok (Int32.ofNat len), { a.2 with unread := l })
+  | .Err e => do
+    «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop» { ptr := Int32.ofNat p, bytes := Int32.ofNat n }
+    pure (.Err e, { a.2 with failed := true })
+
+/-- Once `decode_parts` decodes the block of `data`'s bytes from `c` and
+`piece` as a stream `z` resumed in its body, `decode_piece` leaves it as
+`PieceOut` says. -/
+theorem piece_tail {fmt : «core:deflate/Format»} {data piece : ByteArray} {c p Q : Nat} {o : Output}
+    {base s mx w F : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
+    {out : ByteArray} (z : IS) (hfz : z.format = fmt) (hpart : z.part = .Body) (hcd : c ≤ data.size)
+    (hn : (data ++ piece).size - c < 2 ^ 30) (hpre : pre.size ≤ s) (hpQ : p ≠ Q) (hFo : 2 ^ 31 < F)
+    (hends : ∀ x s', run0 x = .ok () s' → ∀ y, run0 (x ++ y) = .ok () s') (a : RU × IS) :
+    Reaches F (pieceTail p ((data ++ piece).size - c) (data.size - c) piece.size a)
+      (PartsFrom fmt ((data ++ piece).extract c (data ++ piece).size)
+        (BodyFrom (data ++ piece) c p ((data ++ piece).size - c) Q z o base s mx w pre E (run0 piece)
+          (fun more => run0 (piece ++ more)) out X t) a)
+      (PieceOut fmt data piece c Q o base s mx w pre E run0 X t out) := by
+  have hDs : ((data ++ piece).extract c (data ++ piece).size).size = (data ++ piece).size - c := by simp
+  obtain ⟨r, z'⟩ := a
+  rintro mem4 (⟨hne, hD⟩ | ⟨z'', hD, hT⟩)
+  rotate_left
+  · obtain ⟨st2, pos2, b2, bytes2, y, hR2, hs2, hB2, hf2, hlo2, hb2, rfl, hO4⟩ := hD
+    obtain ⟨mem5, hdrop, hO5, -, -, -⟩ :=
+      OutG.drop F hpre (OutG.imp hO4 fun _ => trivial) (fun _ _ _ _ _ => trivial) hpQ
+    have hq2 : c ≤ (pos2 + 7) / 8 := by omega
+    have hqs : (pos2 + 7) / 8 ≤ (data ++ piece).size := by obtain ⟨-, -, h2, -⟩ := hf2; omega
+    have hq8 : ((pos2 + 7) / 8 * 8 + 0) / 8 = (pos2 + 7) / 8 := by omega
+    have hnx : (seekIn st2 (data ++ piece) c ((pos2 + 7) / 8 * 8) 0).next = Int32.ofNat ((pos2 + 7) / 8 - c) := by
+      simp only [seekIn, hq8]
+    have hDq := u32v_extract (data ++ piece) (e := (data ++ piece).size) hq2
+    rcases hT with ⟨hraw, hr⟩ | ⟨hzl, q, hn', hq, hT⟩
+    · simp only [Prod.mk.injEq] at hr
+      obtain ⟨rfl, rfl⟩ := hr
+      simp only [pieceTail, Builtin.array_len, pure_bind,
+        «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<u8>>::from»]
+      rw [bind_ok _ _ _ _ _ _ hdrop]
+      refine ⟨_, _, rfl, Or.inr ⟨pos2, y, bytes2, hR2, hs2, rfl, hO5, .inl ⟨hraw, rfl, ?_⟩⟩⟩
+      simp only [withB, hnx]
+    · have hqq : q = (pos2 + 7) / 8 - c := by
+        refine i32_ofNat_inj (hn'.symm.trans hnx) (by omega) (by omega)
+      subst hqq
+      have hzl' : z.format = .Zlib := hfz.trans hzl
+      have hse : (seekIn st2 (data ++ piece) c ((pos2 + 7) / 8 * 8) 0).«end» =
+          Int32.ofNat ((data ++ piece).size - c) := hB2.he
+      rcases r with _ | e
+      · obtain ⟨hq4, hck2, rfl⟩ := hT
+        simp only [pieceTail, Builtin.array_len, pure_bind,
+          «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<u8>>::from»]
+        rw [bind_ok _ _ _ _ _ _ hdrop]
+        refine ⟨_, _, rfl, Or.inr ⟨pos2, y, bytes2, hR2, hs2, rfl, hO5,
+          .inr (.inl ⟨hzl, by omega, ?_, rfl, ?_⟩)⟩⟩
+        · rw [← hDq (by omega) (Nat.le_refl _), ← hck2]
+          show _ = chkOf z.format (X ++ y)
+          rw [hzl']
+        · simp only [skip, withB, hnx, show (4 : Int32) = Int32.ofNat 4 from rfl, i32_add]
+          rw [show (pos2 + 7) / 8 - c + 4 = (pos2 + 7) / 8 + 4 - c by omega]
+      · rcases hT with ⟨hq4, hck2, rfl, rfl⟩ | ⟨hsh, rfl, rfl⟩
+        · simp only [pieceTail, skip, withB]
+          rw [bind_ok _ _ _ _ _ _ hdrop]
+          refine ⟨_, _, rfl, .inr ⟨pos2, y, hR2, hs2, hzl, by omega, ?_, rfl⟩, rfl, bytes2, y, rfl, hO5⟩
+          rw [← hDq (by omega) (Nat.le_refl _)]
+          intro h
+          exact hck2 (by show chkOf z.format (X ++ y) = _; rw [hzl']; exact h)
+        · have hP4 : Piece (data ++ piece) c p mem4 := by
+            obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, h, _⟩, _⟩ := hO4
+            exact h.1
+          have hRet := to_list_of_returns (input := linAt p ((data ++ piece).size - c)) (Pi := p)
+            (data := (data ++ piece).extract c (data ++ piece).size) (F := F) rfl (by rw [hDs]) (Nat.le_refl _)
+            (by omega) (a := (pos2 + 7) / 8 - c) (b := (data ++ piece).size - c) (by omega) (by omega)
+            (by omega) (by omega)
+          simp only [pieceTail, withB, hnx, hse]
+          rw [bind_ok _ _ _ _ _ _ (hRet mem4 hP4), bind_ok _ _ _ _ _ _ hdrop]
+          have hex : ((data ++ piece).extract c (data ++ piece).size).extract ((pos2 + 7) / 8 - c)
+              ((data ++ piece).size - c) = (data ++ piece).extract ((pos2 + 7) / 8) (data ++ piece).size := by
+            rw [ByteArray.extract_extract]
+            congr 1 <;> omega
+          have hHB : HoldsBytes (((data ++ piece).extract c (data ++ piece).size).extract ((pos2 + 7) / 8 - c)
+              ((data ++ piece).size - c)).data (Int32.ofNat ((data ++ piece).size - c - ((pos2 + 7) / 8 - c)))
+              ((data ++ piece).extract ((pos2 + 7) / 8) (data ++ piece).size) := by
+            rw [hex, show (data ++ piece).size - c - ((pos2 + 7) / 8 - c) =
+              ((data ++ piece).extract ((pos2 + 7) / 8) (data ++ piece).size).size by simp; omega]
+            exact holds_self _
+          exact ⟨_, _, rfl, Or.inr ⟨pos2, y, bytes2, hR2, hs2, rfl, hO5, .inr (.inr ⟨rfl, pos2, bytes2, rfl,
+            fun more => hends _ _ hR2 more, hqs, by rw [hDs] at hsh; omega, hHB,
+            hzl, hfz, rfl, rfl, rfl, rfl, hs2, hB2.hc, hB2.hm, hO5⟩)⟩⟩
+  · rcases r with _ | e
+    · exact absurd rfl hne
+    obtain ⟨hE, st2, o', blk, lb, bytes2, y, rfl, -, -, rfl, hO4, hT4⟩ := hD
+    have hP4 : Piece (data ++ piece) c p mem4 := by
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, h, _⟩, _⟩ := hO4
+      exact h
+    obtain ⟨mem5, hdrop, hO5, -, hsz5, hQ5⟩ :=
+      OutG.drop F hpre (OutG.imp hO4 fun _ => trivial) (fun _ _ _ _ _ => trivial) hpQ
+    by_cases he : e = .TruncatedDeflateData
+    · subst he
+      obtain ⟨hS4, hs4⟩ := hT4 rfl
+      have hS5 := Supported.tabs (Stop.supported (List.mem_singleton_self _)) hS4 (Nat.le_of_eq hsz5.symm) hQ5
+      obtain ⟨pos3, b3, k3, hseek3, hB3, -, hf3, hlo3, -, -, -⟩ := hS4
+      have hnx : st2.next = Int32.ofNat ((pos3 + b3) / 8 - c) := by rw [hseek3]; rfl
+      have hf31 := hf3.2.2.1
+      have hRet := to_list_of_returns (input := linAt p ((data ++ piece).size - c)) (Pi := p)
+        (data := (data ++ piece).extract c (data ++ piece).size) (F := F) rfl (by rw [hDs]) (Nat.le_refl _)
+        (by omega) (a := (pos3 + b3) / 8 - c) (b := (data ++ piece).size - c) (by omega) (by omega) (by omega) (by omega)
+      simp only [pieceTail, withB, hnx, hB3.he]
+      rw [bind_ok _ _ _ _ _ _ (hRet mem4 hP4), bind_ok _ _ _ _ _ _ hdrop]
+      have hex : ((data ++ piece).extract c (data ++ piece).size).extract ((pos3 + b3) / 8 - c)
+          ((data ++ piece).size - c) = (data ++ piece).extract ((pos3 + b3) / 8) (data ++ piece).size := by
+        rw [ByteArray.extract_extract]
+        congr 1 <;> omega
+      have hHB : HoldsBytes (((data ++ piece).extract c (data ++ piece).size).extract ((pos3 + b3) / 8 - c)
+          ((data ++ piece).size - c)).data (Int32.ofNat ((data ++ piece).size - c - ((pos3 + b3) / 8 - c)))
+          ((data ++ piece).extract ((pos3 + b3) / 8) (data ++ piece).size) := by
+        rw [hex, show (data ++ piece).size - c - ((pos3 + b3) / 8 - c) =
+          ((data ++ piece).extract ((pos3 + b3) / 8) (data ++ piece).size).size by simp; omega]
+        exact holds_self _
+      exact ⟨_, _, rfl, Or.inl ⟨rfl, (pos3 + b3) / 8, y, c, bytes2, by omega, by omega, hnx, hHB, hfz, hpart, rfl,
+        rfl, rfl, hs4, hS5, hO5⟩⟩
+    · cases e <;> first
+        | exact absurd rfl he
+        | (simp only [pieceTail, withB]; rw [bind_ok _ _ _ _ _ _ hdrop]
+           exact ⟨_, _, rfl, .inl ⟨he, hE⟩, rfl, bytes2, y, rfl, hO5⟩)
+
 /-- `decode_piece` on a raw or zlib stream `Paused` in its body decodes `piece`,
 the slice's bytes from `at`, as the spec goes on through it. -/
 theorem decode_piece_body {fmt : «core:deflate/Format»} {data piece : ByteArray} {c Q : Nat} {o : Output}
@@ -332,122 +487,121 @@ theorem decode_piece_body {fmt : «core:deflate/Format»} {data piece : ByteArra
   have hkr : (fun more => k ⟨data ++ piece ++ more, w⟩ ⟨pos, out⟩) = fun more => run0 (piece ++ more) :=
     funext fun more => (hrun more).symm
   have hpQ : p ≠ Q := by omega
-  have hFd1 : (data ++ piece).size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (by decide)) hFd
-  have hFl : 2 * ((data ++ piece).size * 8 + 2) < F :=
-    Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_left (by decide) _)) hFd
-  refine Reaches.bind (decode_parts_body_resumes (input := linAt p ((data ++ piece).size - c)) (data := data ++ piece)
-    (a := c) (Pi := p) (mi := (data ++ piece).size - c)
-    { hpi := rfl, hil := rfl, hdi := Nat.le_refl _, hPi := hp32, hPQ := hpQ, oq := oq, hmem := hmem,
-      hF := Nat.lt_trans (by decide) hFo, hFd := hFd1, hFl := hFl }
-    (run0 piece) hc
+  refine Reaches.bind (decode_parts_body_resumes (Loop.piece hp32 hpQ oq hmem hFd hFo) (run0 piece) hc
     { z with state := { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - c) } } X t
     (hfz ▸ hfmt) hpart
     rfl hout hseek hB hf hlo hb hsmx hR hck htot hFo) ?_ mem3 ⟨OutG.imp hO3 fun _ => ⟨hH3, hT⟩, hk⟩
-  have hDs : ((data ++ piece).extract c (data ++ piece).size).size = (data ++ piece).size - c := by simp
-  rintro ⟨r, z'⟩ mem4 (⟨hne, hD⟩ | ⟨z'', hD, hT⟩)
-  rotate_left
-  · obtain ⟨st2, pos2, b2, bytes2, y, hR2, hs2, hB2, hf2, hlo2, hb2, rfl, hO4⟩ := hD
-    obtain ⟨mem5, hdrop, hO5, -, -, -⟩ :=
-      OutG.drop F hpre (OutG.imp hO4 fun _ => trivial) (fun _ _ _ _ _ => trivial) hpQ
-    have hq2 : c ≤ (pos2 + 7) / 8 := by omega
-    have hqs : (pos2 + 7) / 8 ≤ (data ++ piece).size := by obtain ⟨-, -, h2, -⟩ := hf2; omega
-    have hq8 : ((pos2 + 7) / 8 * 8 + 0) / 8 = (pos2 + 7) / 8 := by omega
-    have hnx : (seekIn st2 (data ++ piece) c ((pos2 + 7) / 8 * 8) 0).next = Int32.ofNat ((pos2 + 7) / 8 - c) := by
-      simp only [seekIn, hq8]
-    have hDq := u32v_extract (data ++ piece) (e := (data ++ piece).size) hq2
-    rcases hT with ⟨hraw, hr⟩ | ⟨hzl, q, hn, hq, hT⟩
-    · simp only [Prod.mk.injEq] at hr
-      obtain ⟨rfl, rfl⟩ := hr
-      simp only [Builtin.array_len, pure_bind,
-        «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<u8>>::from»]
-      rw [bind_ok _ _ _ _ _ _ hdrop]
-      refine ⟨_, _, rfl, Or.inr ⟨pos2, y, bytes2, hR2, hs2, rfl, hO5, .inl ⟨hfz.symm.trans hraw, rfl, ?_⟩⟩⟩
-      simp only [withB, hnx]
-    · have hqq : q = (pos2 + 7) / 8 - c := by
-        refine i32_ofNat_inj (hn.symm.trans hnx) (by omega) (by omega)
-      subst hqq
-      have hzl' : z.format = .Zlib := hzl
-      have hse : (seekIn st2 (data ++ piece) c ((pos2 + 7) / 8 * 8) 0).«end» =
-          Int32.ofNat ((data ++ piece).size - c) := hB2.he
-      rcases r with _ | e
-      · obtain ⟨hq4, hck2, rfl⟩ := hT
-        simp only [Builtin.array_len, pure_bind,
-          «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<u8>>::from»]
-        rw [bind_ok _ _ _ _ _ _ hdrop]
-        refine ⟨_, _, rfl, Or.inr ⟨pos2, y, bytes2, hR2, hs2, rfl, hO5,
-          .inr (.inl ⟨hfz.symm.trans hzl', by omega, ?_, rfl, ?_⟩)⟩⟩
-        · rw [← hDq (by omega) (Nat.le_refl _), ← hck2]
-          show _ = chkOf z.format (X ++ y)
-          rw [hzl']
-        · simp only [skip, withB, hnx, show (4 : Int32) = Int32.ofNat 4 from rfl, i32_add]
-          rw [show (pos2 + 7) / 8 - c + 4 = (pos2 + 7) / 8 + 4 - c by omega]
-      · rcases hT with ⟨hq4, hck2, rfl, rfl⟩ | ⟨hsh, rfl, rfl⟩
-        · simp only [skip, withB]
-          rw [bind_ok _ _ _ _ _ _ hdrop]
-          refine ⟨_, _, rfl, .inr ⟨pos2, y, hR2, hs2, hfz.symm.trans hzl', by omega, ?_, rfl⟩, rfl, bytes2, y, rfl,
-            hO5⟩
-          rw [← hDq (by omega) (Nat.le_refl _)]
-          intro h
-          exact hck2 (by show chkOf z.format (X ++ y) = _; rw [hzl']; exact h)
-        · have hP4 : Piece (data ++ piece) c p mem4 := by
-            obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, h, _⟩, _⟩ := hO4
-            exact h.1
-          have hRet := to_list_of_returns (input := linAt p ((data ++ piece).size - c)) (Pi := p)
-            (data := (data ++ piece).extract c (data ++ piece).size) (F := F) rfl (by rw [hDs]) (Nat.le_refl _)
-            (by omega) (a := (pos2 + 7) / 8 - c) (b := (data ++ piece).size - c) (by omega) (by omega)
-            (by omega) (by omega)
-          simp only [withB, hnx, hse]
-          rw [bind_ok _ _ _ _ _ _ (hRet mem4 hP4), bind_ok _ _ _ _ _ _ hdrop]
-          have hex : ((data ++ piece).extract c (data ++ piece).size).extract ((pos2 + 7) / 8 - c)
-              ((data ++ piece).size - c) = (data ++ piece).extract ((pos2 + 7) / 8) (data ++ piece).size := by
-            rw [ByteArray.extract_extract]
-            congr 1 <;> omega
-          have hHB : HoldsBytes (((data ++ piece).extract c (data ++ piece).size).extract ((pos2 + 7) / 8 - c)
-              ((data ++ piece).size - c)).data (Int32.ofNat ((data ++ piece).size - c - ((pos2 + 7) / 8 - c)))
-              ((data ++ piece).extract ((pos2 + 7) / 8) (data ++ piece).size) := by
-            rw [hex, show (data ++ piece).size - c - ((pos2 + 7) / 8 - c) =
-              ((data ++ piece).extract ((pos2 + 7) / 8) (data ++ piece).size).size by simp; omega]
-            exact holds_self _
-          exact ⟨_, _, rfl, Or.inr ⟨pos2, y, bytes2, hR2, hs2, rfl, hO5, .inr (.inr ⟨rfl, pos2, bytes2, rfl,
-            fun more => hStop.ends hR2 more, hqs, by rw [hDs] at hsh; omega, hHB,
-            hfz.symm.trans hzl', hfz, rfl, rfl, rfl, rfl, hs2, hB2.hc, hB2.hm, hO5⟩)⟩⟩
-  · rcases r with _ | e
-    · exact absurd rfl hne
-    obtain ⟨hE, st2, o', blk, lb, bytes2, y, rfl, -, -, rfl, hO4, hT4⟩ := hD
-    have hP4 : Piece (data ++ piece) c p mem4 := by
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, ⟨_, _, _, h, _⟩, _⟩ := hO4
-      exact h
-    obtain ⟨mem5, hdrop, hO5, -, hsz5, hQ5⟩ :=
-      OutG.drop F hpre (OutG.imp hO4 fun _ => trivial) (fun _ _ _ _ _ => trivial) hpQ
-    by_cases he : e = .TruncatedDeflateData
-    · subst he
-      obtain ⟨hS4, hs4⟩ := hT4 rfl
-      rw [hkr] at hS4
-      have hS5 := Supported.tabs (Stop.supported (List.mem_singleton_self _)) hS4 (Nat.le_of_eq hsz5.symm) hQ5
-      obtain ⟨pos3, b3, k3, hseek3, hB3, -, hf3, hlo3, -, -, -⟩ := hS4
-      have hnx : st2.next = Int32.ofNat ((pos3 + b3) / 8 - c) := by rw [hseek3]; rfl
-      have hDs : ((data ++ piece).extract c (data ++ piece).size).size = (data ++ piece).size - c := by simp
-      have hf31 := hf3.2.2.1
-      have hRet := to_list_of_returns (input := linAt p ((data ++ piece).size - c)) (Pi := p)
-        (data := (data ++ piece).extract c (data ++ piece).size) (F := F) rfl (by rw [hDs]) (Nat.le_refl _)
-        (by omega) (a := (pos3 + b3) / 8 - c) (b := (data ++ piece).size - c) (by omega) (by omega) (by omega) (by omega)
-      simp only [withB, hnx, hB3.he]
-      rw [bind_ok _ _ _ _ _ _ (hRet mem4 hP4), bind_ok _ _ _ _ _ _ hdrop]
-      have hex : ((data ++ piece).extract c (data ++ piece).size).extract ((pos3 + b3) / 8 - c)
-          ((data ++ piece).size - c) = (data ++ piece).extract ((pos3 + b3) / 8) (data ++ piece).size := by
-        rw [ByteArray.extract_extract]
-        congr 1 <;> omega
-      have hHB : HoldsBytes (((data ++ piece).extract c (data ++ piece).size).extract ((pos3 + b3) / 8 - c)
-          ((data ++ piece).size - c)).data (Int32.ofNat ((data ++ piece).size - c - ((pos3 + b3) / 8 - c)))
-          ((data ++ piece).extract ((pos3 + b3) / 8) (data ++ piece).size) := by
-        rw [hex, show (data ++ piece).size - c - ((pos3 + b3) / 8 - c) =
-          ((data ++ piece).extract ((pos3 + b3) / 8) (data ++ piece).size).size by simp; omega]
-        exact holds_self _
-      exact ⟨_, _, rfl, Or.inl ⟨rfl, (pos3 + b3) / 8, y, c, bytes2, by omega, by omega, hnx, hHB, hfz, hpart, rfl,
-        rfl, rfl, hs4, hS5, hO5⟩⟩
-    · cases e <;> first
-        | exact absurd rfl he
-        | (simp only [withB]; rw [bind_ok _ _ _ _ _ _ hdrop]; exact ⟨_, _, rfl, .inl ⟨he, hE⟩, rfl, bytes2, y, rfl, hO5⟩)
+  intro a
+  rw [hkr]
+  subst hfz
+  exact piece_tail _ rfl hpart hcd (by omega) hpre hpQ hFo (fun x _ hx y => hStop.ends (x := x) hx y) a
+
+/-- How `decode_piece` leaves a zlib stream `PausedH` on `data`, given `piece`:
+paused again where the two still fall short of the header; failed where they
+start with a header the spec does not read; and past a header it reads, on
+into the body as `PieceOut` says, from byte 0 under the window `hdrWin`. The
+output's frontier moves past `base'`. -/
+def PieceOutH (data piece : ByteArray) (Q : Nat) (o : Output) (base' mx W : Nat) (E : List (Nat × Nat)) :
+    RI × IS → Mem → Prop
+  | (r, z'), mem =>
+    ((data ++ piece).size < 2 ∧ r = .Ok (Int32.ofNat piece.size) ∧ PausedH (data ++ piece) Q o base' W E z' mem) ∨
+    (2 ≤ (data ++ piece).size ∧ ¬ HdrOk (data ++ piece)[0]!.toNat (data ++ piece)[1]!.toNat ∧
+      (∃ e, r = .Err e ∧ e ≠ .TruncatedDeflateData) ∧ z'.failed = true ∧ ∃ bytes, z'.output = outWith o bytes 0 ∧
+        OutG base' 0 .empty [(Q, 5800)] E (fun _ => True) bytes .empty mem) ∨
+    (2 ≤ (data ++ piece).size ∧ HdrOk (data ++ piece)[0]!.toNat (data ++ piece)[1]!.toNat ∧
+      PieceOut .Zlib data piece 0 Q (withWin o (Int32.ofNat (hdrWin (data ++ piece) W))) base' 0 mx
+        (hdrWin (data ++ piece) W) .empty E
+        (fun more => Zlib.Resume.rest ⟨data ++ more, hdrWin (data ++ piece) W⟩ ⟨16, .empty⟩) .empty 0 .empty (r, z')
+        mem)
+
+/-- `decode_piece` on a zlib stream `PausedH` reads its header from what it
+kept and `piece`, the slice's bytes from `at`, as `PieceOutH` says. -/
+theorem decode_piece_header {data piece : ByteArray} {Q : Nat} {o : Output} {base mx Lc W F : Nat}
+    {E : List (Nat × Nat)} {z : IS} (r : Array UInt8) (a0 b0 «at» : Nat)
+    (hd : ∀ k, k < piece.size → r[a0 + «at» + k]! = piece[k]!) (hab : a0 ≤ b0) (hb0 : b0 < 2 ^ 30)
+    (hs : «at» + piece.size ≤ b0 - a0) (hr : b0 ≤ r.size) (hn0 : 0 < piece.size) (hn : (data ++ piece).size < 2 ^ 30)
+    (oq : Outq o .empty 0 mx W) (hroom : base + 8 * 273 + 1024 + wide (data ++ piece).size < 2 ^ 32)
+    (hmem : base + wide (data ++ piece).size + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32)
+    (hFd : 2 * ((data ++ piece).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F)
+    (hc : CapOk (Zlib.Resume.rest ⟨data ++ piece, hdrWin (data ++ piece) W⟩ ⟨16, .empty⟩) 0 Lc) :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_piece» z
+        { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat b0 } (Int32.ofNat «at») (Int32.ofNat piece.size))
+      (PausedH data Q o base W E z)
+      (PieceOutH data piece Q o (base + wide (data ++ piece).size) mx W E) := by
+  intro mem ⟨bytes, hds2, hU, hfz, hpart, hwin, hW, hout, hck, htot, hblk, hB, hho, hbits, hfx, hO⟩
+  have hsz : (data ++ piece).size = data.size + piece.size := ByteArray.size_append
+  have hnn : data.size + piece.size = (data ++ piece).size - 0 := by omega
+  obtain ⟨p, mem1, mem2, mem3, e1, e2, e3, hO3, hH3, hap, hp32, hc3, hsz3, hQ3⟩ :=
+    piece_fill F (by simp) hO (fun _ _ _ _ _ => trivial) z.unread data piece hU r a0 b0 «at» hd
+      hab hb0 hs hr hn0 (by omega) (Nat.lt_trans (by decide) hFo)
+      (by simp only [ByteArray.size_empty, Nat.zero_add, ← hsz]; exact hroom)
+  rw [hnn] at e1 e2 e3 hO3 hap hp32
+  simp only [«core:deflate/core:deflate/InflateStream::decode_piece»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hU.hu, pure_bind, input_slice, i32_add,
+    i32_lit]
+  rw [hnn, bind_ok _ _ _ _ _ _ e1]
+  rw [bind_ok _ _ _ _ _ _ e2]
+  rw [bind_ok _ _ _ _ _ _ e3]
+  simp only [«core:linear/core:linear/LinearArray<u8>::len», pure_bind, Bool.not_false, ↓reduceIte]
+  have hpQ : p ≠ Q := by omega
+  have hB' : Base { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - 0) } (data ++ piece) 0 Q :=
+    ⟨hB.hc, hB.hm, rfl, ⟨hB.ha.hl, hB.ha.hw⟩⟩
+  have hH3' : Kept (data ++ piece) 0 p Q { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - 0) }
+      mem3 := ⟨piece_zero.mpr hH3, fun hf => absurd (show z.state.fixed = true from hf) (by rw [hfx]; decide)⟩
+  have hdrop : ∀ {mem4 : Mem} {bytes' : TranslatedInflateReserve.Arr} {Fr : Mem → Prop},
+      OutG (base + wide ((data ++ piece).size - 0)) 0 .empty (blks p ((data ++ piece).size - 0) Q) E Fr bytes' .empty
+        mem4 →
+      ∃ mem5, «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+          { ptr := Int32.ofNat p, bytes := Int32.ofNat ((data ++ piece).size - 0) } mem4 F = .ok ((), mem5) ∧
+        OutG (base + wide ((data ++ piece).size - 0)) 0 .empty [(Q, 5800)] E (fun _ => True) bytes' .empty mem5 :=
+    fun h => by
+      obtain ⟨mem5, e, h5, -⟩ := OutG.drop F (by simp) (OutG.imp h fun _ => trivial) (fun _ _ _ _ _ => trivial) hpQ
+      exact ⟨mem5, e, h5⟩
+  by_cases hsh : (data ++ piece).size < 2
+  · refine Reaches.bind (decode_parts_header_short (D := data ++ piece)
+      { z with state := { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - 0) } } hfz hpart rfl
+      (by rw [Nat.sub_zero]) hsh (by omega)) ?_ mem3 (OutG.imp hO3 fun _ => hH3)
+    rintro _ mem4 ⟨hO4, rfl⟩
+    have hRet := to_list_of_returns (input := linAt p ((data ++ piece).size - 0)) (Pi := p) (data := data ++ piece)
+      (F := F) rfl rfl (by omega) (by omega) (a := 0) (b := (data ++ piece).size - 0) (Nat.zero_le _) (by omega)
+      (by omega) (by omega)
+    obtain ⟨mem5, e5, hO5⟩ := hdrop hO4
+    simp only [show (0 : Int32) = Int32.ofNat 0 from rfl]
+    rw [bind_ok _ _ _ _ _ _ (hRet mem4 (OutG.fr hO4)), bind_ok _ _ _ _ _ _ e5]
+    refine ⟨_, _, rfl, .inl ⟨hsh, rfl, bytes, hsh, ?_, hfz, hpart, hwin, hW, hout, hck, htot, hblk, hB', hho, hbits,
+      hfx, hO5⟩⟩
+    rw [Nat.sub_zero, Nat.sub_zero, ByteArray.extract_zero_size]
+    exact holds_self _
+  have h2 : 2 ≤ (data ++ piece).size := by omega
+  refine Reaches.bind (decode_parts_header (Loop.piece hp32 hpQ oq hmem hFd hFo) hc
+    { z with state := { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - 0) } }
+    hfz hpart rfl hB' hho hbits hfx hblk hwin hW
+    h2 (by omega) hout hck htot hFo) ?_ mem3 (OutG.imp hO3 fun _ => hH3')
+  intro a
+  by_cases hh : HdrOk (data ++ piece)[0]!.toNat (data ++ piece)[1]!.toNat
+  · have hrun : (fun more => Zlib.Resume.rest ⟨data ++ piece ++ more, hdrWin (data ++ piece) W⟩ ⟨16, .empty⟩) =
+        fun more => Zlib.Resume.rest ⟨data ++ (piece ++ more), hdrWin (data ++ piece) W⟩ ⟨16, .empty⟩ :=
+      funext fun _ => by rw [ByteArray.append_assoc]
+    refine (piece_tail (c := 0) (o := withWin o (Int32.ofNat (hdrWin (data ++ piece) W)))
+      (base := base + wide (data ++ piece).size) (s := 0) (mx := mx) (w := hdrWin (data ++ piece) W) (pre := .empty)
+      (E := E) (run0 := fun m => Zlib.Resume.rest ⟨data ++ m, hdrWin (data ++ piece) W⟩ ⟨16, .empty⟩) (X := .empty)
+      (t := 0) (out := .empty)
+      { (zlibOpened { z with state := { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - 0) } }
+          (hdrWin (data ++ piece) W)) with part := .Body }
+      hfz rfl (Nat.zero_le _) (by omega) (Nat.le_refl 0) hpQ hFo
+      (fun x s' hx y => ?_) a).mono
+      (fun mem h => hrun ▸ h.1 hh) (fun r mem h => ?_)
+    · have := Zlib.Resume.rest_ext (data ++ x) y (hdrWin (data ++ piece) W) ⟨16, .empty⟩ () s' hx
+      rwa [ByteArray.append_assoc] at this
+    · obtain ⟨r, z'⟩ := r
+      exact .inr (.inr ⟨h2, hh, h⟩)
+  · rintro mem4 ⟨-, hbad⟩
+    obtain ⟨e, rfl, hne, hO4⟩ := hbad hh
+    obtain ⟨mem5, e5, hO5⟩ := hdrop hO4
+    cases e <;> first
+      | exact absurd rfl hne
+      | (dsimp only; rw [bind_ok _ _ _ _ _ _ e5]
+         exact ⟨_, _, rfl, .inr (.inl ⟨h2, hh, ⟨_, rfl, hne⟩, rfl, bytes, hout, hO5⟩)⟩)
 
 /-- `decode_piece` on a zlib stream paused in its trailer reads the rest of
 the trailer from `piece`, the slice's bytes from `at`, the spec's run ended. -/

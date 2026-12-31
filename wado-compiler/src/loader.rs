@@ -24,7 +24,7 @@ use crate::module_path::{
     resolve_local_identity, resolve_module_path, split_exported_file,
 };
 use crate::module_source::{
-    CmNamespace, ExportRefusal, ModuleSource, ModuleSourceInterner, WasmAssetKind,
+    CmNamespace, ExportRefusal, ModuleSource, ModuleSourceInterner, UNNAMED_ENTRY, WasmAssetKind,
     is_bundled_specifier,
 };
 use crate::name::wado_identifier;
@@ -1797,10 +1797,10 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         self.load_all_inner(entry_ast, tentative_entry_source).await
     }
 
-    /// The entry point read from `entry_filename`, `<stdin>` where it has
-    /// none, named once the packages around it are bounded.
+    /// The entry point read from `entry_filename`, [`UNNAMED_ENTRY`] where it
+    /// has none, named once the packages around it are bounded.
     fn entry_point(&mut self, entry_filename: Option<&str>) -> ModuleSource {
-        let filename = entry_filename.unwrap_or("<stdin>");
+        let filename = entry_filename.unwrap_or(UNNAMED_ENTRY);
         self.interner
             .bound_packages(&canonicalize_entry_point(filename), self.host);
         self.interner.entry_point(filename)

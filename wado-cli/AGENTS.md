@@ -11,10 +11,12 @@ How to _use_ the CLI is the `wado-cli` skill, not this file.
   parser framework. Each subcommand parses its own options and owns its usage
   and help text in its own module. `run` shares its parser with the runners,
   in `wado_host::runner`.
-- Shared knobs are declared once in `wado_host::options`, in four families.
+- Shared knobs are declared once in `wado_host::options`, in five families.
   `knobs.rs` holds what applies them to `wado`'s own types.
   `CompileKnobs` / `CompileKnobOpt` carry what the compiler is told: `-O`,
   `--log-level`, `--allocator`, `-f`, `--no-cache`, `--max-generator-rounds`.
+  `DeveloperKnobOpt` spells the `--compiler-*` options, for whoever develops the
+  compiler, and `CompileKnobs` holds their values.
   `RuntimeKnobs` /
   `RuntimeKnobOpt` carry what the wasmtime engine is built with: `--collector`,
   `--gc-heap-initial`, `--max-memory`, `--function-alignment`,

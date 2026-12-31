@@ -497,35 +497,19 @@ wado compile --log-level debug file.wado
 
 ## Optimizer Remarks
 
-A `remark:` reports a cost the optimizer could not remove, at the exact source
-span. They are info-level, so the default `warn` hides them — ask when chasing
-why something is slower or larger than expected, not on every build.
+A `remark:` tells whoever writes the program what the optimizer left at a place
+in the source: a cost it could not remove, or a marker that has no effect. The
+default `--log-level warn` hides them. Ask when chasing why something is slower
+or larger than expected, not on every build.
 
 ```sh
 wado check --log-level info file.wado              # runs at O0; fastest
 wado check --world test --log-level info lib.wado  # a library with test blocks
 ```
 
-Two kinds are reported, across the whole entry package — its entry point and
-every local module it reaches. A dependency, `core:` and `wasi:` stay out:
+`wado spec diagnostics#remarks` lists each remark with an example.
 
-- A **value-semantic copy that survived**. Wado deep-copies aggregates on
-  assignment, argument passing, and return; the ones no pass removed are
-  invisible in the source.
-
-  ```
-  file.wado:6:5: info: remark: a copy of `List<i32>` survives optimization
-  ```
-
-- A **compile-time parameter that still decides a branch**. `-D log.level=info`
-  did not strip what it was told to. The remark names the parameter, and the
-  intermediate global when the gate reads a derived one instead.
-
-  ```
-  file.wado:111:5: info: remark: compile-time parameter `log.level` is still read
-  here through global `LOG_STATIC_LEVEL`, so this branch is decided at run time;
-  the code it guards was not stripped
-  ```
-
-Design: `docs/wep-2026-06-03-optimizer-remarks.md`. What a remark is currently
-expected to report is the "Not yet implemented" list in `docs/optimizer.md`.
+What a pass decided or missed is a developer trace instead, for work on the
+compiler. `--compiler-trace <target>` prints one, and § Output of
+`docs/compiler.md` says which kind of output is which. The `optimizer-debug`
+skill covers the rest of the `--compiler-*` options.

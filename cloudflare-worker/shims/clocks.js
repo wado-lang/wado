@@ -1,13 +1,15 @@
 // wasi:clocks for a Worker. `Date.now()` advances only on I/O inside a request,
 // so a duration measured across pure computation reads as zero.
 
+const now = () => BigInt(Math.round(Date.now() * 1e6));
+
+const waitFor = (ns) => new Promise((resolve) => setTimeout(resolve, Number(ns) / 1e6));
+
 export const monotonicClock = {
-  now: () => BigInt(Math.round(Date.now() * 1e6)),
+  now,
   getResolution: () => 1_000_000n,
-  // A Worker has no sleep it can bill to a request, so a guest that waits or
-  // backs off returns at once.
-  waitUntil: async () => {},
-  waitFor: async () => {},
+  waitUntil: (mark) => waitFor(mark - now()),
+  waitFor,
 };
 
 export const systemClock = {

@@ -237,7 +237,6 @@ pub fn translate(
         heat_map,
         // Conservative default; `optimize` overrides per opt level.
         string_inline_max_bytes: NirPackage::DEFAULT_STRING_INLINE_MAX_BYTES,
-        specialization_cap: None,
         inline_log: None,
         skip_validation,
         target_world,

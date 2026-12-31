@@ -91,7 +91,7 @@ use crate::nir_value_graph::ValueKind;
 #[cfg(debug_assertions)]
 use crate::tir::ResolvedType;
 #[cfg(debug_assertions)]
-use crate::trace::filter;
+use crate::trace;
 #[cfg(debug_assertions)]
 use crate::type_table::TypeTable;
 #[cfg(debug_assertions)]
@@ -159,8 +159,6 @@ impl OptConfig {
     /// no loop.
     fn of(level: OptLevel, opt: OptOverrides) -> Option<Self> {
         let OptOverrides {
-            // The compile entered these, decisions ahead of the optimizer included.
-            skip_passes: _,
             inline_threshold,
             inline_hot_callsite_threshold,
             inline_cold_callsite_threshold,
@@ -529,8 +527,8 @@ fn until_quiet(mut step: impl FnMut() -> bool) -> bool {
 
 /// Run a single optimization pass with profiling, returning whether it changed anything.
 ///
-/// Honours the `WADO_LIST_PASSES`, `WADO_DUMP_PASS_BEFORE`, and
-/// `WADO_DUMP_PASS_AFTER` developer-debug env vars (see `pass_dump`).
+/// It lists, skips and dumps the pass as [`crate::developer::DeveloperOptions`]
+/// says.
 fn run_pass(
     name: &str,
     project: &mut NirPackage,
@@ -548,7 +546,7 @@ fn run_pass(
     // The always-on check runs once, at the end of `optimize`; this one earns
     // its cost only when a developer wants the pass named.
     #[cfg(debug_assertions)]
-    if filter().enabled(NIR_AUDIT) {
+    if trace::enabled(NIR_AUDIT) {
         audit_nir(project, name);
     }
     changed
@@ -680,7 +678,7 @@ fn audit_assign_types(project: &NirPackage, pass: &str) {
     }
 }
 
-/// `WADO_TRACE` target that puts [`audit_nir`] at every pass
+/// The developer trace target that puts [`audit_nir`] at every pass
 /// boundary, so a break names the pass that caused it.
 #[cfg(debug_assertions)]
 const NIR_AUDIT: &str = "promoted_reads";
@@ -715,13 +713,9 @@ fn audit_promoted_reads(project: &NirPackage, pass: &str) {
 }
 
 pub mod pass_dump {
-    use std::cell::RefCell;
-    use std::sync::{Arc, Mutex, OnceLock};
-
     use super::NirPackage;
-    use crate::hashmap::{IndexMap, IndexSet};
+    use crate::developer::with_active;
     use crate::nir_unparse::unparse_nir_package;
-    use crate::parallel::lock;
     use crate::trace;
     use crate::wir::WirPackage;
     use crate::wir_unparse::unparse_wir;
@@ -733,92 +727,11 @@ pub mod pass_dump {
     }
 
     impl Phase {
-        fn env_var(self) -> &'static str {
-            match self {
-                Self::Before => "WADO_DUMP_PASS_BEFORE",
-                Self::After => "WADO_DUMP_PASS_AFTER",
-            }
-        }
-
         fn label(self) -> &'static str {
             match self {
                 Self::Before => "before",
                 Self::After => "after",
             }
-        }
-    }
-
-    fn dump_before_list() -> &'static Vec<String> {
-        static LIST: OnceLock<Vec<String>> = OnceLock::new();
-        LIST.get_or_init(|| {
-            trace::parse_env_list(std::env::var(Phase::Before.env_var()).ok().as_deref())
-        })
-    }
-
-    fn dump_after_list() -> &'static Vec<String> {
-        static LIST: OnceLock<Vec<String>> = OnceLock::new();
-        LIST.get_or_init(|| {
-            trace::parse_env_list(std::env::var(Phase::After.env_var()).ok().as_deref())
-        })
-    }
-
-    fn list_passes_enabled() -> bool {
-        static FLAG: OnceLock<bool> = OnceLock::new();
-        *FLAG.get_or_init(|| std::env::var("WADO_LIST_PASSES").is_ok())
-    }
-
-    fn skip_list() -> &'static Vec<String> {
-        static LIST: OnceLock<Vec<String>> = OnceLock::new();
-        LIST.get_or_init(|| trace::parse_env_list(std::env::var("WADO_SKIP_PASS").ok().as_deref()))
-    }
-
-    /// What one compile skips, and how many times it has run each pass, which
-    /// an `@<n>` entry counts from the compile's start.
-    #[derive(Default)]
-    pub struct Skips {
-        passes: Vec<String>,
-        counts: Mutex<IndexMap<String, u32>>,
-    }
-
-    thread_local! {
-        static SKIPPED: RefCell<Arc<Skips>> = RefCell::default();
-    }
-
-    /// While it lives, the passes and decisions
-    /// [`crate::OptOverrides::skip_passes`] names are skipped on this thread,
-    /// and on the threads [`crate::parallel::Executor`] fans its work out to,
-    /// since a decision can be made inside a visit. A compile nested inside
-    /// another (a Kiln generator's) skips its own list and counts its own
-    /// passes, and the outer one's come back when it ends.
-    pub struct SkipScope {
-        outer: Arc<Skips>,
-    }
-
-    impl SkipScope {
-        /// A compile's scope, skipping `passes`.
-        pub fn enter(passes: &[String]) -> Self {
-            Self::resume(&Arc::new(Skips {
-                passes: passes.to_vec(),
-                counts: Mutex::default(),
-            }))
-        }
-
-        /// The scope `current` returned on another thread, its counts shared.
-        /// It runs once per visited function, so it allocates nothing.
-        pub fn resume(skips: &Arc<Skips>) -> Self {
-            let outer = SKIPPED.replace(Arc::clone(skips));
-            Self { outer }
-        }
-
-        /// What this thread skips, for a visit on another thread to resume.
-        pub fn current() -> Arc<Skips> {
-            SKIPPED.with_borrow(Arc::clone)
-        }
-    }
-
-    impl Drop for SkipScope {
-        fn drop(&mut self) {
-            SKIPPED.with_borrow_mut(|skips| std::mem::swap(skips, &mut self.outer));
         }
     }
 
@@ -829,52 +742,42 @@ pub mod pass_dump {
     /// a check is measured against it as against a pass. A decision takes no
     /// `@<n>`: the optimizer's threads ask it in no fixed order.
     pub fn decides(name: &str) -> bool {
-        if list_passes_enabled() {
-            static LISTED: OnceLock<Mutex<IndexSet<String>>> = OnceLock::new();
-            let mut listed = LISTED.get_or_init(Mutex::default).lock().unwrap();
-            if listed.insert(name.to_string()) {
+        with_active(|active| {
+            if active.options.list_optimizer_passes && active.lists_first(name) {
                 list_pass(name);
             }
-        }
-        !skips_by_name(name)
+            !active
+                .options
+                .skip_optimizer_passes
+                .iter()
+                .any(|s| s == name)
+        })
     }
 
-    fn skips_by_name(name: &str) -> bool {
-        SKIPPED.with_borrow(|skips| skips.passes.iter().any(|s| s == name))
-            || skip_list().iter().any(|s| s == name)
-    }
-
-    /// Whether the compile skips `name`, by its own list or by the
-    /// comma-separated `WADO_SKIP_PASS`. An entry is the bare pass name
-    /// (`nir/ref_elim`) or `<pass>@<n>`, the `<n>`th run of the pass in this
-    /// compile, counted from 1, so bisection can target one iteration.
+    /// Whether the compile skips the run of the pass `name` about to start.
     pub fn should_skip_pass(name: &str) -> bool {
-        SKIPPED.with_borrow(|skips| {
-            if skips.passes.is_empty() && skip_list().is_empty() {
+        with_active(|active| {
+            let skipped = &active.options.skip_optimizer_passes;
+            if skipped.is_empty() {
                 return false;
             }
-            let mut counts = lock(&skips.counts);
-            let n = counts.entry(name.to_string()).or_insert(0);
-            *n += 1;
-            let nth = format!("{name}@{n}");
-            skips
-                .passes
-                .iter()
-                .chain(skip_list())
-                .any(|s| *s == name || *s == nth)
+            let nth = format!("{name}@{}", active.count_run(name));
+            skipped.iter().any(|s| *s == name || *s == nth)
         })
     }
 
     fn matches(name: &str, phase: Phase) -> bool {
-        let list = match phase {
-            Phase::Before => dump_before_list(),
-            Phase::After => dump_after_list(),
-        };
-        list.iter().any(|n| n == name)
+        with_active(|active| {
+            let passes = match phase {
+                Phase::Before => &active.options.dump_before_optimizer_passes,
+                Phase::After => &active.options.dump_after_optimizer_passes,
+            };
+            passes.iter().any(|n| n == name)
+        })
     }
 
     pub fn list_pass(name: &str) {
-        if list_passes_enabled() {
+        if with_active(|active| active.options.list_optimizer_passes) {
             trace::write(&format!("[pass] {name}"));
         }
     }
@@ -899,12 +802,17 @@ pub mod pass_dump {
 
     #[cfg(test)]
     mod tests {
-        use super::{SkipScope, should_skip_pass};
+        use super::should_skip_pass;
+        use crate::developer::{DeveloperOptions, Scope};
 
         #[test]
         fn an_occurrence_counts_from_the_start_of_its_compile() {
+            let options = DeveloperOptions {
+                skip_optimizer_passes: vec!["p@2".to_string()],
+                ..DeveloperOptions::default()
+            };
             for _ in 0..2 {
-                let _scope = SkipScope::enter(&["p@2".to_string()]);
+                let _scope = Scope::enter(&options, "main.wado");
                 assert!(!should_skip_pass("p"));
                 assert!(should_skip_pass("p"));
                 assert!(!should_skip_pass("p"));
@@ -1215,7 +1123,6 @@ fn run_optimization_passes(
     if let Some(report) = inline_budget.report() {
         profiler.debug(&report);
     }
-    project.specialization_cap = specialization_state.cap_hit();
     if !iter_changed.is_empty() {
         let held = inline_holds
             .unreleased()

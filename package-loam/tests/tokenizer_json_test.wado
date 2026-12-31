@@ -103,9 +103,15 @@ test "a model with no type is BPE, as the older files write it" {
 }
 
 test "a stage Loam does not generate names itself" {
-    assert refusal("normalizer", "{\"type\": \"NFKC\"}") == "normalizer.type: unknown variant: NFKC";
-    assert refusal("pre_tokenizer", "{\"type\": \"Metaspace\"}") == "pre_tokenizer.type: unknown variant: Metaspace";
-    assert refusal("decoder", "{\"type\": \"WordPiece\"}") == "decoder.type: unknown variant: WordPiece";
+    assert refusal("normalizer", "{\"type\": \"NFKC\"}").starts_with(
+        "normalizer.type: unknown variant: NFKC; expected ",
+    );
+    assert refusal("pre_tokenizer", "{\"type\": \"Metaspace\"}").starts_with(
+        "pre_tokenizer.type: unknown variant: Metaspace; expected ",
+    );
+    assert refusal("decoder", "{\"type\": \"WordPiece\"}").starts_with(
+        "decoder.type: unknown variant: WordPiece; expected ",
+    );
     assert refusal("model", "{\"type\": \"Unigram\"}") == "model: Unigram is not supported";
     let unigram = "{\"type\": \"Unigram\", \"vocab\": [[\"<unk>\", 0.0]], \"unk_id\": 0}";
     assert refusal("model", unigram) == "model: Unigram is not supported";

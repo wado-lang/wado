@@ -26,6 +26,14 @@ impl ByteOrder {
     }
 }
 
+/// Whether `bytes` have `mark` at place `at`: a format is told by its signature.
+internal fn is_marked(bytes: &ByteSlice, mark: &ByteList, at: i32 = 0) -> bool
+    contract at >= 0
+{
+    let end = at + mark.len();
+    return bytes.len() >= end && bytes.slice(at, end) == mark.as_byte_slice();
+}
+
 /// Reads bytes from the front. What is past their end is `Malformed`, whatever
 /// length or place a file states.
 pub struct Reader {

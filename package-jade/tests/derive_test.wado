@@ -306,6 +306,28 @@ test "a definition's name is escaped in the reference to it" {
     assert Validator::compile(&Schema::Object(root)) matches { Ok(_) };
 }
 
+enum Side {
+    Left,
+    Right,
+}
+
+struct Branch {
+    side: Side,
+    next: Option<Branch>,
+}
+
+struct Root {
+    side: Side,
+    branch: Branch,
+}
+
+test "an inlining generator defines only a type that holds itself" {
+    let mut gen = SchemaGenerator::inlining();
+    let side = `{"type":"string","enum":["Left","Right"]}`;
+    assert to_string(&Root::json_schema(&mut gen)).unwrap() == `{"type":"object","properties":{"side":${side},"branch":{"$ref":"#/$defs/Branch"}},"required":["side","branch"]}`;
+    assert to_string(&gen.definitions()).unwrap() == `{"Branch":{"type":"object","properties":{"side":${side},"next":{"anyOf":[{"$ref":"#/$defs/Branch"},{"type":"null"}]}},"required":["side","next"]}}`;
+}
+
 test "an OpenAPI generator refers to its definitions under components" {
     let mut gen = SchemaGenerator::openapi();
     assert to_string(&Point::json_schema(&mut gen)).unwrap() == `{"$ref":"#/components/schemas/Point"}`;

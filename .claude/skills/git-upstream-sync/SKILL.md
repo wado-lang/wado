@@ -29,7 +29,7 @@ If it conflicts, follow the procedure below.
 ## Procedure
 
 Follow every step whether or not the merge conflicts: a clean merge still ends
-with the sanity check.
+with step 4.
 
 ### 1. Fetch and merge with zdiff3
 
@@ -77,14 +77,10 @@ git add -A
 git commit -m "resolve merge conflicts"
 ```
 
-### 4. Run `mise run test` for sanity check
+### 4. Run the fewest tests the merge needs
 
-CI applies clippy and format, so a quick sanity check is sufficient.
-
-A merge takes the other side's copy of a file `.gitattributes` merges as
-`regenerated`, and CI's `tidy` job writes it again for the merged code. Leave it
-to that job, except the format goldens: `mise run test` compares against them, so
-run `mise run update-golden-format-fixtures` first if the merge touched one.
+If the merge touched a format golden, run
+`mise run update-golden-format-fixtures` first.
 
 A profile under `benchmark/` is not committed. Resolve a conflict in one with
 `git rm`: `.gitignore` does not hold back a file the merge put in the index.

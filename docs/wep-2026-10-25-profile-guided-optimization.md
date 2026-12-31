@@ -234,13 +234,14 @@ counts to a region they were not recorded for. Counts still go stale through an
 edit elsewhere, such as a caller that now passes other values, and only
 recording again refreshes them.
 
-A compile that discards a function's counts says so at `--log-level info`, so
-an author learns when to record again. With matching by hash, the compile says
-so of a function whose hash the profile lacks while the profile lists a
-function of its name in its module. The module is compared without its
-package's version, so a bump does not hide an edit. A name may stand for two
-functions, two impls' `fmt` of one type say, so the remark calls the function
-new or changed rather than claiming it changed.
+A compile that discards a function's counts warns that the profile is out of
+date. An outdated profile is a mistake in how the package is run rather than in
+how it is written, so it is a warning and not a remark. Recording again is one
+step whatever changed, so one warning covers every such function.
+
+With matching by hash, such a function is one whose hash the profile lacks while
+the profile lists a function of its name in its module. The module is compared
+without its package's version, so a bump does not hide an edit.
 
 Changing what a hash covers changes the format's version in the header: a
 profile of another version would apply none of its counts, so the compile
@@ -526,7 +527,7 @@ output at every level. It is a nightly campaign, not a gate.
     - Code the workloads never entered. It is compiled as unprofiled, so a
       library's paths no workload takes are never cold. GCC's
       `-fprofile-partial-training` lets the author choose between the two.
-    - Stale profiles. A changed hash is said once per function at `info`, and
+    - Stale profiles. One warning covers every changed hash, and
       counts that drift through a caller's change go unsaid. Clang warns at
       `-Wprofile-instr-out-of-date` with the share of functions that no longer
       match.

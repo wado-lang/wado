@@ -14,13 +14,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use wado_compiler::hashmap::IndexMap;
+use wado_compiler::{CONST_REGION_CLAIM, CONST_REGION_TRACE};
 
 use crate::pipeline::default_num_workers;
 
 const CORPUS_DIRS: &[&str] = &["benchmark", "wasm-size"];
-
-/// The remark `remarks.rs` emits for a region left to run time.
-const REGION_REMARK: &str = "computes a constant at run time: ";
 
 /// The cause of each region a compile reports, or its first error when it did
 /// not build.
@@ -160,7 +158,14 @@ fn compile_all(wado: &str, files: &[String]) -> Vec<Outcome> {
 
 fn compile(wado: &str, file: &str) -> Outcome {
     let output = Command::new(wado)
-        .args(["compile", "-O2", "--log-level", "info", "-o", "/dev/null"])
+        .args(["compile", "-O2", "-o", "/dev/null"])
+        // A region with a cause is a remark, and one without is a trace.
+        .args([
+            "--log-level",
+            "info",
+            "--compiler-trace",
+            CONST_REGION_TRACE,
+        ])
         .arg(file)
         .output()
         .unwrap_or_else(|e| panic!("running '{wado}': {e}"));
@@ -168,7 +173,7 @@ fn compile(wado: &str, file: &str) -> Outcome {
     if output.status.success() {
         return Ok(stderr
             .lines()
-            .filter_map(region_cause)
+            .filter_map(|line| region_cause(file, line))
             .map(str::to_string)
             .collect());
     }
@@ -191,10 +196,15 @@ fn without_timestamp(line: &str) -> &str {
         .map_or(line, |(_, message)| message)
 }
 
-fn region_cause(remark: &str) -> Option<&str> {
-    remark
-        .find(REGION_REMARK)
-        .map(|at| remark[at + REGION_REMARK.len()..].trim())
+/// The cause of the region `line` reports in the compile of `file`. A trace
+/// names its compile, which may be that of a generator `file` uses. Such a
+/// compile prints no remark.
+fn region_cause<'l>(file: &str, line: &'l str) -> Option<&'l str> {
+    let (place, cause) = line.split_once(CONST_REGION_CLAIM)?;
+    let of_another = place
+        .strip_prefix(&format!("[{CONST_REGION_TRACE}] "))
+        .is_some_and(|traced| !traced.starts_with(&format!("{file}: ")));
+    (!of_another).then(|| cause.trim())
 }
 
 /// What a region's cause blames: the calls that still run, each by its
@@ -247,11 +257,21 @@ mod tests {
     }
 
     #[test]
-    fn only_a_region_remark_has_a_cause() {
+    fn only_a_region_of_the_file_has_a_cause() {
+        let cause = |prefix: &str| {
+            let line = format!("{prefix}this block {CONST_REGION_CLAIM}x ");
+            region_cause("p/a.wado", &line).map(str::to_string)
+        };
+        assert_eq!(cause("./b.wado:1:2: remark: ").as_deref(), Some("x"));
         assert_eq!(
-            region_cause("a.wado:1:2: remark: this block computes a constant at run time: x "),
-            Some("x"),
+            cause("[const_region] p/a.wado: ./b.wado:1:2: ").as_deref(),
+            Some("x")
         );
-        assert_eq!(region_cause("a.wado:1:2: remark: something else"), None);
+        // The compile of a generator the file uses.
+        assert_eq!(cause("[const_region] kiln.wado: ./b.wado:1:2: "), None);
+        assert_eq!(
+            region_cause("p/a.wado", "p/a.wado:1:2: remark: something else"),
+            None
+        );
     }
 }

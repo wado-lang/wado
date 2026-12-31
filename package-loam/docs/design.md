@@ -529,6 +529,35 @@ step of every prompt, so a deviation above can exceed a pick's lead:
 | ------------------------------------------- | ------------- |
 | `mise run loam-oracle-generate gemma3-270m` | 0.03125       |
 
+## The Tolerance
+
+Loam's outputs lie within 1e-3 of onnxruntime's, relative to the largest finite
+element of the output. One tolerance holds for every operator, element type and
+backend, and for two paths of Loam's own. `src/runtime/compare.wado` states it.
+
+The tests look for a wrong formula, not for the size of a rounding. A bound for
+each operator would have to be kept up as kernels change, and would say nothing
+more about whether the formula is right. So the tolerance is wide enough for a
+rounding to f32 or to f16. Two neighboring `bf16` are up to 7.8e-3 apart, so a
+`bf16` output has to round to the element onnxruntime's does.
+
+- The largest element sets the scale, so a sum that cancels to nearly 0 may be
+  off by the rounding of its terms, while an output of small elements is still
+  held to 1e-3 of them.
+- An element far below the largest is not checked. A case that is about small
+  elements feeds nothing that gives a large one beside them.
+- Where two formulas part by less than the tolerance, a case feeds inputs where
+  they part by more. The two forms of `Gelu` part by more than 1% from -2.5 down,
+  so a case of each feeds only such elements.
+- An operator that rounds no element it outputs, such as a `Gather`, is held to
+  onnxruntime's bits.
+- A decoder in `example/` picks the tokens onnxruntime picks. Its run prints how
+  far its logits are from onnxruntime's, and holds them to nothing.
+- An expert the host computes is held to 1e-2, since the host quantizes its
+  activations to 8 bits on purpose.
+
+WGSL lets a device err by more than 1e-3 where a case feeds `Tan` 1.5: by 8e-3.
+
 ## NaN
 
 What an operation computes from a NaN is host-defined, in the sense of Wado's
@@ -758,7 +787,4 @@ The operator case `QMoeLayers` runs two layers that share pools holding 6 of
 their 8 experts, on every backend. Over two layers onnxruntime sits up
 to 4e-4 from the value computed in f64, so the case holds Loam to that value.
 `held_experts.wado` holds each device's run of it to the same device's run with
-every expert held. Its second token is ill-conditioned: a device parts from
-`CpuBackend` there by as much as onnxruntime does, and the order in which a held run
-sums its experts moves it by up to 1.7e-4 on XLA's CPU plugin, so the device
-tests hold this case to 4e-4.
+every expert held.

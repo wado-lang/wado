@@ -221,10 +221,6 @@ struct Spec {
     domains: Vec<(&'static str, i64)>,
     oracle: Option<Oracle>,
     exact: Option<Definition>,
-    /// How far a device may sit from the output, where the order it sums in, or
-    /// whether it rounds a product before summing it, moves it past the
-    /// conformance tests' `TOLERANCE`.
-    summed_within: Option<f32>,
     /// Whether how a device rounds decides what the case computes past any
     /// tolerance, such as a NaN or a truncated element, so no device is held to
     /// it.
@@ -257,6 +253,26 @@ impl Device {
         }
     }
 
+<<<<<<< HEAD
+    /// How far the device's specification lets it sit from what `node` computes
+    /// over the inputs the cases feed, `largest` the greatest magnitude among
+    /// them, where that is past the conformance tests' `TOLERANCE`.
+    fn admitted(self, node: &Node, largest: f32) -> Option<f32> {
+        match self {
+            // StableHLO bounds no error, so XLA is held to `TOLERANCE`.
+            Device::Pjrt => None,
+            Device::WebGpu => wgsl_admits(node, largest),
+||||||| aa2e5b1e7c5c
+    /// The attribute giving each of its tests longer than `wado test` does. A
+    /// software driver compiles each shader on the processors that compile the
+    /// other tests' modules.
+    fn time_limit(self) -> &'static str {
+        match self {
+            Device::Pjrt => "",
+            Device::WebGpu => "#[timeout(seconds = 60)]\n",
+        }
+    }
+
     /// How far the device's specification lets it sit from what `node` computes
     /// over the inputs the cases feed, `largest` the greatest magnitude among
     /// them, where that is past the conformance tests' `TOLERANCE`.
@@ -267,8 +283,20 @@ impl Device {
             Device::WebGpu => wgsl_admits(node, largest),
         }
     }
+=======
+    /// The attribute giving each of its tests longer than `wado test` does. A
+    /// software driver compiles each shader on the processors that compile the
+    /// other tests' modules.
+    fn time_limit(self) -> &'static str {
+        match self {
+            Device::Pjrt => "",
+            Device::WebGpu => "#[timeout(seconds = 60)]\n",
+>>>>>>> origin/main
+        }
+    }
 }
 
+<<<<<<< HEAD
 /// The attribute giving each device test longer than `wado test` does. A test
 /// compiles its case for the device, by XLA or a software driver, on the
 /// processors that compile the other tests' modules.
@@ -317,6 +345,52 @@ const QMOE: f32 = 1e-5;
 /// cancel, so the order a pass sums its experts in moves it by up to 1.7e-4.
 const QMOE_LAYERS: f32 = 4e-4;
 
+||||||| aa2e5b1e7c5c
+/// `Device::admitted` by WGSL's accuracy of its built-in functions.
+fn wgsl_admits(node: &Node, largest: f32) -> Option<f32> {
+    let gelu_by_tanh = || match node.op.as_str() {
+        "com.microsoft.FastGelu" => true,
+        "Gelu" => matches!(node.attr("approximate"), Some(Attr::Str(a)) if a == "tanh"),
+        _ => false,
+    };
+    match node.op.as_str() {
+        // An absolute 2^-11 for `sin` and `cos`, and 4096 ULP for `atan`, which
+        // `asin` and `acos` inherit. A window weighs its cosines by less than 1.
+        "Sin" | "Cos" | "Atan" | "Asin" | "Acos" | "HannWindow" | "HammingWindow"
+        | "BlackmanWindow" => Some(5e-4),
+        // `sin / cos`, which the cases feed 1.5, where `cos` is 0.07.
+        "Tan" => Some(8e-3),
+        // An absolute 1e-5 for `tanh`. The rest inherit from `exp` and `log`, an
+        // `asinh` below 0 from the `log` of a difference.
+        "Tanh" | "Sinh" | "Cosh" | "Asinh" | "Acosh" | "Atanh" => Some(5e-5),
+        // These multiply a `tanh` by their operand.
+        op if op == "Mish" || gelu_by_tanh() => Some(1e-5 * largest.max(5.0)),
+        "Attention" | "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => {
+            Some(5e-5)
+        }
+        _ if matches!(node.attr("activation"), Some(Attr::Str(a)) if a == "Tanh") => Some(5e-5),
+        _ => None,
+    }
+}
+
+/// A score the bias cancels leaves the rounding of the rotation behind it, up
+/// to 1.5e-6 on either device.
+const ROTARY_BIAS: f32 = 2e-6;
+
+/// WGSL lets a shader reassociate a sum, and `(x - m) - l` taken as
+/// `x - (m + l)` rounds at `m`: an ulp of the 1000 `LogSoftmaxFar` feeds.
+const LOG_SOFTMAX_FAR: f32 = 6.2e-5;
+
+/// `QMoE` sums terms of either sign to values far smaller than the terms, so
+/// the order a device sums them in moves an output by up to 6.1e-6.
+const QMOE: f32 = 1e-5;
+
+/// The second token of `QMoeLayers` is ill-conditioned: its layers clamp and
+/// cancel, so the order a pass sums its experts in moves it by up to 1.7e-4.
+const QMOE_LAYERS: f32 = 4e-4;
+
+=======
+>>>>>>> origin/main
 /// An operator's definition, computing case `c`'s output from the tensors
 /// `given` names.
 type Definition = fn(c: &Spec, given: &Named) -> Values;
@@ -332,7 +406,6 @@ impl Spec {
             domains: Vec::new(),
             oracle: None,
             exact: None,
-            summed_within: None,
             rounding_decides: false,
             budget: None,
             is_counted: false,
@@ -372,10 +445,6 @@ impl Spec {
         self.exact = Some(definition);
         self
     }
-    fn summed_within(mut self, tolerance: f32) -> Spec {
-        self.summed_within = Some(tolerance);
-        self
-    }
     fn decided_by_rounding(mut self) -> Spec {
         self.rounding_decides = true;
         self
@@ -408,49 +477,6 @@ impl Spec {
     /// Whether no node rounds an element it outputs.
     fn rounds_nothing(&self) -> bool {
         self.nodes.iter().all(rounds_nothing)
-    }
-    /// How far `device` may sit from the output, where that is past the
-    /// conformance tests' `TOLERANCE`. The nodes onnxruntime runs in a case's
-    /// place count too, as they may write out what an operator computes.
-    fn tolerance_on(&self, device: Device) -> Option<f32> {
-        let written_out = self.oracle.iter().filter_map(|o| o.nodes.as_ref());
-        self.nodes
-            .iter()
-            .chain(written_out.flatten())
-            .filter_map(|n| device.admitted(n, self.largest_fed()))
-            .chain(self.summed_within)
-            .reduce(f32::max)
-    }
-    /// The greatest magnitude among the finite floats the case feeds.
-    fn largest_fed(&self) -> f32 {
-        self.inputs
-            .iter()
-            .filter_map(|(_, t)| match t.fed() {
-                Elements::Float(v) => Some(v),
-                Elements::Int(_) => None,
-            })
-            .flatten()
-            .filter(|x| x.is_finite())
-            .fold(0.0, |most, x| x.abs().max(most)) as f32
-    }
-    /// How far `device` may sit from the output of a transform, however small
-    /// the output: WGSL's absolute 2^-11 for the `cos` and the `sin` that turn
-    /// each element fed, twice where Loam splits the transform. An inverse
-    /// divides by its length, at least that of the axis before the parts.
-    fn drift_on(&self, device: Device) -> Option<f32> {
-        let transforms = |n: &&Node| matches!(n.op.as_str(), "DFT" | "STFT");
-        let transform = self.nodes.iter().find(transforms)?;
-        if !matches!(device, Device::WebGpu) {
-            return None;
-        }
-        let signal = &self.inputs[0].1;
-        let fed: f64 = signal.fed().floats().iter().map(|x| x.abs()).sum();
-        let shared = if transform.attr("inverse").is_some() {
-            signal.dims[signal.dims.len() - 2] as f64
-        } else {
-            1.0
-        };
-        Some((1e-3 * fed / shared) as f32)
     }
     /// Whether the specification of `device` settles what the case computes.
     /// WGSL lets a shader assume that no operand is a NaN.
@@ -487,7 +513,7 @@ fn rounds_nothing(node: &Node) -> bool {
         | "Tile" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
         "ScatterElements" | "ScatterND" => node.attr("reduction").is_none(),
         "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
-        _ => false,
+        op => op == "com.microsoft.MaxpoolWithMask",
     }
 }
 
@@ -768,11 +794,24 @@ fn skip_norm(a: Option<&[f64]>, b: Option<&[f64]>, bias: bool, output: usize) ->
     .microsoft()
 }
 
-/// Where `erf` or `tanh` nears -1, one rounded to a half makes the result 0,
-/// and a cube past a half's range makes the tanh form's an infinity.
-fn half_gelu(approximate: &str) -> Spec {
+/// Where the two forms of `Gelu` part by more than 1%. Nearer 0 and above it they
+/// part by less than the conformance tests tell apart, and below -4 the result is
+/// too small to check beside the one at -2.5.
+fn gelu_tail() -> T {
+    floats(&[2, 3], &[-2.5, -3.0, -4.0, -3.5, -3.75, -2.75])
+}
+
+/// Elements whose cube is past a half's range, which would make the tanh form an
+/// infinity. Beside them an error in the tail would not show.
+fn gelu_far() -> T {
+    floats(&[2, 2], &[3.0, 48.0, -48.0, 32.0])
+}
+
+/// `Gelu` over halves. In the tail `erf` or `tanh` nears -1, and one rounded to
+/// a half would make the result 0.
+fn half_gelu(approximate: &str, a: T) -> Spec {
     let c = Spec::new(
-        &[("A", floats(&[2, 3], &[-4.0, -3.5, -5.0, 3.0, 48.0, -48.0]))],
+        &[("A", a)],
         one("Gelu", &["A"], &[("approximate", s(approximate))]),
     )
     .opset(20);
@@ -2470,8 +2509,9 @@ fn core(add: &mut impl FnMut(&str, Spec)) {
         )
         .opset(20),
     );
-    add("GeluHalfErf", half_gelu("none"));
-    add("GeluHalfTanh", half_gelu("tanh"));
+    add("GeluHalfErf", half_gelu("none", gelu_tail()));
+    add("GeluHalfTanh", half_gelu("tanh", gelu_tail()));
+    add("GeluHalfTanhFar", half_gelu("tanh", gelu_far()));
     add(
         "CastFromInt64",
         Spec::new(
@@ -2596,12 +2636,15 @@ fn core(add: &mut impl FnMut(&str, Spec)) {
     add(
         "GeluTanh",
         Spec::new(
-            &[("A", float(&[2, 3]))],
+            &[("A", gelu_tail())],
             one("Gelu", &["A"], &[("approximate", s("tanh"))]),
         )
         .opset(20),
     );
-    add("GeluErf", unary("Gelu", &[]).opset(20));
+    add(
+        "GeluErf",
+        Spec::new(&[("A", gelu_tail())], one("Gelu", &["A"], &[])).opset(20),
+    );
 
     add("ExpandUnit", expand(&[2, 1], &[2, 3]));
     add("ExpandRank", expand(&[3], &[2, 1, 3]));
@@ -2709,8 +2752,7 @@ fn language(add: &mut impl FnMut(&str, Spec)) {
         gqa(Gqa {
             bias: Some(vec![0.0, 0.0, -2.0, lowest, 0.0, 0.0]),
             ..rotary(g(2, 1, 2, 1))
-        })
-        .summed_within(ROTARY_BIAS),
+        }),
     );
     // A sink above every score takes most of each softmax and one below takes
     // little. Under a window, the sink joins the positions the window keeps.
@@ -2777,19 +2819,14 @@ fn language(add: &mut impl FnMut(&str, Spec)) {
     );
 
     // More picks than experts: each expert's rows, masked.
-    add(
-        "QMoePrompt",
-        qmoe(3, false, true, &[], 0).summed_within(QMOE),
-    );
+    add("QMoePrompt", qmoe(3, false, true, &[], 0));
     // One token picks fewer experts than there are: those experts alone.
-    add("QMoeStep", qmoe(1, false, true, &[], 0).summed_within(QMOE));
+    add("QMoeStep", qmoe(1, false, true, &[], 0));
     // onnxruntime weighs the picks as normalized whether or not
     // `normalize_routing_weights` is set, so the definition computes this one.
     add(
         "QMoeUnnormalized",
-        qmoe(3, false, true, &[("normalize_routing_weights", i(0))], 0)
-            .exact(qmoe_exact)
-            .summed_within(QMOE),
+        qmoe(3, false, true, &[("normalize_routing_weights", i(0))], 0).exact(qmoe_exact),
     );
     add("QMoeZeroPoints", qmoe(3, true, false, &[], 0));
     let half_operands = ["X", "R", "S1", "B1", "S2", "B2"];
@@ -2807,7 +2844,6 @@ fn language(add: &mut impl FnMut(&str, Spec)) {
         "QMoeLayers",
         qmoe_layers(3)
             .exact(qmoe_exact)
-            .summed_within(QMOE_LAYERS)
             .holding("6 * QMOE_LAYERS_EXPERT_BYTES"),
     );
 
@@ -3477,10 +3513,13 @@ fn reductions(add: &mut impl FnMut(&str, Spec)) {
         "LogSoftmaxFront",
         reduction("LogSoftmax", 13, float(&[2, 3, 4]), &[("axis", i(0))]),
     );
+    let overflowing = floats(&[2, 3], &[1000.0, 999.0, 998.0, 199.0, 200.0, 200.5]);
     add(
-        "LogSoftmaxFar",
-        reduction("LogSoftmax", 13, far(), &[]).summed_within(LOG_SOFTMAX_FAR),
+        "LogSoftmaxOverflow",
+        reduction("LogSoftmax", 13, overflowing, &[]),
     );
+    let apart = floats(&[2, 3], &[1000.0, 0.0, -1000.0, -200.0, 0.0, 200.0]);
+    add("LogSoftmaxFar", reduction("LogSoftmax", 13, apart, &[]));
     // Before opset 13, every axis from `axis` on, 1 by default, is one.
     add(
         "LogSoftmaxFlattened",
@@ -3713,9 +3752,9 @@ fn gated_units(add: &mut impl FnMut(&str, Spec)) {
     let inf = f64::INFINITY;
     // onnxruntime has no kernel for either, so it runs the function each
     // specification gives: the gate's activation, times the value.
-    let gated = |op: &str, opset: i64, gate: (&str, i64), attrs: &[(&str, Attr)]| {
-        let mut spec = binary(op, &[2, 3], &[2, 3]).opset(opset);
-        spec.nodes = one(op, &["A", "B"], attrs);
+    let gated = |op: &str, opset: i64, a: T, gate: (&str, i64), attrs: &[(&str, Attr)]| {
+        let inputs = [("A", a), ("B", float(&[2, 3]))];
+        let mut spec = Spec::new(&inputs, one(op, &["A", "B"], attrs)).opset(opset);
         spec.oracle = Some(Oracle {
             nodes: Some(vec![
                 node(gate.0, &["A"], &["G"], attrs),
@@ -3728,16 +3767,15 @@ fn gated_units(add: &mut impl FnMut(&str, Spec)) {
     };
     let swish = ("Swish", 24);
     let gelu = ("Gelu", 20);
-    add("SwiGLU", gated("SwiGLU", 28, swish, &[]));
+    let x = || float(&[2, 3]);
+    add("SwiGLU", gated("SwiGLU", 28, x(), swish, &[]));
     add(
         "SwiGLUScaled",
-        gated("SwiGLU", 28, swish, &[("alpha", f(0.5))]),
+        gated("SwiGLU", 28, x(), swish, &[("alpha", f(0.5))]),
     );
-    add("GeGLU", gated("GeGLU", 29, gelu, &[]));
-    add(
-        "GeGLUTanh",
-        gated("GeGLU", 29, gelu, &[("approximate", s("tanh"))]),
-    );
+    add("GeGLU", gated("GeGLU", 29, gelu_tail(), gelu, &[]));
+    let by_tanh = [("approximate", s("tanh"))];
+    add("GeGLUTanh", gated("GeGLU", 29, gelu_tail(), gelu, &by_tanh));
     // Both sides of the 0.5 where the lowering changes form, and the values
     // the specification tabulates. Each tiny element is divided by itself, so
     // an error relative to it shows.
@@ -4293,16 +4331,16 @@ use {{ agrees_on_{device_name} }} from \"../operator_case.wado\";
 use cases from \"./cases/{kind}.wado\";
 "
     );
-    for (name, c) in family.cases.iter().filter(|(_, c)| c.settled_on(device)) {
-        let tolerance = match (c.tolerance_on(device), c.drift_on(device)) {
-            (None, None) => String::new(),
-            (Some(t), None) => format!("{t:e}"),
-            (Some(t), Some(drift)) => format!("{t:e}, {drift:e}"),
-            (None, Some(_)) => panic!("{name}: a transform states how far its sums may sit"),
-        };
+    for (name, _) in family.cases.iter().filter(|(_, c)| c.settled_on(device)) {
         write!(
             out,
+<<<<<<< HEAD
             "\n{TIME_LIMIT}test\"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
+||||||| aa2e5b1e7c5c
+            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
+=======
+            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
+>>>>>>> origin/main
         )
         .expect("a String takes any write");
     }

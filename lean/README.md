@@ -461,6 +461,12 @@ toolchain that the libraries the task builds import, those included.
   its ADLER32 from the same piece: whole, failing its check, or cut short
   (`PartsFrom`). `decode_parts_trailer` reads it the same way for a zlib stream
   resumed in its trailer.
+- `TranslatedInflateResume.decode_parts_header`: a zlib stream before its
+  header, on a buffer of at least two bytes, reads the header under any window
+  up to 2^15 and decodes on into the body from the same buffer, under the
+  window the header sets (`hdrWin`). A header the spec does not read fails, with
+  an error other than `TruncatedDeflateData`. `decode_parts_header_short`: on
+  fewer than two bytes, the stream pauses as it was.
 - `TranslatedInflatePiece.decode_piece_body` and `decode_piece_trailer`: the
   translated `InflateStream::decode_piece`, on a raw or zlib stream paused with
   the bytes from its stop kept unread, in its body (`Paused`) or in its trailer
@@ -469,6 +475,12 @@ toolchain that the libraries the task builds import, those included.
   the spec's blocks through the piece end and the trailer reads whole (`Tail`),
   or fails with an error that run allows or on a trailer whose check fails
   (`Bad`, `PieceOut`). Each way, the block is given back.
+- `TranslatedInflatePiece.decode_piece_header`: `decode_piece` on a zlib stream
+  paused before its header with the bytes it holds kept unread (`PausedH`)
+  copies those bytes and the next piece into a fresh block and reads the header
+  from them. It pauses again where the two hold fewer than the header's two
+  bytes, fails on a header the spec does not read, and past one it reads
+  decodes on into the body as `PieceOut` says (`PieceOutH`).
 - `TranslatedInflateWindow.keep_window_ok`: `Output::keep_window` keeps only
   the output's last `keptOf` bytes, the window a match may still reach back
   into. `Live.keep`: the stream paused (`Live`: `Paused` or `PausedT`) on
@@ -483,11 +495,20 @@ toolchain that the libraries the task builds import, those included.
   end on a prefix of it and the stream's trailer checks (`Done`), or fails as
   `Bad` allows. Its heap grows with the fewer of the bytes `max_output` allows
   and the bytes the spec writes from all the input.
+- `TranslatedInflateHeader.update_header_ok`: one call of `update` on a
+  nonempty input, from a zlib stream paused before its header, reads the header
+  in its first pass, then goes as `update_ok` does under the window the header
+  sets (`CallOutH`). The first pass holds the header's two bytes whenever the
+  stream and the input hold them together, since a piece from byte 0 is 1024
+  bytes or the whole input. Short of them, the call returns nothing and pauses
+  again.
 - `Zlib.Prefix.inflateRun_prefix`: what the spec writes from an input, it
   writes as the start of what it writes from that input followed by more,
   however either run ends.
 - `TranslatedInflateOpen.new_raw_ok`: `InflateStream::new` opens a raw stream
   paused on no input, the spec's run from its first bit still to come.
+  `new_zlib_ok`: it opens a zlib stream paused before its header
+  (`PausedH`).
 - `TranslatedInflateFeed.update_split`: from a raw stream `InflateStream::new`
   opens, `update` called on each piece in turn (`feedAll`) returns, call by
   call, what the spec writes from all the input so far, past what the calls
@@ -500,6 +521,14 @@ toolchain that the libraries the task builds import, those included.
   a call may write, the fewer of what its `max_output` allows and what the spec
   writes from all the input so far, so it covers any `max_output`, the default
   of `i32::MAX` included.
+- `TranslatedInflateFeedZlib.update_split_zlib`: the same for a zlib stream
+  `InflateStream::new` opens. The spec's run is `zrun`: an error where the
+  header is one the spec rejects, and otherwise the blocks from byte 2 under
+  the window the header declares, cut to the one the stream allows. Before the
+  header a stream is `PausedH`, past it `Fed` (`FedZ`). Where the calls end the
+  stream, none failing, all they returned is what `zlibAt` writes from all the
+  pieces, wherever the header declares a window the stream allows, as it always
+  does under a `window_bits` of 15.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),
