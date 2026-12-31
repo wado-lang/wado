@@ -48,8 +48,8 @@ theorem gloop_ge (D : ByteArray) (gp : GP) (p : Nat) (hp : p ≤ D.size) {e : Na
 termination_by rank gp
 decreasing_by exact gpass_rank hg
 
-/-- A pass that pauses on `D` goes on, given more input, past the end of `D`,
-or stops short of the blocks. -/
+/-- A pass that pauses on `D`, given more input, stops again short of the
+blocks, or goes on from past the end of `D`. -/
 theorem gpass_past (D M : ByteArray) {gp g : GP} {p q : Nat} (hp : p ≤ D.size)
     (h : gpass D gp p = .inl (.pause g q)) :
     (∀ e, gpass (D ++ M) gp p ≠ .inl (.body e)) ∧ ∀ g' q', gpass (D ++ M) gp p = .inr (g', q') → D.size < q' := by
@@ -158,6 +158,7 @@ theorem grun_more {w : Nat} {P input : ByteArray} {p : Nat} (hp : gloop (P ++ in
 
 /-! ## A member before and past its header -/
 
+/-- A member paused in its header is paused under any frontier further on. -/
 theorem _root_.TranslatedInflateGzipPiece.PausedG.base_le {data : ByteArray} {gp : GP} {c Q : Nat} {o : Output}
     {base base' : Nat} {E : List (Nat × Nat)} {z : IS} {mem : Mem} (h : PausedG data gp c Q o base E z mem)
     (hb : base ≤ base') : PausedG data gp c Q o base' E z mem := by

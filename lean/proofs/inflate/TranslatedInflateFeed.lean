@@ -217,8 +217,8 @@ theorem nextFb_mono {w w' : Nat} (S : Run) (fb : Nat) (P input : ByteArray) (mor
   have := wide_mono (show 3 * w + 273 ≤ 3 * w' + 273 by omega)
   unfold nextFb; omega
 
-/-- A run a decoder fails on from the start is no run out of input before it
-wrote anything: a decoder pauses there instead. -/
+/-- A run that `Bad` admits is never one out of input before it wrote
+anything, since a decoder pauses there instead of failing. -/
 theorem _root_.TranslatedInflatePiece.Bad.settled {fmt : «core:deflate/Format»} {D : ByteArray}
     {R : Zlib.Result Unit} {mx : Nat} {out X : ByteArray} {t : UInt32} {e : «core:deflate/DeflateError»}
     (h : Bad fmt D R 0 mx out X t e) (pos : Nat) : R ≠ .error .truncated ⟨pos, .empty⟩ := by
