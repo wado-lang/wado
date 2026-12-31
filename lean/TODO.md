@@ -10,10 +10,12 @@
 
 ## `core:deflate`
 
-- [ ] Prove that `InflateStream::update`, fed a gzip member in pieces, decodes
-  what `decode_whole` decodes from the whole input, however the input is split.
-  Only a raw stream and a zlib stream are proved over a run of calls from
-  `InflateStream::new`, and only through calls on a nonempty input.
+- [ ] A run of `update` calls is proved only where every call's input is
+  nonempty: an empty call is not shown to keep the stream as it was.
+- [ ] A gzip member streamed under a `window_bits` below 15 is not shown to
+  decode what `gzipAt` writes. Its calls are proved to follow the spec's blocks
+  under that window, but no proof relates a run under a smaller window to one
+  under 32 KiB.
 - [ ] A fast decoder, proved equal to the spec one
 - [ ] The proofs bound the heap's frontier by every block handed out so far:
   no proof shows the allocator reusing a block given back. So a theorem over
