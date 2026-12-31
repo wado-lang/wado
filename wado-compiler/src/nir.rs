@@ -821,7 +821,10 @@ impl NirFunction {
         self.body.as_ref().is_some_and(|b| b.calls_any(callee))
     }
 
-    /// Bodyless stub for an extern / builtin callee (Phase 5 interning).
+    /// Bodyless stub for an extern / builtin callee (Phase 5 interning). It
+    /// states no signature: `params` is empty and `return_type` a placeholder,
+    /// since one generic builtin serves every type it is called at. The call
+    /// site states its types, and `BuiltinDeclarations` the parameters.
     pub fn extern_stub(func_ref: &FunctionRef) -> Self {
         Self {
             id: None,

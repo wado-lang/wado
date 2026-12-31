@@ -22,8 +22,7 @@ use crate::lower::plan::value_copy::copies_array_elements;
 use crate::module_source::ModuleSource;
 use crate::name::{is_module_init_function, retired_name};
 use crate::nir::{
-    FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance,
-    struct_instance,
+    FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance, struct_instance,
 };
 use crate::nir_arena::{
     BlockId, BlockNode, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,

@@ -1,6 +1,6 @@
 // A callee that hands its argument straight back keeps nothing, so it raises no
-// obligation of its own. The object lands in the caller, and every read of it
-// there is what `Slot::Ret` already asks of the whole program.
+// obligation of its own. The object lands in the caller, where every read of it
+// is asked about.
 // `#[storage(part_of_args)]` declares this, and `builtin::black_box` says it
 // of a by-value parameter.
 //
@@ -9,10 +9,6 @@
 // (`Taint::subtree_tainted`), so inlining one into `${…}` would refuse the query
 // for a reason that has nothing to do with the pass-through.
 //
-// The two structs share no field name on purpose. A `Slot::Field` is keyed by
-// the name alone, so one name in common would let the write in `bump` refuse
-// the read-only case as well.
-
 use { println, Stdout } from "core:cli";
 
 struct Weights {
@@ -51,16 +47,25 @@ fn bump() -> f64 {
     return total_bias(&b);
 }
 
+// Written through an element of a list the compiler infers the type of.
+#[inline(never)]
+fn mark(i: i32) -> i32 {
+    let mut xs: List<i32> = builtin::black_box([1, 2, 3]);
+    let first = xs[i];
+    xs[i] = first + 100;
+    return first;
+}
+
 export fn run() with Stdout {
     let shared = sum_through();
     let first = bump();
     let second = bump();
-    println(`${shared} ${first} ${second}`);
+    println(`${shared} ${first} ${second} ${mark(0)} ${mark(0)}`);
 }
 
 __DATA__
 {
-    "stdout": "7 156 156\n",
+    "stdout": "7 156 156 1 1\n",
     "wir_pass": {"O2": ["nir/const_object_globalization"]},
     "wir_contrast": {"O2": [
         {"    b.x = b.x + 100.0;\n": ""}
