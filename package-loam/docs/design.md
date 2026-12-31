@@ -543,6 +543,8 @@ every rounding, a half's included.
 - The largest element sets the scale, so a sum that cancels to nearly 0 may be
   off by the rounding of its terms, while an output of small elements is still
   held to 1e-3 of them.
+- An element far below the largest is not checked. A case that is about small
+  elements feeds nothing that gives a large one beside them.
 - Where two formulas part by less than the tolerance, a case feeds inputs where
   they part by more. The two forms of `Gelu` part by more than 1% from -2.5 down,
   so a case of each feeds only such elements.

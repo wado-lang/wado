@@ -5,8 +5,8 @@ use loam_oracle::model::{Attr, BOOL, FLOAT, FLOAT16, INT32, INT64};
 
 use super::algebra::PIVOTED;
 use super::{
-    Elements, Named, Oracle, Spec, T, Values, defined, f, float, floats, gelu_tail, halves, i,
-    int32, int64, integers, ints, node, one, operand, over_halves, s, to, without,
+    Elements, Named, Oracle, Spec, T, Values, defined, f, float, floats, gelu_far, gelu_tail,
+    halves, i, int32, int64, integers, ints, node, one, operand, over_halves, s, to, without,
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -678,17 +678,14 @@ fn gelus(add: &mut impl FnMut(&str, Spec)) {
             .microsoft()
     };
     let x = || float(&[2, 3]);
-    // Where `erf` or `tanh` nears -1, and where the cube passes a half's range.
-    let half = |op: &str| {
-        let far = floats(&[2, 3], &[-4.0, -4.5, -5.0, 3.0, 48.0, -48.0]);
-        over_halves(of(op, &[], far), &["A"])
-    };
+    let half = |op: &str, a: T| over_halves(of(op, &[], a), &["A"]);
     add("ContribGelu", of("Gelu", &[], gelu_tail()));
-    add("ContribGeluHalf", half("Gelu"));
+    add("ContribGeluHalf", half("Gelu", gelu_tail()));
     add("BiasGelu", biased("BiasGelu"));
     add("FastGelu", of("FastGelu", &[], gelu_tail()));
     add("FastGeluBias", biased("FastGelu"));
-    add("FastGeluHalf", half("FastGelu"));
+    add("FastGeluHalf", half("FastGelu", gelu_tail()));
+    add("FastGeluHalfFar", half("FastGelu", gelu_far()));
     add("QuickGelu", of("QuickGelu", &[("alpha", f(0.75))], x()));
     add("QuickGeluDefaultAlpha", of("QuickGelu", &[], x()));
 }

@@ -384,6 +384,7 @@ fn rounds_nothing(node: &Node) -> bool {
         | "ReverseSequence" | "Round" | "Scatter" | "Shape" | "Shrink" | "Sign" | "Size"
         | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "TensorScatter" | "ThresholdedRelu"
         | "Tile" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
+        "com.microsoft.MaxpoolWithMask" => true,
         "ScatterElements" | "ScatterND" => node.attr("reduction").is_none(),
         "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
         _ => false,
@@ -673,11 +674,17 @@ fn gelu_tail() -> T {
     floats(&[2, 3], &[-2.5, -3.0, -4.0, -3.5, -5.0, -2.75])
 }
 
-/// Where `erf` or `tanh` nears -1, one rounded to a half makes the result 0,
-/// and a cube past a half's range makes the tanh form's an infinity.
-fn half_gelu(approximate: &str) -> Spec {
+/// Elements whose cube is past a half's range, which would make the tanh form an
+/// infinity. Beside them an error in the tail would not show.
+fn gelu_far() -> T {
+    floats(&[2, 2], &[3.0, 48.0, -48.0, 32.0])
+}
+
+/// `Gelu` over halves. In the tail `erf` or `tanh` nears -1, and one rounded to
+/// a half would make the result 0.
+fn half_gelu(approximate: &str, a: T) -> Spec {
     let c = Spec::new(
-        &[("A", floats(&[2, 3], &[-4.0, -3.5, -5.0, 3.0, 48.0, -48.0]))],
+        &[("A", a)],
         one("Gelu", &["A"], &[("approximate", s(approximate))]),
     )
     .opset(20);
@@ -2375,8 +2382,9 @@ fn core(add: &mut impl FnMut(&str, Spec)) {
         )
         .opset(20),
     );
-    add("GeluHalfErf", half_gelu("none"));
-    add("GeluHalfTanh", half_gelu("tanh"));
+    add("GeluHalfErf", half_gelu("none", gelu_tail()));
+    add("GeluHalfTanh", half_gelu("tanh", gelu_tail()));
+    add("GeluHalfTanhFar", half_gelu("tanh", gelu_far()));
     add(
         "CastFromInt64",
         Spec::new(
@@ -3378,7 +3386,13 @@ fn reductions(add: &mut impl FnMut(&str, Spec)) {
         "LogSoftmaxFront",
         reduction("LogSoftmax", 13, float(&[2, 3, 4]), &[("axis", i(0))]),
     );
-    add("LogSoftmaxFar", reduction("LogSoftmax", 13, far(), &[]));
+    let overflowing = floats(&[2, 3], &[1000.0, 999.0, 998.0, 199.0, 200.0, 200.5]);
+    add(
+        "LogSoftmaxOverflow",
+        reduction("LogSoftmax", 13, overflowing, &[]),
+    );
+    let apart = floats(&[2, 3], &[1000.0, 0.0, -1000.0, -200.0, 0.0, 200.0]);
+    add("LogSoftmaxFar", reduction("LogSoftmax", 13, apart, &[]));
     // Before opset 13, every axis from `axis` on, 1 by default, is one.
     add(
         "LogSoftmaxFlattened",

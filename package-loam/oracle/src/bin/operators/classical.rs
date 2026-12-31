@@ -364,18 +364,16 @@ fn models(add: &mut impl FnMut(&str, Spec), whole: &T) {
         add(&format!("LinearRegressorSingle{transform}"), case);
     }
 
+    let inverted = |scores: &[f64; 3]| {
+        let mut attrs = sums(3, scores, "PROBIT");
+        attrs[0].1 = reals(&[0.0; 12]);
+        attrs.push(("targets", i(3)));
+        learned("LinearRegressor", &given, &attrs).exact(scored_exact)
+    };
     // The inverse is infinite at 0 and 1.
-    let mut ends = sums(3, &[0.0, 1.0, 0.5], "PROBIT");
-    ends[0].1 = reals(&[0.0; 12]);
-    ends.push(("targets", i(3)));
-    let case = learned("LinearRegressor", &given, &ends).exact(scored_exact);
-    add("LinearRegressorPROBITEnds", case);
+    add("LinearRegressorPROBITEnds", inverted(&[0.0, 1.0, 0.5]));
     // Far from 0.5, where the approximation's constant tells the most.
-    let mut tail = sums(3, &[1e-4, 1e-3, 0.01], "PROBIT");
-    tail[0].1 = reals(&[0.0; 12]);
-    tail.push(("targets", i(3)));
-    let case = learned("LinearRegressor", &given, &tail).exact(scored_exact);
-    add("LinearRegressorPROBITTail", case);
+    add("LinearRegressorPROBITTail", inverted(&[1e-4, 1e-3, 0.01]));
 
     let binary = |transform: &str| {
         [
