@@ -1097,46 +1097,61 @@ fn can_write_in_place(assign: &TirExpr, type_table: &TypeTable) -> bool {
 }
 
 /// Mark the assignments of `func` that write into the storage their variable
-/// holds rather than repointing it: those to a variable a closure is lent. The
-/// closure holds the variable's object, where its type is an in-place one, so
-/// it reads what is assigned after it was made. No other lend outlasts the
-/// syntax that wrote it, so none meets an assignment to its place.
+/// holds rather than repointing it: those to a variable a closure is lent, where
+/// the closure may have been made already. The closure holds the variable's
+/// object, where its type is an in-place one, so it reads what is assigned after
+/// it was made. No other lend outlasts the syntax that wrote it, so none meets
+/// an assignment to its place.
 pub fn mark_in_place_assigns(func: &TirFunction, type_table: &TypeTable) {
-    /// The variables a closure is lent.
+    /// The variables a closure is lent, of the code met so far.
     #[derive(Default)]
     struct Lent(IndexSet<u32>);
-    impl TirRefVisitor for Lent {
-        fn visit_expr(&mut self, expr: &TirExpr) {
+    impl Lent {
+        fn note(&mut self, expr: &TirExpr) {
             if expr.marks().capture_box
                 && let Some(index) = borrowed(expr).and_then(local_index)
             {
                 self.0.insert(index);
             }
+        }
+    }
+    impl TirRefVisitor for Lent {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            self.note(expr);
             self.walk_expr_in_frame(expr);
         }
     }
     struct Marker<'t> {
         type_table: &'t TypeTable,
-        lent: IndexSet<u32>,
+        lent: Lent,
     }
     impl TirRefVisitor for Marker<'_> {
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            if let TirExprKind::Assign { target, .. } = &expr.kind
-                && local_index(target).is_some_and(|index| self.lent.contains(&index))
-                && can_write_in_place(expr, self.type_table)
+        fn visit_stmt(&mut self, stmt: &TirStmt) {
+            // The next turn brings a closure the body makes before all of it.
+            if let TirStmtKind::Loop { body } | TirStmtKind::VariadicForOf { body, .. } = &stmt.kind
             {
-                expr.mark(|marks| marks.in_place = true);
+                self.lent.visit_block(body);
             }
-            self.walk_expr_in_frame(expr);
+            self.walk_stmt(stmt);
+        }
+
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            if let TirExprKind::Assign { target, value } = &expr.kind
+                && let Some(index) = local_index(target)
+            {
+                // The value runs first, and may make the closure.
+                self.visit_expr(value);
+                if self.lent.0.contains(&index) && can_write_in_place(expr, self.type_table) {
+                    expr.mark(|marks| marks.in_place = true);
+                }
+            } else {
+                self.lent.note(expr);
+                self.walk_expr_in_frame(expr);
+            }
         }
     }
-    let Some(body) = &func.body else {
-        return;
-    };
-    let mut lent = Lent::default();
-    lent.visit_block(body);
-    if !lent.0.is_empty() {
-        let lent = lent.0;
+    if let Some(body) = &func.body {
+        let lent = Lent::default();
         Marker { type_table, lent }.visit_block(body);
     }
 }
