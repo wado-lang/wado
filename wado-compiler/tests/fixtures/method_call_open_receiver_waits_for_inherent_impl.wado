@@ -109,6 +109,19 @@ test "an impl whose target nests its parameter" {
     assert bag.flat().total() == 1;
 }
 
+impl<..T> Bag<[..T]> {
+    fn rows(&self) -> i32 {
+        return self.items.len();
+    }
+}
+
+test "an impl whose target holds a pack" {
+    let mut bag = Bag::new();
+    assert bag.rows() == 0;
+    bag.add([1, "x"]);
+    assert bag.rows() == 1;
+}
+
 test "a string-keyed map or set" {
     let mut map = HashMap::new();
     if !map.contains_key_str("a") {

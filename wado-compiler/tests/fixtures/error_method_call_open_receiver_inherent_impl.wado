@@ -117,7 +117,21 @@ fn another_declaration_answers() {
     fill(&pouch);
 }
 
+impl<..T> Bag<[..T]> {
+    fn first_row(&self) -> [..T] {
+        return self.items[0];
+    }
+}
+
+// No variable stands for how many elements a pack has.
+fn a_signature_naming_a_pack() {
+    let mut bag = Bag::new();
+    let _r = bag.first_row();
+    bag.add([1, "x"]);
+}
+
 export fn run() {
+    a_signature_naming_a_pack();
     another_declaration_answers();
     nothing_settles_it();
     settled_to_another_instance();
@@ -133,6 +147,7 @@ __DATA__
         ":61:14: analysis error: cannot infer `Bag<T>` far enough to choose which `kind` this calls; annotate it",
         ":67:14: analysis error: cannot infer `Bag<T>` far enough to choose which `name` this calls; annotate it",
         ":115:14: analysis error: the receiver settles to `Pouch<bool>` only after this call, and another declaration answers `grow` there; annotate it",
-        ":116:14: analysis error: the receiver settles to `Pouch<bool>` only after this call, and another declaration answers `size` there; annotate it"
+        ":116:14: analysis error: the receiver settles to `Pouch<bool>` only after this call, and another declaration answers `size` there; annotate it",
+        ":129:14: analysis error: cannot infer `Bag<T>` far enough to choose which `first_row` this calls; annotate it"
     ]
 }

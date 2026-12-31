@@ -1992,8 +1992,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// `method_name` of the inherent block `block` on the open `receiver`,
     /// which `owner` reaches it at and which settles the block's parameters in
-    /// `slots`. Each other one is a variable. `None` where one of those is a
-    /// pack, whose arity no variable stands for.
+    /// `slots`. Each other one is a variable, but a pack, whose arity no
+    /// variable stands for: `None` where the signature names it.
     pub(super) fn inherent_method_at_vars(
         &mut self,
         block: DefId,
@@ -2003,17 +2003,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         mut slots: TypeArgMap,
     ) -> Option<MethodInfo> {
         let args = self.open_receiver_args(receiver)?;
-        let unfilled = self.unfilled_slots(block, &slots);
-        {
+        let packs: Vec<TypeParamId> = {
             let table = self.tysys.type_table.borrow();
-            let leaves_a_pack = (table.impl_target_args(block).iter())
+            (table.impl_target_args(block).iter())
                 .flat_map(|&arg| table.packs(arg))
-                .any(|pack| unfilled.iter().any(|&(slot, _)| slot == pack));
-            if leaves_a_pack {
-                return None;
-            }
-        }
-        for (slot, name) in unfilled {
+                .collect()
+        };
+        let (open_packs, open): (Vec<_>, Vec<_>) = self
+            .unfilled_slots(block, &slots)
+            .into_iter()
+            .partition(|(slot, _)| packs.contains(slot));
+        for (slot, name) in open {
             slots.insert(slot, self.mint_infer_var_named(&name));
         }
         let fill = self
@@ -2032,7 +2032,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let info = self
             .tysys
             .inherent_method_info_at(&ImplBlockRef(block), method_name, &fill)?;
-        Some(MethodInfo { owner, ..info })
+        let names_open_pack = {
+            let table = self.tysys.type_table.borrow();
+            (info.param_types.iter())
+                .chain([&info.return_type])
+                .flat_map(|&ty| table.packs(ty))
+                .any(|pack| open_packs.iter().any(|&(slot, _)| slot == pack))
+        };
+        (!names_open_pack).then_some(MethodInfo { owner, ..info })
     }
 
     /// The type arguments of `receiver`, a declaration's instance.

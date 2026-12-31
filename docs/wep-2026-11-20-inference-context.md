@@ -124,7 +124,7 @@ are variables. A site waits only where:
 - the receiver's head is known: a bare variable, or a projection off an open
   variable, needs its head resolved first;
 - every candidate is of one trait, or the one candidate is an inherent method,
-  whose signature then types the site;
+  whose signature then types the site and names no pack still open;
 - the trait's declaration reads no associated type and no type parameter of its
   own;
 - a static call omits no default.
