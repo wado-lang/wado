@@ -1,4 +1,4 @@
-import TranslatedInflatePiece
+import TranslatedInflateFeedZlib
 
 /-!
 # Where a gzip header read in pieces stands
@@ -17,7 +17,7 @@ run a stream fed the member in pieces is held to.
 -/
 
 open Wado Translated Zlib TranslatedInflateStream TranslatedInflateGzip TranslatedInflatePiece
-  TranslatedInflateResume
+  TranslatedInflateResume TranslatedInflateFeed TranslatedInflateFeedZlib
 
 namespace TranslatedInflateGzipScan
 
@@ -134,24 +134,13 @@ theorem gloop_eq (D : ByteArray) (gp : GP) (p : Nat) :
 
 /-! ## Bytes past the input, and before the scan -/
 
-theorem get_app (D M : ByteArray) {i : Nat} (hi : i < D.size) : (D ++ M)[i]! = D[i]! := by
-  rw [TranslatedInflateStored.append_get! _ _ _ (by omega)]
-  simp only [hi, ↓reduceIte]
-
 theorem get_shift (A B : ByteArray) {i : Nat} (hi : i < B.size) : (A ++ B)[i + A.size]! = B[i]! := by
   rw [TranslatedInflateStored.append_get! _ _ _ (by omega)]
   simp only [show ¬ i + A.size < A.size by omega, ↓reduceIte, Nat.add_sub_cancel]
 
-theorem lev_shift (A D : ByteArray) {q n : Nat} (hq : q + n ≤ D.size) : lev (A ++ D) (q + A.size) n = lev D q n :=
-  digits_congr 8 _ _ n fun i hi => by
-    rw [show q + A.size + i = q + i + A.size by omega, get_shift A D (by omega)]
-
-theorem lev_append (D M : ByteArray) {q n : Nat} (hq : q + n ≤ D.size) : lev (D ++ M) q n = lev D q n :=
-  digits_congr 8 _ _ n fun i hi => by rw [get_app D M (by omega)]
-
 theorem memberOk_append (D M : ByteArray) {p : Nat} (hp : p + 4 ≤ D.size) : MemberOk (D ++ M) p ↔ MemberOk D p := by
   unfold MemberOk
-  rw [get_app D M (by omega), get_app D M (by omega), get_app D M (by omega), get_app D M (by omega)]
+  rw [get_append D M (by omega), get_append D M (by omega), get_append D M (by omega), get_append D M (by omega)]
 
 theorem memberOk_shift (A B : ByteArray) {p : Nat} (hp : p + 4 ≤ B.size) :
     MemberOk (A ++ B) (p + A.size) ↔ MemberOk B p := by
@@ -203,8 +192,8 @@ theorem zeroFrom_append (D M : ByteArray) {p : Nat} (hp : p ≤ D.size) (hlt : z
     zeroFrom (D ++ M) p = zeroFrom D p := by
   obtain ⟨a, b, c, d⟩ := zeroFrom_spec D _ p rfl hp
   refine zeroFrom_eq _ a (by rw [ByteArray.size_append]; omega) (fun i h1 h2 => ?_) fun _ => ?_
-  · rw [get_app D M (by omega)]; exact c i h1 h2
-  · rw [get_app D M hlt]; exact d hlt
+  · rw [get_append D M (by omega)]; exact c i h1 h2
+  · rw [get_append D M hlt]; exact d hlt
 
 theorem zeroFrom_append_end (D M : ByteArray) {p : Nat} (hp : p ≤ D.size) (he : zeroFrom D p = D.size) :
     zeroFrom (D ++ M) p = zeroFrom (D ++ M) D.size := by
@@ -213,7 +202,7 @@ theorem zeroFrom_append_end (D M : ByteArray) {p : Nat} (hp : p ≤ D.size) (he 
   obtain ⟨-, -, c', -⟩ := zeroFrom_spec D _ p rfl hp
   refine zeroFrom_eq _ (by omega) b (fun i h1 h2 => ?_) d
   by_cases hi : i < D.size
-  · rw [get_app D M hi]; exact c' i h1 (by omega)
+  · rw [get_append D M hi]; exact c' i h1 (by omega)
   · exact c i (by omega) h2
 
 theorem zeroFrom_shift (A B : ByteArray) {p : Nat} (hp : p ≤ B.size) :
@@ -242,7 +231,7 @@ theorem gpass_settled (D M : ByteArray) {gp : GP} {p : Nat} (hp : p ≤ D.size)
     · exact absurd (by simp only [gpass, h1, ↓reduceIte]) (h .head p)
     have h1' : ¬ (D ++ M).size < p + 4 := by omega
     simp only [gpass, h1, h1', ↓reduceIte, memberOk_append D M (show p + 4 ≤ D.size by omega),
-      get_app D M (show p + 3 < D.size by omega)]
+      get_append D M (show p + 3 < D.size by omega)]
   | fields fl =>
     by_cases h4 : fl.toNat &&& 4 ≠ 0
     · by_cases h1 : D.size < p + 2
