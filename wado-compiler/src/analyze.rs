@@ -651,6 +651,38 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         )
     }
 
+    /// Define each operation of the interface or resource `owner` as a
+    /// function named `owner::operation`, which a `use` may import.
+    fn define_operations(
+        &mut self,
+        module_source: &ModuleSource,
+        owner: &str,
+        operations: &[Function],
+        effects: &[String],
+        visibility: Visibility,
+    ) {
+        for operation in operations {
+            let kind = SymbolKind::Function(FunctionSymbol {
+                params: operation.params.iter().map(|p| p.name.clone()).collect(),
+                return_type: operation
+                    .return_type
+                    .as_ref()
+                    .map(|_| "unknown".to_string()),
+                effects: effects.to_vec(),
+                is_builtin: matches!(module_source, ModuleSource::Core { .. }),
+                cm_import: cm_import_of(&operation.attrs).cloned(),
+            });
+            self.define_unique(
+                module_source,
+                operation.id,
+                &mangle_local_method(owner, &operation.name),
+                kind,
+                visibility,
+                operation.span,
+            );
+        }
+    }
+
     /// Collect all definitions from a module into the symbol table
     fn collect_definitions(&mut self, module: &Module, module_source: &ModuleSource) {
         for item in &module.items {
@@ -697,30 +729,14 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         effect.span,
                     );
 
-                    // Also register each effect method as a function symbol
-                    // with the fully qualified name "{Effect}.{method}"
-                    // This allows importing them via use statements
-                    for method in &effect.methods {
-                        let cm_import = cm_import_of(&method.attrs).cloned();
-
-                        let func_kind = SymbolKind::Function(FunctionSymbol {
-                            params: method.params.iter().map(|p| p.name.clone()).collect(),
-                            return_type: method.return_type.as_ref().map(|_| "unknown".to_string()),
-                            effects: vec![effect.name.clone()], // Effect methods implicitly require their effect
-                            is_builtin: matches!(module_source, ModuleSource::Core { .. }),
-                            cm_import,
-                        });
-
-                        let qualified_name = mangle_local_method(&effect.name, &method.name);
-                        self.define_unique(
-                            module_source,
-                            method.id,
-                            &qualified_name,
-                            func_kind,
-                            effect.visibility,
-                            method.span,
-                        );
-                    }
+                    // An operation requires the effect it belongs to.
+                    self.define_operations(
+                        module_source,
+                        &effect.name,
+                        &effect.methods,
+                        std::slice::from_ref(&effect.name),
+                        effect.visibility,
+                    );
                 }
 
                 Item::Struct(struct_decl) => {
@@ -831,29 +847,14 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         resource.span,
                     );
 
-                    // Register each resource method as a function symbol
-                    // with the fully qualified name "{Resource}::{method}"
-                    for method in &resource.methods {
-                        let cm_import = cm_import_of(&method.attrs).cloned();
-
-                        let func_kind = SymbolKind::Function(FunctionSymbol {
-                            params: method.params.iter().map(|p| p.name.clone()).collect(),
-                            return_type: method.return_type.as_ref().map(|_| "unknown".to_string()),
-                            effects: vec![], // Resource methods don't have effect requirements
-                            is_builtin: matches!(module_source, ModuleSource::Core { .. }),
-                            cm_import,
-                        });
-
-                        let qualified_name = mangle_local_method(&resource.name, &method.name);
-                        self.define_unique(
-                            module_source,
-                            method.id,
-                            &qualified_name,
-                            func_kind,
-                            resource.visibility,
-                            method.span,
-                        );
-                    }
+                    // A resource's operation requires no effect.
+                    self.define_operations(
+                        module_source,
+                        &resource.name,
+                        &resource.methods,
+                        &[],
+                        resource.visibility,
+                    );
                 }
 
                 Item::World(world) => {
