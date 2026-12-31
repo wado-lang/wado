@@ -1,28 +1,26 @@
-use { Color, Image, ImageError, decode, encode_png } from "wado-lang:imager";
+use { Color, Image, ImageError, Samples, decode, encode_png } from "wado-lang:imager";
 
-/// A PNG file of the image `file` holds, upside down.
-fn flipped(file: &ByteList) -> Result<ByteList, ImageError> {
-    let image = decode::<u8>(&file)?;
-    let mut out = Image::<u8>::new(image.width, image.height, image.color);
+/// A PNG file of the image `file` holds, in 8 bits, its colors inverted.
+fn negative(file: &ByteList) -> Result<ByteList, ImageError> {
+    let image = decode(&file)?;
+    let mut bytes = image.samples.to_u8();
+    let channels = image.color.channels();
+    let colors = if image.color.has_alpha() { channels - 1 } else { channels };
     for let y of 0..<image.height {
         for let x of 0..<image.width {
-            let [from, to] = [
-                image.index_of(x, y),
-                out.index_of(x, image.height - 1 - y),
-            ];
-            for let i of 0..<image.color.channels() {
-                out.samples[to + i] = image.samples[from + i];
+            let at = image.index_of(x, y);
+            for let i of at..<at + colors {
+                bytes[i] = 255 - bytes[i];
             }
         }
     }
-    return Result::Ok(encode_png(&out));
+    return Result::Ok(encode_png(&Image { ..image, samples: Samples::U8(bytes) }));
 }
 
 test {
     let file: ByteList = b"P5 1 2 255\n\x10\x20";  // a gray image of Netpbm, 1 by 2
-    let image = decode::<u8>(&flipped(&file).unwrap()).unwrap();
-    assert image.color == Color::Gray;
-    assert image.samples == [0x20, 0x10] as List<u8>;
+    let image = decode(&negative(&file).unwrap()).unwrap();
+    assert image == Image { width: 1, height: 2, color: Color::Gray, samples: Samples::U8([0xEF, 0xDF]) };
 
-    assert flipped(&b"GIF89a") matches { Err(_::UnknownFormat) };
+    assert negative(&b"GIF89a") matches { Err(_::UnknownFormat) };
 }

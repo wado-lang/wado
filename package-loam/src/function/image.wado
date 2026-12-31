@@ -120,16 +120,9 @@ internal fn resize(op: ResizeOp, decomposed: &mut Decomposed, body: &mut Functio
             )?;
         };
         if mode == "nearest" {
-            let half = body.constant(0.5);
-            let nearest = match rounding {
-                "round_prefer_floor" => body.unary(_::Ceil, &body.binary(_::Sub, &x, &half)),
-                "round_prefer_ceil" => body.unary(_::Floor, &body.binary(_::Add, &x, &half)),
-                "floor" => body.unary(_::Floor, &x),
-                "ceil" => body.unary(_::Ceil, &x),
-                other => {
-                    return Result::Err(`${site}: nearest_mode ${other} is none ONNX defines`);
-                },
-            };
+            let nearest = nearest_position(&mut body, &x, rounding).ok_or(
+                `${site}: nearest_mode ${rounding} is none ONNX defines`,
+            )?;
             y = read_along(&mut body, &y, r.axis, &body.cast_to(nearest, ElementKind::I64), &before);
             continue;
         }
@@ -373,6 +366,19 @@ fn sized_axes(
         resized.push(Resized { axis, length, scale, known });
     }
     return Result::Ok(resized);
+}
+
+/// The whole position each of `x` reads, as `nearest_mode` rounds it, or `None`
+/// where it is `mode` that ONNX does not define.
+fn nearest_position(body: &mut FunctionBody, x: &String, mode: String) -> Option<String> {
+    let half = body.constant(0.5);
+    return match mode {
+        "round_prefer_floor" => Option::Some(body.unary(_::Ceil, &body.binary(_::Sub, &x, &half))),
+        "round_prefer_ceil" => Option::Some(body.unary(_::Floor, &body.binary(_::Add, &x, &half))),
+        "floor" => Option::Some(body.unary(_::Floor, &x)),
+        "ceil" => Option::Some(body.unary(_::Ceil, &x)),
+        _ => null,
+    };
 }
 
 /// Where along an axis of `before` elements the samples `x` of `r` lie, as

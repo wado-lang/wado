@@ -930,6 +930,58 @@ use {*} from "core:cli";         // Wildcard not allowed
 
 Without braces, `use println from "core:cli"` is a namespace import named `println`, so the function is `println::println`.
 
+### Circular Imports
+
+Modules may import each other, directly or through others:
+
+<!-- {"fixture":"spec_modules_circular_import.wado"} -->
+
+```wado
+use { Folder } from "./sub/spec_modules_folder.wado";
+
+pub variant Entry {
+    File(i32),
+    Folder(Folder),
+}
+
+test {
+    let inner = Folder { entries: [Entry::File(2), Entry::File(3)] };
+    let outer = Folder { entries: [Entry::File(1), Entry::Folder(inner)] };
+    assert outer.size() == 6;
+}
+```
+
+<!-- {"fixture":"sub/spec_modules_folder.wado"} -->
+
+```wado
+use { Entry } from "../spec_modules_circular_import.wado";
+
+pub struct Folder {
+    pub entries: List<Entry>,
+}
+
+impl Folder {
+    pub fn size(&self) -> i32 {
+        let mut total = 0;
+        for let entry of &self.entries {
+            total += match &entry {
+                File(size) => size,
+                Folder(folder) => folder.size(),
+            };
+        }
+        return total;
+    }
+}
+```
+
+An import only makes names visible, so no module comes first. What may not be
+circular is what the names stand for:
+[global initializers](./spec-expressions.md#initialization-order) and
+[re-exports](#re-exports-pub-use).
+
+A package that wants its modules in layers states which modules may use an item,
+with [path-scoped reach](#path-scoped-reach).
+
 ## Renaming Imports
 
 `as` binds an imported name under a local one, for an item and an effect
@@ -994,7 +1046,7 @@ Re-export rules:
 - A re-exported name is the item it names, not a copy: a re-exported type is the
   same type, and a re-exported effect the same effect
 - Re-export chains are resolved transparently (A re-exports from B, B re-exports from C)
-- Circular re-exports are prohibited
+- A chain of re-exports that comes back to itself names no item, and is a compile error. Two modules may re-export different items of each other
 - Only named items can be re-exported. A namespace (`pub use utils from "..."`) and a nameless import (`pub use _ from "..."`) are compile errors.
 - `export use` names types only, and publishes each one in the importing
   package's Component Model interface

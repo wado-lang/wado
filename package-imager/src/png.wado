@@ -1,23 +1,38 @@
 //! PNG files, as the W3C's Portable Network Graphics (PNG) Specification
-//! defines them. Every ancillary chunk but `tRNS` is left out of the image:
-//! "Ancillary chunks may be ignored by a decoder."
+//! defines them. Every ancillary chunk but `tRNS` and `eXIf` is left out of the
+//! image: "Ancillary chunks may be ignored by a decoder."
 
 use { BEST_COMPRESSION, Format, compress, crc32, crc32_init, decode } from "core:deflate";
 use { Budget } from "./budget.wado";
-use { Color, Image, ImageError, Sample, malformed, sample_bytes, to_sample } from "./image.wado";
-use { Area, packed_number } from "./numbers.wado";
+use { Color } from "./color.wado";
+use { ImageError, malformed } from "./error.wado";
+use { Image } from "./image.wado";
+use { Area, most_of, packed_number } from "./numbers.wado";
+use { Orientation } from "./orientation.wado";
+use { Raster } from "./raster.wado";
 use { ByteOrder, Reader } from "./reader.wado";
+use { Sample, is_deep, sample_bytes, to_sample } from "./sample.wado";
 
 internal global PNG_SIGNATURE: ByteList = b"\x89PNG\r\n\x1a\n";
 
 /// The image of a file that begins with `PNG_SIGNATURE`.
-internal fn read_png<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
+internal fn read_png(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
     let chunks = Chunks::of(&bytes)?;
     let header = PngHeader::of(&chunks.header)?;
+    return Result::Ok(
+        if is_deep(most_of(header.depth)) {
+            chunks.orientation.shown(read_raster::<u16>(&chunks, &header, &mut budget)?);
+        } else {
+            chunks.orientation.shown(read_raster::<u8>(&chunks, &header, &mut budget)?);
+        },
+    );
+}
+
+fn read_raster<S: Sample>(chunks: &Chunks, header: &PngHeader, budget: &mut Budget) -> Result<Raster<S>, ImageError> {
     let transparency = Transparency::of(&chunks, &header)?;
     let is_gray = header.color matches { _::Gray | _::GrayAlpha };
     let has_alpha = header.color.has_alpha() || transparency != Transparency::Opaque;
-    let canvas = budget.canvas(header.area, Color::of(is_gray, has_alpha))?;
+    let canvas = budget.canvas::<S>(header.area, Color::of(is_gray, has_alpha))?;
     let passes = header.passes();
     let mut held = 0 as i64;
     for let pass of &passes {
@@ -33,7 +48,7 @@ internal fn read_png<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Resul
     if lines.len() as i64 != held {
         return malformed();
     }
-    let mut image = Image::<S>::over(canvas);
+    let mut image = Raster::<S>::over(canvas);
     let mut at = 0;
     for let pass of &passes {
         let stride = header.line_bytes(pass.width);
@@ -44,7 +59,7 @@ internal fn read_png<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Resul
             at += 1 + stride;
         }
     }
-    return Result::Ok(image);
+    return Result::Ok(move image);
 }
 
 /// What a file's chunks hold.
@@ -53,6 +68,12 @@ struct Chunks {
     palette: ByteSlice,
     /// The `tRNS` chunk.
     transparency: Option<ByteSlice>,
+    /// What the `eXIf` chunk states. It may be out of date where a program edited
+    /// the image and kept the chunk, so the specification recommends "that unless
+    /// a decoder has independent knowledge of the validity of the Exif data, the
+    /// data should be considered to be of historical value only". It is followed
+    /// all the same: a photo that lies on its side is the likelier harm.
+    orientation: Orientation,
     /// "The compressed datastream is then the concatenation of the contents of
     /// the data fields of all the IDAT chunks".
     image: ByteList,
@@ -64,7 +85,13 @@ impl Chunks {
     /// with an IEND chunk."
     fn of(bytes: &ByteSlice) -> Result<Chunks, ImageError> {
         let none = bytes.slice(0, 0);
-        let mut chunks = Chunks { header: none, palette: none, transparency: null, image: [] };
+        let mut chunks = Chunks {
+            header: none,
+            palette: none,
+            transparency: null,
+            orientation: Orientation::upright(),
+            image: [],
+        };
         let mut file = Reader::of(&bytes, ByteOrder::MostFirst);
         file.take(PNG_SIGNATURE.len() as i64)?;
         let mut is_first = true;
@@ -89,6 +116,8 @@ impl Chunks {
                 chunks.palette = data;
             } else if kind == b"tRNS" {
                 chunks.transparency = Option::Some(data);
+            } else if kind == b"eXIf" {
+                chunks.orientation = Orientation::of_exif(&data);
             } else if kind == b"IDAT" {
                 chunks.image.extend(&(data.to_list() as ByteList));
             } else if kind == b"IEND" {
@@ -326,7 +355,7 @@ fn paeth(a: i32, b: i32, c: i32) -> i32 {
 /// past `palette`: "any out-of-range pixel value found in the image data is an
 /// error."
 fn draw<S: Sample>(
-    image: &mut Image<S>,
+    image: &mut Raster<S>,
     header: &PngHeader,
     palette: &ByteSlice,
     transparency: &Transparency,
@@ -335,7 +364,7 @@ fn draw<S: Sample>(
     line: &ByteSlice,
 ) -> Option<()> {
     let y = pass.y + row * pass.down;
-    let most = (1 << header.depth) as i64 - 1;
+    let most = most_of(header.depth);
     let channels = header.channels();
     for let i of 0..<pass.width {
         let to = image.index_of(pass.x + i * pass.across, y);
@@ -375,11 +404,14 @@ fn draw<S: Sample>(
 }
 
 /// `image` as a PNG file, which holds every sample as it is.
-pub fn encode_png<S: Sample>(image: &Image<S>) -> ByteList
+pub fn encode_png(image: &Image) -> ByteList
     contract image.width > 0 && image.height > 0
-    contract image.samples.len() == image.width * image.height * image.color.channels()
+    contract image.samples.len() as i64 == image.stated_samples()
 {
-    let sample_bytes = sample_bytes::<S>();
+    let [depth, lines] = match &image.samples {
+        U8(samples) => [8, scanlines(&samples, image.height, image.color.channels())],
+        U16(samples) => [16, scanlines(&samples, image.height, image.color.channels())],
+    };
     let mut header: ByteList = [];
     header.push_be(image.width as u32);
     header.push_be(image.height as u32);
@@ -390,30 +422,35 @@ pub fn encode_png<S: Sample>(image: &Image<S>) -> ByteList
         _::Rgba => 6,
     };
     // The compression and the filter method there is one of, and no interlacing.
-    header.extend(&[8 * sample_bytes as u8, color_type as u8, 0, 0, 0]);
-
-    let per_row = image.width * image.color.channels();
-    let pixel_bytes = image.color.channels() * sample_bytes;
-    let mut lines = ByteList::with_capacity((per_row * sample_bytes + 1) * image.height);
-    let mut above = ByteList::filled(per_row * sample_bytes, 0);
-    for let y of 0..<image.height {
-        let mut row = ByteList::with_capacity(per_row * sample_bytes);
-        for let i of y * per_row..<(y + 1) * per_row {
-            let value = image.samples[i].value();
-            if sample_bytes == 2 {
-                row.push((value >> 8) as u8);
-            }
-            row.push((value & 0xFF) as u8);
-        }
-        lines.extend(&filtered(&row, &above, pixel_bytes));
-        above = row;
-    }
+    header.extend(&[depth as u8, color_type as u8, 0, 0, 0]);
 
     let mut file = PNG_SIGNATURE;
     push_chunk(&mut file, b"IHDR", &header);
     push_chunk(&mut file, b"IDAT", &compress(&lines, Format::Zlib, BEST_COMPRESSION));
     push_chunk(&mut file, b"IEND", &[]);
     return file;
+}
+
+/// The scanlines of `samples`, which are `height` rows of pixels of `channels`
+/// each, filtered.
+fn scanlines<S: Sample>(samples: &List<S>, height: i32, channels: i32) -> ByteList {
+    let sample_bytes = sample_bytes::<S>();
+    let per_row = samples.len() / height;
+    let mut lines = ByteList::with_capacity((per_row * sample_bytes + 1) * height);
+    let mut above = ByteList::filled(per_row * sample_bytes, 0);
+    for let y of 0..<height {
+        let mut row = ByteList::with_capacity(per_row * sample_bytes);
+        for let i of y * per_row..<(y + 1) * per_row {
+            let value = samples[i].value();
+            if sample_bytes == 2 {
+                row.push((value >> 8) as u8);
+            }
+            row.push((value & 0xFF) as u8);
+        }
+        lines.extend(&filtered(&row, &above, channels * sample_bytes));
+        above = row;
+    }
+    return lines;
 }
 
 /// The scanline `row`, which follows `above`, after its filter type: "select the

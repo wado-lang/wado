@@ -52,6 +52,8 @@ use {
     narrow_columns,
     product_params,
     push_all,
+    push_gathered,
+    push_operands,
     push_signed,
     push_view,
     quantized_chunk,
@@ -287,9 +289,7 @@ impl WebGpuBackend {
         let out = self.new_tensor(extents, rounds_to_f16(&op));
         let [x, y] = grid(count);
         let mut params = element_params(count, x, &extents);
-        for let o of bound.views {
-            push_view(&mut params, o.offset, &stretched(&o, &extents));
-        }
+        push_operands(&mut params, &bound.views, &extents);
         let key = ShaderKey::Elementwise([op, bound.bindings, extents.len()]);
         let mut spans = bound.spans;
         spans.push(fresh(&out));
@@ -324,9 +324,7 @@ impl WebGpuBackend {
         let [x, y] = if serial { grid(rows) } else { spread(rows) };
         let mut params: List<u32> = [rows as u32, (if serial { x * LANES } else { x }) as u32, row as u32];
         push_all(&mut params, &extents);
-        for let o of bound.views {
-            push_view(&mut params, o.offset, &stretched(&o, &extents));
-        }
+        push_operands(&mut params, &bound.views, &extents);
         let key = ShaderKey::Rows([op, bound.bindings, rank, row_axes, reduced, serial]);
         let mut spans = bound.spans;
         spans.push(fresh(&out));
@@ -647,10 +645,7 @@ impl WebGpuBackend {
             &space,
             &bv.extents,
         );
-        for let i of read..<bound.views.len() {
-            let o = bound.views[i];
-            push_view(&mut params, o.offset, &stretched(&o, &space));
-        }
+        push_operands(&mut params, &bound.views[read..<bound.views.len()].to_list(), &space);
         let op = match &then {
             Some(e) => e.op,
             null => operand(0),
@@ -781,10 +776,7 @@ impl WebGpuBackend {
         let target = self.span_of(&out)?;
         let [x, y] = grid(total);
         let mut params = element_params(total, x, &flat);
-        let mut across = data.strides;
-        across[axis] = 0;
-        push_view(&mut params, rebased(&data, &source), &across);
-        push_signed(&mut params, data.strides[axis]);
+        push_gathered(&mut params, &data, rebased(&data, &source), axis);
         params.push(rebased(&whole, &by) as u32);
         push_view(&mut params, 0, &out.strides);
         params.push((data.extents[axis] - 1) as u32);
@@ -820,10 +812,7 @@ impl WebGpuBackend {
         if let Some(source) = self.span_of(&picked) && let Some(target) = self.span_of(&part) {
             let [x, y] = grid(count);
             let mut params = element_params(count, x, &part.extents);
-            let mut across = data.strides;
-            across[axis] = 0;
-            push_view(&mut params, rebased(&data, &source), &across);
-            push_signed(&mut params, data.strides[axis]);
+            push_gathered(&mut params, &data, rebased(&data, &source), axis);
             params.push(lo as u32);
             push_view(&mut params, rebased(&part, &target), &part.strides);
             let indices = Span { slot: index_slot, first: 0, count: words.len() };

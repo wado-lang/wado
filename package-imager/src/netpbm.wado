@@ -3,12 +3,16 @@
 //! define them.
 
 use { Budget, Canvas } from "./budget.wado";
-use { Color, Image, ImageError, Sample, to_sample } from "./image.wado";
+use { Color } from "./color.wado";
+use { ImageError, malformed } from "./error.wado";
+use { Image } from "./image.wado";
 use { Area, packed_number } from "./numbers.wado";
+use { Raster, finished } from "./raster.wado";
 use { ByteOrder } from "./reader.wado";
+use { Sample, is_deep, to_sample } from "./sample.wado";
 
 /// The first image of a file whose magic number is `P1` to `P6`.
-internal fn read_netpbm<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
+internal fn read_netpbm(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
     let mut text = TextReader { bytes, at: 2 };
     let [width, height] = [
         text.number().ok_or(ImageError::Malformed)?,
@@ -16,30 +20,38 @@ internal fn read_netpbm<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Re
     ];
     let area = Area::of(width, height)?;
     let color = if bytes[1] == b'3' || bytes[1] == b'6' { Color::Rgb } else { Color::Gray };
-    return read_raster(&bytes, text, budget.canvas(area, color)?).ok_or(ImageError::Malformed);
+    // PBM has no Maxval: "Each bit represents a pixel: 1 is black, 0 is white."
+    let most = if is_bitmap(&bytes) { 1 } else { text.number().ok_or(ImageError::Malformed)? };
+    if !(1 <= most < 65536) {
+        return malformed();
+    }
+    text.end_header().ok_or(ImageError::Malformed)?;
+    let image = if is_deep(most) {
+        read_raster::<u16>(&bytes, text, most, budget.canvas::<u16>(area, color)?).map(&|r| finished(move r));
+    } else {
+        read_raster::<u8>(&bytes, text, most, budget.canvas::<u8>(area, color)?).map(&|r| finished(move r));
+    };
+    return image.ok_or(ImageError::Malformed);
 }
 
-/// The image over `canvas` whose Maxval and samples follow in `header`, or null
-/// where the file breaks its format.
-fn read_raster<S: Sample>(bytes: &ByteSlice, header: TextReader, canvas: Canvas) -> Option<Image<S>> {
+fn is_bitmap(bytes: &ByteSlice) -> bool {
+    return bytes[1] == b'1' || bytes[1] == b'4';
+}
+
+/// The raster over `canvas` whose samples, of `0..=most`, follow in `header`, or
+/// null where the file breaks its format.
+fn read_raster<S: Sample>(bytes: &ByteSlice, header: TextReader, most: i64, canvas: Canvas) -> Option<Raster<S>> {
     let area = canvas.area();
     let mut text = header;
-    let magic = bytes[1] - b'0';
-    let is_plain = magic <= 3;
-    let is_bitmap = magic % 3 == 1;
-    // PBM has no Maxval: "Each bit represents a pixel: 1 is black, 0 is white."
-    let most = if is_bitmap { 1 } else { text.number()? };
-    if !(1 <= most < 65536) {
-        return null;
-    }
-    text.end_header()?;
+    let is_plain = bytes[1] <= b'3';
+    let is_bitmap = is_bitmap(&bytes);
     let channels = canvas.color().channels();
     if is_plain {
         // Each sample takes a character at least.
         if area.pixels() * channels > bytes.len() {
             return null;
         }
-        let mut image = Image::<S>::over(canvas);
+        let mut image = Raster::<S>::over(canvas);
         for let i of 0..<image.samples.len() {
             let sample = if is_bitmap { 1 - text.bit()? } else { text.number()? };
             if sample > most {
@@ -54,7 +66,7 @@ fn read_raster<S: Sample>(bytes: &ByteSlice, header: TextReader, canvas: Canvas)
     if stride as i64 * area.height() as i64 > (bytes.len() - text.at) as i64 {
         return null;
     }
-    let mut image = Image::<S>::over(canvas);
+    let mut image = Raster::<S>::over(canvas);
     for let i of 0..<image.samples.len() {
         let sample = if is_bitmap {
             let row = text.at + i / area.width() * stride;

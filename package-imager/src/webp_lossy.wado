@@ -1,17 +1,19 @@
 //! The key frame of a WebP file's `VP8 ` chunk, as RFC 6386 defines it.
 
 use { Budget, Canvas } from "./budget.wado";
-use { Color, Image, ImageError, malformed } from "./image.wado";
+use { Color } from "./color.wado";
+use { ImageError, malformed } from "./error.wado";
 use { STUDIO } from "./luma.wado";
 use { Area, zigzag } from "./numbers.wado";
-use { Plane, PlaneAxis, color_image } from "./plane.wado";
+use { Plane, PlaneAxis, color_raster } from "./plane.wado";
+use { Raster } from "./raster.wado";
 use { ByteOrder, Reader } from "./reader.wado";
 use { FilterKind, Smoothing, smooth } from "./webp_lossy_filter.wado";
 use { COEFFICIENT_ODDS, COEFFICIENT_UPDATE_ODDS, SUBBLOCK_MODE_ODDS } from "./webp_lossy_odds.wado";
 use { BlockMode, Coefficients, MEANS, Rebuilt, SubblockMode } from "./webp_lossy_prediction.wado";
 
 /// The image of a `VP8 ` chunk.
-internal fn read_lossy(chunk: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
+internal fn read_lossy(chunk: &ByteSlice, budget: &mut Budget) -> Result<Raster<u8>, ImageError> {
     let mut data = Reader::of(&chunk, ByteOrder::LeastFirst);
     // "0 for key frames", a version of "0 - 3", and "1 when current frame is
     // for display".
@@ -26,13 +28,13 @@ internal fn read_lossy(chunk: &ByteSlice, budget: &mut Budget) -> Result<Image<u
         data.long(2)? & 0x3FFF,
     ];
     let area = Area::of(width, height)?;
-    let canvas = budget.canvas(area, Color::Rgb)?;
+    let canvas = budget.canvas::<u8>(area, Color::Rgb)?;
     let mut bits = OddBits::over(data.take((tag >> 5) as i64)?);
     let header = FrameHeader::read(&mut bits);
     let partitions = partitions_of(&mut data, header.partitions)?;
     let mut frame = Frame::of(area, header);
     frame.decode(&mut bits, partitions).ok_or(ImageError::Malformed)?;
-    return Result::Ok((move frame).image(canvas));
+    return Result::Ok((move frame).raster(canvas));
 }
 
 /// The data of the coefficients: the size of each partition but the last, "in 3
@@ -568,7 +570,7 @@ impl Frame {
         }
     }
 
-    fn image(self, canvas: Canvas) -> Image<u8> {
+    fn raster(self, canvas: Canvas) -> Raster<u8> {
         let area = canvas.area();
         // Of `parts` halves of the image's samples along each axis.
         let plane = |rebuilt: Rebuilt, parts: i32| {
@@ -586,7 +588,7 @@ impl Frame {
         let mut planes = move planes;
         let red = plane(planes.pop().unwrap(), 1);
         let blue = plane(planes.pop().unwrap(), 1);
-        return color_image(plane(planes.pop().unwrap(), 2), move blue, move red, canvas, Option::Some(STUDIO));
+        return color_raster(plane(planes.pop().unwrap(), 2), move blue, move red, canvas, Option::Some(STUDIO));
     }
 }
 

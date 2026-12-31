@@ -4,11 +4,13 @@
 //! blue in bits 7..0".
 
 use { Budget } from "./budget.wado";
-use { Color, Image, ImageError, malformed } from "./image.wado";
+use { Color } from "./color.wado";
+use { ImageError, malformed } from "./error.wado";
 use { Area } from "./numbers.wado";
+use { Raster } from "./raster.wado";
 
 /// The image of a `VP8L` chunk.
-internal fn read_lossless(chunk: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
+internal fn read_lossless(chunk: &ByteSlice, budget: &mut Budget) -> Result<Raster<u8>, ImageError> {
     // "1-byte signature 0x2f"
     if chunk.get(0) != Option::Some(0x2F) {
         return malformed();
@@ -21,14 +23,14 @@ internal fn read_lossless(chunk: &ByteSlice, budget: &mut Budget) -> Result<Imag
         return malformed();
     }
     let area = Area::of(width as i64, height as i64)?;
-    budget.canvas(area, Color::Rgb)?;
+    budget.canvas::<u8>(area, Color::Rgb)?;
     let pixels = read_stream(&mut bits, width, height, &mut budget)?;
     // "The alpha_is_used bit is a hint only and SHOULD NOT impact decoding."
     let has_alpha = is_alpha_used || pixels.into_iter().any(&|pixel| pixel >> 24 != 255);
     let color = Color::of(false, has_alpha);
     let channels = color.channels();
     // Only the pixels tell whether there is an opacity.
-    let mut image = Image::<u8>::over(budget.canvas(area, color)?);
+    let mut image = Raster::<u8>::over(budget.canvas::<u8>(area, color)?);
     for let [i, pixel] of pixels.into_iter().enumerate() {
         image.samples[i * channels] = (pixel >> 16 & 0xFF) as u8;
         image.samples[i * channels + 1] = (pixel >> 8 & 0xFF) as u8;

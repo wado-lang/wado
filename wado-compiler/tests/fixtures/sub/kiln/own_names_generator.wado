@@ -1,7 +1,9 @@
-// A Kiln generator declaring types under the names `core:kiln` gives the
-// request adapter's own types.
+#![no_prelude]
+// A Kiln generator declaring types under the names `core:kiln` and the prelude
+// give the request adapter's own types.
 
 use { Request, Response, OutputFile, Error } from "core:kiln";
+use { Result } from "core:prelude";
 
 struct InputFile { size: i32 }
 
@@ -9,12 +11,17 @@ struct NoOptions { size: i32 }
 
 struct KilnLogSink { size: i32 }
 
+struct List { size: i32 }
+
+struct String { size: i32 }
+
 export fn generate(req: Request) -> Result<Response, Error> {
-    let sizes = [InputFile { size: 1 }.size, NoOptions { size: 2 }.size, KilnLogSink { size: 4 }.size];
+    let sizes = [InputFile { size: 1 }.size, NoOptions { size: 2 }.size, KilnLogSink { size: 4 }.size,
+        List { size: 8 }.size, String { size: 16 }.size];
     return Result::Ok(Response {
         files: [OutputFile {
             path: "out.wado",
-            content: `${req.origin().header()}pub fn total() -> i32 { return ${sizes.0 + sizes.1 + sizes.2}; }`,
+            content: `${req.origin().header()}pub fn total() -> i32 { return ${sizes.0 + sizes.1 + sizes.2 + sizes.3 + sizes.4}; }`,
             is_entry: true,
         }],
     });

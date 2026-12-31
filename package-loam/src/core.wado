@@ -1,5 +1,18 @@
 //! The core operations stage 0 writes each ONNX node in, which every analysis
 //! after it reads. See The Core IR in `docs/design.md`.
+//!
+//! A new operation is stated and computed in these places, and the build of Loam
+//! stops at each until it is:
+//!
+//! - `ComputedOp::facts` holds a row of what the analyses read of it.
+//! - `infer.wado` gives its shape, `fold.wado` its value where the build knows
+//!   its operands, `rows.wado` whether it keeps the rows of a batch apart, and
+//!   `emit/ops.wado` its call.
+//! - A method of `Graph` in `runtime/hlo.wado`, where none computes it yet, is
+//!   implemented by each backend.
+//!
+//! An ONNX operator that becomes core operations is listed in `is_core` of
+//! `decompose.wado` and written there. Loam refuses one that is not listed.
 
 use { Named, TEXT_DTYPE } from "./element.wado";
 use { Applied, Form, Graph, Known, Located, MapKey, Node, Origin, TextTensor } from "./graph.wado";
@@ -1003,18 +1016,48 @@ impl<Op> CoreNode<Op> {
     }
 }
 
-/// What the analyses read of an operation beyond its attributes.
+/// What the analyses read of an operation beyond its attributes. No field has a
+/// default, so an operation states each.
 pub struct OpFacts {
-    /// Whether it computes each element from its operands' at that position,
-    /// which numpy's broadcast aligns at their ends.
-    pub elementwise: bool = false,
+    pub placing: Placing,
     /// The operands it reads as the build knows them rather than by their
     /// elements, as a range reads its bounds and an attention its sequence
     /// lengths.
-    pub known_operands: KnownOperands = KnownOperands::These([]),
-    /// The axis of its first operand it gathers along, where it gathers the
-    /// slices its second operand's indices name.
-    pub gather_axis: Option<i32> = null,
+    pub known_operands: KnownOperands,
+    /// What the operands it computes from hold, one element alike: a scatter's
+    /// indices are not among them. `None` where they differ, or where it moves
+    /// elements and computes from none.
+    pub computes: Option<Computes>,
+    pub padding: PaddingRead,
+}
+
+/// Where an operation takes each element of its result from.
+pub variant Placing {
+    /// Its operands' elements at that position, which numpy's broadcast aligns
+    /// at their ends.
+    Elementwise,
+    /// Its operand's elements in their order, under other extents.
+    Regrouped,
+    /// The slices of its first operand along this axis that its second
+    /// operand's indices name.
+    Gathered(i32),
+    /// Elsewhere, as the operation defines.
+    Own,
+}
+
+/// What an operation does with the padding of an axis padded to a capacity.
+pub variant PaddingRead {
+    /// Keeps it apart from the valid elements, or reads it masked to its
+    /// identity.
+    Apart,
+    /// Cuts its first operand along this axis, so padding lands inside a part.
+    Cut(i32),
+    /// Slides a window over its first operand's axes past the batch.
+    Windowed,
+    /// Writes at each index of its second operand, the padding's among them.
+    Written,
+    /// Runs once for each slice of this operand along its first axis.
+    Scanned(i32),
 }
 
 /// Which operands an operation reads as the build knows them.
@@ -1039,7 +1082,8 @@ impl RunOp {
         return match &self {
             Computed(c) => c.facts(),
             Attention(_) => ATTENTION_FACTS,
-            _::If | Scan(_) | Host(_) => OpFacts {},
+            Scan(states) => OpFacts { ..OWN_FACTS, padding: PaddingRead::Scanned(states) },
+            _::If | Host(_) => OWN_FACTS,
         };
     }
 
@@ -1053,8 +1097,21 @@ impl RunOp {
     }
 }
 
+/// What holds of an operation whose regions or whose host work decide the rest.
+pub global OWN_FACTS: OpFacts = OpFacts {
+    placing: Placing::Own,
+    known_operands: KnownOperands::These([]),
+    computes: null,
+    padding: PaddingRead::Apart,
+};
+
 /// An attention reads its lengths as the build knows them.
-pub global ATTENTION_FACTS: OpFacts = OpFacts { known_operands: KnownOperands::These([SEQUENCE_LENGTHS, TOTAL_LENGTH]) };
+pub global ATTENTION_FACTS: OpFacts = OpFacts {
+    placing: Placing::Own,
+    known_operands: KnownOperands::These([SEQUENCE_LENGTHS, TOTAL_LENGTH]),
+    computes: Option::Some(Computes::Floats),
+    padding: PaddingRead::Apart,
+};
 
 /// The elements an operation computes in.
 pub enum Computes {
@@ -1091,31 +1148,55 @@ impl Display for Computes {
 }
 
 impl ComputedOp {
-    /// What both operands of an arithmetic or a comparison compute in, one
-    /// element alike. `Power`'s exponent may be of another type.
-    pub fn paired_in(&self) -> Option<Computes> {
-        return match &self {
-            Binary(k) => Option::Some(match k {
-                _::Power => Computes::Floats,
-                _::And | _::Or | _::Xor => Computes::Bits,
-                _ => Computes::Numbers,
-            }),
-            Compare(direction) => Option::Some(
-                if direction matches { _::Eq | _::Ne } { Computes::Anything } else { Computes::Numbers },
-            ),
-            _ => null,
-        };
-    }
-
     /// One row per operation, so a new one states every fact in one place.
     pub fn facts(&self) -> OpFacts {
+        let row = |placing: Placing, known_operands: KnownOperands, computes: Option<Computes>, padding: PaddingRead| OpFacts {
+            placing,
+            known_operands,
+            computes,
+            padding,
+        };
+        let none = KnownOperands::These([]);
+        let [floats, numbers] = [
+            Option::Some(Computes::Floats),
+            Option::Some(Computes::Numbers),
+        ];
         return match &self {
-            Unary(_) | Binary(_) | Compare(_) | _::Select | Convert(_) | BitCast(_) => OpFacts { elementwise: true },
-            _::Range | Fill(_) => OpFacts { known_operands: KnownOperands::Every },
-            _::Expand => OpFacts { known_operands: KnownOperands::These([1]) },
-            Gather(axis) => OpFacts { gather_axis: Option::Some(axis) },
-            PackedGather(_) => OpFacts { gather_axis: Option::Some(0) },
-            Scatter(_) | Running(_) | ArgSort(_) | Reduce(_) | ArgMax(_) | Softmax(_) | Reshape(_) | Carry(_) | Transpose(_) | Concat(_) | Slice(_) | Part(_) | MatMul(_) | Gemm(_) | Conv(_) | Pool(_) | PackedMatMul(_) | Experts(_) => OpFacts {},
+            Unary(_) => row(_::Elementwise, none, floats, _::Apart),
+            // `Power`'s exponent may be of another element.
+            Binary(k) => row(
+                _::Elementwise,
+                none,
+                Option::Some(
+                    match k {
+                        _::Power => Computes::Floats,
+                        _::And | _::Or | _::Xor => Computes::Bits,
+                        _::Add | _::Divide | _::Maximum | _::Minimum | _::Multiply | _::Remainder | _::ShiftLeft | _::ShiftRightArithmetic | _::Subtract => Computes::Numbers,
+                    },
+                ),
+                _::Apart,
+            ),
+            Compare(_::Eq | _::Ne) => row(_::Elementwise, none, Option::Some(Computes::Anything), _::Apart),
+            Compare(_) => row(_::Elementwise, none, numbers, _::Apart),
+            _::Select | Convert(_) | BitCast(_) => row(_::Elementwise, none, null, _::Apart),
+            _::Range => row(_::Own, _::Every, numbers, _::Apart),
+            Fill(_) => row(_::Own, _::Every, null, _::Apart),
+            _::Expand => row(_::Own, KnownOperands::These([1]), null, _::Apart),
+            Gather(axis) => row(Placing::Gathered(axis), none, null, _::Apart),
+            PackedGather(_) => row(Placing::Gathered(0), none, null, _::Apart),
+            Reshape(_) | Carry(_) => row(_::Regrouped, none, null, _::Apart),
+            Transpose(_) | Concat(_) | Slice(_) => row(_::Own, none, null, _::Apart),
+            Part(run) => row(_::Own, none, null, PaddingRead::Cut(run.axis)),
+            Scatter(null) => row(_::Own, none, Option::Some(Computes::Anything), _::Written),
+            Scatter(_) => row(_::Own, none, numbers, _::Written),
+            Reduce({ reducer: _::Mean, .. }) => row(_::Own, none, floats, _::Apart),
+            Reduce(_) | ArgSort(_) => row(_::Own, none, numbers, _::Apart),
+            Running({ fold: _::LogSumExp, .. }) => row(_::Own, none, floats, _::Apart),
+            Running(_) => row(_::Own, none, numbers, _::Apart),
+            ArgMax(_) | Softmax(_) | MatMul(_) | Gemm(_) => row(_::Own, none, floats, _::Apart),
+            Conv(_) | Pool(_) => row(_::Own, none, floats, _::Windowed),
+            // A packed weight and the floats beside it differ in element.
+            PackedMatMul(_) | Experts(_) => row(_::Own, none, null, _::Apart),
         };
     }
 }

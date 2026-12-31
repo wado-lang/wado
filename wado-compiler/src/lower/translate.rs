@@ -50,7 +50,7 @@ use crate::nir_value_graph::{ValueId, ValueKind, ValuePool, null_kind};
 use crate::optimize::pass_dump;
 use crate::parallel::Executor;
 use crate::primitive::PrimitiveType;
-use crate::reflect_marker::{BridgeCallee, bridge_callee};
+use crate::reflect_marker::{BridgeCallee, bridge_callee, tag_subject};
 use crate::tir::{
     CallArg, CaptureSource, ClosureFunctor, FunctionRef, GlobalInit, LetStorage, MonomorphInfo,
     ResolvedType, StructDef, StructFields, TirBlock, TirCapture, TirEnum, TirEnumCase, TirExpr,
@@ -2671,13 +2671,18 @@ impl FunctionTranslator<'_, '_> {
         type_args: &[tir::TypeId],
         args: &[CallArg],
     ) -> Option<ExprKind> {
-        if func.is_intrinsic(Intrinsic::VariantTag) && args.len() == 1 {
+        let tag_subject = tag_subject(&self.base.type_table.borrow(), func, args);
+        if let Some(variant_ty) = tag_subject {
             // The `&V` receiver matches the marker's argument, so `discriminant`
             // is the single lowering for the tag read.
-            let arg_ty = args[0].expr.type_id;
             let callee = {
                 let tt = self.base.type_table.borrow();
+<<<<<<< HEAD
                 let variant_ty = tt.peel_refs(arg_ty);
+||||||| 886841fcb64
+                let variant_ty = tt.peel_spelled_refs(arg_ty);
+=======
+>>>>>>> origin/main
                 // A plain variant carries the tag read as a trait method on its
                 // declaration. A generic one has no instantiated declaration,
                 // so it uses the per-instance helper minted post-monomorphize.

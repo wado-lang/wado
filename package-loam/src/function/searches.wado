@@ -529,6 +529,26 @@ impl Beams {
         return body.binary(_::Div, &sums, &body.binary(_::Pow, &length, &self.penalty));
     }
 
+    /// The sums of the `count` beams of each of the `rows` prompts before the
+    /// first step, and the sequences that have ended by then, none.
+    fn at_start(&self, body: &mut FunctionBody, rows: &String, count: &String) -> [String, Ended] {
+        // The beams of a prompt start alike, so its first alone is one to go on with.
+        let is_first = body.binary(_::Equal, &body.counted_to(0, &count), &body.whole(0));
+        let start = body.node(_::Where, [
+            is_first,
+            body.constant(0.0),
+            body.constant(-1e9),
+        ], []);
+        let each = body.joined([rows, count]);
+        let sums = body.binary(_::Expand, &start, &each);
+        let none = Ended {
+            scores: body.binary(_::Expand, &body.constant(f32::NEG_INFINITY), &each),
+            tokens: body.binary(_::Expand, &body.whole(self.search.pad), &body.joined([each, self.search.most])),
+            done: body.binary(_::Expand, &body.truth(false), &body.joined([rows, body.ints([1])])),
+        };
+        return [sums, none];
+    }
+
     /// `ended` with the best of its own and of the sequences `tokens` of
     /// `scores`. `-inf` adds none.
     fn with(&self, body: &mut FunctionBody, ended: &Ended, scores: &String, tokens: &String) -> Ended {
@@ -824,76 +844,24 @@ impl BeamSearched {
             num_return_sequences,
             length_penalty,
             attention_mask,
-            decoder_input_ids,
-            logits_processor,
             temperature,
-            decoder_start_token_id,
             early_stopping,
             asked,
             sequences,
             sequences_scores,
             scores: totals_named,
+            ..
         } = self;
         let site = decomposed.node.site();
         body.computes_in(ElementKind::F32);
-        // "Default value 0 means no specific logit processor".
-        if let Some(name) = logits_processor {
-            let processor = decomposed.number_of(name)?;
-            if processor != 0 {
-                return Result::Err(`${site}: logits_processor is ${processor}, and only 0, none, is lowered`);
-            }
-        }
-        if decomposed.known_of(num_return_sequences) matches { Some(_) } {
-            let returned = decomposed.polys_of(num_return_sequences)?[0];
-            decomposed.at_most(&Poly::constant(1), &returned, `returns ${returned} sequences, and must return one`)?;
-            if decomposed.known_of(num_beams) matches { Some(_) } {
-                let count = decomposed.polys_of(num_beams)?[0];
-                decomposed.at_most(
-                    &returned,
-                    &count,
-                    `returns ${returned} sequences of ${count} beams, and must return no more than them`,
-                )?;
-            }
-        }
+        self.owes_lowered(&mut decomposed)?;
         let [count, returned] = [
             length_of(&mut body, num_beams),
             length_of(&mut body, num_return_sequences),
         ];
         let rows = body.extents(&input_ids, 0, Option::Some(1));
-        let [starts, started] = if !decoders.has_encoder() {
-            if decoder_input_ids matches { Some(_) } {
-                return Result::Err(`${site}: decoder_input_ids is given, which only a decoder with an encoder reads`);
-            }
-            [input_ids, decomposed.extent_of(input_ids, 1)?.poly()];
-        } else if let Some(forced) = decoder_input_ids {
-            // "The forced input id sequence for the decoder subgraph."
-            decomposed.ranked(forced, 2)?;
-            decomposed.extent_is([forced, 0], &decomposed.extent_of(input_ids, 0)?.poly())?;
-            if decoders.starts_at_one() {
-                decomposed.extent_is([forced, 1], &Poly::constant(1))?;
-            }
-            [forced, decomposed.extent_of(forced, 1)?.poly()];
-        } else {
-            // "The id of the token that indicates decoding starts."
-            let start = decomposed.needed("decoder_start_token_id", decoder_start_token_id)?;
-            [
-                body.binary(_::Expand, &body.whole(start), &body.joined([rows, body.ints([1])])),
-                Poly::constant(1),
-            ];
-        };
-        // "Constrain to float tensors", of one type `T`: the penalties, the
-        // temperature and the scores.
-        let mut of_scores = ([length_penalty, asked.repetition_penalty, temperature] as List<Option<String>>)
-            .into_iter()
-            .filter(|given| given matches { Some(_) });
-        let element = if let Some(Some(name)) = of_scores.next() {
-            decomposed.element_of(name)?;
-        } else {
-            let logits = decoders.decoder.outputs[0];
-            kind_of_dtype(&logits.dtype).ok_or(
-                `${site}: its decoder declares ${logits.name} of ${logits.dtype}`,
-            )?;
-        };
+        let [starts, started] = self.starts(&mut decomposed, &mut body, &decoders, &rows)?;
+        let element = self.score_element(&decomposed, &decoders)?;
         let mut search = Search::of(&mut decomposed, &mut body, asked, started)?;
         if let Some(allowed) = search.allowed_first {
             search.allowed_first = Option::Some(widened(&mut body, &allowed, &count));
@@ -920,20 +888,7 @@ impl BeamSearched {
         };
         let [mut walk, scores] = walked.map_err(&|e| `${site}: ${e}`)?;
 
-        // The beams of a prompt start alike, so its first alone is one to go on with.
-        let is_first = body.binary(_::Equal, &body.counted_to(0, &count), &body.whole(0));
-        let start = body.node(_::Where, [
-            is_first,
-            body.constant(0.0),
-            body.constant(-1e9),
-        ], []);
-        let each = body.joined([rows, count]);
-        let before = body.binary(_::Expand, &start, &each);
-        let none = Ended {
-            scores: body.binary(_::Expand, &body.constant(f32::NEG_INFINITY), &each),
-            tokens: body.binary(_::Expand, &body.whole(beams.search.pad), &body.joined([each, beams.search.most])),
-            done: body.binary(_::Expand, &body.truth(false), &body.joined([rows, body.ints([1])])),
-        };
+        let [before, none] = beams.at_start(&mut body, &rows, &count);
         let first = beams.stepped(&shown, &mut body, scores, written, before, &none, &mut walk, true);
         let mut initial = first.states();
         let own_states = initial.len();
@@ -976,26 +931,106 @@ impl BeamSearched {
         body.output_as(body.cast_to(body.gathered_at(&best.tokens, [row, kept], []), ElementKind::I32), &sequences);
         body.output_as(body.cast_to(scores_kept, element), &sequences_scores);
         if gives_totals {
-            // "Shape is (max_length - sequence_length, batch_size, num_beams,
-            // vocab_size)". The documentation does not say what the steps after a
-            // search are, which are zeros here. For a prompt that ends before
-            // others, onnxruntime goes on from the first prompt's tokens, and once
-            // all have ended it leaves the output unwritten.
-            let stacked = last[last.len() - 1];
-            let missing = body.binary(_::Sub, &body.listed(left), &body.extents(&stacked, 0, Option::Some(1)));
-            let after = body.joined([missing, body.extents(&stacked, 1, null)]);
-            let every = body.node(_::Concat, [
-                body.binary(_::Unsqueeze, &first.totals, &body.ints([0])),
-                stacked,
-                body.binary(_::Expand, &body.constant(0.0), &after),
-            ], [int_holder("axis", 0)]);
-            let by_beam = [
-                body.extents(&every, 0, Option::Some(2)),
-                count,
-                body.ints([-1]),
-            ] as List<String>;
-            body.output_as(body.cast_to(body.shaped(&every, by_beam), element), &totals_named);
+            let every = totals_by_step(&mut body, &first.totals, &last[last.len() - 1], left, count);
+            body.output_as(body.cast_to(every, element), &totals_named);
         }
         return Result::Ok(());
     }
+
+    /// Owes that the node asks for no logits processor, and returns one sequence
+    /// a prompt or more, up to its beams, where the build knows how many.
+    fn owes_lowered(&self, decomposed: &mut Decomposed) -> Result<(), String> {
+        // "Default value 0 means no specific logit processor".
+        if let Some(name) = self.logits_processor {
+            let processor = decomposed.number_of(name)?;
+            if processor != 0 {
+                return Result::Err(
+                    `${decomposed.node.site()}: logits_processor is ${processor}, and only 0, none, is lowered`,
+                );
+            }
+        }
+        if decomposed.known_of(self.num_return_sequences) matches { Some(_) } {
+            let returned = decomposed.polys_of(self.num_return_sequences)?[0];
+            decomposed.at_most(&Poly::constant(1), &returned, `returns ${returned} sequences, and must return one`)?;
+            if decomposed.known_of(self.num_beams) matches { Some(_) } {
+                let count = decomposed.polys_of(self.num_beams)?[0];
+                decomposed.at_most(
+                    &returned,
+                    &count,
+                    `returns ${returned} sequences of ${count} beams, and must return no more than them`,
+                )?;
+            }
+        }
+        return Result::Ok(());
+    }
+
+    /// The tokens the decoder of each of the `rows` prompts starts from, and how
+    /// many they are.
+    fn starts(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        decoders: &Decoders,
+        rows: &String,
+    ) -> Result<[String, Poly], String> {
+        let { input_ids, decoder_input_ids, .. } = self;
+        if !decoders.has_encoder() {
+            if decoder_input_ids matches { Some(_) } {
+                return Result::Err(
+                    `${decomposed.node.site()}: decoder_input_ids is given, which only a decoder with an encoder reads`,
+                );
+            }
+            return Result::Ok([input_ids, decomposed.extent_of(input_ids, 1)?.poly()]);
+        }
+        if let Some(forced) = decoder_input_ids {
+            // "The forced input id sequence for the decoder subgraph."
+            decomposed.ranked(forced, 2)?;
+            decomposed.extent_is([forced, 0], &decomposed.extent_of(input_ids, 0)?.poly())?;
+            if decoders.starts_at_one() {
+                decomposed.extent_is([forced, 1], &Poly::constant(1))?;
+            }
+            return Result::Ok([forced, decomposed.extent_of(forced, 1)?.poly()]);
+        }
+        // "The id of the token that indicates decoding starts."
+        let start = decomposed.needed("decoder_start_token_id", self.decoder_start_token_id)?;
+        return Result::Ok([
+            body.binary(_::Expand, &body.whole(start), &body.joined([rows, body.ints([1])])),
+            Poly::constant(1),
+        ]);
+    }
+
+    /// The element the scores are given in: "Constrain to float tensors", of one
+    /// type `T`, the penalties, the temperature and the scores.
+    fn score_element(&self, decomposed: &Decomposed, decoders: &Decoders) -> Result<ElementKind, String> {
+        for let given of [self.length_penalty, self.asked.repetition_penalty, self.temperature] {
+            if let Some(name) = given {
+                return decomposed.element_of(name);
+            }
+        }
+        let logits = decoders.decoder.outputs[0];
+        return kind_of_dtype(&logits.dtype).ok_or(
+            `${decomposed.node.site()}: its decoder declares ${logits.name} of ${logits.dtype}`,
+        );
+    }
+}
+
+/// `scores`, "Shape is (max_length - sequence_length, batch_size, num_beams,
+/// vocab_size)": the totals of the `first` step and those the loop `stacked`, of
+/// `count` beams. The documentation does not say what the steps after a search
+/// are, of the `left` it could have run, which are zeros here. For a prompt that
+/// ends before others, onnxruntime goes on from the first prompt's tokens, and
+/// once all have ended it leaves the output unwritten.
+fn totals_by_step(body: &mut FunctionBody, first: &String, stacked: &String, left: String, count: String) -> String {
+    let missing = body.binary(_::Sub, &body.listed(left), &body.extents(&stacked, 0, Option::Some(1)));
+    let after = body.joined([missing, body.extents(&stacked, 1, null)]);
+    let every = body.node(_::Concat, [
+        body.binary(_::Unsqueeze, &first, &body.ints([0])),
+        stacked,
+        body.binary(_::Expand, &body.constant(0.0), &after),
+    ], [int_holder("axis", 0)]);
+    return body.shaped(&every, [
+        body.extents(&every, 0, Option::Some(2)),
+        count,
+        body.ints([-1]),
+    ]);
 }

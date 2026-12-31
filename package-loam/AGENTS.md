@@ -51,13 +51,14 @@ instance holds.
 - The shape the graph declares for an input is the caller's to keep: its rank,
   its fixed extents, its data count, and the lengths it shares by name with other
   inputs. A mismatch traps. A length an operation does not take gives an error.
+- Running out of memory may trap where telling beforehand would cost much, in
+  the run or in the code. A check that costs little is still made. This
+  exception, and the rule itself, are open to change once a real use suffers.
 - A flaw in the logic does trap. An assertion or a contract states only what
   Loam's own code owes, so input is checked before it reaches one.
 - The generator may trap. It runs at build time, over a model its user chose.
 
-[design.md](./docs/design.md#what-a-run-returns) says what each input gives, and
-[TODO.md](./TODO.md#traps-over-an-input) where a generated model still traps over
-its input.
+[design.md](./docs/design.md#what-a-run-returns) says what each input gives.
 
 ## Backends
 

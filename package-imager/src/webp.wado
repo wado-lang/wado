@@ -1,28 +1,73 @@
 //! WebP files of one image, as RFC 9649 defines them.
 
 use { Budget, Canvas } from "./budget.wado";
-use { Color, Image, ImageError, unsupported } from "./image.wado";
+use { Color } from "./color.wado";
+use { ImageError, unsupported } from "./error.wado";
+use { Image } from "./image.wado";
 use { Area } from "./numbers.wado";
+use { Orientation } from "./orientation.wado";
+use { Raster } from "./raster.wado";
 use { ByteOrder, Reader } from "./reader.wado";
 use { read_alpha, read_lossless } from "./webp_lossless.wado";
 use { read_lossy } from "./webp_lossy.wado";
 
 /// The image of `file`, which begins as a WebP file does.
-internal fn read_webp(file: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
+internal fn read_webp(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
+    let raster = stored_raster(&file, &mut budget)?;
+    return Result::Ok(orientation_of(&file).shown(move raster));
+}
+
+/// The chunks of a file, which follow "RIFF", the size of the file and "WEBP".
+struct Chunks {
+    file: Reader,
+}
+
+impl Chunks {
+    fn of(file: &ByteSlice) -> Result<Chunks, ImageError> {
+        let mut file = Reader::of(&file, ByteOrder::LeastFirst);
+        file.take(12)?;
+        return Result::Ok(Chunks { file });
+    }
+
+    /// The kind of the next chunk, and what it holds.
+    fn next(&mut self) -> Result<[ByteSlice, ByteSlice], ImageError> {
+        let kind = self.file.take(4)?;
+        let size = self.file.long(4)?;
+        let held = self.file.take(size)?;
+        // "If Chunk Size is odd, a single padding byte [...] is added". The last
+        // chunk is read without it as well.
+        self.file.take(i64::min(size % 2, self.file.left() as i64))?;
+        return Result::Ok([kind, held]);
+    }
+}
+
+/// The orientation that the Exif of `file` states, which may follow the image:
+/// "Metadata [...] and unknown chunks [...] MAY appear out of order." Of more
+/// than one such chunk, "readers MAY ignore all except the first one".
+fn orientation_of(file: &ByteSlice) -> Orientation {
+    let Ok(mut chunks) = Chunks::of(&file) else {
+        return Orientation::upright();
+    };
+    while let Ok([kind, held]) = chunks.next() {
+        if kind == b"EXIF".as_byte_slice() {
+            return Orientation::of_exif(&held);
+        }
+    }
+    return Orientation::upright();
+}
+
+/// The pixels of `file` as it stores them.
+fn stored_raster(file: &ByteSlice, budget: &mut Budget) -> Result<Raster<u8>, ImageError> {
     let mut alpha: Option<ByteSlice> = null;
-    // The chunks follow "RIFF", the size of the file and "WEBP".
-    let mut chunks = Reader::of(&file, ByteOrder::LeastFirst);
-    chunks.take(12)?;
+    let mut chunks = Chunks::of(&file)?;
     loop {
-        let kind = chunks.take(4)?;
-        let size = chunks.long(4)?;
-        let chunk = chunks.take(size)?;
+        let [kind, chunk] = chunks.next()?;
         if kind == b"VP8 ".as_byte_slice() {
             let image = read_lossy(&chunk, &mut budget)?;
             let Some(coded) = alpha else {
                 return Result::Ok(image);
             };
-            let canvas = budget.canvas(Area::of(image.width as i64, image.height as i64)?, Color::Rgba)?;
+            let canvas = budget.canvas::<u8>(Area::of(image.width as i64, image.height as i64)?, Color::Rgba)?;
             let alphas = read_alpha(&coded, image.width, image.height, &mut budget)?;
             return Result::Ok(with_alpha(&image, &alphas, canvas));
         }
@@ -35,8 +80,6 @@ internal fn read_webp(file: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>
         if kind == b"VP8X".as_byte_slice() && chunk.get(0).ok_or(ImageError::Malformed)? & ANIMATED != 0 {
             return unsupported("an animated WebP");
         }
-        // "If Chunk Size is odd, a single padding byte [...] is added".
-        chunks.take(size % 2)?;
     }
 }
 
@@ -45,11 +88,11 @@ global ANIMATED: u8 = 0x02;
 
 /// `image`, which is opaque, over `canvas` with the opacity `alphas` gives each
 /// pixel.
-fn with_alpha(image: &Image<u8>, alphas: &ByteList, canvas: Canvas) -> Image<u8> {
+fn with_alpha(image: &Raster<u8>, alphas: &ByteList, canvas: Canvas) -> Raster<u8> {
     let mut samples = List::<u8>::with_capacity(alphas.len() * 4);
     for let i of 0..<alphas.len() {
         samples.extend_from_slice(image.samples.slice(i * 3, i * 3 + 3));
         samples.push(alphas[i]);
     }
-    return Image::<u8>::of_samples(canvas, move samples);
+    return Raster::<u8>::of_samples(canvas, move samples);
 }

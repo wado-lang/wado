@@ -2,7 +2,7 @@
 //! of ITU-T T.800 lays them out.
 
 use { Budget } from "./budget.wado";
-use { ImageError, malformed } from "./image.wado";
+use { ImageError, malformed } from "./error.wado";
 use { END, Header } from "./jpeg2000_header.wado";
 use { Rect } from "./jpeg2000_packets.wado";
 use { StreamComponent, Tile } from "./jpeg2000_tile.wado";
@@ -158,7 +158,7 @@ fn read_size(segment: &mut Reader, budget: &mut Budget) -> Result<[Codestream, G
     let mut held = 0 as i64;
     for let _ of 0..<count {
         let component = StreamComponent::read(&mut segment, &rect, held, &mut budget)?;
-        held += component.len() as i64;
+        held += component.len() as i64 * component.depth.div_ceil(8) as i64;
         components.push(move component);
     }
     return Result::Ok([

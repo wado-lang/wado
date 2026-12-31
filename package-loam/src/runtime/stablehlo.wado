@@ -356,6 +356,13 @@ impl Writer {
     }
 
     fn node(&mut self, id: i32, node: &RecordedNode) {
+        // An operation refuses attributes no empty operand satisfies, such as
+        // the slice of one that a gather takes.
+        let is_named = node.op matches { Parameter(_) | _::Carried | _::Yield };
+        if !is_named && node.extents.contains(&0) {
+            self.scalar(node_name(id), "", type_of(node.kind, &node.extents));
+            return;
+        }
         match &node.op {
             Parameter(_) => {
             },

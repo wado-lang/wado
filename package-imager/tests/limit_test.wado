@@ -1,17 +1,20 @@
 //! A limit refuses an image before a decoder makes anything of its size.
 
-use { Color, Image, Sample, decode, encode_png } from "../src/lib.wado";
+use { Color, Image, Samples, decode, encode_png } from "../src/lib.wado";
 use { hex } from "./hex.wado";
 use { codestream, joined, oblong, overlapping_strips, segment, tile_part, webp } from "./parts.wado";
 
-fn is_too_large<S: Sample>(file: &ByteList, max_bytes: i64) -> bool {
-    return decode::<S>(&file, max_bytes) matches { Err(_::TooLarge) };
+fn is_too_large(file: &ByteList, max_bytes: i64) -> bool {
+    return decode(&file, max_bytes) matches { Err(_::TooLarge) };
 }
 
 /// Whether `file` decodes in as many bytes as its image has, and in none less.
-fn is_exact<S: Sample>(file: &ByteList, sample_bytes: i32) -> bool {
-    let bytes = (decode::<S>(&file).unwrap().samples.len() * sample_bytes) as i64;
-    return decode::<S>(&file, bytes) matches { Ok(_) } && is_too_large::<S>(&file, bytes - 1);
+fn is_exact(file: &ByteList) -> bool {
+    let bytes = (match decode(&file).unwrap().samples {
+        U8(samples) => samples.len(),
+        U16(samples) => samples.len() * 2,
+    }) as i64;
+    return decode(&file, bytes) matches { Ok(_) } && is_too_large(&file, bytes - 1);
 }
 
 test "the bytes of an image are what its limit counts" {
@@ -26,11 +29,14 @@ test "the bytes of an image are what its limit counts" {
     ] as List<String>;
     for let [i, text] of files.into_iter().enumerate() {
         let file = hex(&text);
-        assert is_exact::<u8>(&file, 1), `${i}`;
-        assert is_exact::<u16>(&file, 2), `${i}`;
+        assert is_exact(&file), `${i}`;
     }
-    let clear = encode_png(&Image::<u8>::new(3, 5, Color::Rgba));
-    assert is_exact::<u8>(&clear, 1);
+    for let samples of [
+        Samples::U8(List::<u8>::filled(60, 0)),
+        Samples::U16(List::<u16>::filled(60, 0)),
+    ] as List<Samples> {
+        assert is_exact(&encode_png(&Image { width: 3, height: 5, color: Color::Rgba, samples }));
+    }
 }
 
 /// The bytes of `text` with `value` in place of those `skip` past the first
@@ -63,14 +69,14 @@ test "a small file that states a huge image is too large" {
         ),
     ] as List<ByteList>;
     for let [i, file] of files.into_iter().enumerate() {
-        assert decode::<u8>(&file) matches { Err(_::TooLarge) }, `${i}`;
+        assert decode(&file) matches { Err(_::TooLarge) }, `${i}`;
     }
 }
 
 test "the strips of a TIFF may each claim the same data" {
     let rows = 20000;
-    let image = decode::<u8>(&overlapping_strips(rows, 1, &ByteList::filled(160000, 7))).unwrap();
-    assert image.samples.len() == rows && image.samples[rows - 1] == 7;
+    let image = decode(&overlapping_strips(rows, 1, &ByteList::filled(160000, 7))).unwrap();
+    assert image.samples.len() == rows && image.samples.to_u8()[rows - 1] == 7;
 }
 
 test "the prefix codes of a WebP count" {
@@ -106,7 +112,7 @@ test "the prefix codes of a WebP count" {
         chunk.push(byte as u8);
     }
     chunk.extend(&b"\x00\x00");
-    assert is_too_large::<u8>(&webp([
+    assert is_too_large(&webp([
         [b"VP8L", chunk],
     ]), 1024);
 }
@@ -131,7 +137,7 @@ test "the resolution levels of a JPEG 2000 count where they are empty" {
         ByteList::filled(40000, 0),
         b"\xff\xd9",
     ]);
-    assert is_too_large::<u8>(&file, 1024);
+    assert is_too_large(&file, 1024);
 }
 
 /// A JPEG 2000 of nothing but its size, of a gray image in one tile, with a
@@ -152,7 +158,7 @@ test "the transformation of a long and narrow JPEG 2000 counts" {
         [1, 900000],
         [900000, 1],
     ] as List<[i32, i32]> {
-        assert is_exact::<u8>(&empty(width, height), 1);
+        assert is_exact(&empty(width, height));
     }
     // A side whose transformation holds more than an image of its own size may.
     let side = 1 << 21;
@@ -160,18 +166,18 @@ test "the transformation of a long and narrow JPEG 2000 counts" {
         empty(1, side),
         empty(side, 1),
     ] as List<ByteList> {
-        assert decode::<u8>(&file) matches { Ok(_) };
-        assert is_too_large::<u8>(&file, side as i64);
+        assert decode(&file) matches { Ok(_) };
+        assert is_too_large(&file, side as i64);
     }
     // Its code-blocks and its transformation each fit beside an image of this
     // size, but not both.
     let both = 1000000;
-    assert decode::<u8>(&empty(1, both)) matches { Ok(_) };
-    assert is_too_large::<u8>(&empty(1, both), both as i64);
+    assert decode(&empty(1, both)) matches { Ok(_) };
+    assert is_too_large(&empty(1, both), both as i64);
     // Whatever the caller allows, a side of this many samples is too long.
     let long = 1 << 25;
     for let most of [1 << 28, i64::MAX] as List<i64> {
-        assert is_too_large::<u8>(&empty(1, long), most);
-        assert is_too_large::<u8>(&empty(long, 1), most);
+        assert is_too_large(&empty(1, long), most);
+        assert is_too_large(&empty(long, 1), most);
     }
 }

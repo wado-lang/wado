@@ -346,10 +346,10 @@ pub(crate) fn prune_globals(module: &mut TirModule, live: Option<&IndexSet<DefId
 /// every declaration where `live` is `None`, as a snapshot being built does.
 /// An `unchecked` twin and a default's holder go with the declaration they
 /// were made for, and a trait's copy of a default method, which nothing calls,
-/// never stays. Any other synthesized function
-/// declares nothing, so nothing in the graph can name it and it is never
-/// dropped. Nor is a declaration stating its facts: the call naming it may be
-/// one synthesis mints later, and link snapshots it.
+/// never stays. Any other synthesized function declares nothing, so nothing in
+/// the graph can name it and it is never dropped. Nor is a declaration stating
+/// its facts: the graph holds no edge for a call through `builtin::`, nor for
+/// one a later phase mints.
 pub(crate) fn kept_by(live: Option<&IndexSet<DefId>>, f: &TirFunction) -> bool {
     let declaration = match f.kind {
         FunctionKind::UncheckedTwin { of } | FunctionKind::DefaultHolder { of, .. } => Some(of),

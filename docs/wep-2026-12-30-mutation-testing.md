@@ -1,7 +1,6 @@
 # WEP: Mutation Testing
 
-Status: draft, not implemented. The [open questions](#open-questions) are not
-decided.
+Status: adopted, not implemented yet.
 
 ## Context
 
@@ -10,8 +9,8 @@ notice that code being wrong: a test that asserts nothing covers all it calls.
 
 Mutation testing asks that. It makes a mutant, a copy of the program with one
 small change such as `<=` for `<`, and runs the tests on it. A mutant that a
-test fails on is killed. One that passes every test survived, and it shows a
-behaviour that no test holds.
+test fails on is killed. One that passes every test survived, and it may
+show a behaviour that no test holds.
 
 Trials in this repository found it worth more than any other way to judge a
 [specification that runs](./wep-2026-12-30-specifications-that-run.md): it
@@ -71,6 +70,31 @@ mutants: 80 killed, 3 survived, 1 timed out, 4 not covered
 A survivor does not fail the run. No mutation score is printed: a survivor is
 read one at a time, and a percentage invites tests written to raise it.
 
+### What a survivor asks for
+
+The cause of a survivor says what to do:
+
+| Cause                                         | What to do                                       |
+| --------------------------------------------- | ------------------------------------------------ |
+| no test gives the input that shows it         | add the input or the test                        |
+| the behaviour is not decided                  | a person decides it, and a test states it        |
+| the code does nothing, or is looser than true | delete the code, or tighten it                   |
+| the specification leaves that part out        | say in the specification that it leaves this out |
+| the code is right, and so is the mutant       | nothing                                          |
+
+The third and the last are equivalent mutants: they change nothing a test could
+observe. One in loose code goes away with the looseness. `package-unidiff` read
+the first digit of a three-digit octal escape as `c <= b'7'`. An escape is one
+byte, so that digit is at most 3, and no test told `<` from `<=`. With
+`c <= b'3'` as the bound, the same mutation is killed.
+
+One in code that is right stays. In `if a > b { return a; } return b;`, `>=`
+gives the same answer, and the code is not rewritten to please the tool.
+
+Nothing records an equivalent mutant. A mark in the source would go on a whole
+function, since an attribute cannot go on part of a condition, and would hide
+the function's other mutants too. A baseline file goes stale as lines move.
+
 ### Every mutant is in one build
 
 The compiler builds the module once, as mutant schemata. Each mutated expression
@@ -110,6 +134,18 @@ The unmutated run records which tests reach each region, as `--coverage` does.
 A mutant is run only on the tests that reach its region, and stops at the first
 that fails.
 
+### `--since` keeps the mutants on changed lines
+
+```sh
+wado test --mutate --since origin/main
+```
+
+[`--since`](./spec-testing.md#what-a-change-reaches) finds the packages a change
+reaches. With `--mutate`, only the lines the change adds or replaces are mutated.
+This is the run for a change under review, and a run without `--since` is for a
+whole package. A change to tests alone has no line to mutate, so it is judged by
+a run without `--since`.
+
 ### What is not mutated
 
 - `test` blocks: they are the judge.
@@ -123,22 +159,6 @@ that fails.
 A mutant can loop for ever. Its limit follows from the time the same test took
 unmutated, not from the test's own timeout, which would cost seconds for each.
 
-## Open Questions
-
-### How is an equivalent mutant recorded?
-
-An equivalent mutant changes nothing a test could observe, and no tool can tell
-all of them apart from survivors. Someone reads each one, and the next run
-should not show it again. A mark in the source is read beside the code, and
-clutters it. A baseline file keeps the source clean, and goes stale as lines
-move.
-
-### Can a run cover only what a change touches?
-
-A whole package may take long, and a change to it touches few lines. The run
-could take a diff, or the caller could name files. Nothing in `wado test` reads
-a diff today.
-
 ## Roadmap
 
 1. The mutant plan and the build that holds every mutant, for the boundary,
@@ -148,12 +168,16 @@ a diff today.
 2. The runner: `--mutate`, only the tests that reach a mutant, the time limit,
    and the report. Done when `package-websocket` and `package-unidiff` need no
    script.
-3. The other mutation operators. Each stays only if its survivors in this
+3. `--mutate --since`. Done when a run on a branch mutates the lines it adds or
+   replaces, and no others.
+4. The other mutation operators. Each stays only if its survivors in this
    repository's packages are mostly not equivalent.
-4. The rules move to [Testing](./spec-testing.md).
+5. The rules move to [Testing](./spec-testing.md).
 
 ## Known Gaps
 
+- An equivalent mutant in code that is right is reported by every run, as `>=` in
+  the `max` of `u128` would be.
 - The compiler itself is Rust, so this does not judge the rules in `rules/`
   against it.
 - A module that holds every mutant is larger and slower than the original. By how

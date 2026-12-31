@@ -1,0 +1,18 @@
+use { Entry } from "../spec_modules_circular_import.wado";
+
+pub struct Folder {
+    pub entries: List<Entry>,
+}
+
+impl Folder {
+    pub fn size(&self) -> i32 {
+        let mut total = 0;
+        for let entry of &self.entries {
+            total += match &entry {
+                File(size) => size,
+                Folder(folder) => folder.size(),
+            };
+        }
+        return total;
+    }
+}

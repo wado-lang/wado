@@ -339,7 +339,7 @@ impl Unpadded {
 
         let offsets = body.cast_to(token_offset, ElementKind::I64);
         let shape = body.unary(_::Shape, &offsets);
-        let whole = body.binary(_::Mul, &body.extents(&offsets, 0, Option::Some(1)), &body.extents(&offsets, 1, null));
+        let whole = body.entries(&offsets);
         let flat = body.shaped(&offsets, [whole]);
         let own = body.node(_::Slice, [
             flat,

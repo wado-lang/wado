@@ -329,6 +329,22 @@ fn hover_type_lists_impls_as_the_page_does() {
     });
 }
 
+/// A marker's written-out method names each type as its declaration does.
+#[test]
+fn hover_type_spells_a_written_out_impl_as_source() {
+    futures::executor::block_on(async {
+        let lib = concat!(
+            "pub affine variant Timer { Pending(AsyncCall<()>), Done }\n",
+            "impl Waitable for Timer;\n",
+        );
+        let result = hover("./t.wado", lib, "./t.wado", "./t.wado#Timer")
+            .await
+            .expect("resolves hover");
+        let v = &result.contents.value;
+        assert!(v.contains("fn wait_on(&self) -> WaitOn\n"), "got: {v}");
+    });
+}
+
 /// A default argument keeps the parens its parse needs.
 #[test]
 fn hover_keeps_parens_in_a_default_argument() {

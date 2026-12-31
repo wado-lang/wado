@@ -8,30 +8,6 @@ on. A section name below, such as The Graph Is ONNX, is one of
 The roadmap is ordered, and each item says what finishing it means. A finished
 item leaves this file, and `design.md` states what it built.
 
-## Maintainability
-
-These gaps come before the roadmap. Each is in how Loam is changed, not in what
-it runs.
-
-- Adding an operator touches its operand count, the decomposition, the
-  element check, the row judgement, the emitter and each backend. Nothing names
-  these parts together, so each change finds them by reading.
-
-## Traps over an Input
-
-A generated model traps over some inputs, which
-[`AGENTS.md`](./AGENTS.md#traps) forbids. Finished when each gives the caller an
-error instead, and tests feed the operators damaged input.
-
-- A length the caller chooses may exhaust the memory, which no code can catch: a
-  `Range` counted from an element, or the `room` or `steps` of a decoder whose
-  graph states no context.
-- An integer divided by 0 under `PjrtBackend`, where the plugin chooses the value.
-  Nobody has tested what a plugin does.
-- A contract or an assertion of a kernel that states something of the input. No
-  one has listed these yet. Nor has anyone tested what the operators after an
-  `ImageDecoder` do with its empty image.
-
 ## Roadmap
 
 The roadmap leads to onnxruntime parity: Loam runs every model onnxruntime's

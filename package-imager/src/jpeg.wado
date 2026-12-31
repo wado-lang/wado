@@ -3,12 +3,16 @@
 
 use { LinearArray } from "core:linear";
 use { Budget, Canvas } from "./budget.wado";
-use { Color, Image, ImageError, malformed, unsupported } from "./image.wado";
+use { Color } from "./color.wado";
+use { ImageError, malformed, unsupported } from "./error.wado";
+use { Image } from "./image.wado";
 use { Band, BitReader, Carried, HuffmanTable } from "./jpeg_entropy.wado";
 use { Component } from "./jpeg_samples.wado";
 use { FULL_RANGE } from "./luma.wado";
 use { Area } from "./numbers.wado";
-use { Plane, PlaneAxis, color_image, gray_image } from "./plane.wado";
+use { Orientation } from "./orientation.wado";
+use { Plane, PlaneAxis, color_raster, gray_raster } from "./plane.wado";
+use { Raster } from "./raster.wado";
 use { ByteOrder, Reader } from "./reader.wado";
 
 /// The second bytes of the markers the decoder reads.
@@ -25,6 +29,7 @@ global SOS: i32 = 0xDA;
 global DQT: i32 = 0xDB;
 global DRI: i32 = 0xDD;
 global DHP: i32 = 0xDE;
+global APP1: i32 = 0xE1;
 global APP14: i32 = 0xEE;
 
 /// How many samples a Huffman table counts as, by the time it takes to build, or
@@ -33,9 +38,10 @@ global APP14: i32 = 0xEE;
 global TABLE_WORK: i64 = 1 << 12;
 
 /// The image of a file that begins with an SOI marker.
-internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
+internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
     let mut tables = Tables::unset();
     let mut frames: List<Frame> = [];
+    let mut orientation: Option<Orientation> = null;
     let mut file = Reader::of(&bytes, ByteOrder::MostFirst);
     file.take(2)?;
     loop {
@@ -45,7 +51,8 @@ internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<u8
             let Some(frame) = frames.pop() else {
                 return malformed();
             };
-            return (move frame).image(tables.is_rgb);
+            let raster = (move frame).raster(tables.is_rgb)?;
+            return Result::Ok(orientation.unwrap_or(Orientation::upright()).shown(move raster));
         }
         // Every other marker here begins a segment.
         let mut segment = file.segment()?;
@@ -54,6 +61,12 @@ internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<u8
             == DHT => tables.set_codes(&mut segment, &mut budget)?,
             == DRI => tables.set_restart(&mut segment)?,
             == APP14 => tables.set_transform(&mut segment)?,
+            == APP1 => {
+                // The Exif of a file is one segment, its first.
+                if orientation matches { null } && let Some(exif) = exif_of(segment)? {
+                    orientation = Option::Some(Orientation::of_exif(&exif));
+                }
+            },
             == SOS => {
                 if frames.is_empty() {
                     return malformed();
@@ -80,6 +93,16 @@ internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<u8
             },
         }
     }
+}
+
+/// The Exif that an APP1 segment holds, or null where it holds something else.
+/// "Exif ID code": the 4 letters, then "00.H is recorded in 2 Bytes".
+fn exif_of(segment: Reader) -> Result<Option<ByteSlice>, ImageError> {
+    let mut segment = segment;
+    if segment.left() < 6 || !segment.is(b"Exif\x00\x00")? {
+        return Result::Ok(null);
+    }
+    return Result::Ok(Option::Some(segment.rest()));
 }
 
 /// A marker, by its second byte, and where what follows it begins.
@@ -243,7 +266,7 @@ impl Frame {
         if count != 1 && count != 3 {
             return malformed();
         }
-        let canvas = budget.canvas(area, if count == 1 { Color::Gray } else { Color::Rgb })?;
+        let canvas = budget.canvas::<u8>(area, if count == 1 { Color::Gray } else { Color::Rgb })?;
         let mut names: List<[i32, i32]> = [];
         let mut factors: List<[i32, i32]> = [];
         let mut most = [1, 1];
@@ -418,8 +441,8 @@ impl Frame {
         return Result::Ok(Band { first, last, is_refined: high > 0, below: low });
     }
 
-    /// The image, whose every component is to have had a scan.
-    fn image(self, is_rgb: bool) -> Result<Image<u8>, ImageError> {
+    /// The raster, whose every component is to have had a scan.
+    fn raster(self, is_rgb: bool) -> Result<Raster<u8>, ImageError> {
         let Frame { canvas, components, .. } = move self;
         let mut planes: List<Plane> = [];
         for let c of move components {
@@ -430,10 +453,10 @@ impl Frame {
         }
         let last = planes.pop().unwrap();
         let Some(middle) = planes.pop() else {
-            return Result::Ok(gray_image(move last, canvas));
+            return Result::Ok(gray_raster(move last, canvas));
         };
         let form = if is_rgb { null } else { Option::Some(FULL_RANGE) };
-        return Result::Ok(color_image(planes.pop().unwrap(), move middle, move last, canvas, form));
+        return Result::Ok(color_raster(planes.pop().unwrap(), move middle, move last, canvas, form));
     }
 }
 

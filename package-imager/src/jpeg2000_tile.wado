@@ -3,7 +3,7 @@
 use { LinearArray } from "core:linear";
 use { f32x4, i16x8, i32x4, i64x2 } from "core:simd";
 use { Budget } from "./budget.wado";
-use { ImageError, malformed, unsupported } from "./image.wado";
+use { ImageError, malformed, unsupported } from "./error.wado";
 use { BlockDecoder } from "./jpeg2000_block.wado";
 use { ComponentCoding, Header, TileStyle } from "./jpeg2000_header.wado";
 use { Coded, Packets, Progression, Rect, TileComponent, read_packets } from "./jpeg2000_packets.wado";
@@ -28,7 +28,7 @@ pub affine struct StreamComponent {
 
 impl StreamComponent {
     /// The component that "Ssiz", "XRsiz" and "YRsiz" state in an image over
-    /// `image`, whose components before it have `held` samples.
+    /// `image`, whose components before it take `held` bytes of it.
     internal fn read(
         segment: &mut Reader,
         image: &Rect,
@@ -53,9 +53,10 @@ impl StreamComponent {
         let [columns, rows] = [rect.right - rect.left, rect.bottom - rect.top];
         // It may be empty, which an `Area` is not.
         let count = if columns > 0 && rows > 0 { Area::of(columns, rows)?.pixels() } else { 0 };
-        budget.image(held + count as i64)?;
+        let depth = precision + 1;
+        budget.image(held + count as i64 * depth.div_ceil(8) as i64)?;
         return Result::Ok(StreamComponent {
-            depth: precision + 1,
+            depth,
             steps,
             rect,
             samples: LinearArray::<u8>::filled(count * 2, 0),

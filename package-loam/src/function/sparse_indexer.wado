@@ -89,12 +89,34 @@ internal fn sparse_attention_indexer(
     let entry = body.positions_along(&position, 0, 2);
     let q = turn.prepared(&mut decomposed, &mut body, &q, query_norm_weight, &Place { position, entry })?;
 
-    // Each block of the visible tokens, complete or not.
+    // `PackedSparseAttentionIndexer`, whose "policy_mode values keep the semantics
+    // of SparseAttentionIndexer", "applies the leading/split-half rotary
+    // convention at the block's first logical token position".
+    let [pool, first] = pooled_blocks(&mut body, &keys, &visible.tokens, ratio, q.width);
+    let pool = turn.prepared(&mut decomposed, &mut body, &pool, key_norm_weight, &Place { position: first, entry })?;
+
+    // `[batch, sequence, blocks]`.
+    let scores = summed_fits(&mut body, &q, &pool, asked_scale(scale), [1]);
+    let y = visible.chosen(&mut body, &scores, ratio, kept);
+    body.output_as(body.cast_to(y, ElementKind::I32), &selected_indices);
+    return Result::Ok(());
+}
+
+/// "sum_h ReLU(q_h . k)": how well each query of `q` fits each key of `k`, its
+/// heads and any other of `axes` summed away.
+fn summed_fits(body: &mut FunctionBody, q: &Heads, k: &Heads, scale: Option<f32>, axes: List<i64>) -> String {
+    return body.reduced_away(_::ReduceSum, &body.unary(_::Relu, &scored(&mut body, &q, &k, scale)), axes);
+}
+
+/// The mean of the `keys`, `[batch, 1, length, width]`, of each block of `ratio`
+/// of the visible `tokens`, complete or not, and the first token of each block,
+/// `[batch, blocks]`.
+fn pooled_blocks(body: &mut FunctionBody, keys: &String, tokens: &String, ratio: i64, width: i64) -> [Heads, String] {
     let length = body.extents(&keys, 2, Option::Some(3));
     let blocks = body.binary(_::Div, &length, &body.ints([ratio]));
     let covered = body.binary(_::Mul, &blocks, &body.ints([ratio]));
     let members = body.node(_::Slice, [
-        visible.tokens,
+        tokens,
         body.ints([0]),
         covered,
         body.ints([1]),
@@ -108,23 +130,15 @@ internal fn sparse_attention_indexer(
         body.extents(&members, 0, Option::Some(1)),
         body.ints([1]),
         blocks,
-        body.ints([ratio, q.width]),
+        body.ints([ratio, width]),
     ]);
     let pooled = body.reduced_away(_::ReduceMean, &in_blocks, [3]);
-    let pool = Heads { tensor: pooled, count: 1, width: q.width };
-    // `PackedSparseAttentionIndexer`, whose "policy_mode values keep the semantics
-    // of SparseAttentionIndexer", "applies the leading/split-half rotary
-    // convention at the block's first logical token position".
     let block_starts = body.binary(_::Mul, &body.counted_to(0, &blocks), &body.whole(ratio));
-    let first = body.node(_::Gather, [visible.tokens, block_starts], [int_holder("axis", 1)]);
-    let pool = turn.prepared(&mut decomposed, &mut body, &pool, key_norm_weight, &Place { position: first, entry })?;
-
-    // "sum_h ReLU(q_h . k)", `[batch, sequence, blocks]`.
-    let by_head = body.unary(_::Relu, &scored(&mut body, &q, &pool, asked_scale(scale)));
-    let scores = body.reduced_away(_::ReduceSum, &by_head, [1]);
-    let y = visible.chosen(&mut body, &scores, ratio, kept);
-    body.output_as(body.cast_to(y, ElementKind::I32), &selected_indices);
-    return Result::Ok(());
+    let first = body.node(_::Gather, [tokens, block_starts], [int_holder("axis", 1)]);
+    return [
+        Heads { tensor: pooled, count: 1, width },
+        first,
+    ];
 }
 
 /// `PackedSparseAttentionIndexer` under the policy `qsa`, which keeps "the
@@ -253,10 +267,8 @@ internal fn packed_sparse_attention_indexer(
     };
     let q = turn.prepared(&mut decomposed, &mut body, &q, query_norm_weight, &own)?;
     let every = Heads { tensor: pending.merged(&mut body, &state, [1, 1]), count: 1, width: k.width };
-    let by_head = body.unary(_::Relu, &scored(&mut body, &q, &every, asked_scale(scale)));
-    // "sum_h ReLU(q_h . k)", `[tokens, requests * capacity]`, of which each
-    // query reads its own request's.
-    let by_state = body.reduced_away(_::ReduceSum, &by_head, [0, 1]);
+    // `[tokens, requests * capacity]`, of which each query reads its own request's.
+    let by_state = summed_fits(&mut body, &q, &every, asked_scale(scale), [0, 1]);
     let column = body.ints([1]);
     let first = body.binary(_::Mul, &pending.tokens.request, &body.whole(capacity));
     let scores = body.gathered_at(

@@ -278,6 +278,8 @@ pub struct Module {
     /// The paths of each `internal(…)` modifier, by the id its
     /// [`Visibility::Within`] carries.
     path_scopes: PathScopes,
+    /// The declaration each [`Self::decl_ident`] names, by the identifier's id.
+    decl_refs: IndexMap<AstId, AstId>,
 }
 
 /// A module's `internal(…)` modifiers, by the id each one's
@@ -357,6 +359,7 @@ impl Module {
             contextual_keywords: Vec::new(),
             invalid_literals: Vec::new(),
             path_scopes: IndexMap::default(),
+            decl_refs: IndexMap::default(),
         }
     }
 
@@ -386,6 +389,7 @@ impl Module {
             contextual_keywords,
             invalid_literals: Vec::new(),
             path_scopes: IndexMap::default(),
+            decl_refs: IndexMap::default(),
         }
     }
 
@@ -451,6 +455,31 @@ impl Module {
         let id = AstId::new(self.ast_id_space, self.ast_id_count);
         self.ast_id_count += 1;
         id
+    }
+
+    /// An identifier naming `decl`, for code the compiler writes into this
+    /// module. It means that declaration whatever the module's scope holds; its
+    /// spelling is only for a reader.
+    #[must_use]
+    pub fn decl_ident(&mut self, decl: &NamedDecl, span: Span) -> Ident {
+        let id = self.alloc_ast_id();
+        self.decl_refs.insert(id, decl.id);
+        Ident {
+            id,
+            name: decl.name.clone(),
+            span,
+        }
+    }
+
+    /// [`Self::decl_ident`] as a type position names it.
+    #[must_use]
+    pub fn decl_type(&mut self, decl: &NamedDecl, span: Span) -> Type {
+        let named = self.decl_ident(decl, span);
+        Type::Named(NamedType::new(named.id, named.name, span))
+    }
+
+    pub fn decl_refs(&self) -> &IndexMap<AstId, AstId> {
+        &self.decl_refs
     }
 
     /// Return the [`Span`] of the AST node bearing the given [`AstId`].
@@ -1864,6 +1893,25 @@ impl Item {
             Item::Flags(d) => d.attributes.as_deref().unwrap_or_default(),
             Item::Error(_) => &[],
         }
+    }
+}
+
+/// A type declaration to be named from another module, by
+/// [`Module::decl_ident`].
+#[derive(Debug, Clone)]
+pub struct NamedDecl {
+    id: AstId,
+    name: String,
+}
+
+impl NamedDecl {
+    /// `None` where `item` declares no type.
+    #[must_use]
+    pub fn of(item: &Item) -> Option<Self> {
+        Some(Self {
+            id: item.id(),
+            name: item.type_decl()?.name.to_string(),
+        })
     }
 }
 

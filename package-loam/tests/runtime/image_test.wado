@@ -1,7 +1,7 @@
 //! What Loam makes of the image `wado-lang:imager` decodes, whose own tests hold
 //! the formats.
 
-use { Color, Image, encode_png } from "wado-lang:imager";
+use { Color, Image, Samples, encode_png } from "wado-lang:imager";
 use { PixelFormat, Tensor, image_decoded } from "../../src/lib.wado";
 
 struct FileBytes {
@@ -38,19 +38,19 @@ test "a gray image has each color alike, and its gray unchanged" {
 }
 
 test "the opacity of a pixel is left out" {
-    let gray = encode_png(&Image::<u8> {
+    let gray = encode_png(&Image {
         width: 2,
         height: 1,
         color: Color::GrayAlpha,
-        samples: [1, 0, 2, 9],
+        samples: Samples::U8([1, 0, 2, 9]),
     });
     assert samples(&gray) == "010101020202";
     assert samples(&gray, PixelFormat::Grayscale) == "0102";
-    let colored = encode_png(&Image::<u8> {
+    let colored = encode_png(&Image {
         width: 2,
         height: 1,
         color: Color::Rgba,
-        samples: [1, 2, 3, 0, 4, 5, 6, 9],
+        samples: Samples::U8([1, 2, 3, 0, 4, 5, 6, 9]),
     });
     assert samples(&colored) == "010203040506";
     assert samples(&colored, PixelFormat::Bgr) == "030201060504";

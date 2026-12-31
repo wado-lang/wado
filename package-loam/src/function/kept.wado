@@ -126,7 +126,7 @@ internal fn remove_padding(
     let counts = body.cast_to(sequence_token_count, ElementKind::I64);
     let step = body.positions_along(&x, 1, 2);
     let flags = body.binary(_::Less, &step, &body.binary(_::Unsqueeze, &counts, &body.ints([1])));
-    let tokens = body.binary(_::Mul, &body.extents(&x, 0, Option::Some(1)), &body.extents(&x, 1, Option::Some(2)));
+    let tokens = body.entries(&x);
     let present = body.shaped(&flags, [tokens]);
 
     let mut whole = |value: String| body.cast_to(value, ElementKind::I32);
@@ -628,11 +628,7 @@ fn matching(body: &mut FunctionBody, lists: [String, String], places: [String, S
         [lists.0, places.0],
         [lists.1, places.1],
     ] {
-        let is_held = body.binary(
-            _::And,
-            &body.binary(_::LessOrEqual, &zero, &at),
-            &body.binary(_::Less, &at, &body.extent(&list, 0)),
-        );
+        let is_held = body.is_within(&at, &body.extent(&list, 0));
         // One more element, for a list that has none to read.
         let padded = body.joined([list, body.ints([0])]);
         read.push(body.binary(_::Gather, &padded, &body.node(_::Where, [is_held, at, zero], [])));

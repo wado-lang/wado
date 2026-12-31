@@ -27,9 +27,9 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::{analyze, is_scalar_type};
 use crate::module_source::ModuleSource;
 use crate::tir::{
-    BuiltinDeclaration, BuiltinDeclarations, DeclarationTable, FunctionRef, ResolvedType,
-    RetainInto, RetainSpec, ReturnConvention, TirBlock, TirExpr, TirExprKind, TirFunction,
-    TirLocal, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
+    BuiltinDeclaration, BuiltinDeclarations, FunctionRef, ResolvedType, RetainInto, RetainSpec,
+    ReturnConvention, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirPattern, TirStmt,
+    TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
 use crate::tir_place::{local_index, root};
 use crate::tir_visitor::TirRefVisitor;
@@ -805,7 +805,7 @@ use oracle::StoresOracle;
 /// a callee with neither — a dispatch stub — may keep every argument.
 pub struct CallRetention {
     bodies: FuncKeyMap<RetentionFacts>,
-    declared: DeclarationTable<RetentionFacts>,
+    declared: BuiltinDeclarations,
 }
 
 impl CallRetention {
@@ -814,7 +814,7 @@ impl CallRetention {
             return facts.clone();
         }
         match self.declared.get(func) {
-            Some(facts) => facts.clone(),
+            Some(declaration) => declared_facts(declaration),
             None => RetentionFacts::every(arity),
         }
     }
@@ -857,7 +857,7 @@ pub fn compute_retention(
     let type_table = project.type_table.borrow();
     let mut calls = CallRetention {
         bodies: FuncKeyMap::default(),
-        declared: builtins.map(declared_facts),
+        declared: builtins.clone(),
     };
     for func in &project.functions {
         let func = func.borrow();

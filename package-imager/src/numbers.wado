@@ -1,6 +1,6 @@
 //! The size of an image, and the computations that several formats share.
 
-use { ImageError, malformed } from "./image.wado";
+use { ImageError, malformed } from "./error.wado";
 
 /// The most pixels of an image, whatever limit the caller states. The bytes of
 /// this many still count within an i32 at 8 a pixel, the most a format stores.
@@ -36,6 +36,13 @@ impl Area {
     internal fn pixels(&self) -> i32 {
         return self.width * self.height;
     }
+}
+
+/// The largest number of `depth` bits.
+internal fn most_of(depth: i32) -> i64
+    contract 0 < depth < 63
+{
+    return (1 as i64 << depth as i64) - 1;
 }
 
 /// The number at place `index` of a row at `row`, whose numbers of `depth` bits,

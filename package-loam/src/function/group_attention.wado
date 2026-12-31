@@ -158,19 +158,11 @@ internal fn grouped_attention(
         let mut positions = own;
         if let Some(given) = position_ids {
             decomposed.spans(given, query, [0, 1])?;
-            // "When processing the first prompt the kernel uses only the first
-            // element", from which every entry counts.
-            let start = body.sliced(&body.sliced(&given, 0, 0, 1), 1, 0, 1);
-            let counted = body.binary(_::Add, &start, &body.counted_to(0, &sequence));
             positions = if is_bound {
                 given;
-            } else if has_past {
-                let whole = body.shaped(&body.cast_to(total_sequence_length, ElementKind::I64), [body.ints([1])]);
-                // "total_sequence_length" is for "determining prompt vs token
-                // generation case".
-                body.node(_::Where, [body.binary(_::Equal, &whole, &sequence), counted, given], []);
             } else {
-                counted;
+                let total = if has_past { Option::Some(total_sequence_length) } else { null };
+                counted_positions(&mut body, given, total, &sequence);
             };
         }
         q = turn.applied(&mut decomposed, &mut body, &q, &positions)?;
@@ -207,16 +199,8 @@ internal fn grouped_attention(
         decomposed.ranked(added, 4)?;
         let mut given = body.cast(added);
         if slides {
-            // "The last dimension is indexed by absolute key position", of which a
-            // row that holds no token has one it is not read at.
             decomposed.extent_is([added, 3], &decomposed.polys_of(total_sequence_length)?[0])?;
-            let coordinates: List<String> = [
-                body.positions_along(&given, 0, 4),
-                body.positions_along(&given, 1, 4),
-                body.positions_along(&given, 2, 4),
-                body.held_within(&places, &body.extent(&given, 3)),
-            ];
-            given = body.gathered_at(&given, coordinates, []);
+            given = at_places(&mut body, &given, &places);
         }
         bias = Option::Some(given);
     }
@@ -244,6 +228,33 @@ internal fn grouped_attention(
         body.output_like(&reading.gathered(&mut body, &chances), &query, &output);
     }
     return Result::Ok(());
+}
+
+/// The positions of a first prompt's `sequence` tokens, of the `given`
+/// `position_ids`: "When processing the first prompt the kernel uses only the
+/// first element", from which every entry counts. A later chunk's are those
+/// `given`. The `total` length, none without a cache, is for "determining prompt
+/// vs token generation case".
+fn counted_positions(body: &mut FunctionBody, given: String, total: Option<String>, sequence: &String) -> String {
+    let start = body.sliced(&body.sliced(&given, 0, 0, 1), 1, 0, 1);
+    let counted = body.binary(_::Add, &start, &body.counted_to(0, &sequence));
+    let Some(length) = total else {
+        return counted;
+    };
+    let whole = body.shaped(&body.cast_to(length, ElementKind::I64), [body.ints([1])]);
+    return body.node(_::Where, [body.binary(_::Equal, &whole, &sequence), counted, given], []);
+}
+
+/// The columns of `bias` that the rows of a windowed cache at `places` read:
+/// "The last dimension is indexed by absolute key position", of which a row that
+/// holds no token has one it is not read at.
+fn at_places(body: &mut FunctionBody, bias: &String, places: &String) -> String {
+    return body.gathered_at(&bias, [
+        body.positions_along(&bias, 0, 4),
+        body.positions_along(&bias, 1, 4),
+        body.positions_along(&bias, 2, 4),
+        body.held_within(&places, &body.extent(&bias, 3)),
+    ], []);
 }
 
 /// `MultiHeadLatentAttention`: "All query heads attend over one cache of latent

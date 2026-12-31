@@ -410,6 +410,16 @@ and no vantage to get wrong. A rebuilt bound whose original reached no
 declaration is dropped, since the error was already reported where it was
 written. Fixture: `error_assoc_type_unknown_bound_method_call.wado`.
 
+Source the compiler writes into an author's module, ahead of the walk, names a
+standard library declaration by its node, found by its `compiler_item`:
+`Module::decl_ident` mints the identifier, and the walk answers its site with
+that declaration. The identifier is spelled as the declaration is, for a reader
+such as a hover; nothing looks that spelling up. The Kiln request adapter and
+the written-out `impl Waitable for V;` are such source. So neither depends on
+what the module imports, nor on what it declares under the same name. Fixtures:
+`kiln_generator_owns_its_names.wado`,
+`no_prelude_waitable_marker.wado`.
+
 ### 8. Mangled names are rendered once, never parsed
 
 Wasm needs a string, so one place produces one. `LocalMethodName` is the
@@ -929,15 +939,6 @@ the e2e fixtures passing.
   in the list are listed under `disallowed-methods` in `clippy.toml`, so a
   new caller fails Clippy. Each listed entry's own callers
   carry an `expect` naming the reason.
-
-## Known gap: code written into a module names the prelude by that module's scope
-
-The compiler writes source into an author's module in two places: the Kiln
-request adapter names `List` and `String`, and the written-out
-`impl Waitable for V;` names `WaitOn` and `ReadyEvent`. Each is a bare name,
-resolved in the author's module. What it admits is an error under
-`#![no_prelude]` about a name the author never wrote, unless the module imports
-that name.
 
 ## Known gap: a CM type can reach outer scope with no identity
 

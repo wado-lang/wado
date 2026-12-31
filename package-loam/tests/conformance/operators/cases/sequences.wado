@@ -1,7 +1,7 @@
 #![generated(by = "loam-oracle-operators")]
 //! Each case of the family, over the module Loam generates from its model.
 
-use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { Backend, Budget, CpuBackend, Holds, RunError } from "wado-lang:loam";
 use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
 use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
 
@@ -23,18 +23,25 @@ impl OperatorCase for SplitToSequenceCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequenceGraph::Model::new(SplitToSequenceGraph::Params::embedded(&mut backend));
-        return Computed::floats(SplitToSequenceGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SplitToSequenceGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequenceCase::computed(&mut cpu, &inputs);
+        return SplitToSequenceCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -56,18 +63,26 @@ impl OperatorCase for SplitToSequenceRestCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequenceRestGraph::Model::new(SplitToSequenceRestGraph::Params::embedded(&mut backend));
-        return Computed::floats(SplitToSequenceRestGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SplitToSequenceRestGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequenceRestCase::computed(&mut cpu, &inputs);
+        return SplitToSequenceRestCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -89,18 +104,26 @@ impl OperatorCase for SplitToSequenceEvenCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequenceEvenGraph::Model::new(SplitToSequenceEvenGraph::Params::embedded(&mut backend));
-        return Computed::floats(SplitToSequenceEvenGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SplitToSequenceEvenGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequenceEvenCase::computed(&mut cpu, &inputs);
+        return SplitToSequenceEvenCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -122,18 +145,26 @@ impl OperatorCase for SplitToSequencePastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequencePastGraph::Model::new(SplitToSequencePastGraph::Params::embedded(&mut backend));
-        return Computed::floats(SplitToSequencePastGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SplitToSequencePastGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequencePastCase::computed(&mut cpu, &inputs);
+        return SplitToSequencePastCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -155,18 +186,26 @@ impl OperatorCase for SplitToSequenceSizesCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequenceSizesGraph::Model::new(SplitToSequenceSizesGraph::Params::embedded(&mut backend));
-        return Computed::floats(SplitToSequenceSizesGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SplitToSequenceSizesGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequenceSizesCase::computed(&mut cpu, &inputs);
+        return SplitToSequenceSizesCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -188,18 +227,26 @@ impl OperatorCase for SplitToSequenceInt32Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequenceInt32Graph::Model::new(SplitToSequenceInt32Graph::Params::embedded(&mut backend));
-        return Computed::floats(SplitToSequenceInt32Graph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SplitToSequenceInt32Graph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequenceInt32Case::computed(&mut cpu, &inputs);
+        return SplitToSequenceInt32Case::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -221,18 +268,26 @@ impl OperatorCase for SplitToSequenceNoneCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequenceNoneGraph::Model::new(SplitToSequenceNoneGraph::Params::embedded(&mut backend));
-        return Computed::floats(SplitToSequenceNoneGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SplitToSequenceNoneGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequenceNoneCase::computed(&mut cpu, &inputs);
+        return SplitToSequenceNoneCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -254,20 +309,28 @@ impl OperatorCase for SplitToSequenceUnsizedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequenceUnsizedGraph::Model::new(SplitToSequenceUnsizedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(SplitToSequenceUnsizedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SplitToSequenceUnsizedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequenceUnsizedCase::computed(&mut cpu, &inputs);
+        return SplitToSequenceUnsizedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -289,18 +352,25 @@ impl OperatorCase for SplitToSequenceRunCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequenceRunGraph::Model::new(SplitToSequenceRunGraph::Params::embedded(&mut backend));
-        return Computed::floats(SplitToSequenceRunGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.ints(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SplitToSequenceRunGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequenceRunCase::computed(&mut cpu, &inputs);
+        return SplitToSequenceRunCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -322,20 +392,28 @@ impl OperatorCase for SplitToSequenceDroppedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequenceDroppedGraph::Model::new(SplitToSequenceDroppedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(SplitToSequenceDroppedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SplitToSequenceDroppedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequenceDroppedCase::computed(&mut cpu, &inputs);
+        return SplitToSequenceDroppedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -357,20 +435,28 @@ impl OperatorCase for SplitToSequenceSizedDroppedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SplitToSequenceSizedDroppedGraph::Model::new(SplitToSequenceSizedDroppedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(SplitToSequenceSizedDroppedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SplitToSequenceSizedDroppedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SplitToSequenceSizedDroppedCase::computed(&mut cpu, &inputs);
+        return SplitToSequenceSizedDroppedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -392,18 +478,25 @@ impl OperatorCase for SequenceAtBackCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceAtBackGraph::Model::new(SequenceAtBackGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceAtBackGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceAtBackGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceAtBackCase::computed(&mut cpu, &inputs);
+        return SequenceAtBackCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -425,18 +518,25 @@ impl OperatorCase for SequenceAtInt32Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceAtInt32Graph::Model::new(SequenceAtInt32Graph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceAtInt32Graph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceAtInt32Graph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceAtInt32Case::computed(&mut cpu, &inputs);
+        return SequenceAtInt32Case::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -458,19 +558,27 @@ impl OperatorCase for SequenceAtRunCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceAtRunGraph::Model::new(SequenceAtRunGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceAtRunGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.ints(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SequenceAtRunGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.ints(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceAtRunCase::computed(&mut cpu, &inputs);
+        return SequenceAtRunCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -492,18 +600,25 @@ impl OperatorCase for SequenceLengthCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceLengthGraph::Model::new(SequenceLengthGraph::Params::embedded(&mut backend));
-        return Computed::ints(SequenceLengthGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceLengthGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::ints(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceLengthCase::computed(&mut cpu, &inputs);
+        return SequenceLengthCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -525,18 +640,25 @@ impl OperatorCase for IdentitySequenceCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = IdentitySequenceGraph::Model::new(IdentitySequenceGraph::Params::embedded(&mut backend));
-        return Computed::floats(IdentitySequenceGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                IdentitySequenceGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return IdentitySequenceCase::computed(&mut cpu, &inputs);
+        return IdentitySequenceCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -558,18 +680,25 @@ impl OperatorCase for SequenceInsertCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceInsertGraph::Model::new(SequenceInsertGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceInsertGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceInsertGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceInsertCase::computed(&mut cpu, &inputs);
+        return SequenceInsertCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -591,18 +720,26 @@ impl OperatorCase for SequenceInsertFrontCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceInsertFrontGraph::Model::new(SequenceInsertFrontGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceInsertFrontGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SequenceInsertFrontGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceInsertFrontCase::computed(&mut cpu, &inputs);
+        return SequenceInsertFrontCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -624,18 +761,26 @@ impl OperatorCase for SequenceInsertBackCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceInsertBackGraph::Model::new(SequenceInsertBackGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceInsertBackGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SequenceInsertBackGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceInsertBackCase::computed(&mut cpu, &inputs);
+        return SequenceInsertBackCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -657,18 +802,25 @@ impl OperatorCase for SequenceInsertEndCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceInsertEndGraph::Model::new(SequenceInsertEndGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceInsertEndGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceInsertEndGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceInsertEndCase::computed(&mut cpu, &inputs);
+        return SequenceInsertEndCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -690,18 +842,25 @@ impl OperatorCase for SequenceEraseCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceEraseGraph::Model::new(SequenceEraseGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceEraseGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceEraseGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceEraseCase::computed(&mut cpu, &inputs);
+        return SequenceEraseCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -723,18 +882,26 @@ impl OperatorCase for SequenceEraseFrontCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceEraseFrontGraph::Model::new(SequenceEraseFrontGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceEraseFrontGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SequenceEraseFrontGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceEraseFrontCase::computed(&mut cpu, &inputs);
+        return SequenceEraseFrontCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -756,18 +923,25 @@ impl OperatorCase for SequenceEraseBackCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceEraseBackGraph::Model::new(SequenceEraseBackGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceEraseBackGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceEraseBackGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceEraseBackCase::computed(&mut cpu, &inputs);
+        return SequenceEraseBackCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -789,18 +963,25 @@ impl OperatorCase for SequenceEmptyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceEmptyGraph::Model::new(SequenceEmptyGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceEmptyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceEmptyGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceEmptyCase::computed(&mut cpu, &inputs);
+        return SequenceEmptyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -822,13 +1003,23 @@ impl OperatorCase for SequenceEmptyInt64Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceEmptyInt64Graph::Model::new(SequenceEmptyInt64Graph::Params::embedded(&mut backend));
-        return Computed::ints(SequenceEmptyInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SequenceEmptyInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceEmptyInt64Case::computed(&mut cpu, &inputs);
+        return SequenceEmptyInt64Case::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -850,18 +1041,26 @@ impl OperatorCase for SequenceEmptyLengthCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceEmptyLengthGraph::Model::new(SequenceEmptyLengthGraph::Params::embedded(&mut backend));
-        return Computed::ints(SequenceEmptyLengthGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SequenceEmptyLengthGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceEmptyLengthCase::computed(&mut cpu, &inputs);
+        return SequenceEmptyLengthCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -883,18 +1082,26 @@ impl OperatorCase for ConcatFromSequenceCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = ConcatFromSequenceGraph::Model::new(ConcatFromSequenceGraph::Params::embedded(&mut backend));
-        return Computed::floats(ConcatFromSequenceGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(ConcatFromSequenceGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return ConcatFromSequenceCase::computed(&mut cpu, &inputs);
+        return ConcatFromSequenceCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -916,20 +1123,28 @@ impl OperatorCase for ConcatFromSequenceLastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = ConcatFromSequenceLastGraph::Model::new(ConcatFromSequenceLastGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(ConcatFromSequenceLastGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(ConcatFromSequenceLastGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return ConcatFromSequenceLastCase::computed(&mut cpu, &inputs);
+        return ConcatFromSequenceLastCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -951,17 +1166,28 @@ impl OperatorCase for ConcatFromSequenceStackedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = ConcatFromSequenceStackedGraph::Model::new(ConcatFromSequenceStackedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(ConcatFromSequenceStackedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(ConcatFromSequenceStackedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return ConcatFromSequenceStackedCase::computed(&mut cpu, &inputs);
+        return ConcatFromSequenceStackedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -983,20 +1209,25 @@ impl OperatorCase for ConcatFromSequenceStackedMiddleCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = ConcatFromSequenceStackedMiddleGraph::Model::new(
             ConcatFromSequenceStackedMiddleGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(ConcatFromSequenceStackedMiddleGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(ConcatFromSequenceStackedMiddleGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+                1,
+            ), &mut model).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return ConcatFromSequenceStackedMiddleCase::computed(&mut cpu, &inputs);
+        return ConcatFromSequenceStackedMiddleCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1018,20 +1249,28 @@ impl OperatorCase for ConcatFromSequenceStackedLastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = ConcatFromSequenceStackedLastGraph::Model::new(
             ConcatFromSequenceStackedLastGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(ConcatFromSequenceStackedLastGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(ConcatFromSequenceStackedLastGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return ConcatFromSequenceStackedLastCase::computed(&mut cpu, &inputs);
+        return ConcatFromSequenceStackedLastCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1053,17 +1292,28 @@ impl OperatorCase for ConcatFromSequenceRaggedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = ConcatFromSequenceRaggedGraph::Model::new(ConcatFromSequenceRaggedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(ConcatFromSequenceRaggedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(ConcatFromSequenceRaggedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return ConcatFromSequenceRaggedCase::computed(&mut cpu, &inputs);
+        return ConcatFromSequenceRaggedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1085,18 +1335,23 @@ impl OperatorCase for SequenceMapCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceMapGraph::Model::new(SequenceMapGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceMapGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SequenceMapGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceMapCase::computed(&mut cpu, &inputs);
+        return SequenceMapCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1118,18 +1373,25 @@ impl OperatorCase for SequenceMapTensorCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceMapTensorGraph::Model::new(SequenceMapTensorGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceMapTensorGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceMapTensorGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceMapTensorCase::computed(&mut cpu, &inputs);
+        return SequenceMapTensorCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1151,18 +1413,25 @@ impl OperatorCase for SequenceMapAroundCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceMapAroundGraph::Model::new(SequenceMapAroundGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceMapAroundGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceMapAroundGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceMapAroundCase::computed(&mut cpu, &inputs);
+        return SequenceMapAroundCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1184,18 +1453,25 @@ impl OperatorCase for SequenceMapPairedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceMapPairedGraph::Model::new(SequenceMapPairedGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceMapPairedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                SequenceMapPairedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceMapPairedCase::computed(&mut cpu, &inputs);
+        return SequenceMapPairedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1217,18 +1493,26 @@ impl OperatorCase for OptionalHasElementCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OptionalHasElementGraph::Model::new(OptionalHasElementGraph::Params::embedded(&mut backend));
-        return Computed::ints(OptionalHasElementGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OptionalHasElementGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return OptionalHasElementCase::computed(&mut cpu, &inputs);
+        return OptionalHasElementCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1250,20 +1534,28 @@ impl OperatorCase for OptionalHasElementNoneCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OptionalHasElementNoneGraph::Model::new(OptionalHasElementNoneGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(OptionalHasElementNoneGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OptionalHasElementNoneGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return OptionalHasElementNoneCase::computed(&mut cpu, &inputs);
+        return OptionalHasElementNoneCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1285,20 +1577,28 @@ impl OperatorCase for OptionalHasElementNoSequenceCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OptionalHasElementNoSequenceGraph::Model::new(
             OptionalHasElementNoSequenceGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(OptionalHasElementNoSequenceGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OptionalHasElementNoSequenceGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return OptionalHasElementNoSequenceCase::computed(&mut cpu, &inputs);
+        return OptionalHasElementNoSequenceCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1320,16 +1620,24 @@ impl OperatorCase for OptionalHasElementTensorCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OptionalHasElementTensorGraph::Model::new(OptionalHasElementTensorGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(OptionalHasElementTensorGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OptionalHasElementTensorGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1359,16 +1667,24 @@ impl OperatorCase for OptionalHasElementAbsentCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OptionalHasElementAbsentGraph::Model::new(OptionalHasElementAbsentGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(OptionalHasElementAbsentGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OptionalHasElementAbsentGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1398,17 +1714,28 @@ impl OperatorCase for OptionalHasElementSequenceCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OptionalHasElementSequenceGraph::Model::new(OptionalHasElementSequenceGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(OptionalHasElementSequenceGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OptionalHasElementSequenceGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return OptionalHasElementSequenceCase::computed(&mut cpu, &inputs);
+        return OptionalHasElementSequenceCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1430,18 +1757,26 @@ impl OperatorCase for OptionalGetElementCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OptionalGetElementGraph::Model::new(OptionalGetElementGraph::Params::embedded(&mut backend));
-        return Computed::floats(OptionalGetElementGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OptionalGetElementGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return OptionalGetElementCase::computed(&mut cpu, &inputs);
+        return OptionalGetElementCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1463,13 +1798,24 @@ impl OperatorCase for OptionalGetElementTensorCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OptionalGetElementTensorGraph::Model::new(OptionalGetElementTensorGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(OptionalGetElementTensorGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OptionalGetElementTensorGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1499,20 +1845,28 @@ impl OperatorCase for OptionalGetElementSequenceCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OptionalGetElementSequenceGraph::Model::new(OptionalGetElementSequenceGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(OptionalGetElementSequenceGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OptionalGetElementSequenceGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return OptionalGetElementSequenceCase::computed(&mut cpu, &inputs);
+        return OptionalGetElementSequenceCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1534,20 +1888,25 @@ impl OperatorCase for OptionalGetElementPlainSequenceCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OptionalGetElementPlainSequenceGraph::Model::new(
             OptionalGetElementPlainSequenceGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(OptionalGetElementPlainSequenceGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OptionalGetElementPlainSequenceGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+                1,
+            ), &mut model).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return OptionalGetElementPlainSequenceCase::computed(&mut cpu, &inputs);
+        return OptionalGetElementPlainSequenceCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1569,19 +1928,27 @@ impl OperatorCase for SequenceConstructInt32Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SequenceConstructInt32Graph::Model::new(SequenceConstructInt32Graph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(SequenceConstructInt32Graph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SequenceConstructInt32Graph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SequenceConstructInt32Case::computed(&mut cpu, &inputs);
+        return SequenceConstructInt32Case::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
