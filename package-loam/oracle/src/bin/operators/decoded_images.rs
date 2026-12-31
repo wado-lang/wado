@@ -35,22 +35,42 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
         ]
     };
     let most = ("MOST", floats(&[], &[255.0]));
-    let mut nodes = read_by(None);
-    nodes.extend(prepared("image"));
-    add(
-        "ImageDecoderPrepared",
-        Spec::new(&[("A", int64(&[file.len() as i64], &file))], nodes)
-            .inits(std::slice::from_ref(&most))
-            .by(
-                &[(
-                    "IMAGE",
-                    int64(&[1, 2, 3], &[0, 0x33, 0x66, 0x99, 0xcc, 0xff]),
-                )],
-                prepared("IMAGE"),
-            )
-            .opset(20)
-            .counted(),
-    );
+    // `Resize` has nothing to sample in the image of a file that does not
+    // decode.
+    let resized = |image: &str| {
+        vec![
+            node("Cast", &[image], &["F"], &[to(FLOAT)]),
+            node(
+                "Resize",
+                &["F", "", "", "SIZES"],
+                &["Y"],
+                &[("mode", s("linear"))],
+            ),
+        ]
+    };
+    let sizes = ("SIZES", int64(&[3], &[2, 3, 3]));
+    let steps: [(&str, _, &dyn Fn(&str) -> Vec<Node>); 2] = [
+        ("ImageDecoderPrepared", most, &prepared),
+        ("ImageDecoderResized", sizes, &resized),
+    ];
+    for (name, init, step) in steps {
+        let mut nodes = read_by(None);
+        nodes.extend(step("image"));
+        add(
+            name,
+            Spec::new(&[("A", int64(&[file.len() as i64], &file))], nodes)
+                .inits(&[init])
+                .by(
+                    &[(
+                        "IMAGE",
+                        int64(&[1, 2, 3], &[0, 0x33, 0x66, 0x99, 0xcc, 0xff]),
+                    )],
+                    step("IMAGE"),
+                )
+                .opset(20)
+                .counted(),
+        );
+    }
 }
 
 /// `ImageDecoder` over `A`, whose int64s are the bytes of a file.

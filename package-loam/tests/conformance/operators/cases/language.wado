@@ -1,7 +1,7 @@
 #![generated(by = "loam-oracle-operators")]
 //! Each case of the family, over the module Loam generates from its model.
 
-use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { Backend, Budget, CpuBackend, Holds, RunError } from "wado-lang:loam";
 use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
 use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
 
@@ -23,17 +23,25 @@ impl OperatorCase for GqaPromptCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaPromptGraph::Model::new(GqaPromptGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaPromptGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaPromptGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -69,15 +77,23 @@ impl OperatorCase for GqaPackedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaPackedGraph::Model::new(GqaPackedGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaPackedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaPackedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -111,18 +127,26 @@ impl OperatorCase for GqaMaskedLengthsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaMaskedLengthsGraph::Model::new(GqaMaskedLengthsGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaMaskedLengthsGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.ints(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaMaskedLengthsGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.ints(5),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -154,18 +178,26 @@ impl OperatorCase for GqaMaskedPaddingCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaMaskedPaddingGraph::Model::new(GqaMaskedPaddingGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaMaskedPaddingGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.ints(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaMaskedPaddingGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.ints(5),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -197,18 +229,19 @@ impl OperatorCase for GqaMaskedPastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaMaskedPastGraph::Model::new(GqaMaskedPastGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaMaskedPastGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.ints(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaMaskedPastGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+                2,
+            ), &inputs.floats(3), &inputs.floats(4), &inputs.ints(5), &mut model).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -245,18 +278,26 @@ impl OperatorCase for GqaMaskedPastSmoothCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaMaskedPastSmoothGraph::Model::new(GqaMaskedPastSmoothGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaMaskedPastSmoothGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.ints(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaMaskedPastSmoothGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.ints(5),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -288,17 +329,25 @@ impl OperatorCase for GqaPastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaPastGraph::Model::new(GqaPastGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaPastGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaPastGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -334,17 +383,19 @@ impl OperatorCase for GqaPastPromptCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaPastPromptGraph::Model::new(GqaPastPromptGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaPastPromptGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaPastPromptGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+                2,
+            ), &inputs.floats(3), &inputs.floats(4), &mut model).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -380,17 +431,25 @@ impl OperatorCase for GqaRotaryCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaRotaryGraph::Model::new(GqaRotaryGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaRotaryGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaRotaryGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -426,17 +485,25 @@ impl OperatorCase for GqaRotaryPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaRotaryPresentKeyGraph::Model::new(GqaRotaryPresentKeyGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaRotaryPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaRotaryPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -466,19 +533,27 @@ impl OperatorCase for GqaHalfRotaryPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaHalfRotaryPresentKeyGraph::Model::new(GqaHalfRotaryPresentKeyGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GqaHalfRotaryPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaHalfRotaryPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -508,17 +583,25 @@ impl OperatorCase for GqaPresentValueCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaPresentValueGraph::Model::new(GqaPresentValueGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaPresentValueGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaPresentValueGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -548,17 +631,25 @@ impl OperatorCase for GqaWindowCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaWindowGraph::Model::new(GqaWindowGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaWindowGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaWindowGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -594,17 +685,19 @@ impl OperatorCase for GqaWindowPastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaWindowPastGraph::Model::new(GqaWindowPastGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaWindowPastGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaWindowPastGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+                2,
+            ), &inputs.floats(3), &inputs.floats(4), &mut model).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -640,17 +733,25 @@ impl OperatorCase for GqaScaleSoftcapCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaScaleSoftcapGraph::Model::new(GqaScaleSoftcapGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaScaleSoftcapGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaScaleSoftcapGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -680,18 +781,26 @@ impl OperatorCase for GqaBiasCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaBiasGraph::Model::new(GqaBiasGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaBiasGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaBiasGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -728,18 +837,19 @@ impl OperatorCase for GqaRotaryBiasCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaRotaryBiasGraph::Model::new(GqaRotaryBiasGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaRotaryBiasGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaRotaryBiasGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+                2,
+            ), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -776,17 +886,25 @@ impl OperatorCase for GqaSinkCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSinkGraph::Model::new(GqaSinkGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSinkGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSinkGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -822,17 +940,19 @@ impl OperatorCase for GqaSinkWindowCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSinkWindowGraph::Model::new(GqaSinkWindowGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSinkWindowGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSinkWindowGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+                2,
+            ), &inputs.floats(3), &inputs.floats(4), &mut model).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -868,17 +988,25 @@ impl OperatorCase for GqaHalfSinkCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaHalfSinkGraph::Model::new(GqaHalfSinkGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaHalfSinkGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaHalfSinkGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -914,9 +1042,17 @@ impl OperatorCase for NBitsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NBitsGraph::Model::new(NBitsGraph::Params::embedded(&mut backend));
-        return Computed::floats(NBitsGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NBitsGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -944,9 +1080,19 @@ impl OperatorCase for NBitsBiasCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NBitsBiasGraph::Model::new(NBitsBiasGraph::Params::embedded(&mut backend));
-        return Computed::floats(NBitsBiasGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NBitsBiasGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(&|t| Computed::floats(
+                t,
+            )));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -974,9 +1120,19 @@ impl OperatorCase for NBits2Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NBits2Graph::Model::new(NBits2Graph::Params::embedded(&mut backend));
-        return Computed::floats(NBits2Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                NBits2Graph::compute(&mut backend, &inputs.floats(0), &mut model).map(&|t| Computed::floats(t)),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1004,9 +1160,19 @@ impl OperatorCase for NBits8Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NBits8Graph::Model::new(NBits8Graph::Params::embedded(&mut backend));
-        return Computed::floats(NBits8Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                NBits8Graph::compute(&mut backend, &inputs.floats(0), &mut model).map(&|t| Computed::floats(t)),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1034,9 +1200,19 @@ impl OperatorCase for NBitsDefaultBitsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NBitsDefaultBitsGraph::Model::new(NBitsDefaultBitsGraph::Params::embedded(&mut backend));
-        return Computed::floats(NBitsDefaultBitsGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NBitsDefaultBitsGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1064,9 +1240,19 @@ impl OperatorCase for NBitsHalfBiasCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = NBitsHalfBiasGraph::Model::new(NBitsHalfBiasGraph::Params::embedded(&mut backend));
-        return Computed::floats(NBitsHalfBiasGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NBitsHalfBiasGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1094,11 +1280,19 @@ impl OperatorCase for QMoePromptCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QMoePromptGraph::Model::new(QMoePromptGraph::Params::embedded(&mut backend));
-        return Computed::floats(
-            QMoePromptGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(QMoePromptGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1131,11 +1325,19 @@ impl OperatorCase for QMoeStepCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QMoeStepGraph::Model::new(QMoeStepGraph::Params::embedded(&mut backend));
-        return Computed::floats(
-            QMoeStepGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(QMoeStepGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1168,14 +1370,21 @@ impl OperatorCase for QMoeUnnormalizedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QMoeUnnormalizedGraph::Model::new(QMoeUnnormalizedGraph::Params::embedded(&mut backend));
-        return Computed::floats(QMoeUnnormalizedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                QMoeUnnormalizedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1205,14 +1414,21 @@ impl OperatorCase for QMoeZeroPointsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QMoeZeroPointsGraph::Model::new(QMoeZeroPointsGraph::Params::embedded(&mut backend));
-        return Computed::floats(QMoeZeroPointsGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                QMoeZeroPointsGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1245,11 +1461,19 @@ impl OperatorCase for QMoeHalfCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QMoeHalfGraph::Model::new(QMoeHalfGraph::Params::embedded(&mut backend));
-        return Computed::floats(
-            QMoeHalfGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(QMoeHalfGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1282,14 +1506,19 @@ impl OperatorCase for QMoeHalfStepCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QMoeHalfStepGraph::Model::new(QMoeHalfStepGraph::Params::embedded(&mut backend));
-        return Computed::floats(QMoeHalfStepGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(QMoeHalfStepGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1322,15 +1551,23 @@ impl OperatorCase for QMoeLayersCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = QMoeLayersGraph::Model::embedded(&mut backend, Budget::Bytes(6 * QMOE_LAYERS_EXPERT_BYTES)).unwrap();
-        return Computed::floats(QMoeLayersGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(QMoeLayersGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1364,9 +1601,19 @@ impl OperatorCase for GatherBlocksCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GatherBlocksGraph::Model::new(GatherBlocksGraph::Params::embedded(&mut backend));
-        return Computed::floats(GatherBlocksGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GatherBlocksGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1394,9 +1641,19 @@ impl OperatorCase for GatherBlocksCenteredCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GatherBlocksCenteredGraph::Model::new(GatherBlocksCenteredGraph::Params::embedded(&mut backend));
-        return Computed::floats(GatherBlocksCenteredGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GatherBlocksCenteredGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1424,13 +1681,21 @@ impl OperatorCase for GatherBlocksDefaultAxesCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GatherBlocksDefaultAxesGraph::Model::new(GatherBlocksDefaultAxesGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            GatherBlocksDefaultAxesGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GatherBlocksDefaultAxesGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1458,13 +1723,21 @@ impl OperatorCase for GatherBlocksDefaultPackingCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GatherBlocksDefaultPackingGraph::Model::new(GatherBlocksDefaultPackingGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            GatherBlocksDefaultPackingGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GatherBlocksDefaultPackingGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1492,19 +1765,21 @@ impl OperatorCase for GqaPositionsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaPositionsGraph::Model::new(GqaPositionsGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaPositionsGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaPositionsGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+                2,
+            ), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &inputs.floats(6), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1542,21 +1817,29 @@ impl OperatorCase for GqaPositionsPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaPositionsPresentKeyGraph::Model::new(GqaPositionsPresentKeyGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GqaPositionsPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaPositionsPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1588,17 +1871,25 @@ impl OperatorCase for GqaPositionsPromptCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaPositionsPromptGraph::Model::new(GqaPositionsPromptGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaPositionsPromptGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaPositionsPromptGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1628,19 +1919,27 @@ impl OperatorCase for GqaInterleavedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaInterleavedGraph::Model::new(GqaInterleavedGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaInterleavedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaInterleavedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1678,15 +1977,23 @@ impl OperatorCase for GqaSmoothCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSmoothGraph::Model::new(GqaSmoothGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSmoothGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSmoothGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1720,16 +2027,24 @@ impl OperatorCase for GqaNoPastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaNoPastGraph::Model::new(GqaNoPastGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaNoPastGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaNoPastGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1764,16 +2079,24 @@ impl OperatorCase for GqaScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaScoresGraph::Model::new(GqaScoresGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaScoresGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1808,16 +2131,24 @@ impl OperatorCase for GqaChancesCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaChancesGraph::Model::new(GqaChancesGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaChancesGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaChancesGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1852,15 +2183,23 @@ impl OperatorCase for GqaCausalScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaCausalScoresGraph::Model::new(GqaCausalScoresGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaCausalScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaCausalScoresGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1890,18 +2229,26 @@ impl OperatorCase for GqaRaggedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaRaggedGraph::Model::new(GqaRaggedGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaRaggedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.ints(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaRaggedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.ints(5),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1938,20 +2285,28 @@ impl OperatorCase for GqaRaggedBidirectionalCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaRaggedBidirectionalGraph::Model::new(GqaRaggedBidirectionalGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GqaRaggedBidirectionalGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.ints(5),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaRaggedBidirectionalGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.ints(5),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1983,20 +2338,28 @@ impl OperatorCase for GqaRaggedRotaryCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaRaggedRotaryGraph::Model::new(GqaRaggedRotaryGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaRaggedRotaryGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.ints(7),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaRaggedRotaryGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.ints(7),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2028,20 +2391,28 @@ impl OperatorCase for GqaRaggedInterleavedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaRaggedInterleavedGraph::Model::new(GqaRaggedInterleavedGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaRaggedInterleavedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.ints(7),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaRaggedInterleavedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.ints(7),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2073,20 +2444,28 @@ impl OperatorCase for GqaQueryLengthsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaQueryLengthsGraph::Model::new(GqaQueryLengthsGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaQueryLengthsGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.ints(7),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaQueryLengthsGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.ints(7),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2118,22 +2497,30 @@ impl OperatorCase for GqaQueryLengthsBufferCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaQueryLengthsBufferGraph::Model::new(GqaQueryLengthsBufferGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GqaQueryLengthsBufferGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.ints(7),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaQueryLengthsBufferGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.ints(7),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2165,21 +2552,29 @@ impl OperatorCase for GqaNormalizedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaNormalizedGraph::Model::new(GqaNormalizedGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaNormalizedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &inputs.floats(8),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaNormalizedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &inputs.floats(8),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2219,19 +2614,27 @@ impl OperatorCase for GqaSharedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSharedGraph::Model::new(GqaSharedGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSharedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSharedGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2269,19 +2672,27 @@ impl OperatorCase for GqaSharedPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSharedPresentKeyGraph::Model::new(GqaSharedPresentKeyGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSharedPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSharedPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2313,17 +2724,25 @@ impl OperatorCase for GqaSharedChunkCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSharedChunkGraph::Model::new(GqaSharedChunkGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSharedChunkGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSharedChunkGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2359,17 +2778,25 @@ impl OperatorCase for GqaInt8Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaInt8Graph::Model::new(GqaInt8Graph::Params::embedded(&mut backend));
-        return Computed::floats(GqaInt8Graph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaInt8Graph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2405,17 +2832,25 @@ impl OperatorCase for GqaInt8PresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaInt8PresentKeyGraph::Model::new(GqaInt8PresentKeyGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaInt8PresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaInt8PresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2445,17 +2880,25 @@ impl OperatorCase for GqaInt8ByChannelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaInt8ByChannelGraph::Model::new(GqaInt8ByChannelGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaInt8ByChannelGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaInt8ByChannelGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2485,19 +2928,27 @@ impl OperatorCase for GqaInt8ByChannelPresentValueCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaInt8ByChannelPresentValueGraph::Model::new(
             GqaInt8ByChannelPresentValueGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(GqaInt8ByChannelPresentValueGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaInt8ByChannelPresentValueGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2527,17 +2978,25 @@ impl OperatorCase for GqaInt4Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaInt4Graph::Model::new(GqaInt4Graph::Params::embedded(&mut backend));
-        return Computed::floats(GqaInt4Graph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaInt4Graph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2573,17 +3032,25 @@ impl OperatorCase for GqaInt4PresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaInt4PresentKeyGraph::Model::new(GqaInt4PresentKeyGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaInt4PresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaInt4PresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2613,17 +3080,25 @@ impl OperatorCase for GqaInt4ByChannelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaInt4ByChannelGraph::Model::new(GqaInt4ByChannelGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaInt4ByChannelGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaInt4ByChannelGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2653,19 +3128,27 @@ impl OperatorCase for GqaInt4ByChannelPresentValueCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaInt4ByChannelPresentValueGraph::Model::new(
             GqaInt4ByChannelPresentValueGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(GqaInt4ByChannelPresentValueGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaInt4ByChannelPresentValueGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2695,19 +3178,27 @@ impl OperatorCase for GqaSlidingCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSlidingGraph::Model::new(GqaSlidingGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSlidingGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSlidingGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2745,20 +3236,28 @@ impl OperatorCase for GqaSlidingPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSlidingPresentKeyGraph::Model::new(GqaSlidingPresentKeyGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSlidingPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.ints(7),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSlidingPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.ints(7),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2790,19 +3289,27 @@ impl OperatorCase for GqaSlidingPromptCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSlidingPromptGraph::Model::new(GqaSlidingPromptGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSlidingPromptGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSlidingPromptGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2834,20 +3341,28 @@ impl OperatorCase for GqaSlidingChunkCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSlidingChunkGraph::Model::new(GqaSlidingChunkGraph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSlidingChunkGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSlidingChunkGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2879,22 +3394,30 @@ impl OperatorCase for GqaSlidingChunkPresentKeyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSlidingChunkPresentKeyGraph::Model::new(GqaSlidingChunkPresentKeyGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GqaSlidingChunkPresentKeyGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSlidingChunkPresentKeyGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2926,20 +3449,28 @@ impl OperatorCase for GqaSlidingInt8Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSlidingInt8Graph::Model::new(GqaSlidingInt8Graph::Params::embedded(&mut backend));
-        return Computed::floats(GqaSlidingInt8Graph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSlidingInt8Graph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2978,22 +3509,30 @@ impl OperatorCase for GqaSlidingInt8PresentValueCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GqaSlidingInt8PresentValueGraph::Model::new(GqaSlidingInt8PresentValueGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GqaSlidingInt8PresentValueGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &inputs.floats(6),
-            &inputs.floats(7),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GqaSlidingInt8PresentValueGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &inputs.floats(7),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

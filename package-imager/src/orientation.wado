@@ -1,0 +1,88 @@
+//! Turns an image as its file says that it is to be shown, by the `Orientation`
+//! of TIFF 6.0, which is that of Exif too.
+
+use { Image } from "./image.wado";
+use { Raster, finished } from "./raster.wado";
+use { Sample } from "./sample.wado";
+use { Directory, tiff_order } from "./tiff_directory.wado";
+
+global ORIENTATION: i32 = 274;
+
+/// How the rows and the columns that a file stores are to be shown.
+pub struct Orientation {
+    /// Whether its rows are shown as columns.
+    is_transposed: bool,
+    /// Whether the pixel it stores first is shown at the right.
+    from_right: bool,
+    /// Whether that pixel is shown at the bottom.
+    from_bottom: bool,
+}
+
+impl Orientation {
+    internal fn upright() -> Orientation {
+        return Orientation { is_transposed: false, from_right: false, from_bottom: false };
+    }
+
+    /// The one that `directory` states: "Default is 1." The pixels are whole
+    /// without it, so where it is damaged the image is shown as it is.
+    internal fn read(directory: &Directory) -> Orientation {
+        let number = directory.number(ORIENTATION, 1).unwrap_or(1);
+        // "1 = The 0th row represents the visual top of the image, and the 0th
+        // column represents the visual left-hand side." A number that has no
+        // meaning is taken as this one.
+        if !(1 <= number <= 8) {
+            return Orientation::upright();
+        }
+        // The 0th row or column is the visual right-hand side in 2, 3, 6 and 7,
+        // and the visual bottom in 3, 4, 7 and 8. The 0th row is a side in 5 to 8.
+        let corner = (number - 1) % 4;
+        return Orientation { is_transposed: number > 4, from_right: 1 <= corner <= 2, from_bottom: corner >= 2 };
+    }
+
+    /// The one that `exif` states, without the "Exif ID code" of a JPEG. Exif is
+    /// beside the image, so where it is damaged the image is shown as it is.
+    internal fn of_exif(exif: &ByteSlice) -> Orientation {
+        let Some(order) = tiff_order(&exif) else {
+            return Orientation::upright();
+        };
+        let Ok(directory) = Directory::first(&exif, order) else {
+            return Orientation::upright();
+        };
+        return Orientation::read(&directory);
+    }
+
+    /// The image of `stored`, whose pixels are as the file stores them, as it is to
+    /// be shown.
+    internal fn shown<S: Sample>(&self, stored: Raster<S>) -> Image {
+        if !self.is_transposed && !self.from_right && !self.from_bottom {
+            return finished(move stored);
+        }
+        let [width, height] = if self.is_transposed {
+            [stored.height, stored.width];
+        } else {
+            [stored.width, stored.height];
+        };
+        let mut turned = Raster::<S>::new(width, height, stored.color);
+        let channels = stored.color.channels();
+        // How far apart two pixels are shown that the file stores in a row.
+        let right = if self.from_right { -channels } else { channels };
+        let down = if self.from_bottom { -channels * width } else { channels * width };
+        let [along, across] = if self.is_transposed { [down, right] } else { [right, down] };
+        let first = turned.index_of(
+            if self.from_right { width - 1 } else { 0 },
+            if self.from_bottom { height - 1 } else { 0 },
+        );
+        let mut from = 0;
+        for let row of 0..<stored.height {
+            let mut to = first + row * across;
+            for let _ of 0..<stored.width {
+                for let i of 0..<channels {
+                    turned.samples[to + i] = stored.samples[from + i];
+                }
+                from += channels;
+                to += along;
+            }
+        }
+        return finished(move turned);
+    }
+}

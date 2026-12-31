@@ -7,7 +7,7 @@ use { Format, decode, format_of } from "../src/lib.wado";
 use { hex } from "./hex.wado";
 
 /// How many times as many files to try, and the seed to draw them from: a longer
-/// search is `wado test -D rounds=50 -D seed=2 tests/damage_test.wado`.
+/// search is `wado test -D rounds=10 -D seed=2 tests/damage_test.wado`.
 #[param(name = "rounds")]
 global ROUNDS: i32 = 1;
 #[param(name = "seed")]
@@ -17,7 +17,7 @@ global SEED: i32 = 1;
 /// at their start, so half of the damage is there.
 fn damage(text: &String, count: i32) {
     let file = hex(&text);
-    assert format_of(&file) matches { Some(_) } && decode::<u8>(&file) matches { Ok(_) };
+    assert format_of(&file) matches { Some(_) } && decode(&file) matches { Ok(_) };
     let mut random = Xoshiro256pp::from_seed(Seed::from_u64(SEED as u64));
     for let _ of 0..<count * ROUNDS {
         let mut damaged = file;
@@ -46,7 +46,7 @@ fn damage(text: &String, count: i32) {
         if format_of(&damaged) == Option::Some(Format::Png) {
             damaged = with_checks(&damaged);
         }
-        if let Ok(image) = decode::<u16>(&damaged) {
+        if let Ok(image) = decode(&damaged) {
             assert image.samples.len() == image.width * image.height * image.color.channels();
         }
     }

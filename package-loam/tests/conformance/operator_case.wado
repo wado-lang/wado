@@ -23,7 +23,7 @@ use {
     RecordOptionGpuSize64,
     Webgpu,
 } from "wasi:webgpu";
-use { Backend, CpuBackend, PjrtBackend, Tensor, WebGpuBackend } from "wado-lang:loam";
+use { Backend, CpuBackend, PjrtBackend, RunError, Tensor, WebGpuBackend } from "wado-lang:loam";
 use { PjrtHost } from "wado-lang:pjrt";
 use { EXACT, TOLERANCE, assert_close } from "./oracle.wado";
 
@@ -39,8 +39,11 @@ pub trait OperatorCase with _ {
     /// onnxruntime's exactly.
     fn exact() -> bool with ();
 
-    /// What `compute` gives on `backend`, run as the program it compiles.
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed;
+    /// Whether a `Loop` runs, whose count may be an input's element.
+    fn loops() -> bool with ();
+
+    /// What `compute` gives on `backend` for each of `runs`, by one model.
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>>;
 
     /// What `build` gives, each operation run as it is added.
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed;
@@ -165,14 +168,54 @@ fn assert_agrees<C: OperatorCase>(got: Computed, want: &Spelled, tolerance: f32,
 pub fn agrees_on_cpu<C: OperatorCase>(tolerance: f32 = TOLERANCE) with _ {
     let [inputs, want] = stated::<C>();
     let mut cpu = CpuBackend {};
-    assert_agrees::<C>(C::computed(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
+    assert_agrees::<C>(stated_output::<C, CpuBackend>(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
     assert_agrees::<C>(C::built(&mut cpu, &inputs), &want, tolerance, NanElement::Held);
+}
+
+/// What `compute` gives for `inputs`. The same model then runs over each of
+/// `damaged` too, which must not trap, whatever they give.
+fn stated_output<C: OperatorCase, affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    let mut runs: List<Inputs> = [inputs];
+    runs.extend(&damaged(&inputs, C::loops()));
+    return C::computed(&mut backend, &runs)[0].unwrap();
+}
+
+/// `inputs` with one of them damaged: every element of it, or its last alone,
+/// is a value a caller may send and no model expects. The greatest integer is
+/// left out where `loops`, as it asks for a run without end.
+fn damaged(inputs: &Inputs, loops: bool) -> List<Inputs> {
+    let floats: List<f32> = [f32::NAN, f32::NEG_INFINITY, f32::MAX, 0.0];
+    let mut ints: List<i64> = [0, -1, 7, i64::MIN];
+    if !loops {
+        ints.push(i64::MAX);
+    }
+    let mut runs: List<Inputs> = [];
+    for let [at, input] of inputs.spelled.into_iter().enumerate() {
+        let count = input.values.len();
+        if count == 0 {
+            continue;
+        }
+        let texts: List<String> = if input.element == "f32" {
+            floats.into_iter().map(|x| `${x.to_bits()}`).collect();
+        } else {
+            ints.into_iter().map(|x| `${x}`).collect();
+        };
+        for let text of texts {
+            let mut whole = inputs;
+            whole.spelled[at].values = List::<String>::filled(count, text);
+            runs.push(whole);
+            let mut last = inputs;
+            last.spelled[at].values[count - 1] = text;
+            runs.push(last);
+        }
+    }
+    return runs;
 }
 
 pub fn agrees_on_pjrt<C: OperatorCase>(tolerance: f32 = TOLERANCE) with (_, PjrtHost) {
     let [inputs, want] = stated::<C>();
     let mut device = PjrtBackend::new();
-    assert_agrees::<C>(C::computed(&mut device, &inputs), &want, tolerance, NanElement::Held);
+    assert_agrees::<C>(stated_output::<C, PjrtBackend>(&mut device, &inputs), &want, tolerance, NanElement::Held);
 }
 
 pub fn agrees_on_webgpu<C: OperatorCase>(
@@ -181,5 +224,5 @@ pub fn agrees_on_webgpu<C: OperatorCase>(
 ) with (_, Responder, Webgpu, Gpu, GpuAdapter, GpuBindGroup, GpuBindGroupLayout, GpuBuffer, GpuCommandBuffer, GpuCommandEncoder, GpuComputePassEncoder, GpuComputePipeline, GpuDevice, GpuQuerySet, GpuQueue, GpuShaderModule, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let mut gpu = WebGpuBackend::new().expect("the machine has an adapter");
     let [inputs, want] = stated::<C>();
-    assert_agrees::<C>(C::computed(&mut gpu, &inputs), &want, tolerance, NanElement::Open, drift);
+    assert_agrees::<C>(stated_output::<C, WebGpuBackend>(&mut gpu, &inputs), &want, tolerance, NanElement::Open, drift);
 }

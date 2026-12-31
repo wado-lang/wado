@@ -673,19 +673,20 @@ test "a step past the span takes one element, however large the step" {
     assert folded(slice(["X", "B", "E", "A", "P"], &sliced).unwrap(), sliced) == ints([1], [0]);
 }
 
-test "a Range longer than any list is refused before it is counted out" {
+test "a Range longer than a run may compute is refused before it is counted out" {
+    let refused = "a length the graph computes is 67108872, not from 0 to 67108864";
     let ints_range = knowns([
         ["S", ints([], [0])],
-        ["L", ints([], [3_000_000_000])],
+        ["L", ints([], [67_108_872])],
         ["D", ints([], [1])],
     ]);
-    assert folding(range(), &ints_range).unwrap_err() == "3000000000 elements are more than a list holds";
+    assert folding(range(), &ints_range).unwrap_err() == refused;
     let floats_range = knowns([
         ["S", floats([], [0.0])],
-        ["L", floats([], [3.0e9])],
+        ["L", floats([], [67_108_872.0])],
         ["D", floats([], [1.0])],
     ]);
-    assert folding(range(), &floats_range).unwrap_err() == "3000000000 elements are more than a list holds";
+    assert folding(range(), &floats_range).unwrap_err() == refused;
 }
 
 test "Range with a zero float delta is refused" {

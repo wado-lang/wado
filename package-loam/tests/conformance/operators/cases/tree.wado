@@ -1,7 +1,7 @@
 #![generated(by = "loam-oracle-operators")]
 //! Each case of the family, over the module Loam generates from its model.
 
-use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { Backend, Budget, CpuBackend, Holds, RunError } from "wado-lang:loam";
 use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
 use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
 
@@ -23,13 +23,21 @@ impl OperatorCase for TreeEnsembleRegressorLEQCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorLEQGraph::Model::new(TreeEnsembleRegressorLEQGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorLEQGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorLEQGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -57,13 +65,21 @@ impl OperatorCase for TreeEnsembleRegressorLTCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorLTGraph::Model::new(TreeEnsembleRegressorLTGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorLTGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorLTGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -91,13 +107,21 @@ impl OperatorCase for TreeEnsembleRegressorGTECase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorGTEGraph::Model::new(TreeEnsembleRegressorGTEGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorGTEGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorGTEGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -125,13 +149,21 @@ impl OperatorCase for TreeEnsembleRegressorGTCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorGTGraph::Model::new(TreeEnsembleRegressorGTGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorGTGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorGTGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -159,13 +191,21 @@ impl OperatorCase for TreeEnsembleRegressorEQCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorEQGraph::Model::new(TreeEnsembleRegressorEQGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorEQGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorEQGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -193,13 +233,21 @@ impl OperatorCase for TreeEnsembleRegressorNEQCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorNEQGraph::Model::new(TreeEnsembleRegressorNEQGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorNEQGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorNEQGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -227,13 +275,21 @@ impl OperatorCase for TreeEnsembleRegressorTracksCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorTracksGraph::Model::new(TreeEnsembleRegressorTracksGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorTracksGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorTracksGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -261,13 +317,21 @@ impl OperatorCase for TreeEnsembleRegressorCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorGraph::Model::new(TreeEnsembleRegressorGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -295,13 +359,21 @@ impl OperatorCase for TreeEnsembleRegressorAVERAGECase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorAVERAGEGraph::Model::new(
             TreeEnsembleRegressorAVERAGEGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(
-            TreeEnsembleRegressorAVERAGEGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorAVERAGEGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -329,13 +401,21 @@ impl OperatorCase for TreeEnsembleRegressorSUMCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorSUMGraph::Model::new(TreeEnsembleRegressorSUMGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorSUMGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorSUMGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -363,13 +443,21 @@ impl OperatorCase for TreeEnsembleRegressorMINCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorMINGraph::Model::new(TreeEnsembleRegressorMINGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorMINGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorMINGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -397,13 +485,21 @@ impl OperatorCase for TreeEnsembleRegressorMAXCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorMAXGraph::Model::new(TreeEnsembleRegressorMAXGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -431,13 +527,21 @@ impl OperatorCase for TreeEnsembleRegressorBaseCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorBaseGraph::Model::new(TreeEnsembleRegressorBaseGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleRegressorBaseGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorBaseGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -465,13 +569,21 @@ impl OperatorCase for TreeEnsembleRegressorLOGISTICCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorLOGISTICGraph::Model::new(
             TreeEnsembleRegressorLOGISTICGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(
-            TreeEnsembleRegressorLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -499,13 +611,21 @@ impl OperatorCase for TreeEnsembleRegressorSOFTMAXCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorSOFTMAXGraph::Model::new(
             TreeEnsembleRegressorSOFTMAXGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(
-            TreeEnsembleRegressorSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleRegressorSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -533,15 +653,23 @@ impl OperatorCase for TreeEnsembleRegressorSOFTMAX_ZEROCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorSOFTMAX_ZEROGraph::Model::new(
             TreeEnsembleRegressorSOFTMAX_ZEROGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleRegressorSOFTMAX_ZEROGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleRegressorSOFTMAX_ZEROGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -569,15 +697,23 @@ impl OperatorCase for TreeEnsembleRegressorSingleLOGISTICCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleRegressorSingleLOGISTICGraph::Model::new(
             TreeEnsembleRegressorSingleLOGISTICGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleRegressorSingleLOGISTICGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleRegressorSingleLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -605,15 +741,23 @@ impl OperatorCase for TreeEnsembleClassifierFirstLabelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierFirstLabelGraph::Model::new(
             TreeEnsembleClassifierFirstLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierFirstLabelGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierFirstLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::ints(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -641,15 +785,23 @@ impl OperatorCase for TreeEnsembleClassifierFirstScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierFirstScoresGraph::Model::new(
             TreeEnsembleClassifierFirstScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierFirstScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierFirstScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -677,15 +829,23 @@ impl OperatorCase for TreeEnsembleClassifierSecondLabelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierSecondLabelGraph::Model::new(
             TreeEnsembleClassifierSecondLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierSecondLabelGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierSecondLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::ints(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -713,15 +873,23 @@ impl OperatorCase for TreeEnsembleClassifierSecondScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierSecondScoresGraph::Model::new(
             TreeEnsembleClassifierSecondScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierSecondScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierSecondScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -749,15 +917,23 @@ impl OperatorCase for TreeEnsembleClassifierSignedFirstLabelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierSignedFirstLabelGraph::Model::new(
             TreeEnsembleClassifierSignedFirstLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierSignedFirstLabelGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleClassifierSignedFirstLabelGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -789,15 +965,23 @@ impl OperatorCase for TreeEnsembleClassifierSignedFirstScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierSignedFirstScoresGraph::Model::new(
             TreeEnsembleClassifierSignedFirstScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierSignedFirstScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleClassifierSignedFirstScoresGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -829,15 +1013,23 @@ impl OperatorCase for TreeEnsembleClassifierSignedSecondLabelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierSignedSecondLabelGraph::Model::new(
             TreeEnsembleClassifierSignedSecondLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierSignedSecondLabelGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleClassifierSignedSecondLabelGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -869,15 +1061,23 @@ impl OperatorCase for TreeEnsembleClassifierSignedSecondScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierSignedSecondScoresGraph::Model::new(
             TreeEnsembleClassifierSignedSecondScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierSignedSecondScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleClassifierSignedSecondScoresGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -909,15 +1109,23 @@ impl OperatorCase for TreeEnsembleClassifierWithZeroLabelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierWithZeroLabelGraph::Model::new(
             TreeEnsembleClassifierWithZeroLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierWithZeroLabelGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierWithZeroLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::ints(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -945,15 +1153,23 @@ impl OperatorCase for TreeEnsembleClassifierWithZeroScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierWithZeroScoresGraph::Model::new(
             TreeEnsembleClassifierWithZeroScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierWithZeroScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierWithZeroScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -981,15 +1197,23 @@ impl OperatorCase for TreeEnsembleClassifierFirstLOGISTICCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierFirstLOGISTICGraph::Model::new(
             TreeEnsembleClassifierFirstLOGISTICGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierFirstLOGISTICGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierFirstLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1017,15 +1241,23 @@ impl OperatorCase for TreeEnsembleClassifierFirstSOFTMAXCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierFirstSOFTMAXGraph::Model::new(
             TreeEnsembleClassifierFirstSOFTMAXGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierFirstSOFTMAXGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierFirstSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1053,15 +1285,23 @@ impl OperatorCase for TreeEnsembleClassifierFirstSOFTMAX_ZEROCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::Model::new(
             TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::compute(
+                &mut backend,
+                &inputs.floats(0),
+                &mut model,
+            ).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1093,15 +1333,23 @@ impl OperatorCase for TreeEnsembleClassifierSecondLOGISTICCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierSecondLOGISTICGraph::Model::new(
             TreeEnsembleClassifierSecondLOGISTICGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierSecondLOGISTICGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierSecondLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1129,15 +1377,23 @@ impl OperatorCase for TreeEnsembleClassifierBasedLabelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierBasedLabelGraph::Model::new(
             TreeEnsembleClassifierBasedLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierBasedLabelGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierBasedLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::ints(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1165,15 +1421,23 @@ impl OperatorCase for TreeEnsembleClassifierBasedScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierBasedScoresGraph::Model::new(
             TreeEnsembleClassifierBasedScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierBasedScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierBasedScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1201,13 +1465,21 @@ impl OperatorCase for TreeEnsembleClassifierBothLabelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierBothLabelGraph::Model::new(
             TreeEnsembleClassifierBothLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(
-            TreeEnsembleClassifierBothLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleClassifierBothLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1235,15 +1507,23 @@ impl OperatorCase for TreeEnsembleClassifierThreeLabelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierThreeLabelGraph::Model::new(
             TreeEnsembleClassifierThreeLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierThreeLabelGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierThreeLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::ints(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1271,13 +1551,21 @@ impl OperatorCase for TreeEnsembleClassifierLoneLabelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierLoneLabelGraph::Model::new(
             TreeEnsembleClassifierLoneLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(
-            TreeEnsembleClassifierLoneLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleClassifierLoneLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1305,15 +1593,23 @@ impl OperatorCase for TreeEnsembleClassifierBothScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierBothScoresGraph::Model::new(
             TreeEnsembleClassifierBothScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierBothScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierBothScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1341,15 +1637,23 @@ impl OperatorCase for TreeEnsembleClassifierThreeScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierThreeScoresGraph::Model::new(
             TreeEnsembleClassifierThreeScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierThreeScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierThreeScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1377,15 +1681,23 @@ impl OperatorCase for TreeEnsembleClassifierLoneScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierLoneScoresGraph::Model::new(
             TreeEnsembleClassifierLoneScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierLoneScoresGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierLoneScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1413,15 +1725,23 @@ impl OperatorCase for TreeEnsembleClassifierThreeSOFTMAXCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierThreeSOFTMAXGraph::Model::new(
             TreeEnsembleClassifierThreeSOFTMAXGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierThreeSOFTMAXGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierThreeSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::floats(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1449,13 +1769,21 @@ impl OperatorCase for TreeEnsembleClassifierInt64Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierInt64Graph::Model::new(TreeEnsembleClassifierInt64Graph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleClassifierInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleClassifierInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1483,15 +1811,23 @@ impl OperatorCase for TreeEnsembleClassifierUnvotedLabelCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleClassifierUnvotedLabelGraph::Model::new(
             TreeEnsembleClassifierUnvotedLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierUnvotedLabelGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                TreeEnsembleClassifierUnvotedLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                    &|t| Computed::ints(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1519,9 +1855,19 @@ impl OperatorCase for TreeEnsembleMembersCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleMembersGraph::Model::new(TreeEnsembleMembersGraph::Params::embedded(&mut backend));
-        return Computed::floats(TreeEnsembleMembersGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleMembersGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1549,9 +1895,19 @@ impl OperatorCase for TreeEnsembleTracksCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleTracksGraph::Model::new(TreeEnsembleTracksGraph::Params::embedded(&mut backend));
-        return Computed::floats(TreeEnsembleTracksGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleTracksGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1579,9 +1935,19 @@ impl OperatorCase for TreeEnsembleAVERAGECase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleAVERAGEGraph::Model::new(TreeEnsembleAVERAGEGraph::Params::embedded(&mut backend));
-        return Computed::floats(TreeEnsembleAVERAGEGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleAVERAGEGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1609,9 +1975,19 @@ impl OperatorCase for TreeEnsembleSOFTMAXCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleSOFTMAXGraph::Model::new(TreeEnsembleSOFTMAXGraph::Params::embedded(&mut backend));
-        return Computed::floats(TreeEnsembleSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1639,13 +2015,21 @@ impl OperatorCase for TreeEnsembleMINLOGISTICCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleMINLOGISTICGraph::Model::new(TreeEnsembleMINLOGISTICGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleMINLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleMINLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1673,13 +2057,21 @@ impl OperatorCase for TreeEnsembleMAXSOFTMAX_ZEROCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TreeEnsembleMAXSOFTMAX_ZEROGraph::Model::new(TreeEnsembleMAXSOFTMAX_ZEROGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TreeEnsembleMAXSOFTMAX_ZEROGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TreeEnsembleMAXSOFTMAX_ZEROGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

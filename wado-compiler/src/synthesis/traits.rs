@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::compiler_item::{CompilerItem, CompilerItems};
-use crate::hashmap::IndexSet;
+use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::elaborator::trait_env::TraitEnv;
 use crate::flat_package::FlatPackage;
@@ -293,6 +293,7 @@ pub fn synthesize_traits(project: Package) -> Package {
         .into_iter()
         .collect();
     let partial_impls = type_table.borrow().solver().partial_impls();
+    let generic_resources = generic_resource_instances(&type_table.borrow());
     // In-pass dedup, per module: two modules' same-named types each derive.
     let mut pending: SynthRequests = IndexSet::default();
     for module in project.tir_modules.values_mut() {
@@ -301,6 +302,7 @@ pub fn synthesize_traits(project: Package) -> Package {
             let tt = module.type_table.borrow();
             TraitsStdlibNames::from_type_table(&tt)
         };
+        let resources = (generic_resources.get(&module_source)).map_or(&[][..], Vec::as_slice);
         let mut ctx = SynthesisCtx {
             trait_env: &trait_env,
             pending: &mut pending,
@@ -313,7 +315,7 @@ pub fn synthesize_traits(project: Package) -> Package {
         generate_scalar_ord_impls(module, &mut ctx);
         generate_struct_ord_impls(module, &mut ctx);
         generate_variant_ord_impls(module, &mut ctx);
-        generate_inspect_impls(module, &mut ctx);
+        generate_inspect_impls(module, resources, &mut ctx);
         // `Display` is auto-derived only for plain `enum`s (the bare case name).
         // A newtype inherits its base's `Display` at the format call site
         // (`peel_transparent_newtype`), not here.
@@ -3692,7 +3694,11 @@ fn generate_struct_default_fn(
 /// - Non-generic structs: writes field names and recursively inspects field values
 /// - Generic structs: same with `impl_type_params` having Inspect bounds
 /// - Non-generic variants: `VariantTest` dispatch with payload inspection
-fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
+fn generate_inspect_impls(
+    module: &mut TirModule,
+    generic_resources: &[GenericResourceInstance],
+    ctx: &mut SynthesisCtx<'_, '_, '_>,
+) {
     let module_source = module.module_source.clone();
     let mut generated = Vec::new();
     let write_str = ctx.names.write_str.clone();
@@ -3718,11 +3724,7 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
 
     // Tuples inspect through their variadic impl in `core:prelude/tuple.wado`.
     let span = synth_span();
-    for (type_id, def, type_arg_names) in collect_generic_resource_instances(&tt) {
-        // The stub belongs to the module declaring the resource, emitted there once.
-        if *tt.def_module(def) != module_source {
-            continue;
-        }
+    for &(type_id, ref type_arg_names) in generic_resources {
         let mangled = tt.fq_type_name(type_id).to_mangled();
         let instance = TypeHead::instance(&module_source, &mangled);
         if ctx.pending_has(&instance, &inspect_key) {
@@ -3732,7 +3734,7 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
         let type_name = tt.name(type_id);
         generated.push(Rc::new(RefCell::new(generate_opaque_inspect_fn(
             &tt.fq_base_type_name(type_id),
-            &type_arg_names,
+            type_arg_names,
             &type_name,
             type_id,
             ref_type,
@@ -4225,20 +4227,26 @@ fn decompose_type_for_method_name(
     }
 }
 
-/// Every concrete generic resource instance, with its declaration and arguments:
-/// each one needs its own opaque `Inspect`.
-fn collect_generic_resource_instances(tt: &TypeTable) -> Vec<(TypeId, DefId, Vec<FqTypeName>)> {
-    tt.all_types()
-        .filter_map(|(id, resolved)| match resolved {
-            ResolvedType::Resource { def, type_args }
-                if !type_args.is_empty() && type_args.iter().all(|t| tt.is_concrete(*t)) =>
-            {
-                let args = type_args.iter().map(|t| tt.fq_type_name(*t)).collect();
-                Some((id, *def, args))
-            }
-            _ => None,
-        })
-        .collect()
+/// A concrete instance of a generic resource, with its arguments.
+type GenericResourceInstance = (TypeId, Vec<FqTypeName>);
+
+/// Every concrete generic resource instance, by the module declaring the
+/// resource: each one needs its own opaque `Inspect`, emitted there.
+fn generic_resource_instances(
+    tt: &TypeTable,
+) -> IndexMap<ModuleSource, Vec<GenericResourceInstance>> {
+    let mut instances: IndexMap<ModuleSource, Vec<GenericResourceInstance>> = IndexMap::default();
+    for (id, resolved) in tt.all_types() {
+        let ResolvedType::Resource { def, type_args } = resolved else {
+            continue;
+        };
+        if type_args.is_empty() || !type_args.iter().all(|t| tt.is_concrete(*t)) {
+            continue;
+        }
+        let args = type_args.iter().map(|t| tt.fq_type_name(*t)).collect();
+        (instances.entry(tt.def_module(*def).clone()).or_default()).push((id, args));
+    }
+    instances
 }
 
 /// One `fn(..)` spelling a dispatch stub is minted for. Keyed by the stub's

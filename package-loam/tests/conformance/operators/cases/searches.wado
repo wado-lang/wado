@@ -1,7 +1,7 @@
 #![generated(by = "loam-oracle-operators")]
 //! Each case of the family, over the module Loam generates from its model.
 
-use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { Backend, Budget, CpuBackend, Holds, RunError } from "wado-lang:loam";
 use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
 use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
 
@@ -23,13 +23,23 @@ impl OperatorCase for GreedySearchDefaultsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchDefaultsGraph::Model::new(GreedySearchDefaultsGraph::Params::embedded(&mut backend));
-        return Computed::ints(GreedySearchDefaultsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchDefaultsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchDefaultsCase::computed(&mut cpu, &inputs);
+        return GreedySearchDefaultsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -51,15 +61,23 @@ impl OperatorCase for GreedySearchFedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchFedGraph::Model::new(GreedySearchFedGraph::Params::embedded(&mut backend));
-        return Computed::ints(
-            GreedySearchFedGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchFedGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchFedCase::computed(&mut cpu, &inputs);
+        return GreedySearchFedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -81,13 +99,23 @@ impl OperatorCase for GreedySearchCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchGraph::Model::new(GreedySearchGraph::Params::embedded(&mut backend));
-        return Computed::ints(GreedySearchGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(&|t| Computed::ints(
+                t,
+            )));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchCase::computed(&mut cpu, &inputs);
+        return GreedySearchCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -109,13 +137,23 @@ impl OperatorCase for GreedySearchLeastCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchLeastGraph::Model::new(GreedySearchLeastGraph::Params::embedded(&mut backend));
-        return Computed::ints(GreedySearchLeastGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchLeastGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchLeastCase::computed(&mut cpu, &inputs);
+        return GreedySearchLeastCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -137,13 +175,23 @@ impl OperatorCase for GreedySearchPenaltyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchPenaltyGraph::Model::new(GreedySearchPenaltyGraph::Params::embedded(&mut backend));
-        return Computed::ints(GreedySearchPenaltyGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchPenaltyGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchPenaltyCase::computed(&mut cpu, &inputs);
+        return GreedySearchPenaltyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -165,15 +213,25 @@ impl OperatorCase for GreedySearchNoRepeat1Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchNoRepeat1Graph::Model::new(GreedySearchNoRepeat1Graph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(GreedySearchNoRepeat1Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchNoRepeat1Graph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchNoRepeat1Case::computed(&mut cpu, &inputs);
+        return GreedySearchNoRepeat1Case::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -195,15 +253,25 @@ impl OperatorCase for GreedySearchNoRepeat2Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchNoRepeat2Graph::Model::new(GreedySearchNoRepeat2Graph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(GreedySearchNoRepeat2Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchNoRepeat2Graph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchNoRepeat2Case::computed(&mut cpu, &inputs);
+        return GreedySearchNoRepeat2Case::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -225,15 +293,25 @@ impl OperatorCase for GreedySearchNoRepeat3Case {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchNoRepeat3Graph::Model::new(GreedySearchNoRepeat3Graph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(GreedySearchNoRepeat3Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchNoRepeat3Graph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchNoRepeat3Case::computed(&mut cpu, &inputs);
+        return GreedySearchNoRepeat3Case::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -255,15 +333,25 @@ impl OperatorCase for GreedySearchVocabularyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchVocabularyGraph::Model::new(GreedySearchVocabularyGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(GreedySearchVocabularyGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchVocabularyGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchVocabularyCase::computed(&mut cpu, &inputs);
+        return GreedySearchVocabularyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -285,13 +373,23 @@ impl OperatorCase for GreedySearchPrefixCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchPrefixGraph::Model::new(GreedySearchPrefixGraph::Params::embedded(&mut backend));
-        return Computed::ints(GreedySearchPrefixGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchPrefixGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchPrefixCase::computed(&mut cpu, &inputs);
+        return GreedySearchPrefixCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -313,13 +411,23 @@ impl OperatorCase for GreedySearchMaskCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchMaskGraph::Model::new(GreedySearchMaskGraph::Params::embedded(&mut backend));
-        return Computed::ints(GreedySearchMaskGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchMaskGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchMaskCase::computed(&mut cpu, &inputs);
+        return GreedySearchMaskCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -341,13 +449,23 @@ impl OperatorCase for GreedySearchInitCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = GreedySearchInitGraph::Model::new(GreedySearchInitGraph::Params::embedded(&mut backend));
-        return Computed::ints(GreedySearchInitGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(GreedySearchInitGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return GreedySearchInitCase::computed(&mut cpu, &inputs);
+        return GreedySearchInitCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -369,13 +487,21 @@ impl OperatorCase for SamplingCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SamplingGraph::Model::new(SamplingGraph::Params::embedded(&mut backend));
-        return Computed::ints(SamplingGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SamplingGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SamplingCase::computed(&mut cpu, &inputs);
+        return SamplingCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -397,13 +523,23 @@ impl OperatorCase for SamplingCustomCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SamplingCustomGraph::Model::new(SamplingCustomGraph::Params::embedded(&mut backend));
-        return Computed::ints(SamplingCustomGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SamplingCustomGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SamplingCustomCase::computed(&mut cpu, &inputs);
+        return SamplingCustomCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -425,13 +561,23 @@ impl OperatorCase for SamplingWeighedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = SamplingWeighedGraph::Model::new(SamplingWeighedGraph::Params::embedded(&mut backend));
-        return Computed::ints(SamplingWeighedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(SamplingWeighedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SamplingWeighedCase::computed(&mut cpu, &inputs);
+        return SamplingWeighedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -453,13 +599,23 @@ impl OperatorCase for BeamSearchDefaultsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchDefaultsGraph::Model::new(BeamSearchDefaultsGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchDefaultsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchDefaultsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchDefaultsCase::computed(&mut cpu, &inputs);
+        return BeamSearchDefaultsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -481,15 +637,28 @@ impl OperatorCase for BeamSearchFedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchFedGraph::Model::new(BeamSearchFedGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchFedGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
-            2,
-        ), &inputs.ints(3), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchFedGraph::compute(
+                &mut backend,
+                &inputs.ints(0),
+                &inputs.ints(1),
+                &inputs.ints(2),
+                &inputs.ints(3),
+                &mut model,
+            ).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchFedCase::computed(&mut cpu, &inputs);
+        return BeamSearchFedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -511,20 +680,23 @@ impl OperatorCase for BeamSearchFedScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchFedScoresGraph::Model::new(BeamSearchFedScoresGraph::Params::embedded(&mut backend));
-        return Computed::floats(BeamSearchFedScoresGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchFedScoresGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+                2,
+            ), &inputs.ints(3), &mut model).map(&|t| Computed::floats(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchFedScoresCase::computed(&mut cpu, &inputs);
+        return BeamSearchFedScoresCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -546,13 +718,23 @@ impl OperatorCase for BeamSearchCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchGraph::Model::new(BeamSearchGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                BeamSearchGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(&|t| Computed::ints(t)),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchCase::computed(&mut cpu, &inputs);
+        return BeamSearchCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -574,13 +756,23 @@ impl OperatorCase for BeamSearchScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchScoresGraph::Model::new(BeamSearchScoresGraph::Params::embedded(&mut backend));
-        return Computed::floats(BeamSearchScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchScoresCase::computed(&mut cpu, &inputs);
+        return BeamSearchScoresCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -602,13 +794,23 @@ impl OperatorCase for BeamSearchEveryScoreCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEveryScoreGraph::Model::new(BeamSearchEveryScoreGraph::Params::embedded(&mut backend));
-        return Computed::floats(BeamSearchEveryScoreGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEveryScoreGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEveryScoreCase::computed(&mut cpu, &inputs);
+        return BeamSearchEveryScoreCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -630,17 +832,25 @@ impl OperatorCase for BeamSearchEveryScoreEarlyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEveryScoreEarlyGraph::Model::new(BeamSearchEveryScoreEarlyGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            BeamSearchEveryScoreEarlyGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEveryScoreEarlyGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEveryScoreEarlyCase::computed(&mut cpu, &inputs);
+        return BeamSearchEveryScoreEarlyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -662,17 +872,25 @@ impl OperatorCase for BeamSearchEveryScoreShortCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEveryScoreShortGraph::Model::new(BeamSearchEveryScoreShortGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            BeamSearchEveryScoreShortGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEveryScoreShortGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEveryScoreShortCase::computed(&mut cpu, &inputs);
+        return BeamSearchEveryScoreShortCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -694,17 +912,25 @@ impl OperatorCase for BeamSearchEveryScoreStoppedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEveryScoreStoppedGraph::Model::new(BeamSearchEveryScoreStoppedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            BeamSearchEveryScoreStoppedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEveryScoreStoppedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEveryScoreStoppedCase::computed(&mut cpu, &inputs);
+        return BeamSearchEveryScoreStoppedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -726,13 +952,23 @@ impl OperatorCase for BeamSearchLongCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchLongGraph::Model::new(BeamSearchLongGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchLongGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchLongGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchLongCase::computed(&mut cpu, &inputs);
+        return BeamSearchLongCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -754,13 +990,23 @@ impl OperatorCase for BeamSearchLongScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchLongScoresGraph::Model::new(BeamSearchLongScoresGraph::Params::embedded(&mut backend));
-        return Computed::floats(BeamSearchLongScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchLongScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchLongScoresCase::computed(&mut cpu, &inputs);
+        return BeamSearchLongScoresCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -782,13 +1028,23 @@ impl OperatorCase for BeamSearchShortCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchShortGraph::Model::new(BeamSearchShortGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchShortGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchShortGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchShortCase::computed(&mut cpu, &inputs);
+        return BeamSearchShortCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -810,13 +1066,23 @@ impl OperatorCase for BeamSearchEarlyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEarlyGraph::Model::new(BeamSearchEarlyGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchEarlyGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEarlyGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEarlyCase::computed(&mut cpu, &inputs);
+        return BeamSearchEarlyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -838,15 +1104,25 @@ impl OperatorCase for BeamSearchEarlyScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEarlyScoresGraph::Model::new(BeamSearchEarlyScoresGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(BeamSearchEarlyScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEarlyScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEarlyScoresCase::computed(&mut cpu, &inputs);
+        return BeamSearchEarlyScoresCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -868,13 +1144,23 @@ impl OperatorCase for BeamSearchOneCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchOneGraph::Model::new(BeamSearchOneGraph::Params::embedded(&mut backend));
-        return Computed::floats(BeamSearchOneGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchOneGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchOneCase::computed(&mut cpu, &inputs);
+        return BeamSearchOneCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -896,13 +1182,23 @@ impl OperatorCase for BeamSearchNoRepeatCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchNoRepeatGraph::Model::new(BeamSearchNoRepeatGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchNoRepeatGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchNoRepeatGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchNoRepeatCase::computed(&mut cpu, &inputs);
+        return BeamSearchNoRepeatCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -924,13 +1220,23 @@ impl OperatorCase for BeamSearchPenaltyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchPenaltyGraph::Model::new(BeamSearchPenaltyGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchPenaltyGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchPenaltyGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchPenaltyCase::computed(&mut cpu, &inputs);
+        return BeamSearchPenaltyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -952,17 +1258,25 @@ impl OperatorCase for BeamSearchPenaltyScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchPenaltyScoresGraph::Model::new(BeamSearchPenaltyScoresGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            BeamSearchPenaltyScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchPenaltyScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchPenaltyScoresCase::computed(&mut cpu, &inputs);
+        return BeamSearchPenaltyScoresCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -984,13 +1298,23 @@ impl OperatorCase for BeamSearchVocabularyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchVocabularyGraph::Model::new(BeamSearchVocabularyGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchVocabularyGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchVocabularyGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchVocabularyCase::computed(&mut cpu, &inputs);
+        return BeamSearchVocabularyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1012,13 +1336,23 @@ impl OperatorCase for BeamSearchPrefixCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchPrefixGraph::Model::new(BeamSearchPrefixGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchPrefixGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchPrefixGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchPrefixCase::computed(&mut cpu, &inputs);
+        return BeamSearchPrefixCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1040,13 +1374,23 @@ impl OperatorCase for BeamSearchMaskCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchMaskGraph::Model::new(BeamSearchMaskGraph::Params::embedded(&mut backend));
-        return Computed::floats(BeamSearchMaskGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchMaskGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchMaskCase::computed(&mut cpu, &inputs);
+        return BeamSearchMaskCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1068,15 +1412,25 @@ impl OperatorCase for BeamSearchUnprocessedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchUnprocessedGraph::Model::new(BeamSearchUnprocessedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(BeamSearchUnprocessedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchUnprocessedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchUnprocessedCase::computed(&mut cpu, &inputs);
+        return BeamSearchUnprocessedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1098,13 +1452,23 @@ impl OperatorCase for BeamSearchEncodedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEncodedGraph::Model::new(BeamSearchEncodedGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchEncodedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEncodedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEncodedCase::computed(&mut cpu, &inputs);
+        return BeamSearchEncodedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1126,17 +1490,25 @@ impl OperatorCase for BeamSearchEncodedScoresCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEncodedScoresGraph::Model::new(BeamSearchEncodedScoresGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            BeamSearchEncodedScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEncodedScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEncodedScoresCase::computed(&mut cpu, &inputs);
+        return BeamSearchEncodedScoresCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1158,17 +1530,25 @@ impl OperatorCase for BeamSearchEncodedEveryScoreCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEncodedEveryScoreGraph::Model::new(BeamSearchEncodedEveryScoreGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            BeamSearchEncodedEveryScoreGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEncodedEveryScoreGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEncodedEveryScoreCase::computed(&mut cpu, &inputs);
+        return BeamSearchEncodedEveryScoreCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1190,17 +1570,25 @@ impl OperatorCase for BeamSearchEncodedStatesCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEncodedStatesGraph::Model::new(BeamSearchEncodedStatesGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            BeamSearchEncodedStatesGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEncodedStatesGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEncodedStatesCase::computed(&mut cpu, &inputs);
+        return BeamSearchEncodedStatesCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1222,17 +1610,25 @@ impl OperatorCase for BeamSearchEncodedApartCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEncodedApartGraph::Model::new(BeamSearchEncodedApartGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            BeamSearchEncodedApartGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEncodedApartGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEncodedApartCase::computed(&mut cpu, &inputs);
+        return BeamSearchEncodedApartCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1254,15 +1650,25 @@ impl OperatorCase for BeamSearchEncodedMaskCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = BeamSearchEncodedMaskGraph::Model::new(BeamSearchEncodedMaskGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(BeamSearchEncodedMaskGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(BeamSearchEncodedMaskGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEncodedMaskCase::computed(&mut cpu, &inputs);
+        return BeamSearchEncodedMaskCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1284,13 +1690,23 @@ impl OperatorCase for WhisperBeamSearchCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = WhisperBeamSearchGraph::Model::new(WhisperBeamSearchGraph::Params::embedded(&mut backend));
-        return Computed::floats(WhisperBeamSearchGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(WhisperBeamSearchGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return WhisperBeamSearchCase::computed(&mut cpu, &inputs);
+        return WhisperBeamSearchCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1312,15 +1728,25 @@ impl OperatorCase for WhisperBeamSearchStartsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = WhisperBeamSearchStartsGraph::Model::new(WhisperBeamSearchStartsGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(WhisperBeamSearchStartsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(WhisperBeamSearchStartsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return WhisperBeamSearchStartsCase::computed(&mut cpu, &inputs);
+        return WhisperBeamSearchStartsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1342,15 +1768,25 @@ impl OperatorCase for WhisperBeamSearchCoolCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = WhisperBeamSearchCoolGraph::Model::new(WhisperBeamSearchCoolGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(WhisperBeamSearchCoolGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(WhisperBeamSearchCoolGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return WhisperBeamSearchCoolCase::computed(&mut cpu, &inputs);
+        return WhisperBeamSearchCoolCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1372,16 +1808,24 @@ impl OperatorCase for WhisperBeamSearchCoolEveryScoreCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = WhisperBeamSearchCoolEveryScoreGraph::Model::new(
             WhisperBeamSearchCoolEveryScoreGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(
-            WhisperBeamSearchCoolEveryScoreGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(WhisperBeamSearchCoolEveryScoreGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return WhisperBeamSearchCoolEveryScoreCase::computed(&mut cpu, &inputs);
+        return WhisperBeamSearchCoolEveryScoreCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }

@@ -144,15 +144,23 @@ Who chooses what is wrong with an input decides how the run ends:
 | A tensor of another shape than the graph declares                 | A trap: the caller's |
 | A length an operation does not take, such as one past the context | `RunError::Length`   |
 | An element a node cannot compute from                             | `RunError::Operator` |
+| A length past 2^26 that the run computes from an element          | `RunError::Operator` |
+| Any other input whose tensors do not fit in memory                | A trap               |
 
 The declared shape is a tensor's rank, its fixed extents and the lengths it
 shares by name with other inputs. A cache that holds fewer positions than the
 mask says breaks it too. The code that calls the model can keep all of these. A
-user of a server chooses the last two: an image of odd height, say, that a graph
+user of a server chooses the rest: an image of odd height, say, that a graph
 halves, doubles and adds to itself. A `room` below 0, or `steps` below 1, is such
 a length, since a server may take either from its user.
 Where the specification says what an operator gives, as for an image that does
 not decode, the model gives that instead of an error.
+
+The bound on a computed length catches a `Range` or a shape that asks for a list
+no memory holds. It is one constant, checked where the length is counted. A
+tensor of several such lengths can still exhaust the memory, and so can the
+`room` or `steps` of a decoder whose graph states no context: telling
+beforehand would take counting what each run allocates.
 
 An integer divided by 0 gives the dividend, and its remainder is 0. ONNX leaves
 both open, and StableHLO calls the quotient "an implementation-defined value".

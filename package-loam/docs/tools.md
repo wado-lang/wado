@@ -36,10 +36,11 @@ and `src/function/operators.wado`. The first holds `OnnxOp`, a case for each
 operator the specifications define. The second holds each operator's form at
 each opset version it changed in, written as Wado values of the types in
 `src/operator_form.wado`. A form holds its attributes with their kinds and
-defaults, and how many operands and outputs it takes. The third holds a struct
-for each operator, whose fields are its operands, attributes and outputs by
-their documented names. A function's body reads its node as that struct, so the
-documentation alone says which place an operand has. The task reads ONNX's
+defaults, how many operands and outputs it takes, and which operands a node may
+leave out. The third holds a struct for each operator, whose fields are its
+operands, attributes and outputs by their documented names. A function's body
+reads its node as that struct, so the documentation alone says which place an
+operand has. The task reads ONNX's
 `docs/Changelog.md` and `docs/Changelog-ml.md`, and onnxruntime's
 `docs/ContribOperators.md`, which it fetches at the commit it pins.
 `tools/onnx_schema.wado` writes the first two files, and
@@ -102,6 +103,10 @@ which holds the family's imports. `operators/<family>_test.wado` runs
 `CpuBackend`, is written by hand, and gives each case a title. The task fails,
 naming the cases that file leaves out, once it has written the rest.
 `semantics_test.wado` is written by hand too, its imports included.
+
+On each backend, a case then runs again over damaged inputs: a NaN, a negative
+index, the greatest integer. What they give is not compared. The test only holds
+the model to [not trapping](../AGENTS.md#traps).
 
 The task writes the devices' tests too, `operators/<family>_pjrt_test.wado` and
 `operators/<family>_webgpu_test.wado`. A device is held only to what its

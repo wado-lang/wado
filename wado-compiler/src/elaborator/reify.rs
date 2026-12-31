@@ -5,6 +5,7 @@
 
 use super::sig::{AssocConstSig, own_effect_params};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::ast::{self, AstId, CompoundAssignOp, Expr, Item, Module};
 use crate::attribute::{
@@ -1031,6 +1032,13 @@ impl<'a> Reify<'a> {
         }
 
         tir_module.wasm_module = module.wasm_module().map(String::from);
+        let type_table = self.tysys.type_table.borrow();
+        let declarations = tir_module.functions.iter().filter_map(|func| {
+            let func = func.borrow();
+            Some((func.name.clone(), func.declaration(&type_table)?))
+        });
+        tir_module.declarations = Arc::new(declarations.collect());
+        drop(type_table);
 
         self.assert_probes_complete();
         tir_module

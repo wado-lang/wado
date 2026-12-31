@@ -4197,7 +4197,7 @@ fn cases_module(family: &Family) -> String {
     let mut out = format!(
         "{GENERATED}//! Each case of the family, over the module Loam generates from its model.
 
-use {{ Backend, Budget, CpuBackend, Holds }} from \"wado-lang:loam\";
+use {{ Backend, Budget, CpuBackend, Holds, RunError }} from \"wado-lang:loam\";
 use {{ QMOE_LAYERS_EXPERT_BYTES }} from \"../../oracle.wado\";
 use {{ Computed, Inputs, OperatorCase }} from \"../../operator_case.wado\";
 "
@@ -4220,7 +4220,7 @@ use {{ Computed, Inputs, OperatorCase }} from \"../../operator_case.wado\";
         };
         let output = held_as(c.out);
         let built = if c.is_counted {
-            format!("        return {name}Case::computed(&mut cpu, &inputs);")
+            format!("        return {name}Case::computed(&mut cpu, &[inputs])[0].unwrap();")
         } else {
             format!(
                 "        let params = {name}Graph::Params::embedded(&mut cpu);
@@ -4244,9 +4244,17 @@ impl OperatorCase for {name}Case {{
         return {exact};
     }}
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {{
+    fn loops() -> bool {{
+        return {loops};
+    }}
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {{
         let mut model = {model};
-        return Computed::{output}({name}Graph::compute(&mut backend, {inputs}&mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {{
+            outputs.push({name}Graph::compute(&mut backend, {inputs}&mut model).map(&|t| Computed::{output}(t)));
+        }}
+        return outputs;
     }}
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {{
@@ -4255,6 +4263,7 @@ impl OperatorCase for {name}Case {{
 }}
 ",
             exact = c.rounds_nothing(),
+            loops = c.nodes.iter().any(|n| n.op == "Loop"),
         )
         .expect("a String takes any write");
     }

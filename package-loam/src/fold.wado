@@ -86,12 +86,11 @@ pub fn fold<Op>(
 /// left to that check, which names the disagreement. `Pow`'s exponent may be of
 /// another type.
 fn elements_agree(op: &ComputedOp, operands: &List<Known>) -> bool {
-    if let Some(computes) = op.paired_in() {
-        let element = operands[0].element();
-        return computes.admits(element) && (op matches { Binary(_::Power) } || operands[1].element() == element);
-    }
+    let element = operands[0].element();
     return match op {
-        _::Select => operands[0].element() == ElementKind::Bool && operands[1].element() == operands[2].element(),
+        Binary(_) | Compare(_) => op.facts().computes.unwrap().admits(element)
+            && (op matches { Binary(_::Power) } || operands[1].element() == element),
+        _::Select => element == ElementKind::Bool && operands[1].element() == operands[2].element(),
         _ => true,
     };
 }

@@ -3,90 +3,93 @@
 use { Color } from "./color.wado";
 use { ImageError } from "./error.wado";
 use { Area } from "./numbers.wado";
+use { Sample, sample_bytes } from "./sample.wado";
 
 /// What is allowed beside an image that just fits the limit of the caller, and
 /// for the time of a small one: a small image is not refused for its tiles. A
 /// large JPEG 2000 may be, as its code-blocks can count for a quarter of its
 /// samples.
-global FREE_SAMPLES: i64 = 1 << 24;
+global FREE_BYTES: i64 = 1 << 24;
 
 /// What a decoder may still take for the file it reads. A decoder counts here
 /// what a few bytes of the file ask for, before it makes or does it. All of it is
-/// counted in samples, as the limit a caller states for the image is.
+/// counted in bytes of the image, as the limit a caller states is: a sample of 8
+/// bits is one, and a sample of 16 bits two.
 ///
 /// The memory is one sum, of the image and of what is held beside it at the same
 /// time. What takes a few times the samples of the image, whatever the file says,
 /// is left out: the limit is about the image, and a decoder takes several times
 /// that.
 pub struct Budget {
-    /// The most samples of an image.
+    /// The most bytes of an image.
     most: i64,
-    /// How many samples of the image are counted.
+    /// How many bytes of the image are counted.
     image: i64,
-    /// How many more samples may be held.
+    /// How many more bytes may be held.
     memory: i64,
-    /// How many more samples may be gone over, each about the time of decoding
-    /// one.
+    /// How many more bytes may be gone over, each about the time of decoding a
+    /// sample.
     time: i64,
 }
 
 impl Budget {
-    /// For an image of `most` samples at most.
+    /// For an image of `most` bytes at most.
     internal fn of(most: i64) -> Budget {
         return Budget {
             most,
             image: 0,
-            memory: i64::min(most, i64::MAX - FREE_SAMPLES) + FREE_SAMPLES,
-            time: i64::max(most, FREE_SAMPLES),
+            memory: i64::min(most, i64::MAX - FREE_BYTES) + FREE_BYTES,
+            time: i64::max(most, FREE_BYTES),
         };
     }
 
-    /// Count the image, in `samples` of any form of it: its components as the file
-    /// has them, or its pixels. The forms count once, as the largest.
-    internal fn image(&mut self, samples: i64) -> Result<(), ImageError> {
-        if samples > self.most {
+    /// Count the image, in the `bytes` of any form of it: its components as the
+    /// file has them, or its pixels. The forms count once, as the largest.
+    internal fn image(&mut self, bytes: i64) -> Result<(), ImageError> {
+        if bytes > self.most {
             return Result::Err(ImageError::TooLarge);
         }
-        if samples > self.image {
-            self.hold(samples - self.image)?;
-            self.image = samples;
+        if bytes > self.image {
+            self.hold(bytes - self.image)?;
+            self.image = bytes;
         }
         return Result::Ok(());
     }
 
-    /// Count the image of `area` in `color`, which may be made then.
-    internal fn canvas(&mut self, area: Area, color: Color) -> Result<Canvas, ImageError> {
-        self.image(area.pixels() as i64 * color.channels() as i64)?;
+    /// Count the image of `area` in `color`, which may be made in samples of `S`
+    /// then.
+    internal fn canvas<S: Sample>(&mut self, area: Area, color: Color) -> Result<Canvas, ImageError> {
+        self.image(area.pixels() as i64 * (color.channels() * sample_bytes::<S>()) as i64)?;
         return Result::Ok(Canvas { area, color });
     }
 
-    /// Count what takes the memory of `samples` beside the image.
-    internal fn hold(&mut self, samples: i64) -> Result<(), ImageError>
-        contract samples >= 0
+    /// Count what takes about the memory of `bytes` beside the image.
+    internal fn hold(&mut self, bytes: i64) -> Result<(), ImageError>
+        contract bytes >= 0
     {
-        if samples > self.memory {
+        if bytes > self.memory {
             return Result::Err(ImageError::TooLarge);
         }
-        self.memory -= samples;
+        self.memory -= bytes;
         return Result::Ok(());
     }
 
-    /// Count `samples` that `hold` counted no longer, as they are not held.
-    internal fn release(&mut self, samples: i64)
-        contract samples >= 0
+    /// Count `bytes` that `hold` counted no longer, as they are not held.
+    internal fn release(&mut self, bytes: i64)
+        contract bytes >= 0
     {
-        self.memory += samples;
+        self.memory += bytes;
     }
 
-    /// Count what takes the time of `samples`: where a file, by a few bytes, makes
-    /// a decoder go over the image again or build what it then does not use.
-    internal fn spend(&mut self, samples: i64) -> Result<(), ImageError>
-        contract samples >= 0
+    /// Count what takes the time of `bytes`: where a file, by a few of its own,
+    /// makes a decoder go over the image again or build what it then does not use.
+    internal fn spend(&mut self, bytes: i64) -> Result<(), ImageError>
+        contract bytes >= 0
     {
-        if samples > self.time {
+        if bytes > self.time {
             return Result::Err(ImageError::TooLarge);
         }
-        self.time -= samples;
+        self.time -= bytes;
         return Result::Ok(());
     }
 }

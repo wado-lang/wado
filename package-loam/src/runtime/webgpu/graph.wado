@@ -821,11 +821,10 @@ impl Graph for WebGpuBackend {
             let positions = self.extents_of(&past_k)[2];
             let queries = self.extents_of(&q);
             let [rows, fresh] = [queries[0], queries[1]];
-            let valid = row_lengths(&mut self, past_length, rows, |_| positions);
+            assert !shared || fresh <= positions, "a shared past holds the new positions";
+            let held = if shared { positions - fresh } else { positions };
+            let valid = row_lengths(&mut self, past_length, rows, |_| held);
             let attended = row_lengths(&mut self, reach, rows, |row| valid[row] + fresh);
-            for let row of 0..<rows {
-                assert !shared || valid[row] + fresh <= positions, "a shared past holds the new positions after its valid ones";
-            }
             let reads = AttentionReads {
                 rotary: match rotary {
                     Some(r) => Option::Some([
@@ -1178,12 +1177,13 @@ fn with_zero_points<Z>(
 }
 
 /// The length each of `rows` rows holds in `length`, one for every row or one
-/// they share, or `absent` of the row where there is none.
+/// they share, or the `most` the row may hold where there is none. A length is
+/// an input's element, so one outside 0 to `most` counts as the nearer end.
 fn row_lengths(
     g: &mut WebGpuBackend,
     length: Option<Placed<i64, [Slots]>>,
     rows: i32,
-    absent: fn(i32) -> i32,
+    most: fn(i32) -> i32,
 ) -> List<i32> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
     let mut lengths = List::<i32>::with_capacity(rows);
     let held = match length {
@@ -1196,8 +1196,8 @@ fn row_lengths(
     };
     for let row of 0..<rows {
         lengths.push(match &held {
-            Some(data) => data[if data.len() == 1 { 0 } else { row }] as i32,
-            null => absent(row),
+            Some(data) => i64::clamp(data[if data.len() == 1 { 0 } else { row }], 0, most(row) as i64) as i32,
+            null => most(row),
         });
     }
     return lengths;

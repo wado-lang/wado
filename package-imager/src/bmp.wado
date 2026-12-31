@@ -6,9 +6,11 @@
 use { Budget, Canvas } from "./budget.wado";
 use { Color } from "./color.wado";
 use { ImageError, malformed } from "./error.wado";
-use { Image, Sample, to_sample } from "./image.wado";
+use { Image } from "./image.wado";
 use { Area, packed_number } from "./numbers.wado";
+use { Raster, finished } from "./raster.wado";
 use { ByteOrder, Reader } from "./reader.wado";
+use { Sample, is_deep, to_sample } from "./sample.wado";
 
 global FILE_HEADER: i64 = 14;
 global CORE_HEADER: i64 = 12;
@@ -16,16 +18,19 @@ global INFO_HEADER: i64 = 40;
 global V4_HEADER: i64 = 108;
 
 /// The image of a file that begins with `BM`.
-internal fn read_bmp<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
+internal fn read_bmp(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
     let mut file = Reader::of(&bytes, ByteOrder::LeastFirst);
     file.take(10)?;
     let pixels_at = file.long(4)?;
     let header = BmpHeader::read(&mut file)?;
     let area = Area::of(header.width, i64::abs(header.height))?;
     // Pixels that are places in a color table have no masks.
-    let masks: List<i64> = if header.depth > 8 { header.masks(&mut file)? } else { [] };
+    let stated: List<i64> = if header.depth > 8 { header.masks(&mut file)? } else { [] };
+    let masks: List<Mask> = stated.into_iter().map(|bits| Mask::of(bits)).collect();
+    let has_deep = masks.into_iter().any(&|mask| is_deep(mask.most()));
+    let color = Color::of(false, masks.len() == 4);
     let form = PixelForm {
-        canvas: budget.canvas(area, Color::of(false, masks.len() == 4))?,
+        canvas: if has_deep { budget.canvas::<u16>(area, color)? } else { budget.canvas::<u8>(area, color)? },
         depth: header.depth,
         is_top_down: header.height < 0,
     };
@@ -35,7 +40,12 @@ internal fn read_bmp<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Resul
     }
     let mut pixels = file.from(pixels_at)?;
     if header.depth > 8 {
-        return direct::<S>(&pixels.rest(), &form, &masks).ok_or(ImageError::Malformed);
+        let image = if has_deep {
+            direct::<u16>(&pixels.rest(), &form, &masks).map(&|r| finished(move r));
+        } else {
+            direct::<u8>(&pixels.rest(), &form, &masks).map(&|r| finished(move r));
+        };
+        return image.ok_or(ImageError::Malformed);
     }
     let size = if header.size == CORE_HEADER { 3 } else { 4 };
     let count = if header.used == 0 { 1 << header.depth as i64 } else { header.used };
@@ -49,7 +59,7 @@ internal fn read_bmp<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Resul
             return malformed();
         },
     };
-    return colored::<S>(&places, &form, &colors).ok_or(ImageError::Malformed);
+    return colored(&places, &form, &colors).ok_or(ImageError::Malformed);
 }
 
 /// What `biCompression` names.
@@ -176,14 +186,13 @@ impl PixelForm {
     }
 }
 
-/// An image whose pixels are numbers, each sample the bits its mask has.
-fn direct<S: Sample>(pixels: &ByteSlice, form: &PixelForm, stated: &List<i64>) -> Option<Image<S>>
+/// The raster of pixels that are numbers, each sample the bits its mask has.
+fn direct<S: Sample>(pixels: &ByteSlice, form: &PixelForm, masks: &List<Mask>) -> Option<Raster<S>>
     contract form.depth % 8 == 0
 {
     let rows = form.rows(&pixels)?;
     let area = form.canvas.area();
-    let mut samples = List::<S>::with_capacity(area.pixels() * stated.len());
-    let masks: List<Mask> = stated.into_iter().map(|bits| Mask::of(bits)).collect();
+    let mut samples = List::<S>::with_capacity(area.pixels() * masks.len());
     let pixel_bytes = form.depth / 8;
     for let row of rows {
         for let x of 0..<area.width() {
@@ -193,7 +202,7 @@ fn direct<S: Sample>(pixels: &ByteSlice, form: &PixelForm, stated: &List<i64>) -
             }
         }
     }
-    return Option::Some(Image::<S>::of_samples(form.canvas, move samples));
+    return Option::Some(Raster::<S>::of_samples(form.canvas, move samples));
 }
 
 struct Mask {
@@ -207,11 +216,16 @@ impl Mask {
         return Mask { bits, lowest: bits & -bits };
     }
 
+    /// The largest number it has, 0 where it is empty.
+    fn most(&self) -> i64 {
+        return if self.bits == 0 { 0 } else { self.bits / self.lowest };
+    }
+
     fn sample<S: Sample>(&self, pixel: i64) -> S {
         if self.bits == 0 {
             return S::of(0);
         }
-        return to_sample::<S>((pixel & self.bits) / self.lowest, self.bits / self.lowest);
+        return to_sample::<S>((pixel & self.bits) / self.lowest, self.most());
     }
 }
 
@@ -238,18 +252,18 @@ fn indexed(pixels: &ByteSlice, form: &PixelForm) -> Option<ByteList> {
 
 /// The image whose pixels are at `places` in `colors`, or null where `colors`
 /// has no such place.
-fn colored<S: Sample>(places: &ByteList, form: &PixelForm, colors: &Colors) -> Option<Image<S>> {
-    let mut image = Image::<S>::over(form.canvas);
+fn colored(places: &ByteList, form: &PixelForm, colors: &Colors) -> Option<Image> {
+    let mut raster = Raster::<u8>::over(form.canvas);
     for let [i, place] of places.into_iter().enumerate() {
         let color = place as i32 * colors.size;
         if color >= colors.bytes.len() {
             return null;
         }
         for let channel of 0..<3 {
-            image.samples[i * 3 + channel] = to_sample::<S>(colors.bytes[color + 2 - channel] as i64, 255);
+            raster.samples[i * 3 + channel] = colors.bytes[color + 2 - channel];
         }
     }
-    return Option::Some(image);
+    return Option::Some(finished(move raster));
 }
 
 /// The places in the color table that run lengths spell, rows from the bottom.

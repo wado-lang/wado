@@ -376,8 +376,8 @@ where it cannot prove move / share / fresh; no elision pass):
   What a builtin keeps of what it was passed is read from its `#[retain(...)]`,
   which only a body-less declaration carries. `array_set` and `array_fill` store their
   `value` into the array; nothing else a builtin is handed outlives the call.
-  Link snapshots the positions alongside the return convention, since
-  monomorphization drops the declarations either fact would be read from.
+  Reify records the positions beside the module, with the return convention,
+  since monomorphization drops the declarations either fact would be read from.
 - Where a stored reference lands — `stores.rs` separates the position a callee
   routes into its _return value_ from one that reaches a global or is written
   through a reference the caller owns. A caller must assume the union, but the

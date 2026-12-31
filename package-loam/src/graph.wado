@@ -554,6 +554,9 @@ pub struct Node {
     /// Whether a function's body wrote it, in core operators. One that is a
     /// function too, as `TopK` is, is then the core one.
     pub is_core: bool = false,
+    /// The ONNX node whose function's body wrote it, or none where the graph
+    /// holds it.
+    pub written_for: Option<Origin> = null,
 }
 
 /// The ONNX node a message names: its name and operator, and nothing a rule
@@ -583,7 +586,7 @@ impl Located for Origin {
 
 impl Located for Node {
     fn origin(&self) -> Origin {
-        return Origin { name: self.name(), op: self.op };
+        return self.written_for.unwrap_or(Origin { name: self.name(), op: self.op });
     }
 }
 
@@ -615,12 +618,6 @@ impl Node {
             }
         }
         return read;
-    }
-
-    /// How many operands the node gives before the first it leaves absent,
-    /// which ONNX writes as an empty name.
-    pub fn leading_operands(&self) -> i32 {
-        return self.inputs.position(&|input| input == "").unwrap_or(self.inputs.len());
     }
 
     /// Whether the node was given operand `index`. ONNX writes an absent
@@ -1007,9 +1004,9 @@ internal fn counted(n: i32, noun: String) -> String {
     return if n == 1 { `1 ${noun}` } else { `${n} ${noun}s` };
 }
 
-/// Why a node given `given` leading operands cannot be one reading `needed`.
-pub fn operands_short(needed: i32, given: i32) -> String {
-    return `reads ${counted(needed, "operand")} and was given ${given}`;
+/// Why a node without operand `index` cannot be one that needs it.
+pub fn operand_absent(index: i32) -> String {
+    return `is given no operand ${index}, which it needs`;
 }
 
 /// Why `operand`, of `rank`, cannot be one read at rank `needed`.

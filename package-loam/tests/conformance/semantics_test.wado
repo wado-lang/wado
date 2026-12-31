@@ -218,7 +218,8 @@ fn counted<Axes>(first: f32, extents: List<i32>) -> Tensor<f32, Axes> {
 }
 
 /// Loam computes what onnxruntime does, which `onnx` states: `computed` is what
-/// it computes at a length.
+/// it computes at a length. At one too short for the case it may give an error,
+/// but never traps.
 fn assert_agrees<T: Display, Axes>(onnx: String, computed: fn(i32) -> Result<Tensor<T, Axes>, RunError>) {
     let mut loam = "";
     for let n of LENGTHS {
@@ -226,6 +227,9 @@ fn assert_agrees<T: Display, Axes>(onnx: String, computed: fn(i32) -> Result<Ten
         loam.push_str(`N = ${n}: extents [${joined(got.extents)}], data [${joined(got.data)}]\n`);
     }
     assert agrees(&loam, &onnx);
+    for let short of 0..<LENGTHS[0] {
+        let _ = computed(short);
+    }
 }
 
 fn joined<T: Display>(values: List<T>) -> String {
