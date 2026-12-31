@@ -148,24 +148,26 @@ export default {
       out.append(name, new TextDecoder().decode(value));
     }
     const status = response.getStatusCode();
+    const [body, trailers] = WasiResponse.consumeBody(response, Promise.resolve(undefined));
     // `consume-body` answers `null` for a response built without contents, and
     // a status in NULL_BODY refuses a body at all — including an empty one.
-    const [body, trailers] = WasiResponse.consumeBody(response, Promise.resolve(undefined));
+    const bodyless = !body || NULL_BODY.has(status);
     // The guest codes its own body (gzip under `content-encoding`), so the
     // runtime must not code it again.
     const head = { status, headers: out, encodeBody: "manual" };
-    if (out.get("content-type") === "text/event-stream") {
+    const mediaType = out.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (!bodyless && mediaType === "text/event-stream") {
       trailers.catch(() => {});
       ctx.waitUntil(release(instance));
       return new Response(streamed(body), head);
     }
-    const bytes = body ? await collect(body) : null;
+    const bytes = body ? await collect(body) : [];
     // A Worker cannot send trailers, but the guest writes them, so wait for them.
     await trailers.catch(() => {});
 
     // The response is built by now, so this stretches the request's lifetime only.
     ctx.waitUntil(release(instance));
 
-    return new Response(NULL_BODY.has(status) || !bytes?.length ? null : bytes, head);
+    return new Response(bodyless || !bytes.length ? null : bytes, head);
   },
 };
