@@ -1,0 +1,17 @@
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { decode, encode_png } from "wado-lang:imager";
+
+/// Write the image in the file `from`, of any format, to the file `to` as a PNG.
+fn convert(from: String, to: String) -> Result<(), String> with Preopens {
+    let file = fs::read(from).map_err(&|e| `${e}`)?;
+    let image = decode::<u8>(&file).map_err(&|e| `${from}: ${e}`)?;
+    return fs::write(to, &encode_png(&image)).map_err(&|e| `${e}`);
+}
+
+test "a file that is no image is not converted" {
+    assert convert("missing.jpg", "missing.png") matches { Err(_) };
+    assert convert("wado.toml", "missing.png") == Result::<(), String>::Err(
+        "wado.toml: the file is of no known image format",
+    );
+}

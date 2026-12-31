@@ -1,6 +1,6 @@
 //! PNG files, as the W3C's Portable Network Graphics (PNG) Specification
-//! defines them. Every ancillary chunk but `tRNS` is left out of the image:
-//! "Ancillary chunks may be ignored by a decoder."
+//! defines them. Every ancillary chunk but `tRNS` and `eXIf` is left out of the
+//! image: "Ancillary chunks may be ignored by a decoder."
 
 use { BEST_COMPRESSION, Format, compress, crc32, crc32_init, decode } from "core:deflate";
 use { Budget } from "./budget.wado";
@@ -8,6 +8,7 @@ use { Color } from "./color.wado";
 use { ImageError, malformed } from "./error.wado";
 use { Image, Sample, sample_bytes, to_sample } from "./image.wado";
 use { Area, packed_number } from "./numbers.wado";
+use { Orientation } from "./orientation.wado";
 use { ByteOrder, Reader } from "./reader.wado";
 
 internal global PNG_SIGNATURE: ByteList = b"\x89PNG\r\n\x1a\n";
@@ -46,7 +47,7 @@ internal fn read_png<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Resul
             at += 1 + stride;
         }
     }
-    return Result::Ok(image);
+    return Result::Ok(chunks.orientation.shown(move image));
 }
 
 /// What a file's chunks hold.
@@ -55,6 +56,12 @@ struct Chunks {
     palette: ByteSlice,
     /// The `tRNS` chunk.
     transparency: Option<ByteSlice>,
+    /// What the `eXIf` chunk states. It may be out of date where a program edited
+    /// the image and kept the chunk, so the specification recommends "that unless
+    /// a decoder has independent knowledge of the validity of the Exif data, the
+    /// data should be considered to be of historical value only". It is followed
+    /// all the same: a photo that lies on its side is the likelier harm.
+    orientation: Orientation,
     /// "The compressed datastream is then the concatenation of the contents of
     /// the data fields of all the IDAT chunks".
     image: ByteList,
@@ -66,7 +73,13 @@ impl Chunks {
     /// with an IEND chunk."
     fn of(bytes: &ByteSlice) -> Result<Chunks, ImageError> {
         let none = bytes.slice(0, 0);
-        let mut chunks = Chunks { header: none, palette: none, transparency: null, image: [] };
+        let mut chunks = Chunks {
+            header: none,
+            palette: none,
+            transparency: null,
+            orientation: Orientation::upright(),
+            image: [],
+        };
         let mut file = Reader::of(&bytes, ByteOrder::MostFirst);
         file.take(PNG_SIGNATURE.len() as i64)?;
         let mut is_first = true;
@@ -91,6 +104,8 @@ impl Chunks {
                 chunks.palette = data;
             } else if kind == b"tRNS" {
                 chunks.transparency = Option::Some(data);
+            } else if kind == b"eXIf" {
+                chunks.orientation = Orientation::of_exif(&data);
             } else if kind == b"IDAT" {
                 chunks.image.extend(&(data.to_list() as ByteList));
             } else if kind == b"IEND" {
