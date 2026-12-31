@@ -12,6 +12,8 @@ use {
     ComMicrosoftMatMulNBitsQLoRAOp,
     ComMicrosoftMatMulNBitsQLoRAQkvOp,
 } from "./operators.wado";
+use { PRODUCT_WEIGHT } from "../core.wado";
+use { Node } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { e2m1, e4m3 } from "./block_format.wado";
@@ -94,8 +96,28 @@ internal fn mat_mul_bnb4(
     return Result::Ok(());
 }
 
-/// `MatMulNBits` past its kernel, by a weight of no element or with a zero point
-/// for each block in "Unpacked (same type as A) format".
+/// `operand`, `width` values for each of `rows`, in those two axes. onnxruntime
+/// takes a product's scales and zero points in one axis too, a row after another.
+fn by_row(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    operand: &String,
+    shape: [i64, i64],
+) -> Result<String, String> {
+    let [rows, width] = shape;
+    if decomposed.extents_of(operand)?.len() == 1 {
+        decomposed.lists(operand, rows * width)?;
+        return Result::Ok(body.shaped(&operand, [body.ints([rows, width])]));
+    }
+    decomposed.ranked(operand, 2)?;
+    decomposed.extent_is([operand, 0], &Poly::constant(rows))?;
+    decomposed.extent_is([operand, 1], &Poly::constant(width))?;
+    return Result::Ok(operand);
+}
+
+/// `MatMulNBits` past its kernel, by a weight of no element, with scales or zero
+/// points in one axis, or with a zero point for each block in "Unpacked (same
+/// type as A) format".
 internal fn mat_mul_n_bits(
     op: ComMicrosoftMatMulNBitsOp,
     decomposed: &mut Decomposed,
@@ -141,13 +163,30 @@ internal fn mat_mul_n_bits(
         body.output_as(body.binary(_::Expand, &fill, &shape), &y);
         return Result::Ok(());
     }
+    let block = decomposed.block_held(block_size)?;
+    let blocks = columns.div_ceil(block);
+    let scales = by_row(&mut decomposed, &mut body, &scales, [rows, blocks])?;
+    let are_packed = match zero_points {
+        Some(zeros) => !decomposed.element_of(zeros)?.is_float(),
+        null => true,
+    };
+    let width = if are_packed { (blocks * bits).div_ceil(8) } else { blocks };
+    let zeros = match zero_points {
+        Some(zeros) => by_row(&mut decomposed, &mut body, &zeros, [rows, width])?,
+        null => "",
+    };
+    if are_packed {
+        let mut inputs = decomposed.node.inputs;
+        inputs[PRODUCT_WEIGHT.scales] = scales;
+        if zeros != "" {
+            inputs[PRODUCT_WEIGHT.zero_points] = zeros;
+        }
+        body.push(Node { ..decomposed.node, inputs });
+        return Result::Ok(());
+    }
     // The weight is `(q - zero_point) * scale`: the kernel takes the middle code
     // for its zero, and what that leaves of a block's is one factor of the sum of
     // the elements the block multiplies.
-    let zeros = decomposed.given("zero_points", zero_points)?;
-    decomposed.ranked(zeros, 2)?;
-    decomposed.shaped_as(zeros, scales)?;
-    let block = decomposed.block_held(block_size)?;
     let middle = 1 as i64 << bits - 1;
     let x = body.cast(a);
     let steps = body.cast(scales);
@@ -161,7 +200,6 @@ internal fn mat_mul_n_bits(
         [x, b, steps, "", g_idx.unwrap_or(""), shift_of_y],
         decomposed.node.attrs,
     );
-    let blocks = columns.div_ceil(block);
     let filled = body.resized(&x, last, [0, blocks * block - columns], &body.constant(0.0));
     let runs = body.shaped(&filled, [
         body.extents(&a, 0, Option::Some(last as i64)),
@@ -211,7 +249,7 @@ impl Products {
     /// The input by the projection's weight, plus its bias and the input by its
     /// adapter, where it has them.
     fn projected(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, p: &Projection) -> Result<String, String> {
-        let base = by_blocks(&mut body, &self.x, p.weight, &p.bias, [self.columns, p.rows], &self.base);
+        let base = by_blocks(&mut decomposed, &mut body, &self.x, p.weight, &p.bias, [self.columns, p.rows], &self.base)?;
         let Some({ down, up, packing }) = p.adapter else {
             return Result::Ok(base);
         };
@@ -220,10 +258,9 @@ impl Products {
         if is_empty(&decomposed, down.0)? || is_empty(&decomposed, up.0)? {
             return Result::Ok(base);
         }
-        decomposed.ranked(down.1, 2)?;
-        let rank = decomposed.known_extent(down.1, 0)?;
-        let within = by_blocks(&mut body, &self.x, down, &null, [self.columns, rank], &packing);
-        let adapted = by_blocks(&mut body, &within, up, &null, [rank, p.rows], &packing);
+        let rank = decomposed.known_extent(down.0, 0)?;
+        let within = by_blocks(&mut decomposed, &mut body, &self.x, down, &null, [self.columns, rank], &packing)?;
+        let adapted = by_blocks(&mut decomposed, &mut body, &within, up, &null, [rank, p.rows], &packing)?;
         return Result::Ok(body.binary(_::Add, &base, &adapted));
     }
 }
@@ -231,19 +268,22 @@ impl Products {
 /// The `MatMulNBits` of `x` by `packed`, a weight and its scales, of `shape.0`
 /// columns and `shape.1` rows, plus `bias` where it is given.
 fn by_blocks(
+    decomposed: &mut Decomposed,
     body: &mut FunctionBody,
     x: &String,
     packed: [String, String],
     bias: &Option<String>,
     shape: [i64, i64],
     p: &Packing,
-) -> String {
-    return body.node(_::ComMicrosoftMatMulNBits, [x, packed.0, packed.1, "", "", bias.unwrap_or("")], [
+) -> Result<String, String> {
+    let blocks = shape.0.div_ceil(decomposed.block_held(p.block)?);
+    let scales = by_row(&mut decomposed, &mut body, &packed.1, [shape.1, blocks])?;
+    return Result::Ok(body.node(_::ComMicrosoftMatMulNBits, [x, packed.0, scales, "", "", bias.unwrap_or("")], [
         int_holder("K", shape.0),
         int_holder("N", shape.1),
         int_holder("bits", p.bits),
         int_holder("block_size", p.block),
-    ]);
+    ]));
 }
 
 /// Whether `operand` holds nothing, by its shape.

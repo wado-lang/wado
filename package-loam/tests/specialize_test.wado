@@ -5,7 +5,7 @@ use { CoreNode } from "../src/core.wado";
 use { Elements, Graph, Node, ValueInfo } from "../src/graph.wado";
 use { Checked, infer, reinfer } from "../src/infer.wado";
 use { read } from "../src/onnx_text.wado";
-use { OptionConflict, bind_dims, keep_last, keep_outputs, take_arg_max } from "../src/specialize.wado";
+use { OptionConflict, bind_dims, fix_inputs, keep_last, keep_outputs, take_arg_max } from "../src/specialize.wado";
 
 fn is_error<E: Error>() {
 }
@@ -139,6 +139,44 @@ test "arithmetic a bound dimension takes past i64 stops the build" {
     let mut graph = read("g (float[N, 4] X) => (float[\"N * N * N\", 4] Y) { Y = Relu(X) }").unwrap();
     let e = bind_dims(&mut graph, &({ N: i32::MAX } as HashMap<String, i32>)).unwrap_err();
     assert `${e}` == "dims: N makes the dimension \"N * N * N\" more than i64 holds";
+}
+
+/// The last `K` positions of `X`, `K` an input, as an exporter writes a count of
+/// the logits to keep.
+fn kept() -> Graph<Node> {
+    return read(
+        `<ir_version: 7, opset_import: ["" : 13]> g (float[S, 4] X, int64 K, bool[1] B, float F, int64[2] L) => (float[T, 4] Y)
+        <int64[1] Zero = {0}, int64[1] End = {9223372036854775807}> {
+            N = Neg(K)
+            Start = Unsqueeze(N, Zero)
+            Y = Slice(X, Start, End, Zero)
+        }`,
+    ).unwrap();
+}
+
+test "an input given a value is a constant the build computes with, and no input" {
+    let mut graph = kept();
+    fix_inputs(&mut graph, &({ K: 2, B: 1 } as HashMap<String, i64>)).unwrap();
+    assert joined(&graph.inputs) == "X,F,L";
+    assert graph.constants["K"].elements == Elements::Ints([2]);
+    assert graph.constants["B"].elements == Elements::Bools([true]);
+    assert graph.constants["B"].extents == [1];
+    let checked = infer(graph).unwrap().checked;
+    assert `${checked.shapes["Y"].extents()[0]}` == "S - max(S - 2, 0)";
+}
+
+test "an input that cannot be given a value stops the build" {
+    for let [name, value, reason] of [
+        ["M", 1, "the graph declares no input M"],
+        ["F", 1, "F is float, and not an integer or a bool"],
+        ["L", 1, "L is not of one element"],
+        ["B", 2, "B is 2, which bool does not hold"],
+    ] as List<[String, i64, String]> {
+        let mut values = HashMap::<String, i64>::new();
+        values[name] = value;
+        let mut graph = kept();
+        assert `${fix_inputs(&mut graph, &values).unwrap_err()}` == `inputs: ${reason}`;
+    }
 }
 
 /// A decoder's last steps: a root-mean-square norm of each position, scaled,

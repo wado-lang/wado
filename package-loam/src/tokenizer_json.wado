@@ -299,7 +299,13 @@ fn spelling_of(file: &TokenizerFile) -> Result<[TokenSpelling, PieceSplit], Toke
     if !is_space_replacement(&replace, " ", "▁") {
         return refused(`normalizer: ${kind_of(&file.normalizer)} is not supported`);
     }
-    if file.pre_tokenizer matches { Some(_) } {
+    // The normalizer leaves no space for a `Split` at spaces to find.
+    let is_whole = match &file.pre_tokenizer {
+        null => true,
+        Some(Split(split)) => split.pattern matches { String(p) && p == " " } && !split.invert,
+        Some(_) => false,
+    };
+    if !is_whole {
         return refused(`pre_tokenizer: ${kind_of(&file.pre_tokenizer)} is not supported`);
     }
     let Some(Sequence(sequence)) = file.decoder else {

@@ -3,6 +3,7 @@
 //! other module beside it writes the bodies of one kind.
 
 use { HashMap, HashSet } from "core:collections";
+use { PRODUCT_WEIGHT } from "./core.wado";
 use { CORE } from "./decompose.wado";
 use { TEXT_DTYPE, dtype_name } from "./element.wado";
 use { Extent } from "./extent.wado";
@@ -847,9 +848,9 @@ fn gives_texts(node: &Node, texts: &HashSet<String>) -> bool {
 /// Whether `node`, of a core operator, is over what its kernel does not take: an
 /// integer where the kernel takes a float alone, `Slice`'s bounds that the build
 /// has no numbers for, `MaxPool`'s indices as an output, a `Gemm`'s `A` of other
-/// than two axes, a `MatMulNBits`'s weight of no element or float zero points, or
-/// what `is_past_kernel` names of an attention, `is_past_experts` of a `QMoE` and
-/// `is_past_table` of a `GatherBlockQuantized`.
+/// than two axes, or what `is_past_kernel` names of an attention,
+/// `is_past_experts` of a `QMoE`, `is_past_table` of a `GatherBlockQuantized` and
+/// `is_past_product` of a `MatMulNBits`.
 fn is_past_core(
     node: &Node,
     elements: &HashMap<String, ElementKind>,
@@ -867,11 +868,26 @@ fn is_past_core(
         _::ComMicrosoftGroupQueryAttention => is_past_kernel(&node, &known, &extents),
         _::ComMicrosoftQMoE => is_past_experts(&node),
         _::ComMicrosoftGatherBlockQuantized => is_past_table(&node, &extents),
-        _::ComMicrosoftMatMulNBits => node.has_operand(3)
-            && elements.get(node.inputs[3]) matches { Some(e) && e.is_float() }
-            || node.has_operand(1) && extents.get(node.inputs[1]) matches { Some(e) && e.contains(&Extent::Static(0)) },
+        _::ComMicrosoftMatMulNBits => is_past_product(&node, &elements, &extents),
         _ => false,
     };
+}
+
+/// Whether a `MatMulNBits` is by a weight of no element, or its scales or its
+/// zero points are in one axis, or its zero points are floats.
+fn is_past_product(
+    node: &Node,
+    elements: &HashMap<String, ElementKind>,
+    extents: &HashMap<String, List<Extent>>,
+) -> bool {
+    let w = PRODUCT_WEIGHT;
+    let is = |at: i32, test: &fn(&List<Extent>) -> bool| node.has_operand(at)
+        && extents.get(node.inputs[at]) matches { Some(e) && test(&e) };
+    return is(w.packed, &|e| e.contains(&Extent::Static(0)))
+        || is(w.scales, &|e| e.len() == 1)
+        || is(w.zero_points, &|e| e.len() == 1)
+        || node.has_operand(w.zero_points)
+            && elements.get(node.inputs[w.zero_points]) matches { Some(e) && e.is_float() };
 }
 
 /// Whether the table of a `GatherBlockQuantized` is not one of two axes gathered

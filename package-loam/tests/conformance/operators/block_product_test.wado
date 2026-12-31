@@ -136,6 +136,12 @@ test "MatMulNBits takes a zero point for each block in the input's element" {
     agrees_on_cpu::<cases::NBits2FloatZerosBiasCase>();
 }
 
+test "MatMulNBits takes its scales and its zero points in one axis" {
+    agrees_on_cpu::<cases::NBitsListedScalesCase>();
+    agrees_on_cpu::<cases::NBitsListedZerosCase>();
+    agrees_on_cpu::<cases::NBitsListedFloatZerosCase>();
+}
+
 test "MatMulNBits by a weight of no element gives its bias" {
     agrees_on_cpu::<cases::NBitsOmittedCase>();
     agrees_on_cpu::<cases::NBitsOmittedBiasCase>();

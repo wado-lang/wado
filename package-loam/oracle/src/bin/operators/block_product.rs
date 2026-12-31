@@ -15,6 +15,7 @@ use super::{
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     unpacked_zeros(add);
+    listed_blocks(add);
     omitted(add);
     four_bit_floats(add);
     adapted(add);
@@ -63,6 +64,25 @@ fn unpacked_zeros(add: &mut impl FnMut(&str, Spec)) {
     add("NBitsFloatZeros", nbits(4, &given(4)[..3]));
     // onnxruntime takes such zero points of 2 and 4 bits alone.
     add("NBits2FloatZerosBias", nbits(2, &given(2)));
+}
+
+/// The scales and the zero points in one axis, each row's after the last's, as
+/// onnxruntime takes them beside the two axes its documentation states.
+fn listed_blocks(add: &mut impl FnMut(&str, Spec)) {
+    let given = |zeros: T| {
+        [
+            (1, "B", bytes(&[3, 2, 16], 1)),
+            (2, "S", scales(&[6])),
+            (3, "Z", zeros),
+        ]
+    };
+    add(
+        "NBitsListedScales",
+        nbits(4, &given(bytes(&[3, 1], 2))[..2]),
+    );
+    add("NBitsListedZeros", nbits(4, &given(bytes(&[3], 2))));
+    let floats = floats(&[6], &[7.0, 8.0, 3.0, 0.0, 15.0, 9.0]);
+    add("NBitsListedFloatZeros", nbits(4, &given(floats)));
 }
 
 /// "B may represent an omitted projection by replacing one or more dimensions of

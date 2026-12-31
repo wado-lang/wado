@@ -18,7 +18,7 @@ use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
 use { CheckpointFile, check_checkpoint, check_shards, file_name_of, placement, read_index } from "./safetensors.wado";
 use onnx_proto from "./onnx_proto.wado";
 use onnx_text from "./onnx_text.wado";
-use { bind_dims, keep_last, keep_outputs, take_arg_max } from "./specialize.wado";
+use { bind_dims, fix_inputs, keep_last, keep_outputs, take_arg_max } from "./specialize.wado";
 use { Stage, drop_unread, stages } from "./stages.wado";
 
 pub use { Generated } from "./emit.wado";
@@ -27,6 +27,10 @@ pub use { Generated } from "./emit.wado";
 export struct Options {
     /// Static extents for the graph's symbolic dimensions, keyed by `dim_param`.
     pub dims: HashMap<String, i32> = {},
+    /// Values for inputs of one integer or bool, a bool's 0 or 1. The build
+    /// computes with each, and `compute` takes no such input: a count of the
+    /// logits to keep, which gives an extent only the run would know, is one.
+    pub inputs: HashMap<String, i64> = {},
     /// The graph outputs `compute` returns. Empty keeps every output.
     pub outputs: List<String> = [],
     /// Outputs `compute` returns only the last position of, each by the axis
@@ -105,6 +109,7 @@ pub struct Model {
 pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Options) -> Result<Model, String> {
     let mut read = read_graph(&path, spelling, bytes)?;
     bind_dims(&mut read, &options.dims).map_err(&|e| at(&path, &e))?;
+    fix_inputs(&mut read, &options.inputs).map_err(&|e| at(&path, &e))?;
     keep_outputs(&mut read, &options.outputs).map_err(&|e| at(&path, &e))?;
     read = float8_as_bits(read).map_err(&|e| at(&path, &e))?;
     read = seeded(&read).map_err(&|e| at(&path, &e))?;
