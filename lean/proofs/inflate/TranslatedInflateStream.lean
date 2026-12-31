@@ -946,10 +946,11 @@ section
 variable {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s mx Lc F : Nat} {pre : ByteArray}
   {E : List (Nat × Nat)}
 
-/-- The loop's frame, with the window a zlib header declares. -/
-theorem loop_withWin {a : Nat} (L : Loop input data a Pi mi Q o base s mx Lc 32768 F pre) {w : Nat}
-    (hw : w ≤ 32768) : Loop input data a Pi mi Q (withWin o (Int32.ofNat w)) base s mx Lc w F pre :=
-  { L with oq := ⟨L.oq.hs, L.oq.hpre, L.oq.hm, rfl, by omega, L.oq.hmx⟩ }
+/-- The loop's frame, with any window up to the one it had, as a zlib header
+sets it. -/
+theorem loop_withWin {a W : Nat} (L : Loop input data a Pi mi Q o base s mx Lc W F pre) {w : Nat}
+    (hw : w ≤ W) : Loop input data a Pi mi Q (withWin o (Int32.ofNat w)) base s mx Lc w F pre :=
+  { L with oq := ⟨L.oq.hs, L.oq.hpre, L.oq.hm, rfl, by have := L.oq.hw31; omega, L.oq.hmx⟩ }
 
 /-- A stream that stopped short of its member's end, as `WDone` reads it. -/
 theorem stopped {z z' : IS} {O : Output} (hf : z'.format = z.format) (hw : z'.window = z.window)
