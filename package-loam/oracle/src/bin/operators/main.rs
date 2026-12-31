@@ -252,145 +252,13 @@ impl Device {
             Device::WebGpu => "webgpu",
         }
     }
-
-<<<<<<< HEAD
-    /// How far the device's specification lets it sit from what `node` computes
-    /// over the inputs the cases feed, `largest` the greatest magnitude among
-    /// them, where that is past the conformance tests' `TOLERANCE`.
-    fn admitted(self, node: &Node, largest: f32) -> Option<f32> {
-        match self {
-            // StableHLO bounds no error, so XLA is held to `TOLERANCE`.
-            Device::Pjrt => None,
-            Device::WebGpu => wgsl_admits(node, largest),
-||||||| aa2e5b1e7c5c
-    /// The attribute giving each of its tests longer than `wado test` does. A
-    /// software driver compiles each shader on the processors that compile the
-    /// other tests' modules.
-    fn time_limit(self) -> &'static str {
-        match self {
-            Device::Pjrt => "",
-            Device::WebGpu => "#[timeout(seconds = 60)]\n",
-        }
-    }
-
-    /// How far the device's specification lets it sit from what `node` computes
-    /// over the inputs the cases feed, `largest` the greatest magnitude among
-    /// them, where that is past the conformance tests' `TOLERANCE`.
-    fn admitted(self, node: &Node, largest: f32) -> Option<f32> {
-        match self {
-            // StableHLO bounds no error, so XLA is held to `TOLERANCE`.
-            Device::Pjrt => None,
-            Device::WebGpu => wgsl_admits(node, largest),
-        }
-    }
-=======
-    /// The attribute giving each of its tests longer than `wado test` does. A
-    /// software driver compiles each shader on the processors that compile the
-    /// other tests' modules.
-    fn time_limit(self) -> &'static str {
-        match self {
-            Device::Pjrt => "",
-            Device::WebGpu => "#[timeout(seconds = 60)]\n",
->>>>>>> origin/main
-        }
-    }
 }
 
-<<<<<<< HEAD
 /// The attribute giving each device test longer than `wado test` does. A test
 /// compiles its case for the device, by XLA or a software driver, on the
 /// processors that compile the other tests' modules.
 const TIME_LIMIT: &str = "#[timeout(seconds = 60)]\n";
 
-/// `Device::admitted` by WGSL's accuracy of its built-in functions.
-fn wgsl_admits(node: &Node, largest: f32) -> Option<f32> {
-    let gelu_by_tanh = || match node.op.as_str() {
-        "com.microsoft.FastGelu" => true,
-        "Gelu" => matches!(node.attr("approximate"), Some(Attr::Str(a)) if a == "tanh"),
-        _ => false,
-    };
-    match node.op.as_str() {
-        // An absolute 2^-11 for `sin` and `cos`, and 4096 ULP for `atan`, which
-        // `asin` and `acos` inherit. A window weighs its cosines by less than 1.
-        "Sin" | "Cos" | "Atan" | "Asin" | "Acos" | "HannWindow" | "HammingWindow"
-        | "BlackmanWindow" => Some(5e-4),
-        // `sin / cos`, which the cases feed 1.5, where `cos` is 0.07.
-        "Tan" => Some(8e-3),
-        // An absolute 1e-5 for `tanh`. The rest inherit from `exp` and `log`, an
-        // `asinh` below 0 from the `log` of a difference.
-        "Tanh" | "Sinh" | "Cosh" | "Asinh" | "Acosh" | "Atanh" => Some(5e-5),
-        // These multiply a `tanh` by their operand.
-        op if op == "Mish" || gelu_by_tanh() => Some(1e-5 * largest.max(5.0)),
-        "Attention" | "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => {
-            Some(5e-5)
-        }
-        _ if matches!(node.attr("activation"), Some(Attr::Str(a)) if a == "Tanh") => Some(5e-5),
-        _ => None,
-    }
-}
-
-/// A score the bias cancels leaves the rounding of the rotation behind it, up
-/// to 1.5e-6 on either device.
-const ROTARY_BIAS: f32 = 2e-6;
-
-/// WGSL lets a shader reassociate a sum, and `(x - m) - l` taken as
-/// `x - (m + l)` rounds at `m`: an ulp of the 1000 `LogSoftmaxFar` feeds.
-const LOG_SOFTMAX_FAR: f32 = 6.2e-5;
-
-/// `QMoE` sums terms of either sign to values far smaller than the terms, so
-/// the order a device sums them in moves an output by up to 6.1e-6.
-const QMOE: f32 = 1e-5;
-
-/// The second token of `QMoeLayers` is ill-conditioned: its layers clamp and
-/// cancel, so the order a pass sums its experts in moves it by up to 1.7e-4.
-const QMOE_LAYERS: f32 = 4e-4;
-
-||||||| aa2e5b1e7c5c
-/// `Device::admitted` by WGSL's accuracy of its built-in functions.
-fn wgsl_admits(node: &Node, largest: f32) -> Option<f32> {
-    let gelu_by_tanh = || match node.op.as_str() {
-        "com.microsoft.FastGelu" => true,
-        "Gelu" => matches!(node.attr("approximate"), Some(Attr::Str(a)) if a == "tanh"),
-        _ => false,
-    };
-    match node.op.as_str() {
-        // An absolute 2^-11 for `sin` and `cos`, and 4096 ULP for `atan`, which
-        // `asin` and `acos` inherit. A window weighs its cosines by less than 1.
-        "Sin" | "Cos" | "Atan" | "Asin" | "Acos" | "HannWindow" | "HammingWindow"
-        | "BlackmanWindow" => Some(5e-4),
-        // `sin / cos`, which the cases feed 1.5, where `cos` is 0.07.
-        "Tan" => Some(8e-3),
-        // An absolute 1e-5 for `tanh`. The rest inherit from `exp` and `log`, an
-        // `asinh` below 0 from the `log` of a difference.
-        "Tanh" | "Sinh" | "Cosh" | "Asinh" | "Acosh" | "Atanh" => Some(5e-5),
-        // These multiply a `tanh` by their operand.
-        op if op == "Mish" || gelu_by_tanh() => Some(1e-5 * largest.max(5.0)),
-        "Attention" | "com.microsoft.GroupQueryAttention" if node.attr("softcap").is_some() => {
-            Some(5e-5)
-        }
-        _ if matches!(node.attr("activation"), Some(Attr::Str(a)) if a == "Tanh") => Some(5e-5),
-        _ => None,
-    }
-}
-
-/// A score the bias cancels leaves the rounding of the rotation behind it, up
-/// to 1.5e-6 on either device.
-const ROTARY_BIAS: f32 = 2e-6;
-
-/// WGSL lets a shader reassociate a sum, and `(x - m) - l` taken as
-/// `x - (m + l)` rounds at `m`: an ulp of the 1000 `LogSoftmaxFar` feeds.
-const LOG_SOFTMAX_FAR: f32 = 6.2e-5;
-
-/// `QMoE` sums terms of either sign to values far smaller than the terms, so
-/// the order a device sums them in moves an output by up to 6.1e-6.
-const QMOE: f32 = 1e-5;
-
-/// The second token of `QMoeLayers` is ill-conditioned: its layers clamp and
-/// cancel, so the order a pass sums its experts in moves it by up to 1.7e-4.
-const QMOE_LAYERS: f32 = 4e-4;
-
-=======
->>>>>>> origin/main
 /// An operator's definition, computing case `c`'s output from the tensors
 /// `given` names.
 type Definition = fn(c: &Spec, given: &Named) -> Values;
@@ -4334,13 +4202,7 @@ use cases from \"./cases/{kind}.wado\";
     for (name, _) in family.cases.iter().filter(|(_, c)| c.settled_on(device)) {
         write!(
             out,
-<<<<<<< HEAD
-            "\n{TIME_LIMIT}test\"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
-||||||| aa2e5b1e7c5c
-            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>({tolerance});\n}}\n"
-=======
-            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
->>>>>>> origin/main
+            "\n{TIME_LIMIT}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
         )
         .expect("a String takes any write");
     }
