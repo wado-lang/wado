@@ -159,7 +159,7 @@ theorem loop_header {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W
     rintro mem ⟨h2, hh, k', hk0, hk, hkk, hret, hM⟩
     dsimp only at hkk hret
     subst hkk hret
-    obtain ⟨res, mem', e, hlo⟩ := loopN_ok (.inr rfl) r a0 k' (F - 1) hd hb0 hr hk hT (Nat.le_refl 0)
+    obtain ⟨res, mem', e, hlo⟩ := loopN_ok r a0 k' (F - 1) hd hb0 hr hk hT (Nat.le_refl 0)
       (oq.withWin (Nat.min_le_right _ _)) hrest (by rw [Nat.zero_add]; exact hroom) hFd hFo (by omega) mem hM
     exact ⟨res, mem', e, .inr (.inr ⟨h2, hh, hlo⟩)⟩
 

@@ -98,12 +98,18 @@ theorem zrun_ext (W : Nat) (x : ByteArray) (st : Zlib.State) (h : zrun W x = .ok
 zlib stream at byte 0 writes what it wrote and ends past the trailer, if the
 window the header declares is one `W` allows. -/
 theorem zrun_zlibAt {W : Nat} {x : ByteArray} {st : Zlib.State} {z : IS} (h : zrun W x = .ok () st)
-    (hD : Done .Zlib x ((st.pos + 7) / 8) st.out z) (hw : 2 ^ (x[0]!.toNat / 16 + 8) ≤ W) :
+    (hD : Done .Zlib x ((st.pos + 7) / 8) st.out (UInt32.ofNat st.out.size) z) (hw : 2 ^ (x[0]!.toNat / 16 + 8) ≤ W) :
     zlibAt x 0 = .ok (st.out, (st.pos + 7) / 8 + 4) := by
   obtain ⟨hr, hx, h⟩ := zrun_ok h
   have hh : HdrOk x[0]!.toNat x[0 + 1]!.toNat := Classical.not_not.mp fun h' => hr ⟨by omega, h'⟩
   obtain ⟨-, hD | ⟨-, hq, hck⟩⟩ := hD
   · cases hD
+  simp only [trLen] at hq
+  replace hck : chkOf .Zlib st.out = UInt32.ofNat (u32v x ((st.pos + 7) / 8)) := by
+    simp only [trRes] at hck
+    by_cases hne : chkOf .Zlib st.out = UInt32.ofNat (u32v x ((st.pos + 7) / 8))
+    · exact hne
+    · simp [hne] at hck
   rw [zlibAt_run x 0 (by omega) hh, Zlib.Resume.inflateRun_rest]
   rw [zrest, hdrWin, Nat.min_eq_left hw] at h
   simp only [Nat.zero_add, h, u32be_ok x _ hq, chkOf] at hck ⊢
@@ -184,7 +190,7 @@ theorem FedZ.update {W : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y p : Byte
         simp only [hn, ↓reduceIte]
         rw [zrest, hdrWin_append _ _ _ (by omega), ByteArray.append_assoc]
   · have hw : hdrWin P W ≤ W := Nat.min_le_right _ _
-    obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) (.inr rfl) (zrun_pre W) hF (Nat.le_trans hw hW) p.data hd hb0
+    obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) (zrun_pre W) hF (Nat.le_trans hw hW) p.data hd hb0
       hr0 hn0 hT hm (Nat.lt_of_le_of_lt (nextFb_mono _ _ _ _ _ hw) hr) hFd hFo (by omega)
     rw [Nat.zero_add] at e
     refine ⟨res, mem', e, FedOut.imp (fun hF' => .inr ⟨?_, ?_, ?_⟩) hfo⟩
