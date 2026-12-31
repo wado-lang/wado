@@ -245,7 +245,7 @@ internal fn q_linear_concat(
         reals.push(dequantized(&mut decomposed, &mut body, &ScaledCodes {
             codes: inputs[at],
             scale: inputs[at + 1],
-            zero_point: if inputs[at + 2] == "" { null } else { Option::Some(inputs[at + 2]) },
+            zero_point: Option::Some(inputs[at + 2]),
         })?);
     }
     let axis = decomposed.axis_of(given, decomposed.extents_of(inputs[0])?.len())?;

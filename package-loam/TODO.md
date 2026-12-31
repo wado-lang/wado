@@ -8,15 +8,6 @@ on. A section name below, such as The Graph Is ONNX, is one of
 The roadmap is ordered, and each item says what finishing it means. A finished
 item leaves this file, and `design.md` states what it built.
 
-## Maintainability
-
-These gaps come before the roadmap. Each is in how Loam is changed, not in what
-it runs.
-
-- Adding an operator touches its operand count, the decomposition, the
-  element check, the row judgement, the emitter and each backend. Nothing names
-  these parts together, so each change finds them by reading.
-
 ## Roadmap
 
 The roadmap leads to onnxruntime parity: Loam runs every model onnxruntime's

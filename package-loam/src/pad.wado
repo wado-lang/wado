@@ -209,7 +209,8 @@ fn carried(
     merged: &HashMap<String, Merged>,
 ) -> Result<Option<Merges>, [List<String>, Why]> {
     let shapes = checked.shapes;
-    if operation.op matches { Computed(Reshape(_) | Carry(_)) } {
+    let placing = operation.op.facts().placing;
+    if placing matches { _::Regrouped } {
         return regrouped(
             &shapes[operation.operands[0]],
             merged.get(operation.operands[0]).map(&|m| m.merges),
@@ -293,16 +294,13 @@ fn carried(
         }
         return Result::Ok(Option::Some(merges));
     }
-    if operation.op matches { Computed(Unary(_) | Convert(_) | BitCast(_)) } {
-        return Result::Ok(Option::Some(operands[0].1));
-    }
     if let Computed(Transpose(perm)) = &operation.op {
         for let [k, from] of perm.into_iter().enumerate() {
             merges[k] = operands[0].1[from];
         }
         return Result::Ok(Option::Some(merges));
     }
-    if !operation.op.facts().elementwise {
+    if !placing matches { _::Elementwise } {
         return reads();
     }
     // Numpy's broadcast aligns the operands at their ends.
@@ -361,33 +359,24 @@ fn shrinking(outputs: &List<String>, checked: &Checked) -> List<String> {
 
 /// The symbols `operation` keeps from being padded, and why, where it keeps any.
 fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, Why]> {
-    let shapes = checked.shapes;
-    if let Computed(Part(run)) = &operation.op {
-        let x = shapes[operation.operands[0]];
-        return refusing(x.axes[run.axis].extent.poly().symbols(), Why::SplitAlong);
-    }
-    if let Scan(states) = operation.op {
-        return refusing(shapes[operation.operands[states]].axes[0].extent.poly().symbols(), Why::ScansAlong);
-    }
-    if operation.op matches { Computed(Scatter(_)) } {
-        let mut read: List<String> = [];
-        for let axis of shapes[operation.operands[1]].axes {
-            read.extend(&axis.extent.poly().symbols());
-        }
-        return refusing(read, Why::Scatters);
-    }
-    if operation.op matches { Computed(Conv(_) | Pool(_)) } {
+    let axes = |operand: i32| checked.shapes[operation.operands[operand]].axes;
+    let [refused, why] = match operation.op.facts().padding {
+        _::Apart => {
+            return null;
+        },
+        Cut(axis) => [axes(0)[axis..=axis].to_list(), Why::SplitAlong],
+        Scanned(operand) => [axes(operand)[0..<1].to_list(), Why::ScansAlong],
+        _::Written => [axes(1), Why::Scatters],
         // A window runs over each row of the batch, axis 0, on its own.
-        let mut read: List<String> = [];
-        for let axis of shapes[operation.operands[0]].axes.into_iter().skip(1) {
-            read.extend(&axis.extent.poly().symbols());
-        }
-        return refusing(read, Why::Window);
+        _::Windowed => {
+            let x = axes(0);
+            [x[1..<x.len()].to_list(), Why::Window];
+        },
+    };
+    let mut read: List<String> = [];
+    for let axis of refused {
+        read.extend(&axis.extent.poly().symbols());
     }
-    return null;
-}
-
-fn refusing(read: List<String>, why: Why) -> Option<[List<String>, Why]> {
     return if read.is_empty() { null } else { Option::Some([read, why]) };
 }
 

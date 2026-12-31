@@ -21,7 +21,6 @@ use {
     ValueInfo,
     WeightRange,
     dims_of,
-    operands_short,
     rank_apart,
 } from "./graph.wado";
 use { WrittenBody, function_body, stretched_operands } from "./function.wado";
@@ -39,6 +38,7 @@ use {
     RunOp,
     TextOp,
     Cut,
+    OWN_FACTS,
     OpFacts,
     EXPERTS_DOWN,
     EXPERTS_UP,
@@ -92,14 +92,6 @@ pub struct DeclaredElementConflict {
     pub produced: String,
 }
 
-/// An operator was given fewer operands than it reads.
-pub struct OperandCountConflict {
-    pub node: String,
-    pub op: OnnxOp,
-    pub given: i32,
-    pub needed: i32,
-}
-
 /// An operand is not the rank the operator is defined for.
 pub struct OperandRankConflict {
     pub node: String,
@@ -116,15 +108,6 @@ pub struct AttributeConflict {
     pub op: OnnxOp,
     pub attr: String,
     pub reason: String,
-}
-
-/// Every core operation but `Split`, `If`, `Scan` and `GroupQueryAttention`
-/// produces one value, so a node naming any other number of outputs has nowhere
-/// to put them.
-pub struct OutputCountConflict {
-    pub node: String,
-    pub op: OnnxOp,
-    pub given: i32,
 }
 
 /// A node this Loam cannot act on, and why: stage 0's shape algebra, or the
@@ -152,8 +135,6 @@ pub variant InferError {
     Oversized(String),
     Undefined(String),
     ScalarOperand(String),
-    OperandCount(OperandCountConflict),
-    OutputCount(OutputCountConflict),
     Attribute(AttributeConflict),
     OperandRank(OperandRankConflict),
     DeclaredRank(DeclaredRankConflict),
@@ -173,18 +154,6 @@ impl Display for Refusal {
 impl Display for NodeConflict {
     fn fmt(&self, f: &mut Formatter) {
         f.write_str(`${self.node} = ${self.error}`);
-    }
-}
-
-impl Display for OperandCountConflict {
-    fn fmt(&self, f: &mut Formatter) {
-        f.write_str(`${self.node} = ${self.op}: ${operands_short(self.needed, self.given)}`);
-    }
-}
-
-impl Display for OutputCountConflict {
-    fn fmt(&self, f: &mut Formatter) {
-        f.write_str(`${self.node} = ${self.op}: produces one output and names ${self.given}`);
     }
 }
 
@@ -233,8 +202,6 @@ impl Display for InferError {
             Oversized(name) => f.write_str(`${name}: its extents multiply past what a list can hold`),
             Undefined(name) => f.write_str(`${name}: no graph input, initializer or node defines this`),
             ScalarOperand(name) => f.write_str(`${name} = MatMul: a scalar operand has no axis to contract`),
-            OperandCount(e) => e.fmt(&mut f),
-            OutputCount(e) => e.fmt(&mut f),
             Attribute(e) => e.fmt(&mut f),
             OperandRank(e) => e.fmt(&mut f),
             DeclaredRank(e) => e.fmt(&mut f),
@@ -250,12 +217,6 @@ impl Error for Refusal {
 }
 
 impl Error for NodeConflict {
-}
-
-impl Error for OperandCountConflict {
-}
-
-impl Error for OutputCountConflict {
 }
 
 impl Error for OperandRankConflict {
@@ -1112,12 +1073,12 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
             let shapes = attention(&operation, &options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
             hold_results(
                 &operation,
-                [shapes, shared_element(&site, &read, &scope.elements, Computes::Floats)?],
+                [shapes, shared_element(&site, &read, &scope.elements, ATTENTION_FACTS.computes.unwrap())?],
                 &mut scope,
             )?;
         },
         Host(op) => {
-            materialize_read(&operation, &OpFacts {}, &mut scope)?;
+            materialize_read(&operation, &OWN_FACTS, &mut scope)?;
             let output = operation.results[0];
             let given = match &op {
                 Holders(on) => Option::Some(given_by(&operation, &on, &scope)?),
@@ -1321,7 +1282,13 @@ fn typed_results(
     let origin = operation.origin;
     let operand = |index: i32| scope.shapes[operation.operands[index]];
     let element = |index: i32| scope.elements.get(operation.operands[index]);
-    let computed_in = |computes: Computes| shared_element(&origin, &operation.operands, &scope.elements, computes);
+    let computed_from = |operands: List<String>| shared_element(
+        &origin,
+        &operands,
+        &scope.elements,
+        op.facts().computes.unwrap(),
+    );
+    let computed = || computed_from(operation.operands);
     let broadcast = |a: &Shape, b: &Shape, scope: &mut Checked| at_node(
         &origin,
         a.elementwise(&b, origin.op.name(), &mut scope.owed, &mut scope.axes),
@@ -1329,14 +1296,14 @@ fn typed_results(
     let one: Result<[Shape, Option<ElementKind>], InferError> = match op {
         Unary(_) => Result::Ok([
             operand(0),
-            computed_in(_::Floats)?,
+            computed()?,
         ]),
         Binary(_) => {
-            let e = computed_in(op.paired_in().unwrap())?;
+            let e = computed()?;
             Result::Ok([broadcast(&operand(0), &operand(1), &mut scope)?, e]);
         },
         Compare(_) => {
-            computed_in(op.paired_in().unwrap())?;
+            computed()?;
             Result::Ok([
                 broadcast(&operand(0), &operand(1), &mut scope)?,
                 Option::Some(ElementKind::Bool),
@@ -1366,15 +1333,10 @@ fn typed_results(
         ]),
         Reduce(r) => Result::Ok([
             r.shape(&operand(0), r.keep),
-            computed_in(if r.reducer matches { _::Mean } { Computes::Floats } else { Computes::Numbers })?,
+            computed()?,
         ]),
         ArgMax(r) => {
-            if let Some(p) = element(0) && !p.is_float() {
-                return Result::Err(refusal(
-                    &origin,
-                    `operand ${operation.operands[0]} is ${p}, and ArgMax ranks a float`,
-                ));
-            }
+            computed()?;
             let mut axes = operand(0).axes;
             let extent = axes[r.axis].extent.poly();
             let beyond_one = difference(&origin, &extent, &Poly::constant(1))?;
@@ -1392,7 +1354,7 @@ fn typed_results(
             ]);
         },
         ArgSort(sorting) => {
-            computed_in(_::Numbers)?;
+            computed()?;
             let mut axes = operand(0).axes;
             // Position `i` of a sorted lane is no position `i` of the lane.
             let sorted = new_axis(&operation.results[0], sorting.axis, axes[sorting.axis].extent, &mut scope.axes);
@@ -1404,7 +1366,7 @@ fn typed_results(
         },
         Softmax(_) => Result::Ok([
             operand(0),
-            computed_in(_::Floats)?,
+            computed()?,
         ]),
         // Only an integer range reaches the run: `range_count` reads its
         // bounds as integers, and a float one folds.
@@ -1414,7 +1376,7 @@ fn typed_results(
                 Shape {
                     axes: [new_axis(&operation.results[0], 0, count, &mut scope.axes)],
                 },
-                computed_in(_::Numbers)?,
+                computed()?,
             ]);
         },
         Fill(value) => Result::Ok([
@@ -1464,7 +1426,7 @@ fn typed_results(
                 element(0),
             ]);
         },
-        Scatter(by) => {
+        Scatter(_) => {
             index_operand(&operation, 1, &scope.elements)?;
             let [data, indices, updates] = [
                 operand(0),
@@ -1480,13 +1442,11 @@ fn typed_results(
             for let [i, axis] of written.into_iter().enumerate() {
                 agree_at(&origin, &axis, &updates.axes[i], &mut scope.owed, &mut scope.axes)?;
             }
-            let combined = [operation.operands[0], operation.operands[2]] as List<String>;
-            let computes = if by matches { Some(_) } { Computes::Numbers } else { Computes::Anything };
-            Result::Ok([data, shared_element(&origin, &combined, &scope.elements, computes)?]);
+            Result::Ok([data, computed_from([operation.operands[0], operation.operands[2]])?]);
         },
-        Running(along) => Result::Ok([
+        Running(_) => Result::Ok([
             operand(0),
-            computed_in(if along.fold matches { _::LogSumExp } { Computes::Floats } else { Computes::Numbers })?,
+            computed()?,
         ]),
         Slice(cuts) => Result::Ok([
             sliced(&operation, &operand(0), &cuts, &mut scope),
@@ -1518,7 +1478,7 @@ fn typed_results(
                 return Result::Err(InferError::ScalarOperand(origin.name));
             }
             let product = at_node(&origin, a.matmul(&b, origin.op.name(), &mut scope.owed, &mut scope.axes))?;
-            Result::Ok([product, computed_in(_::Floats)?]);
+            Result::Ok([product, computed()?]);
         },
         Gemm(g) => {
             let a = gemm_matrix(&origin, operand(0), 0, g.trans_a)?;
@@ -1527,13 +1487,13 @@ fn typed_results(
             if operation.operands.len() == 3 {
                 unidirectional(&origin, 2, &operand(2), &product, &mut scope.owed, &mut scope.axes)?;
             }
-            Result::Ok([product, computed_in(_::Floats)?]);
+            Result::Ok([product, computed()?]);
         },
         Pool(p) => {
             let x = operand(0);
             Result::Ok([
                 windowed(&operation, [x.axes[0], x.axes[1]], &p.window, &mut scope.axes)?,
-                computed_in(_::Floats)?,
+                computed()?,
             ]);
         },
         Conv(c) => {
@@ -1552,7 +1512,7 @@ fn typed_results(
             }
             Result::Ok([
                 windowed(&operation, [x.axes[0], w.axes[0]], &c.window, &mut scope.axes)?,
-                computed_in(_::Floats)?,
+                computed()?,
             ]);
         },
         PackedMatMul(p) => {
@@ -1565,12 +1525,8 @@ fn typed_results(
         },
         Experts(m) => {
             let shape = mixture(&operation, &m, &mut scope)?;
-            let computed = packed_element(
-                &operation,
-                &[EXPERTS_UP.weight, EXPERTS_DOWN.weight],
-                &scope.elements,
-            )?;
-            Result::Ok([shape, computed]);
+            let weights: List<PackedWeight> = [EXPERTS_UP.weight, EXPERTS_DOWN.weight];
+            Result::Ok([shape, packed_element(&operation, &weights, &scope.elements)?]);
         },
     };
     let [shape, produced] = one?;

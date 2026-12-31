@@ -162,7 +162,7 @@ fn operand_field(versions: &List<Form>, slots: &List<List<Slot>>, name: &String)
     let at = place_of(&versions, &slots, &name);
     let own = found(&slots, &name);
     let [type, read] = if own.any(&|s| s.variadic) {
-        ["List<String>", `operands_from(${at})`];
+        ["List<String>", `operands_from(${at})?`];
     } else if own.len() == versions.len() && !own.any(&|s| s.optional) {
         ["String", `required(${at})?`];
     } else {
