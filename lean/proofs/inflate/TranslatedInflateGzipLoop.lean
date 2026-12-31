@@ -199,4 +199,88 @@ theorem loopN_gzip {data input : ByteArray} {Q : Nat} {o : Output} {base mx L w 
     simp only [passRes]
     exact .inr (.inl ⟨hw, rfl, ⟨er, rfl, hne⟩, hf⟩)
 
+/-- A member paused in its header, its output allowed to grow to `M`. -/
+theorem PausedG.allow {data : ByteArray} {gp : GP} {c Q : Nat} {o : Output} {base : Nat} {E : List (Nat × Nat)}
+    {z : IS} {mem : Mem} (h : PausedG data gp c Q o base E z mem) (M : Int32) :
+    PausedG data gp c Q { o with max := M } base E { z with output := { z.output with max := M } } mem := by
+  obtain ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := h
+  exact ⟨bytes, h1, h2, h3, h4, h5, h6, by rw [h7]; rfl, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩
+
+/-- How a call of `update` on `input` leaves a gzip member `PausedG` on `data`,
+its output bounded by `mx` from `o`, by where the scan of the two stops: paused
+again, nothing returned; failed where the scan fails; or past the header, as
+`CallOut` says of the member's body. -/
+def CallOutG (data input : ByteArray) (Q : Nat) (o : Output) (base mx L w : Nat) (E : List (Nat × Nat)) :
+    Ret × IS → Mem → Prop
+  | (res, z'), mem =>
+    (res = .Ok { output := listOf .empty, consumed := Int32.ofNat input.size } ∧
+      ∃ g q, PausedG (data ++ input) g q Q o
+        (base + input.size * wide (data ++ input).size + 8 * (min mx L + 273) + 1024 + wide (3 * w + 273)) E z'
+        mem) ∨
+    (gloop (data ++ input) .head 0 = .fail ∧ (∃ e, res = .Err e ∧ e ≠ .TruncatedDeflateData) ∧
+      z'.failed = true) ∨
+    (∃ p, gloop (data ++ input) .head 0 = .body p ∧
+      CallOut .Gzip data input Q o base mx L w E (bodyRun w data p) .empty 0 .empty (res, z') mem)
+
+/-- One call of `update` on a nonempty `input`, from a gzip member paused in
+its header, lets the output grow by `more` and leaves as `CallOutG` says. -/
+theorem update_gzip_ok {data input : ByteArray} {gp : GP} {c Q : Nat} {o : Output} {base mx L w more F : Nat}
+    {E : List (Nat × Nat)} {z : IS} {mem : Mem} (r : Array UInt8) (a0 : Nat)
+    (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size < 2 ^ 30)
+    (hP : PausedG data gp c Q o base E z mem) (oq : Outq o .empty 0 mx w) (hw : w ≤ 2 ^ 15) (hmore : more < 2 ^ 31)
+    (hrest : (Zlib.Result.state (grun w (data ++ input))).out.size ≤ L)
+    (hroom : base + input.size * wide (data ++ input).size + 8 * (min (allowed 0 more) L + 273) + 1024 +
+      wide (3 * w + 273) < 2 ^ 32)
+    (hFd : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) :
+    ∃ res mem', «core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>» z
+        { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (Int32.ofNat more) mem F =
+        .ok (res, mem') ∧
+      CallOutG data input Q { o with max := Int32.ofNat (allowed 0 more) } base (allowed 0 more) L w E res mem' := by
+  have hl : z.output.len = Int32.ofNat 0 := by obtain ⟨_, _, _, _, _, _, _, h, -⟩ := hP; rw [h]; rfl
+  have h30F : 2 ^ 30 < F := Nat.lt_trans (by decide) hFo
+  have oq' := Outq.allow oq 0 more (by have := oq.hmx; omega)
+  have hM0 : MidG data input 0 Q { o with max := Int32.ofNat (allowed 0 more) } base (wide (data ++ input).size) E
+      { z with output := { z.output with max := Int32.ofNat (allowed 0 more) } } mem := by
+    refine ⟨gp, c, base, by omega, ?_⟩
+    rw [ByteArray.extract_eq_empty_iff.mpr (by omega), ByteArray.append_empty]
+    exact PausedG.allow hP _
+  obtain ⟨⟨ex, z', k', ret'⟩, mem', e, hlo⟩ := reaches_loop (loopN_gzip (L := L) r a0 hd hb0 hr hT oq' hrest
+    (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hroom) hFd hFo F 0 _ hn0 (by omega)) mem hM0
+  rcases hlo with ⟨rfl, rfl, rfl, g, q, b, hb, hPa⟩ | ⟨hf, rfl, ⟨er, rfl, hne⟩, hfl⟩ | ⟨p, hp, hL⟩
+  · rw [update_eq r a0 hl (by have := oq.hmx; omega) hmore e]
+    simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte]
+    rw [ByteArray.extract_zero_size] at hPa
+    obtain ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, hO⟩ := hPa
+    have hO' : OutG b 0 .empty [(Q, 5800)] E (fun _ => True) bytes (ByteArray.empty ++ ByteArray.empty) mem' := by
+      rwa [ByteArray.append_empty]
+    have hlist := to_list_of_out (o := { o with max := Int32.ofNat (allowed 0 more) }) hO' (by decide) hFo
+    rw [show (ByteArray.empty ++ ByteArray.empty).size = 0 by simp, show ByteArray.empty.size = 0 by simp] at hlist
+    have hk2 := keep_le (q := wide (3 * w + 273)) hb (Nat.zero_le (min (allowed 0 more) L))
+    obtain ⟨bytes', mem'', ek, hO2, -⟩ := TranslatedInflateWindow.keep_window_ok oq' hw
+      (fun _ _ _ _ _ => trivial) hO (Nat.lt_of_le_of_lt hk2 hroom) h30F
+    have hk0 : TranslatedInflateWindow.keptOf w ByteArray.empty.size = 0 :=
+      Nat.le_zero.mp (TranslatedInflateWindow.keptOf_le w 0).1
+    rw [hk0, ByteArray.extract_eq_empty_iff.mpr (by simp)] at hO2
+    rw [hk0] at ek
+    rw [h7, bind_ok _ _ _ _ _ _ hlist]
+    rw [show (outWith { o with max := Int32.ofNat (allowed 0 more) } bytes 0) =
+      outWith { o with max := Int32.ofNat (allowed 0 more) } bytes ByteArray.empty.size from rfl,
+      bind_ok _ _ _ _ _ _ ek]
+    refine ⟨_, _, rfl, .inl ⟨rfl, g, q, bytes', h1, h2, h3, h4, h5, h6, rfl, h8, h9, h10, h11, h12, h13, h14, h15,
+      h16, TranslatedInflateWindow.OutG.base_le hO2 hk2⟩⟩
+  · rw [update_eq r a0 hl (by have := oq.hmx; omega) hmore e]
+    exact ⟨_, _, rfl, .inr (.inl ⟨hf, ⟨er, rfl, hne⟩, hfl⟩)⟩
+  · have hrest' : (Zlib.Result.state (bodyRun w data p input)).out.size ≤ L := by
+      simp only [grun, hp] at hrest
+      exact hrest
+    obtain ⟨res, mem'', e', hc⟩ := update_of_loop (o := o) (out := .empty) (L := L) (more := more)
+      (run0 := bodyRun w data p) r a0 hl (Nat.zero_le _) oq hw hmore hrest'
+      (fun x y => by
+        obtain ⟨v, hv⟩ := Zlib.Prefix.rest_pre (data ++ x) y w ⟨p * 8, .empty⟩
+        rw [ByteArray.append_assoc] at hv
+        exact ⟨v, hv⟩)
+      hroom hFo ⟨_, _, e, hL⟩
+    exact ⟨res, mem'', e', .inr (.inr ⟨p, hp, hc⟩)⟩
+
 end TranslatedInflateGzipLoop
