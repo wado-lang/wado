@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798711032025,
+  "lastUpdate": 1798712232072,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108121,6 +108121,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4860d978d2b54fb2a3f4187a245d493b35d6b5ce"
         },
         "date": 1798711031308,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "37321a17f25abeb3cb93a8fafda21eae85a0daae",
+          "message": "Merge pull request #3440 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove InflateStream::update reads a zlib header split across calls",
+          "timestamp": "2026-12-31T08:49:41Z",
+          "tree_id": "b59f36589155c589bed37b2068adb4aef559758b",
+          "url": "https://github.com/wado-lang/wado/commit/37321a17f25abeb3cb93a8fafda21eae85a0daae"
+        },
+        "date": 1798712231365,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
