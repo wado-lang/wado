@@ -528,6 +528,29 @@ theorem keep_le {b p n m q : Nat} (hb : b ≤ p) (hn : n ≤ m) :
     b + 8 * (n + 273) + 1024 + q ≤ p + 8 * (m + 273) + 1024 + q := by
   omega
 
+/-- `update` lets the output grow by `more`, runs its loop, and returns what
+the loop returned on an exit of 1; otherwise what the output gained, its
+window kept. -/
+theorem update_eq {input : ByteArray} {z z' : IS} {k' : Int32} {ret' : Ret} {ex m more F : Nat} {mem mem' : Mem}
+    (r : Array UInt8) (a0 : Nat) (hl : z.output.len = Int32.ofNat m) (hm : m + 273 < 2 ^ 31) (hmore : more < 2 ^ 31)
+    (e : Wado.loop ({ z with output := { z.output with max := Int32.ofNat (allowed m more) } }, 0, default)
+        («core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»
+          { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) }) mem F =
+      .ok ((ex, z', k', ret'), mem')) :
+    «core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>» z
+        { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (Int32.ofNat more) mem F =
+      (if ex == 1 then pure (ret', z') else do
+        let decoded ← «core:linear/core:linear/LinearArray<u8>::to_list_of<u8>» z'.output.bytes (Int32.ofNat m)
+          z'.output.len
+        let (_, o') ← «core:deflate/core:deflate/Output::keep_window» z'.output
+        pure (.Ok { output := decoded, consumed := k' }, { z' with output := o' })) mem' F := by
+  simp only [«core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>»,
+    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteSlice^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
+    pure_bind]
+  rw [bind_ok _ _ _ _ _ _ (allow_ok _ _ _ mem F hl hm hmore)]
+  dsimp only
+  rw [bind_ok _ _ _ _ _ _ e, hl]
+
 /-- One call of `update` on `input`, from a stream whose output holds `out`
 from 0 within `mx`, lets the output grow by `more`, and leaves as `CallOut`
 says once its loop leaves as `LoopOut` says, the spec's run writing on more
@@ -559,12 +582,7 @@ theorem update_of_loop {fmt : «core:deflate/Format»} {data input : ByteArray} 
   have h30F : 2 ^ 30 < F := Nat.lt_trans (by decide) hFo
   have oq' := Outq.allow oq out.size more (by have := oq.hmx; omega)
   obtain ⟨⟨ex, z', k', ret'⟩, mem', e, hlo⟩ := hloop
-  simp only [«core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>»,
-    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteSlice^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
-    pure_bind]
-  rw [bind_ok _ _ _ _ _ _ (allow_ok _ _ _ mem F hl (by have := oq.hmx; omega) hmore)]
-  dsimp only
-  rw [bind_ok _ _ _ _ _ _ e]
+  rw [update_eq r a0 hl (by have := oq.hmx; omega) hmore e]
   cases ex with
   | zero =>
     obtain ⟨-, hlo⟩ := hlo
@@ -578,7 +596,7 @@ theorem update_of_loop {fmt : «core:deflate/Format»} {data input : ByteArray} 
         Nat.le_min.mpr ⟨h10', Nat.le_trans (by simpa only [ByteArray.append_empty] using hM.out_le .empty) hrest⟩
       obtain ⟨bytes'', mem'', run1, ek, hr1, hPk⟩ := Live.keep hM oq' hw15
         (Nat.lt_of_le_of_lt (keep_le hb h10) hroom) h30F
-      rw [hl, h7, bind_ok _ _ _ _ _ _ (to_list_of_out h12 (Nat.lt_of_le_of_lt h10 h30) hFo)]
+      rw [h7, bind_ok _ _ _ _ _ _ (to_list_of_out h12 (Nat.lt_of_le_of_lt h10 h30) hFo)]
       rw [← h7, bind_ok _ _ _ _ _ _ ek]
       exact ⟨_, _, rfl, .inl ⟨c', y, run1, rfl, hk', fun more => hr1 more,
         Live.base_le hPk (keep_le hb h10)⟩⟩
@@ -592,7 +610,7 @@ theorem update_of_loop {fmt : «core:deflate/Format»} {data input : ByteArray} 
       obtain ⟨bytes'', mem'', ek, -⟩ := TranslatedInflateWindow.keep_window_ok oq' hw15 (fun _ _ _ _ _ => trivial) hO
         (Nat.lt_of_le_of_lt (keep_le (Nat.le_trans hb (Nat.add_le_add_left (Nat.mul_le_mul_right _ hj) _)) hsmx)
           hroom) h30F
-      rw [hl, hout', bind_ok _ _ _ _ _ _ (to_list_of_out hO (Nat.lt_of_le_of_lt hsmx h30) hFo), bind_ok _ _ _ _ _ _ ek]
+      rw [hout', bind_ok _ _ _ _ _ _ (to_list_of_out hO (Nat.lt_of_le_of_lt hsmx h30) hFo), bind_ok _ _ _ _ _ _ ek]
       exact ⟨_, _, rfl, .inr ⟨j, pos, y, hj, hrun, rfl, hdone⟩⟩
   | succ n =>
     cases n with
