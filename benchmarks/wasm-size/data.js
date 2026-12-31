@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798713345653,
+  "lastUpdate": 1798716578974,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108209,6 +108209,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/536e5e2ff06ca279a07661837d2083795eaa73c4"
         },
         "date": 1798713345156,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f48093f21111e1abfa2ab9ddc48aa27b38d2ee7e",
+          "message": "Merge pull request #3441 from wado-lang/loam-one-tolerance\n\nchore(loam): one tolerance for every operator, instead of more than 20 to maintain",
+          "timestamp": "2026-12-31T10:11:03Z",
+          "tree_id": "c9390cf8f63ce37a5f379e2d9c76781753751e8f",
+          "url": "https://github.com/wado-lang/wado/commit/f48093f21111e1abfa2ab9ddc48aa27b38d2ee7e"
+        },
+        "date": 1798716577989,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
