@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798709392357,
+  "lastUpdate": 1798711032025,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108077,6 +108077,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/598315038341acdbd37e3498c078b9b13fd6cc5e"
         },
         "date": 1798709391521,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4860d978d2b54fb2a3f4187a245d493b35d6b5ce",
+          "message": "Merge pull request #3437 from wado-lang/gfx/youthful-heisenberg-02peev\n\nfeat(mcp): write an MCP server in Wado by declaring its tools as one variant",
+          "timestamp": "2026-12-31T08:39:41Z",
+          "tree_id": "2526696da95d26da92f0ed5867083a8eaed39672",
+          "url": "https://github.com/wado-lang/wado/commit/4860d978d2b54fb2a3f4187a245d493b35d6b5ce"
+        },
+        "date": 1798711031308,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
