@@ -642,15 +642,6 @@ pub fn unwrap_ref(argument: &TirExpr) -> &TirExpr {
     borrowed(argument).unwrap_or(argument)
 }
 
-/// The place of this body a `&self` / `&mut self` receiver is taken of, or
-/// `None` where it reaches its referent through a reference: `&*r`, or a
-/// reference value such as a capture holding one. That referent is no place
-/// this body owns.
-#[must_use]
-pub fn receiver_place(receiver: &TirExpr) -> Option<&TirExpr> {
-    borrowed(receiver).filter(|place| !step(place).is_some_and(|(step, _)| step == Step::Deref))
-}
-
 /// The root local a place expression is taken over. Needs no types, so a
 /// consumer wanting only the root needs no resolver. A deref leaves the root's
 /// own storage for whatever it points at, which is no local of this body.

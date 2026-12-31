@@ -5718,7 +5718,7 @@ impl<'a> Reify<'a> {
 
         let ctx = &mut ctx.enter_scope();
         // `recv[idx] OP= v` on an `IndexAssign` type: the read
-        // (`*recv.index(idx)`) and the write (`recv.index_assign(idx, …)`) are
+        // (`recv.index(idx)`) and the write (`recv.index_assign(idx, …)`) are
         // different methods built from the same reified receiver / subscript.
         if let ast::Expr::Index(index_expr) = &compound.target
             && let Some(dispatch) = self.ann_index_assign_dispatch(index_expr.id)
@@ -10202,7 +10202,7 @@ impl TypeSystem {
             .unwrap_or_else(|| self.through_ref(dispatch.return_type))
     }
 
-    /// The trait read `*recv.index(idx)` `dispatch` records, on a receiver
+    /// The trait read `recv.index(idx)` `dispatch` records, on a receiver
     /// already adjusted to its `self_kind`; `deref_type` types the read.
     fn build_index_read_from_dispatch(
         &self,

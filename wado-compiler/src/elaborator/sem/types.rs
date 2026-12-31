@@ -467,8 +467,9 @@ pub(crate) struct FallbackSite {
 #[derive(Clone, Debug)]
 pub(crate) enum DestructuringFallback {
     NotAPermutation,
-    /// Every target is owned, so a copy survives only for a reference.
-    ReferenceReadable,
+    /// Every target is owned, so a copy survives only where a closure lent one
+    /// makes its assignment write in place.
+    LentToClosure,
     NotOwned,
     OtherContainer,
     UnplainIndex,
@@ -486,9 +487,7 @@ impl DestructuringFallback {
     pub(crate) fn note(&self) -> String {
         match self {
             Self::NotAPermutation => "the right side is not a permutation of the targets".into(),
-            Self::ReferenceReadable => {
-                "a reference to a target is readable after the statement".into()
-            }
+            Self::LentToClosure => "a closure is lent a target".into(),
             Self::NotOwned => "a target is not owned, and the statement is not a \
                  transposition within one container"
                 .into(),

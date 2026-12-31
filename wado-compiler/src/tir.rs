@@ -1098,12 +1098,11 @@ impl std::fmt::Debug for MarkCell {
     }
 }
 
-/// What lowering's ownership walk decided about one expression.
+/// What lowering decided about one expression.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ExprMarks {
-    /// An assignment, or a `List::index_assign` call, that writes into the
-    /// storage its place holds rather than repointing the place: a holder of
-    /// that storage may read it afterwards (WEP 2026-10-13).
+    /// An assignment that writes into the storage its variable holds rather
+    /// than repointing the variable: a closure is lent it.
     pub in_place: bool,
     /// A value read, a whole local's or a materialization out of an aggregate,
     /// that hands its storage over, so it needs no copy (WEP 2026-05-21).
@@ -3629,12 +3628,6 @@ impl DeclarationTable<BuiltinDeclaration> {
     pub fn returns_owned<'a>(&self, call: impl Into<DeclarationLookup<'a>>) -> bool {
         self.get(call.into())
             .is_some_and(|d| d.returns == Some(ReturnConvention::Owned))
-    }
-
-    /// Whether `call` writes no struct field.
-    pub fn writes_no_field<'a>(&self, call: impl Into<DeclarationLookup<'a>>) -> bool {
-        self.get(call.into())
-            .is_some_and(BuiltinDeclaration::writes_no_field)
     }
 
     /// Whether `call` writes nothing itself, only handing back part of an

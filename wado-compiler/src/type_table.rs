@@ -1309,8 +1309,8 @@ impl TypeTable {
 
     /// Whether a value of `ty` is mutated in place through a reference to it, so
     /// a reference to it is its own GC handle: a `struct` (`String` among them),
-    /// a `List` or a tuple. Assigning such a place writes into its storage
-    /// wherever a reference to it may be read (WEP 2026-10-13). `i128` / `u128`
+    /// a `List` or a tuple. Assigning through that reference, or to a variable a
+    /// closure is lent, writes into the storage. `i128` / `u128`
     /// are struct-backed but immutable, so their storage may be shared and is
     /// never written. A reference names storage rather than holding a value.
     pub fn is_in_place_aggregate(&self, ty: TypeId) -> bool {

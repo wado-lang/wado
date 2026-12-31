@@ -495,9 +495,8 @@ pub enum CompilerItem {
     /// `List`'s `Index<i32>::index` — the element read a `list<T>`
     /// lower walks.
     ListIndex,
-    /// `List`'s `IndexAssign<i32>::index_assign` — `xs[i] = v`, which writes
-    /// into the element's storage where a reference to it may be read after
-    /// (WEP 2026-10-13).
+    /// `List`'s `IndexAssign<i32>::index_assign` — `xs[i] = v`, whose drop of
+    /// the element it replaces takes a handler context.
     ListIndexAssign,
     /// `List::from_le_bytes` — a call on a byte literal folds to a constant.
     ListFromLeBytes,

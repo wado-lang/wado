@@ -180,10 +180,8 @@ impl fmt::Display for MangledName {
 /// A `Type::method` path in the declaration namespace — the key the CM
 /// interface registry and the import-adapter map store.
 ///
-/// Built from a [`DeclName`] receiver rather than assembled with `format!` at
-/// each call site, so the half that decides the namespace cannot be a mangled
-/// name. Two of the three sites that assembled this by hand were passing
-/// `head_key()`, which the registry never stores.
+/// Built from a [`DeclName`] receiver, so the half that decides the namespace
+/// cannot be a mangled name.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DeclPath(String);
 

@@ -1282,7 +1282,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Reading::OtherContainers => Some(DestructuringFallback::OtherContainer),
             Reading::UnplainIndex => Some(DestructuringFallback::UnplainIndex),
             Reading::Permutation if targets.iter().all(|t| self.is_owned_place(t, ctx)) => {
-                Some(DestructuringFallback::ReferenceReadable)
+                Some(DestructuringFallback::LentToClosure)
             }
             Reading::Permutation => Some(DestructuringFallback::NotOwned),
         };

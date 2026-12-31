@@ -11,7 +11,6 @@ pub mod flow;
 pub mod funcset;
 pub mod last_use;
 pub mod modref;
-pub mod observed;
 pub mod ownership;
 pub mod place;
 pub mod points_to;
@@ -29,8 +28,7 @@ use crate::module_source::ModuleSource;
 use crate::parallel::Executor;
 use crate::tir;
 use crate::tir::{
-    BuiltinDeclarations, ResolvedType, TemplateId, TirExpr, TirExprKind, TirFunction, TypeId,
-    TypeParamId,
+    BuiltinDeclarations, ResolvedType, TirExpr, TirExprKind, TirFunction, TypeId, TypeParamId,
 };
 use crate::type_table::{TypeMemo, TypeTable};
 use funcset::{FuncKeyMap, FuncKeySet};
@@ -128,9 +126,6 @@ pub struct ValueCopyPlan {
     /// What each call writes into its receiver, as fields of the receiver's
     /// type: a read of one field is undisturbed by a call that writes another.
     pub mod_ref: modref::ModRef,
-    /// The fields a reference may observe from outside the body assigning them, so
-    /// an assignment through a parameter or a reference writes in place.
-    pub observed_fields: observed::ObservedFields,
     /// What a `fn` value of each shape can hold, for `reach::StorageReach`.
     pub closure_captures: reach::ClosureCaptures,
     /// The projection each accessor returns out of its receiver, so a name
@@ -159,9 +154,6 @@ pub struct ValueCopyPlan {
     /// treats such a call's receiver as a sibling mutation, so a by-value
     /// argument aliasing it keeps its copy.
     pub mut_receiver_methods: FuncKeySet,
-    /// The instances of `List`'s `index_assign`: a call to one is `xs[i] = v`,
-    /// an assignment to an element (WEP 2026-10-13).
-    pub list_element_assigns: FuncKeySet,
     /// `String::capacity` and the instances of `List::capacity`, the reads that
     /// tell a right-sized copy from a share.
     pub capacity_reads: FuncKeySet,
@@ -267,18 +259,8 @@ pub fn plan(
     conventions
         .returns_owned
         .retain(|module, name| flow.returns_owned(module, name));
-    let list_index_assign = match flat
-        .type_table
-        .borrow()
-        .compiler_items()
-        .template(CompilerItem::ListIndexAssign)
-    {
-        Some(TemplateId::Declared { def, .. }) => Some(def),
-        _ => None,
-    };
     let mut mut_receiver_methods = FuncKeySet::default();
     let mut ref_receiver_methods = FuncKeySet::default();
-    let mut list_element_assigns = FuncKeySet::default();
     let mut capacity_reads = FuncKeySet::default();
     let mut_ref_params = mut_ref_params(flat);
     let type_table = flat.type_table.borrow();
@@ -290,9 +272,6 @@ pub fn plan(
         }
         if receiver.is_some_and(|ty| type_table.is_reference(ty)) {
             ref_receiver_methods.insert(f.module_source.clone(), f.name.clone());
-        }
-        if f.def_id.is_some() && f.def_id == list_index_assign {
-            list_element_assigns.insert(f.module_source.clone(), f.name.clone());
         }
         if matches!(
             f.compiler_item,
@@ -332,20 +311,10 @@ pub fn plan(
             &builtins,
         )
     });
-    let observed_fields = in_span(profiler, "lower/value_copy/observed", || {
-        observed::compute(
-            flat,
-            &retained.calls,
-            &mod_ref,
-            &ref_receiver_methods,
-            &closure_captures,
-        )
-    });
     ValueCopyPlan {
         helpers,
         flow,
         mod_ref,
-        observed_fields,
         closure_captures,
         return_paths,
         returns_owned: conventions.returns_owned,
@@ -354,7 +323,6 @@ pub fn plan(
         retention: retained.calls,
         functor_rows: retained.rows,
         mut_receiver_methods,
-        list_element_assigns,
         capacity_reads,
         confined_params,
         mut_ref_params,

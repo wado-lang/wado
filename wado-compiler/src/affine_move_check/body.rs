@@ -88,7 +88,7 @@ fn note_fallbacks(sem: &Semantics, out: &mut [AffineMoveError]) {
     for error in out {
         error.note = fallbacks.iter().find_map(|(at, site)| {
             let cause = match &site.cause {
-                Some(DestructuringFallback::ReferenceReadable) | None => return None,
+                Some(DestructuringFallback::LentToClosure) | None => return None,
                 Some(cause) => cause,
             };
             let reads_target = site
