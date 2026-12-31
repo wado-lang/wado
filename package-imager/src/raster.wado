@@ -1,0 +1,76 @@
+//! What a decoder draws an image on.
+
+use { Canvas } from "./budget.wado";
+use { Color } from "./color.wado";
+use { Image } from "./image.wado";
+use { Sample, to_sample } from "./sample.wado";
+
+/// The pixels of an image that is being made, in samples of a depth that the
+/// decoder knows as it is compiled. They are in the order of an `Image`.
+pub struct Raster<S> {
+    pub width: i32,
+    pub height: i32,
+    pub color: Color,
+    pub samples: List<S>,
+}
+
+impl<S: Sample> Raster<S> {
+    /// One with every sample 0.
+    internal fn new(width: i32, height: i32, color: Color) -> Raster<S>
+        contract width > 0 && height > 0
+        contract width as i64 * height as i64 <= (i32::MAX / color.channels()) as i64
+    {
+        return Raster::<S> {
+            width,
+            height,
+            color,
+            samples: List::<S>::filled(width * height * color.channels(), S::of(0)),
+        };
+    }
+
+    /// The one over `canvas` with every sample 0.
+    internal fn over(canvas: Canvas) -> Raster<S> {
+        let area = canvas.area();
+        return Raster::<S>::new(area.width(), area.height(), canvas.color());
+    }
+
+    /// The one over `canvas` of `samples`.
+    internal fn of_samples(canvas: Canvas, samples: List<S>) -> Raster<S>
+        contract samples.len() == canvas.area().pixels() * canvas.color().channels()
+    {
+        let area = canvas.area();
+        return Raster::<S> {
+            width: area.width(),
+            height: area.height(),
+            color: canvas.color(),
+            samples: move samples,
+        };
+    }
+
+    /// Where the samples of the pixel at `x` and `y` start.
+    internal fn index_of(&self, x: i32, y: i32) -> i32
+        contract 0 <= x < self.width && 0 <= y < self.height
+    {
+        return (y * self.width + x) * self.color.channels();
+    }
+
+    /// Divide the colors by the opacity they are multiplied by. The color of a
+    /// pixel that is fully transparent is lost, and 0.
+    internal fn unmultiply(&mut self) {
+        assert self.color.has_alpha();
+        let channels = self.color.channels();
+        for let mut pixel = 0; pixel < self.samples.len(); pixel += channels {
+            let alpha = self.samples[pixel + channels - 1].value();
+            for let i of pixel..<pixel + channels - 1 {
+                let value = self.samples[i].value();
+                self.samples[i] = if alpha == 0 { S::of(0) } else { to_sample::<S>(i64::min(value, alpha), alpha) };
+            }
+        }
+    }
+}
+
+/// The image that `raster` has become.
+internal fn finished<S: Sample>(raster: Raster<S>) -> Image {
+    let Raster { width, height, color, samples } = move raster;
+    return Image { width, height, color, samples: S::all(move samples) };
+}

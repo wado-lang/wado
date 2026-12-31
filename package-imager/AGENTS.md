@@ -25,8 +25,9 @@ Imager decodes image files into memory, and encodes PNG. The
 - A few bytes may ask for any amount of time. A step costs what it reads of the
   file or writes of the image. Where a step may cost more, `spend` it from the
   `Budget` first, and take a view where a copy would be of all the file.
-- A decoder writes each sample through `to_sample`, so it answers in 8 and in 16
-  bits.
+- A decoder draws on a `Raster<S>`, whose depth `is_deep` decides from what the
+  file states, and `finished` makes the public `Image` of it. It writes each
+  sample through `to_sample` where the file's have another range.
 - The rules come from the specification each module names, and a comment quotes
   the sentence. A decoder in another language may be run as an oracle, never
   read.
@@ -35,7 +36,8 @@ Imager decodes image files into memory, and encodes PNG. The
 
 Each format has a module, and the larger ones a few beside it. `lib` tells the
 formats apart and calls one. They share the image itself, the numbers a file
-stores, and the planes a chroma is widened from.
+stores, the planes a chroma is widened from, and the orientation an image is
+turned by, which Exif states in the fields of a TIFF.
 
 What reads through a `Reader` or draws on the `Budget` answers `Result`. The
 decoders of bits and of compressed data answer `Option`, as their input can only
