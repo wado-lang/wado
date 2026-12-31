@@ -143,8 +143,8 @@ wado test --mutate --since origin/main
 [`--since`](./spec-testing.md#what-a-change-reaches) finds the packages a change
 reaches. With `--mutate`, only the lines the change adds or replaces are mutated.
 This is the run for a change under review, and a run without `--since` is for a
-whole package. A change to tests alone has no line to mutate, so it is
-judged by a run without `--since`.
+whole package. A change to tests alone has no line to mutate, so it is judged by
+a run without `--since`.
 
 ### What is not mutated
 
