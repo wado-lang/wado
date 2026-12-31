@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798712232072,
+  "lastUpdate": 1798713345653,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108165,6 +108165,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/37321a17f25abeb3cb93a8fafda21eae85a0daae"
         },
         "date": 1798712231365,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "536e5e2ff06ca279a07661837d2083795eaa73c4",
+          "message": "Merge pull request #3436 from wado-lang/gfx/remark-audience\n\nfeat!: drop the 83% of constant-folding remarks that gave a program's author nothing to act on",
+          "timestamp": "2026-12-31T09:09:31Z",
+          "tree_id": "f362d2bdb178106a04342ef61a35eaee0168734f",
+          "url": "https://github.com/wado-lang/wado/commit/536e5e2ff06ca279a07661837d2083795eaa73c4"
+        },
+        "date": 1798713345156,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
