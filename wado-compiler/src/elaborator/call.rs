@@ -433,7 +433,7 @@ impl SettledAs {
     }
 
     /// The type argument a generic of the parameter's frame takes for it.
-    fn type_arg(&self) -> TypeId {
+    pub(super) fn type_arg(&self) -> TypeId {
         match self {
             Self::Type(type_id) | Self::Pack(type_id) => *type_id,
         }

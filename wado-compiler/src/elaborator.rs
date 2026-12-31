@@ -33,6 +33,7 @@ mod matches;
 mod method_call;
 mod method_lookup;
 mod module;
+mod named_method;
 mod operators;
 pub(crate) mod orchestration;
 mod pending_selection;

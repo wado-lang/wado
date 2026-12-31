@@ -17,6 +17,7 @@ use super::Elaborator;
 use super::callee::CalleeRef;
 use super::coercion::{PendingLiterals, is_primitive_literal_target};
 use super::infer::{infer_var_answers, unify};
+use super::named_method::{MethodAnswer, MethodAsk};
 use super::stmt::collect_ast_pattern_binding_ids;
 use super::typecheck::{TypeCheckResult, check_assignable};
 use super::types::{FunctionContext, KeyCandidate, MethodOwner, OverloadedCallForm, TypeError};
@@ -926,12 +927,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         let classes: Vec<ArgClass> = call.args.iter().map(|arg| self.synth(arg, scope)).collect();
         let logger = self.logger;
-        let (return_type, faults) = logger
-            .withholding(|| self.method_return_type(receiver, &call.method, &classes, call.span));
-        match return_type {
+        let (named, faults) = logger.withholding(|| {
+            self.named_method(
+                MethodAsk {
+                    receiver,
+                    method_name: &call.method,
+                    span: call.span,
+                    call: Some(call.id),
+                    required_trait: None,
+                },
+                ArgSource::Classes {
+                    classes,
+                    expected: None,
+                },
+            )
+        });
+        match named.answer {
             // A lookup that reports answers with one candidate only to recover.
             // Where the call is walked, the parameter it is passed to may
             // choose another.
+<<<<<<< HEAD
             Some(_) if !faults.is_empty() => ArgClass::Opaque(OpaqueReason::Inference),
             Some(return_type) => self.class_of_type(return_type),
             None => ArgClass::Opaque(OpaqueReason::Unresolved),
@@ -982,6 +997,114 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             found.method_info.owner,
             receiver,
         ))
+||||||| 9a91cf207b6
+            Some(_) if !faults.is_empty() => ArgClass::Opaque(OpaqueReason::Inference),
+            Some(return_type) => self.class_of_type(return_type),
+            None => ArgClass::Opaque(OpaqueReason::Unresolved),
+        }
+    }
+
+    /// The declared return type of `receiver.method(…)`, read in the order the
+    /// real dispatch uses — a concrete ref impl, the inherent method, the base
+    /// type's trait impls. Another order would answer with a signature the call
+    /// never selects. `classes` is what the call's own arguments select by,
+    /// among one trait's argument lists, as the real dispatch selects.
+    fn method_return_type(
+        &mut self,
+        receiver: TypeId,
+        method: &str,
+        classes: &[ArgClass],
+        span: Span,
+    ) -> Option<TypeId> {
+        let selecting = || {
+            Some(ArgSource::Classes {
+                classes: classes.to_vec(),
+                expected: None,
+            })
+        };
+        let receiver = self
+            .method_receiver_view(receiver, method)
+            .unwrap_or(receiver);
+        let base = self.tysys.get_base_type(receiver);
+        if !self.tysys.has_struct_head(base) {
+            return None;
+        }
+        let type_args = self
+            .tysys
+            .type_table
+            .borrow()
+            .instance_parts(base)
+            .map(|(_, args)| args.to_vec());
+        let ref_kind =
+            RefKind::from_resolved(&self.tysys.type_table.borrow().get(receiver).clone());
+        let inherent = self.lookup_method_info(receiver, method);
+        // A reference blanket's `&self` method answers behind the referent.
+        let mut behind_referent = None;
+        if let Some(ref_kind) = ref_kind
+            && inherent.as_ref().is_none_or(|info| {
+                let link = self.inherent_link(base, info.owner);
+                self.trait_answers_before(base, Some(ref_kind == RefKind::Mut), method, link)
+            })
+            && let Some(found) = {
+                let lookup = self.find_trait_method_for_type(
+                    &ImplTargetKey::Ref(ref_kind),
+                    method,
+                    type_args.as_deref(),
+                    Some(base),
+                    span,
+                    None,
+                    selecting(),
+                );
+                self.decide_now(lookup, base, method, span).found()
+            }
+        {
+            let ref_depth = self.tysys.type_table.borrow().spelled_ref_depth(receiver);
+            let owner = found.owner_for(base, &self.tysys.type_table.borrow());
+            let return_type = found.method_info.return_type;
+            if found.answers_reference_receiver(ref_depth) {
+                return Some(self.return_type_for_receiver(return_type, owner, receiver));
+            }
+            // A tie the call's arguments have yet to break names no one
+            // signature, so the class stays open.
+            if ref_depth == 1
+                && found.answers_behind_referent()
+                && found.tie_behind_referent.is_empty()
+            {
+                behind_referent = Some((return_type, owner));
+            }
+        }
+        if let Some(info) = inherent {
+            return Some(self.return_type_for_receiver(info.return_type, info.owner, receiver));
+        }
+        let target = self.impl_target_of(base);
+        let lookup = self.find_trait_method_for_type(
+            &target,
+            method,
+            type_args.as_deref(),
+            Some(base),
+            span,
+            None,
+            selecting(),
+        );
+        let (return_type, owner) = match self.decide_now(lookup, base, method, span).found() {
+            Some(found) => (found.method_info.return_type, found.method_info.owner),
+            None => behind_referent?,
+        };
+        Some(self.return_type_for_receiver(return_type, owner, receiver))
+=======
+            MethodAnswer::Selected(_) if !faults.is_empty() => {
+                ArgClass::Opaque(OpaqueReason::Inference)
+            }
+            MethodAnswer::Selected(selected) => {
+                let info = selected.info;
+                let return_type =
+                    self.return_type_for_receiver(info.return_type, info.owner, named.receiver);
+                self.class_of_type(return_type)
+            }
+            MethodAnswer::Undecided(_) => ArgClass::Opaque(OpaqueReason::Inference),
+            MethodAnswer::Missing => ArgClass::Opaque(OpaqueReason::Unresolved),
+        }
+>>>>>>> origin/main
     }
 
     /// A method inherited through a newtype returns the newtype, not the base
