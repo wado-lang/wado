@@ -1160,6 +1160,7 @@ test "a Result names its case" {
 
 test "an ignored value may be any shape" {
     assert json::from_string::<IgnoredAny>("true") matches { Ok(_) };
+    assert json::from_string::<IgnoredAny>("null") matches { Ok(_) };
     assert cbor::from_bytes::<IgnoredAny>(b"\x41\x01") matches { Ok(_) };
     assert cbor::from_bytes::<IgnoredAny>(b"\xf0", false) matches { Ok(_) };
 }
