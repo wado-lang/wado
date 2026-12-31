@@ -300,6 +300,17 @@ def PieceOut (fmt : «core:deflate/Format») (data piece : ByteArray) (c Q : Nat
       z'.output = outWith o bytes (s + (out ++ y).size) ∧
       OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
 
+/-- The frame `decode_parts` runs in on the block at `p` that `decode_piece`
+fills with `D`'s bytes from `c`. -/
+theorem Loop.piece {D : ByteArray} {c p Q : Nat} {o : Output} {base s mx Lc w F : Nat} {pre : ByteArray}
+    (hp32 : p + (D.size - c) < 2 ^ 32) (hpQ : p ≠ Q) (oq : Outq o pre s mx w)
+    (hmem : base + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32) (hFd : 2 * (D.size * 8 + 2 ^ 16) < F)
+    (hFo : 2 ^ 31 < F) : Loop (linAt p (D.size - c)) D c p (D.size - c) Q o base s mx Lc w F pre :=
+  { hpi := rfl, hil := rfl, hdi := Nat.le_refl _, hPi := hp32, hPQ := hpQ, oq := oq, hmem := hmem,
+    hF := Nat.lt_trans (by decide) hFo,
+    hFd := Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (by decide)) hFd,
+    hFl := Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_left (by decide) _)) hFd }
+
 /-- What `decode_piece` does once `decode_parts` answers, on the `n`-byte
 block at `p` holding the `kept` bytes it kept and the `len` of the piece. -/
 def pieceTail (p n kept len : Nat) (a : RU × IS) : Wado.M (RI × IS) :=
@@ -476,14 +487,7 @@ theorem decode_piece_body {fmt : «core:deflate/Format»} {data piece : ByteArra
   have hkr : (fun more => k ⟨data ++ piece ++ more, w⟩ ⟨pos, out⟩) = fun more => run0 (piece ++ more) :=
     funext fun more => (hrun more).symm
   have hpQ : p ≠ Q := by omega
-  have hFd1 : (data ++ piece).size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (by decide)) hFd
-  have hFl : 2 * ((data ++ piece).size * 8 + 2) < F :=
-    Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_left (by decide) _)) hFd
-  refine Reaches.bind (decode_parts_body_resumes (input := linAt p ((data ++ piece).size - c)) (data := data ++ piece)
-    (a := c) (Pi := p) (mi := (data ++ piece).size - c)
-    { hpi := rfl, hil := rfl, hdi := Nat.le_refl _, hPi := hp32, hPQ := hpQ, oq := oq, hmem := hmem,
-      hF := Nat.lt_trans (by decide) hFo, hFd := hFd1, hFl := hFl }
-    (run0 piece) hc
+  refine Reaches.bind (decode_parts_body_resumes (Loop.piece hp32 hpQ oq hmem hFd hFo) (run0 piece) hc
     { z with state := { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - c) } } X t
     (hfz ▸ hfmt) hpart
     rfl hout hseek hB hf hlo hb hsmx hR hck htot hFo) ?_ mem3 ⟨OutG.imp hO3 fun _ => ⟨hH3, hT⟩, hk⟩
@@ -540,9 +544,6 @@ theorem decode_piece_header {data piece : ByteArray} {Q : Nat} {o : Output} {bas
   rw [bind_ok _ _ _ _ _ _ e3]
   simp only [«core:linear/core:linear/LinearArray<u8>::len», pure_bind, Bool.not_false, ↓reduceIte]
   have hpQ : p ≠ Q := by omega
-  have hFd1 : (data ++ piece).size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ (by decide)) hFd
-  have hFl : 2 * ((data ++ piece).size * 8 + 2) < F :=
-    Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_left (by decide) _)) hFd
   have hB' : Base { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - 0) } (data ++ piece) 0 Q :=
     ⟨hB.hc, hB.hm, rfl, ⟨hB.ha.hl, hB.ha.hw⟩⟩
   have hH3' : Kept (data ++ piece) 0 p Q { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - 0) }
@@ -572,10 +573,7 @@ theorem decode_piece_header {data piece : ByteArray} {Q : Nat} {o : Output} {bas
     rw [Nat.sub_zero, Nat.sub_zero, ByteArray.extract_zero_size]
     exact holds_self _
   have h2 : 2 ≤ (data ++ piece).size := by omega
-  refine Reaches.bind (decode_parts_header (input := linAt p ((data ++ piece).size - 0)) (D := data ++ piece)
-    (Pi := p) (mi := (data ++ piece).size - 0)
-    { hpi := rfl, hil := rfl, hdi := Nat.le_refl _, hPi := hp32, hPQ := hpQ, oq := oq, hmem := hmem,
-      hF := Nat.lt_trans (by decide) hFo, hFd := hFd1, hFl := hFl } hc
+  refine Reaches.bind (decode_parts_header (Loop.piece hp32 hpQ oq hmem hFd hFo) hc
     { z with state := { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - 0) } }
     hfz hpart rfl hB' hho hbits hfx hblk hwin hW
     h2 (by omega) hout hck htot hFo) ?_ mem3 (OutG.imp hO3 fun _ => hH3')

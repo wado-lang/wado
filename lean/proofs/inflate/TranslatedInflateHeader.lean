@@ -183,12 +183,6 @@ def CallOutH (data input : ByteArray) (Q : Nat) (o : Output) (base mx L W : Nat)
         (fun more => Zlib.Resume.rest ⟨data ++ more, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩) .empty 0 .empty (res, z')
         mem)
 
-theorem room_keep {b q v m c : Nat} (h : b + q + 8 * (m + 273) + 1024 + c < 2 ^ 32) (hv : v ≤ q) :
-    b + v + 8 * (ByteArray.empty.size + 273) + 1024 + c < 2 ^ 32 ∧
-      b + v + 8 * (ByteArray.empty.size + 273) + 1024 + c ≤ b + q + 8 * (m + 273) + 1024 + c := by
-  simp only [ByteArray.size_empty]
-  omega
-
 /-- One call of `update` on a nonempty `input`, from a zlib stream paused
 before its header, lets the output grow by `more` and leaves as `CallOutH`
 says. -/
@@ -221,9 +215,11 @@ theorem update_header_ok {data input : ByteArray} {Q : Nat} {o : Output} {base m
         (ByteArray.empty ++ ByteArray.empty) mem' := by rwa [ByteArray.append_empty]
     have hlist := to_list_of_out (o := { o with max := Int32.ofNat (allowed 0 more) }) hO' (by decide) hFo
     rw [show (ByteArray.empty ++ ByteArray.empty).size = 0 by simp, show ByteArray.empty.size = 0 by simp] at hlist
-    obtain ⟨hk1, hk2⟩ := room_keep hroom (Nat.le_mul_of_pos_left (wide (data ++ input).size) hn0)
+    have hk2 := keep_le (q := wide (3 * W + 273))
+      (Nat.add_le_add_left (Nat.le_mul_of_pos_left (wide (data ++ input).size) hn0) base)
+      (Nat.zero_le (min (allowed 0 more) L))
     obtain ⟨bytes', mem'', ek, hO2, -⟩ := TranslatedInflateWindow.keep_window_ok oq' (Nat.le_trans hW (by decide))
-      (fun _ _ _ _ _ => trivial) hO hk1 h30F
+      (fun _ _ _ _ _ => trivial) hO (Nat.lt_of_le_of_lt hk2 hroom) h30F
     have hk0 : TranslatedInflateWindow.keptOf W ByteArray.empty.size = 0 :=
       Nat.le_zero.mp (TranslatedInflateWindow.keptOf_le W 0).1
     rw [hk0, ByteArray.extract_eq_empty_iff.mpr (by simp)] at hO2
