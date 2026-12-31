@@ -588,9 +588,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The link of the newtype chain `query`'s receiver heads that the call
-    /// belongs to: the first, from the head down, whose own impls, cases or
-    /// derivations, or blankets whose bounds hold there, answer the name; else
-    /// the head. Read without the arguments, and at the instance the spelling
+    /// belongs to: the first, from the head down, whose cases, derivations or
+    /// impls that apply there answer the name; else the first with an impl
+    /// whose bounds alone are missed, for the call to report; else the head. Read without the arguments, and at the instance the spelling
     /// wrote and the chain declares rather than one the call infers, so every
     /// site asking reads one owner, the one the resolution then selects in. An
     /// impl on another instance of a link answers nothing there. A link the

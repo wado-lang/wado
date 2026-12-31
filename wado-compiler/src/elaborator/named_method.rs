@@ -585,30 +585,42 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         fit: BlockFit,
     ) -> Option<(u32, bool)> {
-        let mut link = ChainLink::head(receiver);
-        for depth in 0.. {
-            let at = link.at_instance();
-            let args = (self.tysys)
+        self.nearest_on_chain(receiver, |this, at| {
+            let args = (this.tysys)
                 .receiver_declaring_args(at.ty(), &[], at.key().decl())
                 .unwrap_or_default();
-            let inherent = self
-                .inherent_entries(&at, &args, method_name, fit)
+            let inherent = this
+                .inherent_entries(at, &args, method_name, fit)
                 .map(|entry| entry.has_self);
             // The nearest resource of the `extends` chain declaring the name
             // answers, so a child's static shadows its parent's method.
             let resource = at.key().decl().and_then(|def| {
-                self.tysys
+                this.tysys
                     .resource_chain_of(def)
                     .into_iter()
-                    .find_map(|resource| self.tysys.operation_sig(resource, method_name))
+                    .find_map(|resource| this.tysys.operation_sig(resource, method_name))
                     .map(|sig| sig.self_kind != ast::SelfKind::None)
             });
-            if let Some(takes_receiver) = inherent.chain(resource).max() {
-                return Some((depth, takes_receiver));
+            inherent.chain(resource).max()
+        })
+    }
+
+    /// What `answer` finds at the nearest link of `receiver`'s newtype chain
+    /// where it finds anything, and that link.
+    fn nearest_on_chain<T>(
+        &mut self,
+        receiver: &ReceiverId,
+        answer: impl Fn(&Self, &ReceiverId) -> Option<T>,
+    ) -> Option<(u32, T)> {
+        let mut link = ChainLink::head(receiver);
+        let mut depth = 0;
+        loop {
+            if let Some(found) = answer(self, &link.at_instance()) {
+                return Some((depth, found));
             }
             link = self.link_below(&link)?;
+            depth += 1;
         }
-        unreachable!("a chain ends")
     }
 
     /// The inherent declarations of `method_name` whose blocks fit `receiver`
@@ -698,24 +710,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        let mut link = ChainLink::head(receiver);
-        for depth in 0.. {
-            let at = link.at_instance();
-            let blocks: Vec<DefId> = self
-                .trait_impls_for_receiver(&at, &[], BlockFit::Reaches)
+        self.nearest_on_chain(receiver, |this, at| {
+            let blocks: Vec<DefId> = this
+                .trait_impls_for_receiver(at, &[], BlockFit::Reaches)
                 .into_iter()
-                .chain(self.ref_impls_of_head(at.key()))
+                .chain(this.ref_impls_of_head(at.key()))
                 .filter(|&block| {
-                    self.block_takes_receiver(block, method_name).is_some()
-                        && self.answers_unqualified(block) == (reach == Reach::InScope)
+                    this.block_takes_receiver(block, method_name).is_some()
+                        && this.answers_unqualified(block) == (reach == Reach::InScope)
                 })
                 .collect();
-            if !blocks.is_empty() {
-                return Some((depth, blocks));
-            }
-            link = self.link_below(&link)?;
-        }
-        unreachable!("a chain ends")
+            (!blocks.is_empty()).then_some(blocks)
+        })
     }
 
     /// The trait impls written for a reference to `key`'s declaration, at any
