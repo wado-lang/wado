@@ -74,14 +74,14 @@ pub(crate) fn stmt_head_always_exits(types: &impl ExprTypes, stmt: &ast::Stmt) -
         ast::Stmt::Return(r) => r.value.as_ref().is_some_and(exits),
         ast::Stmt::Break(b) => b.value.as_deref().is_some_and(exits),
         ast::Stmt::If(if_stmt) => condition_always_exits(types, &if_stmt.condition),
-        ast::Stmt::While(w) => condition_always_exits(types, &w.condition),
+        ast::Stmt::While(w) => loop_condition_always_exits(types, &w.condition),
         ast::Stmt::For(f) => {
             f.init
                 .as_ref()
                 .is_some_and(|init| stmt_always_exits(types, init))
                 || f.condition
                     .as_ref()
-                    .is_some_and(|c| condition_always_exits(types, c))
+                    .is_some_and(|c| loop_condition_always_exits(types, c))
         }
         ast::Stmt::ForOf(fo) => exits(&fo.iterable),
         ast::Stmt::Match(m) => exits(&m.expr),
@@ -94,14 +94,24 @@ pub(crate) fn stmt_head_always_exits(types: &impl ExprTypes, stmt: &ast::Stmt) -
     }
 }
 
+fn condition_always_exits(types: &impl ExprTypes, condition: &ast::Condition) -> bool {
+    expr_always_exits(types, first_operand(condition))
+}
+
+/// [`condition_always_exits`] of a loop's condition, where a `break` goes on
+/// past the loop.
+fn loop_condition_always_exits(types: &impl ExprTypes, condition: &ast::Condition) -> bool {
+    let first = first_operand(condition);
+    expr_always_exits(types, first) && !search(&mut LoopEscape, |search| search.visit_expr(first))
+}
+
 /// Only a condition's first operand always runs: the rest of a let chain is
 /// `&&`-joined to it.
-fn condition_always_exits(types: &impl ExprTypes, condition: &ast::Condition) -> bool {
-    let first = match condition {
+fn first_operand(condition: &ast::Condition) -> &ast::Expr {
+    match condition {
         ast::Condition::Expr(e) => e,
         ast::Condition::LetChain { elements, .. } => elements[0].expr(),
-    };
-    expr_always_exits(types, first)
+    }
 }
 
 fn branches_always_exit(

@@ -860,6 +860,14 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
             });
         }
         let skipped = iteration(self)?;
+        if let Some(update) = update {
+            let Some(JumpTarget::Loop { repeats, .. }) = self.jump_targets.last_mut() else {
+                panic!("a C-style `for` catches jumps");
+            };
+            let continued = std::mem::take(repeats);
+            self.flow = std::mem::take(&mut self.flow).join(continued);
+            self.bind_expr(update)?;
+        }
         let (exits, repeats) = if catches_jumps {
             let Some(JumpTarget::Loop { exits, repeats }) = self.jump_targets.pop() else {
                 panic!("a loop pops the jump target it pushed");
@@ -868,11 +876,7 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
         } else {
             (Flow::default(), Flow::default())
         };
-        self.flow = std::mem::take(&mut self.flow).join(repeats);
-        if let Some(update) = update {
-            self.bind_expr(update)?;
-        }
-        let repeats = std::mem::take(&mut self.flow);
+        let repeats = std::mem::take(&mut self.flow).join(repeats);
         Ok((skipped.join(exits), repeats))
     }
 

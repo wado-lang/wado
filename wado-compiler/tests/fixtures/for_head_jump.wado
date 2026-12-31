@@ -108,3 +108,13 @@ test "a condition in an unrolled loop is in its own loop" {
     }
     assert n == 30;
 }
+
+test "a break in an update leaves its own loop, so a later assignment is reached" {
+    let n: i32;
+    loop {
+        for let mut i = 0; i < 9; i += (if i == 2 { break; } else { 1 }) {}
+        n = 1;
+        break;
+    }
+    assert n == 1;
+}

@@ -128,26 +128,23 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
                 }
                 at
             }
-            Stmt::Loop(l) => self.repeat(&l.body, None, Leaves::ByBreak, at),
+            Stmt::Loop(l) => self.repeat(None, &l.body, None, Leaves::ByBreak, at),
             Stmt::While(w) => {
-                self.condition(&w.condition, at);
                 let leaves = Leaves::of(w.condition.is_always_true());
-                self.repeat(&w.body, None, leaves, at)
+                self.repeat(Some(&w.condition), &w.body, None, leaves, at)
             }
             Stmt::For(f) => {
                 let at = match &f.init {
                     Some(init) => self.stmt(init, at),
                     None => at,
                 };
-                if let Some(condition) = &f.condition {
-                    self.condition(condition, at);
-                }
-                let endless = (f.condition.as_ref()).is_none_or(ast::Condition::is_always_true);
-                self.repeat(&f.body, f.update.as_ref(), Leaves::of(endless), at)
+                let condition = f.condition.as_ref();
+                let leaves = Leaves::of(condition.is_none_or(ast::Condition::is_always_true));
+                self.repeat(condition, &f.body, f.update.as_ref(), leaves, at)
             }
             Stmt::ForOf(f) => {
                 self.values([&f.iterable], at);
-                self.repeat(&f.body, None, Leaves::AtHead, at)
+                self.repeat(None, &f.body, None, Leaves::AtHead, at)
             }
             Stmt::Assert(a) => {
                 self.values([&a.condition].into_iter().chain(&a.message), at);
@@ -213,9 +210,11 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
 
     /// A loop of `body` entered at `at`. A turn starts where the loop is
     /// entered or where an earlier turn ends, so a turn that yields and goes
-    /// round is walked again from there.
+    /// round is walked again from there. A jump in `condition` or `update` is the
+    /// loop's, as one in `body` is.
     fn repeat(
         &mut self,
+        condition: Option<&'a ast::Condition>,
         body: &'a Block,
         update: Option<&'a Expr>,
         leaves: Leaves,
@@ -228,10 +227,14 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
                 broken: Reached::NEVER,
                 continued: Reached::NEVER,
             });
+            if let Some(condition) = condition {
+                self.condition(condition, head);
+            }
             let end = self.block(body, head);
-            let target = self.pop();
-            let end = end.or(target.continued);
+            let continued = self.targets.last().expect("the loop's own").continued;
+            let end = end.or(continued);
             self.values(update, end);
+            let target = self.pop();
             let next = head.or(end);
             if next == head {
                 return match leaves {

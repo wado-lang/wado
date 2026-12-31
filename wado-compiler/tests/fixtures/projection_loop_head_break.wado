@@ -1,0 +1,37 @@
+// A `break` in a loop's condition or update leaves that loop, so what follows
+// it still runs, and still yields.
+
+struct Row { cells: List<i32> }
+
+impl Row {
+    fn past_condition(&self, stop: bool) -> &i32 {
+        loop {
+            while (if stop { break; } else { false }) {}
+            yield &self.cells[0];
+            break;
+        }
+    }
+
+    fn past_update(&self, stop: bool) -> &i32 {
+        loop {
+            for let mut i = 0; i < 3; i += (if stop { break; } else { 1 }) {}
+            yield &self.cells[1];
+            break;
+        }
+    }
+
+    // The condition never gives a value, and the loop is left all the same.
+    fn past_endless_condition(&self, stop: bool) -> &i32 {
+        while (if stop { break; } else { panic("not stopped"); }) {}
+        yield &self.cells[2];
+    }
+}
+
+test {
+    let row = Row { cells: [1, 2, 4] };
+    assert row.past_condition(true) == 1;
+    assert row.past_condition(false) == 1;
+    assert row.past_update(true) == 2;
+    assert row.past_update(false) == 2;
+    assert row.past_endless_condition(true) == 4;
+}
