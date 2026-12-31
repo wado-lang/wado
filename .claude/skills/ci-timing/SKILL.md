@@ -15,13 +15,14 @@ Sweep the merge queue's runs, one row per run, oldest first:
 
 ```sh
 mise exec -- node .claude/skills/ci-timing/ci-times.mjs \
-  --since 2026-09-01 --job 'Test \(O|E2E\+stdlib' --step stdlib \
+  --since 2026-09-01 --job '^Test \(' --step stdlib \
   > scratchpad/ci-times.tsv
 ```
 
-Jobs are named by what they hold, so a rebalance renames them. A sweep across
-one names both: the level jobs were `Test (E2E+stdlib O2)` before 2026-10-30
-and `Test (O2)` after.
+The test jobs are the shards of `tools/test_targets.wado`, named by number, so
+the same name holds other targets after a rebalance. Sweep by `--step` across
+one: a step belongs to a target, wherever that runs. Before 2027, a job was
+named by what it held, such as `Test (Rust)` and `Test (O2)`.
 
 Each matched job prints as `name=STEP/JOB` in seconds. `-` means the step did
 not run or there was no `--step`. The row ends with the pull
@@ -40,8 +41,8 @@ pull request added is invisible to `--step`. Print every step of the runs on
 either side of the jump and compare them:
 
 ```sh
-mise exec -- node .claude/skills/ci-timing/ci-times.mjs --sha <before> --job 'Test \(O3\)|stdlib O3'
-mise exec -- node .claude/skills/ci-timing/ci-times.mjs --sha <after>  --job 'Test \(O3\)|stdlib O3'
+mise exec -- node .claude/skills/ci-timing/ci-times.mjs --sha <before> --job 'Test \(7/10\)'
+mise exec -- node .claude/skills/ci-timing/ci-times.mjs --sha <after>  --job 'Test \(7/10\)'
 ```
 
 `--sha` finds the queue's run; before 2026-12-29 it needs `--event push`.
