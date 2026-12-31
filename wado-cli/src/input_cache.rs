@@ -37,10 +37,10 @@ impl OwnedCache {
         // `--no-cache` only skips reading, so it is no part of the key.
         keyed.knobs.no_cache = false;
         let options = format!("{keyed:?} {context:?}");
-        let lookup = if flags.knobs.no_cache {
-            Lookup::Skip
-        } else {
+        let lookup = if flags.knobs.reuses_compiles() {
             Lookup::Answer
+        } else {
+            Lookup::Skip
         };
         Self {
             kind,

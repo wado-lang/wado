@@ -316,6 +316,49 @@ fn test_unexplained_constant_is_traced() {
     compile("").stderr(predicate::str::contains(unexplained).not());
 }
 
+/// A constant written once is traced once, however many callers its body is
+/// inlined into.
+#[test]
+fn test_unexplained_constant_is_traced_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("main.wado");
+    let source = r#"use { println, Stdout } from "core:cli";
+
+global mut BASE: i32 = 0;
+
+#[inline(never)]
+fn offset_of(k: i32) -> List<i32> {
+    return [BASE + k, 7];
+}
+
+#[inline(never)]
+fn head(xs: &List<i32>) -> i32 {
+    return xs[0];
+}
+
+#[inline(always)]
+fn spliced() -> i32 {
+    let xs = offset_of(5);
+    return head(&xs);
+}
+
+export fn run() with Stdout {
+    BASE = 10;
+    println(`${spliced()}`);
+    BASE = 20;
+    println(`${spliced()}`);
+}
+"#;
+    std::fs::write(&main, source).unwrap();
+    wado()
+        .args(["compile", "--compiler-trace", "const_region", "-o"])
+        .arg(tmp.path().join("out.wasm"))
+        .arg(&main)
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("[const_region] ").count(1));
+}
+
 /// `wado doc` documents a program without errors. Given one with errors, it
 /// reports them and fails, since a page of it would answer wrongly.
 #[test]

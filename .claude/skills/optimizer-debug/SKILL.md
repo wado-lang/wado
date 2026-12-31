@@ -14,7 +14,9 @@ single pass without sprinkling `eprintln!` through pass internals.
 
 Each is a `--compiler-*` option, which every subcommand that compiles takes, and
 which reaches the compiles of Kiln generators and `core:eval` programs too. A
-run given one reads no build cache.
+run given one reuses no earlier compile. Skipping a pass makes another generator
+of one, so it runs again and rewrites its outputs' record, as the next run
+without the option does.
 
 ## Quick recipes
 

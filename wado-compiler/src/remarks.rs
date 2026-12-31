@@ -64,15 +64,20 @@ impl RemarkSink {
     /// two costs written at one place stay two, while a splice of that place
     /// repeats the same `nth`s.
     fn push_nth(&mut self, remark: Remark, nth: usize) {
-        let key = (
+        if self.is_new(&remark, nth) {
+            self.remarks.push(remark);
+        }
+    }
+
+    /// Whether the walk meets the `nth` of the remarks like `remark` for the
+    /// first time.
+    fn is_new(&mut self, remark: &Remark, nth: usize) -> bool {
+        self.seen.insert((
             remark.module.clone(),
             remark.span,
             remark.message.clone(),
             nth,
-        );
-        if self.seen.insert(key) {
-            self.remarks.push(remark);
-        }
+        ))
     }
 }
 
@@ -560,7 +565,11 @@ fn branch_gate(body: &Body, node: NodeRef) -> Option<(Operand, Span)> {
 
 /// The developer trace target of the constants [`collect_const_region_remarks`]
 /// finds no cause for.
-pub(crate) const CONST_REGION_TRACE: &str = "const_region";
+pub const CONST_REGION_TRACE: &str = "const_region";
+
+/// What a remark and a [`CONST_REGION_TRACE`] line each say of a constant
+/// computed at run time, right before its cause.
+pub const CONST_REGION_CLAIM: &str = "computes a constant at run time: ";
 
 /// Report each block and each call that computes a constant at run time: a
 /// compile-time region, or a runnable callee given constants, the fold did not
@@ -642,21 +651,25 @@ fn report_constant(
     module: ModuleSource,
     span: Span,
 ) {
-    let Some(cause) = cause else {
-        compiler_trace!(
-            CONST_REGION_TRACE,
-            "{}:{}:{}: this {what} computes a constant at run time, and no call on its path explains it",
-            module.source_path(),
-            span.line,
-            span.column
-        );
-        return;
-    };
-    sink.push(Remark {
-        message: format!("this {what} computes a constant at run time: {cause}"),
+    let explained = cause.is_some();
+    let cause = cause.unwrap_or_else(|| "no call on its path explains it".to_string());
+    let remark = Remark {
+        message: format!("this {what} {CONST_REGION_CLAIM}{cause}"),
         module,
         span,
-    });
+    };
+    if explained {
+        sink.push(remark);
+    } else if sink.is_new(&remark, 0) {
+        compiler_trace!(
+            CONST_REGION_TRACE,
+            "{}:{}:{}: {}",
+            remark.module.source_path(),
+            span.line,
+            span.column,
+            remark.message
+        );
+    }
 }
 
 /// Each call `vouched` marks whose check the optimizer removed anyway, and

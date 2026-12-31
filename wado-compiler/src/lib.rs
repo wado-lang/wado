@@ -167,8 +167,8 @@ use compiler_host::{ErasedHost, LocalBoxFuture};
 use developer::DeveloperOptions;
 pub use logger::{Bail, Logger};
 pub use remarks::{
-    EntryCode, Remark, collect_const_region_remarks, collect_param_gate_remarks,
-    collect_value_copy_remarks,
+    CONST_REGION_CLAIM, CONST_REGION_TRACE, EntryCode, Remark, collect_const_region_remarks,
+    collect_param_gate_remarks, collect_value_copy_remarks,
 };
 pub use semantics::{
     Cursor, Definition, Semantics, SymbolResolveError, semantics, semantics_for_world, semantics_of,

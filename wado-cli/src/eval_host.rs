@@ -227,7 +227,7 @@ impl EvalHost {
             .cache_dir
             .as_ref()
             .map(|dir| dir.join(format!("{}.json", hex32(&key))));
-        if !self.knobs.no_cache
+        if self.knobs.reuses_compiles()
             && let Some(path) = &path
             && let Some(entry) = std::fs::read(path)
                 .ok()

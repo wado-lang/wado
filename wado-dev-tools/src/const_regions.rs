@@ -14,13 +14,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use wado_compiler::hashmap::IndexMap;
+use wado_compiler::{CONST_REGION_CLAIM, CONST_REGION_TRACE};
 
 use crate::pipeline::default_num_workers;
 
 const CORPUS_DIRS: &[&str] = &["benchmark", "wasm-size"];
-
-/// The remark `remarks.rs` emits for a region left to run time.
-const REGION_REMARK: &str = "computes a constant at run time: ";
 
 /// The cause of each region a compile reports, or its first error when it did
 /// not build.
@@ -160,7 +158,14 @@ fn compile_all(wado: &str, files: &[String]) -> Vec<Outcome> {
 
 fn compile(wado: &str, file: &str) -> Outcome {
     let output = Command::new(wado)
-        .args(["compile", "-O2", "--log-level", "info", "-o", "/dev/null"])
+        .args(["compile", "-O2", "-o", "/dev/null"])
+        // A region with a cause is a remark, and one without is a trace.
+        .args([
+            "--log-level",
+            "info",
+            "--compiler-trace",
+            CONST_REGION_TRACE,
+        ])
         .arg(file)
         .output()
         .unwrap_or_else(|e| panic!("running '{wado}': {e}"));
@@ -191,10 +196,9 @@ fn without_timestamp(line: &str) -> &str {
         .map_or(line, |(_, message)| message)
 }
 
-fn region_cause(remark: &str) -> Option<&str> {
-    remark
-        .find(REGION_REMARK)
-        .map(|at| remark[at + REGION_REMARK.len()..].trim())
+fn region_cause(line: &str) -> Option<&str> {
+    line.split_once(CONST_REGION_CLAIM)
+        .map(|(_, cause)| cause.trim())
 }
 
 /// What a region's cause blames: the calls that still run, each by its
@@ -247,11 +251,13 @@ mod tests {
     }
 
     #[test]
-    fn only_a_region_remark_has_a_cause() {
-        assert_eq!(
-            region_cause("a.wado:1:2: remark: this block computes a constant at run time: x "),
-            Some("x"),
-        );
+    fn only_a_region_has_a_cause() {
+        for prefix in ["a.wado:1:2: remark: ", "[const_region] a.wado:1:2: "] {
+            assert_eq!(
+                region_cause(&format!("{prefix}this block {CONST_REGION_CLAIM}x ")),
+                Some("x"),
+            );
+        }
         assert_eq!(region_cause("a.wado:1:2: remark: something else"), None);
     }
 }

@@ -118,6 +118,12 @@ impl CompileKnobs {
         self.opt_threads.unwrap_or_else(cores)
     }
 
+    /// Whether what an earlier compile produced may stand in for compiling.
+    #[must_use]
+    pub fn reuses_compiles(&self) -> bool {
+        !self.no_cache && !self.developer.needs_compile()
+    }
+
     /// The compiler options these knobs set, the rest at their defaults.
     #[must_use]
     pub fn compiler_options(&self) -> wado_compiler::CompilerOptions {
@@ -145,13 +151,12 @@ impl CompileKnobs {
     }
 
     /// Apply a matched [`DeveloperKnobOpt`], consuming its value from the
-    /// parser. What a cache answers for prints nothing, so none is read.
+    /// parser.
     pub fn apply_developer(
         &mut self,
         opt: DeveloperKnobOpt,
         parser: &mut Parser,
     ) -> Result<(), CliExit> {
-        self.no_cache = true;
         let list = match opt {
             DeveloperKnobOpt::ListOptimizerPasses => {
                 self.developer.list_optimizer_passes = true;

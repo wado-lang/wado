@@ -28,6 +28,17 @@ pub struct DeveloperOptions {
 }
 
 impl DeveloperOptions {
+    /// Whether a compile has to run under them: what a cache answers for
+    /// prints nothing.
+    pub fn needs_compile(&self) -> bool {
+        *self != Self::default()
+    }
+
+    /// Whether the code a compile generates may differ under them.
+    pub fn changes_code(&self) -> bool {
+        !self.skip_optimizer_passes.is_empty()
+    }
+
     pub(crate) fn traces(&self, target: &str) -> bool {
         self.trace.iter().any(|t| t == "*" || t == target)
     }

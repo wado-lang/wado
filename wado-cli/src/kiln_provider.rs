@@ -20,7 +20,7 @@
 //!   source at its commit, against an index the build's pins give its
 //!   dependencies.
 //!
-//! For `LocalPath`, `resolve` consults the cache (gated by `no_cache`) and
+//! For `LocalPath`, `resolve` consults the cache (gated by `reuses_compiles`) and
 //! falls back to a fresh [`wado_compiler::compile_with_options`] run on miss,
 //! always rewriting the cache so a subsequent run sees a warm tree.
 //!
@@ -197,6 +197,11 @@ impl CliGeneratorProvider {
     pub fn with_no_cache(mut self, no_cache: bool) -> Self {
         self.no_cache = no_cache;
         self
+    }
+
+    /// Whether a generator compiled earlier may stand in for compiling it.
+    fn reuses_compiles(&self) -> bool {
+        !self.no_cache && !self.developer.needs_compile()
     }
 
     /// Attach the pins, by lock id, a [`GeneratorModule::Spec`] names.
@@ -550,10 +555,12 @@ impl CliGeneratorProvider {
         recorded.push((entry_name.clone(), sha256_of(&entry_bytes)));
         let sources = dedup_sort_sources(make_relative_sources(&recording_base, recorded));
         let source_hash = combined_sources_hash(&sources, &bindings.resolutions);
-        if self.developer != DeveloperOptions::default() {
-            // The outputs it writes name it, so a later run without the options
-            // writes them again.
-            let identity = format!("{source_hash} {:?}", self.developer);
+        if self.developer.changes_code() {
+            // Another generator than the sources alone build, so what it writes
+            // is recorded as another's, and a run without the options writes it
+            // again.
+            let skipped = &self.developer.skip_optimizer_passes;
+            let identity = format!("{source_hash} {skipped:?}");
             return Ok(ResolvedGenerator {
                 wasm,
                 descriptor,
@@ -1184,24 +1191,23 @@ impl CliGeneratorProvider {
         let _entered = ActiveGenerator::enter(&self.active, &abs)?;
         let invocations = self.nested_invocations(&abs, &entry_name, &host).await?;
         let shared = GeneratedTree::of(&self.manifest_root, &host).holds(&invocations);
-        if !self.no_cache
-            && let Some(resolved) = self.try_read_cache(path.as_str(), &host)
-        {
+        let reuses = self.reuses_compiles();
+        if reuses && let Some(resolved) = self.try_read_cache(path.as_str(), &host) {
             if shared {
                 self.record_build(&abs, path.as_str());
             }
             return Ok(resolved);
         }
         // Single-flight: a parallel `wado test` resolves this generator once
-        // per fixture, and every cold-cache miss would build it. `--no-cache`
-        // stays unlocked — serializing rebuilds that discard each other's
-        // result only adds wall time.
-        let entry_lock = (!self.no_cache).then(|| build_lock(&abs));
+        // per fixture, and every cold-cache miss would build it. A run that
+        // reuses none stays unlocked — serializing rebuilds that discard each
+        // other's result only adds wall time.
+        let entry_lock = reuses.then(|| build_lock(&abs));
         let _building = match entry_lock.as_ref() {
             Some(lock) => Some(lock.lock().await),
             None => None,
         };
-        if !self.no_cache {
+        if reuses {
             let cached = self.try_read_cache(path.as_str(), &host).or_else(|| {
                 shared
                     .then(|| self.try_read_other_build(&abs, path.as_str(), &host))

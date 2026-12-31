@@ -270,7 +270,7 @@ impl OptsHelp {
         if self.developer {
             buf.push_str(
                 "\nFor developing the compiler itself (each value may be a comma-separated list,\n\
-                 and a run given any of these reads no build cache):\n",
+                 and a run given any of these reuses no earlier compile):\n",
             );
             buf.push_str(&Self::render_specs(&developer, max_w));
         }
