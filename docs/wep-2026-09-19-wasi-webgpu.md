@@ -154,7 +154,7 @@ binding is covered end to end and not only to the point of compiling.
   [External Subcommands](./wep-2026-09-19-external-subcommands.md).
 - A machine with no GPU has no adapter, and wgpu's `noop` backend is opt-in and
   computes nothing. `mesa-vulkan-drivers` supplies a software adapter
-  (lavapipe), a 98.5 MB install, and that is what `test-webgpu` runs on. A
+  (lavapipe), a 98.5 MB install, and that is what CI runs on. A
   developer machine without it gets the runner's diagnostic and no run.
 - The runner defines `request-adapter` itself, over the one `wasi-webgpu-wasmtime`
   links. The host crate has no hook for choosing an adapter or reporting the one

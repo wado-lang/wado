@@ -217,16 +217,29 @@ theorem nextFb_mono {w w' : Nat} (S : Run) (fb : Nat) (P input : ByteArray) (mor
   have := wide_mono (show 3 * w + 273 ≤ 3 * w' + 273 by omega)
   unfold nextFb; omega
 
+/-- A run that `Bad` admits is never one out of input before it wrote
+anything, since a decoder pauses there instead of failing. -/
+theorem _root_.TranslatedInflatePiece.Bad.settled {fmt : «core:deflate/Format»} {D : ByteArray}
+    {R : Zlib.Result Unit} {mx : Nat} {out X : ByteArray} {t : UInt32} {e : «core:deflate/DeflateError»}
+    (h : Bad fmt D R 0 mx out X t e) (pos : Nat) : R ≠ .error .truncated ⟨pos, .empty⟩ := by
+  rintro rfl
+  rcases h with ⟨hne, h⟩ | ⟨_, _, h, -⟩
+  · rcases h rfl with h | ⟨h, -⟩
+    · exact hne h
+    · simp at h
+  · cases h
+
 /-- How a call of `update` leaves a stream fed `P` under the run `S`, as
 `CallOut` says of the stream past the input `D` and the output `O` it dropped:
-as `FedOut` says of `Fed`. `S` on `P` and a prefix of `input`, or on `P`,
-`input` and any more, is the call's run past `D` and `O`. -/
+as `FedOut` says of `Fed`. `S` on `P` and a prefix of `input` where the call's
+run is anything but out of input before it wrote anything, or on `P`, `input`
+and any more, is the call's run past `D` and `O`. -/
 theorem CallOut.fed {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat}
     {P Y input data D O kept : ByteArray} {o : Output} {more L : Nat} {run0 : Run} {res : Ret × IS}
     {mem : Mem} (hpx : ∀ x y, ∃ v, (Result.state (S (x ++ y))).out = (Result.state (S x)).out ++ v)
     (hPD : P = D ++ data) (hYO : Y = O ++ kept) (hk2 : kept.size ≤ 2 * w) (hw15 : w ≤ 2 ^ 15)
     (oq : Outq o .empty 0 (allowed kept.size more) w)
-    (hrunj : ∀ j, j ≤ input.size →
+    (hrunj : ∀ j, j ≤ input.size → (∀ pos, run0 (input.extract 0 j) ≠ .error .truncated ⟨pos, .empty⟩) →
       S (P ++ input.extract 0 j) = Result.unshift D (Result.prepend O (run0 (input.extract 0 j))))
     (hrunm : ∀ m, S (P ++ input ++ m) = Result.unshift D (Result.prepend O (run0 (input ++ m))))
     (hL : L = specOut S (P ++ input) - O.size) (hroom : nextFb w S fb P input more < 2 ^ 32)
@@ -259,7 +272,8 @@ theorem CallOut.fed {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : Lis
       · rw [hrunm, hr1, hr2, prepend_prepend, ← unshift_prepend, unshift_unshift]
       · rw [show (Y ++ y).size = Y.size + y.size from ByteArray.size_append, UInt32.ofNat_add]
         exact Live.base_le hP2 hle
-    · refine .inr ⟨j, ⟨pos + 8 * D.size, O ++ (kept ++ y)⟩, y, hj, by rw [hrunj j hj, hrj]; rfl, ?_, hout, ?_⟩
+    · refine .inr ⟨j, ⟨pos + 8 * D.size, O ++ (kept ++ y)⟩, y, hj,
+      by rw [hrunj j hj (fun _ h => by rw [hrj] at h; cases h), hrj]; rfl, ?_, hout, ?_⟩
       · rw [hYO, ByteArray.append_assoc]
       · show Done fmt _ _ (O ++ (kept ++ y)) (UInt32.ofNat (O ++ (kept ++ y)).size) z'
         rw [pos_shift, hPD, ByteArray.append_assoc, ← ByteArray.append_assoc (a := O), ← hYO, ByteArray.size_append,
@@ -267,7 +281,7 @@ theorem CallOut.fed {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : Lis
         exact hdone.shift D
   · obtain ⟨j, hj, hE, hf⟩ := hco
     refine ⟨j, hj, ?_, hf⟩
-    have hRj := hrunj j hj
+    have hRj := hrunj j hj hE.settled
     rw [hRj]
     rcases hE with hE | ⟨pos, y, hR, hs, hM⟩
     · refine .inl ?_
@@ -326,7 +340,7 @@ theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List
     frontier_mono (Nat.mul_le_mul_left _ (wide_mono hsz)) (by unfold allowed; omega)
   obtain ⟨res, mem', e, hco⟩ := update_ok r a0 hd hb0 hr hn0 (by omega) hPa oq hw15 hmore (by omega)
     (Nat.lt_of_le_of_lt hle hroom) hFd' hFo hFn
-  exact ⟨res, mem', e, CallOut.fed hpx hPD hYO hk2 hw15 (Outq.allow oq kept.size more (by omega)) (fun j _ => hrun _)
+  exact ⟨res, mem', e, CallOut.fed hpx hPD hYO hk2 hw15 (Outq.allow oq kept.size more (by omega)) (fun j _ _ => hrun _)
     (fun m => by rw [ByteArray.append_assoc]; exact hrun _) rfl hroom hco⟩
 
 /-! ## A run of calls -/

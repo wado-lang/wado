@@ -4756,9 +4756,6 @@ pub(super) enum TraitLookup {
     Found(Box<TraitMethodMatch>),
     /// No impl answers the method.
     Missing,
-    /// The lookup reported why it cannot answer, so the call reports nothing
-    /// more.
-    Reported,
     /// The impls that may answer depend on what the receiver's variables
     /// settle to: the blocks the order names, each `None` for a derived body.
     Undecided(Vec<Option<DefId>>),
@@ -4780,15 +4777,6 @@ impl TraitLookup {
             .into_iter()
             .next()
             .map_or(Self::Missing, |found| Self::Found(Box::new(found)))
-    }
-
-    pub(super) fn found(self) -> Option<TraitMethodMatch> {
-        match self {
-            Self::Found(found) => Some(*found),
-            Self::Missing | Self::Reported | Self::Undecided(_) | Self::AwaitsClosureRow { .. } => {
-                None
-            }
-        }
     }
 }
 
