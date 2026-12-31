@@ -159,8 +159,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         // The declaration the call reaches: the one selected, else the only one
         // of the name.
-        let picked = (resolved.found())
-            .and_then(|callee| self.selected_static_sig(&callee.method_ref))
+        let selected = (resolved.found()).and_then(|callee| {
+            let sig = self.selected_static_sig(&callee.method_ref)?;
+            Some((callee.method_ref.clone(), sig))
+        });
+        let picked = (selected.as_ref().map(|(_, sig)| sig.clone()))
             .or_else(|| self.owner_static_sig(receiver, suffix, SigChoice::Unique, &[]));
         let Some(mut static_args) = self.static_call_type_args(
             callee,
@@ -174,10 +177,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ) else {
             return TypeTable::ERROR;
         };
-        let selected = (resolved.found()).and_then(|callee| {
-            let sig = self.selected_static_sig(&callee.method_ref)?;
-            Some((callee.method_ref.clone(), sig))
-        });
         // Before the record, which then holds what stands in for a slot
         // deferred.
         self.defer_uninferred_static_method_type_args(
