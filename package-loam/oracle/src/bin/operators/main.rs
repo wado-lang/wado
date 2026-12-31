@@ -237,11 +237,6 @@ struct Spec {
     sparse: Option<&'static str>,
 }
 
-/// The attribute giving each of a device's tests longer than `wado test` does. A
-/// device in software compiles each program on the processors that compile the
-/// other tests' modules.
-const DEVICE_TIME_LIMIT: &str = "#[timeout(seconds = 60)]";
-
 /// A backend whose tests this writes. `CpuBackend`'s are written by hand.
 #[derive(Clone, Copy)]
 enum Device {
@@ -4207,13 +4202,7 @@ use cases from \"./cases/{kind}.wado\";
     for (name, _) in family.cases.iter().filter(|(_, c)| c.settled_on(device)) {
         write!(
             out,
-<<<<<<< HEAD
-            "\n{DEVICE_TIME_LIMIT}\ntest \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
-||||||| 9a91cf207
-            "\n{limit}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
-=======
             "\n{TIME_LIMIT}test \"{name}\" {{\n    agrees_on_{device_name}::<cases::{name}Case>();\n}}\n"
->>>>>>> origin/main
         )
         .expect("a String takes any write");
     }
