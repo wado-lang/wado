@@ -327,7 +327,7 @@ pub global TOOLS: List<Tool> = [
 ];
 
 pub fn find_tool(name: &String) -> Option<Tool> {
-    return TOOLS.iter_value().find(&|t| t.name() == *name);
+    return TOOLS.iter_value().find(&|t| t.name() == name);
 }
 
 fn strings(items: &List<String>) -> Value {
@@ -342,7 +342,7 @@ impl Param {
                 return { type: "string", description };
             },
             OneOf(choices) => {
-                return { type: "string", enum: strings(choices), description };
+                return { type: "string", enum: strings(&choices), description };
             },
             Integer(r) => {
                 return {
@@ -359,21 +359,21 @@ impl Param {
     /// `given` as the text of a query parameter, or what is wrong with it.
     fn read(&self, given: &Value) -> Result<String, String> {
         return match &self.kind {
-            _::Text => match given {
-                String(text) && !text.trim_ascii().is_empty() => Result::Ok(*text),
+            _::Text => match &given {
+                String(text) && !text.trim_ascii().is_empty() => Result::Ok(text),
                 _ => Result::Err(`\`${self.name}\` must be a non-empty string`),
             },
-            _::PostUri => rewritten(given, &post_uri).ok_or(
+            _::PostUri => rewritten(&given, &post_uri).ok_or(
                 `\`${self.name}\` must look like at://<handle or DID>/app.bsky.feed.post/<id> or https://bsky.app/profile/<handle or DID>/post/<id>`,
             ),
-            _::Date => rewritten(given, &api_date).ok_or(
+            _::Date => rewritten(&given, &api_date).ok_or(
                 `\`${self.name}\` must be a date such as 2026-07-28, or 2026-07-28T09:00:00Z`,
             ),
-            OneOf(choices) => match given {
-                String(text) && choices.contains(text) => Result::Ok(*text),
+            OneOf(choices) => match &given {
+                String(text) && choices.contains(&text) => Result::Ok(text),
                 _ => Result::Err(`\`${self.name}\` must be one of ${choices.join(", ")}`),
             },
-            Integer(r) => match integer(given) {
+            Integer(r) => match integer(&given) {
                 Some(n) && r.min <= n <= r.max => Result::Ok(`${n}`),
                 _ => Result::Err(`\`${self.name}\` must be an integer from ${r.min} to ${r.max}`),
             },
@@ -383,17 +383,17 @@ impl Param {
 
 /// The integer `value` holds. JSON has one number type, so it is read as a float.
 fn integer(value: &Value) -> Option<i64> {
-    return match value {
-        Int(n) => Option::Some(*n),
-        Float(x) && *x as i64 as f64 == *x => Option::Some(*x as i64),
+    return match &value {
+        Int(n) => Option::Some(n),
+        Float(x) && x as i64 as f64 == x => Option::Some(x as i64),
         _ => null,
     };
 }
 
 /// The text `given` holds, put by `rewrite` in the form the API takes.
 fn rewritten(given: &Value, rewrite: &fn(&String) -> Option<String>) -> Option<String> {
-    return match given {
-        String(text) => rewrite(text),
+    return match &given {
+        String(text) => rewrite(&text),
         _ => null,
     };
 }
@@ -402,11 +402,11 @@ fn rewritten(given: &Value, rewrite: &fn(&String) -> Option<String>) -> Option<S
 /// timestamp in UTC, or a date as it stands. A timestamp without an offset
 /// names no instant, so it is neither.
 fn api_date(text: &String) -> Option<String> {
-    if let Ok(instant) = Instant::from_str(*text) {
+    if let Ok(instant) = Instant::from_str(text) {
         return Option::Some(`${instant}`);
     }
-    if let Ok(date) = PlainDate::from_str(*text) && `${date}` == *text {
-        return Option::Some(*text);
+    if let Ok(date) = PlainDate::from_str(text) && `${date}` == text {
+        return Option::Some(text);
     }
     return null;
 }
@@ -475,7 +475,7 @@ impl Tool {
                 return Result::Err(`unknown argument \`${name}\`; this tool takes ${known.join(", ")}, fields`);
             }
         }
-        let names = self.requested_fields(arguments)?;
+        let names = self.requested_fields(&arguments)?;
         let mut query = self.fixed;
         let mut limit = 0;
         for let param of &self.params {
@@ -500,10 +500,10 @@ impl Tool {
             }
         }
         let answer = Bluesky::query(self.nsid, query)?;
-        let cut = |item: &Value| project(item, &self.fields, &names);
+        let cut = |item: &Value| project(&item, &self.fields, &names);
         let result = match &self.shape {
             _::Item => cut(&answer),
-            Page([key, item]) => page(&answer, key, item, self.takes("cursor"), &cut),
+            Page([key, item]) => page(&answer, &key, &item, self.takes("cursor"), &cut),
             _::Thread => thread(&answer, limit, &cut)?,
         };
         return Result::Ok(to_string(&result).unwrap());
@@ -520,11 +520,11 @@ impl Tool {
         };
         let mut names: List<String> = [];
         if let List(items) = &given {
-            for let item of items {
-                if let String(name) = item && known.contains(name) {
-                    names.push(*name);
+            for let item of &items {
+                if let String(name) = &item && known.contains(&name) {
+                    names.push(name);
                 } else {
-                    return Result::Err(`unknown field ${to_string(item).unwrap()}; the fields are ${known.join(", ")}`);
+                    return Result::Err(`unknown field ${to_string(&item).unwrap()}; the fields are ${known.join(", ")}`);
                 }
             }
         }
@@ -537,7 +537,7 @@ impl Tool {
 
 /// The elements of the list `key` holds, none where it holds no list.
 fn elements(source: &Value, key: &String) -> List<Value> {
-    return match at(source, key) {
+    return match at(&source, &key) {
         Some(List(items)) => items,
         _ => [],
     };
@@ -547,16 +547,16 @@ fn elements(source: &Value, key: &String) -> List<Value> {
 /// signed out, `feed.searchPosts` hands a cursor out and then refuses it.
 fn page(answer: &Value, key: &String, item: &String, takes_cursor: bool, cut: &fn(&Value) -> Value) -> Value {
     let mut items: List<Value> = [];
-    for let element of &elements(answer, key) {
+    for let element of &elements(&answer, &key) {
         if item.is_empty() {
-            items.push(cut(element));
-        } else if let Some(inner) = at(element, item) {
+            items.push(cut(&element));
+        } else if let Some(inner) = at(&element, &item) {
             items.push(cut(&inner));
         }
     }
     let mut out = HashMap::<String, Value>::new();
     out["items"] = Value::List(items);
-    if takes_cursor && let Some(cursor) = at(answer, &"cursor") {
+    if takes_cursor && let Some(cursor) = at(&answer, &"cursor") {
         out["cursor"] = cursor;
     }
     return Value::Object(out);
@@ -565,11 +565,11 @@ fn page(answer: &Value, key: &String, item: &String, takes_cursor: bool, cut: &f
 /// A thread's `post`, the `parents` above it and at most `limit` `replies`. A
 /// post deleted or blocked is left out.
 fn thread(answer: &Value, limit: i32, cut: &fn(&Value) -> Value) -> Result<Value, String> {
-    let Some(post) = at(answer, &"thread.post") else {
+    let Some(post) = at(&answer, &"thread.post") else {
         return Result::Err("this post is deleted or hidden from signed-out readers");
     };
     let mut parents: List<Value> = [];
-    let mut above = at(answer, &"thread.parent");
+    let mut above = at(&answer, &"thread.parent");
     while let Some(node) = above {
         if let Some(parent) = at(&node, &"post") {
             parents.push(cut(&parent));
@@ -579,8 +579,8 @@ fn thread(answer: &Value, limit: i32, cut: &fn(&Value) -> Value) -> Result<Value
     parents.reverse();
     let mut replies: List<Value> = [];
     let mut omitted = 0;
-    for let node of &elements(answer, &"thread.replies") {
-        if let Some(reply) = at(node, &"post") {
+    for let node of &elements(&answer, &"thread.replies") {
+        if let Some(reply) = at(&node, &"post") {
             if replies.len() < limit {
                 replies.push(cut(&reply));
             } else {

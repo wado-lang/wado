@@ -39,7 +39,7 @@ fn send(given: RequestHeaders, body: String) -> Reply {
 
 fn call(api: &mut Canned, name: String, arguments: String) -> String {
     let body = `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"${name}","arguments":${arguments},${META}}}`;
-    let reply = with Bluesky => move api do {
+    let reply = with Bluesky => &mut api do {
         answer(&headers("tools/call", Option::<String>::Some(name)), &body.bytes().collect());
     };
     assert reply.status == 200;
@@ -62,7 +62,7 @@ fn called(api: &mut Canned, name: String, arguments: String) -> [bool, String] {
         result: Result_,
     }
 
-    let message = from_string::<Message>(call(api, name, arguments)).unwrap();
+    let message = from_string::<Message>(call(&mut api, name, arguments)).unwrap();
     return [message.result.is_error, message.result.content[0].text];
 }
 

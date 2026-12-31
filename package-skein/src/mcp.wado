@@ -62,7 +62,7 @@ pub fn answer(headers: &RequestHeaders, body: &ByteList) -> Reply with Bluesky {
     };
     let method = text_at(&message, "method");
     let is_request = text_at(&message, "jsonrpc") matches { Some("2.0") } && method matches { Some(_) };
-    let id = request_id(&message, body);
+    let id = request_id(&message, &body);
     if is_request && member(&message, "id") matches { null } {
         // A notification. This revision defines none over HTTP.
         return Reply { status: 202 };
@@ -71,7 +71,7 @@ pub fn answer(headers: &RequestHeaders, body: &ByteList) -> Reply with Bluesky {
         return failed(null, Failure { status: 400, code: INVALID_REQUEST, message: "Not a JSON-RPC request" });
     }
     let params = member(&message, "params").unwrap_or(Value::Null);
-    return match dispatch(headers, &method.unwrap(), &params) {
+    return match dispatch(&headers, &method.unwrap(), &params) {
         Ok(result) => Reply {
             status: 200,
             body: `{"jsonrpc":"2.0","id":${id.unwrap()},"result":${to_string(&result).unwrap()}}`,
@@ -88,7 +88,7 @@ struct IntegerId {
 /// is one a `Value` rounds and `core:json` writes as a string, so it is read
 /// again from `body` and never written from a `Value`.
 fn request_id(message: &Value, body: &ByteList) -> Option<String> {
-    return match member(message, "id") {
+    return match member(&message, "id") {
         Some(String(id)) => Option::Some(to_string(&id).unwrap()),
         Some(Float(_)) => match from_bytes::<IntegerId>(body) {
             Ok(read) => Option::Some(`${read.id}`),
@@ -116,14 +116,14 @@ fn failed(id: Option<String>, failure: Failure) -> Reply {
 }
 
 fn dispatch(headers: &RequestHeaders, method: &String, params: &Value) -> Result<Value, Failure> with Bluesky {
-    if *method == "initialize" {
+    if method == "initialize" {
         // The handshake of the revisions before this one. A client that sends it
         // has only this error to show its user.
-        return Result::Err(unsupported(text_at(params, "protocolVersion").unwrap_or("unknown")));
+        return Result::Err(unsupported(text_at(&params, "protocolVersion").unwrap_or("unknown")));
     }
-    check_metadata(headers, params)?;
-    check_header("Mcp-Method", &headers.method, method)?;
-    return match *method {
+    check_metadata(&headers, &params)?;
+    check_header("Mcp-Method", &headers.method, &method)?;
+    return match &method {
         "server/discover" => Result::Ok(listing({
             supportedVersions: [Value::String(VERSION)],
             capabilities: { tools: {} },
@@ -132,14 +132,14 @@ fn dispatch(headers: &RequestHeaders, method: &String, params: &Value) -> Result
         "tools/list" => Result::Ok(listing({
             tools: Value::List(TOOLS.iter_value().map(|t| t.definition()).collect()),
         })),
-        "tools/call" => call_tool(headers, params),
-        _ => Result::Err(Failure { status: 404, code: METHOD_NOT_FOUND, message: `Method not found: ${*method}` }),
+        "tools/call" => call_tool(&headers, &params),
+        _ => Result::Err(Failure { status: 404, code: METHOD_NOT_FOUND, message: `Method not found: ${method}` }),
     };
 }
 
 /// Hold the request to its protocol version, named in a header and in `_meta`.
 fn check_metadata(headers: &RequestHeaders, params: &Value) -> Result<(), Failure> {
-    let meta = member(params, "_meta").unwrap_or(Value::Null);
+    let meta = member(&params, "_meta").unwrap_or(Value::Null);
     let version = text_at(&meta, "io.modelcontextprotocol/protocolVersion");
     let capabilities = member(&meta, "io.modelcontextprotocol/clientCapabilities");
     let Some(version) = version else {
@@ -159,12 +159,12 @@ fn check_metadata(headers: &RequestHeaders, params: &Value) -> Result<(), Failur
 }
 
 fn check_header(name: String, given: &Option<String>, expected: &String) -> Result<(), Failure> {
-    let message = match given {
+    let message = match &given {
         Some(value) => {
             if value == expected {
                 return Result::Ok(());
             }
-            `Header mismatch: ${name} is '${*value}' and the body says '${*expected}'`;
+            `Header mismatch: ${name} is '${value}' and the body says '${expected}'`;
         },
         null => `Header mismatch: ${name} is missing`,
     };
@@ -179,18 +179,18 @@ fn unwrapped(value: &String) -> String {
         && let Ok(text) = String::try_from_utf8(bytes) {
         return text;
     }
-    return *value;
+    return value;
 }
 
 fn call_tool(headers: &RequestHeaders, params: &Value) -> Result<Value, Failure> with Bluesky {
-    let Some(name) = text_at(params, "name") else {
+    let Some(name) = text_at(&params, "name") else {
         return Result::Err(invalid_params(400, "params.name must be a string"));
     };
     check_header("Mcp-Name", &headers.name.map(&|n| unwrapped(&n)), &name)?;
     let Some(tool) = find_tool(&name) else {
         return Result::Err(invalid_params(200, `Unknown tool: ${name}`));
     };
-    let arguments = match member(params, "arguments") {
+    let arguments = match member(&params, "arguments") {
         Some(Object(entries)) => entries,
         null => HashMap::<String, Value>::new(),
         _ => {
@@ -244,14 +244,14 @@ fn invalid_params(status: u16, message: String) -> Failure {
 }
 
 fn member(value: &Value, key: String) -> Option<Value> {
-    return match value {
+    return match &value {
         Object(entries) => entries.get(key),
         _ => null,
     };
 }
 
 fn text_at(value: &Value, key: String) -> Option<String> {
-    return match member(value, key) {
+    return match member(&value, key) {
         Some(String(text)) => Option::Some(text),
         _ => null,
     };

@@ -24,13 +24,13 @@ pub fn default_names(fields: &List<Field>) -> List<String> {
 /// the source lacks is left out.
 pub fn project(source: &Value, fields: &List<Field>, names: &List<String>) -> Value {
     let mut out = HashMap::<String, Value>::new();
-    for let field of fields {
+    for let field of &fields {
         if !names.contains(&field.name) {
             continue;
         }
         let mut found: List<Value> = [];
         for let path of &field.paths {
-            for let value of find_all(source, path) {
+            for let value of find_all(&source, &path) {
                 if !found.contains(&value) {
                     found.push(value);
                 }
@@ -45,40 +45,40 @@ pub fn project(source: &Value, fields: &List<Field>, names: &List<String>) -> Va
 
 /// The value at `path`, which holds no `*`.
 pub fn at(source: &Value, path: &String) -> Option<Value> {
-    return find_all(source, path).first();
+    return find_all(&source, &path).first();
 }
 
 /// Every value `path` leads to. An empty string or list is no value.
 fn find_all(source: &Value, path: &String) -> List<Value> {
     let keys: List<String> = path.split(".").map(|k| k.to_string()).collect();
     let mut found: List<Value> = [];
-    collect(source, &keys, 0, &mut found);
+    collect(&source, &keys, 0, &mut found);
     return found;
 }
 
 fn collect(source: &Value, keys: &List<String>, depth: i32, found: &mut List<Value>) {
     if depth == keys.len() {
-        let is_empty = match source {
+        let is_empty = match &source {
             _::Null => true,
             String(text) => text.is_empty(),
             List(items) => items.is_empty(),
             _ => false,
         };
         if !is_empty {
-            found.push(*source);
+            found.push(source);
         }
         return;
     }
     let key = keys[depth];
-    match source {
+    match &source {
         List(items) && key == "*" => {
-            for let item of items {
-                collect(item, keys, depth + 1, found);
+            for let item of &items {
+                collect(&item, &keys, depth + 1, &mut found);
             }
         },
         Object(entries) => {
             if let Some(value) = entries.get(key) {
-                collect(&value, keys, depth + 1, found);
+                collect(&value, &keys, depth + 1, &mut found);
             }
         },
         _ => {
