@@ -75,7 +75,9 @@ It records the name before building, which is how a recursive type such as
 `struct Node { next: Option<Node> }` ends. A composite with no name, such as an
 anonymous struct, is built in place. `SchemaGenerator::new()` puts definitions
 under `#/$defs/`, and `SchemaGenerator::openapi()` under
-`#/components/schemas/`.
+`#/components/schemas/`. `SchemaGenerator::inlining()` builds every composite in
+place, for a reader that follows no `$ref`. Only a type that holds itself is
+still a definition, under `#/$defs/`.
 
 ### The mapping
 

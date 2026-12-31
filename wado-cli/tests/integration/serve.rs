@@ -629,6 +629,39 @@ fn response_head_is_not_held_for_a_slow_body() {
     );
 }
 
+/// A worker due to be recycled goes on answering while a response it began still
+/// streams, such as a long-lived event stream.
+#[test]
+fn a_recycled_worker_serves_beside_a_streaming_response() {
+    let (_guard, port, stderr) = start_serve(
+        "serve_delayed_body.wado",
+        &["--workers", "1", "--recycle-requests", "1"],
+    );
+
+    let start = Instant::now();
+    let mut streams = Vec::new();
+    for nth in 1..=3 {
+        let mut stream = send_get(port, "/", Duration::from_mins(1));
+        let mut head = [0u8; 1024];
+        let n = stream.read(&mut head).expect("read response head");
+        assert!(
+            head[..n].starts_with(b"HTTP/1.1 200") && start.elapsed() < Duration::from_secs(2),
+            "request {nth} waited {:?} for the first one's 3s body; stderr:\n{}",
+            start.elapsed(),
+            stderr.lock().unwrap(),
+        );
+        streams.push(stream);
+    }
+    for mut stream in streams {
+        let mut rest = String::new();
+        stream.read_to_string(&mut rest).expect("read body");
+        assert!(
+            rest.contains("late"),
+            "a recycled worker finishes its responses; got: {rest:?}"
+        );
+    }
+}
+
 /// SIGTERM should trigger the shutdown path: the accept loop stops, the
 /// drain phase runs, and the process exits with status 0. Verifies both
 /// the exit status and the operator-facing log line so a regression that

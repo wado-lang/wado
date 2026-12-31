@@ -1,0 +1,85 @@
+//! What a tool's types become: its definition, and the reading of a call.
+
+use { from_string } from "core:json";
+use { answer } from "../src/lib.wado";
+use { Shelf } from "./shelf.wado";
+
+fn request(shelf: &mut Shelf, method: String, params: String) -> String {
+    let meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`;
+    let body = `{"jsonrpc":"2.0","id":7,"method":"${method}","params":{${params}${meta}}}`;
+    let reply = answer(&mut shelf, &null, &body.bytes().collect());
+    assert reply.status == 200;
+    return reply.body;
+}
+
+/// Whether a call failed, and the text it returned.
+fn called(shelf: &mut Shelf, name: String, arguments: String) -> [bool, String] {
+    struct Content {
+        text: String,
+    }
+
+    struct Called {
+        content: List<Content>,
+        #[wire(name = "isError")]
+        is_error: bool,
+    }
+
+    struct Message {
+        result: Called,
+    }
+
+    let body = request(&mut shelf, "tools/call", `"name":"${name}","arguments":${arguments},`);
+    let result = from_string::<Message>(body).unwrap().result;
+    return [result.is_error, result.content[0].text];
+}
+
+test "a tool is defined by its case and its payload" {
+    let mut shelf = Shelf {};
+    let body = request(&mut shelf, "tools/list", "");
+    let hints = |reads: bool| `"annotations":{"readOnlyHint":${reads},"destructiveHint":true,"idempotentHint":false,"openWorldHint":true}`;
+    let list = `{"name":"books.list","title":"List the books","description":"The titles, one on each line.","inputSchema":{"type":"object","properties":{"order":{"description":"Which comes first.","type":"string","enum":["byTitle","asAdded"],"default":"byTitle"},"matching":{"description":"Only titles holding this.","type":"string"}},"additionalProperties":false},${hints(
+        true,
+    )}}`;
+    let clear = `{"name":"books.clear","inputSchema":{"type":"object","additionalProperties":false},${hints(false)}}`;
+    assert body.contains(list);
+    assert body.contains(`"description":"Add a book."`);
+    assert body.contains(`"required":["title"]`);
+    assert body.contains(clear);
+}
+
+test "a call reads its arguments, the defaults filling in" {
+    let mut shelf = Shelf {
+        titles: ["b", "a", "ab"],
+    };
+    assert called(&mut shelf, "books.list", "{}") == [false, "a\nab\nb"];
+    assert called(&mut shelf, "books.list", `{"order":"asAdded","matching":"b"}`) == [false, "b\nab"];
+    assert called(&mut shelf, "books.add", `{"title":"c"}`) == [false, "added 1"];
+    assert called(&mut shelf, "books.add", `{"title":"c"}`) == [true, "c is on the shelf already"];
+    assert called(&mut shelf, "books.add", `{"title":"d","copies":9007199254740993}`) == [
+        false, "added 9007199254740993",
+    ];
+    assert called(&mut shelf, "books.clear", "{}") == [false, "cleared"];
+    assert shelf.titles.is_empty();
+}
+
+test "a bad argument is a tool error naming it, and calls nothing" {
+    let mut shelf = Shelf {
+        titles: ["a"],
+    };
+    for let [name, arguments, reason] of [
+        ["books.add", "{}", "missing field: title"],
+        ["books.add", `{"title":"b","copies":1.5}`, "copies: expected integer, got float"],
+        ["books.add", `{"title":"b","color":"red"}`, "unknown argument: color; expected title, copies"],
+        ["books.list", `{"order":"size"}`, "order: unknown variant: size; expected byTitle, asAdded"],
+        ["books.clear", `{"title":"a"}`, "unknown argument: title; this tool takes none"],
+    ] as List<[String, String, String]> {
+        assert called(&mut shelf, name, arguments) == [true, reason];
+    }
+    assert shelf.titles == ["a"];
+}
+
+test "an unknown tool is a protocol error" {
+    let mut shelf = Shelf {};
+    let body = request(&mut shelf, "tools/call", `"name":"nope",`);
+    assert body.contains(`"code":-32602,"message":"Unknown tool: nope"`);
+}

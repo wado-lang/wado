@@ -1,0 +1,15 @@
+//! Serves Skein over stdin and stdout.
+
+use { Stdin, Stdout } from "core:cli";
+use { Client } from "wasi:http";
+use { serve_stdio } from "wado-lang:mcp";
+use { AppView, Bluesky } from "./bluesky.wado";
+use { Skein } from "./skein.wado";
+
+export fn run() with (Stdin, Stdout, Client) {
+    let api = AppView {};
+    let mut skein = Skein {};
+    with Bluesky => &api do {
+        serve_stdio(&mut skein);
+    };
+}
