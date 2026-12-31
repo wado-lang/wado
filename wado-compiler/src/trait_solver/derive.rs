@@ -228,7 +228,7 @@ pub fn pair_comparisons(program: &mut Program, eq: TraitDeclId, ord: TraitDeclId
         .impls_of(ord)
         .filter(|(id, _)| program.impls().own().contains_key(id))
         .map(|(_, def)| def)
-        .filter(|def| at_self(program, def, ord, &[ImplOrigin::Written]))
+        .filter(|def| def.origin == ImplOrigin::Written && at_self(program, def))
         .cloned()
         .collect();
     for written_ord in written_ords {
