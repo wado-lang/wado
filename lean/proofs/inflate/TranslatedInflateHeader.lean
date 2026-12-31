@@ -43,15 +43,6 @@ theorem PausedH.allow {data : ByteArray} {Q : Nat} {o : Output} {base W : Nat} {
   obtain ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := h
   exact ⟨bytes, h1, h2, h3, h4, h5, h6, by rw [h7]; rfl, h8, h9, h10, h11, h12, h13, h14, h15⟩
 
-/-- A stream paused before its header with the frontier past `base` is paused
-with it past any higher bound. -/
-theorem PausedH.base_le {data : ByteArray} {Q : Nat} {o : Output} {base base' W : Nat} {E : List (Nat × Nat)}
-    {z : IS} {mem : Mem} (h : PausedH data Q o base W E z mem) (hb : base ≤ base') :
-    PausedH data Q o base' W E z mem := by
-  obtain ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := h
-  exact ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14,
-    TranslatedInflateWindow.OutG.base_le h15 hb⟩
-
 /-- How `update`'s loop leaves a zlib stream `PausedH` on `data`, given
 `input`: paused again, the two short of the header's two bytes; failed on a
 header the spec does not read; or past one it reads, as `LoopOut` says under
