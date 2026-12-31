@@ -80,7 +80,8 @@ struct Failure {
 }
 
 variant Outcome {
-    Result(Value),
+    /// JSON text.
+    Result(String),
     Subscription(Subscription),
 }
 
@@ -108,7 +109,7 @@ pub fn answer<S: Server>(server: &mut S, headers: &Option<RequestHeaders>, body:
     return match dispatch(&mut server, &headers, &id.unwrap(), &method.unwrap(), &params) {
         Ok(Result(result)) => Reply {
             status: 200,
-            body: `{"jsonrpc":"2.0","id":${id.unwrap()},"result":${to_string(&result).unwrap()}}`,
+            body: `{"jsonrpc":"2.0","id":${id.unwrap()},"result":${result}}`,
         },
         Ok(Subscription(subscription)) => Reply {
             status: 200,
@@ -173,27 +174,23 @@ fn dispatch<S: Server>(
     let about = server.about();
     return match &method {
         "server/discover" => Result::Ok(Outcome::Result(listing(discovered(&about), &about))),
-        "tools/list" => Result::Ok(Outcome::Result(listing({
-            tools: Value::List(definitions_of::<S::Tool>(&|name: String| S::hints(name))),
-        }, &about))),
+        "tools/list" => {
+            let tools = definitions_of::<S::Tool>(&|name: String| S::hints(name));
+            Result::Ok(Outcome::Result(listing(`"tools":${to_string(&tools).unwrap()}`, &about)));
+        },
         "tools/call" => call_tool(&mut server, &params).map(&|result| Outcome::Result(complete(result, &about))),
         "subscriptions/listen" => subscribe(&id, &params).map(&|subscription| Outcome::Subscription(subscription)),
         _ => Result::Err(Failure { status: 404, code: METHOD_NOT_FOUND, message: `Method not found: ${method}` }),
     };
 }
 
-/// What `server/discover` answers.
-fn discovered(about: &About) -> HashMap<String, Value> {
-    let mut found: HashMap<String, Value> = {
-        supportedVersions: [Value::String(VERSION)],
-        capabilities: {
-            tools: { listChanged: true },
-        },
+/// What `server/discover` answers, as the members of a JSON object.
+fn discovered(about: &About) -> String {
+    let instructions = match about.instructions {
+        Some(text) => `,"instructions":${to_string(&text).unwrap()}`,
+        null => "",
     };
-    if let Some(instructions) = about.instructions {
-        found["instructions"] = Value::String(instructions);
-    }
-    return found;
+    return `"supportedVersions":["${VERSION}"],"capabilities":{"tools":{"listChanged":true}}${instructions}`;
 }
 
 /// The subscription `id`. The tools change only with the server itself, which
@@ -278,7 +275,8 @@ fn unwrapped(value: &String) -> String {
     return value;
 }
 
-fn call_tool<S: Server>(server: &mut S, params: &Value) -> Result<HashMap<String, Value>, Failure> with _ {
+/// What `tools/call` answers, as the members of a JSON object.
+fn call_tool<S: Server>(server: &mut S, params: &Value) -> Result<String, Failure> with _ {
     let Some(name) = text_at(&params, "name") else {
         return Result::Err(invalid_params(400, "params.name must be a string"));
     };
@@ -300,33 +298,19 @@ fn call_tool<S: Server>(server: &mut S, params: &Value) -> Result<HashMap<String
         Ok(text) => [text, false],
         Err(reason) => [reason, true],
     };
-    return Result::Ok({
-        content: [
-            { type: "text", text: Value::String(text) },
-        ],
-        isError: Value::Bool(is_error),
-    });
+    return Result::Ok(`"content":[{"type":"text","text":${to_string(&text).unwrap()}}],"isError":${is_error}`);
 }
 
-/// `result` with what every result carries.
-fn complete(result: HashMap<String, Value>, about: &About) -> Value {
-    let mut out = result;
-    out["resultType"] = "complete";
-    out["_meta"] = {
-        "io.modelcontextprotocol/serverInfo": {
-            name: Value::String(about.name),
-            version: Value::String(about.version),
-        },
-    };
-    return Value::Object(out);
+/// A result of `members`, the text of an object's members, with those every
+/// result carries.
+fn complete(members: String, about: &About) -> String {
+    let server = `{"name":${to_string(&about.name).unwrap()},"version":${to_string(&about.version).unwrap()}}`;
+    return `{${members},"resultType":"complete","_meta":{"io.modelcontextprotocol/serverInfo":${server}}}`;
 }
 
-/// `result` as one that any client or gateway may cache for any user.
-fn listing(result: HashMap<String, Value>, about: &About) -> Value {
-    let mut out = result;
-    out["ttlMs"] = Value::Int(about.ttl_ms);
-    out["cacheScope"] = "public";
-    return complete(out, &about);
+/// [`complete`] as one that any client or gateway may cache for any user.
+fn listing(members: String, about: &About) -> String {
+    return complete(`${members},"ttlMs":${about.ttl_ms},"cacheScope":"public"`, &about);
 }
 
 fn unsupported(requested: String) -> Failure {
