@@ -954,11 +954,16 @@ section
 variable {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s mx Lc F : Nat} {pre : ByteArray}
   {E : List (Nat × Nat)}
 
-/-- The loop's frame, with any window up to the one it had, as a zlib header
+/-- The output's frame, with any window up to the one it had, as a zlib header
 sets it. -/
+theorem _root_.TranslatedInflateGrow.Outq.withWin {o : Output} {pre : ByteArray} {s mx W : Nat}
+    (oq : Outq o pre s mx W) {w : Nat} (hw : w ≤ W) : Outq (withWin o (Int32.ofNat w)) pre s mx w :=
+  ⟨oq.hs, oq.hpre, oq.hm, rfl, by have := oq.hw31; omega, oq.hmx⟩
+
+/-- The loop's frame, with any window up to the one it had. -/
 theorem loop_withWin {a W : Nat} (L : Loop input data a Pi mi Q o base s mx Lc W F pre) {w : Nat}
     (hw : w ≤ W) : Loop input data a Pi mi Q (withWin o (Int32.ofNat w)) base s mx Lc w F pre :=
-  { L with oq := ⟨L.oq.hs, L.oq.hpre, L.oq.hm, rfl, by have := L.oq.hw31; omega, L.oq.hmx⟩ }
+  { L with oq := L.oq.withWin hw }
 
 /-- A stream that stopped short of its member's end, as `WDone` reads it. -/
 theorem stopped {z z' : IS} {O : Output} (hf : z'.format = z.format) (hw : z'.window = z.window)
