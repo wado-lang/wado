@@ -7,8 +7,8 @@ skill says where each kind of file goes.
 - [`README.md`](./README.md) — the user manual.
 
 The protocol follows the text of the specification's 2026-07-28 revision. No
-other implementation, an SDK included, is read. The tests hold every request
-answered and every answer to the schema the specification publishes.
+other implementation, an SDK included, is read. The tests hold every answer, and
+every request that succeeds, to the schema the specification publishes.
 `tests/spec/` holds it unchanged, under the specification's license, from
 <https://github.com/modelcontextprotocol/modelcontextprotocol/tree/main/schema/2026-07-28>.
 A new revision brings its own.

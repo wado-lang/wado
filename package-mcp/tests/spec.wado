@@ -76,7 +76,7 @@ fn compiled() -> Validator {
     let mut schema = Schema::parse(#include_str("./spec/schema.json")).unwrap().into_object();
     for let [name, definition] of schema.defs.entries() {
         let whole = Schema::parse(`{"$ref":"#/$defs/${name}"}`).unwrap();
-        // The errors of JSON-RPC's own are defined as the member alone.
+        // JSON-RPC's own errors are defined as the `error` member alone.
         let is_member = definition.into_object().properties.contains_key("code");
         schema.properties[name] = if is_member {
             Schema::Object(SchemaObject {
@@ -90,10 +90,18 @@ fn compiled() -> Validator {
     return Validator::compile(&Schema::Object(schema)).unwrap();
 }
 
-/// `definition`, admitting only the members it names. The specification's admit
-/// any other, so a misspelled optional one would pass.
-fn closed(definition: Schema) -> Schema {
-    let mut object = definition.into_object();
+/// `schema`, its objects admitting only the members they name. The
+/// specification's admit any other, so a misspelled optional one would pass. A
+/// branch of an `allOf` stays open, since it names a part of the members.
+fn closed(schema: Schema) -> Schema {
+    let mut object = schema.into_object();
+    for let [name, property] of object.properties.entries() {
+        object.properties[name] = closed(property);
+    }
+    object.items = object.items.map(&|items| closed(items));
+    for let branch of &mut object.any_of {
+        branch = closed(branch);
+    }
     if !object.properties.is_empty() && object.additional_properties matches { null } {
         object.additional_properties = Option::Some(Schema::Bool(false));
     }
