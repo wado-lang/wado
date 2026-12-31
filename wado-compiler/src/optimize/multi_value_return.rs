@@ -479,7 +479,6 @@ fn validate_uses_in_block(
     invalid: &mut IndexSet<usize>,
     yields_value: bool,
 ) {
-    let mut tracked = Tracked::default();
     let settled = settled_locals(body);
     let cx = UseCx {
         candidate_ids,
@@ -488,11 +487,14 @@ fn validate_uses_in_block(
         settled: &settled,
         under_multi_value_return: false,
     };
-    let stmts = body.blocks[block].stmts.clone();
-    for (i, &stmt) in stmts.iter().enumerate() {
-        let discarded = !yields_value || i + 1 != stmts.len();
-        validate_stmt(body, stmt, &cx, invalid, &mut tracked, discarded);
-    }
+    validate_block(
+        body,
+        block,
+        &cx,
+        invalid,
+        &Tracked::default(),
+        !yields_value,
+    );
 }
 
 /// Per local bound split, the candidates whose results it holds: one for a
@@ -517,6 +519,24 @@ struct UseCx<'a> {
     /// Set inside the return value of a function that itself takes this ABI —
     /// the one position a nested call cannot rebuild its aggregate in.
     under_multi_value_return: bool,
+}
+
+/// Validate the statements of `block`, whose own value goes nowhere where
+/// `discarded` says so. What the block binds is tracked inside it alone.
+fn validate_block(
+    body: &Body,
+    block: BlockId,
+    cx: &UseCx<'_>,
+    invalid: &mut IndexSet<usize>,
+    tracked: &Tracked,
+    discarded: bool,
+) {
+    let mut tracked = tracked.clone();
+    let stmts = &body.blocks[block].stmts;
+    for (i, &stmt) in stmts.iter().enumerate() {
+        let discarded = discarded || i + 1 != stmts.len();
+        validate_stmt(body, stmt, cx, invalid, &mut tracked, discarded);
+    }
 }
 
 /// `discarded` says the statement's value goes nowhere — it is not the last
@@ -623,44 +643,14 @@ fn validate_stmt(
         } => {
             let (condition, then_block, else_block) = (*condition, *then_block, *else_block);
             walk_expr_for_uses_operand(body, condition, cx, invalid, tracked);
-            let mut inner = tracked.clone();
-            for (i, &s) in body.blocks[then_block].stmts.clone().iter().enumerate() {
-                validate_stmt(
-                    body,
-                    s,
-                    cx,
-                    invalid,
-                    &mut inner,
-                    i + 1 != body.blocks[then_block].stmts.len() || discarded,
-                );
-            }
+            validate_block(body, then_block, cx, invalid, tracked, discarded);
             if let Some(eb) = else_block {
-                let mut inner = tracked.clone();
-                for (i, &s) in body.blocks[eb].stmts.clone().iter().enumerate() {
-                    validate_stmt(
-                        body,
-                        s,
-                        cx,
-                        invalid,
-                        &mut inner,
-                        i + 1 != body.blocks[eb].stmts.len() || discarded,
-                    );
-                }
+                validate_block(body, eb, cx, invalid, tracked, discarded);
             }
         }
         StmtKind::Loop { body: b } | StmtKind::LabeledBlock { block: b, .. } => {
             let b = *b;
-            let mut inner = tracked.clone();
-            for (i, &s) in body.blocks[b].stmts.clone().iter().enumerate() {
-                validate_stmt(
-                    body,
-                    s,
-                    cx,
-                    invalid,
-                    &mut inner,
-                    i + 1 != body.blocks[b].stmts.len() || discarded,
-                );
-            }
+            validate_block(body, b, cx, invalid, tracked, discarded);
         }
         StmtKind::LetDestructure { value, .. } => {
             walk_expr_for_uses_operand(body, *value, cx, invalid, tracked);
@@ -825,17 +815,7 @@ fn walk_expr_for_uses(
         }
         ExprKind::LabeledBlock { block: b, .. } => {
             let b = *b;
-            let mut inner = tracked.clone();
-            for (i, &s) in body.blocks[b].stmts.clone().iter().enumerate() {
-                validate_stmt(
-                    body,
-                    s,
-                    cx,
-                    invalid,
-                    &mut inner,
-                    i + 1 != body.blocks[b].stmts.len(),
-                );
-            }
+            validate_block(body, b, cx, invalid, tracked, false);
         }
         ExprKind::If {
             condition,
@@ -844,29 +824,9 @@ fn walk_expr_for_uses(
         } => {
             let (condition, then_branch, else_branch) = (*condition, *then_branch, *else_branch);
             walk_expr_for_uses_operand(body, condition, cx, invalid, tracked);
-            let mut inner = tracked.clone();
-            for (i, &s) in body.blocks[then_branch].stmts.clone().iter().enumerate() {
-                validate_stmt(
-                    body,
-                    s,
-                    cx,
-                    invalid,
-                    &mut inner,
-                    i + 1 != body.blocks[then_branch].stmts.len(),
-                );
-            }
+            validate_block(body, then_branch, cx, invalid, tracked, false);
             if let Some(eb) = else_branch {
-                let mut inner = tracked.clone();
-                for (i, &s) in body.blocks[eb].stmts.clone().iter().enumerate() {
-                    validate_stmt(
-                        body,
-                        s,
-                        cx,
-                        invalid,
-                        &mut inner,
-                        i + 1 != body.blocks[eb].stmts.len(),
-                    );
-                }
+                validate_block(body, eb, cx, invalid, tracked, false);
             }
         }
         ExprKind::Match { expr: scrut, arms } => {
@@ -891,29 +851,8 @@ fn walk_expr_for_uses(
             let arms = arms.clone();
             let default = *default;
             walk_expr_for_uses_operand(body, scrutinee, cx, invalid, tracked);
-            for arm in arms {
-                let mut inner = tracked.clone();
-                for (i, &s) in body.blocks[arm].stmts.clone().iter().enumerate() {
-                    validate_stmt(
-                        body,
-                        s,
-                        cx,
-                        invalid,
-                        &mut inner,
-                        i + 1 != body.blocks[arm].stmts.len(),
-                    );
-                }
-            }
-            let mut inner = tracked.clone();
-            for (i, &s) in body.blocks[default].stmts.clone().iter().enumerate() {
-                validate_stmt(
-                    body,
-                    s,
-                    cx,
-                    invalid,
-                    &mut inner,
-                    i + 1 != body.blocks[default].stmts.len(),
-                );
+            for b in arms.into_iter().chain([default]) {
+                validate_block(body, b, cx, invalid, tracked, false);
             }
         }
         _ => {
