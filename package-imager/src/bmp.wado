@@ -5,7 +5,7 @@
 
 use { Budget, Canvas } from "./budget.wado";
 use { Color } from "./color.wado";
-use { ImageError, malformed, unknown_format } from "./error.wado";
+use { ImageError, malformed } from "./error.wado";
 use { Image } from "./image.wado";
 use { Area, packed_number } from "./numbers.wado";
 use { Raster, finished } from "./raster.wado";
@@ -23,10 +23,9 @@ internal fn is_bmp(file: &ByteSlice) -> bool {
     return is_marked(&file, &SIGNATURE);
 }
 
-internal fn read_bmp(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
-    if !is_bmp(&bytes) {
-        return unknown_format();
-    }
+internal fn read_bmp(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError>
+    contract is_bmp(&bytes)
+{
     let mut file = Reader::of(&bytes, ByteOrder::LeastFirst);
     file.take(10)?;
     let pixels_at = file.long(4)?;

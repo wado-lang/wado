@@ -2,7 +2,7 @@
 
 use { Budget, Canvas } from "./budget.wado";
 use { Color } from "./color.wado";
-use { ImageError, unknown_format, unsupported } from "./error.wado";
+use { ImageError, unsupported } from "./error.wado";
 use { Image } from "./image.wado";
 use { Area } from "./numbers.wado";
 use { Orientation } from "./orientation.wado";
@@ -20,10 +20,9 @@ internal fn is_webp(file: &ByteSlice) -> bool {
     return is_marked(&file, &RIFF) && is_marked(&file, &FORM, FORM_AT);
 }
 
-internal fn read_webp(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
-    if !is_webp(&file) {
-        return unknown_format();
-    }
+internal fn read_webp(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError>
+    contract is_webp(&file)
+{
     let raster = stored_raster(&file, &mut budget)?;
     return Result::Ok(orientation_of(&file).shown(move raster));
 }

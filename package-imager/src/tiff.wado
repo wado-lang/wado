@@ -47,8 +47,10 @@ internal fn is_tiff(file: &ByteSlice) -> bool {
     return tiff_order(&file) matches { Some(_) };
 }
 
-internal fn read_tiff(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
-    let order = tiff_order(&file).ok_or(ImageError::UnknownFormat)?;
+internal fn read_tiff(file: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError>
+    contract is_tiff(&file)
+{
+    let order = tiff_order(&file).unwrap();
     let directory = Directory::first(&file, order)?;
     let orientation = Orientation::read(&directory);
     let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;

@@ -4,7 +4,7 @@
 
 use { Budget, Canvas } from "./budget.wado";
 use { Color } from "./color.wado";
-use { ImageError, malformed, unknown_format } from "./error.wado";
+use { ImageError, malformed } from "./error.wado";
 use { Image } from "./image.wado";
 use { Area, packed_number } from "./numbers.wado";
 use { Raster, finished } from "./raster.wado";
@@ -27,10 +27,9 @@ internal fn is_netpbm(file: &ByteSlice) -> bool {
 }
 
 /// The first image of a file.
-internal fn read_netpbm(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
-    if !is_netpbm(&bytes) {
-        return unknown_format();
-    }
+internal fn read_netpbm(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError>
+    contract is_netpbm(&bytes)
+{
     let mut text = TextReader { bytes, at: 2 };
     let [width, height] = [
         text.number().ok_or(ImageError::Malformed)?,

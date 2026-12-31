@@ -4,7 +4,7 @@
 use { LinearArray } from "core:linear";
 use { Budget, Canvas } from "./budget.wado";
 use { Color } from "./color.wado";
-use { ImageError, malformed, unknown_format, unsupported } from "./error.wado";
+use { ImageError, malformed, unsupported } from "./error.wado";
 use { Image } from "./image.wado";
 use { Band, BitReader, Carried, HuffmanTable } from "./jpeg_entropy.wado";
 use { Component } from "./jpeg_samples.wado";
@@ -44,10 +44,9 @@ internal fn is_jpeg(file: &ByteSlice) -> bool {
     return is_marked(&file, &SIGNATURE);
 }
 
-internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
-    if !is_jpeg(&bytes) {
-        return unknown_format();
-    }
+internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError>
+    contract is_jpeg(&bytes)
+{
     let mut tables = Tables::unset();
     let mut frames: List<Frame> = [];
     let mut orientation: Option<Orientation> = null;

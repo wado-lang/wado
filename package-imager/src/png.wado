@@ -5,7 +5,7 @@
 use { BEST_COMPRESSION, Format, compress, crc32, crc32_init, decode } from "core:deflate";
 use { Budget } from "./budget.wado";
 use { Color } from "./color.wado";
-use { ImageError, malformed, unknown_format } from "./error.wado";
+use { ImageError, malformed } from "./error.wado";
 use { Image } from "./image.wado";
 use { Area, most_of, packed_number } from "./numbers.wado";
 use { Orientation } from "./orientation.wado";
@@ -19,10 +19,9 @@ internal fn is_png(file: &ByteSlice) -> bool {
     return is_marked(&file, &SIGNATURE);
 }
 
-internal fn read_png(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError> {
-    if !is_png(&bytes) {
-        return unknown_format();
-    }
+internal fn read_png(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image, ImageError>
+    contract is_png(&bytes)
+{
     let chunks = Chunks::of(&bytes)?;
     let header = PngHeader::of(&chunks.header)?;
     return Result::Ok(
