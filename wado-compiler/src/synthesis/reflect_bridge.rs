@@ -1,29 +1,78 @@
 //! Reflect bridge synthesis, over erased types: lowering names a value bridge
 //! after the subject and member type as erasure left them, and members sharing
 //! a mangled member type share one index-dispatched bridge (WEP 2026-06-13).
+//! Only a type whose bridge some body names gets any.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::tir::{ResolvedType, StructDef, TemplateShape, TirFunction, TirVariantCase, TypeId};
+use crate::name::variant_tag_helper_name;
+use crate::reflect_marker::bridged_type;
+use crate::tir::{
+    ResolvedType, StructDef, TemplateShape, TirExpr, TirExprKind, TirFunction, TirVariantCase,
+    TypeId,
+};
+use crate::tir_visitor::TirRefVisitor;
+use crate::type_table::TypeTable;
 
 use super::affine_drop;
 use super::traits::{
     generate_case_bridge_helpers, generate_field_bridge_helpers, generate_hole_bridge_helpers,
     generate_variant_instance_discriminant_fn,
 };
-use crate::hashmap;
-use crate::name::variant_tag_helper_name;
 
-/// Mint the value bridges of every struct and variant type whose declaration
-/// carries a synthesized reflect impl.
+/// The types some body's marker needs a bridge of, by structural mangle, in its
+/// order. The mangle is the bridge's identity, so a type interned twice
+/// collapses onto one.
+type Subjects = IndexMap<String, TypeId>;
+
+struct Demand<'a> {
+    type_table: &'a TypeTable,
+    types: IndexSet<TypeId>,
+}
+
+impl TirRefVisitor for Demand<'_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let TirExprKind::Call {
+            func,
+            type_args,
+            args,
+        } = &expr.kind
+        {
+            (self.types).extend(bridged_type(self.type_table, func, type_args, args));
+        }
+        self.walk_expr(expr);
+    }
+}
+
+fn subjects(flat: &FlatPackage) -> Subjects {
+    let type_table = flat.type_table.borrow();
+    let mut demand = Demand {
+        type_table: &type_table,
+        types: IndexSet::default(),
+    };
+    for function in &flat.functions {
+        if let Some(body) = &function.borrow().body {
+            demand.visit_block(body);
+        }
+    }
+    let mut subjects: Subjects = (demand.types.into_iter())
+        .map(|ty| (type_table.mangle_type_arg_for_generic(ty), ty))
+        .collect();
+    subjects.sort_unstable_keys();
+    subjects
+}
+
+/// Mint the value bridges of every struct and variant type a body's marker
+/// names one of.
 pub fn synthesize_reflect_bridges(flat: &mut FlatPackage) {
     let mut generated = Vec::new();
-    collect_struct_bridges(flat, &mut generated);
-    collect_variant_bridges(flat, &mut generated);
+    let subjects = subjects(flat);
+    collect_struct_bridges(flat, &subjects, &mut generated);
+    collect_variant_bridges(flat, &subjects, &mut generated);
     // The generators mark moves for drop elaboration, which has already run.
     for function in &generated {
         affine_drop::strip_moves(&mut function.borrow_mut());
@@ -35,7 +84,11 @@ pub fn synthesize_reflect_bridges(flat: &mut FlatPackage) {
 /// struct, and for each anonymous shape only a substitution reached, which
 /// synthesis did not see; `$hole_get$S$V`,
 /// `$hole_ref$S$V` and `$template_segment$S` where that shape is a template's.
-fn collect_struct_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<TirFunction>>>) {
+fn collect_struct_bridges(
+    flat: &FlatPackage,
+    subjects: &Subjects,
+    generated: &mut Vec<Rc<RefCell<TirFunction>>>,
+) {
     let targets: Vec<usize> = {
         let tt = flat.type_table.borrow();
         flat.structs
@@ -58,7 +111,7 @@ fn collect_struct_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Tir
     // Keyed on the subject's mangle, not its `TypeId`: the mangle is what the
     // helper is named after, so two ids that spell the same way would still
     // produce one name twice. The variant path keys the same way.
-    let mut seen_subjects: hashmap::IndexSet<String> = hashmap::IndexSet::default();
+    let mut seen_subjects: IndexSet<String> = IndexSet::default();
     for index in targets {
         let decl = &flat.structs[index];
         let fields: Vec<(TypeId, u32)> = decl.fields.iter().map(|f| (f.type_id, f.index)).collect();
@@ -74,7 +127,7 @@ fn collect_struct_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Tir
             .type_table
             .borrow()
             .mangle_type_arg_for_generic(subject);
-        if !seen_subjects.insert(subject_mangle) {
+        if !subjects.contains_key(&subject_mangle) || !seen_subjects.insert(subject_mangle) {
             continue;
         }
         let shape: Option<TemplateShape> = match decl.def {
@@ -100,45 +153,26 @@ fn collect_struct_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Tir
 /// `$case_extract$V$P` / `$case_construct$V$P` for each `ReflectVariant`-derived
 /// variant type. A generic variant keeps a single declaration, so its instances
 /// are the `Variant` types naming it with arguments.
-fn collect_variant_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<TirFunction>>>) {
-    // The subject's mangle is the bridge's identity, so a type interned twice
-    // collapses onto one helper.
-    let mut seen_subjects: hashmap::IndexSet<String> = hashmap::IndexSet::default();
-    let instances: Vec<(TypeId, DefId, Vec<TypeId>)> = {
-        let tt = flat.type_table.borrow();
-        let variants = tt.type_ids_by_name(|id| matches!(tt.get(id), ResolvedType::Variant { .. }));
-        variants
-            .into_iter()
-            .filter_map(|id| {
-                let ResolvedType::Variant { def, type_args } = tt.get(id).clone() else {
-                    unreachable!("collected as a variant");
-                };
-                // An unsubstituted parameter or projection prints as itself
-                // (`Option<V>`), so instances from different callers would
-                // collide on one bridge name.
-                let concrete = !type_args.iter().any(|&arg| {
-                    tt.contains_type_param(arg) || tt.contains_assoc_type_projection(arg)
-                });
-                if !concrete || !tt.is_reflected(StructDef::Decl(def)) {
-                    return None;
-                }
-                seen_subjects
-                    .insert(tt.mangle_type_arg_for_generic(id))
-                    .then_some((id, def, type_args))
-            })
-            .collect()
-    };
-
-    for (subject, def, type_args) in instances {
+fn collect_variant_bridges(
+    flat: &FlatPackage,
+    subjects: &Subjects,
+    generated: &mut Vec<Rc<RefCell<TirFunction>>>,
+) {
+    for (mangled, &subject) in subjects {
+        let ResolvedType::Variant { def, type_args } =
+            flat.type_table.borrow().get(subject).clone()
+        else {
+            continue;
+        };
+        assert!(
+            flat.type_table.borrow().is_reflected(StructDef::Decl(def)),
+            "a marker names a bridge of `{mangled}`, which reflects nothing"
+        );
         let decl = flat
             .variants
             .iter()
             .find(|v| v.def == def)
             .expect("a variant instance's declaration is in the package");
-        // A generic declaration's own type names its parameters, not a payload.
-        if decl.type_params.len() != type_args.len() {
-            continue;
-        }
         let span = decl.span;
         let cases: Vec<TirVariantCase> = {
             let mut tt = flat.type_table.borrow_mut();
@@ -157,12 +191,8 @@ fn collect_variant_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Ti
         // after monomorphization, so the generic declaration's `discriminant`
         // is a template nothing instantiates.
         if !type_args.is_empty() {
-            let mangled = flat
-                .type_table
-                .borrow()
-                .mangle_type_arg_for_generic(subject);
             helpers.push(generate_variant_instance_discriminant_fn(
-                variant_tag_helper_name(&mangled),
+                variant_tag_helper_name(mangled),
                 ref_subject,
                 subject,
                 span,

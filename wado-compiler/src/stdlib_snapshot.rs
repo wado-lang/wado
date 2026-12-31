@@ -348,8 +348,7 @@ pub(crate) fn prune_globals(module: &mut TirModule, live: Option<&IndexSet<DefId
 /// were made for, and a trait's copy of a default method, which nothing calls,
 /// never stays. Any other synthesized function
 /// declares nothing, so nothing in the graph can name it and it is never
-/// dropped. Nor is a declaration stating its facts: the call naming it may be
-/// one synthesis mints later, and link snapshots it.
+/// dropped.
 pub(crate) fn kept_by(live: Option<&IndexSet<DefId>>, f: &TirFunction) -> bool {
     let declaration = match f.kind {
         FunctionKind::UncheckedTwin { of } | FunctionKind::DefaultHolder { of, .. } => Some(of),
@@ -360,8 +359,7 @@ pub(crate) fn kept_by(live: Option<&IndexSet<DefId>>, f: &TirFunction) -> bool {
         | FunctionKind::FnCanonicalDispatch { .. }
         | FunctionKind::Dispatcher { .. } => f.def_id,
     };
-    declaration
-        .is_none_or(|def| f.declared.is_some() || live.is_none_or(|live| live.contains(&def)))
+    declaration.is_none_or(|def| live.is_none_or(|live| live.contains(&def)))
 }
 
 fn clone_fn_rc(
