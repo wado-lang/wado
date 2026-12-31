@@ -6,7 +6,7 @@
 use { decode } from "core:base64";
 use { HashMap } from "core:collections";
 use { from_bytes, to_string } from "core:json";
-use { Deserialize, DeserializeError, IgnoredAny } from "core:serde";
+use { DeserializeError, DeserializeErrorKind, IgnoredAny } from "core:serde";
 use { definitions_of, Hints, read_as, Tools } from "./tools.wado";
 
 global VERSION: String = "2026-07-28";
@@ -86,10 +86,19 @@ variant Outcome {
     Subscription(Subscription),
 }
 
-/// What the protocol reads of a message, its `id` aside: see [`request_id`].
-struct Message {
+// A message is read in parts, since each refuses a wrong one its own way.
+
+struct Envelope {
     jsonrpc: String,
     method: String,
+}
+
+/// A message whose id reads as an `Id`.
+struct Identified<Id> {
+    id: Id,
+}
+
+struct Parameterized {
     params: Params = {},
 }
 
@@ -122,14 +131,15 @@ struct Notifications {
 /// Answer the JSON-RPC message in `body`. Only one sent over HTTP has `headers`.
 pub fn answer<S: Server>(server: &mut S, headers: &Option<RequestHeaders>, body: &ByteList) -> Reply with _ {
     let id = request_id(&body);
-    let message = match from_bytes::<Message>(body) {
-        Ok(message) => message,
+    let { jsonrpc, method } = match from_bytes::<Envelope>(body) {
+        Ok(envelope) => envelope,
         Err(e) => {
             return failed(id, unreadable(&e, &body));
         },
     };
-    let is_current = message.jsonrpc == "2.0";
-    if is_current && from_bytes::<Identified<IgnoredAny>>(body) matches { Err(_) } {
+    let is_current = jsonrpc == "2.0";
+    let has_no_id = from_bytes::<Identified<IgnoredAny>>(body) matches { Err(e) && e.kind == DeserializeErrorKind::MissingField };
+    if is_current && has_no_id {
         // A notification. The one a client sends cancels a request, and nothing is
         // left to cancel: a request is answered before the next message is read,
         // and a subscription that has begun says no more.
@@ -138,7 +148,13 @@ pub fn answer<S: Server>(server: &mut S, headers: &Option<RequestHeaders>, body:
     if !is_current || id matches { null } {
         return failed(null, Failure { status: 400, code: INVALID_REQUEST, message: "Not a JSON-RPC request" });
     }
-    return match dispatch(&mut server, &headers, &id.unwrap(), &message, &body) {
+    let params = match from_bytes::<Parameterized>(body) {
+        Ok(message) => message.params,
+        Err(e) => {
+            return failed(id, invalid_params(400, `${e}`));
+        },
+    };
+    return match dispatch(&mut server, &headers, &id.unwrap(), &method, &params, &body) {
         Ok(Result(result)) => Reply {
             status: 200,
             body: `{"jsonrpc":"2.0","id":${id.unwrap()},"result":${result}}`,
@@ -149,11 +165,6 @@ pub fn answer<S: Server>(server: &mut S, headers: &Option<RequestHeaders>, body:
         },
         Err(failure) => failed(id, failure),
     };
-}
-
-/// A message whose id reads as an `Id`.
-struct Identified<Id> {
-    id: Id,
 }
 
 /// The JSON text of the message's id, a string or an integer. `core:json` would
@@ -168,13 +179,10 @@ fn request_id(body: &ByteList) -> Option<String> {
     return null;
 }
 
-/// Why `body` was not read as a [`Message`].
+/// Why `body` was not read as an [`Envelope`].
 fn unreadable(e: &DeserializeError, body: &ByteList) -> Failure {
     if let Err(malformed) = from_bytes::<IgnoredAny>(body) {
         return Failure { status: 400, code: PARSE_ERROR, message: `Parse error: ${malformed}` };
-    }
-    if e.path.starts_with("params") {
-        return invalid_params(400, `${e}`);
     }
     return Failure { status: 400, code: INVALID_REQUEST, message: `Not a JSON-RPC request: ${e}` };
 }
@@ -200,10 +208,10 @@ fn dispatch<S: Server>(
     server: &mut S,
     headers: &Option<RequestHeaders>,
     id: &String,
-    message: &Message,
+    method: &String,
+    params: &Params,
     body: &ByteList,
 ) -> Result<Outcome, Failure> with _ {
-    let { method, params, .. } = message;
     if method == "initialize" {
         // The handshake of the revisions before this one. A client that sends it
         // has only this error to show its user.

@@ -116,8 +116,12 @@ test "what is no request gets the JSON-RPC error for it" {
     assert null_id.status == 400 && null_id.body.contains(`"code":-32600`);
     let unknown = send(headers("ping"), `{"jsonrpc":"2.0","id":1,"method":"ping","params":{${META}}}`);
     assert unknown.status == 404 && unknown.body.contains(`"code":-32601`);
-    let notification = send(RequestHeaders {}, `{"jsonrpc":"2.0","method":"notifications/cancelled"}`);
-    assert notification.status == 202 && notification.body.is_empty();
+    let two_ids = send(RequestHeaders {}, `{"jsonrpc":"2.0","id":1,"id":2,"method":"tools/list"}`);
+    assert two_ids.status == 400 && two_ids.body.contains(`"code":-32600`);
+    for let params of ["", `,"params":{"name":1}`] as List<String> {
+        let notification = send(RequestHeaders {}, `{"jsonrpc":"2.0","method":"notifications/cancelled"${params}}`);
+        assert notification.status == 202 && notification.body.is_empty();
+    }
 }
 
 test "Mcp-Name is compared once unwrapped, and must be there" {
