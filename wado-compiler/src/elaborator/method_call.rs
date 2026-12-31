@@ -539,6 +539,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         let synthesized = probe.take_classes();
+        let typed_by = selected.as_ref().and_then(SelectedMethod::declaration);
 
         let Some(SelectedMethod {
             info:
@@ -703,6 +704,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let solve_params = InheritedFrame::solved_at(inherited, &self.tysys, &expected_param_types);
 
         let method_trait = trait_name.as_ref().and_then(FqTraitName::canonical);
+        let block_bindings = if waits_for_selection {
+            impl_type_bindings.clone()
+        } else {
+            Vec::new()
+        };
         let frame = SettledFrame {
             impl_bindings: impl_type_bindings,
             trait_args: trait_args.clone(),
@@ -1049,13 +1055,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             defaults,
             substituted_param_types.clone(),
             return_type,
-            method_type_args,
+            method_type_args.clone(),
             self_copied_out,
         );
         if waits_for_selection {
             self.wait_for_selection(PendingCall {
                 call: call_id.expect("a call waits only where its dispatch is recorded"),
                 method_id,
+                typed_by: typed_by.expect("a declaration types a waiting call"),
+                block_bindings,
+                method_type_args,
                 receiver: named_receiver,
                 method_name: method_name.to_string(),
                 args,

@@ -17,7 +17,7 @@ use super::Elaborator;
 use super::solver_bridge::Ordered;
 use super::synth::ArgSource;
 use super::trait_env::ImplTargetKey;
-use super::types::{MethodInfo, MethodOwner, RequiredTrait, TraitLookup, TypeError};
+use super::types::{MethodInfo, RequiredTrait, TraitLookup, TypeError};
 
 /// `receiver.method_name(…)`, as selection reads it.
 #[derive(Clone, Copy)]
@@ -76,6 +76,15 @@ impl SelectedMethod {
             ref_kind: None,
         }
     }
+
+    /// The declaration a call of it is typed by: its trait, whichever impl
+    /// answers, or the inherent method itself. `None` where none backs it.
+    pub(super) fn declaration(&self) -> Option<DefId> {
+        match &self.trait_name {
+            Some(trait_name) => trait_name.canonical(),
+            None => self.info.method_def,
+        }
+    }
 }
 
 /// A choice that waits on a variable.
@@ -89,7 +98,8 @@ pub(super) enum UndecidedMethod {
         ref_kind: Option<RefKind>,
     },
     /// The one method that may answer, whose inherent block applies at some
-    /// instances of the receiver only.
+    /// instances of the receiver only. A parameter of the block that the
+    /// receiver does not settle yet is a variable in its signature.
     Inherent(Box<MethodInfo>),
 }
 
@@ -326,11 +336,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// or another block may answer. The impl a call resolves to settles none of
     /// them (`docs/spec-traits.md`), so the call waits.
     ///
-    /// `info` types the call meanwhile where nothing else may answer and its
-    /// signature reads neither a type parameter of its own nor the receiver as
-    /// a newtype.
+    /// The method types the call meanwhile where nothing else may answer.
     fn undecided_inherent(
-        &self,
+        &mut self,
         receiver: TypeId,
         method_name: &str,
         info: &MethodInfo,
@@ -342,19 +350,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let candidates = self.open_inherent_candidates(found_on, method_name);
         let sole = match candidates.as_slice() {
             [] => return None,
-            [(_, binding)] if binding.answers.is_empty() => return None,
-            [_] => true,
-            [_, _, ..] => false,
+            [(block, binding)] => {
+                if binding.answers.is_empty() && self.fills_every_slot(*block, &binding.slots) {
+                    return None;
+                }
+                Some((*block, binding.slots.clone()))
+            }
+            [_, _, ..] => None,
         };
         let target = self.impl_target_of(receiver);
         let beside_impls = !matches!(
             self.order_for_call(&target, Some(receiver), method_name, None),
             None | Some(Ordered::Nothing | Ordered::OutOfScope { .. })
         );
-        let types_the_call =
-            info.owner == MethodOwner::Receiver && info.method_own_params.is_empty();
-        if sole && !beside_impls && types_the_call {
-            return Some(UndecidedMethod::Inherent(Box::new(info.clone())));
+        if let Some((block, slots)) = sole
+            && !beside_impls
+            && let Some(at_vars) =
+                self.inherent_method_at_vars(block, found_on, method_name, info.owner, slots)
+        {
+            return Some(UndecidedMethod::Inherent(Box::new(at_vars)));
         }
         let blocks = candidates.into_iter().map(|(def, _)| Some(def)).collect();
         Some(UndecidedMethod::Impls {

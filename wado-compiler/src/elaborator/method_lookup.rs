@@ -1969,6 +1969,72 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect()
     }
 
+    /// Whether `slots` holds every parameter of impl block `block`.
+    pub(super) fn fills_every_slot(&self, block: DefId, slots: &TypeArgMap) -> bool {
+        self.unfilled_slots(block, slots).is_empty()
+    }
+
+    /// The parameters of impl block `block` that `slots` leaves out.
+    fn unfilled_slots(&self, block: DefId, slots: &TypeArgMap) -> Vec<(TypeParamId, String)> {
+        self.impl_param_slots(block)
+            .slots
+            .into_iter()
+            .map(|(name, index)| {
+                let slot = TypeParamId {
+                    owner: block,
+                    index,
+                };
+                (slot, name)
+            })
+            .filter(|(slot, _)| !slots.contains_key(slot))
+            .collect()
+    }
+
+    /// `method_name` of the inherent block `block` on the open `receiver`,
+    /// which `owner` reaches it at and which settles the block's parameters in
+    /// `slots`. Each other one is a variable. `None` where one of those is a
+    /// pack, whose arity no variable stands for.
+    pub(super) fn inherent_method_at_vars(
+        &mut self,
+        block: DefId,
+        receiver: TypeId,
+        method_name: &str,
+        owner: MethodOwner,
+        mut slots: TypeArgMap,
+    ) -> Option<MethodInfo> {
+        let args = self.open_receiver_args(receiver)?;
+        let unfilled = self.unfilled_slots(block, &slots);
+        {
+            let table = self.tysys.type_table.borrow();
+            let leaves_a_pack = (table.impl_target_args(block).iter())
+                .flat_map(|&arg| table.packs(arg))
+                .any(|pack| unfilled.iter().any(|&(slot, _)| slot == pack));
+            if leaves_a_pack {
+                return None;
+            }
+        }
+        for (slot, name) in unfilled {
+            slots.insert(slot, self.mint_infer_var_named(&name));
+        }
+        let fill = self
+            .tysys
+            .header_fill(block, ImplAsk::Positions(&args), slots);
+        // The signature spells the type inherited from as the block's target
+        // does, `Bag<i32>` where the receiver is an open `Bag<T>`.
+        let owner = match owner {
+            MethodOwner::InheritedFrom(_) => {
+                let mut table = self.tysys.type_table.borrow_mut();
+                let target = table.impl_target_whole(block);
+                MethodOwner::InheritedFrom(table.substitute_type_params(target, fill.slots()))
+            }
+            MethodOwner::Receiver | MethodOwner::Referent(_) | MethodOwner::Ancestor(_) => owner,
+        };
+        let info = self
+            .tysys
+            .inherent_method_info_at(&ImplBlockRef(block), method_name, &fill)?;
+        Some(MethodInfo { owner, ..info })
+    }
+
     /// The type arguments of `receiver`, a declaration's instance.
     fn open_receiver_args(&self, receiver: TypeId) -> Option<Vec<TypeId>> {
         let tt = self.tysys.type_table.borrow();
@@ -4492,14 +4558,25 @@ impl TypeSystem {
         method_name: &str,
         receiver_type_args: Option<&[TypeId]>,
     ) -> Option<MethodInfo> {
-        let header = impl_header(&self.trait_env, impl_ref);
-        let method_header = header.methods.iter().find(|m| m.name == method_name)?;
-        let sig = self.signatures.method_sig(method_header.def)?;
         let receiver_type_args = receiver_type_args.unwrap_or(&[]);
         let slots = self.impl_slots(ctx, impl_ref.0, receiver_type_args);
         let ask = ImplAsk::Positions(receiver_type_args);
         let fill = self.header_fill(impl_ref.0, ask, slots);
-        let instantiated = sig.received_in_block(&self.type_table, &fill);
+        self.inherent_method_info_at(impl_ref, method_name, &fill)
+    }
+
+    /// `method_name` as the inherent block `impl_ref` declares it, with the
+    /// block's header at `fill`.
+    fn inherent_method_info_at(
+        &self,
+        impl_ref: &ImplBlockRef,
+        method_name: &str,
+        fill: &HeaderFill,
+    ) -> Option<MethodInfo> {
+        let header = impl_header(&self.trait_env, impl_ref);
+        let method_header = header.methods.iter().find(|m| m.name == method_name)?;
+        let sig = self.signatures.method_sig(method_header.def)?;
+        let instantiated = sig.received_in_block(&self.type_table, fill);
         Some(MethodInfo {
             impl_type_bindings: impl_slot_bindings(
                 &self.type_table.borrow(),

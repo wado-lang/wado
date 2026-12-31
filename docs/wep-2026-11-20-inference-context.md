@@ -123,14 +123,16 @@ are variables. A site waits only where:
 
 - the receiver's head is known: a bare variable, or a projection off an open
   variable, needs its head resolved first;
-- every candidate is of one trait, or the one candidate is an inherent method of
-  the receiver's own type, whose signature then types the site;
-- a method call's or a static call's declaration reads no associated type and
-  no type parameter of its own;
+- every candidate is of one trait, or the one candidate is an inherent method,
+  whose signature then types the site;
+- the trait's declaration reads no associated type and no type parameter of its
+  own;
 - a static call omits no default.
 
 Elsewhere an undecided selection reports at once that the receiver needs an
-annotation.
+annotation. A method call that waited reports the same where another
+declaration than the one that typed it answers at the instance: the receiver's
+mode, the defaults and the method's reach were read off the first.
 
 ### `resolve_head(ty, cause)`
 

@@ -16,6 +16,7 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
+use super::call::DefaultTypeBinding;
 use super::expr::IndexAccess;
 use super::infer_hole::Obligation;
 use super::method_call::InheritedFrame;
@@ -164,7 +165,14 @@ pub(super) struct PendingCall {
     /// Each argument as the call's own selection classed it. A literal keeps
     /// its class, which admits what the type it defaulted to does not.
     pub(super) classes: Vec<ArgClass>,
-    /// What the call was typed with, from the trait's declaration.
+    /// The trait or the inherent method whose declaration typed the call. The
+    /// receiver's mode, the defaults and the method's reach were read off it,
+    /// so no other declaration may answer.
+    pub(super) typed_by: DefId,
+    /// What the parameters of `typed_by`'s inherent block stood for.
+    pub(super) block_bindings: Vec<DefaultTypeBinding>,
+    pub(super) method_type_args: Vec<TypeId>,
+    /// What the call was typed with, from `typed_by`.
     pub(super) param_types: Vec<TypeId>,
     pub(super) return_type: TypeId,
     /// What the call's context expects of its result.
@@ -606,6 +614,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 );
                 return Some(call);
             }
+            MethodAnswer::Selected(selected) if selected.declaration() != Some(call.typed_by) => {
+                self.report_retyped_selection(&call, receiver);
+            }
             MethodAnswer::Selected(selected) => {
                 self.select_pending(id, &call, &args, receiver, *selected);
             }
@@ -675,6 +686,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         None
     }
 
+    /// Report that `call` reaches, on the `receiver` it settled to, another
+    /// declaration than the one it was typed by.
+    fn report_retyped_selection(&mut self, call: &PendingCall, receiver: TypeId) {
+        let method = &call.method_name;
+        let name = self.tysys.type_table.borrow().name(receiver);
+        let _ = self.emit(TypeError::CannotInferType {
+            message: format!(
+                "the receiver settles to `{name}` only after this call, and another declaration answers `{method}` there; annotate it"
+            ),
+            span: call.span,
+        });
+    }
+
     /// Point pending selection `id` at the method `selected`, and hold its
     /// signature to what the call was typed with. `receiver` is the value the
     /// method was found on.
@@ -689,6 +713,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let info = selected.info;
         let mut param_types = info.param_types.clone();
         let mut return_type = info.return_type;
+        for typed in &selection.block_bindings {
+            let selected = (info.impl_type_bindings.iter())
+                .find(|selected| selected.param == typed.param)
+                .expect("one block binds one list of parameters");
+            self.equate(typed.settled.type_arg(), selected.settled.type_arg());
+        }
+        let method_type_args = self.apply_infer_holes_each(&selection.method_type_args);
+        if !method_type_args.is_empty() {
+            let own = (self.tysys.type_table.borrow())
+                .bind_params(&info.method_type_param_ids, &method_type_args);
+            for param in &mut param_types {
+                *param = self.substitute_map_in_frame(&own, *param);
+            }
+            return_type = self.substitute_map_in_frame(&own, return_type);
+        }
         if let Some(base) = info.owner.newtype_base() {
             let frame = InheritedFrame {
                 base,
@@ -741,7 +780,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             cm_name: info.cm_name,
             impl_slot_args: info.impl_slot_args,
             trait_args: info.trait_args,
-            method_type_args: Vec::new(),
+            method_type_args,
         });
         self.infer_holes.select(
             id,

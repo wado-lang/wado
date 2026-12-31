@@ -2,6 +2,7 @@
 // what settles the receiver's type argument.
 // Regression: the call was named after the receiver's open type, which no
 // function is, and the compiler panicked.
+use { HashMap, HashSet } from "core:collections";
 
 struct Bag<T> {
     items: List<T>,
@@ -35,6 +36,91 @@ impl Bag<i32> {
         self.items = [];
         return taken;
     }
+}
+
+impl Bag<i32> {
+    fn map_all<U>(&self, f: fn(i32) -> U) -> List<U> {
+        let mut out: List<U> = [];
+        for let item of self.items {
+            out.push(f(item));
+        }
+        return out;
+    }
+
+    fn times(&self, by: i32 = 5) -> i32 {
+        return self.items.len() * by;
+    }
+}
+
+// A parameter nested in the target is no argument of the receiver.
+impl<T> Bag<Option<T>> {
+    fn flat(&self) -> Bag<T> {
+        let mut out = Bag::new();
+        for let item of self.items {
+            if let Some(value) = item {
+                out.add(value);
+            }
+        }
+        return out;
+    }
+
+    fn starts_with(&self, first: T) -> i32 {
+        return self.items.len();
+    }
+
+    fn holes(&self) -> i32 {
+        return self.items.len();
+    }
+}
+
+type Pouch<T> = Bag<T>;
+
+test "a method with a type parameter of its own" {
+    let mut bag = Bag::new();
+    let texts = bag.map_all(|n| `${n}`);
+    bag.add(4);
+    assert texts.len() == 0;
+    assert bag.map_all(|n| n * 2) == [8] as List<i32>;
+}
+
+test "a default argument" {
+    let mut bag = Bag::new();
+    assert bag.times() == 0;
+    bag.add(4);
+    assert bag.times() == 5;
+}
+
+test "a method a newtype inherits" {
+    let mut pouch = Pouch::new();
+    let taken: Pouch<i32> = pouch.drain();
+    pouch.add(4);
+    assert taken.total() == 0;
+    assert pouch.total() == 4;
+}
+
+test "an impl whose target nests its parameter" {
+    let mut bag = Bag::new();
+    let flat = bag.flat();
+    assert bag.starts_with(3) == 0;
+    assert bag.holes() == 0;
+    let item: Option<i32> = Some(1);
+    bag.add(item);
+    assert flat.total() == 0;
+    assert bag.flat().total() == 1;
+}
+
+test "a string-keyed map or set" {
+    let mut map = HashMap::new();
+    if !map.contains_key_str("a") {
+        map["a"] = 1;
+    }
+    assert map["a"] == 1;
+
+    let mut set = HashSet::new();
+    if !set.contains_str("a") {
+        set.insert("a");
+    }
+    assert set.contains("a");
 }
 
 test "a later use settles it" {

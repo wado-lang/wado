@@ -68,7 +68,57 @@ fn an_inherent_and_a_trait_impl() {
     bag.add("x");
 }
 
+// A trait's declaration types these calls, and the receiver settles to an
+// instance only the base's own methods answer. The call was read with the
+// trait's receiver mode, defaults and reach, which those methods do not share.
+type Pouch<T> = Bag<T>;
+
+impl<T> Bag<T> {
+    fn grow(&self, by: i32 = 5) -> i32 {
+        return by;
+    }
+
+    fn size() -> i32 {
+        return 9;
+    }
+}
+
+trait Tally with () {
+    fn grow(&self, by: i32 = 1) -> i32;
+    fn size(&self) -> i32;
+}
+
+impl Tally for Pouch<i32> {
+    fn grow(&self, by: i32) -> i32 {
+        return by;
+    }
+
+    fn size(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl Tally for Pouch<String> {
+    fn grow(&self, by: i32) -> i32 {
+        return by;
+    }
+
+    fn size(&self) -> i32 {
+        return 1;
+    }
+}
+
+fn fill(_pouch: &Pouch<bool>) {}
+
+fn another_declaration_answers() {
+    let pouch = Pouch::new();
+    let _g = pouch.grow();
+    let _s = pouch.size();
+    fill(&pouch);
+}
+
 export fn run() {
+    another_declaration_answers();
     nothing_settles_it();
     settled_to_another_instance();
     two_inherent_impls();
@@ -81,6 +131,8 @@ __DATA__
     "compile_errors_contains": [
         ":54:14: analysis error: no method 'only' found on type 'Bag<String>'",
         ":61:14: analysis error: cannot infer `Bag<T>` far enough to choose which `kind` this calls; annotate it",
-        ":67:14: analysis error: cannot infer `Bag<T>` far enough to choose which `name` this calls; annotate it"
+        ":67:14: analysis error: cannot infer `Bag<T>` far enough to choose which `name` this calls; annotate it",
+        ":115:14: analysis error: the receiver settles to `Pouch<bool>` only after this call, and another declaration answers `grow` there; annotate it",
+        ":116:14: analysis error: the receiver settles to `Pouch<bool>` only after this call, and another declaration answers `size` there; annotate it"
     ]
 }
