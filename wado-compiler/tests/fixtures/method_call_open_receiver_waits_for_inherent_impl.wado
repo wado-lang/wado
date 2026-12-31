@@ -1,0 +1,55 @@
+// A call that only an inherent `impl` for one instance may answer waits for
+// what settles the receiver's type argument.
+// Regression: the call was named after the receiver's open type, which no
+// function is, and the compiler panicked.
+
+struct Bag<T> {
+    items: List<T>,
+}
+
+impl<T> Bag<T> {
+    fn new() -> Bag<T> {
+        return Bag { items: [] };
+    }
+
+    fn add(&mut self, item: T) {
+        self.items.push(item);
+    }
+
+    fn count(&self) -> i32 {
+        return self.items.len();
+    }
+}
+
+impl Bag<i32> {
+    fn total(&self) -> i32 {
+        let mut sum = 0;
+        for let item of self.items {
+            sum += item;
+        }
+        return sum;
+    }
+
+    fn drain(&mut self) -> Self {
+        let taken = Bag { items: self.items };
+        self.items = [];
+        return taken;
+    }
+}
+
+test "a later use settles it" {
+    let mut bag = Bag::new();
+    assert bag.count() == 0;
+    assert bag.total() == 0;
+    bag.add(4);
+    assert bag.total() == 4;
+}
+
+test "a method that writes the receiver" {
+    let mut bag = Bag::new();
+    let taken = bag.drain();
+    bag.add(4);
+    assert taken.total() == 0;
+    assert bag.drain().total() == 4;
+    assert bag.count() == 0;
+}

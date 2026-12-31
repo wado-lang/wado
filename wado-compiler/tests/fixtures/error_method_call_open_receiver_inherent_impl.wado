@@ -1,0 +1,87 @@
+// The impl a call resolves to settles none of the variables its receiver's
+// type holds, an inherent one included.
+struct Bag<T> {
+    items: List<T>,
+}
+
+impl<T> Bag<T> {
+    fn new() -> Bag<T> {
+        return Bag { items: [] };
+    }
+
+    fn add(&mut self, item: T) {
+        self.items.push(item);
+    }
+}
+
+impl Bag<i32> {
+    fn only(&self) -> i32 {
+        return 1;
+    }
+
+    fn kind(&self) -> i32 {
+        return 1;
+    }
+
+    fn name(&self) -> i32 {
+        return 1;
+    }
+}
+
+impl Bag<String> {
+    fn kind(&self) -> i32 {
+        return 2;
+    }
+}
+
+trait Name with () {
+    fn name(&self) -> String;
+}
+
+impl Name for Bag<String> {
+    fn name(&self) -> String {
+        return "bag";
+    }
+}
+
+fn nothing_settles_it() {
+    let bag = Bag::new();
+    let _n = bag.only();
+}
+
+fn settled_to_another_instance() {
+    let mut bag = Bag::new();
+    let _n = bag.only();
+    bag.add("x");
+}
+
+// No one declaration types a call that several may answer, so it does not wait.
+fn two_inherent_impls() {
+    let mut bag = Bag::new();
+    let _k = bag.kind();
+    bag.add("x");
+}
+
+fn an_inherent_and_a_trait_impl() {
+    let mut bag = Bag::new();
+    let _n = bag.name();
+    bag.add("x");
+}
+
+export fn run() {
+    nothing_settles_it();
+    settled_to_another_instance();
+    two_inherent_impls();
+    an_inherent_and_a_trait_impl();
+}
+
+__DATA__
+{
+    "compile_error": [
+        ":49:14: analysis error: cannot infer `Bag<T>` far enough to choose which `only` this calls; annotate it",
+        ":54:14: analysis error: no method 'only' found on type 'Bag<String>'",
+        ":61:14: analysis error: cannot infer `Bag<T>` far enough to choose which `kind` this calls; annotate it",
+        ":67:14: analysis error: cannot infer `Bag<T>` far enough to choose which `name` this calls; annotate it"
+    ],
+    "compile_error_count": 4
+}

@@ -1938,7 +1938,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// its arguments hold variables a pending call is still to answer: those
     /// whose target meets the receiver ([`Self::open_target_binding`]) and
     /// whose bounds may hold. Each comes with what its target binds there.
-    fn open_inherent_candidates(
+    pub(super) fn open_inherent_candidates(
         &self,
         receiver: TypeId,
         method_name: &str,
@@ -2621,34 +2621,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.select_trait_match(found_traits, method_name, receiver_type_id, span, probe)
     }
 
-    /// `lookup`, with an undecided selection reported at `span`, for a site
-    /// that cannot wait for the receiver or a closure argument to settle it.
-    pub(super) fn decide_now(
-        &mut self,
-        lookup: TraitLookup,
-        receiver: TypeId,
-        method_name: &str,
-        span: Span,
-    ) -> TraitLookup {
-        match lookup {
-            TraitLookup::Undecided(_) => {
-                self.report_undecided_selection(receiver, method_name, span);
-            }
-            TraitLookup::AwaitsClosureRow { .. } => {
-                let _ = self.emit(TypeError::CannotInferType {
-                    message: format!(
-                        "which `{method_name}` this calls depends on what its closure argument performs, which this call cannot wait for; pin the trait's arguments"
-                    ),
-                    span,
-                });
-            }
-            TraitLookup::Found(_) | TraitLookup::Missing | TraitLookup::Reported => {
-                return lookup;
-            }
-        }
-        TraitLookup::Reported
-    }
-
     /// Whether `lookup` leaves undecided a choice among reference blankets'
     /// `&self` methods of one trait, which answer only where the referent has
     /// no method of the name.
@@ -2659,7 +2631,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> bool {
         let live = match lookup {
             TraitLookup::Undecided(live) | TraitLookup::AwaitsClosureRow { live, .. } => live,
-            TraitLookup::Found(_) | TraitLookup::Missing | TraitLookup::Reported => return false,
+            TraitLookup::Found(_) | TraitLookup::Missing => return false,
         };
         let env = &self.tysys.trait_env;
         let headers: Option<Vec<&ImplHeader>> = live
@@ -2679,34 +2651,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && self
                 .trait_method_of(&decl, method_name)
                 .is_some_and(|(sig, _)| sig.self_kind == ast::SelfKind::Ref)
-    }
-
-    /// The trait's declaration a call waiting on `lookup` is typed by, with
-    /// `Self` as `declared_self`, where `lookup` leaves the impl undecided and
-    /// the call `can_wait`; otherwise `lookup`, decided now.
-    pub(super) fn wait_or_decide(
-        &mut self,
-        lookup: TraitLookup,
-        can_wait: bool,
-        declared_self: TypeId,
-        receiver: TypeId,
-        method_name: &str,
-        span: Span,
-    ) -> Result<(FqTraitName, MethodInfo), TraitLookup> {
-        let (live, agreed): (&[Option<DefId>], &[Option<TypeId>]) = match &lookup {
-            TraitLookup::Undecided(live) => (live, &[]),
-            TraitLookup::AwaitsClosureRow { live, trait_args } => (live, trait_args),
-            TraitLookup::Found(_) | TraitLookup::Missing | TraitLookup::Reported => {
-                return Err(lookup);
-            }
-        };
-        if can_wait
-            && let Some(declared) =
-                self.trait_declared_info(live, agreed, declared_self, method_name)
-        {
-            return Ok(declared);
-        }
-        Err(self.decide_now(lookup, receiver, method_name, span))
     }
 
     /// Report that `receiver` must settle further before a call of
@@ -3341,7 +3285,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// What the order says about this call (`docs/wep-2026-09-01-trait-resolution.md`).
     /// `None` only where the lowering cannot say the receiver, and no impl can
     /// be written for such a shape either — which `select_trait_match` asserts.
-    fn order_for_call(
+    pub(super) fn order_for_call(
         &self,
         type_key: &ImplTargetKey,
         receiver_type_id: Option<TypeId>,
