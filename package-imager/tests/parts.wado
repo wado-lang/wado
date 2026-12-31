@@ -1,4 +1,31 @@
-//! What the tests put a file together from.
+//! What the tests put a file together from, and what they see an image as.
+
+use { Color, Image, Samples, decode } from "../src/lib.wado";
+
+/// An image in samples of 8 bits.
+pub struct ByteImage {
+    pub width: i32,
+    pub height: i32,
+    pub color: Color,
+    pub samples: List<u8>,
+}
+
+impl ByteImage {
+    /// The image `file` holds.
+    internal fn of(file: &ByteList) -> ByteImage {
+        let Image { width, height, color, samples } = decode(&file).unwrap();
+        return ByteImage { width, height, color, samples: samples.to_u8() };
+    }
+
+    internal fn image(&self) -> Image {
+        return Image {
+            width: self.width,
+            height: self.height,
+            color: self.color,
+            samples: Samples::U8(self.samples),
+        };
+    }
+}
 
 internal fn joined(parts: List<ByteList>) -> ByteList {
     let mut bytes: ByteList = [];
@@ -30,6 +57,35 @@ internal fn webp(chunks: List<[ByteList, ByteList]>) -> ByteList {
     let mut file: ByteList = b"RIFF";
     file.push_le(body.len());
     file.extend(&body);
+    return file;
+}
+
+/// A TIFF of one strip, `data`, of a gray image of `width` by `height` samples
+/// of 8 bits, where `fields` states nothing else: each is a tag and its value.
+internal fn tiff(width: i32, height: i32, data: &ByteList, fields: List<[i32, i32]> = []) -> ByteList {
+    let mut stated: List<[i32, i32]> = [
+        [256, width],
+        [257, height],
+        [258, 8],
+        [262, 1],
+        [273, 8],
+        [279, data.len()],
+    ];
+    for let field of fields {
+        stated = stated.into_iter().filter(|s| s.0 != field.0).collect();
+        stated.push(field);
+    }
+    let mut file: ByteList = b"II*\x00";
+    file.push_le(8 + data.len());
+    file.extend(&data);
+    file.push_le(stated.len() as u16);
+    for let [tag, value] of stated {
+        file.push_le(tag as u16);
+        file.push_le(4 as u16);
+        file.push_le(1);
+        file.push_le(value);
+    }
+    file.push_le(0);
     return file;
 }
 

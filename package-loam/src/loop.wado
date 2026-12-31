@@ -238,9 +238,6 @@ fn is_true(scope: &Checked, tensor: &String) -> bool {
 /// The first value of the carried input `declared`, value `index` of `node`'s.
 fn first_value(node: &Node, index: i32, declared: &ValueInfo, scope: &Checked) -> Result<Holder, InferError> {
     let x = node.inputs[index + 2];
-    if !node.has_operand(index + 2) {
-        return Result::Err(refusal(&node, `names no first value of ${declared.name}`));
-    }
     if let Some(h) = scope.holders.get(x) && h matches { { form: _::Sequence, extents: null, .. } } {
         return Result::Ok(h);
     }

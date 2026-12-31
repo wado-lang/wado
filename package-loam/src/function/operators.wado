@@ -274,7 +274,7 @@ impl Operator for ConcatOp {
 
     fn read(node: &Decomposed) -> Result<ConcatOp, String> {
         return Result::Ok(ConcatOp {
-            inputs: node.operands_from(0),
+            inputs: node.operands_from(0)?,
             axis: node.int_attr("axis")?,
             concat_result: node.output(0),
         });
@@ -1028,7 +1028,7 @@ impl Operator for LoopOp {
         return Result::Ok(LoopOp {
             m: node.optional(0),
             cond: node.optional(1),
-            v_initial: node.operands_from(2),
+            v_initial: node.operands_from(2)?,
             body: node.graph_attr("body")?,
             v_final_and_scan_outputs: node.outputs_from(0),
         });
@@ -1121,7 +1121,7 @@ impl Operator for MaxOp {
 
     fn read(node: &Decomposed) -> Result<MaxOp, String> {
         return Result::Ok(MaxOp {
-            data_0: node.operands_from(0),
+            data_0: node.operands_from(0)?,
             max: node.output(0),
         });
     }
@@ -1197,7 +1197,7 @@ impl Operator for MeanOp {
 
     fn read(node: &Decomposed) -> Result<MeanOp, String> {
         return Result::Ok(MeanOp {
-            data_0: node.operands_from(0),
+            data_0: node.operands_from(0)?,
             mean: node.output(0),
         });
     }
@@ -1215,7 +1215,7 @@ impl Operator for MinOp {
 
     fn read(node: &Decomposed) -> Result<MinOp, String> {
         return Result::Ok(MinOp {
-            data_0: node.operands_from(0),
+            data_0: node.operands_from(0)?,
             min: node.output(0),
         });
     }
@@ -2143,7 +2143,7 @@ impl Operator for SumOp {
 
     fn read(node: &Decomposed) -> Result<SumOp, String> {
         return Result::Ok(SumOp {
-            data_0: node.operands_from(0),
+            data_0: node.operands_from(0)?,
             sum: node.output(0),
         });
     }
@@ -2487,7 +2487,7 @@ impl Operator for ScanOp {
 
     fn read(node: &Decomposed) -> Result<ScanOp, String> {
         return Result::Ok(ScanOp {
-            initial_state_and_scan_inputs: node.operands_from(node.placed([[8, 1], [9, 0]])),
+            initial_state_and_scan_inputs: node.operands_from(node.placed([[8, 1], [9, 0]]))?,
             sequence_lens: node.optional(node.placed([[8, 0], [9, -1]])),
             body: node.graph_attr("body")?,
             num_scan_inputs: node.int_attr("num_scan_inputs")?,
@@ -3597,7 +3597,7 @@ impl Operator for SequenceConstructOp {
 
     fn read(node: &Decomposed) -> Result<SequenceConstructOp, String> {
         return Result::Ok(SequenceConstructOp {
-            inputs: node.operands_from(0),
+            inputs: node.operands_from(0)?,
             output_sequence: node.output(0),
         });
     }
@@ -3766,7 +3766,7 @@ impl Operator for EinsumOp {
 
     fn read(node: &Decomposed) -> Result<EinsumOp, String> {
         return Result::Ok(EinsumOp {
-            inputs: node.operands_from(0),
+            inputs: node.operands_from(0)?,
             equation: node.string_attr("equation")?,
             output: node.output(0),
         });
@@ -4234,7 +4234,7 @@ impl Operator for SequenceMapOp {
     fn read(node: &Decomposed) -> Result<SequenceMapOp, String> {
         return Result::Ok(SequenceMapOp {
             input_sequence: node.required(0)?,
-            additional_inputs: node.operands_from(1),
+            additional_inputs: node.operands_from(1)?,
             body: node.graph_attr("body")?,
             out_sequence: node.outputs_from(0),
         });
@@ -5108,7 +5108,7 @@ impl Operator for AiOnnxPreviewTrainingAdagradOp {
         return Result::Ok(AiOnnxPreviewTrainingAdagradOp {
             r: node.required(0)?,
             t: node.required(1)?,
-            inputs: node.operands_from(2),
+            inputs: node.operands_from(2)?,
             decay_factor: node.float_attr("decay_factor")?,
             epsilon: node.float_attr("epsilon")?,
             norm_coefficient: node.float_attr("norm_coefficient")?,
@@ -5138,7 +5138,7 @@ impl Operator for AiOnnxPreviewTrainingAdamOp {
         return Result::Ok(AiOnnxPreviewTrainingAdamOp {
             r: node.required(0)?,
             t: node.required(1)?,
-            inputs: node.operands_from(2),
+            inputs: node.operands_from(2)?,
             alpha: node.float_attr("alpha")?,
             beta: node.float_attr("beta")?,
             epsilon: node.float_attr("epsilon")?,
@@ -5164,7 +5164,7 @@ impl Operator for AiOnnxPreviewTrainingGradientOp {
 
     fn read(node: &Decomposed) -> Result<AiOnnxPreviewTrainingGradientOp, String> {
         return Result::Ok(AiOnnxPreviewTrainingGradientOp {
-            inputs: node.operands_from(0),
+            inputs: node.operands_from(0)?,
             xs: node.strings_attr("xs")?,
             y: node.string_attr("y")?,
             zs: node.strings_given("zs")?,
@@ -5193,7 +5193,7 @@ impl Operator for AiOnnxPreviewTrainingMomentumOp {
         return Result::Ok(AiOnnxPreviewTrainingMomentumOp {
             r: node.required(0)?,
             t: node.required(1)?,
-            inputs: node.operands_from(2),
+            inputs: node.operands_from(2)?,
             alpha: node.float_attr("alpha")?,
             beta: node.float_attr("beta")?,
             mode: node.string_attr("mode")?,
@@ -5328,7 +5328,7 @@ impl Operator for AiOnnxMlFeatureVectorizerOp {
 
     fn read(node: &Decomposed) -> Result<AiOnnxMlFeatureVectorizerOp, String> {
         return Result::Ok(AiOnnxMlFeatureVectorizerOp {
-            x: node.operands_from(0),
+            x: node.operands_from(0)?,
             inputdimensions: node.ints_given("inputdimensions")?,
             y: node.output(0),
         });
@@ -5868,7 +5868,7 @@ impl Operator for ComMicrosoftAttentionResidualOp {
         return Result::Ok(ComMicrosoftAttentionResidualOp {
             query: node.required(0)?,
             output_norm_weight: node.optional(1),
-            sources: node.operands_from(2),
+            sources: node.operands_from(2)?,
             epsilon: node.float_attr("epsilon")?,
             normalize_values: node.int_attr("normalize_values")?,
             output_norm_epsilon: node.float_attr("output_norm_epsilon")?,
@@ -6869,7 +6869,7 @@ impl Operator for ComMicrosoftEPContextOp {
 
     fn read(node: &Decomposed) -> Result<ComMicrosoftEPContextOp, String> {
         return Result::Ok(ComMicrosoftEPContextOp {
-            inputs: node.operands_from(0),
+            inputs: node.operands_from(0)?,
             embed_mode: node.int_attr("embed_mode")?,
             ep_cache_context: node.string_given("ep_cache_context")?,
             ep_sdk_version: node.string_given("ep_sdk_version")?,
@@ -9726,7 +9726,7 @@ impl Operator for ComMicrosoftQLinearConcatOp {
         return Result::Ok(ComMicrosoftQLinearConcatOp {
             y_scale: node.required(0)?,
             y_zero_point: node.required(1)?,
-            inputs: node.operands_from(2),
+            inputs: node.operands_from(2)?,
             axis: node.int_attr("axis")?,
             y: node.output(0),
         });
@@ -10875,7 +10875,7 @@ impl Operator for ComMicrosoftSnpeOp {
 
     fn read(node: &Decomposed) -> Result<ComMicrosoftSnpeOp, String> {
         return Result::Ok(ComMicrosoftSnpeOp {
-            inputs: node.operands_from(0),
+            inputs: node.operands_from(0)?,
             dlc: node.string_attr("DLC")?,
             notes: node.string_given("notes")?,
             snpe_version: node.string_given("snpe_version")?,
@@ -11581,7 +11581,7 @@ impl Operator for ComMicrosoftIsAllFiniteOp {
 
     fn read(node: &Decomposed) -> Result<ComMicrosoftIsAllFiniteOp, String> {
         return Result::Ok(ComMicrosoftIsAllFiniteOp {
-            input: node.operands_from(0),
+            input: node.operands_from(0)?,
             isinf_only: node.int_attr("isinf_only")?,
             isnan_only: node.int_attr("isnan_only")?,
             output: node.output(0),

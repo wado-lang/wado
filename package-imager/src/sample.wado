@@ -1,0 +1,110 @@
+//! The samples of an image, of 8 or of 16 bits each.
+
+/// The samples of an image, one after another.
+pub variant Samples {
+    U8(List<u8>),
+    U16(List<u16>),
+}
+
+impl Samples {
+    /// How many samples there are, whatever their depth.
+    pub fn len(&self) -> i32 {
+        return match &self {
+            U8(samples) => samples.len(),
+            U16(samples) => samples.len(),
+        };
+    }
+
+    /// The samples in 8 bits, each the nearest.
+    pub fn to_u8(&self) -> List<u8> {
+        return match &self {
+            U8(samples) => samples,
+            U16(samples) => scaled::<u16, u8>(&samples),
+        };
+    }
+
+    /// The samples in 16 bits, which every sample of 8 bits has an equal in.
+    pub fn to_u16(&self) -> List<u16> {
+        return match &self {
+            U8(samples) => scaled::<u8, u16>(&samples),
+            U16(samples) => samples,
+        };
+    }
+}
+
+fn scaled<S: Sample, T: Sample>(samples: &List<S>) -> List<T> {
+    let mut nearest = List::<T>::with_capacity(samples.len());
+    for let sample of &samples {
+        nearest.push(to_sample::<T>(sample.value(), S::most()));
+    }
+    return nearest;
+}
+
+/// What a decoder makes a sample as: `u8` or `u16`.
+pub trait Sample with () {
+    /// The sample of full intensity, or of full opacity.
+    fn most() -> i64;
+
+    /// `value`, of `0..=most()`, as a sample.
+    fn of(value: i64) -> Self;
+
+    fn value(&self) -> i64;
+
+    fn all(samples: List<Self>) -> Samples;
+}
+
+impl Sample for u8 {
+    fn most() -> i64 {
+        return 255;
+    }
+
+    fn of(value: i64) -> u8 {
+        return value as u8;
+    }
+
+    fn value(&self) -> i64 {
+        return self as i64;
+    }
+
+    fn all(samples: List<u8>) -> Samples {
+        return Samples::U8(move samples);
+    }
+}
+
+impl Sample for u16 {
+    fn most() -> i64 {
+        return 65535;
+    }
+
+    fn of(value: i64) -> u16 {
+        return value as u16;
+    }
+
+    fn value(&self) -> i64 {
+        return self as i64;
+    }
+
+    fn all(samples: List<u16>) -> Samples {
+        return Samples::U16(move samples);
+    }
+}
+
+/// Whether an image takes 16 bits for a sample that a file has in `0..=most`, so
+/// that no two of the file's samples become one.
+internal fn is_deep(most: i64) -> bool {
+    return most > u8::most();
+}
+
+/// How many bytes an image stores a sample in.
+internal fn sample_bytes<S: Sample>() -> i32 {
+    return if is_deep(S::most()) { 2 } else { 1 };
+}
+
+/// `value`, of `0..=most`, as a sample. The PNG specification gives the most
+/// accurate scaling as "output = floor((input * MAXOUTSAMPLE / MAXINSAMPLE) +
+/// 0.5)", and the other formats leave theirs open.
+internal fn to_sample<S: Sample>(value: i64, most: i64) -> S
+    contract 0 <= value <= most && most > 0
+{
+    return S::of((value * 2 * S::most() + most) / (most * 2));
+}

@@ -1,11 +1,11 @@
 //! A plane of samples, what the image's pixels take from it where it has fewer
-//! samples than the image, and the images that planes make.
+//! samples than the image, and the rasters that planes make.
 
 use { LinearArray } from "core:linear";
 use { i16x8, i8x16 } from "core:simd";
 use { Canvas } from "./budget.wado";
-use { Image } from "./image.wado";
 use { LumaForm } from "./luma.wado";
+use { Raster } from "./raster.wado";
 
 /// Samples of one kind, in rows from the top.
 pub affine struct Plane {
@@ -151,8 +151,8 @@ impl PlaneRows {
     }
 }
 
-/// The gray image over `canvas` that `plane` gives.
-internal fn gray_image(plane: Plane, canvas: Canvas) -> Image<u8> {
+/// The gray raster over `canvas` that `plane` gives.
+internal fn gray_raster(plane: Plane, canvas: Canvas) -> Raster<u8> {
     let area = canvas.area();
     let mut rows = PlaneRows::of(move plane, area.width());
     let mut samples = List::<u8>::with_capacity(area.pixels());
@@ -160,13 +160,19 @@ internal fn gray_image(plane: Plane, canvas: Canvas) -> Image<u8> {
         rows.make(y);
         samples.extend(&rows.row.to_byte_list(area.width()));
     }
-    return Image::<u8>::of_samples(canvas, move samples);
+    return Raster::<u8>::of_samples(canvas, move samples);
 }
 
-/// The image over `canvas` whose colors `first`, `second` and `third` give: the
+/// The raster over `canvas` whose colors `first`, `second` and `third` give: the
 /// red, the green and the blue where `form` is null, else the luma and the chroma
 /// of the blue and of the red.
-internal fn color_image(first: Plane, second: Plane, third: Plane, canvas: Canvas, form: Option<LumaForm>) -> Image<u8> {
+internal fn color_raster(
+    first: Plane,
+    second: Plane,
+    third: Plane,
+    canvas: Canvas,
+    form: Option<LumaForm>,
+) -> Raster<u8> {
     let area = canvas.area();
     let width = area.width();
     let mut first = PlaneRows::of(move first, width);
@@ -194,7 +200,7 @@ internal fn color_image(first: Plane, second: Plane, third: Plane, canvas: Canva
         }
         samples.extend(&pixels.to_byte_list(width * 3));
     }
-    return Image::<u8>::of_samples(canvas, move samples);
+    return Raster::<u8>::of_samples(canvas, move samples);
 }
 
 /// Write 16 pixels at `at`.

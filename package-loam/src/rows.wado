@@ -172,11 +172,11 @@ pub fn folded_rows(shape: &Shape, out: &Shape, rows: &String) -> Option<Shape> {
 /// Whether `operation`, reading the tensors each row's lengths computed, keeps
 /// them apart: an elementwise operation, a regrouping, or a gather by them.
 fn keeps_lifted(operation: &CoreNode, read: &List<String>) -> bool {
-    let facts = operation.op.facts();
-    if let Some(axis) = facts.gather_axis {
-        return axis == 0 && !read.contains(&operation.operands[0]);
-    }
-    return facts.elementwise || operation.op matches { Computed(Reshape(_) | Carry(_)) };
+    return match operation.op.facts().placing {
+        _::Elementwise | _::Regrouped => true,
+        Gathered(axis) => axis == 0 && !read.contains(&operation.operands[0]),
+        _::Own => false,
+    };
 }
 
 /// The rows' own lengths as one batch reads them: along `rows`, counted by
@@ -412,8 +412,8 @@ impl Judge {
             return self.value(&delta);
         }
         let read = lifted_operands(&operation, &lifted);
-        let facts = op.facts();
-        if facts.elementwise {
+        let placing = op.facts().placing;
+        if placing matches { _::Elementwise } {
             // An elementwise operation keeps the rows apart, and folds them
             // into the output's axis where it has one.
             if read.is_empty() {
@@ -438,7 +438,7 @@ impl Judge {
                 return lifted_read(&lifted, &read[0]);
             }
             plan.lowers(&output, RowLowering::Lifted(read), &mut lifted);
-            if let Some(axis) = facts.gather_axis {
+            if let Gathered(axis) = placing {
                 return self.gathered(&shapes[operation.operands[0]], axis);
             }
             return null;

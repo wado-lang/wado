@@ -1,30 +1,16 @@
 use { Rng, Seed, Seedable, Xoshiro256pp } from "core:prng";
-use { Color, Image, Sample, decode_png, encode_png } from "../src/lib.wado";
+use { Color, Image, Samples, decode_png, encode_png } from "../src/lib.wado";
 
-/// An image whose samples are a gradient in its upper half, and drawn at random
-/// in its lower.
-fn drawn<S: Sample>(width: i32, height: i32, color: Color) -> Image<S> {
-    let mut image = Image::<S>::new(width, height, color);
+/// The numbers of `0..=most` that a gradient has, and then as many drawn at
+/// random.
+fn drawn(count: i32, most: i32) -> List<i32> {
     let mut random = Xoshiro256pp::from_seed(Seed::from_u64(7));
-    for let i of 0..<image.samples.len() {
-        let value = (if i < image.samples.len() / 2 { i * 3 } else { random.random_range(0..<65536) }) as i64;
-        image.samples[i] = S::of(value % (S::most() + 1));
+    let mut numbers: List<i32> = [];
+    for let i of 0..<count {
+        let number = if i < count / 2 { i * 3 } else { random.random_range(0..<65536) };
+        numbers.push(number % (most + 1));
     }
-    return image;
-}
-
-fn is_kept<S: Sample>(width: i32, height: i32, color: Color) -> bool {
-    let image = drawn::<S>(width, height, color);
-    let back = decode_png::<S>(&encode_png(&image)).unwrap();
-    if back.width != width || back.height != height || back.color != color {
-        return false;
-    }
-    for let i of 0..<image.samples.len() {
-        if back.samples[i].value() != image.samples[i].value() {
-            return false;
-        }
-    }
-    return true;
+    return numbers;
 }
 
 test "a PNG holds every sample of its image" {
@@ -35,24 +21,31 @@ test "a PNG holds every sample of its image" {
             [9, 1],
             [17, 13],
         ] as List<[i32, i32]> {
-            assert is_kept::<u8>(width, height, color), `${width} by ${height}, ${color}`;
-            assert is_kept::<u16>(width, height, color), `${width} by ${height}, ${color}`;
+            let count = width * height * color.channels();
+            for let samples of [
+                Samples::U8(drawn(count, 255).into_iter().map(|v| v as u8).collect()),
+                Samples::U16(drawn(count, 65535).into_iter().map(|v| v as u16).collect()),
+            ] as List<Samples> {
+                let image = Image { width, height, color, samples };
+                assert decode_png(&encode_png(&image)).unwrap() == image, `${width} by ${height}, ${color}`;
+            }
         }
     }
 }
 
 test "the smallest PNG" {
-    let mut image = Image::<u16>::new(1, 1, Color::Gray);
-    image.samples[0] = 0x1234;
-    let file = encode_png(&image);
+    let file = encode_png(&Image { width: 1, height: 1, color: Color::Gray, samples: Samples::U16([0x1234]) });
     // The size, a depth of 16 bits, and the color type gray.
     assert (file.slice(16, 29).to_list() as ByteList).to_hex() == "00000001000000011000000000";
 }
 
+#[expect_trap]
+test "a size whose pixels pass 32 bits is not that of no samples" {
+    encode_png(&Image { width: 65536, height: 65536, color: Color::Gray, samples: Samples::U8([]) });
+}
+
 test "filters make a gradient of 64 KiB small" {
-    let mut image = Image::<u8>::new(256, 256, Color::Gray);
-    for let i of 0..<image.samples.len() {
-        image.samples[i] = (i % 256 * 7 + i / 256 * 13 & 0xFF) as u8;
-    }
+    let samples = (0..<65536).into_iter().map(|i| (i % 256 * 7 + i / 256 * 13 & 0xFF) as u8).collect::<List<u8>>();
+    let image = Image { width: 256, height: 256, color: Color::Gray, samples: Samples::U8(samples) };
     assert encode_png(&image).len() < 2000;
 }

@@ -158,7 +158,7 @@ fn read_size(segment: &mut Reader, budget: &mut Budget) -> Result<[Codestream, G
     let mut held = 0 as i64;
     for let _ of 0..<count {
         let component = StreamComponent::read(&mut segment, &rect, held, &mut budget)?;
-        held += component.len() as i64;
+        held += component.len() as i64 * component.depth.div_ceil(8) as i64;
         components.push(move component);
     }
     return Result::Ok([
