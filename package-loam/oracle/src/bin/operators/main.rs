@@ -384,10 +384,9 @@ fn rounds_nothing(node: &Node) -> bool {
         | "ReverseSequence" | "Round" | "Scatter" | "Shape" | "Shrink" | "Sign" | "Size"
         | "Slice" | "SpaceToDepth" | "Split" | "Squeeze" | "TensorScatter" | "ThresholdedRelu"
         | "Tile" | "Transpose" | "Unsqueeze" | "Where" | "Xor" => true,
-        "com.microsoft.MaxpoolWithMask" => true,
         "ScatterElements" | "ScatterND" => node.attr("reduction").is_none(),
         "ReduceProd" | "ReduceSum" => node.attr("noop_with_empty_axes").is_some(),
-        _ => false,
+        op => op == "com.microsoft.MaxpoolWithMask",
     }
 }
 
