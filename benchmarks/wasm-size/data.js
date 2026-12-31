@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798735674072,
+  "lastUpdate": 1798757709951,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108625,6 +108625,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 341443,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f216053bd991182c02a54bf80873f89bc1658f70",
+          "message": "Merge pull request #3445 from wado-lang/gfx/intelligent-albattani-trldge\n\nrefactor(compiler): compile a standard library function to the same body in every program",
+          "timestamp": "2026-12-31T21:34:35Z",
+          "tree_id": "3df9cfe4be7ad0bfe4a72631dbb7c73036764ce6",
+          "url": "https://github.com/wado-lang/wado/commit/f216053bd991182c02a54bf80873f89bc1658f70"
+        },
+        "date": 1798757708787,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341433,
             "unit": "bytes"
           }
         ]
