@@ -2579,6 +2579,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         TypeTable::UNKNOWN
     }
 
+    /// One turn of `for_of`: its binding takes `element`, then its body runs.
+    fn resolve_turn_of(&mut self, for_of: &ForOfStmt, element: TypeId, ctx: &mut FunctionContext) {
+        let mut scope = ctx.enter_scope();
+        self.resolve_let_pattern(
+            &for_of.binding,
+            element,
+            for_of.is_mut,
+            for_of.span,
+            BindingSite::ForOf,
+            &mut scope,
+        );
+        self.resolve_block(&for_of.body, &mut scope, None);
+    }
+
     /// Resolve a for-of loop.
     ///
     /// For tuples: compile-time expansion (one copy of the body per element).
@@ -2595,16 +2609,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !is_enumerate && let Some(kind) = self.walk_lends(actual_iterable) {
             self.record_desugar(for_of.id, DesugarKind::ForOfWalk);
             let lent = (self.tysys.type_table.borrow_mut()).make_ref_of(kind, iterable_type_id);
-            let mut scope = ctx.enter_scope();
-            self.resolve_let_pattern(
-                &for_of.binding,
-                lent,
-                for_of.is_mut,
-                for_of.span,
-                BindingSite::ForOf,
-                &mut scope,
-            );
-            self.resolve_block(&for_of.body, &mut scope, None);
+            self.resolve_turn_of(for_of, lent, ctx);
             return;
         }
         self.record_handed_out(actual_iterable, iterable_type_id, ctx);
@@ -2625,16 +2630,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_desugar(for_of.id, DesugarKind::ForOfNever);
             let binding_type =
                 (self.tysys.type_table.borrow_mut()).step_binding(is_enumerate, element);
-            let mut scope = ctx.enter_scope();
-            self.resolve_let_pattern(
-                &for_of.binding,
-                binding_type,
-                for_of.is_mut,
-                for_of.span,
-                BindingSite::ForOf,
-                &mut scope,
-            );
-            self.resolve_block(&for_of.body, &mut scope, None);
+            self.resolve_turn_of(for_of, binding_type, ctx);
             return;
         }
 
@@ -2703,16 +2699,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.record_desugar(for_of.id, DesugarKind::ForOfIterator);
                 let item_type = walk.item_type;
                 self.sem.types.for_of_index_walks.insert(for_of.id, walk);
-                let mut scope = ctx.enter_scope();
-                self.resolve_let_pattern(
-                    &for_of.binding,
-                    item_type,
-                    for_of.is_mut,
-                    for_of.span,
-                    BindingSite::ForOf,
-                    &mut scope,
-                );
-                self.resolve_block(&for_of.body, &mut scope, None);
+                self.resolve_turn_of(for_of, item_type, ctx);
                 return;
             }
             // Check that the iterable type implements IntoIterator
@@ -3233,19 +3220,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // Reify rebuilds the
         // `$for_of_N: { let mut $iter = …; loop { match $iter.next() { … } } }`
-        // shape from the AST + the recorded `ForOfIteratorInfo`. This walk binds
-        // the loop variable (preserving the binding's real `AstId`) and walks
-        // the body for its facts.
-        let mut scope = ctx.enter_scope();
-        self.resolve_let_pattern(
-            &for_of.binding,
-            item_type,
-            for_of.is_mut,
-            span,
-            BindingSite::ForOf,
-            &mut scope,
-        );
-        self.resolve_block(&for_of.body, &mut scope, None);
+        // shape from the AST + the recorded `ForOfIteratorInfo`.
+        self.resolve_turn_of(for_of, item_type, ctx);
     }
 
     /// How the loop advances `iterable` where it is, where it is a place

@@ -427,6 +427,56 @@ fn bare_break(span: Span) -> TirStmt {
     )
 }
 
+/// One turn of `for_of`: `pattern` takes `lent`, then `body` runs.
+fn turn_of(
+    for_of: &ast::ForOfStmt,
+    pattern: TirPattern,
+    lent: TirExpr,
+    body: TirBlock,
+) -> TirBlock {
+    let span = for_of.span;
+    let body_type = body.tail_expr().map_or(TypeTable::UNIT, |e| e.type_id);
+    let body = TirExpr::new(TirExprKind::Block(body), body_type, span);
+    let stmts = match pattern {
+        TirPattern::Binding {
+            name,
+            local_index,
+            type_id,
+        } => vec![
+            TirStmt::new(
+                TirStmtKind::Let {
+                    name,
+                    local_index,
+                    is_mut: for_of.is_mut,
+                    type_id,
+                    value: Some(lent),
+                    storage: LetStorage::Planned,
+                },
+                span,
+            ),
+            TirStmt::new(TirStmtKind::Expr(body), span),
+        ],
+        pattern => vec![TirStmt::new(
+            TirStmtKind::Expr(TirExpr::new(
+                TirExprKind::Match {
+                    expr: Box::new(lent),
+                    arms: vec![TirMatchArm {
+                        pattern,
+                        guard: None,
+                        body,
+                        span,
+                        consumes: true,
+                    }],
+                },
+                body_type,
+                span,
+            )),
+            span,
+        )],
+    };
+    TirBlock::new(stmts, span)
+}
+
 /// `if !cond { break; }`, a loop's exit test.
 fn break_unless(cond: TirExpr, cond_span: Span, span: Span) -> TirStmt {
     let neg_cond = not_expr(cond, cond_span);
@@ -3886,46 +3936,9 @@ impl<'a> Reify<'a> {
             &mut scope,
         );
         let body = self.reify_block(&for_of.body, &mut scope, None);
-        let turn = match pattern {
-            TirPattern::Binding {
-                name,
-                local_index,
-                type_id,
-            } => {
-                let head = TirStmtKind::Let {
-                    name,
-                    local_index,
-                    is_mut: for_of.is_mut,
-                    type_id,
-                    value: Some(*lent),
-                    storage: LetStorage::Planned,
-                };
-                let mut stmts = vec![TirStmt::new(head, span)];
-                stmts.extend(body.stmts);
-                stmts
-            }
-            pattern => {
-                let body_type = body.tail_expr().map_or(TypeTable::UNIT, |e| e.type_id);
-                let arm = TirMatchArm {
-                    pattern,
-                    guard: None,
-                    body: TirExpr::new(TirExprKind::Block(body), body_type, span),
-                    span,
-                    consumes: true,
-                };
-                let matched = TirExprKind::Match {
-                    expr: lent,
-                    arms: vec![arm],
-                };
-                vec![TirStmt::new(
-                    TirStmtKind::Expr(TirExpr::new(matched, body_type, span)),
-                    span,
-                )]
-            }
-        };
         TirStmt::new(
             TirStmtKind::Loop {
-                body: TirBlock::new(turn, span),
+                body: turn_of(for_of, pattern, *lent, body),
             },
             span,
         )
@@ -3996,49 +4009,10 @@ impl<'a> Reify<'a> {
             );
             (pattern, self.reify_block(&for_of.body, &mut scope, None))
         };
-        let body_type = body.tail_expr().map_or(TypeTable::UNIT, |e| e.type_id);
-        let body = TirExpr::new(TirExprKind::Block(body), body_type, span);
-        let bound = match pattern {
-            TirPattern::Binding {
-                name,
-                local_index,
-                type_id,
-            } => vec![
-                TirStmt::new(
-                    TirStmtKind::Let {
-                        name,
-                        local_index,
-                        is_mut: for_of.is_mut,
-                        type_id,
-                        value: Some(lent),
-                        storage: LetStorage::Planned,
-                    },
-                    span,
-                ),
-                TirStmt::new(TirStmtKind::Expr(body), span),
-            ],
-            pattern => vec![TirStmt::new(
-                TirStmtKind::Expr(TirExpr::new(
-                    TirExprKind::Match {
-                        expr: Box::new(lent),
-                        arms: vec![TirMatchArm {
-                            pattern,
-                            guard: None,
-                            body,
-                            span,
-                            consumes: true,
-                        }],
-                    },
-                    body_type,
-                    span,
-                )),
-                span,
-            )],
-        };
         turn.push(TirStmt::new(
             TirStmtKind::LabeledBlock {
                 label: turn_label,
-                block: TirBlock::new(bound, span),
+                block: turn_of(for_of, pattern, lent, body),
             },
             span,
         ));

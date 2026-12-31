@@ -258,6 +258,14 @@ pub(crate) struct DeclSig {
     pub(crate) own_effects: Vec<EffectParam>,
 }
 
+/// How a function gives its caller what it produces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandsOver {
+    Returned,
+    Lent,
+    Each,
+}
+
 /// The type of a call of a declaration that writes `written` as its return type
 /// and lends it as `lends` says.
 pub(crate) fn call_type(
@@ -782,6 +790,14 @@ impl DeclSig {
     /// The slots, as bare ids.
     pub(crate) fn type_param_ids(&self) -> Vec<TypeId> {
         self.type_params.iter().map(|(_, id)| *id).collect()
+    }
+
+    pub(crate) fn hands_over(&self) -> HandsOver {
+        match self.lends {
+            Some(_) if self.walks => HandsOver::Each,
+            Some(_) => HandsOver::Lent,
+            None => HandsOver::Returned,
+        }
     }
 
     /// The return type as the declaration writes it, `()` where it writes none.

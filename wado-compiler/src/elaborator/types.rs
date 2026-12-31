@@ -16,6 +16,7 @@ use crate::elaborator::call::DefaultTypeBinding;
 use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
 use crate::elaborator::sem::types::{ClosureLend, LendReason};
+use crate::elaborator::sig::HandsOver;
 use crate::elaborator::trait_query::BoundUnmet;
 use crate::elaborator::typecheck::LendHint;
 use crate::elaborator::tysys::TypeSystem;
@@ -1708,12 +1709,13 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// A method that lends its result where the trait's declaration returns it,
-    /// or the other way round.
-    LendsUnlikeTrait {
+    /// A method that hands its result over another way than the trait's
+    /// declaration does.
+    HandsOverUnlikeTrait {
         trait_name: String,
         method_name: String,
-        lends: bool,
+        expected: HandsOver,
+        found: HandsOver,
         span: Span,
     },
 
@@ -3566,8 +3568,8 @@ impl TypeError {
                     ),
                     ReturnKeyword::Yield => (
                         Code::ProjectionInvalid,
-                        "a projection, a function whose return type is a `&` or `&mut`",
-                        "each path ends past its `yield`",
+                        "a function whose result is a `&` or `&mut`",
+                        "lend the place with `yield` instead",
                     ),
                     ReturnKeyword::Return => {
                         unreachable!("a body that delivers with `return` takes it and `?`")
@@ -3600,16 +3602,22 @@ impl TypeError {
                     *span,
                 ),
             },
-            TypeError::LendsUnlikeTrait {
+            TypeError::HandsOverUnlikeTrait {
                 trait_name,
                 method_name,
-                lends,
+                expected,
+                found,
                 span,
             } => {
-                let (does, declares) = if *lends {
-                    ("lends its result", "returns it")
-                } else {
-                    ("returns its result", "lends it")
+                let does = match found {
+                    HandsOver::Returned => "returns its result",
+                    HandsOver::Lent => "lends its result",
+                    HandsOver::Each => "yields each result",
+                };
+                let declares = match expected {
+                    HandsOver::Returned => "returns it",
+                    HandsOver::Lent => "lends it",
+                    HandsOver::Each => "yields each",
                 };
                 (
                     Code::ProjectionInvalid,
