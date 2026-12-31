@@ -2,14 +2,15 @@
 //! backward liveness walk per body plus small auxiliary scans. A handler
 //! reads twice, so skips.
 
-use std::cell::{OnceCell, RefCell};
+use std::borrow::Cow;
+use std::cell::OnceCell;
 
 use super::analyze::is_owned_value;
 use super::confine::ConfinedParams;
 use super::funcset::FuncKeySet;
 use super::observed::ObservedFields;
 use super::ownership::OwnedCalls;
-use super::points_to::{LocalReach, Locations, PointsTo};
+use super::points_to::{LocSet, PointsTo, SetId};
 use super::reach::StorageReach;
 use super::retention::{CallRetention, FunctorRows, RESULT, Retained};
 use super::{is_scalar_type, needs_value_copy};
@@ -125,7 +126,6 @@ pub fn analyze_ownership(
         frame: points_to
             .frame(&func.module_source, &func.name)
             .expect("the fold computes points-to over every body it analyzes"),
-        root_reach: RefCell::default(),
         exits: Vec::new(),
         loop_seeds: IndexMap::default(),
         reference_locals: all_locals
@@ -289,9 +289,9 @@ struct CallStart {
 
 /// What may be written while a callee holds an argument.
 struct CallWrites {
-    /// The locations, beyond [`PointsTo::global_reach`] where
+    /// The locations, beside [`PointsTo::global_reach`] where
     /// `beyond_handed`.
-    locations: IndexSet<u32>,
+    locations: LocSet,
     /// Whether a call that may write beyond what it is handed runs meanwhile,
     /// so whatever a global reaches is written too.
     beyond_handed: bool,
@@ -307,9 +307,9 @@ struct ShareSource {
 
 /// A write this body makes, and the locals live where it runs. A binding absent
 /// from `live` cannot observe the write: nothing reads it afterwards.
-struct Mutation<'a> {
+struct Mutation {
     path: AccessPath,
-    lands: Lands<'a>,
+    lands: Lands,
     /// The type of the place written, where the write names one: a write
     /// through a reference changes only storage a value of it reaches.
     written: Option<TypeId>,
@@ -322,14 +322,14 @@ struct Mutation<'a> {
 /// The storage a write lands in, as points-to resolves it: `path` alone names
 /// a reference's own slot where the write goes through it.
 #[derive(Clone, Copy)]
-enum Lands<'a> {
+enum Lands {
     /// The local's own location.
     Local(u32),
     /// What a place, or a handle a call writes through, denotes.
-    Place(Locations<'a>),
+    Place(SetId),
     /// What a handle reaches, at any depth: a callee's writes through it that
     /// no path re-roots may land past the handle's own storage.
-    Reach(Locations<'a>),
+    Reach(SetId),
 }
 
 /// A materialization that may take its aggregate's storage rather than copy it,
@@ -378,7 +378,7 @@ struct ShareInputs<'a> {
     at_write: Vec<OnceCell<IndexSet<u32>>>,
     /// The locations each mutation lands in, in `mutations` order, once a
     /// verdict asks.
-    landed: Vec<OnceCell<IndexSet<u32>>>,
+    landed: Vec<OnceCell<Cow<'a, LocSet>>>,
     /// The storage readable where each of `opaque_writes` runs, in order, once
     /// a verdict asks.
     at_opaque_write: Vec<OnceCell<IndexSet<u32>>>,
@@ -646,7 +646,7 @@ impl<'a> Analyzer<'a> {
 
     /// One binding's verdict. Each rests on facts the walk already has, so a
     /// chain needs no order: every binding on it answers for itself.
-    fn share_verdict(&self, local: u32, inputs: &ShareInputs<'_>) -> bool {
+    fn share_verdict(&self, local: u32, inputs: &ShareInputs<'a>) -> bool {
         let Some(ShareSource { path, binds }) = self.share_sources.get(&local) else {
             return false;
         };
@@ -823,7 +823,7 @@ impl<'a> Analyzer<'a> {
     /// Where a call of `func` writes through its argument `arg`: in what `arg`
     /// refers to where every write is one of its own fields, else anywhere it
     /// reaches.
-    fn call_lands(&self, func: &FunctionRef, arg: &TirExpr, position: u32) -> Lands<'a> {
+    fn call_lands(&self, func: &FunctionRef, arg: &TirExpr, position: u32) -> Lands {
         let handed = self.points_to.handed(arg);
         let writes = self.mod_ref.writes(&func.module_source, &func.name);
         let owner = field_owner(arg.type_id, self.type_table);
@@ -835,44 +835,41 @@ impl<'a> Analyzer<'a> {
     }
 
     /// The locations a write `lands` in.
-    fn landed(&self, lands: Lands<'_>) -> IndexSet<u32> {
-        self.landed_beside(lands, false)
+    fn landed(&self, lands: Lands) -> Cow<'a, LocSet> {
+        match lands {
+            Lands::Local(local) => {
+                let location = self
+                    .points_to
+                    .location(self.frame, local)
+                    .expect("the analysis gives every local a body writes a location");
+                Cow::Owned([location].into_iter().collect())
+            }
+            Lands::Place(set) => Cow::Borrowed(self.points_to.locations(set)),
+            Lands::Reach(set) => Cow::Borrowed(self.points_to.reach(set)),
+        }
     }
 
-    /// [`Self::landed`], for a reader that consults what the globals reach as
-    /// well where `beyond_handed`.
-    fn landed_beside(&self, lands: Lands<'_>, beyond_handed: bool) -> IndexSet<u32> {
-        match lands {
-            Lands::Local(local) => [self
-                .points_to
-                .location(self.frame, local)
-                .expect("the analysis gives every local a body writes a location")]
-            .into_iter()
-            .collect(),
-            Lands::Place(set) => set.iter().collect(),
-            Lands::Reach(set) => self.points_to.reach_written(set.iter(), beyond_handed),
+    /// The locations any of `writes` lands in.
+    fn landed_together(&self, writes: impl Iterator<Item = Lands>) -> LocSet {
+        let mut landed = LocSet::default();
+        for lands in writes {
+            landed.union(&self.landed(lands));
         }
+        landed
     }
 
     /// Whether a write to `locations`, or where `beyond_handed` to what the
     /// globals reach, may meet `root`'s slot, where a `&mut` to it lands, or
     /// storage the value in it reaches. A root the analysis gives no location
     /// reaches anything.
-    fn root_reaches_written(
-        &self,
-        root: u32,
-        locations: &IndexSet<u32>,
-        beyond_handed: bool,
-    ) -> bool {
-        let mut cache = self.root_reach.borrow_mut();
-        let reached = cache.entry(root).or_insert_with(|| {
-            let slot = self.points_to.location(self.frame, root)?;
-            Some((slot, self.points_to.local_reach(self.frame, root)))
-        });
-        let Some((slot, reach)) = reached else {
+    fn root_reaches_written(&self, root: u32, locations: &LocSet, beyond_handed: bool) -> bool {
+        let Some(slot) = self.points_to.location(self.frame, root) else {
             return true;
         };
-        locations.contains(slot) || reach.meets(locations, beyond_handed)
+        locations.contains(slot)
+            || self
+                .points_to
+                .reaches_written(self.frame, root, locations, beyond_handed)
     }
 
     fn is_mutated_root(&self, local: u32) -> bool {
@@ -998,7 +995,7 @@ impl<'a> Analyzer<'a> {
     fn record_write(
         &mut self,
         place: &TirExpr,
-        lands: Lands<'a>,
+        lands: Lands,
         rebinds_place: bool,
         live: &IndexSet<u32>,
     ) {
@@ -1031,7 +1028,7 @@ impl<'a> Analyzer<'a> {
                     && !path.through_ref
                     && !self.reference_locals.contains(&path.root)
                     && let Some(location) = self.points_to.location(self.frame, path.root)
-                    && !self.landed(lands).contains(&location)
+                    && !self.landed(lands).contains(location)
                 {
                     continue;
                 }
@@ -1048,7 +1045,7 @@ impl<'a> Analyzer<'a> {
             // names nothing, so the write lands beyond what calls are handed,
             // as a callee's own such write does in `ModRef`.
             if self.mutations.len() == recorded {
-                let locations = self.landed(lands);
+                let locations = self.landed(lands).into_owned();
                 let beyond_handed = locations.is_empty();
                 self.beyond_handed_writes += usize::from(beyond_handed);
                 let written = CallWrites {
@@ -1707,7 +1704,7 @@ struct Analyzer<'a> {
     pending_writes: Vec<WriteCheck<'a>>,
     /// Where a call may write through every value handed to it, in walk order,
     /// so a check reads what the later arguments handed on.
-    handed: Vec<Lands<'a>>,
+    handed: Vec<Lands>,
     /// How many writes walked so far may land beyond what calls are handed,
     /// a call's or one to storage no local names, so a check sees whether one
     /// ran while the callee held its argument.
@@ -1718,9 +1715,6 @@ struct Analyzer<'a> {
     points_to: &'a PointsTo,
     /// This body's frame in `points_to`.
     frame: u32,
-    /// Each root `root_reaches_written` has asked of: its slot and what its
-    /// value reaches, or `None` where the analysis gives it no location.
-    root_reach: RefCell<IndexMap<u32, Option<(u32, LocalReach)>>>,
     exits: Vec<Exit>,
     /// Each loop's head as last solved, by its body.
     loop_seeds: IndexMap<*const TirBlock, LoopSeed>,
@@ -1756,7 +1750,7 @@ struct Analyzer<'a> {
     /// Those reads no path reads the local again after, with the local.
     final_reads: Vec<(&'a TirExpr, u32)>,
     /// Every write this body makes, with the locals live where it runs.
-    mutations: Vec<Mutation<'a>>,
+    mutations: Vec<Mutation>,
     /// Assignments to a place of an in-place type, decided once every reference
     /// this body takes is known.
     assign_sites: Vec<AssignSite<'a>>,
@@ -2696,25 +2690,29 @@ impl<'a> Analyzer<'a> {
         let frame = self.frame;
         let pt = self.points_to;
         let global = pt.global_reach();
-        let references: Vec<(u32, IndexSet<u32>)> = self
+        let locals: Vec<_> = self
+            .all_locals
+            .iter()
+            .filter_map(|&l| Some((l, pt.location(frame, l)?)))
+            .collect();
+        let references: Vec<(u32, &LocSet)> = self
             .all_locals
             .iter()
             .filter(|&&l| is_reference_local(func, l, self.type_table))
-            .map(|&l| (l, pt.local_targets(frame, l)))
+            .filter_map(|&l| Some((l, pt.local_targets(frame, l)?)))
             .collect();
+        // The locals whose storage, or a reference to it, a write to `written`
+        // may reach.
+        let locals_written = |written: &LocSet| -> IndexSet<u32> {
+            let slots = locals.iter().filter(|(_, slot)| written.contains(*slot));
+            let named = references.iter().filter(|(_, named)| named.meets(written));
+            slots
+                .map(|(l, _)| *l)
+                .chain(named.map(|(l, _)| *l))
+                .collect()
+        };
         // What a call writing beyond what it is handed may write.
-        let global_locals: IndexSet<u32> = self
-            .all_locals
-            .iter()
-            .copied()
-            .filter(|&l| pt.location(frame, l).is_some_and(|n| global.contains(&n)))
-            .chain(
-                references
-                    .iter()
-                    .filter(|(_, named)| named.iter().any(|n| global.contains(n)))
-                    .map(|(l, _)| *l),
-            )
-            .collect();
+        let global_locals = locals_written(global);
         for check in checks {
             let CallWrites {
                 locations,
@@ -2723,18 +2721,10 @@ impl<'a> Analyzer<'a> {
             let written = if is_reference_local(func, check.root, self.type_table) {
                 pt.reaches_written(frame, check.root, locations, *beyond_handed)
             } else {
-                let targets: IndexSet<u32> = global_locals
-                    .iter()
-                    .copied()
-                    .filter(|_| *beyond_handed)
-                    .chain(locations.iter().filter_map(|&n| pt.local_of(frame, n)))
-                    .chain(
-                        references
-                            .iter()
-                            .filter(|(_, named)| named.iter().any(|n| locations.contains(n)))
-                            .map(|(l, _)| *l),
-                    )
-                    .collect();
+                let mut targets = locals_written(locations);
+                if *beyond_handed {
+                    targets.extend(&global_locals);
+                }
                 storage_shared(paths, released, check.root, None, None, &targets)
             };
             if written {
@@ -2830,17 +2820,14 @@ impl<'a> Analyzer<'a> {
             .filter(|(i, _)| *i != own)
             .map(|(_, lands)| *lands);
         let recorded = self.mutations[since.mutations..].iter().map(|m| m.lands);
-        let mut written: IndexSet<u32> = handed
-            .chain(recorded)
-            .flat_map(|lands| self.landed_beside(lands, beyond_handed))
-            .collect();
+        let mut locations = self.landed_together(handed.chain(recorded));
         for i in since.opaque_writes..self.opaque_writes.len() {
             if since.noted != Some(i) {
-                written.extend(self.opaque_writes[i].0.locations.iter().copied());
+                locations.union(&self.opaque_writes[i].0.locations);
             }
         }
         CallWrites {
-            locations: written,
+            locations,
             beyond_handed,
         }
     }
@@ -2869,14 +2856,13 @@ impl<'a> Analyzer<'a> {
         live: &IndexSet<u32>,
     ) {
         let beyond_handed = self.beyond_handed_writes > start.beyond_handed_writes;
-        let locations = self.handed[start.handed..]
+        let unrecorded = self.handed[start.handed..]
             .iter()
             .enumerate()
             .filter(|(i, _)| !recorded(*i))
-            .flat_map(|(_, lands)| self.landed_beside(*lands, beyond_handed))
-            .collect();
+            .map(|(_, lands)| *lands);
         let written = CallWrites {
-            locations,
+            locations: self.landed_together(unrecorded),
             beyond_handed,
         };
         start.noted = Some(self.opaque_writes.len());
