@@ -564,7 +564,8 @@ theorem update_of_loop {fmt : «core:deflate/Format»} {data input : ByteArray} 
     (hroom : base + input.size * wide (data ++ input).size + 8 * (min (allowed out.size more) L + 273) + 1024 +
       wide (3 * w + 273) < 2 ^ 32) (hFo : 2 ^ 31 < F)
     (hloop : ∃ res mem', Wado.loop ({ z with output := { z.output with max := Int32.ofNat (allowed out.size more) } },
-        0, default) («core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»
+        0, default)
+        («core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»
           { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) }) mem F = .ok (res, mem') ∧
       LoopOut fmt data input Q { o with max := Int32.ofNat (allowed out.size more) } base (wide (data ++ input).size)
         0 (allowed out.size more) w .empty E run0 X t out default res mem') :

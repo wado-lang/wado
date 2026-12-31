@@ -507,7 +507,8 @@ def PieceOutH (data piece : ByteArray) (Q : Nat) (o : Output) (base' mx W : Nat)
     (2 ≤ (data ++ piece).size ∧ HdrOk (data ++ piece)[0]!.toNat (data ++ piece)[1]!.toNat ∧
       PieceOut .Zlib data piece 0 Q (withWin o (Int32.ofNat (hdrWin (data ++ piece) W))) base' 0 mx
         (hdrWin (data ++ piece) W) .empty E
-        (fun more => Zlib.Resume.rest ⟨data ++ more, hdrWin (data ++ piece) W⟩ ⟨16, .empty⟩) .empty 0 .empty (r, z') mem)
+        (fun more => Zlib.Resume.rest ⟨data ++ more, hdrWin (data ++ piece) W⟩ ⟨16, .empty⟩) .empty 0 .empty (r, z')
+        mem)
 
 /-- `decode_piece` on a zlib stream `PausedH` reads its header from what it
 kept and `piece`, the slice's bytes from `at`, as `PieceOutH` says. -/

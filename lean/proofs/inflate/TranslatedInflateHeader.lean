@@ -188,8 +188,9 @@ def CallOutH (data input : ByteArray) (Q : Nat) (o : Output) (base mx L W : Nat)
       (∃ e, res = .Err e ∧ e ≠ .TruncatedDeflateData) ∧ z'.failed = true) ∨
     (2 ≤ (data ++ input).size ∧ HdrOk (data ++ input)[0]!.toNat (data ++ input)[1]!.toNat ∧
       CallOut .Zlib data input Q (withWin o (Int32.ofNat (hdrWin (data ++ input) W))) base mx L
-        (hdrWin (data ++ input) W) E (fun more => Zlib.Resume.rest ⟨data ++ more, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩)
-        .empty 0 .empty (res, z') mem)
+        (hdrWin (data ++ input) W) E
+        (fun more => Zlib.Resume.rest ⟨data ++ more, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩) .empty 0 .empty (res, z')
+        mem)
 
 theorem room_keep {b q v m c : Nat} (h : b + q + 8 * (m + 273) + 1024 + c < 2 ^ 32) (hv : v ≤ q) :
     b + v + 8 * (ByteArray.empty.size + 273) + 1024 + c < 2 ^ 32 ∧
