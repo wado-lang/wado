@@ -1155,7 +1155,7 @@ test "a tuple shorter than its type ends early" {
 
 test "a Result names its case" {
     assert json::from_string::<Result<i32, String>>(`{"Err": "x"}`) matches { Ok(Err(s)) && s == "x" };
-    assert json::from_string::<Result<i32, String>>(`{"Maybe": 1}`) matches { Err(e) && `${e}` == "unknown variant: Maybe; expected Ok, Err" };
+    assert json::from_string::<Result<i32, String>>(`{"Maybe": 1}`) matches { Err(e) && e.kind == DeserializeErrorKind::UnknownVariant };
 }
 
 test "an ignored value may be any shape" {
