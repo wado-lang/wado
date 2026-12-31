@@ -254,11 +254,6 @@ impl Device {
     }
 }
 
-/// The attribute giving each device test longer than `wado test` does. A test
-/// compiles its case for the device, by XLA or a software driver, on the
-/// processors that compile the other tests' modules.
-const TIME_LIMIT: &str = "#[timeout(seconds = 60)]\n";
-
 /// An operator's definition, computing case `c`'s output from the tensors
 /// `given` names.
 type Definition = fn(c: &Spec, given: &Named) -> Values;
