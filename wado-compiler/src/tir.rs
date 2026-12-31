@@ -1556,8 +1556,9 @@ pub enum TirExprKind {
         /// Type arguments pinned for a generic function reference (either via
         /// turbofish `identity::<i32>` or inferred from an expected `fn(...)`
         /// type at the use site). Empty for non-generic function references.
-        /// Consumed by the monomorphizer, which queues the corresponding
-        /// instantiation and rewrites `name` to the mangled form.
+        /// The monomorphizer consumes them, queuing the instantiation and
+        /// rewriting `name` to its mangled form. It leaves those of a function
+        /// with no body, which has no instance.
         type_args: Vec<TypeId>,
         /// The function declaration referenced, as [`FunctionRef::template`].
         template: Option<Box<TemplateId>>,

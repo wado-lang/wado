@@ -81,9 +81,9 @@ impl Templates {
     }
 }
 
-/// Whether a call of `func` is pointed at an instance. A template with no body
-/// has nothing to instantiate: its call keeps the type arguments, so a builtin
-/// is one function whatever types it is called at.
+/// Whether a call of `func`, or a reference to it, is pointed at an instance. A
+/// template with no body has nothing to instantiate: each keeps its type
+/// arguments, so a builtin is one function whatever types it is called at.
 fn instantiates(func: &TirFunction) -> bool {
     func.is_template() && func.body.is_some()
 }
