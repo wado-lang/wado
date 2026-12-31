@@ -6,10 +6,11 @@ use { ImageError, malformed } from "./error.wado";
 use { END, Header } from "./jpeg2000_header.wado";
 use { Rect } from "./jpeg2000_packets.wado";
 use { StreamComponent, Tile } from "./jpeg2000_tile.wado";
-use { ByteOrder, Reader } from "./reader.wado";
+use { ByteOrder, Reader, is_marked } from "./reader.wado";
 
-global START: i32 = 0xFF4F;
-global SIZE: i32 = 0xFF51;
+/// The markers "Start of codestream" and "Image and tile size", which follow each
+/// other in every codestream.
+global SIGNATURE: ByteList = b"\xff\x4f\xff\x51";
 global TILE_PART: i32 = 0xFF90;
 
 /// The image a codestream holds.
@@ -23,12 +24,17 @@ pub affine struct Codestream {
 /// It takes some 20 bytes while the samples are in memory too.
 global SETTING_WEIGHT: i64 = 32;
 
+internal fn is_codestream(bytes: &ByteSlice) -> bool {
+    return is_marked(&bytes, &SIGNATURE);
+}
+
 /// The image of the codestream `bytes`.
 internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<Codestream, ImageError> {
-    let mut reader = Reader::of(&bytes, ByteOrder::MostFirst);
-    if reader.number(2)? != START || reader.number(2)? != SIZE {
+    if !is_codestream(&bytes) {
         return malformed();
     }
+    let mut reader = Reader::of(&bytes, ByteOrder::MostFirst);
+    reader.take(SIGNATURE.len() as i64)?;
     let mut segment = reader.segment()?;
     let [mut image, grid] = read_size(&mut segment, &mut budget)?;
     let places = (grid.across * grid.down) as i64 * image.components.len() as i64;

@@ -34,10 +34,10 @@ Imager decodes image files into memory, and encodes PNG. The
 
 ## Architecture
 
-Each format has a module, and the larger ones a few beside it. `lib` tells the
-formats apart and calls one. They share the image itself, the numbers a file
-stores, the planes a chroma is widened from, and the orientation an image is
-turned by, which Exif states in the fields of a TIFF.
+Each format has a module, and the larger ones a few beside it. The module knows
+the signature of its files, and `lib` asks each and calls one. They share the
+image itself, the numbers a file stores, the planes a chroma is widened from, and
+the orientation an image is turned by, which Exif states in the fields of a TIFF.
 
 What reads through a `Reader` or draws on the `Budget` answers `Result`. The
 decoders of bits and of compressed data answer `Option`, as their input can only

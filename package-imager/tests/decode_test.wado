@@ -1,5 +1,20 @@
-use { Format, compress, crc32, crc32_init } from "core:deflate";
-use { Color, Samples, decode } from "../src/lib.wado";
+use { Format as Compressed, compress, crc32, crc32_init } from "core:deflate";
+use {
+    Color,
+    Format,
+    Image,
+    ImageError,
+    Samples,
+    decode,
+    decode_bmp,
+    decode_jpeg,
+    decode_jpeg2000,
+    decode_netpbm,
+    decode_png,
+    decode_tiff,
+    decode_webp,
+    format_of,
+} from "../src/lib.wado";
 use { hex } from "./hex.wado";
 use { ByteImage, codestream, joined, segment, square, tiff, tile_part, webp } from "./parts.wado";
 
@@ -65,6 +80,37 @@ global CHECKERBOARD_PNM: String = #include_str("./images/checkerboard.pnm.hex");
 global CHECKERBOARD_JPEG: String = #include_str("./images/checkerboard.jpeg.hex");
 global CHECKERBOARD_WEBP: String = #include_str("./images/checkerboard.webp.hex");
 global CHECKERBOARD_TIFF: String = #include_str("./images/checkerboard.tiff.hex");
+
+test "a decoder of one format takes no file of another" {
+    let files: List<[Format, String]> = [
+        [Format::Bmp, CHECKERBOARD_BMP],
+        [Format::Jpeg, CHECKERBOARD_JPEG],
+        [Format::Jpeg2000, #include_str("./images/checkerboard.jp2.hex")],
+        [Format::Netpbm, CHECKERBOARD_PNM],
+        [Format::Png, CHECKERBOARD_PNG],
+        [Format::Tiff, CHECKERBOARD_TIFF],
+        [Format::WebP, CHECKERBOARD_WEBP],
+    ];
+    for let [format, text] of files {
+        let file = hex(&text);
+        assert format_of(&file) == Option::Some(format);
+        for let [other, result] of [
+            [Format::Bmp, decode_bmp(&file)],
+            [Format::Jpeg, decode_jpeg(&file)],
+            [Format::Jpeg2000, decode_jpeg2000(&file)],
+            [Format::Netpbm, decode_netpbm(&file)],
+            [Format::Png, decode_png(&file)],
+            [Format::Tiff, decode_tiff(&file)],
+            [Format::WebP, decode_webp(&file)],
+        ] as List<[Format, Result<Image, ImageError>]> {
+            if other == format {
+                assert result matches { Ok(_) };
+            } else {
+                assert result matches { Err(_::UnknownFormat) };
+            }
+        }
+    }
+}
 
 test "the lossless files of ONNX's tests hold their image" {
     let expected = CHECKERBOARD.trim_suffix("\n").split("\n").map(|line| line.to_string()).collect();
@@ -372,7 +418,7 @@ fn png(form: PngForm, lines: &ByteList) -> ByteList {
         chunk(&mut file, b"tRNS", &data);
     }
     chunk(&mut file, b"tEXt", &b"a\x00b");
-    let packed = compress(&lines, Format::Zlib);
+    let packed = compress(&lines, Compressed::Zlib);
     let half = packed.len() / 2;
     chunk(&mut file, b"IDAT", &(packed.slice(0, half).to_list() as ByteList));
     chunk(&mut file, b"IDAT", &(packed.slice(half, packed.len()).to_list() as ByteList));
@@ -580,7 +626,7 @@ test "what a PNG file may not hold" {
     // A header of 12 bytes.
     let mut brief: ByteList = b"\x89PNG\r\n\x1a\n";
     chunk(&mut brief, b"IHDR", &b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x00\x00\x00");
-    chunk(&mut brief, b"IDAT", &compress(&b"\x00\x07", Format::Zlib));
+    chunk(&mut brief, b"IDAT", &compress(&b"\x00\x07", Compressed::Zlib));
     chunk(&mut brief, b"IEND", &[]);
     assert is_damaged(&brief);
     // Fewer lines than the image has, and more.
@@ -1014,7 +1060,7 @@ test "a TIFF strip may hold more than its rows" {
     let packed_bits: ByteList = b"\x08\x01\x02\x03\x04\x05\x06\x00\x00\x00";
     for let [data, compression] of [
         [padded, 1],
-        [compress(&padded, Format::Zlib), 8],
+        [compress(&padded, Compressed::Zlib), 8],
         [packed_bits, 32773],
     ] as List<[ByteList, i32]> {
         let file = tiff(3, 2, &data, [
@@ -1101,7 +1147,7 @@ test "a TIFF whose fields do not fit one another holds no image" {
     assert is_damaged(&b"II*\x00\xff\xff\xff\x7f");
     // No directory, and Deflate that stops halfway.
     assert is_damaged(&b"II*\x00\x08");
-    let packed = compress(&data, Format::Zlib);
+    let packed = compress(&data, Compressed::Zlib);
     let half = packed.slice(0, packed.len() / 2).to_list() as ByteList;
     assert is_damaged(&tiff(3, 2, &half, [
         [259, 8],
