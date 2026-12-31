@@ -305,10 +305,11 @@ mod tests {
 
     #[test]
     fn every_visit_skips_what_its_caller_skips() {
-        let _scope = Scope::enter(&DeveloperOptions {
+        let options = DeveloperOptions {
             skip_optimizer_passes: vec!["x".to_string()],
             ..DeveloperOptions::default()
-        });
+        };
+        let _scope = Scope::enter(&options, "main.wado");
         let executor = Executor::new(4);
         let mut items: Vec<u32> = (0..64).collect();
         let skips = |_: &u32| !decides("x");

@@ -1015,6 +1015,8 @@ fn a_compiler_option_reaches_the_generators_compile() {
     ]);
     traced.stderr(predicate::str::contains("=== NIR after nir/inline ==="));
     assert_eq!(recorded, index());
+    // A trace names its compile, or this one's would pass for the module's.
+    check(&["--compiler-trace", "*"]).stderr(predicate::str::contains("] generator.wado: "));
     check(&["--log-level", "debug"]).stderr(predicate::str::contains("kiln/run"));
 }
 

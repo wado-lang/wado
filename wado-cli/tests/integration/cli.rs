@@ -253,7 +253,7 @@ fn test_specialization_cap_is_traced() {
          export fn run() with Stdout { println(\"hi\"); }\n",
     )
     .unwrap();
-    let traced = "[param_specialize] reached the cap of 0 clones: ";
+    let traced = "main.wado: reached the cap of 0 clones: ";
     let compile = |target: &str, extra: &[&str]| {
         wado()
             .args(["compile", "--compiler-trace", target])

@@ -746,6 +746,8 @@ it.
 <!-- {"fixture": "remark_list_copy.wado", "assert": false} -->
 
 ```wado
+use { println, Stdout } from "core:cli";
+
 export fn run() with Stdout {
     let a: List<i32> = [1, 2, builtin::black_box(3)];
     let mut b = a;
@@ -773,6 +775,8 @@ functions that still run there, a write to a global, or a call it cannot run.
 <!-- {"fixture": "remark_const_region_blames_formatter.wado", "assert": false} -->
 
 ```wado
+use { println, Stdout } from "core:cli";
+
 export fn run() with Stdout {
     let w = 1024;
     let h = 768;
@@ -793,6 +797,18 @@ global it is read through if there is one.
 <!-- {"fixture": "remark_param_gate.wado", "assert": false} -->
 
 ```wado
+use { println, Stdout } from "core:cli";
+
+#[param(name = "log.level")]
+global LOG_LEVEL: String = "trace";
+
+fn is_trace(s: String) -> bool {
+    if s == "trace" {
+        return true;
+    }
+    return false;
+}
+
 export fn run() with Stdout {
     if is_trace(builtin::black_box(LOG_LEVEL)) {
         println(`tracing`);

@@ -812,7 +812,7 @@ pub mod pass_dump {
                 ..DeveloperOptions::default()
             };
             for _ in 0..2 {
-                let _scope = Scope::enter(&options);
+                let _scope = Scope::enter(&options, "main.wado");
                 assert!(!should_skip_pass("p"));
                 assert!(should_skip_pass("p"));
                 assert!(!should_skip_pass("p"));

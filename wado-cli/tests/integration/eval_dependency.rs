@@ -193,14 +193,8 @@ fn assert_compiled_on_a_snapshot(output: &std::process::Output) {
     let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{stdout}{stderr}");
-    assert!(
-        stderr.contains("[dependency_snapshot] built over"),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains("[dependency_snapshot] seeds the compile"),
-        "{stderr}"
-    );
+    assert!(stderr.contains(": built over"), "{stderr}");
+    assert!(stderr.contains(": seeds the compile"), "{stderr}");
 }
 
 #[test]

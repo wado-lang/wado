@@ -36,10 +36,12 @@ pub fn write(line: &str) {
 }
 
 /// Write one trace line for `target`, which [`compiler_trace!`] found enabled.
+/// It names the entry compiled, since the compiles of one run share the sink.
 #[doc(hidden)]
 pub fn emit(target: &str, args: Arguments<'_>) {
     debug_assert!(enabled(target), "trace target `{target}` is off");
-    write(&format!("[{target}] {args}"));
+    let line = with_active(|active| format!("[{target}] {}: {args}", active.entry));
+    write(&line);
 }
 
 /// Emit a developer trace if the compile prints the given target.

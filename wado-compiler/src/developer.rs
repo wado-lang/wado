@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::compiler_host::LocalBoxFuture;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::module_source::UNNAMED_ENTRY;
 use crate::parallel::lock;
 
 /// A pass is named as [`Self::list_optimizer_passes`] lists it.
@@ -57,6 +58,8 @@ pub fn comma_list(raw: &str) -> Vec<String> {
 #[derive(Default)]
 pub(crate) struct Active {
     pub(crate) options: DeveloperOptions,
+    /// The entry the compile is of. One run may compile several programs.
+    pub(crate) entry: String,
     /// How many times each pass has run.
     runs: Mutex<IndexMap<String, u32>>,
     /// The decisions listed so far.
@@ -64,9 +67,10 @@ pub(crate) struct Active {
 }
 
 impl Active {
-    fn new(options: &DeveloperOptions) -> Arc<Self> {
+    fn new(options: &DeveloperOptions, entry: &str) -> Arc<Self> {
         Arc::new(Self {
             options: options.clone(),
+            entry: entry.to_string(),
             ..Self::default()
         })
     }
@@ -102,8 +106,8 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    pub(crate) fn enter(options: &DeveloperOptions) -> Self {
-        Self::resume(&Active::new(options))
+    pub(crate) fn enter(options: &DeveloperOptions, entry: &str) -> Self {
+        Self::resume(&Active::new(options, entry))
     }
 
     /// The scope `current` returned on another thread, its counts shared.
@@ -126,13 +130,14 @@ impl Drop for Scope {
     }
 }
 
-/// `compile` with `options` in force whenever it runs, and not while it waits,
-/// when its thread may run another compile.
+/// `compile`, of `entry`, with `options` in force whenever it runs, and not
+/// while it waits, when its thread may run another compile.
 pub(crate) fn scoped<'a, T: 'a>(
     options: &DeveloperOptions,
+    entry: Option<&str>,
     mut compile: LocalBoxFuture<'a, T>,
 ) -> LocalBoxFuture<'a, T> {
-    let active = Active::new(options);
+    let active = Active::new(options, entry.unwrap_or(UNNAMED_ENTRY));
     Box::pin(poll_fn(move |cx| {
         let _scope = Scope::resume(&active);
         compile.as_mut().poll(cx)
@@ -166,6 +171,7 @@ mod tests {
     fn a_waiting_compile_leaves_its_thread_to_another() {
         let mut compile = scoped(
             &tracing("inline"),
+            None,
             Box::pin(async {
                 assert!(with_active(|a| a.options.traces("inline")));
                 pending::<()>().await;

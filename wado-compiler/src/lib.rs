@@ -1634,6 +1634,7 @@ fn compile_erased<'a>(
     let developer = options.developer.clone();
     developer::scoped(
         &developer,
+        filename,
         Box::pin(compile_body(source, host, filename, options)),
     )
 }
@@ -3039,7 +3040,7 @@ impl Reverify {
         loop {
             let checked = needless.keys().copied().collect();
             // A compile of its own, so it skips the runs the first one did.
-            let _scope = developer::Scope::enter(&self.options.developer);
+            let _scope = developer::Scope::enter(&self.options.developer, &self.filename);
             let Ok(Pipeline::Reverified(removed)) = build_after_load(
                 self.load_result.clone(),
                 self.dependencies.clone(),
@@ -3148,6 +3149,7 @@ fn dump_erased<'a>(
     let developer = options.developer.clone();
     developer::scoped(
         &developer,
+        filename,
         Box::pin(dump_body(source, host, filename, options, inline_decisions)),
     )
 }

@@ -171,6 +171,10 @@ struct TestSpec {
     #[serde(default)]
     warnings_not_contains: Vec<String>,
 
+    /// Compile-time warning messages, for a warning whose number matters.
+    #[serde(default)]
+    warnings: Vec<TextMatch>,
+
     /// Whether the program is expected to trap — CLI world
     #[serde(default)]
     trapped: bool,
@@ -352,7 +356,7 @@ struct TestSpec {
     compile_only: bool,
 }
 
-/// One text the compiler emits, a WAT line or a remark: the substrings it
+/// One text the compiler emits, such as a WAT line or a remark: the substrings it
 /// holds, and how many such texts there must be.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1432,6 +1436,10 @@ fn run_with_allocator(
             "[{test_id}] warning must not contain {unexpected:?}\n  warnings: {}",
             warning_text()
         );
+    }
+    let messages: Vec<&str> = warnings.iter().map(|w| w.message.as_str()).collect();
+    for wanted in &spec.warnings {
+        wanted.assert_in(&messages, "warning", test_id, &warning_text());
     }
 
     for name in spec.remarks.keys() {

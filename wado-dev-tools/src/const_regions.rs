@@ -173,7 +173,7 @@ fn compile(wado: &str, file: &str) -> Outcome {
     if output.status.success() {
         return Ok(stderr
             .lines()
-            .filter_map(region_cause)
+            .filter_map(|line| region_cause(file, line))
             .map(str::to_string)
             .collect());
     }
@@ -196,9 +196,15 @@ fn without_timestamp(line: &str) -> &str {
         .map_or(line, |(_, message)| message)
 }
 
-fn region_cause(line: &str) -> Option<&str> {
-    line.split_once(CONST_REGION_CLAIM)
-        .map(|(_, cause)| cause.trim())
+/// The cause of the region `line` reports in the compile of `file`. A trace
+/// names its compile, which may be that of a generator `file` uses. Such a
+/// compile prints no remark.
+fn region_cause<'l>(file: &str, line: &'l str) -> Option<&'l str> {
+    let (place, cause) = line.split_once(CONST_REGION_CLAIM)?;
+    let of_another = place
+        .strip_prefix(&format!("[{CONST_REGION_TRACE}] "))
+        .is_some_and(|traced| !traced.starts_with(&format!("{file}: ")));
+    (!of_another).then(|| cause.trim())
 }
 
 /// What a region's cause blames: the calls that still run, each by its
@@ -251,13 +257,21 @@ mod tests {
     }
 
     #[test]
-    fn only_a_region_has_a_cause() {
-        for prefix in ["a.wado:1:2: remark: ", "[const_region] a.wado:1:2: "] {
-            assert_eq!(
-                region_cause(&format!("{prefix}this block {CONST_REGION_CLAIM}x ")),
-                Some("x"),
-            );
-        }
-        assert_eq!(region_cause("a.wado:1:2: remark: something else"), None);
+    fn only_a_region_of_the_file_has_a_cause() {
+        let cause = |prefix: &str| {
+            let line = format!("{prefix}this block {CONST_REGION_CLAIM}x ");
+            region_cause("p/a.wado", &line).map(str::to_string)
+        };
+        assert_eq!(cause("./b.wado:1:2: remark: ").as_deref(), Some("x"));
+        assert_eq!(
+            cause("[const_region] p/a.wado: ./b.wado:1:2: ").as_deref(),
+            Some("x")
+        );
+        // The compile of a generator the file uses.
+        assert_eq!(cause("[const_region] kiln.wado: ./b.wado:1:2: "), None);
+        assert_eq!(
+            region_cause("p/a.wado", "p/a.wado:1:2: remark: something else"),
+            None
+        );
     }
 }
