@@ -316,6 +316,10 @@ fn given_one(add: &mut impl FnMut(&str, Spec)) {
         "DecoderMultiHeadPresent",
         of(&past, &["R", "RK", "Y"], &[("scale", f(0.25))]),
     );
+    add(
+        "DecoderMultiHeadPresentKey",
+        of(&past, &["R", "Y", "RV"], &[]),
+    );
     let whole = ["A", "K", "V", "M", "E", "PK", "PV", "", "", "", "B"];
     add(
         "DecoderMultiHeadMasked",
