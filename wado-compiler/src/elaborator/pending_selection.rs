@@ -154,7 +154,7 @@ pub(super) struct PendingCall {
     pub(super) call: AstId,
     /// The method name's token, whose use→def edge names the selected method.
     pub(super) method_id: Option<AstId>,
-    /// The receiver as written, references included.
+    /// The value the method is called on.
     pub(super) receiver: TypeId,
     pub(super) method_name: String,
     pub(super) args: Vec<TypeId>,
@@ -567,7 +567,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 expected: call.expected,
             },
         );
-        let receiver = self.tysys.get_base_type(receiver);
         match named.answer {
             MethodAnswer::Undecided(undecided) => {
                 assert!(

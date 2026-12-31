@@ -932,7 +932,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 typed_by: typed_by.expect("a declaration types a waiting call"),
                 block_bindings,
                 method_type_args,
-                receiver,
+                receiver: base_type_id,
                 method_name: method_name.to_string(),
                 args,
                 classes: synthesized
