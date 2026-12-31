@@ -22,8 +22,8 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::{Bail, ErrorSink};
 use crate::name::{FunctionId, minted_name};
 use crate::tir::{
-    FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirPattern, TirStmt,
-    TirStmtKind,
+    ExitScope, FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirPattern,
+    TirStmt, TirStmtKind,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_block_locals};
 use crate::token::Span;
@@ -308,7 +308,7 @@ impl Splice<'_, '_, '_> {
         let mut turn = self.turn.clone();
         let label = self.expand.fresh("turn");
         Retarget {
-            loops: 0,
+            scope: ExitScope::default(),
             broken: &self.label,
             continued: &label,
         }
@@ -432,7 +432,7 @@ impl TirRefVisitor for Declared {
 
 /// Points the jumps out of a loop's turn at the blocks that stand for them.
 struct Retarget<'a> {
-    loops: u32,
+    scope: ExitScope,
     broken: &'a str,
     continued: &'a str,
 }
@@ -447,13 +447,13 @@ impl TirMutVisitor for Retarget<'_> {
     fn visit_stmt(&mut self, stmt: &mut TirStmt) {
         let target = match &stmt.kind {
             TirStmtKind::Loop { .. } => {
-                self.loops += 1;
+                self.scope.enter_loop();
                 self.walk_stmt(stmt);
-                self.loops -= 1;
+                self.scope.leave_loop();
                 return;
             }
-            TirStmtKind::Break { label: None, .. } if self.loops == 0 => self.broken,
-            TirStmtKind::Continue if self.loops == 0 => self.continued,
+            kind @ TirStmtKind::Break { label: None, .. } if self.scope.exits(kind) => self.broken,
+            kind @ TirStmtKind::Continue if self.scope.exits(kind) => self.continued,
             _ => {
                 self.walk_stmt(stmt);
                 return;

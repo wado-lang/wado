@@ -37,13 +37,15 @@ test "a break leaves the walk's loop, and the walk goes on" {
     assert seen == 129;
 }
 
-test "a return ends the walk" {
-    let xs: List<i32> = [7, 8];
-    let mut seen = 0;
-    for let x of unless(&xs, true) { seen = seen * 10 + x; }
-    assert seen == 0;
-    for let x of unless(&xs, false) { seen = seen * 10 + x; }
-    assert seen == 78;
+fn digits(xs: &List<i32>, stop: bool) -> i32 {
+    let mut seen = 1;
+    for let x of unless(&xs, stop) { seen = seen * 10 + x; }
+    return seen;
+}
+
+test "a return ends the walk, and not the function around the loop" {
+    assert digits(&[7, 8], true) == 1;
+    assert digits(&[7, 8], false) == 178;
 }
 
 test "the loop's own jumps stay its own" {

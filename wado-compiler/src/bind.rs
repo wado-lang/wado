@@ -116,6 +116,16 @@ enum JumpTarget {
     },
 }
 
+/// What runs a body once per turn.
+#[derive(Clone, Copy)]
+enum Turns<'a> {
+    /// A loop, where an unlabeled `break` or `continue` lands. `update`, a
+    /// C-style `for`'s, runs on every path that goes round again.
+    Loop { update: Option<&'a Expr> },
+    /// A tuple comprehension. An unlabeled jump in it is one of the code around.
+    Comprehension,
+}
+
 /// How the names a pattern binds enter the current scope.
 #[derive(Clone, Copy)]
 enum BindingKind {
@@ -800,10 +810,8 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
         Ok(())
     }
 
-    /// Bind a loop. `iteration` binds one pass from the loop's head and answers
-    /// the path that leaves at the head without running the body; `update`,
-    /// a C-style `for`'s, runs on every path that goes round again. A loop
-    /// catching jumps is what an unlabeled `break` or `continue` leaves.
+    /// Bind what runs in `turns`. `iteration` binds one pass from the head and
+    /// answers the path that leaves at the head without running the body.
     ///
     /// Assigning only removes from `unassigned` and adds to `assigned`, so a
     /// pass from the loop's fixed point differs from the first only by adding
@@ -812,12 +820,11 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
     /// local the body assigns again on a later iteration.
     fn bind_loop_with(
         &mut self,
-        update: Option<&Expr>,
-        catches_jumps: bool,
+        turns: Turns<'_>,
         mut iteration: impl FnMut(&mut Self) -> Result<Flow, Bail>,
     ) -> Result<(), Bail> {
         if self.logger.is_quiet() || !self.may_assign_twice() {
-            let (exits, repeats) = self.bind_iteration(update, catches_jumps, &mut iteration)?;
+            let (exits, repeats) = self.bind_iteration(turns, &mut iteration)?;
             self.flow = exits;
             if self.flow.reachable && repeats.reachable {
                 self.flow.assigned.extend(repeats.assigned);
@@ -828,11 +835,10 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
         let logger = self.logger;
         let repeats = {
             let _learning = logger.quiet();
-            self.bind_iteration(update, catches_jumps, &mut iteration)?
-                .1
+            self.bind_iteration(turns, &mut iteration)?.1
         };
         self.flow = entry.join(repeats);
-        let (exits, _) = self.bind_iteration(update, catches_jumps, &mut iteration)?;
+        let (exits, _) = self.bind_iteration(turns, &mut iteration)?;
         self.flow = exits;
         Ok(())
     }
@@ -849,32 +855,31 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
     /// go round again.
     fn bind_iteration(
         &mut self,
-        update: Option<&Expr>,
-        catches_jumps: bool,
+        turns: Turns<'_>,
         iteration: &mut impl FnMut(&mut Self) -> Result<Flow, Bail>,
     ) -> Result<(Flow, Flow), Bail> {
-        if catches_jumps {
-            self.jump_targets.push(JumpTarget::Loop {
-                exits: Flow::default(),
-                repeats: Flow::default(),
-            });
-        }
+        let update = match turns {
+            Turns::Comprehension => {
+                let skipped = iteration(self)?;
+                return Ok((skipped, std::mem::take(&mut self.flow)));
+            }
+            Turns::Loop { update } => update,
+        };
+        self.jump_targets.push(JumpTarget::Loop {
+            exits: Flow::default(),
+            repeats: Flow::default(),
+        });
         let skipped = iteration(self)?;
         if let Some(update) = update {
             let Some(JumpTarget::Loop { repeats, .. }) = self.jump_targets.last_mut() else {
-                panic!("a C-style `for` catches jumps");
+                panic!("a loop's jump target is innermost at its update");
             };
             let continued = std::mem::take(repeats);
             self.flow = std::mem::take(&mut self.flow).join(continued);
             self.bind_expr(update)?;
         }
-        let (exits, repeats) = if catches_jumps {
-            let Some(JumpTarget::Loop { exits, repeats }) = self.jump_targets.pop() else {
-                panic!("a loop pops the jump target it pushed");
-            };
-            (exits, repeats)
-        } else {
-            (Flow::default(), Flow::default())
+        let Some(JumpTarget::Loop { exits, repeats }) = self.jump_targets.pop() else {
+            panic!("a loop pops the jump target it pushed");
         };
         let repeats = std::mem::take(&mut self.flow).join(repeats);
         Ok((skipped.join(exits), repeats))
@@ -897,7 +902,7 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
     /// Bind a while statement. It may run its body zero times, whatever its
     /// condition.
     fn bind_while(&mut self, while_stmt: &WhileStmt) -> Result<(), Bail> {
-        self.bind_loop_with(None, true, |s| {
+        self.bind_loop_with(Turns::Loop { update: None }, |s| {
             let is_let_chain = matches!(while_stmt.condition, Condition::LetChain { .. });
             if is_let_chain {
                 s.enter_scope();
@@ -919,7 +924,10 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
             self.bind_stmt(init)?;
         }
 
-        self.bind_loop_with(for_stmt.update.as_ref(), true, |s| {
+        let turns = Turns::Loop {
+            update: for_stmt.update.as_ref(),
+        };
+        self.bind_loop_with(turns, |s| {
             let skipped = match &for_stmt.condition {
                 Some(condition) => s.bind_condition(condition)?,
                 // Without a condition, like `loop`, only a `break` leaves.
@@ -940,9 +948,14 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
         let binding = BindingKind::Initialized {
             is_mut: for_of_stmt.is_mut,
         };
-        self.bind_each(&for_of_stmt.binding, binding, for_of_stmt.span, true, |s| {
-            s.bind_block(&for_of_stmt.body)
-        })
+        let turns = Turns::Loop { update: None };
+        self.bind_each(
+            &for_of_stmt.binding,
+            binding,
+            for_of_stmt.span,
+            turns,
+            |s| s.bind_block(&for_of_stmt.body),
+        )
     }
 
     /// Bind a walk over the elements of something already bound, running
@@ -952,10 +965,10 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
         binding: &Pattern,
         kind: BindingKind,
         span: Span,
-        catches_jumps: bool,
+        turns: Turns<'_>,
         body: impl Fn(&mut Self) -> Result<(), Bail>,
     ) -> Result<(), Bail> {
-        self.bind_loop_with(None, catches_jumps, |s| {
+        self.bind_loop_with(turns, |s| {
             let skipped = s.flow.clone();
             s.enter_scope();
             s.bind_pattern_as(binding, kind, span)?;
@@ -967,7 +980,7 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
 
     /// Bind a `loop`, which only a `break` leaves.
     fn bind_loop(&mut self, loop_stmt: &LoopStmt) -> Result<(), Bail> {
-        self.bind_loop_with(None, true, |s| {
+        self.bind_loop_with(Turns::Loop { update: None }, |s| {
             s.bind_block(&loop_stmt.body)?;
             Ok(Flow::default())
         })
@@ -1126,7 +1139,9 @@ impl<'a, H: CompilerHost> Binder<'a, H> {
             Expr::TupleComprehension(c) => {
                 self.bind_expr(&c.iterable)?;
                 let binding = BindingKind::Initialized { is_mut: false };
-                self.bind_each(&c.binding, binding, c.span, false, |s| s.bind_expr(&c.body))?;
+                self.bind_each(&c.binding, binding, c.span, Turns::Comprehension, |s| {
+                    s.bind_expr(&c.body)
+                })?;
             }
 
             Expr::LabeledBlock(lb) => self.bind_labeled_block(&lb.label.name, &lb.block)?,
