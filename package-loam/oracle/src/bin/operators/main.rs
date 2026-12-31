@@ -668,9 +668,10 @@ fn skip_norm(a: Option<&[f64]>, b: Option<&[f64]>, bias: bool, output: usize) ->
 }
 
 /// Where the two forms of `Gelu` part by more than 1%. Nearer 0 and above it they
-/// part by less than the conformance tests tell apart.
+/// part by less than the conformance tests tell apart, and below -4 the result is
+/// too small to check beside the one at -2.5.
 fn gelu_tail() -> T {
-    floats(&[2, 3], &[-2.5, -3.0, -4.0, -3.5, -5.0, -2.75])
+    floats(&[2, 3], &[-2.5, -3.0, -4.0, -3.5, -3.75, -2.75])
 }
 
 /// Elements whose cube is past a half's range, which would make the tanh form an

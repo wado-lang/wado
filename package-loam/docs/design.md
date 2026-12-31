@@ -537,8 +537,9 @@ backend, and for two paths of Loam's own. `src/runtime/compare.wado` states it.
 
 The tests look for a wrong formula, not for the size of a rounding. A bound for
 each operator would have to be kept up as kernels change, and would say nothing
-more about whether the formula is right. So the tolerance is wide enough for
-every rounding, a half's included.
+more about whether the formula is right. So the tolerance is wide enough for a
+rounding to f32 or to f16. Two neighboring `bf16` are up to 7.8e-3 apart, so a
+`bf16` output has to round to the element onnxruntime's does.
 
 - The largest element sets the scale, so a sum that cancels to nearly 0 may be
   off by the rounding of its terms, while an output of small elements is still
