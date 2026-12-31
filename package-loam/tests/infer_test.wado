@@ -12,9 +12,7 @@ use {
     DeclaredRankConflict,
     InferError,
     NodeConflict,
-    OperandCountConflict,
     OperandRankConflict,
-    OutputCountConflict,
     Refusal,
     infer,
 } from "../src/infer.wado";
@@ -33,8 +31,6 @@ test "every error stage 0 reports is an Error" {
     is_error::<Refusal>();
     is_error::<NodeConflict>();
     is_error::<AxisConflict>();
-    is_error::<OperandCountConflict>();
-    is_error::<OutputCountConflict>();
     is_error::<OperandRankConflict>();
     is_error::<AttributeConflict>();
     is_error::<DeclaredRankConflict>();
@@ -219,7 +215,13 @@ test "an operator given too few operands stops the build rather than trapping" {
     let source = `agraph (float[2, 3] X) => (float[2, 3] Y) {
         Y = Add(X, "")
     }`;
-    assert refused(source) == "Y = Add: reads 2 operands and was given 1";
+    assert refused(source) == "Y = Add: is given no operand 1, which it needs";
+}
+
+test "an operand named among a list of any length stops the build where it is absent" {
+    let refused = |node: String| refused(`g (float[2] X) => (float[4] Y) { ${node} }`);
+    assert refused(`Y = Concat<axis = 0>(X, "")`) == "Y = Concat: is given no operand 1, which it needs";
+    assert refused(`Y = Max(X, "", X)`) == "Y = Max: is given no operand 1, which it needs";
 }
 
 test "a node the build folds, given too few operands, stops the build rather than trapping" {
@@ -228,7 +230,7 @@ test "a node the build folds, given too few operands, stops the build rather tha
         G = Gather(S, "")
         Y = Relu(X)
     }`;
-    assert y_axes(source).unwrap_err() == "G = Gather: reads 2 operands and was given 1";
+    assert y_axes(source).unwrap_err() == "G = Gather: is given no operand 1, which it needs";
 }
 
 test "a node the build folds, reading an undefined tensor, stops the build" {
@@ -295,16 +297,9 @@ test "a folded tensor of one element keeps its rank" {
     assert y_axes(source).unwrap() == "Y0=1,X0=3";
 }
 
-test "a node of more or fewer outputs than its operator gives stops the build rather than trapping" {
+test "a node of more outputs than its operator gives stops the build rather than trapping" {
     let past_form = read(`agraph (float[2, 3] X) => (float[2, 3] Y) { Y, Z = Relu(X) }`).unwrap_err().reason;
     assert past_form == "Y = Relu: Relu-14 takes at most 1 output and was given 2";
-    let given = |outputs: List<String>| {
-        let mut graph = read(`agraph (float[2] X) => (float[2] Y) { Y = Relu(X) }`).unwrap();
-        graph.nodes[0].outputs = outputs;
-        return infer(graph).unwrap_err() matches { OutputCount(_) };
-    };
-    assert given(["Y", "Z"]);
-    assert given([]);
 }
 
 test "a weight's axis contracts with a regrouped activation's merged axis" {
@@ -933,9 +928,9 @@ test "an operation's facts state how it reads each operand" {
     let expand = ComputedOp::Expand.facts();
     assert expand.reads_elements(0) && !expand.reads_elements(1);
     assert !ComputedOp::Range.facts().reads_elements(0);
-    assert ComputedOp::Gather(2).facts().gather_axis == Option::Some(2);
-    assert ComputedOp::Unary(UnaryOp::Relu).facts().elementwise;
-    assert !ComputedOp::Transpose([1, 0]).facts().elementwise;
+    assert ComputedOp::Gather(2).facts().placing matches { Gathered(2) };
+    assert ComputedOp::Unary(UnaryOp::Relu).facts().placing matches { _::Elementwise };
+    assert ComputedOp::Transpose([1, 0]).facts().placing matches { _::Own };
 }
 
 test "arithmetic before opset 7 aligns B at A's axis and stretches it over the axes after" {
@@ -4683,7 +4678,7 @@ test "a Loop carries a value of one form, element type and rank" {
         `P, "", ${first}`,
     );
     let absent = of("float[2]", "float[2]", "Neg(s)", "\"\"");
-    assert absent == "Y = Loop: names no first value of s", absent;
+    assert absent == "Y = Loop: is given no operand 2, which it needs", absent;
     let given = of("int64[2]", "int64[2]", "Neg(s)", "B");
     assert given == "Y = Loop: its body declares s int64, and is given float", given;
     let element = of("float[2]", "int64[2]", "Cast <to = 7> (s)", "B");

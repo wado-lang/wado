@@ -46,6 +46,19 @@ impl Count {
             self.listed.len(),
         ]);
     }
+
+    /// The places of the entries marked optional among the fewest, each of
+    /// which a node names `""` to leave out.
+    fn omissible(&self) -> List<i32> {
+        let fewest = self.bounds().0;
+        return self.listed
+            .into_iter()
+            .take(fewest)
+            .enumerate()
+            .filter(|s| s.1.optional)
+            .map(|s| s.0)
+            .collect();
+    }
 }
 
 internal struct Form {
@@ -281,6 +294,10 @@ fn written_form(form: &Form, w: &mut CodeWriter) {
     let [in_low, in_high] = form.inputs.bounds();
     let [out_low, out_high] = form.outputs.bounds();
     w.line(`inputs: [${in_low}, ${in_high}],`);
+    let omissible = form.inputs.omissible();
+    if !omissible.is_empty() {
+        w.line(`omissible: ${omissible:?},`);
+    }
     w.line(`outputs: [${out_low}, ${out_high}],`);
     w.end_with(",");
 }

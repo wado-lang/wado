@@ -419,7 +419,7 @@ fn positional_reads(operation: &CoreNode, checked: &Checked, axis: i32) -> Optio
     if operation.results.len() != 1 || out.rank() < -axis {
         return null;
     }
-    if operation.op.facts().elementwise {
+    if operation.op.facts().placing matches { _::Elementwise } {
         return Option::Some(operation.operands.into_iter().map(|_| true).collect());
     }
     if operation.op matches { Computed(Reduce(_)) } {

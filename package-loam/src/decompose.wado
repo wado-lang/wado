@@ -19,7 +19,7 @@ use {
     shape_span,
     slice_bounds,
 } from "./fold.wado";
-use { AttrError, Elements, Known, Located, Node } from "./graph.wado";
+use { AttrError, Elements, Known, Located, Node, operand_absent } from "./graph.wado";
 use {
     AttentionOperands,
     AttentionOptions,
@@ -27,15 +27,12 @@ use {
     CoreOp,
     CoreNode,
     ConvWindow,
-    EXPERTS_UP,
     ExpertMixture,
     ExpertOptions,
-    GATHERED_TABLE,
     GemmOptions,
     HostOp,
     MAX_BLOCK,
     PRODUCT_G_IDX,
-    PRODUCT_WEIGHT,
     PackedProduct,
     PartRun,
     PoolKind,
@@ -53,8 +50,6 @@ use { kind_of_number } from "./element.wado";
 use {
     Checked,
     InferError,
-    OperandCountConflict,
-    OutputCountConflict,
     attribute_error,
     difference,
     fresh,
@@ -68,7 +63,7 @@ use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
 use { asked_scale } from "./function/body.wado";
 use { expert_widths } from "./function/expert_weight.wado";
-use { OPERATORS } from "./schema.wado";
+use { OPERATORS, needed_operands } from "./schema.wado";
 use { Accumulation, Binary, Fold, RunningFold, Sorting } from "./runtime/hlo.wado";
 use { holder_op } from "./holder_ops.wado";
 use { PixelFormat } from "./runtime/image.wado";
@@ -77,42 +72,18 @@ use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { text_ops } from "./text_ops.wado";
 use { Geometry, pool_kernel, window_over } from "./window.wado";
 
-/// Whether `node` is one Loam reads, with the outputs it may name and the
-/// operands it needs.
+/// Whether `node` is one Loam reads, given the operands it needs.
 internal fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
     // A function's node arrives as its body, so any other operator is not
     // lowered, and the reader checked it against no form.
-    let Some(needed) = required_operands(node.op) else {
+    if !is_core(node.op) {
         builtin::cold_path();
         return Result::Err(InferError::UnknownOperator(node.op));
-    };
-    let several = node.op == OnnxOp::Split
-        || node.op == OnnxOp::If
-        || node.op == OnnxOp::Scan
-        || node.op == OnnxOp::SequenceMap
-        || node.op == OnnxOp::Loop
-        || node.op == OnnxOp::StringSplit
-        || node.op == OnnxOp::ComMicrosoftGroupQueryAttention;
-    if node.outputs.is_empty() || node.outputs.len() != 1 && !several {
-        builtin::cold_path();
-        let { name, op } = node.origin();
-        return Result::Err(InferError::OutputCount(OutputCountConflict {
-            node: name,
-            op,
-            given: node.outputs.len(),
-        }));
     }
     fresh(&node, &node.outputs, &node.inputs, &scope)?;
-    let given = node.leading_operands();
-    if given < needed {
+    if let Some(index) = needed_operands(node.op, node.inputs.len()).into_iter().find(&|i| !node.has_operand(i)) {
         builtin::cold_path();
-        let { name, op } = node.origin();
-        return Result::Err(InferError::OperandCount(OperandCountConflict {
-            node: name,
-            op,
-            given,
-            needed,
-        }));
+        return Result::Err(refusal(&node, operand_absent(index)));
     }
     return Result::Ok(());
 }
@@ -987,53 +958,16 @@ fn transpose_perm(node: &Node, rank: i32) -> Result<List<i32>, InferError> {
     return Result::Ok(perm);
 }
 
-/// The operators the analyses read, which a function body is written in: those
-/// `required_operands` counts.
-internal global CORE: List<OnnxOp> = OPERATORS
-    .into_iter()
-    .filter(|op| required_operands(op) matches { Some(_) })
-    .collect();
+/// The operators the analyses read, which a function body is written in.
+internal global CORE: List<OnnxOp> = OPERATORS.into_iter().filter(is_core).collect();
 
-/// How many leading operands core operator `op` cannot do without, or `None`
-/// where `op` is not one. One an older opset wrote as an attribute is not
-/// counted.
-fn required_operands(op: OnnxOp) -> Option<i32> {
-    if let Some(core) = elementwise_op(op) {
-        return Option::Some(if core matches { Unary(_) } { 1 } else { 2 });
-    }
-    if op == OnnxOp::ComMicrosoftGroupQueryAttention {
-        return Option::Some(7);
-    }
-    // A packed operation cannot do without its first weight's scales, nor
-    // what comes before them.
-    if op == OnnxOp::ComMicrosoftMatMulNBits {
-        return Option::Some(PRODUCT_WEIGHT.scales + 1);
-    }
-    if op == OnnxOp::ComMicrosoftGatherBlockQuantized {
-        return Option::Some(GATHERED_TABLE.scales + 1);
-    }
-    if op == OnnxOp::ComMicrosoftQMoE {
-        return Option::Some(EXPERTS_UP.weight.scales + 1);
-    }
-    return match op {
-        _::Constant => Option::Some(0),
-        _::Identity | _::Cast | _::BitCast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd | _::ImageDecoder => Option::Some(
-            1,
-        ),
-        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd | _::TopK | _::Compress => Option::Some(
-            2,
-        ),
-        _::If | _::Scan => Option::Some(1),
-        _::SequenceEmpty | _::Optional | _::OptionalHasElement | _::Loop => Option::Some(0),
-        _::SequenceConstruct | _::SplitToSequence | _::SequenceErase | _::SequenceLength | _::ConcatFromSequence | _::OptionalGetElement => Option::Some(
-            1,
-        ),
-        _::SequenceAt | _::SequenceInsert | _::StringConcat => Option::Some(2),
-        _::StringNormalizer | _::StringSplit | _::RegexFullMatch | _::AiOnnxMlCategoryMapper | _::ComMicrosoftTokenizer => Option::Some(
-            1,
-        ),
-        _::SequenceMap | _::AiOnnxMlZipMap | _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap => Option::Some(1),
-        _::Range | _::Where | _::ScatterND => Option::Some(3),
-        _ => null,
-    };
+/// Whether `op` is written as core operations rather than as a function's body.
+fn is_core(op: OnnxOp) -> bool {
+    return elementwise_op(op) matches { Some(_) }
+        || op matches { _::Constant | _::Identity | _::Cast | _::BitCast | _::CastLike | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd | _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::BitShift | _::CumSum | _::CumProd | _::TopK | _::Compress | _::Range | _::Where | _::ScatterND | _::ImageDecoder }
+        || op matches { _::If | _::Scan | _::Loop | _::SequenceMap }
+        || op matches { _::SequenceEmpty | _::SequenceConstruct | _::SplitToSequence | _::SequenceErase | _::SequenceLength | _::ConcatFromSequence | _::SequenceAt | _::SequenceInsert | _::Optional | _::OptionalHasElement | _::OptionalGetElement }
+        || op matches { _::StringConcat | _::StringNormalizer | _::StringSplit | _::RegexFullMatch }
+        || op matches { _::AiOnnxMlCategoryMapper | _::AiOnnxMlZipMap | _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap }
+        || op matches { _::ComMicrosoftTokenizer | _::ComMicrosoftGroupQueryAttention | _::ComMicrosoftMatMulNBits | _::ComMicrosoftGatherBlockQuantized | _::ComMicrosoftQMoE };
 }
