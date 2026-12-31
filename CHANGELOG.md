@@ -179,6 +179,9 @@
 - chore(loam): one tolerance for every operator, instead of more than 20 to maintain by @gfx in https://github.com/wado-lang/wado/pull/3441
 - feat(lean): prove InflateStream::update decodes a zlib stream fed in pieces as zlibAt does by @gfx in https://github.com/wado-lang/wado/pull/3443
 - feat(lean): prove a gzip member resumed in its body or trailer decodes on as the spec does, CRC-32 and ISIZE checked by @gfx in https://github.com/wado-lang/wado/pull/3447
+- fix(compiler): compile valid method calls that crashed the compiler or were rejected by @gfx in https://github.com/wado-lang/wado/pull/3444
+- chore(mcp): test every answer against the protocol's published schema by @gfx in https://github.com/wado-lang/wado/pull/3442
+- feat(lean): model where a gzip header read in pieces stands, held to the spec's header by @gfx in https://github.com/wado-lang/wado/pull/3448
 
 ## [v0.0.58](https://github.com/wado-lang/wado/compare/v0.0.57...v0.0.58) - 2026-12-26
 
