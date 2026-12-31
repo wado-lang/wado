@@ -62,11 +62,11 @@ AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 The replay covers 14 generated tokens. The first row timed one product's i8
 dot alone, without its zero point. The kernel quantizes the activations to 8
 bits a block, as llama.cpp's CPU products do: they part from the decomposition
-by up to 1% of the largest value on `experts_case`, past the 1e-4 a device's
-product is held to, as a batch's placement on a GPU makes an engine's results
-part. It reads the scales as the
-export stores them, f16, and widens them as it goes, as the host holds every
-expert once.
+by up to 1% of the largest value on `experts_case`, past
+[the tolerance](./design.md#the-tolerance) a device's product is held to, as a
+batch's placement on a GPU makes an engine's results part. It reads the scales
+as the export stores them, f16, and widens them as it goes, as the host holds
+every expert once.
 
 ## Measured on gpt-oss-20b
 

@@ -4,10 +4,6 @@
 use { agrees_on_cpu } from "../operator_case.wado";
 use cases from "./cases/block_product.wado";
 
-/// How far a fused projection may sit from its definition, as the sums its
-/// product takes cancel.
-global FUSED: f32 = 1e-5;
-
 test "MatMulBnb4 reads each code of its two types" {
     agrees_on_cpu::<cases::Bnb4Fp4CodesCase>();
     agrees_on_cpu::<cases::Bnb4Nf4CodesCase>();
@@ -25,15 +21,15 @@ test "MatMulNBitsQLoRA adds an adapter, or nothing where it is empty" {
 }
 
 test "MatMulNBitsMlp gates one projection by another" {
-    agrees_on_cpu::<cases::NBitsMlpCase>(FUSED);
-    agrees_on_cpu::<cases::NBitsMlpNormCase>(FUSED);
-    agrees_on_cpu::<cases::NBitsMlpSkipCase>(FUSED);
-    agrees_on_cpu::<cases::NBitsMlpSumCase>(FUSED);
+    agrees_on_cpu::<cases::NBitsMlpCase>();
+    agrees_on_cpu::<cases::NBitsMlpNormCase>();
+    agrees_on_cpu::<cases::NBitsMlpSkipCase>();
+    agrees_on_cpu::<cases::NBitsMlpSumCase>();
 }
 
 test "MatMulNBitsQLoRAMlp gates adapted projections" {
-    agrees_on_cpu::<cases::NBitsQLoRAMlpCase>(FUSED);
-    agrees_on_cpu::<cases::NBitsQLoRAMlpAloneCase>(FUSED);
+    agrees_on_cpu::<cases::NBitsQLoRAMlpCase>();
+    agrees_on_cpu::<cases::NBitsQLoRAMlpAloneCase>();
 }
 
 test "MatMulNBitsQkv projects one normalized input three ways" {
@@ -44,8 +40,8 @@ test "MatMulNBitsQkv projects one normalized input three ways" {
 }
 
 test "MatMulNBitsQLoRAQkv adapts each of the three" {
-    agrees_on_cpu::<cases::NBitsQLoRAQkvCase>(FUSED);
-    agrees_on_cpu::<cases::NBitsQLoRAQkvValueCase>(FUSED);
+    agrees_on_cpu::<cases::NBitsQLoRAQkvCase>();
+    agrees_on_cpu::<cases::NBitsQLoRAQkvValueCase>();
 }
 
 test "MoEGroupRouter picks experts of the groups that sum the most" {
