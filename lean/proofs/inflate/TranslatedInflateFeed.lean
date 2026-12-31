@@ -54,20 +54,20 @@ theorem u32v_append (D M : ByteArray) {q : Nat} (hq : q + 4 ≤ D.size) : u32v (
 
 theorem pos_shift (pos n : Nat) : (pos + 8 * n + 7) / 8 = (pos + 7) / 8 + n := by omega
 
-theorem _root_.TranslatedInflatePiece.Done.shift {fmt : «core:deflate/Format»} {D : ByteArray} {q : Nat} {X : ByteArray} {z : IS} (A : ByteArray)
-    (h : Done fmt D q X z) : Done fmt (A ++ D) (q + A.size) X z := by
+theorem _root_.TranslatedInflatePiece.Done.shift {fmt : «core:deflate/Format»} {D : ByteArray} {q : Nat}
+    {X : ByteArray} {z : IS} (A : ByteArray) (h : Done fmt D q X z) : Done fmt (A ++ D) (q + A.size) X z := by
   obtain ⟨hp, h | ⟨hz, hq, hck⟩⟩ := h
   · exact ⟨hp, .inl h⟩
   · exact ⟨hp, .inr ⟨hz, by rw [ByteArray.size_append]; omega, by rw [u32v_shift A D hq]; exact hck⟩⟩
 
-theorem _root_.TranslatedInflatePiece.Done.append {fmt : «core:deflate/Format»} {D : ByteArray} {q : Nat} {X : ByteArray} {z : IS} (M : ByteArray)
-    (h : Done fmt D q X z) : Done fmt (D ++ M) q X z := by
+theorem _root_.TranslatedInflatePiece.Done.append {fmt : «core:deflate/Format»} {D : ByteArray} {q : Nat}
+    {X : ByteArray} {z : IS} (M : ByteArray) (h : Done fmt D q X z) : Done fmt (D ++ M) q X z := by
   obtain ⟨hp, h | ⟨hz, hq, hck⟩⟩ := h
   · exact ⟨hp, .inl h⟩
   · exact ⟨hp, .inr ⟨hz, by rw [ByteArray.size_append]; omega, by rw [u32v_append D M hq]; exact hck⟩⟩
 
-theorem _root_.TranslatedInflatePiece.Mismatch.shift {fmt : «core:deflate/Format»} {D : ByteArray} {q : Nat} {X : ByteArray}
-    {e : «core:deflate/DeflateError»} (A : ByteArray) (h : Mismatch fmt D q X e) :
+theorem _root_.TranslatedInflatePiece.Mismatch.shift {fmt : «core:deflate/Format»} {D : ByteArray} {q : Nat}
+    {X : ByteArray} {e : «core:deflate/DeflateError»} (A : ByteArray) (h : Mismatch fmt D q X e) :
     Mismatch fmt (A ++ D) (q + A.size) X e := by
   obtain ⟨hz, hq, hck, he⟩ := h
   exact ⟨hz, by rw [ByteArray.size_append]; omega, by rw [u32v_shift A D hq]; exact hck, he⟩
@@ -114,9 +114,10 @@ theorem Fed.base_le {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : Lis
   ⟨data, c, o, mx, D, O, run, t, kept, h1, h2, h3, h4, h5, Live.base_le h6 hb⟩
 
 /-- A live stream has not ended. -/
-theorem _root_.TranslatedInflatePiece.Live.going {fmt : «core:deflate/Format»} {data : ByteArray} {c Q : Nat} {o : Output} {base s mx w : Nat}
-    {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS}
-    {mem : Mem} (h : Live fmt data c Q o base s mx w pre E run0 X t out z mem) : (z.part == .End) = false := by
+theorem _root_.TranslatedInflatePiece.Live.going {fmt : «core:deflate/Format»} {data : ByteArray} {c Q : Nat}
+    {o : Output} {base s mx w : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray}
+    {t : UInt32} {out : ByteArray} {z : IS} {mem : Mem} (h : Live fmt data c Q o base s mx w pre E run0 X t out z mem) :
+    (z.part == .End) = false := by
   rcases h with ⟨_, _, _, _, _, _, _, hp, -⟩ | ⟨_, _, _, _, _, _, _, _, _, hp, -⟩ <;> rw [hp] <;> rfl
 
 theorem Fed.going {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat}
@@ -168,29 +169,40 @@ def FedOut (fmt : «core:deflate/Format») (S : Run) (I : Nat → ByteArray → 
   | (.Err e, z'), _ => ∃ j, j ≤ input.size ∧
       Bad fmt (P ++ input.extract 0 j) (S (P ++ input.extract 0 j)) 0 (Y.size + more) Y Y e ∧ z'.failed = true
 
-/-- A call of `update` on a nonempty `input` leaves a fed stream as `FedOut`
-says, where all the input so far stays under 1 GiB and the call's blocks fit
-past the frontier. -/
-theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat}
-    {P Y input : ByteArray} {z : IS} {mem : Mem} {more F : Nat} (hfmt : fmt = .Raw ∨ fmt = .Zlib)
-    (hpx : ∀ x y, ∃ v, (Result.state (S (x ++ y))).out = (Result.state (S x)).out ++ v)
-    (h : Fed fmt S w E Q fb P Y z mem) (hw15 : w ≤ 2 ^ 15)
-    (r : Array UInt8) (a0 : Nat) (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (P ++ input).size < 2 ^ 30)
-    (hmore : more < 2 ^ 31) (hroom : nextFb w S fb P input more < 2 ^ 32)
-    (hFd : 2 * ((P ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hFn : input.size < F) :
-    ∃ res mem', «core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>» z
-        { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (Int32.ofNat more) mem F =
-        .ok (res, mem') ∧
-      FedOut fmt S (Fed fmt S w E Q) (nextFb w S fb P input more) P Y input more res mem' := by
-  obtain ⟨data, c, o, mx, D, O, run, t, kept, hPD, hYO, hk2, oq, hrun, hPa⟩ := h
+theorem FedOut.imp {fmt : «core:deflate/Format»} {S : Run} {I I' : Nat → ByteArray → ByteArray → IS → Mem → Prop}
+    {fb fb' : Nat} {P Y input : ByteArray} {more : Nat} {res : Ret × IS} {mem : Mem}
+    (hI : ∀ {Y' z mem}, I fb (P ++ input) Y' z mem → I' fb' (P ++ input) Y' z mem)
+    (h : FedOut fmt S I fb P Y input more res mem) :
+    FedOut fmt S I' fb' P Y input more res mem := by
+  obtain ⟨rr | er, z'⟩ := res
+  · rcases h with ⟨y, h1, h2, h3⟩ | h
+    · exact .inl ⟨y, h1, h2, hI h3⟩
+    · exact .inr h
+  · exact h
+
+theorem nextFb_mono {w w' : Nat} (S : Run) (fb : Nat) (P input : ByteArray) (more : Nat) (hw : w ≤ w') :
+    nextFb w S fb P input more ≤ nextFb w' S fb P input more := by
+  have := wide_mono (show 3 * w + 273 ≤ 3 * w' + 273 by omega)
+  unfold nextFb; omega
+
+/-- How a call of `update` leaves a stream fed `P` under the run `S`, as
+`CallOut` says of the stream past the input `D` and the output `O` it dropped:
+as `FedOut` says of `Fed`. `S` on `P` and a prefix of `input`, or on `P`,
+`input` and any more, is the call's run past `D` and `O`. -/
+theorem CallOut.fed {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat}
+    {P Y input data D O kept : ByteArray} {o : Output} {more L : Nat} {run0 : Run} {t : UInt32} {res : Ret × IS}
+    {mem : Mem} (hpx : ∀ x y, ∃ v, (Result.state (S (x ++ y))).out = (Result.state (S x)).out ++ v)
+    (hPD : P = D ++ data) (hYO : Y = O ++ kept) (hk2 : kept.size ≤ 2 * w) (hw15 : w ≤ 2 ^ 15)
+    (oq : Outq o .empty 0 (allowed kept.size more) w)
+    (hrunj : ∀ j, j ≤ input.size →
+      S (P ++ input.extract 0 j) = Result.unshift D (Result.prepend O (run0 (input.extract 0 j))))
+    (hrunm : ∀ m, S (P ++ input ++ m) = Result.unshift D (Result.prepend O (run0 (input ++ m))))
+    (hL : L = specOut S (P ++ input) - O.size) (hroom : nextFb w S fb P input more < 2 ^ 32)
+    (hco : CallOut fmt data input Q o fb (allowed kept.size more) L w E run0 Y t kept res mem) :
+    FedOut fmt S (Fed fmt S w E Q) (nextFb w S fb P input more) P Y input more res mem := by
+  subst hL
   have hsz : (data ++ input).size ≤ (P ++ input).size := by
     simp only [hPD, ByteArray.size_append]; omega
-  have hT' : (data ++ input).size < 2 ^ 30 := by omega
-  have hFd' : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F :=
-    Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (Nat.mul_le_mul_right 8 hsz) _)) hFd
-  have hS : specOut S (P ++ input) = O.size + (Result.state (run input)).out.size := by
-    rw [specOut, hrun, out_shift, ByteArray.size_append]
   have hal : min (allowed kept.size more) (specOut S (P ++ input) - O.size) ≤
       2 * w + min more (specOut S (P ++ input)) := by
     unfold allowed; omega
@@ -198,9 +210,6 @@ theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List
       8 * (min (allowed kept.size more) (specOut S (P ++ input) - O.size) + 273) + 1024 +
       wide (3 * w + 273) ≤ nextFb w S fb P input more :=
     frontier_mono (Nat.mul_le_mul_left _ (wide_mono hsz)) hal
-  obtain ⟨res, mem', e, hco⟩ := update_ok hfmt r a0 hd hb0 hr hn0 hT' hPa oq hw15 hmore (by omega)
-    (Nat.lt_of_le_of_lt hle hroom) hFd' hFo hFn
-  refine ⟨res, mem', e, ?_⟩
   obtain ⟨rr | er, z'⟩ := res
   · rcases hco with ⟨c', y, run1, hout, hcons, hr1, hP1⟩ | ⟨j, pos, y, hj, hrj, hout, hdone⟩
     · obtain ⟨d, run2, hdc, hr2, hP2⟩ := Live.shift hP1
@@ -212,20 +221,20 @@ theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List
         O ++ (kept ++ y).extract 0 ((kept ++ y).size - TranslatedInflateWindow.keptOf w (kept ++ y).size), run2,
         t + UInt32.ofNat y.size,
         (kept ++ y).extract ((kept ++ y).size - TranslatedInflateWindow.keptOf w (kept ++ y).size) (kept ++ y).size,
-        ?_, ?_, ?_, Outq.allow oq kept.size more (by omega), fun more' => ?_, ?_⟩
+        ?_, ?_, ?_, oq, fun more' => ?_, ?_⟩
       · rw [hPD, ByteArray.append_assoc, ByteArray.append_assoc, extract_split _ (by omega)]
       · rw [hYO, ByteArray.append_assoc, ByteArray.append_assoc, extract_split _ (Nat.sub_le _ _)]
       · simp only [ByteArray.size_extract]; omega
-      · rw [ByteArray.append_assoc, hrun, hr1, hr2, prepend_prepend, ← unshift_prepend, unshift_unshift]
+      · rw [hrunm, hr1, hr2, prepend_prepend, ← unshift_prepend, unshift_unshift]
       · exact Live.base_le hP2 hle
-    · refine .inr ⟨j, ⟨pos + 8 * D.size, O ++ (kept ++ y)⟩, y, hj, by rw [hrun, hrj]; rfl, ?_, hout, ?_⟩
+    · refine .inr ⟨j, ⟨pos + 8 * D.size, O ++ (kept ++ y)⟩, y, hj, by rw [hrunj j hj, hrj]; rfl, ?_, hout, ?_⟩
       · rw [hYO, ByteArray.append_assoc]
       · show Done fmt _ _ (O ++ (kept ++ y)) z'
         rw [pos_shift, hPD, ByteArray.append_assoc, ← ByteArray.append_assoc (a := O), ← hYO]
         exact hdone.shift D
   · obtain ⟨j, hj, hE, hf⟩ := hco
     refine ⟨j, hj, ?_, hf⟩
-    have hRj : S (P ++ input.extract 0 j) = Result.unshift D (Result.prepend O (run (input.extract 0 j))) := hrun _
+    have hRj := hrunj j hj
     rw [hRj]
     rcases hE with hE | ⟨pos, y, hR, hs, hM⟩
     · refine .inl ?_
@@ -255,6 +264,37 @@ theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List
         unfold allowed at hs; omega
       · rw [pos_shift, hPD, ByteArray.append_assoc]
         exact hM.shift D
+
+/-- A call of `update` on a nonempty `input` leaves a fed stream as `FedOut`
+says, where all the input so far stays under 1 GiB and the call's blocks fit
+past the frontier. -/
+theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat}
+    {P Y input : ByteArray} {z : IS} {mem : Mem} {more F : Nat} (hfmt : fmt = .Raw ∨ fmt = .Zlib)
+    (hpx : ∀ x y, ∃ v, (Result.state (S (x ++ y))).out = (Result.state (S x)).out ++ v)
+    (h : Fed fmt S w E Q fb P Y z mem) (hw15 : w ≤ 2 ^ 15)
+    (r : Array UInt8) (a0 : Nat) (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (P ++ input).size < 2 ^ 30)
+    (hmore : more < 2 ^ 31) (hroom : nextFb w S fb P input more < 2 ^ 32)
+    (hFd : 2 * ((P ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hFn : input.size < F) :
+    ∃ res mem', «core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>» z
+        { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (Int32.ofNat more) mem F =
+        .ok (res, mem') ∧
+      FedOut fmt S (Fed fmt S w E Q) (nextFb w S fb P input more) P Y input more res mem' := by
+  obtain ⟨data, c, o, mx, D, O, run, t, kept, hPD, hYO, hk2, oq, hrun, hPa⟩ := h
+  have hsz : (data ++ input).size ≤ (P ++ input).size := by
+    simp only [hPD, ByteArray.size_append]; omega
+  have hFd' : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F :=
+    Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (Nat.mul_le_mul_right 8 hsz) _)) hFd
+  have hS : specOut S (P ++ input) = O.size + (Result.state (run input)).out.size := by
+    rw [specOut, hrun, out_shift, ByteArray.size_append]
+  have hle : fb + input.size * wide (data ++ input).size +
+      8 * (min (allowed kept.size more) (specOut S (P ++ input) - O.size) + 273) + 1024 +
+      wide (3 * w + 273) ≤ nextFb w S fb P input more :=
+    frontier_mono (Nat.mul_le_mul_left _ (wide_mono hsz)) (by unfold allowed; omega)
+  obtain ⟨res, mem', e, hco⟩ := update_ok hfmt r a0 hd hb0 hr hn0 (by omega) hPa oq hw15 hmore (by omega)
+    (Nat.lt_of_le_of_lt hle hroom) hFd' hFo hFn
+  exact ⟨res, mem', e, CallOut.fed hpx hPD hYO hk2 hw15 (Outq.allow oq kept.size more (by omega)) (fun j _ => hrun _)
+    (fun m => by rw [ByteArray.append_assoc]; exact hrun _) rfl hroom hco⟩
 
 /-! ## A run of calls -/
 
@@ -360,7 +400,8 @@ theorem FeedOut.ends {fmt : «core:deflate/Format»} {S : Run} {I : Nat → Byte
     subst hrs
     match r, hr with
     | .Ok o, ⟨y, hout, .inl ⟨_, hfo⟩⟩ =>
-      obtain ⟨st, hrun, hst, hD⟩ := FeedOut.ends hext (fun h => hgo h) ps hfo hend fun r hr => hok r (List.mem_cons_of_mem _ hr)
+      obtain ⟨st, hrun, hst, hD⟩ :=
+        FeedOut.ends hext (fun h => hgo h) ps hfo hend fun r hr => hok r (List.mem_cons_of_mem _ hr)
       refine ⟨st, by rw [joined, ← ByteArray.append_assoc]; exact hrun, ?_, by
         rw [joined, ← ByteArray.append_assoc]; exact hD⟩
       rw [hst, returned, hout]

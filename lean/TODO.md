@@ -10,9 +10,9 @@
 
 ## `core:deflate`
 
-- [ ] Prove that `InflateStream::update`, fed a zlib stream or a gzip member in
-  pieces, decodes what `decode_whole` decodes from the whole input, however the
-  input is split. Only a raw stream is proved over a run of calls from
+- [ ] Prove that `InflateStream::update`, fed a gzip member in pieces, decodes
+  what `decode_whole` decodes from the whole input, however the input is split.
+  Only a raw stream and a zlib stream are proved over a run of calls from
   `InflateStream::new`, and only through calls on a nonempty input.
 - [ ] A fast decoder, proved equal to the spec one
 - [ ] The proofs bound the heap's frontier by every block handed out so far:
