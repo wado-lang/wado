@@ -1,0 +1,77 @@
+//! A server of three tools that keeps books, for the tests.
+
+use { About, Hints, Server } from "../src/lib.wado";
+
+#[wire(name_policy = "camelCase")]
+pub enum Order {
+    ByTitle,
+    AsAdded,
+}
+
+pub struct ListBooks {
+    /// Which comes first.
+    pub order: Order = Order::ByTitle,
+    /// Only titles holding this.
+    pub matching: Option<String> = null,
+}
+
+pub struct AddBook {
+    pub title: String,
+    /// How many.
+    pub copies: i32 = 1,
+}
+
+pub variant Tool {
+    /// List the books
+    ///
+    /// The titles, one on each line.
+    #[wire(name = "books.list")]
+    ListBooks(ListBooks),
+    /// Add a book.
+    #[wire(name = "books.add")]
+    AddBook(AddBook),
+    #[wire(name = "books.clear")]
+    Clear,
+}
+
+pub struct Shelf {
+    pub titles: List<String> = [],
+}
+
+impl Server for Shelf {
+    type Tool = Tool;
+
+    fn about(&self) -> About {
+        return About { name: "shelf", version: "7" };
+    }
+
+    fn hints(name: String) -> Hints {
+        return { read_only_hint: name == "books.list" };
+    }
+
+    fn call(&mut self, tool: Tool) -> Result<String, String> {
+        match tool {
+            ListBooks(wanted) => {
+                let mut titles: List<String> = self.titles.iter_value().filter(|t| match wanted.matching {
+                    Some(part) => t.contains(part),
+                    null => true,
+                }).collect();
+                if wanted.order == Order::ByTitle {
+                    titles.sort();
+                }
+                return Result::Ok(titles.join("\n"));
+            },
+            AddBook(book) => {
+                if self.titles.contains(&book.title) {
+                    return Result::Err(`${book.title} is on the shelf already`);
+                }
+                self.titles.push(book.title);
+                return Result::Ok(`added ${book.copies}`);
+            },
+            _::Clear => {
+                self.titles = [];
+                return Result::Ok("cleared");
+            },
+        }
+    }
+}

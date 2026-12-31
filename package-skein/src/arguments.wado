@@ -1,0 +1,200 @@
+//! The kinds of argument the tools take. Each states its schema, refuses what
+//! Bluesky's API would misread, and is written as the API takes it.
+
+use { Deserialize, DeserializeError, Deserializer, Serialize, SerializeError, Serializer } from "core:serde";
+use { Instant, PlainDate } from "core:temporal";
+use { JsonSchema, JsonTypes, Number, Schema, SchemaGenerator, SchemaObject } from "wado-lang:jade";
+
+/// What a `Text` must hold.
+pub trait Form with () {
+    /// Ends the sentence "must be".
+    fn expected() -> String;
+
+    /// `text` as the API takes it, or `None` where it is not of this form.
+    fn read(text: &String) -> Option<String>;
+}
+
+/// Text of the form `F`, as the API takes it.
+pub struct Text<F> {
+    text: String,
+}
+
+impl<F: Form> JsonSchema for Text<F> {
+    fn json_schema(gen: &mut SchemaGenerator) -> Schema {
+        return String::json_schema(&mut gen);
+    }
+}
+
+impl<F: Form> Serialize for Text<F> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        return s.serialize_string(self.text);
+    }
+}
+
+impl<F: Form> Deserialize for Text<F> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Text<F>, DeserializeError> {
+        let Some(text) = F::read(&String::deserialize(&mut d)?) else {
+            return Result::Err(DeserializeError::invalid_value(`must be ${F::expected()}`));
+        };
+        return Result::Ok(Text::<F> { text });
+    }
+}
+
+/// Anything but blank.
+pub struct Filled {
+}
+
+impl Form for Filled {
+    fn expected() -> String {
+        return "a non-empty string";
+    }
+
+    fn read(text: &String) -> Option<String> {
+        return if text.trim_ascii().is_empty() { null } else { Option::Some(text) };
+    }
+}
+
+/// A date, or a timestamp with its offset. The API ignores one it cannot read,
+/// and answers as if none was given.
+pub struct Date {
+}
+
+impl Form for Date {
+    fn expected() -> String {
+        return "a date such as 2026-07-28, or 2026-07-28T09:00:00Z";
+    }
+
+    /// The API reads fewer forms than ISO 8601 has: a timestamp in UTC, or a date
+    /// as it stands. A timestamp without an offset names no instant, so it is
+    /// neither.
+    fn read(text: &String) -> Option<String> {
+        if let Ok(instant) = Instant::from_str(text) {
+            return Option::Some(`${instant}`);
+        }
+        if let Ok(date) = PlainDate::from_str(text) && `${date}` == text {
+            return Option::Some(text);
+        }
+        return null;
+    }
+}
+
+/// A post's `at://` URI, or the `bsky.app` link people paste.
+pub struct PostUri {
+}
+
+impl Form for PostUri {
+    fn expected() -> String {
+        return "at://<handle or DID>/app.bsky.feed.post/<id> or https://bsky.app/profile/<handle or DID>/post/<id>";
+    }
+
+    fn read(text: &String) -> Option<String> {
+        let [rest, collection] = if let Some(rest) = text.strip_prefix("at://") {
+            [rest, "app.bsky.feed.post"];
+        } else if let Some(rest) = text.strip_prefix("https://bsky.app/profile/") {
+            // A copied link may carry a query, a fragment or a trailing slash.
+            [rest.split("?").next().unwrap().split("#").next().unwrap().trim_suffix("/"), "post"];
+        } else {
+            return null;
+        };
+        let parts: List<String> = rest.split("/").map(|p| p.to_string()).collect();
+        if parts.len() != 3 || parts[0].is_empty() || parts[1] != collection || parts[2].is_empty() {
+            return null;
+        }
+        return Option::Some(`at://${parts[0]}/app.bsky.feed.post/${parts[2]}`);
+    }
+}
+
+/// The least and the greatest number a `Count` holds.
+pub trait Bounds with () {
+    fn bounds() -> [i32, i32];
+}
+
+/// A number within the bounds of `B`.
+pub struct Count<B> {
+    n: i32,
+}
+
+impl<B: Bounds> Count<B> {
+    pub fn new(n: i32) -> Count<B>
+        contract Count::<B>::holds(n)
+    {
+        return Count::<B> { n };
+    }
+
+    pub fn value(&self) -> i32 {
+        return self.n;
+    }
+
+    fn holds(n: i32) -> bool {
+        let [min, max] = B::bounds();
+        return min <= n <= max;
+    }
+}
+
+impl<B: Bounds> JsonSchema for Count<B> {
+    fn json_schema(gen: &mut SchemaGenerator) -> Schema {
+        let [min, max] = B::bounds();
+        return Schema::Object(SchemaObject {
+            type: JsonTypes::Integer,
+            minimum: Option::Some(Number::from(min as f64)),
+            maximum: Option::Some(Number::from(max as f64)),
+        });
+    }
+}
+
+impl<B: Bounds> Serialize for Count<B> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        return s.serialize_i32(self.n);
+    }
+}
+
+impl<B: Bounds> Deserialize for Count<B> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Count<B>, DeserializeError> {
+        let n = i32::deserialize(&mut d)?;
+        if !Count::<B>::holds(n) {
+            let [min, max] = B::bounds();
+            return Result::Err(DeserializeError::invalid_value(`must be an integer from ${min} to ${max}`));
+        }
+        return Result::Ok(Count::<B>::new(n));
+    }
+}
+
+/// A list that is not empty: an empty one would mean what leaving it out does,
+/// and a caller who sends one means something else.
+pub struct AtLeastOne<T> {
+    items: List<T>,
+}
+
+impl<T> AtLeastOne<T> {
+    pub fn new(items: List<T>) -> AtLeastOne<T>
+        contract !items.is_empty()
+    {
+        return AtLeastOne::<T> { items };
+    }
+
+    pub fn items(&self) -> List<T> {
+        return self.items;
+    }
+}
+
+impl<T: JsonSchema> JsonSchema for AtLeastOne<T> {
+    fn json_schema(gen: &mut SchemaGenerator) -> Schema {
+        return List::<T>::json_schema(&mut gen);
+    }
+}
+
+impl<T: Serialize> Serialize for AtLeastOne<T> {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        return self.items.serialize(&mut s);
+    }
+}
+
+impl<T: Deserialize> Deserialize for AtLeastOne<T> {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<AtLeastOne<T>, DeserializeError> {
+        let items = List::<T>::deserialize(&mut d)?;
+        if items.is_empty() {
+            return Result::Err(DeserializeError::invalid_value("must not be empty; leave it out instead"));
+        }
+        return Result::Ok(AtLeastOne::<T> { items });
+    }
+}

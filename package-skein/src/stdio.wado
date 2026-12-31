@@ -1,47 +1,15 @@
-//! Serves MCP over stdin and stdout, for a client that starts the server itself.
-//! https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio
+//! Serves Skein over stdin and stdout.
 
-use { println, Stdin, Stdout } from "core:cli";
+use { Stdin, Stdout } from "core:cli";
 use { Client } from "wasi:http";
+use { serve_stdio } from "wado-lang:mcp";
 use { AppView, Bluesky } from "./bluesky.wado";
-use { answer } from "./mcp.wado";
-
-global READ_BYTES: i32 = 65_536;
+use { Skein } from "./skein.wado";
 
 export fn run() with (Stdin, Stdout, Client) {
     let api = AppView {};
+    let mut skein = Skein {};
     with Bluesky => &api do {
-        serve();
+        serve_stdio(&mut skein);
     };
-}
-
-/// Answer each line of stdin on stdout, until stdin closes.
-pub fn serve() with (Stdin, Stdout, Bluesky) {
-    let [mut stdin, done] = Stdin::read_via_stream();
-    let mut line: ByteList = [];
-    loop {
-        let [rest, chunk] = (move stdin).start_read(READ_BYTES).finish();
-        stdin = move rest;
-        for let byte of chunk.items {
-            if byte != b'\n' {
-                line.push(byte);
-                continue;
-            }
-            let reply = answer(&null, &line);
-            line = [];
-            if !reply.body.is_empty() {
-                println(reply.body);
-            }
-            if let Some(subscription) = reply.subscription {
-                for let message of subscription.beginning {
-                    println(message);
-                }
-            }
-        }
-        if chunk.result != CopyResult::Completed {
-            break;
-        }
-    }
-    (move stdin).drop();
-    (move done).drop();
 }

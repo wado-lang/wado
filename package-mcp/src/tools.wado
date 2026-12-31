@@ -1,0 +1,151 @@
+//! The tools of a server, read from one variant: the list a client is told of,
+//! and a call's arguments read back into the variant.
+
+use { HashMap } from "core:collections";
+use { Deserialize, Serialize, wire_name } from "core:serde";
+use { from_value, to_value, Value } from "core:value";
+use {
+    described,
+    Document,
+    JsonSchema,
+    JsonTypes,
+    NodeKind,
+    Schema,
+    SchemaGenerator,
+    SchemaObject,
+} from "wado-lang:jade";
+
+/// What a client may assume of a tool. A client is told to trust none of it from
+/// a server it does not trust.
+/// https://modelcontextprotocol.io/specification/2026-07-28/schema#toolannotations
+#[wire(name_policy = "camelCase")]
+pub struct Hints {
+    /// The tool changes nothing.
+    pub read_only_hint: bool = false,
+    /// The tool may destroy, not only add.
+    pub destructive_hint: bool = true,
+    /// A second call with the same arguments does nothing more.
+    pub idempotent_hint: bool = false,
+    /// The tool reaches things outside the server, such as the web.
+    pub open_world_hint: bool = true,
+}
+
+/// A set of tools: a variant, each case one tool. The case's wire name is the
+/// tool's name, and its doc comment the description, whose first paragraph is
+/// the title where it is one line and more follows. The payload is a struct
+/// holding the arguments, or none.
+pub trait Tools with () {
+    /// Each tool as `tools/list` describes it, with the hints `hints` gives for
+    /// its name.
+    fn definitions(hints: &fn(String) -> Hints) -> List<Value>;
+
+    /// The tool `name` with `arguments`, or what is wrong with them. `None` where
+    /// there is no such tool.
+    fn read(name: &String, arguments: HashMap<String, Value>) -> Option<Result<Self, String>>;
+}
+
+// A static of a trait cannot be called on an associated type, such as
+// `Server::Tool`, but can on the parameter one fills.
+
+internal fn definitions_of<T: Tools>(hints: &fn(String) -> Hints) -> List<Value> {
+    return T::definitions(&hints);
+}
+
+internal fn read_as<T: Tools>(name: &String, arguments: HashMap<String, Value>) -> Option<Result<T, String>> {
+    return T::read(&name, arguments);
+}
+
+impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: JsonSchema + Deserialize> Tools for V {
+    fn definitions(hints: &fn(String) -> Hints) -> List<Value> {
+        let policy = Reflect::<V>::wire_name_policy();
+        let mut all: List<Value> = [];
+        for let case of ReflectVariant::<V>::members() {
+            let name = wire_name(&case, policy);
+            let about = described(Schema::Object(SchemaObject {}), case.doc()).into_object();
+            let mut definition = HashMap::<String, Value>::new();
+            definition["name"] = Value::String(name);
+            if let Some(title) = about.title {
+                definition["title"] = Value::String(title);
+            }
+            if let Some(description) = about.description {
+                definition["description"] = Value::String(description);
+            }
+            definition["inputSchema"] = to_value(&arguments_schema(&case)).unwrap();
+            definition["annotations"] = to_value(&hints(name)).unwrap();
+            all.push(Value::Object(definition));
+        }
+        return all;
+    }
+
+    fn read(name: &String, arguments: HashMap<String, Value>) -> Option<Result<V, String>> {
+        let policy = Reflect::<V>::wire_name_policy();
+        for let case of ReflectVariant::<V>::members() {
+            if wire_name(&case, policy) == name {
+                return Option::Some(read_case(&case, arguments));
+            }
+        }
+        return null;
+    }
+}
+
+fn read_case<V, P: JsonSchema + Deserialize>(
+    case: &VariantCase<V, P>,
+    arguments: HashMap<String, Value>,
+) -> Result<V, String> {
+    // The derived `Deserialize` skips a key it does not know, and the caller
+    // would never learn that it said nothing.
+    let known: List<String> = arguments_schema(&case).properties.keys().collect();
+    for let [key, _] of arguments.entries() {
+        if !known.contains(&key) {
+            let expected = if known.is_empty() { "this tool takes none" } else { `expected ${known.join(", ")}` };
+            return Result::Err(`unknown argument: ${key}; ${expected}`);
+        }
+    }
+    if case.is_unit() {
+        return Result::Ok(case.make());
+    }
+    return match from_value::<P>(&Value::Object(arguments)) {
+        Ok(payload) => Result::Ok(case.construct(payload)),
+        Err(e) => Result::Err(`${e}`),
+    };
+}
+
+/// What the arguments of the tool `case` must be: an object with no key but its
+/// fields. Every type is written in place, since a client may hand the schema to
+/// a model that follows no `$ref`.
+fn arguments_schema<V, P: JsonSchema>(case: &VariantCase<V, P>) -> SchemaObject {
+    let mut schema = SchemaObject { type: JsonTypes::Object };
+    if !case.is_unit() {
+        let mut generator = SchemaGenerator::inlining();
+        schema = P::json_schema(&mut generator).into_object();
+        schema.defs = generator.definitions();
+    }
+    assert schema.type == JsonTypes::Object, "a tool's arguments are a struct that does not hold itself";
+    for let [name, property] of schema.properties.entries() {
+        schema.properties[name] = without_null(property);
+    }
+    schema.additional_properties = Option::Some(Schema::Bool(false));
+    return schema;
+}
+
+/// The schema of an `Option<T> = null` field as `T`'s own: leaving the argument
+/// out says all that `null` says.
+fn without_null(property: Schema) -> Schema {
+    let mut field = property.into_object();
+    if field.any_of.len() != 2 || !is_null(&field.default) {
+        return property;
+    }
+    let mut inner = field.any_of[0].into_object();
+    inner.title = field.title;
+    if let Some(description) = field.description {
+        inner.description = Option::Some(description);
+    }
+    return Schema::Object(inner);
+}
+
+fn is_null(default: &Option<Document>) -> bool {
+    return match &default {
+        Some(value) => value.root().kind() == NodeKind::Null,
+        null => false,
+    };
+}

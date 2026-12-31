@@ -1,0 +1,141 @@
+//! Serves MCP over Streamable HTTP, inside a `wasi:http/service` handler.
+//! https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http
+
+use { Duration, MonotonicClock } from "wasi:clocks";
+use { ErrorCode, FieldName, Fields, FieldValue, Headers, Request, Response, StatusCode, Trailers } from "wasi:http";
+use { answer, Reply, RequestHeaders, Server, Subscription } from "./protocol.wado";
+
+/// How long a subscription is held. The client then opens another, so it finds a
+/// newer server even where the old one keeps the connections it has, as a
+/// Cloudflare Worker may. Nothing is sent meanwhile to keep it alive: that costs
+/// processor time, of which Cloudflare's free plan gives a request 10 ms.
+global SUBSCRIPTION_LIFETIME: Duration = 90_000_000_000;
+
+pub struct HttpOptions {
+    /// Where the endpoint is. Every other path is answered 404.
+    pub path: String = "/mcp",
+    /// A longer request is answered 413, its rest left unread.
+    pub max_request_bytes: i32 = 1_048_576,
+}
+
+/// What of an answer is still to send once the handler has returned the
+/// response.
+pub affine struct Pending {
+    reply: Reply,
+    body: StreamWritable<u8>,
+    trailers: FutureWritable<Result<Option<Trailers>, ErrorCode>>,
+    sent: Future<Result<(), ErrorCode>>,
+}
+
+/// Answer `request`: the response a handler returns by `task return`, and the
+/// rest, whose `send` it calls after.
+pub fn respond<S: Server>(
+    server: &mut S,
+    request: Request,
+    options: HttpOptions = {},
+) -> [Response, Pending] with (Request, Response, _) {
+    let reply = reply_to(&mut server, move request, options);
+    let [trailers_rx, trailers] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+    let [body_rx, body] = Stream::<u8>::new();
+    let mut fields: List<[FieldName, FieldValue]> = [];
+    if !reply.body.is_empty() {
+        fields.push(["content-type", b"application/json"]);
+    } else if reply.subscription matches { Some(_) } {
+        fields.push(["content-type", b"text/event-stream"]);
+        fields.push(["cache-control", b"no-store"]);
+        fields.push(["x-accel-buffering", b"no"]);
+    }
+    if reply.status == 405 {
+        fields.push(["allow", b"POST"]);
+    }
+    let [response, sent] = Response::new(
+        Headers::from_list(fields).unwrap(),
+        Option::<Stream<u8>>::Some(move body_rx),
+        move trailers_rx,
+    );
+    response.set_status_code(reply.status as StatusCode).unwrap();
+    return [
+        move response,
+        Pending { reply, body: move body, trailers: move trailers, sent: move sent },
+    ];
+}
+
+impl Pending {
+    /// Send the body. A subscription is held open until its lifetime ends.
+    pub fn send(self) with (StreamWritable, FutureWritable, MonotonicClock) {
+        let Pending { reply, body, trailers, sent: _sent } = move self;
+        if let Some(subscription) = reply.subscription {
+            hold(&body, &subscription);
+        } else {
+            body.write_all(reply.body.bytes().collect());
+        }
+        (move body).drop();
+        (move trailers).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+    }
+}
+
+fn hold(out: &StreamWritable<u8>, subscription: &Subscription) with (StreamWritable, MonotonicClock) {
+    for let message of subscription.beginning {
+        send_event(&out, message);
+    }
+    MonotonicClock::wait_for(SUBSCRIPTION_LIFETIME).wait();
+    send_event(&out, subscription.end);
+}
+
+/// Send `message` as a server-sent event.
+fn send_event(out: &StreamWritable<u8>, message: String) with StreamWritable {
+    out.write_all(`data: ${message}\n\n`.bytes().collect());
+}
+
+fn reply_to<S: Server>(server: &mut S, request: Request, options: HttpOptions) -> Reply with (Request, _) {
+    let headers = request.get_headers();
+    if header(&headers, "origin") matches { Some(_) } {
+        // Only a browser names an origin, and no web page is a client of this
+        // server: one that calls it is rebinding DNS.
+        return Reply { status: 403 };
+    }
+    if request.get_path_with_query().unwrap_or("/") != options.path {
+        return Reply { status: 404 };
+    }
+    if !request.get_method() matches { _::Post } {
+        return Reply { status: 405 };
+    }
+    let read = RequestHeaders {
+        protocol_version: header(&headers, "mcp-protocol-version"),
+        method: header(&headers, "mcp-method"),
+        name: header(&headers, "mcp-name"),
+    };
+    let [consumed, consumed_tx] = Future::<Result<(), ErrorCode>>::new();
+    let [body_stream, _trailers] = Request::consume_body(move request, move consumed);
+    let body = read_within(move body_stream, options.max_request_bytes);
+    (move consumed_tx).write(Result::Ok(()));
+    let Some(body) = body else {
+        return Reply { status: 413 };
+    };
+    return answer(&mut server, &Option::<RequestHeaders>::Some(read), &body);
+}
+
+/// All of `stream`, or `None` once it passes `max` bytes, its rest left unread.
+fn read_within(stream: Stream<u8>, max: i32) -> Option<ByteList> with (Stream, WaitableSet) {
+    let mut rest = move stream;
+    let mut all: ByteList = [];
+    loop {
+        let [next, chunk] = (move rest).start_read(max - all.len() + 1).finish();
+        rest = move next;
+        all.extend(&(chunk.items as ByteList));
+        if all.len() > max {
+            return null;
+        }
+        if chunk.result != CopyResult::Completed {
+            return Option::Some(all);
+        }
+    }
+}
+
+fn header(headers: &Headers, name: FieldName) -> Option<String> with Fields {
+    let values = headers.get(name);
+    if values.is_empty() {
+        return null;
+    }
+    return Option::Some(values.iter_value().map(|v| String::from_utf8_lossy(v)).collect::<List<String>>().join(", "));
+}

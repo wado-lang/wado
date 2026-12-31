@@ -213,6 +213,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-imager/` — decodes PNG, JPEG, WebP, TIFF, BMP, JPEG 2000 and Netpbm images, and encodes PNG.
 - `package-jade/` — a JSON Schema 2020-12 validator in Wado.
 - `package-marl/` — a CommonMark subset in Wado.
+- `package-mcp/` — a server framework for the Model Context Protocol: one variant declares the tools, served over stdio or HTTP.
 - `package-re/` — linear-time regular expressions in ECMA-262's syntax.
 - `package-rill/` — fine-grained reactivity: signals, and the DOM bound to them, on `package-web`.
 - `package-skein/` — an MCP server that reads public Bluesky posts and profiles, over stdio, under `wado serve` or on a Cloudflare Worker.

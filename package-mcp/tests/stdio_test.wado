@@ -1,10 +1,9 @@
 //! The stdio transport, with stdin replayed a few bytes at a time.
 
 use { Stdin, Stdout } from "core:cli";
-use { Value } from "core:value";
 use { ErrorCode } from "wasi:cli";
-use { Bluesky } from "../src/bluesky.wado";
-use { serve } from "../src/stdio.wado";
+use { serve_stdio } from "../src/lib.wado";
+use { Shelf } from "./shelf.wado";
 
 affine struct Pipes {
     input: ByteList,
@@ -18,12 +17,6 @@ impl Pipes {
         let [future, end] = Future::<Result<(), ErrorCode>>::new();
         self.ends.push(move end);
         return move future;
-    }
-}
-
-impl Bluesky for Pipes {
-    fn query(&mut self, nsid: String, params: List<[String, String]>) -> Result<Value, String> {
-        resume Result::Err("down");
     }
 }
 
@@ -69,11 +62,14 @@ test "each line is answered on a line, and a notification is not" {
     let input = `{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{${meta}}}
 {"jsonrpc":"2.0","id":"s","method":"subscriptions/listen","params":{${meta},"notifications":{"toolsListChanged":true}}}
 {"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"s"}}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{${meta},"name":"actor.getProfile","arguments":{"actor":"é"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{${meta},"name":"books.list","arguments":{"matching":"é"}}}
 `;
     let mut pipes = Pipes { input: input.bytes().collect() };
+    let mut shelf = Shelf {
+        titles: ["Étude", "Café"],
+    };
     with &mut pipes do {
-        serve();
+        serve_stdio(&mut shelf);
     };
     while let Some(end) = pipes.ends.pop() {
         (move end).write(Result::Ok(()));
@@ -84,5 +80,5 @@ test "each line is answered on a line, and a notification is not" {
     assert lines[0].contains(`"id":1,"result"`);
     assert lines[1].contains("notifications/subscriptions/acknowledged");
     assert lines[2].contains("notifications/tools/list_changed");
-    assert lines[3].contains(`"text":"down"`);
+    assert lines[3].contains(`"text":"Café"`);
 }

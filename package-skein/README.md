@@ -45,15 +45,5 @@ serve it from a Cloudflare Worker.
 
 ## Protocol
 
-The server speaks revision
-[2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28) alone,
-over stdio, and over Streamable HTTP at `/mcp`. A client that opens with the
-`initialize` handshake of an earlier revision gets an error naming the supported
-version.
-
-`subscriptions/listen` reports `notifications/tools/list_changed` once, as the
-subscription begins: the tools change only with the server, so a client that has
-just subscribed may hold an earlier server's.
-
-A request with an `Origin` header is refused, so a web page cannot call the
-server.
+[`package-mcp`](../package-mcp/README.md#protocol) says which revision of the
+protocol the server speaks, and what of it.
