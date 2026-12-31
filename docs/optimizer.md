@@ -4,9 +4,9 @@ The optimizer rewrites NIR ([WEP: NIR](./wep-2026-05-11-nir.md)), then a smaller
 set of passes rewrites WIR before emission. This document says what each pass
 does, one section per pass, in the order `src/optimize.rs` and
 `src/wir_optimize.rs` run them. A heading is the name
-`--compiler-list-optimizer-passes` prints and
-`--compiler-skip-optimizer-pass` takes, without its `nir/` or `wir/` prefix. How a pass
-works is its module doc's to say.
+`--compiler-list-optimizer-passes` prints and `--compiler-skip-optimizer-pass`
+takes, without its `nir/` or `wir/` prefix. How a pass works is its module doc's
+to say.
 
 ## Philosophy
 

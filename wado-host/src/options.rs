@@ -254,23 +254,33 @@ impl OptsHelp {
 
     #[must_use]
     pub fn render(&self) -> String {
-        let mut buf = Self::render_specs(&self.specs);
+        let developer: Vec<OptSpec> = if self.developer {
+            DeveloperKnobOpt::ALL.iter().map(|o| o.spec()).collect()
+        } else {
+            Vec::new()
+        };
+        let max_w = self
+            .specs
+            .iter()
+            .chain(&developer)
+            .map(|s| format_opt_label(s).len())
+            .max()
+            .unwrap_or(0);
+        let mut buf = Self::render_specs(&self.specs, max_w);
         if self.developer {
             buf.push_str(
                 "\nFor developing the compiler itself (each value may be a comma-separated list,\n\
                  and a run given any of these reads no build cache):\n",
             );
-            let specs: Vec<OptSpec> = DeveloperKnobOpt::ALL.iter().map(|o| o.spec()).collect();
-            buf.push_str(&Self::render_specs(&specs));
+            buf.push_str(&Self::render_specs(&developer, max_w));
         }
         buf
     }
 
-    fn render_specs(specs: &[OptSpec]) -> String {
-        let labels: Vec<String> = specs.iter().map(format_opt_label).collect();
-        let max_w = labels.iter().map(String::len).max().unwrap_or(0);
+    fn render_specs(specs: &[OptSpec], max_w: usize) -> String {
         let mut buf = String::new();
-        for (label, s) in labels.iter().zip(specs) {
+        for s in specs {
+            let label = format_opt_label(s);
             let mut lines = s.desc.lines();
             if let Some(first) = lines.next() {
                 writeln!(buf, "  {label:<max_w$}  {first}").unwrap();

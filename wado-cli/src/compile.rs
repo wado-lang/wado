@@ -1492,7 +1492,7 @@ pub(crate) async fn maybe_run_pipeline_for(
     settled: &mut Settled,
 ) -> Result<PipelineOutcome, PipelineError> {
     let run = KilnRun::entry(project, no_cache, host);
-    let outcome = generate(entry_file, entry_identity, host, &run, settled).await?;
+    let outcome = Box::pin(generate(entry_file, entry_identity, host, &run, settled)).await?;
     host.settle_pins();
     Ok(outcome)
 }
@@ -1680,7 +1680,14 @@ pub(crate) async fn run_nested_pipeline(
     };
     // Its own root, so nothing the outer walk settled.
     let settled = &mut Settled::default();
-    let outcome = generate(entry_file, Some(entry_identity), host, run, settled).await?;
+    let outcome = Box::pin(generate(
+        entry_file,
+        Some(entry_identity),
+        host,
+        run,
+        settled,
+    ))
+    .await?;
     Ok(outcome.invocations)
 }
 
