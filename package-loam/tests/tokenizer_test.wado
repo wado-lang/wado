@@ -143,6 +143,11 @@ test "a special token decodes as its own text, whatever bytes it holds" {
     assert t.decode(&ids) == "a<|im start|>b";
 }
 
+test "an id of no token decodes to nothing" {
+    assert tokenizer([]).decode(&[-1, 97, 257, 98, i32::MAX]) == "ab";
+    assert pieces().decode(&[-1, 259, 264, i32::MIN]) == "a";
+}
+
 test "of the special tokens starting at one place, the longest is taken" {
     let t = tokenizer(["<|im", "<|im_start|>"]);
     assert t.encode(&"<|im_start|>") == [258] as List<i32>;

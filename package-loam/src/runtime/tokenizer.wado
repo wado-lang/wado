@@ -220,10 +220,14 @@ impl BpeTokenizer {
     /// The text `ids` decode to. Each token stands for the bytes its spelling
     /// spells, but under `ByteLevel` an added token is its own text. A byte
     /// sequence that is not UTF-8 decodes with U+FFFD in its place, as a token
-    /// boundary can split a character.
+    /// boundary can split a character. An id of no token decodes to nothing: a
+    /// model may score more ids than its tokenizer names.
     pub fn decode(&self, ids: &List<i32>) -> String {
         let mut bytes: ByteList = [];
         for let id of ids {
+            if !(0 <= id < self.starts.len() - 1) {
+                continue;
+            }
             let token = self.token(id);
             match self.spelling {
                 _::ByteLevel => {

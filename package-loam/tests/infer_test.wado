@@ -1209,11 +1209,26 @@ test "a gather owes that its indices fit the axes they do not index" {
         Y = ${node}
     }`,
     );
+    let found = "Y = GatherElements: an index must have an element among the B * S it gathers from (B * S - min(K, 1) * min(S, 1) >= 0)";
     assert owed("GatherElements <axis = 1> (X, I)") == [
-        "Y = GatherElements: axis 0 of I must be at most axis 0 of X (B - K >= 0)",
+        found, "Y = GatherElements: axis 0 of I must be at most axis 0 of X (B - K >= 0)",
     ] as List<String>;
-    assert owed("GatherElements(X, I)").is_empty();
-    assert owed("GatherND <batch_dims = 1> (X, J)").len() == 2;
+    assert owed("GatherElements(X, I)") == [found] as List<String>;
+    assert owed("GatherND <batch_dims = 1> (X, J)").len() == 3;
+}
+
+test "a gather owes an element to each index, where it has one" {
+    let owed = |indices: String| owed_by(
+        `<ir_version: 8, opset_import: ["" : 19]> g (float[S, 2] X, int64[${indices}] I) => (float[?, 2] Y) { Y = Gather(X, I) }`,
+    );
+    assert owed("3") == ["Y = Gather: an index must have an element among the S it gathers from (S - 1 >= 0)"] as List<String>;
+    assert owed("K") == ["Y = Gather: an index must have an element among the S it gathers from (S - min(K, 1) >= 0)"] as List<String>;
+    assert owed("0").is_empty() && owed("S").is_empty();
+}
+
+test "an ArgMax owes an element to rank" {
+    let source = `<ir_version: 8, opset_import: ["" : 19]> g (float[S, 2] X) => (int64[1, 2] Y) { Y = ArgMax(X) }`;
+    assert owed_by(source) == ["Y = ArgMax: an element must stand among the S it ranks (S - 1 >= 0)"] as List<String>;
 }
 
 test "a TopK keeps every axis but the one it ranks, along which it owes K elements" {
@@ -1223,9 +1238,12 @@ test "a TopK keeps every axis but the one it ranks, along which it owes K elemen
         Y, I = TopK <axis = 1, sorted = 0> (X, ${k})
     }`;
     assert y_axes(source("Three")) == Result::Ok("B=B,Y1=3,X2=4");
-    assert owed_by(source("Three")) == ["Y = TopK: K must be at most axis 1 of X (S - 3 >= 0)"] as List<String>;
+    assert owed_by(source("Three")) == [
+        "Y = TopK: K must be at most axis 1 of X (S - 3 >= 0)",
+        "Y = TopK: an index must have an element among the 4 * B * S it gathers from (4 * B * S - min(B, 1) >= 0)",
+    ] as List<String>;
     assert y_axes(source("T")) == Result::Ok("B=B,Y1=T,X2=4");
-    assert owed_by(source("T")).len() == 2;
+    assert owed_by(source("T")).len() == 3;
 }
 
 test "a TopK its operands do not fit stops the build" {
@@ -2940,7 +2958,7 @@ test "a branchwise norm refuses a row its branches do not divide" {
     let uneven = refused(
         `g (float[2, 12] X) => (float[?, ?] Y) { Y = com.microsoft.BranchwiseRMSNorm <num_branches = 5> (X) }`,
     );
-    assert uneven.ends_with("Reshape: 24 elements cannot take the shape [2, 5, 2]"), uneven;
+    assert uneven.ends_with("Y = com.microsoft.BranchwiseRMSNorm: 24 elements cannot take the shape [2, 5, 2]"), uneven;
 }
 
 test "a Conv of groups reads channels a Reshape merged" {

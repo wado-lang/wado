@@ -1,7 +1,7 @@
 #![generated(by = "loam-oracle-operators")]
 //! Each case of the family, over the module Loam generates from its model.
 
-use { Backend, Budget, CpuBackend, Holds } from "wado-lang:loam";
+use { Backend, Budget, CpuBackend, Holds, RunError } from "wado-lang:loam";
 use { QMOE_LAYERS_EXPERT_BYTES } from "../../oracle.wado";
 use { Computed, Inputs, OperatorCase } from "../../operator_case.wado";
 
@@ -23,13 +23,23 @@ impl OperatorCase for CategoryMapperCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = CategoryMapperGraph::Model::new(CategoryMapperGraph::Params::embedded(&mut backend));
-        return Computed::ints(CategoryMapperGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(CategoryMapperGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return CategoryMapperCase::computed(&mut cpu, &inputs);
+        return CategoryMapperCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -51,15 +61,25 @@ impl OperatorCase for CategoryMapperDefaultCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = CategoryMapperDefaultGraph::Model::new(CategoryMapperDefaultGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(CategoryMapperDefaultGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(CategoryMapperDefaultGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return CategoryMapperDefaultCase::computed(&mut cpu, &inputs);
+        return CategoryMapperDefaultCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -81,15 +101,25 @@ impl OperatorCase for CategoryMapperRepeatedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = CategoryMapperRepeatedGraph::Model::new(CategoryMapperRepeatedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(CategoryMapperRepeatedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(CategoryMapperRepeatedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return CategoryMapperRepeatedCase::computed(&mut cpu, &inputs);
+        return CategoryMapperRepeatedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -111,13 +141,23 @@ impl OperatorCase for CategoryMapperTextCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = CategoryMapperTextGraph::Model::new(CategoryMapperTextGraph::Params::embedded(&mut backend));
-        return Computed::ints(CategoryMapperTextGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(CategoryMapperTextGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return CategoryMapperTextCase::computed(&mut cpu, &inputs);
+        return CategoryMapperTextCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -139,13 +179,23 @@ impl OperatorCase for LabelEncoderTextsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = LabelEncoderTextsGraph::Model::new(LabelEncoderTextsGraph::Params::embedded(&mut backend));
-        return Computed::ints(LabelEncoderTextsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LabelEncoderTextsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return LabelEncoderTextsCase::computed(&mut cpu, &inputs);
+        return LabelEncoderTextsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -167,17 +217,25 @@ impl OperatorCase for LabelEncoderTextsFloatCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = LabelEncoderTextsFloatGraph::Model::new(LabelEncoderTextsFloatGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            LabelEncoderTextsFloatGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LabelEncoderTextsFloatGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return LabelEncoderTextsFloatCase::computed(&mut cpu, &inputs);
+        return LabelEncoderTextsFloatCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -199,13 +257,23 @@ impl OperatorCase for LabelEncoderClassesCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = LabelEncoderClassesGraph::Model::new(LabelEncoderClassesGraph::Params::embedded(&mut backend));
-        return Computed::ints(LabelEncoderClassesGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LabelEncoderClassesGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return LabelEncoderClassesCase::computed(&mut cpu, &inputs);
+        return LabelEncoderClassesCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -227,13 +295,23 @@ impl OperatorCase for LabelEncoderSpelledCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = LabelEncoderSpelledGraph::Model::new(LabelEncoderSpelledGraph::Params::embedded(&mut backend));
-        return Computed::ints(LabelEncoderSpelledGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LabelEncoderSpelledGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return LabelEncoderSpelledCase::computed(&mut cpu, &inputs);
+        return LabelEncoderSpelledCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -255,17 +333,25 @@ impl OperatorCase for LabelEncoderSpelledFloatCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = LabelEncoderSpelledFloatGraph::Model::new(LabelEncoderSpelledFloatGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(
-            LabelEncoderSpelledFloatGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LabelEncoderSpelledFloatGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return LabelEncoderSpelledFloatCase::computed(&mut cpu, &inputs);
+        return LabelEncoderSpelledFloatCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -287,17 +373,25 @@ impl OperatorCase for LabelEncoderClassesSpelledCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = LabelEncoderClassesSpelledGraph::Model::new(LabelEncoderClassesSpelledGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(
-            LabelEncoderClassesSpelledGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LabelEncoderClassesSpelledGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return LabelEncoderClassesSpelledCase::computed(&mut cpu, &inputs);
+        return LabelEncoderClassesSpelledCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -319,15 +413,25 @@ impl OperatorCase for LabelEncoderRespelledCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = LabelEncoderRespelledGraph::Model::new(LabelEncoderRespelledGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(LabelEncoderRespelledGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LabelEncoderRespelledGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return LabelEncoderRespelledCase::computed(&mut cpu, &inputs);
+        return LabelEncoderRespelledCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -349,15 +453,25 @@ impl OperatorCase for LabelEncoderTextTensorsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = LabelEncoderTextTensorsGraph::Model::new(LabelEncoderTextTensorsGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(LabelEncoderTextTensorsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LabelEncoderTextTensorsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return LabelEncoderTextTensorsCase::computed(&mut cpu, &inputs);
+        return LabelEncoderTextTensorsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -379,13 +493,23 @@ impl OperatorCase for OneHotEncoderTextsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OneHotEncoderTextsGraph::Model::new(OneHotEncoderTextsGraph::Params::embedded(&mut backend));
-        return Computed::floats(OneHotEncoderTextsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OneHotEncoderTextsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return OneHotEncoderTextsCase::computed(&mut cpu, &inputs);
+        return OneHotEncoderTextsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -407,17 +531,25 @@ impl OperatorCase for OneHotEncoderTextsStrictCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = OneHotEncoderTextsStrictGraph::Model::new(OneHotEncoderTextsStrictGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            OneHotEncoderTextsStrictGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(OneHotEncoderTextsStrictGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return OneHotEncoderTextsStrictCase::computed(&mut cpu, &inputs);
+        return OneHotEncoderTextsStrictCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -439,15 +571,25 @@ impl OperatorCase for LinearClassifierTextsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = LinearClassifierTextsGraph::Model::new(LinearClassifierTextsGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(LinearClassifierTextsGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(LinearClassifierTextsGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return LinearClassifierTextsCase::computed(&mut cpu, &inputs);
+        return LinearClassifierTextsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -469,15 +611,23 @@ impl OperatorCase for StringConcatCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringConcatGraph::Model::new(StringConcatGraph::Params::embedded(&mut backend));
-        return Computed::ints(
-            StringConcatGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringConcatGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringConcatCase::computed(&mut cpu, &inputs);
+        return StringConcatCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -499,18 +649,25 @@ impl OperatorCase for StringConcatScalarCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringConcatScalarGraph::Model::new(StringConcatScalarGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringConcatScalarGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                StringConcatScalarGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model).map(
+                    &|t| Computed::ints(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringConcatScalarCase::computed(&mut cpu, &inputs);
+        return StringConcatScalarCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -532,18 +689,25 @@ impl OperatorCase for StringConcatEmptyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringConcatEmptyGraph::Model::new(StringConcatEmptyGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringConcatEmptyGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                StringConcatEmptyGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model).map(
+                    &|t| Computed::ints(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringConcatEmptyCase::computed(&mut cpu, &inputs);
+        return StringConcatEmptyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -565,15 +729,23 @@ impl OperatorCase for StringConcatRowsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringConcatRowsGraph::Model::new(StringConcatRowsGraph::Params::embedded(&mut backend));
-        return Computed::ints(
-            StringConcatRowsGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringConcatRowsGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringConcatRowsCase::computed(&mut cpu, &inputs);
+        return StringConcatRowsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -595,20 +767,27 @@ impl OperatorCase for StringConcatStretchedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringConcatStretchedGraph::Model::new(StringConcatStretchedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(StringConcatStretchedGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &mut model,
-        ).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(
+                StringConcatStretchedGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model).map(
+                    &|t| Computed::ints(t),
+                ),
+            );
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringConcatStretchedCase::computed(&mut cpu, &inputs);
+        return StringConcatStretchedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -630,13 +809,23 @@ impl OperatorCase for RegexFullMatchCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchGraph::Model::new(RegexFullMatchGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -658,17 +847,25 @@ impl OperatorCase for RegexFullMatchAlternativesCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchAlternativesGraph::Model::new(RegexFullMatchAlternativesGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(
-            RegexFullMatchAlternativesGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchAlternativesGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchAlternativesCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchAlternativesCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -690,13 +887,23 @@ impl OperatorCase for RegexFullMatchEmptyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchEmptyGraph::Model::new(RegexFullMatchEmptyGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchEmptyGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchEmptyGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchEmptyCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchEmptyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -718,13 +925,23 @@ impl OperatorCase for RegexFullMatchLazyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchLazyGraph::Model::new(RegexFullMatchLazyGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchLazyGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchLazyGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchLazyCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchLazyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -746,13 +963,23 @@ impl OperatorCase for RegexFullMatchFoldedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchFoldedGraph::Model::new(RegexFullMatchFoldedGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchFoldedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchFoldedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchFoldedCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchFoldedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -774,17 +1001,25 @@ impl OperatorCase for RegexFullMatchFoldedSetsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchFoldedSetsGraph::Model::new(RegexFullMatchFoldedSetsGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(
-            RegexFullMatchFoldedSetsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchFoldedSetsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchFoldedSetsCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchFoldedSetsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -806,13 +1041,23 @@ impl OperatorCase for RegexFullMatchDotCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchDotGraph::Model::new(RegexFullMatchDotGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchDotGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchDotGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchDotCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchDotCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -834,13 +1079,23 @@ impl OperatorCase for RegexFullMatchDotAllCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchDotAllGraph::Model::new(RegexFullMatchDotAllGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchDotAllGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchDotAllGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchDotAllCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchDotAllCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -862,13 +1117,23 @@ impl OperatorCase for RegexFullMatchLinesCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchLinesGraph::Model::new(RegexFullMatchLinesGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchLinesGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchLinesGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchLinesCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchLinesCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -890,13 +1155,23 @@ impl OperatorCase for RegexFullMatchEndCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchEndGraph::Model::new(RegexFullMatchEndGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchEndGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchEndGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchEndCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchEndCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -918,13 +1193,23 @@ impl OperatorCase for RegexFullMatchClassCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchClassGraph::Model::new(RegexFullMatchClassGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchClassGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchClassGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchClassCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchClassCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -946,15 +1231,25 @@ impl OperatorCase for RegexFullMatchBracketCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchBracketGraph::Model::new(RegexFullMatchBracketGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(RegexFullMatchBracketGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchBracketGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchBracketCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchBracketCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -976,15 +1271,25 @@ impl OperatorCase for RegexFullMatchLettersCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchLettersGraph::Model::new(RegexFullMatchLettersGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(RegexFullMatchLettersGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchLettersGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchLettersCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchLettersCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1006,13 +1311,23 @@ impl OperatorCase for RegexFullMatchQuotedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchQuotedGraph::Model::new(RegexFullMatchQuotedGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchQuotedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchQuotedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchQuotedCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchQuotedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1034,13 +1349,23 @@ impl OperatorCase for RegexFullMatchPerlCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = RegexFullMatchPerlGraph::Model::new(RegexFullMatchPerlGraph::Params::embedded(&mut backend));
-        return Computed::ints(RegexFullMatchPerlGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(RegexFullMatchPerlGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return RegexFullMatchPerlCase::computed(&mut cpu, &inputs);
+        return RegexFullMatchPerlCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1062,13 +1387,23 @@ impl OperatorCase for StringNormalizerCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringNormalizerGraph::Model::new(StringNormalizerGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringNormalizerGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringNormalizerGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringNormalizerCase::computed(&mut cpu, &inputs);
+        return StringNormalizerCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1090,15 +1425,25 @@ impl OperatorCase for StringNormalizerUpperCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringNormalizerUpperGraph::Model::new(StringNormalizerUpperGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(StringNormalizerUpperGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringNormalizerUpperGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringNormalizerUpperCase::computed(&mut cpu, &inputs);
+        return StringNormalizerUpperCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1120,13 +1465,23 @@ impl OperatorCase for StringNormalizerRowCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringNormalizerRowGraph::Model::new(StringNormalizerRowGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringNormalizerRowGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringNormalizerRowGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringNormalizerRowCase::computed(&mut cpu, &inputs);
+        return StringNormalizerRowCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1148,17 +1503,25 @@ impl OperatorCase for StringNormalizerSensitiveCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringNormalizerSensitiveGraph::Model::new(StringNormalizerSensitiveGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(
-            StringNormalizerSensitiveGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringNormalizerSensitiveGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringNormalizerSensitiveCase::computed(&mut cpu, &inputs);
+        return StringNormalizerSensitiveCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1180,17 +1543,25 @@ impl OperatorCase for StringNormalizerStopUpperCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringNormalizerStopUpperGraph::Model::new(StringNormalizerStopUpperGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(
-            StringNormalizerStopUpperGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringNormalizerStopUpperGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringNormalizerStopUpperCase::computed(&mut cpu, &inputs);
+        return StringNormalizerStopUpperCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1212,13 +1583,23 @@ impl OperatorCase for StringNormalizerNoneCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringNormalizerNoneGraph::Model::new(StringNormalizerNoneGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringNormalizerNoneGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringNormalizerNoneGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringNormalizerNoneCase::computed(&mut cpu, &inputs);
+        return StringNormalizerNoneCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1240,15 +1621,25 @@ impl OperatorCase for StringNormalizerNoneRowCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringNormalizerNoneRowGraph::Model::new(StringNormalizerNoneRowGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(StringNormalizerNoneRowGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringNormalizerNoneRowGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringNormalizerNoneRowCase::computed(&mut cpu, &inputs);
+        return StringNormalizerNoneRowCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1270,17 +1661,25 @@ impl OperatorCase for StringNormalizerUnstoppedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringNormalizerUnstoppedGraph::Model::new(StringNormalizerUnstoppedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(
-            StringNormalizerUnstoppedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringNormalizerUnstoppedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringNormalizerUnstoppedCase::computed(&mut cpu, &inputs);
+        return StringNormalizerUnstoppedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1302,13 +1701,23 @@ impl OperatorCase for StringSplitCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitGraph::Model::new(StringSplitGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringSplitGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitCase::computed(&mut cpu, &inputs);
+        return StringSplitCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1330,13 +1739,23 @@ impl OperatorCase for StringSplitCountCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitCountGraph::Model::new(StringSplitCountGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringSplitCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitCountCase::computed(&mut cpu, &inputs);
+        return StringSplitCountCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1358,15 +1777,25 @@ impl OperatorCase for StringSplitConsecutiveCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitConsecutiveGraph::Model::new(StringSplitConsecutiveGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(StringSplitConsecutiveGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitConsecutiveGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitConsecutiveCase::computed(&mut cpu, &inputs);
+        return StringSplitConsecutiveCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1388,17 +1817,25 @@ impl OperatorCase for StringSplitConsecutiveCountCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitConsecutiveCountGraph::Model::new(StringSplitConsecutiveCountGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(
-            StringSplitConsecutiveCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitConsecutiveCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitConsecutiveCountCase::computed(&mut cpu, &inputs);
+        return StringSplitConsecutiveCountCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1420,13 +1857,23 @@ impl OperatorCase for StringSplitSpaceCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitSpaceGraph::Model::new(StringSplitSpaceGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringSplitSpaceGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitSpaceGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitSpaceCase::computed(&mut cpu, &inputs);
+        return StringSplitSpaceCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1448,15 +1895,25 @@ impl OperatorCase for StringSplitSpaceCountCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitSpaceCountGraph::Model::new(StringSplitSpaceCountGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(StringSplitSpaceCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitSpaceCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitSpaceCountCase::computed(&mut cpu, &inputs);
+        return StringSplitSpaceCountCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1478,13 +1935,23 @@ impl OperatorCase for StringSplitMostCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitMostGraph::Model::new(StringSplitMostGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringSplitMostGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitMostGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitMostCase::computed(&mut cpu, &inputs);
+        return StringSplitMostCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1506,13 +1973,23 @@ impl OperatorCase for StringSplitMostCountCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitMostCountGraph::Model::new(StringSplitMostCountGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringSplitMostCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitMostCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitMostCountCase::computed(&mut cpu, &inputs);
+        return StringSplitMostCountCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1534,17 +2011,25 @@ impl OperatorCase for StringSplitMostDelimitedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitMostDelimitedGraph::Model::new(StringSplitMostDelimitedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(
-            StringSplitMostDelimitedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitMostDelimitedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitMostDelimitedCase::computed(&mut cpu, &inputs);
+        return StringSplitMostDelimitedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1566,17 +2051,25 @@ impl OperatorCase for StringSplitMostDelimitedCountCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitMostDelimitedCountGraph::Model::new(
             StringSplitMostDelimitedCountGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(
-            StringSplitMostDelimitedCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitMostDelimitedCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitMostDelimitedCountCase::computed(&mut cpu, &inputs);
+        return StringSplitMostDelimitedCountCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1598,13 +2091,23 @@ impl OperatorCase for StringSplitUnsplitCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitUnsplitGraph::Model::new(StringSplitUnsplitGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringSplitUnsplitGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitUnsplitGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitUnsplitCase::computed(&mut cpu, &inputs);
+        return StringSplitUnsplitCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1626,15 +2129,25 @@ impl OperatorCase for StringSplitUnsplitCountCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitUnsplitCountGraph::Model::new(StringSplitUnsplitCountGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(StringSplitUnsplitCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitUnsplitCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitUnsplitCountCase::computed(&mut cpu, &inputs);
+        return StringSplitUnsplitCountCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1656,13 +2169,23 @@ impl OperatorCase for StringSplitScalarCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitScalarGraph::Model::new(StringSplitScalarGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringSplitScalarGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitScalarGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitScalarCase::computed(&mut cpu, &inputs);
+        return StringSplitScalarCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1684,15 +2207,25 @@ impl OperatorCase for StringSplitScalarCountCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitScalarCountGraph::Model::new(StringSplitScalarCountGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(StringSplitScalarCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitScalarCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitScalarCountCase::computed(&mut cpu, &inputs);
+        return StringSplitScalarCountCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1714,13 +2247,23 @@ impl OperatorCase for StringSplitNoneCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitNoneGraph::Model::new(StringSplitNoneGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringSplitNoneGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitNoneGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitNoneCase::computed(&mut cpu, &inputs);
+        return StringSplitNoneCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1742,13 +2285,23 @@ impl OperatorCase for StringSplitNoneCountCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitNoneCountGraph::Model::new(StringSplitNoneCountGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringSplitNoneCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitNoneCountGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitNoneCountCase::computed(&mut cpu, &inputs);
+        return StringSplitNoneCountCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1770,13 +2323,23 @@ impl OperatorCase for StringSplitShapeCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitShapeGraph::Model::new(StringSplitShapeGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringSplitShapeGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitShapeGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitShapeCase::computed(&mut cpu, &inputs);
+        return StringSplitShapeCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1798,15 +2361,25 @@ impl OperatorCase for StringSplitWhitespaceCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = StringSplitWhitespaceGraph::Model::new(StringSplitWhitespaceGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(StringSplitWhitespaceGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(StringSplitWhitespaceGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return StringSplitWhitespaceCase::computed(&mut cpu, &inputs);
+        return StringSplitWhitespaceCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1828,13 +2401,21 @@ impl OperatorCase for TokenizerCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerGraph::Model::new(TokenizerGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(&|t| Computed::ints(t)));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerCase::computed(&mut cpu, &inputs);
+        return TokenizerCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1856,13 +2437,23 @@ impl OperatorCase for TokenizerMarksCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerMarksGraph::Model::new(TokenizerMarksGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerMarksGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerMarksGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerMarksCase::computed(&mut cpu, &inputs);
+        return TokenizerMarksCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1884,13 +2475,23 @@ impl OperatorCase for TokenizerLongCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerLongGraph::Model::new(TokenizerLongGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerLongGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerLongGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(&|t| Computed::ints(
+                t,
+            )));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerLongCase::computed(&mut cpu, &inputs);
+        return TokenizerLongCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1912,13 +2513,23 @@ impl OperatorCase for TokenizerSeveralCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerSeveralGraph::Model::new(TokenizerSeveralGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerSeveralGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerSeveralGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerSeveralCase::computed(&mut cpu, &inputs);
+        return TokenizerSeveralCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1940,13 +2551,23 @@ impl OperatorCase for TokenizerPatternCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerPatternGraph::Model::new(TokenizerPatternGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerPatternGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerPatternGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerPatternCase::computed(&mut cpu, &inputs);
+        return TokenizerPatternCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1968,13 +2589,23 @@ impl OperatorCase for TokenizerOverlappingCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerOverlappingGraph::Model::new(TokenizerOverlappingGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerOverlappingGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerOverlappingGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerOverlappingCase::computed(&mut cpu, &inputs);
+        return TokenizerOverlappingCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -1996,17 +2627,25 @@ impl OperatorCase for TokenizerSeparatedLongestCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerSeparatedLongestGraph::Model::new(TokenizerSeparatedLongestGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(
-            TokenizerSeparatedLongestGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerSeparatedLongestGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerSeparatedLongestCase::computed(&mut cpu, &inputs);
+        return TokenizerSeparatedLongestCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2028,13 +2667,23 @@ impl OperatorCase for TokenizerCharactersCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerCharactersGraph::Model::new(TokenizerCharactersGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerCharactersGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerCharactersGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerCharactersCase::computed(&mut cpu, &inputs);
+        return TokenizerCharactersCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2056,13 +2705,23 @@ impl OperatorCase for TokenizerNoneCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerNoneGraph::Model::new(TokenizerNoneGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerNoneGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerNoneGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(&|t| Computed::ints(
+                t,
+            )));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerNoneCase::computed(&mut cpu, &inputs);
+        return TokenizerNoneCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2084,13 +2743,23 @@ impl OperatorCase for TokenizerNoneMarkedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerNoneMarkedGraph::Model::new(TokenizerNoneMarkedGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerNoneMarkedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerNoneMarkedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerNoneMarkedCase::computed(&mut cpu, &inputs);
+        return TokenizerNoneMarkedCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2112,13 +2781,23 @@ impl OperatorCase for TokenizerMatchesCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerMatchesGraph::Model::new(TokenizerMatchesGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerMatchesGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerMatchesGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerMatchesCase::computed(&mut cpu, &inputs);
+        return TokenizerMatchesCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2140,13 +2819,23 @@ impl OperatorCase for TokenizerLongestCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerLongestGraph::Model::new(TokenizerLongestGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerLongestGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerLongestGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerLongestCase::computed(&mut cpu, &inputs);
+        return TokenizerLongestCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2168,13 +2857,23 @@ impl OperatorCase for TokenizerWordsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerWordsGraph::Model::new(TokenizerWordsGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerWordsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerWordsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerWordsCase::computed(&mut cpu, &inputs);
+        return TokenizerWordsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2196,13 +2895,23 @@ impl OperatorCase for TokenizerMatchesLongCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerMatchesLongGraph::Model::new(TokenizerMatchesLongGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerMatchesLongGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerMatchesLongGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerMatchesLongCase::computed(&mut cpu, &inputs);
+        return TokenizerMatchesLongCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2224,13 +2933,23 @@ impl OperatorCase for TokenizerAnyCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerAnyGraph::Model::new(TokenizerAnyGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerAnyGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerAnyGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(&|t| Computed::ints(
+                t,
+            )));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerAnyCase::computed(&mut cpu, &inputs);
+        return TokenizerAnyCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2252,13 +2971,23 @@ impl OperatorCase for TokenizerOptionalCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TokenizerOptionalGraph::Model::new(TokenizerOptionalGraph::Params::embedded(&mut backend));
-        return Computed::ints(TokenizerOptionalGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TokenizerOptionalGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::ints(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TokenizerOptionalCase::computed(&mut cpu, &inputs);
+        return TokenizerOptionalCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2280,9 +3009,19 @@ impl OperatorCase for TfIdfVectorizerItemsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerItemsGraph::Model::new(TfIdfVectorizerItemsGraph::Params::embedded(&mut backend));
-        return Computed::floats(TfIdfVectorizerItemsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerItemsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2310,9 +3049,19 @@ impl OperatorCase for TfIdfVectorizerPairsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerPairsGraph::Model::new(TfIdfVectorizerPairsGraph::Params::embedded(&mut backend));
-        return Computed::floats(TfIdfVectorizerPairsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerPairsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2340,13 +3089,21 @@ impl OperatorCase for TfIdfVectorizerPairsSkippedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerPairsSkippedGraph::Model::new(TfIdfVectorizerPairsSkippedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TfIdfVectorizerPairsSkippedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerPairsSkippedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2374,13 +3131,21 @@ impl OperatorCase for TfIdfVectorizerTriplesCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerTriplesGraph::Model::new(TfIdfVectorizerTriplesGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TfIdfVectorizerTriplesGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerTriplesGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2408,9 +3173,19 @@ impl OperatorCase for TfIdfVectorizerAllCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerAllGraph::Model::new(TfIdfVectorizerAllGraph::Params::embedded(&mut backend));
-        return Computed::floats(TfIdfVectorizerAllGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerAllGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2438,13 +3213,21 @@ impl OperatorCase for TfIdfVectorizerWeightedTFCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerWeightedTFGraph::Model::new(TfIdfVectorizerWeightedTFGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TfIdfVectorizerWeightedTFGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerWeightedTFGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2472,13 +3255,21 @@ impl OperatorCase for TfIdfVectorizerWeightedIDFCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerWeightedIDFGraph::Model::new(TfIdfVectorizerWeightedIDFGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TfIdfVectorizerWeightedIDFGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerWeightedIDFGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2506,13 +3297,21 @@ impl OperatorCase for TfIdfVectorizerWeightedTFIDFCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerWeightedTFIDFGraph::Model::new(
             TfIdfVectorizerWeightedTFIDFGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(
-            TfIdfVectorizerWeightedTFIDFGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerWeightedTFIDFGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2540,13 +3339,21 @@ impl OperatorCase for TfIdfVectorizerUnweightedCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerUnweightedGraph::Model::new(TfIdfVectorizerUnweightedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TfIdfVectorizerUnweightedGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerUnweightedGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2574,9 +3381,19 @@ impl OperatorCase for TfIdfVectorizerRowCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerRowGraph::Model::new(TfIdfVectorizerRowGraph::Params::embedded(&mut backend));
-        return Computed::floats(TfIdfVectorizerRowGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerRowGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2604,13 +3421,21 @@ impl OperatorCase for TfIdfVectorizerPairsAloneCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerPairsAloneGraph::Model::new(TfIdfVectorizerPairsAloneGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TfIdfVectorizerPairsAloneGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerPairsAloneGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2638,13 +3463,23 @@ impl OperatorCase for TfIdfVectorizerTextsCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerTextsGraph::Model::new(TfIdfVectorizerTextsGraph::Params::embedded(&mut backend));
-        return Computed::floats(TfIdfVectorizerTextsGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerTextsGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TfIdfVectorizerTextsCase::computed(&mut cpu, &inputs);
+        return TfIdfVectorizerTextsCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }
 
@@ -2666,16 +3501,24 @@ impl OperatorCase for TfIdfVectorizerTextsRowCase {
         return false;
     }
 
-    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
         let mut model = TfIdfVectorizerTextsRowGraph::Model::new(TfIdfVectorizerTextsRowGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(
-            TfIdfVectorizerTextsRowGraph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap(),
-        );
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(TfIdfVectorizerTextsRowGraph::compute(&mut backend, &inputs.ints(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return TfIdfVectorizerTextsRowCase::computed(&mut cpu, &inputs);
+        return TfIdfVectorizerTextsRowCase::computed(&mut cpu, &[inputs])[0].unwrap();
     }
 }

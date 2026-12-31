@@ -910,7 +910,7 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
                 core.push(operation);
                 continue;
             },
-            One(written) => written,
+            One(written) => Node { ..written, written_for: Option::Some(node.origin()) },
         };
         if !written.is_core {
             core.extend(&checked_node(&written, &mut scope, &graph)?);
@@ -922,7 +922,7 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
             continue;
         }
         if written.op == OnnxOp::Scan {
-            core.push(scanned(&written, &node.origin(), &mut scope)?);
+            core.push(scanned(&written, &mut scope)?);
             continue;
         }
         if written.op == OnnxOp::SequenceMap {
@@ -937,7 +937,7 @@ fn checked_node(given: &Node, scope: &mut Checked, graph: &Graph<Node>) -> Resul
         }
         let [written, ahead] = with_lengths(&written, &mut scope)?;
         core.extend(&ahead);
-        for let operation of decomposed(&written, &node.origin(), &scope, opsets.of(written.op))? {
+        for let operation of decomposed(&written, &scope, opsets.of(written.op))? {
             let before = scope.owed.len();
             interpret(&operation, &mut scope)?;
             core.push(CoreNode { ..operation, owed: scope.owed[before..<scope.owed.len()].to_list() });
@@ -1376,6 +1376,9 @@ fn typed_results(
                 ));
             }
             let mut axes = operand(0).axes;
+            let extent = axes[r.axis].extent.poly();
+            let beyond_one = difference(&origin, &extent, &Poly::constant(1))?;
+            owe(&origin, &mut scope.owed, beyond_one, `an element must stand among the ${extent} it ranks`)?;
             if r.keep {
                 // An index is no position along the axis it ranks, and an output
                 // sharing that axis's name would leave the name no single extent.
@@ -1451,8 +1454,10 @@ fn typed_results(
         Gather(axis) => {
             index_operand(&operation, 1, &scope.elements)?;
             let data = operand(0);
+            let indices = operand(1);
+            owe_gathered(&origin, &data, axis, &indices, &mut scope.owed)?;
             let mut axes = data.axes[0..<axis].to_list();
-            axes.extend(&operand(1).axes);
+            axes.extend(&indices.axes);
             axes.extend(&data.axes[axis + 1..<data.rank()].to_list());
             Result::Ok([
                 Shape { axes },
@@ -1819,20 +1824,20 @@ fn rechecked_region(graph: &Graph<CoreNode<CoreOp>>, scope: &Checked) -> Result<
     return Result::Ok(inner);
 }
 
-/// A `Scan` its function wrote over first axes, forward, as its core operation
-/// for `origin`, its body checked in a scope of its own.
-fn scanned(node: &Node, origin: &Origin, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferError> {
-    return scanned_where(&node, &origin, &mut scope, &|_, _| true).map(&|scan| scan.unwrap());
+/// A `Scan` its function wrote over first axes, forward, as its core operation,
+/// its body checked in a scope of its own.
+fn scanned(node: &Node, scope: &mut Checked) -> Result<CoreNode<CoreOp>, InferError> {
+    return scanned_where(&node, &mut scope, &|_, _| true).map(&|scan| scan.unwrap());
 }
 
 /// `scanned`, or `None` where `suits` refuses the body and the scope it was
 /// checked in.
 internal fn scanned_where(
     node: &Node,
-    origin: &Origin,
     scope: &mut Checked,
     suits: &fn(&Graph<CoreNode<CoreOp>>, &Checked) -> bool,
 ) -> Result<Option<CoreNode<CoreOp>>, InferError> {
+    let origin = node.origin();
     let body = region_of(&node, "body")?;
     let states = node.inputs.len() - attr_read(&node, node.int_attr("num_scan_inputs"))? as i32;
     let before = scope.owed.len();
@@ -2322,6 +2327,30 @@ fn slice_bound<L: Located>(node: &L, written: &Poly, dim: &Poly, floor: i64, top
 /// holds it.
 internal fn difference<L: Located>(node: &L, a: &Poly, b: &Poly) -> Result<Poly, InferError> {
     return a.try_sub(&b).ok_or(refusal(&node, `${a} - ${b} leaves i64`));
+}
+
+/// Owe that `axis` of `data` holds an element where `indices` holds an index,
+/// as an index names one of its elements.
+fn owe_gathered(
+    node: &Origin,
+    data: &Shape,
+    axis: i32,
+    indices: &Shape,
+    owed: &mut List<Condition>,
+) -> Result<(), InferError> {
+    let extent = data.axes[axis].extent.poly();
+    // 1 where there is an index, else 0.
+    let mut asked = Poly::constant(1);
+    for let a of &indices.axes {
+        let along = Poly::min_of(&a.extent.poly(), &Poly::constant(1), &node.site());
+        asked = asked.try_mul(&along).expect("each factor is at most 1");
+    }
+    return owe(
+        &node,
+        &mut owed,
+        difference(&node, &extent, &asked)?,
+        `an index must have an element among the ${extent} it gathers from`,
+    );
 }
 
 /// `count` as the extent of what the run computes, or the refusal where no
