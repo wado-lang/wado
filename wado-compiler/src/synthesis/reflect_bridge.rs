@@ -81,8 +81,8 @@ pub fn synthesize_reflect_bridges(flat: &mut FlatPackage) {
 }
 
 /// `$field_get$S$F` and `$field_ref$S$F` for each subject that is a
-/// `ReflectStruct`-derived struct, and for each anonymous shape only a substitution reached, which
-/// synthesis did not see; `$hole_get$S$V`,
+/// `ReflectStruct`-derived struct, and for each that is an anonymous shape only
+/// a substitution reached, which synthesis did not see; `$hole_get$S$V`,
 /// `$hole_ref$S$V` and `$template_segment$S` where that shape is a template's.
 fn collect_struct_bridges(
     flat: &FlatPackage,

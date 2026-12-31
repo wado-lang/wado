@@ -405,9 +405,9 @@ far more instances of `Option` and `Result` than it reflects on.
 A generic struct becomes its own monomorphized declaration, which its bridges
 are minted off. A generic variant never does (WEP 2026-02-09), so its
 instantiation is the type the marker names. Its tag read is minted per
-instantiation too (`$variant_tag$V`): no
-shared declaration exists to host one, and the base variant type has no GC
-layout, so the receiver must be the instance.
+instantiation too (`$variant_tag$V`): no shared declaration exists to host one,
+and the base variant type has no GC layout, so the receiver must be the
+instance.
 
 ## Wire naming
 
