@@ -121,9 +121,8 @@ pub struct Package {
     /// asset's exports.
     pub wasm_assets: IndexMap<String, WasmAsset>,
 
-    /// The effect-dispatch wrappers of the operations whose calls are routed
-    /// once monomorphized.
-    pub instantiated_wrappers: WrapperIndex,
+    /// The effect-dispatch wrapper of each operation a handler is installed for.
+    pub dispatch_wrappers: WrapperIndex,
 
     /// The slots of the handler context, one per effect that has dispatch
     /// infrastructure. Populated by `synthesis::effect_dispatch`.
@@ -234,7 +233,7 @@ impl Package {
             guest_callbacks: Vec::new(),
             // Wasm assets loaded from `use _ from "<path>" with { type: ... }`
             wasm_assets: IndexMap::default(),
-            instantiated_wrappers: IndexMap::default(),
+            dispatch_wrappers: IndexMap::default(),
             handler_slots: Vec::new(),
         }
     }

@@ -2748,6 +2748,8 @@ fn build_after_load<H: CompilerHost>(
     let instantiated = {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
+        synthesis::cm_binding::reject_template_payloads(&flat)
+            .map_err(|error| bail_with_synthesis(logger, vec![error]))?;
         let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole.clone());
         refuse_instances(mono.refused_templates(), logger)?;
         #[cfg(debug_assertions)]

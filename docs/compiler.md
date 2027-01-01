@@ -120,8 +120,8 @@ Synthesis generates the TIR the user does not write:
   resource that is still owned at the end of its scope gets a `resource.drop`
   ([WEP: Resource Lifecycle](./wep-2026-01-12-resource-lifecycle.md)).
 - Component Model boundary adapters: lift, lower, async export, and every
-  canonical operation, as ordinary TIR. The operations on streams, futures and
-  resources are bound after monomorphization
+  canonical operation, as ordinary TIR. The operations on streams and futures,
+  and the release of a resource, are bound after monomorphization
   ([WEP: CM Binding Synthesis](./wep-2026-02-15-cm-binding-synthesis.md)).
 
 ## Link and Monomorphize

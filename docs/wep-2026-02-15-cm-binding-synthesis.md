@@ -25,9 +25,10 @@ codegen like any other function. So the optimizer can inline a small binding and
 fold its branches, and codegen knows nothing about lifting or lowering.
 `wado dump` shows the whole CM glue as TIR.
 
-An operation on a stream, a future or a resource is bound after monomorphization
-instead, in every function alike: a generic body names its payload by a type
-parameter until then.
+An operation on a stream or a future, and the release of a resource, is bound
+after monomorphization instead, in every function alike. A generic body names its
+payload by a type parameter until then, and drop elaboration, which inserts most
+releases, runs there.
 
 ### Lifting and lowering follow the type
 

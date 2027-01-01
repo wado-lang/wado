@@ -48,7 +48,7 @@ pub struct FlatPackage {
     pub interner: Rc<RefCell<ModuleSourceInterner>>,
 
     /// See [`Package`](crate::package::Package).
-    pub instantiated_wrappers: WrapperIndex,
+    pub dispatch_wrappers: WrapperIndex,
 
     /// The slots of the handler context, which `synthesis::handler_context`
     /// lays out.

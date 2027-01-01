@@ -68,7 +68,9 @@ pub use types::{
     flatten_param_type,
 };
 
-pub use payload_validation::{PayloadsValidated, reject_unresolvable_payloads};
+pub use payload_validation::{
+    PayloadsValidated, reject_template_payloads, reject_unresolvable_payloads,
+};
 
 /// The payload scans and their witness, together in one module so the witness's
 /// private field can only be minted by a scan.
@@ -78,14 +80,12 @@ mod payload_validation {
 
     use crate::component_model::CmInterfaceRegistry;
     use crate::flat_package::FlatPackage;
-    use crate::hashmap::IndexSet;
-    use crate::module_source::ModuleSource;
     use crate::synthesis::SynthesisError;
     use crate::tir::TirFunction;
     use crate::tir_visitor::TirRefVisitor;
     use crate::type_table::TypeTable;
 
-    use super::{FunctionKey, NamedPayloadFinder};
+    use super::{NamedPayloadFinder, PayloadJudge};
     use crate::synthesis::cm_binding::reachable_from_export_bindings;
 
     /// Witness that a scan ran while the TIR still carried the pristine
@@ -94,31 +94,29 @@ mod payload_validation {
     /// can mint one.
     pub struct PayloadsValidated(());
 
-    /// A user record used as a `future`/`stream` payload whose fields are not
-    /// registered in the CM interface registry: with no CM type to lower
-    /// against, the lower would mis-treat it as an i32 handle and emit an
-    /// invalid component. Records are registered only for `--lib` components,
-    /// so the reachable set scopes the check to the code the world keeps.
-    fn first_unresolvable<'a>(
+    /// The first payload in `functions` that `judge_of` its function refuses.
+    fn first_unresolvable(
         tt: &TypeTable,
         registry: &CmInterfaceRegistry,
-        functions: impl Iterator<Item = (ModuleSource, &'a Rc<RefCell<TirFunction>>)>,
-        reachable: &IndexSet<FunctionKey>,
+        functions: &[Rc<RefCell<TirFunction>>],
+        judge_of: impl Fn(&TirFunction) -> Option<PayloadJudge>,
     ) -> Option<SynthesisError> {
-        for (module_source, func_rc) in functions {
+        for func_rc in functions {
             let func = func_rc.borrow();
-            let Some(body) = &func.body else { continue };
+            let (Some(body), Some(judge)) = (&func.body, judge_of(&func)) else {
+                continue;
+            };
             let mut finder = NamedPayloadFinder {
                 tt,
                 registry,
-                check_records: reachable.contains(&(module_source.clone(), func.name.clone())),
+                judge,
                 anchor: func.span,
                 found: None,
             };
             finder.visit_block(body);
             if let Some((message, span)) = finder.found {
                 return Some(SynthesisError {
-                    module: Some(Box::new(module_source)),
+                    module: Some(Box::new(func.module_source.clone())),
                     ..SynthesisError::at(span, message)
                 });
             }
@@ -126,18 +124,35 @@ mod payload_validation {
         None
     }
 
-    /// Judge the payloads of the functions from `from` on, the ones ahead of it
-    /// judged already.
+    /// Judge the payloads the templates write, ahead of monomorphization, which
+    /// keeps none of them.
+    pub fn reject_template_payloads(flat: &FlatPackage) -> Result<(), SynthesisError> {
+        let tt = flat.type_table.borrow();
+        let judge_of = |func: &TirFunction| func.is_template().then_some(PayloadJudge::Template);
+        first_unresolvable(&tt, &flat.cm_interface_registry, &flat.functions, judge_of)
+            .map_or(Ok(()), Err)
+    }
+
+    /// Judge the payloads of the monomorphized functions from `from` on, the
+    /// ones ahead of it judged already.
     pub fn reject_unresolvable_payloads(
         flat: &FlatPackage,
         from: usize,
     ) -> Result<PayloadsValidated, SynthesisError> {
         let reachable = reachable_from_export_bindings(flat);
         let tt = flat.type_table.borrow();
-        let functions = flat.functions[from..]
-            .iter()
-            .map(|f| (f.borrow().module_source.clone(), f));
-        match first_unresolvable(&tt, &flat.cm_interface_registry, functions, &reachable) {
+        let judge_of = |func: &TirFunction| {
+            let key = (func.module_source.clone(), func.name.clone());
+            Some(PayloadJudge::Concrete {
+                kept: reachable.contains(&key),
+            })
+        };
+        match first_unresolvable(
+            &tt,
+            &flat.cm_interface_registry,
+            &flat.functions[from..],
+            judge_of,
+        ) {
             Some(reason) => Err(reason),
             None => Ok(PayloadsValidated(())),
         }
@@ -207,12 +222,24 @@ impl TirRefVisitor for CalleeCollector {
     }
 }
 
+/// What a function can say of the payloads it names.
+#[derive(Clone, Copy)]
+enum PayloadJudge {
+    /// A template judges each payload it writes closed. One it leaves open is
+    /// each instance's to judge.
+    Template,
+    /// Every payload is concrete.
+    Concrete {
+        /// Whether the world keeps the function: a record's resolvability
+        /// depends on the world, unlike classifiability.
+        kept: bool,
+    },
+}
+
 struct NamedPayloadFinder<'a> {
     tt: &'a TypeTable,
     registry: &'a CmInterfaceRegistry,
-    /// Only where the world keeps the code: a record's resolvability depends on
-    /// the world, unlike classifiability, which is always checked.
-    check_records: bool,
+    judge: PayloadJudge,
     /// Where a site the compiler wrote (a drop at the end of a scope) is
     /// reported: the function holding it.
     anchor: Span,
@@ -228,13 +255,9 @@ impl TirRefVisitor for NamedPayloadFinder<'_> {
             } else {
                 expr.span
             };
-            self.found = unresolvable_future_stream_payload(
-                self.tt,
-                self.registry,
-                expr,
-                self.check_records,
-            )
-            .map(|message| (message, span));
+            self.found =
+                unresolvable_future_stream_payload(self.tt, self.registry, expr, self.judge)
+                    .map(|message| (message, span));
         }
         self.walk_expr(expr);
     }
@@ -244,11 +267,18 @@ fn unresolvable_future_stream_payload(
     tt: &TypeTable,
     registry: &CmInterfaceRegistry,
     expr: &TirExpr,
-    check_records: bool,
+    judge: PayloadJudge,
 ) -> Option<String> {
     let (payload, is_future) = future_stream_payload_site(tt, expr)?;
-    assert!(tt.is_concrete(payload), "monomorphization closes a payload");
-    if check_records && let Some(name) = unresolvable_record_in_payload(tt, registry, payload) {
+    let kept = match judge {
+        PayloadJudge::Template if !tt.is_concrete(payload) => return None,
+        PayloadJudge::Template => false,
+        PayloadJudge::Concrete { kept } => {
+            assert!(tt.is_concrete(payload), "monomorphization closes a payload");
+            kept
+        }
+    };
+    if kept && let Some(name) = unresolvable_record_in_payload(tt, registry, payload) {
         return Some(format!(
             "record type `{name}` is used as a `future` / `stream` payload, \
              which is only supported in library (`--lib`) components"
@@ -310,7 +340,7 @@ fn receiver_payload(tt: &TypeTable, expr: &TirExpr) -> Option<TypeId> {
 
 /// A `--lib` entry declaration is registered under the package default
 /// interface; outside `--lib` it is registered nowhere, so the payload has no
-/// CM type to lower against.
+/// CM type to lower against, and lowering it would pass for an i32 handle.
 fn unresolvable_record_in_payload(
     tt: &TypeTable,
     registry: &CmInterfaceRegistry,

@@ -109,7 +109,7 @@ pub fn translate(
         entry_module_source,
         type_table,
         interner: _,
-        instantiated_wrappers: _,
+        dispatch_wrappers: _,
         handler_slots: _,
         functions,
         structs,

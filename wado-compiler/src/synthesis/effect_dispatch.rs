@@ -31,7 +31,6 @@ use crate::synthesis::common::{
     synthetic_record, unreachable_call,
 };
 use crate::synthesis::list_view::lending_function;
-use crate::synthesis::traits::shared_type_table;
 use crate::tir::{
     CallArg, CaptureSource, ContextInstall, EffectRef, ExitScope, FunctionKind, FunctionRef,
     InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId, TirBlock,
@@ -2355,39 +2354,34 @@ fn build_forward_closure(
     op_stub_closure(op, body, type_table)
 }
 
-/// Route every call of a handled operation that [`WrapperIndexes::declared`]
-/// holds through its dispatch wrapper. Runs before `cm_binding`, which points
-/// such a call at its import's adapter.
+/// Route each call of an operation a handler is installed for through its
+/// dispatch wrapper. Runs before `cm_binding`, which points the calls left at
+/// their import's adapter. Keeps the wrappers for [`rewrite_instantiated_calls`].
 fn rewrite_call_sites_to_wrappers(
     project: &mut Package,
     plans: &IndexMap<InstantiationKey, DispatchPlan>,
 ) {
-    let entry_source = project.entry_module_source.clone();
-    let WrapperIndexes {
-        declared,
-        instantiated,
-    } = WrapperIndexes::new(project, plans);
-    project.instantiated_wrappers = instantiated;
-
-    for module in project.tir_modules.values_mut() {
+    project.dispatch_wrappers = index_wrappers(plans);
+    for module in project.tir_modules.values() {
         let ctx = RewriteCtx {
-            wrappers: &declared,
+            wrappers: &project.dispatch_wrappers,
             type_table: module.type_table.clone(),
-            entry_source: &entry_source,
+            entry_source: &project.entry_module_source,
         };
         rewrite_calls_in_functions(&module.functions, &ctx);
     }
 }
 
-/// Route every call that [`WrapperIndexes::instantiated`] holds in the
-/// functions from `from` on, the ones ahead of it routed already. Runs before
-/// the CM binding of the async and resource primitives.
+/// Route the calls monomorphization brought in the functions from `from` on:
+/// one whose type arguments a generic body left open, and a drop that drop
+/// elaboration inserted. Runs before the CM binding of the async and resource
+/// primitives.
 pub fn rewrite_instantiated_calls(flat: &FlatPackage, from: usize) {
-    if flat.instantiated_wrappers.is_empty() {
+    if flat.dispatch_wrappers.is_empty() {
         return;
     }
     let ctx = RewriteCtx {
-        wrappers: &flat.instantiated_wrappers,
+        wrappers: &flat.dispatch_wrappers,
         type_table: flat.type_table.clone(),
         entry_source: &flat.entry_module_source,
     };
@@ -2419,39 +2413,15 @@ fn rewrite_calls_in_functions(
 /// the interface or resource declaring the operation.
 pub type WrapperIndex = IndexMap<DefId, Vec<(Vec<TypeId>, String)>>;
 
-/// The dispatch wrappers, by when a call of the operation is routed.
-struct WrapperIndexes {
-    /// What the declaration alone names.
-    declared: WrapperIndex,
-    /// What waits for monomorphization: an operation of a generic resource,
-    /// whose type arguments a generic body leaves open, and the drop of any,
-    /// most of which drop elaboration inserts.
-    instantiated: WrapperIndex,
-}
-
-impl WrapperIndexes {
-    fn new(project: &Package, plans: &IndexMap<InstantiationKey, DispatchPlan>) -> Self {
-        let type_table = shared_type_table(project).borrow();
-        let mut indexes = Self {
-            declared: IndexMap::default(),
-            instantiated: IndexMap::default(),
-        };
-        for (key, plan) in plans {
-            let release = type_table.resource_release(key.effect.def());
-            for op in &plan.operations {
-                let waits = !key.type_args.is_empty()
-                    || release.is_some_and(|release| release.operation == op.def);
-                let index = if waits {
-                    &mut indexes.instantiated
-                } else {
-                    &mut indexes.declared
-                };
-                let wrapper = plan.dispatch_of(op).wrapper_name.clone();
-                (index.entry(op.def).or_default()).push((key.type_args.clone(), wrapper));
-            }
+fn index_wrappers(plans: &IndexMap<InstantiationKey, DispatchPlan>) -> WrapperIndex {
+    let mut index = WrapperIndex::default();
+    for (key, plan) in plans {
+        for op in &plan.operations {
+            let wrapper = plan.dispatch_of(op).wrapper_name.clone();
+            (index.entry(op.def).or_default()).push((key.type_args.clone(), wrapper));
         }
-        indexes
     }
+    index
 }
 
 /// Read-only context threaded through the call-site rewriter. Bundles

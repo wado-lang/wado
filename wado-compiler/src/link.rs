@@ -85,7 +85,7 @@ pub fn link(package: Package) -> FlatPackage {
         entry_module_source: package.entry_module_source,
         type_table,
         interner: package.interner,
-        instantiated_wrappers: package.instantiated_wrappers,
+        dispatch_wrappers: package.dispatch_wrappers,
         handler_slots: package.handler_slots,
         functions,
         structs,
