@@ -67,18 +67,17 @@ pub fn reuse_loads(
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::LoadReuse, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        if func.body.is_none() {
-            return false;
-        }
         let id = func.id;
-        let address_taken = func.address_taken_locals.clone();
-        let FuncParts {
+        let Some(FuncParts {
             body,
             locals,
             params,
             address_taken_locals,
             ..
-        } = func.parts().expect("checked above");
+        }) = func.parts()
+        else {
+            return false;
+        };
         let call_writes = effects.body_call_writes(body);
         let cold = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
         let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
@@ -86,7 +85,7 @@ pub fn reuse_loads(
         engine.set_call_writes(call_writes);
         reuse_in(
             engine,
-            address_taken,
+            address_taken_locals.clone(),
             markers,
             &element_reads,
             &cold,

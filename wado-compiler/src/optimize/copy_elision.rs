@@ -19,7 +19,7 @@ use cranelift_entity::EntityRef;
 
 use crate::hashmap::IndexMap;
 use crate::name::{self, LocalMethodName};
-use crate::nir::{FuncCell, FuncId, FunctionRef};
+use crate::nir::{FuncCell, FuncId, FuncParts, FunctionRef};
 use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand};
 use crate::nir_package::{LentParts, NirPackage};
 
@@ -43,11 +43,10 @@ pub fn elide_value_copies(
                 return false;
             }
             let mut func = functions[fid.index()].borrow_mut();
-            if func.body.is_none() {
+            let Some(FuncParts { body, params, .. }) = func.parts() else {
                 return false;
-            }
-            let params = FrameParam::of(func.params());
-            let body = func.body.as_mut().expect("checked above");
+            };
+            let params = FrameParam::of(params);
             let sites = elidable_copies(body, &effects, &params, &value_copies);
             for &(parent, call, src) in &sites {
                 assert!(body.replace_operand_to(parent, call, src));

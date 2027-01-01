@@ -151,9 +151,15 @@ pub fn scalar_replace_aggregates(
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Sroa, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        if func.body.is_none() {
+        let Some(FuncParts {
+            body,
+            locals,
+            params,
+            ..
+        }) = func.parts()
+        else {
             return false;
-        }
+        };
         let rule = SroaRule {
             structs: &structs,
             stores_lookup: &stores_lookup,
@@ -164,12 +170,6 @@ pub fn scalar_replace_aggregates(
             multi_value_args: &multi_value_args,
             applied: Cell::new(false),
         };
-        let FuncParts {
-            body,
-            locals,
-            params,
-            ..
-        } = func.parts().expect("checked above");
         let mut engine = Engine::new(body, buffers, locals, params, type_table);
         engine.run(&[&rule])
     })

@@ -73,11 +73,7 @@ fn is_eligible(func: &NirFunction, type_table: &TypeTable) -> bool {
     if func.module_source.is_builtin() {
         return false;
     }
-    if func
-        .signature
-        .as_ref()
-        .is_none_or(|s| type_table.is_stackless(s.return_type))
-    {
+    if type_table.is_stackless(func.result()) {
         return false;
     }
     // A concrete trait-impl method is a plain function after monomorphization:

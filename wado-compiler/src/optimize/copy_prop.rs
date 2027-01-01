@@ -1226,23 +1226,23 @@ pub fn propagate_copies(
     let len = functions.len();
     gate.run_gated_par(GatedPass::CopyProp, len, |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        if func.body.is_none() {
-            return false;
-        }
-        let rule = CopyPropRule {
-            oracle: MutationOracle::new(&param_mut),
-            copy_value_id,
-            params: FrameParam::of(func.params()),
-            effects: &effects,
-            applied: Cell::new(false),
-        };
-        let FuncParts {
+        let Some(FuncParts {
             body,
             locals,
             name,
             params,
             ..
-        } = func.parts().expect("checked above");
+        }) = func.parts()
+        else {
+            return false;
+        };
+        let rule = CopyPropRule {
+            oracle: MutationOracle::new(&param_mut),
+            copy_value_id,
+            params: FrameParam::of(params),
+            effects: &effects,
+            applied: Cell::new(false),
+        };
         let mut engine = Engine::new(body, buffers, locals, params, type_table);
         let changed = engine.run(&[&rule]);
         if changed {
