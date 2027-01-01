@@ -1043,19 +1043,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// `NumberLiteral` where another takes it as a number: the literal converts
     /// for that one at compile time, and for a `NumberLiteral` only when the
     /// program runs. Where none does, keep only those, the literal's own type.
+    /// No argument outranks another, so where every candidate loses at one, all
+    /// of them stay.
     fn prefer_literal_types(&self, admitted: &mut Vec<ArgCandidate>, classes: &[ArgClass]) {
         let table = self.tysys.type_table.borrow();
-        let open = (classes.iter().enumerate()).filter(|(_, class)| class.leaves_width_open());
-        for (i, _) in open {
-            let as_itself = |c: &ArgCandidate| table.is_number_literal(c.params[i]);
-            if admitted
-                .iter()
-                .any(|c| is_number_target(&table, c.params[i]))
-            {
-                admitted.retain(|c| !as_itself(c));
-            } else if admitted.iter().any(as_itself) {
-                admitted.retain(as_itself);
-            }
+        let as_itself = |c: &ArgCandidate, i: usize| table.is_number_literal(c.params[i]);
+        // The arguments some candidate takes as itself, and whether another
+        // takes it as a number.
+        let contested: Vec<(usize, bool)> = (classes.iter().enumerate())
+            .filter(|(i, class)| {
+                class.leaves_width_open() && admitted.iter().any(|c| as_itself(c, *i))
+            })
+            .map(|(i, _)| {
+                let as_number = |c: &ArgCandidate| is_number_target(&table, c.params[i]);
+                (i, admitted.iter().any(as_number))
+            })
+            .collect();
+        let loses = |c: &ArgCandidate| {
+            (contested.iter()).any(|&(i, number_wins)| as_itself(c, i) == number_wins)
+        };
+        if !admitted.iter().all(loses) {
+            admitted.retain(|c| !loses(c));
         }
     }
 

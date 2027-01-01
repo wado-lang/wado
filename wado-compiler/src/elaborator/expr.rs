@@ -1102,8 +1102,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// numeric literal, bare or negated, that can take one: an integer literal
     /// any numeric type, a float literal any float type, and either
     /// `NumberLiteral`. A newtype target gives its representation, and `char`
-    /// gives `u8`. A byte literal is a `u8` of its own, so `None`.
+    /// gives `u8`. A byte literal cast to a number is a `u8` of its own, so
+    /// `None`.
     fn cast_literal_type(&self, operand: &Expr, target: TypeId) -> Option<TypeId> {
+        let tt = self.tysys.type_table.borrow();
+        let head = tt.representation_head(target);
+        if tt.is_number_literal(head) {
+            return is_numeric_literal_expr(operand).then_some(head);
+        }
         let lit = match operand {
             Expr::Literal(lit) => lit,
             Expr::Unary(unary) => negated_literal(unary)?,
@@ -1113,8 +1119,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return None;
         };
         let integer = !defaults_to_float(repr);
-        let tt = self.tysys.type_table.borrow();
-        let head = tt.representation_head(target);
         if head == TypeTable::CHAR {
             return integer.then_some(TypeTable::U8);
         }
@@ -1123,7 +1127,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         } else {
             is_fractional_target(&tt, head)
         };
-        (is_number || tt.is_number_literal(head)).then_some(head)
+        is_number.then_some(head)
     }
 
     /// Parse an integer literal, reporting a malformed or wider-than-`u128`

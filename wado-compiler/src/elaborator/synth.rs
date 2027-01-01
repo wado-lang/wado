@@ -1409,23 +1409,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         result
     }
 
-    /// The least upper bound — what an `if` / `match` knows when its branches
-    /// disagree. Widening keeps the invariant: the result's set contains both
-    /// branches' sets. When neither side contains the other, two exact types
-    /// sharing a head widen to that head, and everything else widens to the
-    /// top. Numbers join as a `NumberLiteral` only where each branch can be one.
+    /// What an `if` / `match` knows from two of its branches. A parameter takes
+    /// every branch, so the narrower class says what both can be. Two exact types
+    /// sharing a head give that head, and what neither side settles is open.
     fn join_classes(&self, left: ArgClass, right: ArgClass) -> ArgClass {
-        let (left, right) =
-            if self.can_be_number_literal(&left) && self.can_be_number_literal(&right) {
-                (left, right)
-            } else {
-                (left.computed(), right.computed())
-            };
-        if self.class_contains(&left, &right) {
+        if matches!(left, ArgClass::Opaque(_)) {
             return left;
         }
-        if self.class_contains(&right, &left) {
+        if matches!(right, ArgClass::Opaque(_)) {
             return right;
+        }
+        if left.leaves_width_open() && right.leaves_width_open() {
+            return left.meet(right);
+        }
+        if self.class_narrows_to(&left, &right) {
+            return right;
+        }
+        if self.class_narrows_to(&right, &left) {
+            return left;
         }
         if let (ArgClass::Exact(a), ArgClass::Exact(b)) = (&left, &right) {
             let tt = self.tysys.type_table.borrow();
@@ -1437,40 +1438,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ArgClass::Opaque(OpaqueReason::Inference)
     }
 
-    fn can_be_number_literal(&self, class: &ArgClass) -> bool {
-        match class {
-            ArgClass::IntLit(form) | ArgClass::FloatLit(form) => *form == NumberForm::Written,
-            ArgClass::Exact(t) => self.tysys.type_table.borrow().is_number_literal(*t),
-            ArgClass::Opaque(_) => true,
-            ArgClass::Head(_)
-            | ArgClass::StrLit
-            | ArgClass::Literal(_)
-            | ArgClass::BytesLit
-            | ArgClass::NullLit => false,
-        }
-    }
-
-    /// Whether `outer`'s denoted set contains `inner`'s — the ordering the
-    /// join widens along.
-    fn class_contains(&self, outer: &ArgClass, inner: &ArgClass) -> bool {
-        if outer == inner {
+    /// Whether `narrow` is one of what `wide` can be.
+    fn class_narrows_to(&self, wide: &ArgClass, narrow: &ArgClass) -> bool {
+        if wide == narrow {
             return true;
         }
-        match (outer, inner) {
-            (ArgClass::Opaque(_), _) => true,
-            // `class_admits` waves through a parameter that still mentions a
-            // type parameter, which is right for admission and wrong here:
-            // containment must not be claimed for a type that is not yet one.
-            (_, ArgClass::Exact(t)) => {
-                !self.tysys.type_table.borrow().contains_type_param(*t)
-                    && self.class_admits(*t, outer)
-            }
-            // An integer literal admits the float types too, so its set is the
-            // wider of the two.
-            (ArgClass::IntLit(a), ArgClass::IntLit(b) | ArgClass::FloatLit(b))
-            | (ArgClass::FloatLit(a), ArgClass::FloatLit(b)) => a == b,
-            _ => false,
-        }
+        // `class_admits` waves through a parameter that still mentions a type
+        // parameter, which is right for admission and wrong here: a type that is
+        // not yet one narrows nothing.
+        matches!(narrow, ArgClass::Exact(t)
+            if !self.tysys.type_table.borrow().contains_type_param(*t)
+                && self.class_admits(*t, wide))
     }
 
     /// A resolved type's class: exact when closed, its head when only the head

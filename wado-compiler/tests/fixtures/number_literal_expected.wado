@@ -44,6 +44,11 @@ test "a newtype" {
     assert text(amount as NumberLiteral) == "16" && text(16.0 as Amount as NumberLiteral) == "16.0";
 }
 
+test "a byte literal" {
+    let byte: NumberLiteral = b'A';
+    assert text(byte) == "65" && text(b'A' as NumberLiteral) == "65";
+}
+
 struct Parsed { from: String }
 
 impl From<NumberLiteral> for Parsed {
@@ -61,6 +66,30 @@ test "a static call's argument" {
     // `u16` converts a `u8` too, which takes the literal at compile time.
     assert u16::from(3) == 3;
     assert i16::from(1.0) == 1;
+}
+
+struct Width { from: String }
+
+impl From<NumberLiteral> for Width {
+    fn from(value: NumberLiteral) -> Self { return Width { from: `literal ${text(value)}` }; }
+}
+
+impl From<i32> for Width {
+    fn from(value: i32) -> Self { return Width { from: `i32 ${value}` }; }
+}
+
+impl From<i64> for Width {
+    fn from(value: i64) -> Self { return Width { from: `i64 ${value}` }; }
+}
+
+test "a literal beside a typed branch is of its type" {
+    let first = #line > 0;
+    let literal: NumberLiteral = 7;
+    let wide: i64 = 8;
+    assert Width::from(if first { literal } else { 1 }).from == "literal 7";
+    assert Width::from(if first { 1 } else { literal }).from == "literal 1";
+    assert Width::from(if first { wide } else { 1 }).from == "i64 8";
+    assert Width::from(match first { true => 1, false => wide }).from == "i64 1";
 }
 
 struct Decimal { text: String }
