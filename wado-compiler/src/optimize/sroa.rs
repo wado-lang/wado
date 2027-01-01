@@ -117,8 +117,9 @@ fn build_stores_lookup(project: &NirPackage) -> StoresLookup {
             .filter(|retain| !retain.elements)
             .map(|retain| retain.source);
         let stored_indices: IndexSet<usize> = func
-            .params
+            .signature
             .iter()
+            .flat_map(|s| &s.params)
             .enumerate()
             .filter(|(_, param)| func.retains.iter().any(|s| s == &param.name))
             .map(|(i, _)| i)
@@ -168,8 +169,7 @@ pub fn scalar_replace_aggregates(
             locals,
             params,
             ..
-        } = func.parts();
-        let body = body.expect("checked above");
+        } = func.parts().expect("checked above");
         let mut engine = Engine::new(body, buffers, locals, params, type_table);
         engine.run(&[&rule])
     })

@@ -430,7 +430,7 @@ fn register_methods(ctx: &mut WirContext<'_>) {
         // Skip generic template methods
         if type_table.contains_type_param(tir_func.result())
             || tir_func
-                .params
+                .params()
                 .iter()
                 .any(|p| type_table.contains_type_param(p.type_id))
         {
@@ -473,7 +473,7 @@ fn register_single_function(
         .filter(|(_, slot)| {
             tir_func
                 .retains
-                .contains(&tir_func.params[slot.tir_param].name)
+                .contains(&tir_func.params()[slot.tir_param].name)
         })
         .map(|(i, _)| WirLocals::param_id(i))
         .collect();

@@ -251,7 +251,7 @@ pub fn apply_licm(
         if !has_checks && !body_contains_loop(body) {
             return false;
         }
-        let params = FrameParam::of(&func.params);
+        let params = FrameParam::of(func.params());
         let rule = LicmRule {
             structs: &structs,
             is_moved,
@@ -267,8 +267,7 @@ pub fn apply_licm(
             address_taken_locals,
             name,
             ..
-        } = func.parts();
-        let body = body.expect("checked above");
+        } = func.parts().expect("checked above");
         let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
         let licm_changed = engine.run(&[&rule]);
         // Condition implication shares licm's session: licm hoists only

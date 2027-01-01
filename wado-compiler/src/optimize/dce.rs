@@ -715,10 +715,11 @@ impl<'a> DceWalker<'a> {
     /// generic parameter type that still needs to survive WIR name
     /// mangling).
     fn analyze(&mut self, func: &NirFunction) {
-        for param in &func.params {
-            self.analysis.used_types.insert(param.type_id);
+        if let Some(signature) = &func.signature {
+            let params = signature.params.iter().map(|p| p.type_id);
+            self.analysis.used_types.extend(params);
+            self.analysis.used_types.insert(signature.return_type);
         }
-        self.analysis.used_types.extend(func.return_type);
         for local in &func.locals {
             self.analysis.used_types.insert(local.type_id);
         }

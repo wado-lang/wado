@@ -326,7 +326,7 @@ fn scalarized_returns(project: &NirPackage) -> IndexMap<FuncId, (TypeId, Layout)
         let Some(layout) = compute_layout(project, variant) else {
             continue;
         };
-        if func.return_type == Some(layout.tuple_type) {
+        if func.result() == layout.tuple_type {
             out.insert(key, (variant, layout));
         }
     }
@@ -1200,7 +1200,7 @@ fn collect_and_validate(
                 continue;
             }
             let func = project.functions[callee.index()].borrow();
-            if !is_eligible(&func) || func.return_type != Some(variant_type) {
+            if !is_eligible(&func) || func.result() != variant_type {
                 continue;
             }
             let layout = layout_cache
@@ -1864,7 +1864,7 @@ fn rewrite_callees(
         let mut func = project.functions[key.index()].borrow_mut();
         Reshape::of(&mut project.reshapes, &func).reshape_return(ReturnShape::Scalarized);
         func.scalarized_from = Some(cand.variant_type);
-        func.return_type = Some(cand.layout.tuple_type);
+        func.set_result(cand.layout.tuple_type);
         let span = func.span;
         let Some(mut body) = func.body.take() else {
             touched.insert(key.index());
@@ -2293,7 +2293,7 @@ fn scalarize_variant_locals(
 fn splittable_locals(func: &NirFunction) -> impl Iterator<Item = u32> + '_ {
     (0..u32::try_from(func.locals.len()).expect("too many locals")).filter(|local| {
         !func.address_taken_locals.contains(local)
-            && !func.params.iter().any(|p| p.local_index == *local)
+            && !func.params().iter().any(|p| p.local_index == *local)
     })
 }
 

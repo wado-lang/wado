@@ -1248,8 +1248,9 @@ pub struct ArmScope(Vec<(u32, Option<Lattice>)>);
 mod tests {
     use super::{NirFunction, is_ctfe_eligible};
     use crate::module_source::ModuleSource;
-    use crate::nir::FunctionRef;
+    use crate::nir::{FunctionRef, NirParam, NirSignature};
     use crate::nir_arena::Body;
+    use crate::token::Span;
     use crate::type_table::TypeTable;
 
     /// A runnable body-less-shaped callee made runnable: a value to return, and
@@ -1263,10 +1264,21 @@ mod tests {
         });
         func.body = Some(Body::empty());
         func.retains = vec!["p".to_string()];
-        func.return_type = Some(if returns {
-            TypeTable::I32
-        } else {
-            TypeTable::UNIT
+        let param = NirParam::declared(
+            "p".to_string(),
+            TypeTable::I32,
+            0,
+            false,
+            Span::default(),
+            &TypeTable::new(),
+        );
+        func.signature = Some(NirSignature {
+            params: vec![param],
+            return_type: if returns {
+                TypeTable::I32
+            } else {
+                TypeTable::UNIT
+            },
         });
         func
     }

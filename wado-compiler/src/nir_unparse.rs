@@ -241,12 +241,15 @@ impl<'a> NirUnparser<'a> {
             });
         }
 
-        self.delimited("(", ")", &f.params, NirUnparser::unparse_param);
-
-        if let Some(return_type) = f.return_type.filter(|&ty| ty != TypeTable::UNIT) {
-            self.output.push_str(" -> ");
-            self.output
-                .push_str(&self.type_table.mangle_type_arg_for_generic(return_type));
+        if let Some(signature) = &f.signature {
+            self.delimited("(", ")", &signature.params, NirUnparser::unparse_param);
+            if signature.return_type != TypeTable::UNIT {
+                let name = self
+                    .type_table
+                    .mangle_type_arg_for_generic(signature.return_type);
+                self.output.push_str(" -> ");
+                self.output.push_str(&name);
+            }
         }
 
         self.unparse_nir_with_clause(&f.effects);

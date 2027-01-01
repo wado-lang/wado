@@ -74,8 +74,9 @@ fn is_eligible(func: &NirFunction, type_table: &TypeTable) -> bool {
         return false;
     }
     if func
-        .return_type
-        .is_none_or(|ty| type_table.is_stackless(ty))
+        .signature
+        .as_ref()
+        .is_none_or(|s| type_table.is_stackless(s.return_type))
     {
         return false;
     }
@@ -254,7 +255,7 @@ fn apply_drve(
             continue;
         }
         Reshape::of(&mut project.reshapes, &func).reshape_return(ReturnShape::Dropped);
-        func.return_type = Some(TypeTable::UNIT);
+        func.set_result(TypeTable::UNIT);
         if let Some(body) = func.body.as_mut() {
             void_returns(body);
         }

@@ -43,10 +43,11 @@ pub fn elide_value_copies(
                 return false;
             }
             let mut func = functions[fid.index()].borrow_mut();
-            let params = FrameParam::of(&func.params);
-            let Some(body) = func.body.as_mut() else {
+            if func.body.is_none() {
                 return false;
-            };
+            }
+            let params = FrameParam::of(func.params());
+            let body = func.body.as_mut().expect("checked above");
             let sites = elidable_copies(body, &effects, &params, &value_copies);
             for &(parent, call, src) in &sites {
                 assert!(body.replace_operand_to(parent, call, src));
@@ -217,7 +218,7 @@ fn lend_returned_parts(
         }
         let lendable = gate.exec().map(&candidates, |&fi| {
             let f = functions[fi].borrow();
-            let params = FrameParam::of(&f.params);
+            let params = FrameParam::of(f.params());
             let body = f.body.as_ref().expect("a candidate has a body");
             lendable_copies(body, &effects, &params, value_copies)
         });
@@ -232,7 +233,7 @@ fn lend_returned_parts(
             let Some(body) = f.body.as_ref() else {
                 return Vec::new();
             };
-            let params = FrameParam::of(&f.params);
+            let params = FrameParam::of(f.params());
             lent_calls(body, &effects, &params, &lenders)
         });
         (lenders, lent)

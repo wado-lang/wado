@@ -96,8 +96,7 @@ pub(super) fn eliminate_post_promote(project: &mut NirPackage, gate: &mut Functi
             params,
             address_taken_locals,
             ..
-        } = func.parts();
-        let body = body.expect("checked above");
+        } = func.parts().expect("checked above");
         let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
         eliminate_at_root(&mut engine)
     })

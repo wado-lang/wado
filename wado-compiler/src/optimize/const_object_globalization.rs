@@ -1694,7 +1694,7 @@ impl Gate<'_> {
     /// declares no parameter at all, which is no receiver to answer about.
     fn callee_mutates_self(&self, func_id: FuncId) -> Option<bool> {
         let f = self.func(func_id);
-        Some(f.params.first()?.writes_caller(self.type_table))
+        Some(f.stated_param(0)?.writes_caller(self.type_table))
     }
 
     /// Whether the callee takes its receiver by `&self` — the only receiver
@@ -1702,8 +1702,7 @@ impl Gate<'_> {
     /// takes it over (a by-value `self`).
     fn callee_refs_self(&self, func_id: FuncId) -> bool {
         self.func(func_id)
-            .params
-            .first()
+            .stated_param(0)
             .is_some_and(|p0| matches!(self.type_table.get(p0.type_id), ResolvedType::Ref(_)))
     }
 
@@ -1761,7 +1760,7 @@ impl Gate<'_> {
 
     fn compute_param_writes_through(&self, func_id: FuncId, param_pos: usize) -> bool {
         let f = self.func(func_id);
-        let Some(param) = f.params.get(param_pos) else {
+        let Some(param) = f.stated_param(param_pos) else {
             return true;
         };
         if param.writes_caller(self.type_table) {
@@ -1822,7 +1821,7 @@ impl Gate<'_> {
     fn callee_only_refs_arg(&self, func_id: FuncId, pos: usize) -> bool {
         let shared_ref = {
             let f = self.func(func_id);
-            let Some(param) = f.params.get(pos) else {
+            let Some(param) = f.stated_param(pos) else {
                 return false;
             };
             f.body.is_some()
@@ -1869,7 +1868,7 @@ impl Gate<'_> {
 
     fn compute_ref_param_leaks(&self, func_id: FuncId, param_pos: usize) -> bool {
         let f = self.func(func_id);
-        let Some(param) = f.params.get(param_pos) else {
+        let Some(param) = f.stated_param(param_pos) else {
             return true;
         };
         f.body.as_ref().is_none_or(|body| {
@@ -1879,9 +1878,9 @@ impl Gate<'_> {
 
     fn compute_param_readonly(&self, func_id: FuncId, param_pos: usize) -> bool {
         let f = self.func(func_id);
-        // A bodyless declaration keeps no parameters past lowering, so nothing
-        // here reads a type. `shared_escape` answers for one, from what it said.
-        let Some(param) = f.params.get(param_pos) else {
+        // A stub states no parameter. `shared_escape` answers for one, from what
+        // its declaration said.
+        let Some(param) = f.stated_param(param_pos) else {
             return false;
         };
         if self.type_table.is_reference(param.type_id) {

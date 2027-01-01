@@ -141,7 +141,7 @@ pub fn classify_multi_value_returns(project: &mut NirPackage, exec: &Executor) -
         .iter()
         .filter_map(|f| {
             let f = f.borrow();
-            Some((f.id?, f.return_type?))
+            Some((f.id?, f.signature.as_ref()?.return_type))
         })
         .collect();
 

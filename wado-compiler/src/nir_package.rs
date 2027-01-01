@@ -304,7 +304,7 @@ impl Reshape {
     /// `func` as its own root: every parameter kept.
     pub fn root(func: &NirFunction) -> Self {
         let params: Vec<(String, ParamShape)> = func
-            .params
+            .params()
             .iter()
             .map(|p| (p.name.clone(), ParamShape::Kept))
             .collect();
@@ -801,7 +801,7 @@ impl NirPackage {
         }
         for (&id, &holder) in &merged {
             let func = self.functions[id.index()].borrow();
-            let params: Vec<TypeId> = func.params.iter().map(|p| p.type_id).collect();
+            let params: Vec<TypeId> = func.params().iter().map(|p| p.type_id).collect();
             assert!(
                 self.answers_calls(holder, &params, func.result()),
                 "[NIR] {} was reshaped into a name that another signature holds",
@@ -846,9 +846,12 @@ impl NirPackage {
     pub fn answers_calls(&self, id: FuncId, params: &[TypeId], ret: TypeId) -> bool {
         use cranelift_entity::EntityRef;
         let func = self.functions[id.index()].borrow();
-        (func.return_type == Some(ret) || func.scalarized_from == Some(ret))
-            && func.params.len() == params.len()
-            && func.params.iter().zip(params).all(|(p, &t)| p.type_id == t)
+        let Some(signature) = &func.signature else {
+            return false;
+        };
+        (signature.return_type == ret || func.scalarized_from == Some(ret))
+            && signature.params.len() == params.len()
+            && (signature.params.iter().zip(params)).all(|(p, &t)| p.type_id == t)
     }
 
     /// The function bound to each item an optimizer rewrite calls. Only one

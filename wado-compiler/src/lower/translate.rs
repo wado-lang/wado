@@ -37,8 +37,8 @@ use crate::lower::{cold_paths, wide_arith, wide_int_literal};
 use crate::name::{FunctionId, variant_tag_helper_name};
 use crate::nir::{
     FuncCell, FuncId, FuncRef, NirEnum, NirEnumCase, NirField, NirFlags, NirFlagsMember,
-    NirFunction, NirGlobal, NirLiteralPattern, NirLocal, NirParam, NirStruct, NirTest,
-    NirTypeParam, NirVariantCase, NirVariantDecl,
+    NirFunction, NirGlobal, NirLiteralPattern, NirLocal, NirParam, NirSignature, NirStruct,
+    NirTest, NirTypeParam, NirVariantCase, NirVariantDecl,
 };
 use crate::nir_arena::{
     ArenaCallArg, ArenaStructField, ArenaStructPatternField, ArmData, BlockId, BlockNode, Body,
@@ -797,8 +797,10 @@ impl Translator<'_> {
                 .collect(),
             monomorph_info: func.monomorph_info.as_ref().map(convert_monomorph_info),
             method_info: func.method_info.clone(),
-            params,
-            return_type: Some(func.return_type),
+            signature: Some(NirSignature {
+                params,
+                return_type: func.return_type,
+            }),
             task_return_type: func.task_return_type,
             effects: func.effects.clone(),
             retains: self.retained_param_names(func),

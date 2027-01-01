@@ -456,13 +456,15 @@ impl LocalUses {
 
 /// The signature facts the classifier needs about callees, by function index.
 struct Signatures {
-    of: Vec<Signature>,
+    /// `None` for a function with no body the summary can walk and a clone can
+    /// copy.
+    of: Vec<Option<Signature>>,
     /// The globals no write reaches, whose `&G` a clone may name again.
     immutable_globals: IndexSet<GlobalKey>,
 }
 
 struct Signature {
-    /// Parameter local indices; empty for a bodyless record.
+    /// Parameter local indices.
     param_locals: Vec<u32>,
     /// Parameter names, beside `param_locals`.
     param_names: Vec<String>,
@@ -470,8 +472,6 @@ struct Signature {
     /// `None` for a parameter the callee may store a reference to: it outlives
     /// the call, so its fields are not ours to freeze.
     param_struct: Vec<Option<TypeId>>,
-    /// Whether the function has a body the summary can walk and a clone can copy.
-    has_body: bool,
     /// Whether each parameter's own slot may be replaced by a constant. A
     /// slot the body reassigns, references or aliases holds more than the argument.
     param_fixed: Vec<bool>,
@@ -508,11 +508,11 @@ impl Signatures {
             .collect();
         let of = exec.map_indices(functions.len(), |index| {
             let func = functions[index].borrow();
-            Signature {
-                param_locals: func.params.iter().map(|p| p.local_index).collect(),
-                param_names: func.params.iter().map(|p| p.name.clone()).collect(),
+            (func.body.is_some() && !func.is_dead).then(|| Signature {
+                param_locals: func.params().iter().map(|p| p.local_index).collect(),
+                param_names: func.params().iter().map(|p| p.name.clone()).collect(),
                 param_struct: func
-                    .params
+                    .params()
                     .iter()
                     .map(|p| {
                         if func.retains.contains(&p.name) {
@@ -525,16 +525,15 @@ impl Signatures {
                         }
                     })
                     .collect(),
-                has_body: func.body.is_some() && !func.is_dead,
-                param_fixed: func.params.iter().map(is_param_fixed).collect(),
+                param_fixed: func.params().iter().map(is_param_fixed).collect(),
                 literal_specializable: !func
-                    .params
+                    .params()
                     .iter()
                     .enumerate()
                     .any(|(i, p)| p.is_mut_ref && effects.writes_through_param(index, i)),
                 on_cycle: recursive.contains(&FuncId::new(index)),
                 may_gain_callers: gains[index],
-            }
+            })
         });
         Signatures {
             of,
@@ -547,10 +546,14 @@ impl Signatures {
         }
     }
 
+    fn of(&self, id: FuncId) -> Option<&Signature> {
+        self.of[id.index()].as_ref()
+    }
+
     /// The parameter local index a call's argument at `position` binds to, for a
     /// callee whose body the summary can see.
     fn param_local(&self, callee: FuncId, position: usize) -> Option<u32> {
-        let signature = self.of.get(callee.index()).filter(|s| s.has_body)?;
+        let signature = self.of(callee)?;
         signature.param_locals.get(position).copied()
     }
 }
@@ -834,7 +837,9 @@ fn summarize_params(
         let Some(body) = func.body.as_ref().filter(|_| !func.is_dead) else {
             return Vec::new();
         };
-        let signature = &signatures.of[func.id.expect("func_id assigned at lower").index()];
+        let signature = signatures
+            .of(func.id.expect("func_id assigned at lower"))
+            .expect("a live function with a body has a signature");
         let tracked: IndexSet<u32> = signature
             .param_struct
             .iter()
@@ -1064,7 +1069,7 @@ fn scan_caller(
         .collect();
     let locals = &func.locals;
     let mut roots: IndexMap<u32, FieldConsts> = IndexMap::default();
-    for param in &func.params {
+    for param in func.params() {
         let Some(entry) = seed.and_then(|seed| seed.get(&param.name)) else {
             continue;
         };
@@ -1076,7 +1081,7 @@ fn scan_caller(
     // A parameter arrives defined, by the argument. A later assignment is a
     // second definition to narrow against, never the local's only one, and a
     // reference assigned to it does not make it a second name for the referent.
-    let mut defined: IndexSet<u32> = func.params.iter().map(|p| p.local_index).collect();
+    let mut defined: IndexSet<u32> = func.params().iter().map(|p| p.local_index).collect();
     let mut invalid: IndexSet<u32> = IndexSet::default();
     let mut note_def = |local: u32, value: Operand, roots: &mut IndexMap<u32, FieldConsts>| {
         let expected = locals
@@ -1374,7 +1379,8 @@ fn binds_hot_field(
     let ExprKind::Call { args, .. } = &body.exprs[site.call].kind else {
         panic!("a site is a call");
     };
-    let param_locals = &signatures.of[site.callee.index()].param_locals;
+    let signature = signatures.of(site.callee);
+    let param_locals = &signature.expect("a site's callee has a body").param_locals;
     site.bindings.iter().any(|(param, slot, _)| {
         if !matches!(slot, Slot::Field(_)) {
             return false;
@@ -1447,10 +1453,9 @@ fn select_sites(
         };
         let callee = *func_id;
         let arguments = args.iter().enumerate().map(|(i, a)| (i, a.expr, a.is_mut));
-        let signature = &signatures.of[callee.index()];
-        if !signature.has_body {
+        let Some(signature) = signatures.of(callee) else {
             continue;
-        }
+        };
         let unanimous = constants.get(&callee);
         let mut bindings: Vec<Binding> = Vec::new();
         for (position, arg, is_mut) in arguments {
@@ -1816,7 +1821,7 @@ fn propagate_scalar_constants(
             continue;
         }
         let bindings: IndexMap<_, _> = func
-            .params
+            .params()
             .iter()
             .zip(values)
             .filter_map(|(p, value)| {
@@ -1834,8 +1839,7 @@ fn propagate_scalar_constants(
             locals,
             params,
             ..
-        } = func.parts();
-        let body = body.expect("eligible function has a body");
+        } = func.parts().expect("eligible function has a body");
         if substitute_locals(body, locals, params, &mut buffers, &types, &bindings) {
             gate.mark_changed(id);
             changed = true;
@@ -2010,7 +2014,10 @@ fn specialization_key(
         });
     let callee = project.functions[site.callee.index()].borrow();
     for (param_local, slot, value) in &site.bindings {
-        let param = callee.params.iter().find(|p| p.local_index == *param_local);
+        let param = callee
+            .params()
+            .iter()
+            .find(|p| p.local_index == *param_local);
         let param = param.expect("a binding names a parameter");
         key.bindings
             .push((param.name.clone(), *slot, value.clone()));
@@ -2186,13 +2193,18 @@ fn build_clone(
     for (alias, base) in param_aliases(body, &params).0 {
         read_through.insert(alias, bound[&base].clone());
     }
-    let (locals, own_params) = (&mut clone.locals, &clone.params);
+    let locals = &mut clone.locals;
+    let own_params = &clone
+        .signature
+        .as_ref()
+        .expect("specialized callee states its parameters")
+        .params;
     substitute_fields(body, locals, own_params, &mut buffers, types, &read_through);
     substitute_locals(body, locals, own_params, &mut buffers, types, &whole);
     settler.settle(body, locals, own_params, &mut buffers, types);
 
     let param_consts: IndexMap<String, ParamSeed> = clone
-        .params
+        .params()
         .iter()
         .filter_map(|param| {
             let consts = bound.get(&param.local_index)?.clone();
@@ -2263,9 +2275,9 @@ fn signatures_match(project: &NirPackage, original: FuncId, clone: FuncId) -> bo
     let original = project.functions[original.index()].borrow();
     let clone = project.functions[clone.index()].borrow();
     !clone.is_dead
-        && clone.params.len() == original.params.len()
-        && clone.return_type == original.return_type
-        && clone.params.iter().zip(&original.params).all(|(c, o)| {
+        && clone.params().len() == original.params().len()
+        && clone.result() == original.result()
+        && clone.params().iter().zip(original.params()).all(|(c, o)| {
             c.type_id == o.type_id && c.local_index == o.local_index && c.name == o.name
         })
 }

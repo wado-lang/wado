@@ -1137,19 +1137,19 @@ fn scan_body(
     heat_map: &HeatMap,
     type_table: &TypeTable,
 ) -> BodyScan {
+    let mut scan = BodyScan::default();
+    let Some(body) = &func.body else {
+        return scan;
+    };
     // A site's arguments are keyed by position and the callee's writes by
     // local index.
     assert!(
-        func.params
+        func.params()
             .iter()
             .enumerate()
             .all(|(pos, p)| p.local_index == pos as u32),
         "a parameter's local index is its position"
     );
-    let mut scan = BodyScan::default();
-    let Some(body) = &func.body else {
-        return scan;
-    };
     let cold = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
     let unlikely = unlikely_runs(body, markers, heat_map).exprs(body);
     let looped = looped_exprs(body);
@@ -1333,7 +1333,7 @@ fn numeric_params(
     params
         .iter()
         .copied()
-        .filter(|&p| type_table.is_primitive_like(func.params[p as usize].type_id))
+        .filter(|&p| type_table.is_primitive_like(func.params()[p as usize].type_id))
         .collect()
 }
 
@@ -2103,7 +2103,7 @@ fn classify_callee(
     }
 
     let effective_threshold = effective_threshold(func, inline_threshold);
-    let params = func.params.len();
+    let params = func.params().len();
 
     // `(halves, drops a loop)` for one reading of the body, both false unless
     // the folded body fits.
@@ -3001,7 +3001,8 @@ fn inline_round(
         }
         let gross = inline_cost(body, type_table, &cold_runs[i], &[]);
         let admitted = func.inline_hint == InlineHint::Always
-            || (net_cost(gross, func.params.len()) <= effective_threshold(&func, inline_threshold)
+            || (net_cost(gross, func.params().len())
+                <= effective_threshold(&func, inline_threshold)
                 && !bounds::loops_run_fixed_counts(body, type_table));
         if admitted { gross } else { 0 }
     });
@@ -3083,12 +3084,12 @@ fn inline_round(
                     inline_size(body, type_table, runs)
                 };
                 (
-                    net_cost(written, func.params.len()),
+                    net_cost(written, func.params().len()),
                     scans[i].calls.is_empty() && !scans[i].calls_out,
                 )
             });
             // What a site of each heat copies, which a re-scan charges.
-            let nets = verdicts.map(|v| v.hot.map(|hot| net_cost(hot, func.params.len())));
+            let nets = verdicts.map(|v| v.hot.map(|hot| net_cost(hot, func.params().len())));
             (hot, nets, cold_net, func.clone())
         });
         // A function nothing calls has nothing decided about it.
@@ -3099,7 +3100,7 @@ fn inline_round(
             module: func.module_source.clone(),
             hot: verdicts.map(|v| v.hot),
             size: func.body.as_ref().map(|_| size),
-            params: func.params.len(),
+            params: func.signature.as_ref().map(|s| s.params.len()),
             sites: call_sites[i],
             basis: verdicts.map(|v| v.basis),
             over_budget: false,
@@ -3876,7 +3877,7 @@ fn build_inlined_labeled_block(
     let label = labels.fresh(caller, func_name);
 
     let local_offset = frame.local_count;
-    let callee_param_count = candidate.params.len() as u32;
+    let callee_param_count = candidate.params().len() as u32;
     let callee_local_count = candidate.local_count();
     let new_locals_needed = callee_local_count.saturating_sub(callee_param_count);
 
@@ -4133,9 +4134,9 @@ fn try_inline_call_expr(
     // declared type (`TypeId`s are package-wide after link). The argument's
     // would propagate whatever the caller recorded, including the unresolved
     // type of a synthesized default.
-    let mut params = candidate.params.iter();
+    let mut params = candidate.params().iter();
     let (receiver, rest) = args.split();
-    let mut bindings: Vec<InlineBinding> = Vec::with_capacity(candidate.params.len());
+    let mut bindings: Vec<InlineBinding> = Vec::with_capacity(candidate.params().len());
     if let Some(receiver) = receiver {
         let self_param = params
             .next()

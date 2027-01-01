@@ -37,7 +37,7 @@ pub fn elide_overwritten_stores(
         body.collect_address_taken_locals(&mut unsafe_roots);
         let overwritten = Scan {
             body,
-            heap: LazyHeapFrame::new(&effects, FrameParam::of(&func.params)),
+            heap: LazyHeapFrame::new(&effects, FrameParam::of(func.params())),
             unsafe_roots: &unsafe_roots,
         }
         .overwritten();

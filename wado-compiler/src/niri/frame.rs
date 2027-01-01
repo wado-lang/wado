@@ -1415,7 +1415,7 @@ impl Interpreter<'_> {
             return None;
         }
         let callee = callee_rc.func.borrow();
-        if args.len() != callee.params.len() {
+        if args.len() != callee.params().len() {
             return None;
         }
         if !may_write && callee_rc.writes_any_param() {
@@ -1438,7 +1438,7 @@ impl Interpreter<'_> {
         let mut targets: Vec<(u32, u32, Vec<u32>)> = Vec::new();
         let mut places: Vec<(u32, Vec<u32>)> = Vec::new();
         let mut retains_unsettled_storage = false;
-        for (arg, param) in args.iter().zip(&callee.params) {
+        for (arg, param) in args.iter().zip(callee.params()) {
             let place = self.frame_place_of(body, *arg);
             retains_unsettled_storage |= callee.retains.contains(&param.name)
                 && self.type_table.is_reference(param.type_id)
@@ -1482,7 +1482,7 @@ impl Interpreter<'_> {
         // A result whose type reaches no `&mut` parameter's object cannot
         // hold one: `advance(&mut cursor)` returning a `Result<i32, String>`.
         let may_embed_caller_storage = retains_unsettled_storage
-            || callee.params.iter().filter(|p| p.is_mut_ref).any(|p| {
+            || callee.params().iter().filter(|p| p.is_mut_ref).any(|p| {
                 self.type_table
                     .reaches_object(callee.result(), self.type_table.object_kind(p.type_id))
             });
@@ -1502,7 +1502,7 @@ impl Interpreter<'_> {
             self.facts,
             &arena,
             self.type_table,
-            &callee.params,
+            callee.params(),
         );
         let run = self.attempt(FrameState::for_call(track, bound), |engine| {
             engine.exec_frame(&mut scratch, targets, returns_unit)

@@ -132,7 +132,7 @@ pub(super) fn run_peephole(
         };
         // Both analyse the body before any rule of the session edits it.
         let ref_elim_rule = heap_effects.as_ref().map(|effects| {
-            let params = FrameParam::of(&func.params);
+            let params = FrameParam::of(func.params());
             build_ref_elim(pristine, LazyHeapFrame::new(effects, params), type_table)
         });
         let elide_box_rule =
@@ -144,8 +144,7 @@ pub(super) fn run_peephole(
             locals,
             params,
             ..
-        } = func.parts();
-        let body = body.expect("checked above");
+        } = func.parts().expect("checked above");
         let mut rules: Vec<&dyn Rule> = Vec::with_capacity(enabled.len());
         for &rule in &enabled {
             let instance: &dyn Rule = match rule {

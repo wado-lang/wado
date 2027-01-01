@@ -78,8 +78,7 @@ pub fn reuse_loads(
             params,
             address_taken_locals,
             ..
-        } = func.parts();
-        let body = body.expect("checked above");
+        } = func.parts().expect("checked above");
         let call_writes = effects.body_call_writes(body);
         let cold = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
         let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);

@@ -255,9 +255,8 @@ pub(super) fn version_loops(
                 params,
                 address_taken_locals,
                 ..
-            } = func.parts();
+            } = func.parts().expect("checked above");
             let frame = LazyHeapFrame::new(&effects, FrameParam::of(params));
-            let body = body.expect("checked above");
             let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
 
             let binds = build_copy_bindings(&engine);

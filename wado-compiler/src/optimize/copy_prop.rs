@@ -1232,7 +1232,7 @@ pub fn propagate_copies(
         let rule = CopyPropRule {
             oracle: MutationOracle::new(&param_mut),
             copy_value_id,
-            params: FrameParam::of(&func.params),
+            params: FrameParam::of(func.params()),
             effects: &effects,
             applied: Cell::new(false),
         };
@@ -1242,8 +1242,7 @@ pub fn propagate_copies(
             name,
             params,
             ..
-        } = func.parts();
-        let body = body.expect("checked above");
+        } = func.parts().expect("checked above");
         let mut engine = Engine::new(body, buffers, locals, params, type_table);
         let changed = engine.run(&[&rule]);
         if changed {
