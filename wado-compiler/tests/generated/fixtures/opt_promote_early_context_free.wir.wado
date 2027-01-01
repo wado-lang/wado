@@ -146,7 +146,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(60)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(61)
 
-type "functype//./opt_promote_early_context_free.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(62)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(62)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -265,16 +265,12 @@ fn "./opt_promote_early_context_free.wado/run"() with Stdout {
     }
     i_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $contract_arg_1 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    i_2 = "./opt_promote_early_context_free.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i_2);
+    i_2 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i_2);
     builtin::array_copy<u8>(local.tee part(builtin::array_new<u8>(local.tee $v_8_17(out_1.used) + 1)), 0, out_1.repr, 0, $v_8_17);
     builtin::array_set<u8>(part, $v_8_17, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($contract_arg_1, part, $v_8_17 + 1);
     "wasi/stream-drop-writable"($contract_arg_1);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(i_2);
-}
-
-fn "./opt_promote_early_context_free.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./opt_promote_early_context_free.wado/$cm_export__run"() {
@@ -487,6 +483,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

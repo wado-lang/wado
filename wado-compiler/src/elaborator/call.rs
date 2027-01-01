@@ -15,6 +15,7 @@ use crate::tir::{
 };
 use crate::type_table::{DeclaredAsk, DeclaredBound, TypeTable};
 
+use super::Elaborator;
 use super::callee::CalleeRef;
 use super::coercion::{Evidence, ExpectedReturn, PendingLiterals, ReturnHints, answers_last};
 use super::expr::BareCase;
@@ -39,7 +40,6 @@ use super::typecheck::{TypeCheckResult, TypeMismatchPayload, check_assignable};
 use super::types::{FunctionContext, LendTaken, TypeError, VarRef, newtype_member_owner};
 use super::tysys::TypeSystem;
 use super::util::{integer_digits, parse_i128_literal};
-use super::{Elaborator, InstanceImpl, InstanceOrder};
 use crate::ast::{AstId, GenericParam};
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
@@ -802,7 +802,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether calling `callee`, of type `callee_type`, goes through a `&mut`.
     fn callee_crosses_mut_ref(&self, callee: &Expr, callee_type: TypeId) -> bool {
         self.lends(callee) == Some(RefKind::Mut)
-            || self.tysys.type_table.borrow().crosses_mut_ref(callee_type)
+            || self.tysys.type_table.borrow().is_mut_ref(callee_type)
     }
 
     /// Resolve a call's arguments, each pinning the variables of `inst` it
@@ -981,28 +981,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let literal_list = matches!(arg, Expr::TupleLiteral(_))
             .then(|| self.tysys.type_table.borrow_mut().make_list(element));
         let resolved = self.resolve_expr(arg, ctx, literal_list);
-        let Some((depth, answering)) = self.list_view_layer(view, resolved) else {
+        let Some(answering) = self.converted_to_list_view(view, resolved) else {
             return resolved;
         };
-        self.sem.types.list_view_conversions.insert(
-            arg.id(),
-            ListViewConversion {
-                view,
-                depth,
-                answering,
-            },
-        );
+        self.sem
+            .types
+            .list_view_conversions
+            .insert(arg.id(), ListViewConversion { view, answering });
         view
     }
 
-    /// The layer of an `arg` argument whose `ListArg<T>` impl converts it to
-    /// the parameter `param`, `param` being a `&ListView<T>` and `arg` not
-    /// already one: how many times to dereference it, and the type answering.
-    /// A reference answers by an impl of its own before its pointee's, and a
-    /// `&mut` as the `&` it passes for before that. A `T` still being inferred
+    /// The type of the place an `arg` argument names, where its `ListArg<T>`
+    /// impl converts it to the parameter `param`, `param` being a
+    /// `&ListView<T>` and `arg` not already one. A `T` still being inferred
     /// names no trait to ask, and the argument says nothing of it: the call
     /// names it.
-    pub(super) fn list_view_layer(&self, param: TypeId, arg: TypeId) -> Option<(usize, TypeId)> {
+    pub(super) fn converted_to_list_view(&self, param: TypeId, arg: TypeId) -> Option<TypeId> {
         let list_arg = {
             let tt = self.tysys.type_table.borrow();
             let element = tt.list_view_ref_element(param)?;
@@ -1013,30 +1007,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             tt.compiler_trait_ref(CompilerItem::ListArg, vec![element])?
         };
-        let layers = self
-            .tysys
-            .type_table
-            .borrow_mut()
-            .spelled_reference_layers(arg);
-        layers
-            .into_iter()
-            .find(|&(_, ty)| self.answers_at_layer(ty, &list_arg))
-    }
-
-    /// Whether `layer` answers `trait_` itself: a reference only by an impl of
-    /// its own, since one holds every trait its pointee holds.
-    fn answers_at_layer(&self, layer: TypeId, trait_: &TraitRef) -> bool {
-        let tt = self.tysys.type_table.borrow();
-        if tt.spelled_ref_pointee(layer).is_none() {
-            drop(tt);
-            return self
-                .tysys
-                .type_implements_trait(&self.annotate_ctx, layer, trait_);
-        }
-        matches!(
-            self.tysys.solver().instance_order(&tt, layer, trait_),
-            Some(InstanceOrder::One(InstanceImpl { depth: 0, .. }))
-        )
+        let held = self.tysys.type_table.borrow().peel_refs(arg);
+        (self.tysys)
+            .type_implements_trait(&self.annotate_ctx, held, &list_arg)
+            .then_some(held)
     }
 }
 
@@ -1224,7 +1198,7 @@ impl TypeSystem {
     /// `W<T>::b` spelling would leave no index answering.
     fn rewritten_callee<'a>(&self, receiver: TypeId, suffix: &str) -> CalleeIdentKind<'a> {
         let table = self.type_table.borrow();
-        let head = match table.nominal_def(table.peel_spelled_refs(receiver)) {
+        let head = match table.nominal_def(table.peel_refs(receiver)) {
             Some(def) => self.resolutions.defs().name(def).to_string(),
             None => table.fq_type_name(receiver).to_display(),
         };
@@ -1306,7 +1280,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             let expected = expected.and_then(|expected| {
                 let table = self.tysys.type_table.borrow();
-                let expected = table.peel_spelled_refs(expected);
+                let expected = table.peel_refs(expected);
                 (table.nominal_def(expected) == Some(def)).then_some(expected)
             });
             let named = if turbofish.is_empty() {
@@ -1862,25 +1836,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ));
         }
         let mut callee_kind = self.tysys.classify_call_callee(&self.annotate_ctx, ident);
-        // A reference has no declaration name to spell the call under, so a
-        // `Self::m()` or `T::m()` standing for `&A` goes to the static path,
-        // which keys an `impl … for &A` by its reference kind.
-        if pretyped_args.is_none()
-            && let CalleeIdentKind::Rewritten { receiver, .. } = callee_kind
-            && self
-                .tysys
-                .type_table
-                .borrow()
-                .is_spelled_reference(receiver)
-            && let [head, method] = ident.segments.as_slice()
-        {
-            return ControlFlow::Break(self.resolve_static_method_call_restricted_to_trait(
-                &static_call_on_head(call, head, method),
-                (None, &[]),
-                ctx,
-                expected_type,
-            ));
-        }
         // A bare case constructs (`Some(x)`) only where the expected type
         // supplies it, and then ahead of any function of that name.
         if let CalleeIdentKind::AsIs(bare) = callee_kind
@@ -3832,13 +3787,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         call: &ast::CallExpr,
         args: &[TypeId],
     ) -> bool {
-        let is_ref = |this: &Self, t| {
-            this.tysys
-                .type_table
-                .borrow()
-                .spelled_ref_pointee(t)
-                .is_some()
-        };
+        let is_ref = |this: &Self, t| this.tysys.type_table.borrow().referent(t).is_some();
         let mismatched: Vec<usize> = (0..param_types.len().min(args.len()))
             .filter(|&i| {
                 is_ref(self, param_types[i])
@@ -4319,8 +4268,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .all(|sig| {
                 sig.declaring_impl.is_none_or(|block| {
                     let table = self.tysys.type_table.borrow();
-                    sig.decl.return_type
-                        == Some(table.peel_spelled_refs(table.impl_target_whole(block)))
+                    sig.decl.return_type == Some(table.peel_refs(table.impl_target_whole(block)))
                 })
             });
         if !returns_its_block {

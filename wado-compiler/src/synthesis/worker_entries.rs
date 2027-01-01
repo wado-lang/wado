@@ -34,8 +34,8 @@ use crate::type_table::TypeTable;
 use crate::world_registry::{WorldExportInfo, worker_exports};
 
 use super::common::{
-    binary, block, entry_call, expr_stmt, if_stmt, local_ref, option_none, option_some,
-    return_stmt, synth_span, unreachable_call,
+    binary, block, expr_stmt, if_stmt, local_ref, option_none, option_some, return_stmt,
+    synth_span, synthesized_call, unreachable_call,
 };
 
 /// `core:worker` and its `respond`, where the program starts a worker: where a
@@ -444,7 +444,7 @@ fn write_respond(
             );
             let answered = match kind {
                 EntryKind::Message => {
-                    entry_call(&entry.name, vec![request()], message, entry.module.clone())
+                    synthesized_call(&entry.name, vec![request()], message, entry.module.clone())
                 }
                 EntryKind::Typed(_) => {
                     let (_, typed) = respond_typed

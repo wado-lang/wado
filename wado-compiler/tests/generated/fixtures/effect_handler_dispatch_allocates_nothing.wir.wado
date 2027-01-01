@@ -19,7 +19,7 @@ struct ./effect_handler_dispatch_allocates_nothing.wado//$Context {  // TypeId(3
     ./effect_handler_dispatch_allocates_nothing.wado/Counter: ref null "./effect_handler_dispatch_allocates_nothing.wado//$Dispatch_./effect_handler_dispatch_allocates_nothing.wado/Counter",
 }
 
-struct ./effect_handler_dispatch_allocates_nothing.wado//$Closure_0 {  // TypeId(4)
+struct ./effect_handler_dispatch_allocates_nothing.wado//$Closure_0@run {  // TypeId(4)
     $capture_0: ref "./effect_handler_dispatch_allocates_nothing.wado//Mine",
 }
 
@@ -68,7 +68,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(25)
 
-type "functype//./effect_handler_dispatch_allocates_nothing.wado/./effect_handler_dispatch_allocates_nothing.wado/$Closure_0::$call$dae[$context]" = fn(ref "./effect_handler_dispatch_allocates_nothing.wado//$Closure_0") -> i32;  // TypeId(26)
+type "functype//./effect_handler_dispatch_allocates_nothing.wado/./effect_handler_dispatch_allocates_nothing.wado/$Closure_0@run::$call$dae[$context]" = fn(ref "./effect_handler_dispatch_allocates_nothing.wado//$Closure_0@run") -> i32;  // TypeId(26)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(27)
 
@@ -82,7 +82,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(31)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(32)
 
-type "functype//./effect_handler_dispatch_allocates_nothing.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -129,10 +129,6 @@ fn "./effect_handler_dispatch_allocates_nothing.wado/sum"(n, $context) with Coun
     return total;
 }
 
-fn "./effect_handler_dispatch_allocates_nothing.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./effect_handler_dispatch_allocates_nothing.wado/$cm_export__run"() {
     let is_negative_98: bool;
     let digit_count_100: i32;
@@ -145,7 +141,7 @@ fn "./effect_handler_dispatch_allocates_nothing.wado/$cm_export__run"() {
     let line_22: ref Array<u8>;
     let $context_3: ref "./effect_handler_dispatch_allocates_nothing.wado//$Context";
     let $sroa_write_back_527: ref "core:prelude/string.wado//String";
-    $context_3 = struct.new "./effect_handler_dispatch_allocates_nothing.wado//$Context" { ./effect_handler_dispatch_allocates_nothing.wado/Counter: struct.new "./effect_handler_dispatch_allocates_nothing.wado//$Dispatch_./effect_handler_dispatch_allocates_nothing.wado/Counter" { op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./effect_handler_dispatch_allocates_nothing.wado//$Closure_0" { $capture_0: struct.new "./effect_handler_dispatch_allocates_nothing.wado//Mine" { value: 0 } }, func: ref.func "closure/./effect_handler_dispatch_allocates_nothing.wado/$closure_wrapper_0" } } };
+    $context_3 = struct.new "./effect_handler_dispatch_allocates_nothing.wado//$Context" { ./effect_handler_dispatch_allocates_nothing.wado/Counter: struct.new "./effect_handler_dispatch_allocates_nothing.wado//$Dispatch_./effect_handler_dispatch_allocates_nothing.wado/Counter" { op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./effect_handler_dispatch_allocates_nothing.wado//$Closure_0@run" { $capture_0: struct.new "./effect_handler_dispatch_allocates_nothing.wado//Mine" { value: 0 } }, func: ref.func "closure/./effect_handler_dispatch_allocates_nothing.wado/$closure_wrapper_0" } } };
     $sroa_t_h0_136 = "./effect_handler_dispatch_allocates_nothing.wado/sum"(black_box(10), $context_3);
     $sroa_out_repr_524 = builtin::array_new<u8>(16);
     $sroa_out_used_525 = 0;
@@ -242,7 +238,7 @@ fn "./effect_handler_dispatch_allocates_nothing.wado/$cm_export__run"() {
     };
     is_negative_98 = builtin::i32_wrap_i64(local.tee $sroa_t_h0_136("wasi/stream-new"()));
     digit_count_100 = builtin::i32_wrap_i64($sroa_t_h0_136 >> 32_i64);
-    is_negative_98 = "./effect_handler_dispatch_allocates_nothing.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(is_negative_98);
+    is_negative_98 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(is_negative_98);
     builtin::array_copy<u8>(local.tee line_22(builtin::array_new<u8>($sroa_out_used_525 + 1)), 0, $sroa_out_repr_524, 0, $sroa_out_used_525);
     builtin::array_set<u8>(line_22, $sroa_out_used_525, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(digit_count_100, line_22, $sroa_out_used_525 + 1);
@@ -325,6 +321,10 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
     let count_19: i32;
     let record: i32;
@@ -382,7 +382,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "./effect_handler_dispatch_allocates_nothing.wado/./effect_handler_dispatch_allocates_nothing.wado/$Closure_0::$call$dae[$context]"(self) {
+fn "./effect_handler_dispatch_allocates_nothing.wado/./effect_handler_dispatch_allocates_nothing.wado/$Closure_0@run::$call$dae[$context]"(self) {
     let self_1: ref "./effect_handler_dispatch_allocates_nothing.wado//Mine";
     let $load_2: i32;
     local.tee self_1(self.$capture_0).value = local.tee $load_2(self_1.value + 1);
@@ -390,7 +390,7 @@ fn "./effect_handler_dispatch_allocates_nothing.wado/./effect_handler_dispatch_a
 }
 
 fn "closure/./effect_handler_dispatch_allocates_nothing.wado/$closure_wrapper_0"($env, $p_0) {
-    return "./effect_handler_dispatch_allocates_nothing.wado/./effect_handler_dispatch_allocates_nothing.wado/$Closure_0::$call$dae[$context]"(ref.cast "./effect_handler_dispatch_allocates_nothing.wado//$Closure_0"($env));
+    return "./effect_handler_dispatch_allocates_nothing.wado/./effect_handler_dispatch_allocates_nothing.wado/$Closure_0@run::$call$dae[$context]"(ref.cast "./effect_handler_dispatch_allocates_nothing.wado//$Closure_0@run"($env));
 }
 
 export fn "./effect_handler_dispatch_allocates_nothing.wado/$cm_export__run" as "run"

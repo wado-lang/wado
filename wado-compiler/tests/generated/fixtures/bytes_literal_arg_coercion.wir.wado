@@ -165,7 +165,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(59)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(60)
 
-type "functype//./bytes_literal_arg_coercion.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(61)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(61)
 
 type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0" = fn(i32, ref Array<u8>, i32);  // TypeId(62)
 
@@ -189,10 +189,6 @@ global mut global:./bytes_literal_arg_coercion.wado::$modules_initialized: bool 
 global global:./bytes_literal_arg_coercion.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(52, 32, 50, 32, 51, 32, 53);
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" { 0 };
 
-fn "./bytes_literal_arg_coercion.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./bytes_literal_arg_coercion.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_28: i32;
     let $sroa_$pattern_temp_0_1_29: i32;
@@ -210,7 +206,7 @@ fn "./bytes_literal_arg_coercion.wado/$cm_export__run"() {
     };
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./bytes_literal_arg_coercion.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_36(builtin::array_new<u8>(8)), 0, global:./bytes_literal_arg_coercion.wado::$const_obj_0, 0, 7);
     builtin::array_set<u8>(line_36, 7, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, line_36);
@@ -392,6 +388,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

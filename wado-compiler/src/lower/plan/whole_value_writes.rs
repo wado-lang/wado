@@ -219,11 +219,7 @@ impl<'a> WriteWalker<'a> {
             | TirExprKind::Index { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
             | TirExprKind::Reinterpret { expr: inner } => {
-                if self
-                    .carrying
-                    .type_table()
-                    .is_spelled_reference(expr.type_id)
-                {
+                if self.carrying.type_table().is_reference(expr.type_id) {
                     self.carried(past_deref(inner))
                 } else {
                     IndexSet::default()
@@ -336,7 +332,7 @@ impl TirRefVisitor for WriteWalker<'_> {
             let alias = self
                 .carrying
                 .type_table()
-                .is_spelled_mut_ref(*type_id)
+                .is_mut_ref(*type_id)
                 .then(|| self.root_of(value))
                 .flatten();
             match alias {

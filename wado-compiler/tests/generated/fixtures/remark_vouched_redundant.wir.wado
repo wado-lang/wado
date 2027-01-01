@@ -104,7 +104,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(42)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(43)
 
-type "functype//./remark_vouched_redundant.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(44)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(44)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -121,10 +121,6 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./remark_vouched_redundant.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
-
-fn "./remark_vouched_redundant.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./remark_vouched_redundant.wado/$cm_export__run"() {
     let total: i32;
@@ -215,7 +211,7 @@ fn "./remark_vouched_redundant.wado/$cm_export__run"() {
     };
     total = builtin::i32_wrap_i64(local.tee x_214("wasi/stream-new"()));
     self_74 = builtin::i32_wrap_i64(x_214 >> 32_i64);
-    total = "./remark_vouched_redundant.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
+    total = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
     builtin::array_copy<u8>(local.tee line_52(builtin::array_new<u8>(local.tee $sroa_$iter_0_next_27(out_124.used) + 1)), 0, out_124.repr, 0, $sroa_$iter_0_next_27);
     builtin::array_set<u8>(line_52, $sroa_$iter_0_next_27, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(self_74, line_52, $sroa_$iter_0_next_27 + 1);
@@ -416,6 +412,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

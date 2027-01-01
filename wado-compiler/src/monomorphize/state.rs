@@ -378,7 +378,7 @@ impl Monomorphizer {
         );
         // Against the *base* receiver: `own` is a declaration (`MyArray`), and
         // `struct_name` an instantiation (`MyArray<i32>`).
-        own.as_ref() == Some(&info.fq_base_struct_name())
+        own.as_ref() == Some(&info.receiver)
     }
 
     /// A generic newtype answers under its own head for what its own impl

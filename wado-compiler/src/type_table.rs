@@ -21,7 +21,7 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::module_source::{CmNamespace, ModuleSource};
 use crate::name;
 use crate::name::{
-    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, LocalMethodName, NEVER_TYPE_NAME, Receiver, RefKind,
+    ARRAY_TYPE_NAME, FqTraitName, FqTypeName, LocalMethodName, NEVER_TYPE_NAME, RefKind,
     TUPLE_TYPE_NAME, TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name,
     assoc_type_projection_name, display_assoc_type_projection, display_generic_name,
     display_tuple_type, format_type_name, mangle_declared, mangle_generic_name,
@@ -399,7 +399,21 @@ impl TypeTable {
 
     /// The id `ty` interns to; from erasure on, the id of what it erases to,
     /// the only one the IR holds.
+    ///
+    /// A `&` lends a place and is no type, so a reference to one and a newtype
+    /// over one are the error type: what wrote either is refused where it is
+    /// written ([`crate::lend_positions`]).
     pub fn intern(&mut self, mut ty: ResolvedType) -> TypeId {
+        if let ResolvedType::Ref(inner)
+        | ResolvedType::MutRef(inner)
+        | ResolvedType::Newtype {
+            base_type: inner, ..
+        } = &ty
+            && !self.cells_erased
+            && self.ref_kind(*inner).is_some()
+        {
+            return Self::ERROR;
+        }
         if let ResolvedType::Function { effects, .. } = &mut ty {
             canonicalize_row(effects);
         }
@@ -1289,18 +1303,18 @@ impl TypeTable {
             return false;
         };
         self.is_boxed_reference_target(referent)
-            && !self.is_spelled_mut_ref(referent)
+            && !self.is_mut_ref(referent)
             && !self.holds_affine_resource(referent)
     }
 
     /// Whether a value of `ty` is mutated in place through a reference to it, so
     /// a reference to it is its own GC handle: a `struct` (`String` among them),
-    /// a `List` or a tuple. Assigning such a place writes into its storage
-    /// wherever a reference to it may be read (WEP 2026-10-13). `i128` / `u128`
+    /// a `List` or a tuple. Assigning through that reference, or to a variable a
+    /// closure is lent, writes into the storage. `i128` / `u128`
     /// are struct-backed but immutable, so their storage may be shared and is
     /// never written. A reference names storage rather than holding a value.
     pub fn is_in_place_aggregate(&self, ty: TypeId) -> bool {
-        if self.is_spelled_reference(ty) {
+        if self.is_reference(ty) {
             return false;
         }
         match self.get(ty) {
@@ -1963,6 +1977,15 @@ impl TypeTable {
         }
     }
 
+    /// The module a function synthesized for the type `id` belongs to, whichever
+    /// program asks: the one declaring the type, or the prelude for a type
+    /// nothing declares.
+    #[must_use]
+    pub fn synthesized_home(&self, id: TypeId) -> ModuleSource {
+        self.nominal_head(id)
+            .map_or_else(ModuleSource::prelude, |(_, module)| module)
+    }
+
     pub fn register_decl_type(&mut self, key: AstId, type_id: TypeId) {
         self.type_by_symbol.insert(key, type_id);
         self.declared_by(type_id, key);
@@ -2023,7 +2046,7 @@ impl TypeTable {
     /// `Node<i32>` and `Node<String>` answer with the one `Node` they were
     /// spelled from; a `Node` in another module answers with a different id.
     pub fn decl_of_type(&self, type_id: TypeId) -> Option<AstId> {
-        let type_id = self.peel_spelled_refs(type_id);
+        let type_id = self.peel_refs(type_id);
         if let Some(key) = self.symbol_by_type.get(type_id) {
             return Some(*key);
         }
@@ -2434,7 +2457,7 @@ impl TypeTable {
         // A dead declaration's body is cleared in place and its signature types
         // go with the prune, so an optimizer pass reading one off a function
         // record holds an id this table no longer carries.
-        let Some(id) = self.try_peel_spelled_refs(id) else {
+        let Some(id) = self.try_peel_refs(id) else {
             return false;
         };
         self.nominal_def(id)
@@ -2796,7 +2819,7 @@ impl TypeTable {
         if let Some(elems) = self.as_tuple(id) {
             return Some((elems, false));
         }
-        let peeled = self.peel_spelled_refs(id);
+        let peeled = self.peel_refs(id);
         if peeled != id
             && let Some(elems) = self.as_tuple(peeled)
         {
@@ -3461,25 +3484,6 @@ impl TypeTable {
         )
     }
 
-    /// The referents a cast of `source` to `target` reads through, outermost
-    /// first: a cast to anything but a reference converts what its operand's
-    /// references point at, and the last of these is the type it converts.
-    #[must_use]
-    pub fn cast_read_through(&self, source: TypeId, target: TypeId) -> Vec<TypeId> {
-        let mut referents = Vec::new();
-        if RefKind::from_resolved(self.get(self.representation_head(target))).is_some() {
-            return referents;
-        }
-        let mut operand = source;
-        while let ResolvedType::Ref(referent) | ResolvedType::MutRef(referent) =
-            self.get(self.representation_head(operand))
-        {
-            operand = *referent;
-            referents.push(operand);
-        }
-        referents
-    }
-
     /// Whether `type_id` is a `Shared<T>`, or a newtype over one: a struct a
     /// copy of which is the same object. Every rule the mark carries asks this.
     #[must_use]
@@ -3487,27 +3491,23 @@ impl TypeTable {
         self.cell_value(type_id).is_some()
     }
 
-    /// The type a cast of `source` to `target` converts: the last referent it
-    /// reads through, or `source` itself.
+    /// The type a cast of `source` to `target` converts: that of the place
+    /// `source` names, or `source` itself where the cast is to a reference.
     #[must_use]
     pub fn cast_operand_type(&self, source: TypeId, target: TypeId) -> TypeId {
-        self.cast_read_through(source, target)
-            .last()
-            .copied()
-            .unwrap_or(source)
+        if self.is_reference(target) {
+            source
+        } else {
+            self.peel_refs(source)
+        }
     }
 
     /// The reference `type_id` is: its kind and what it points at, or `None`
     /// for any other type, a cell included.
     ///
-    /// Every question about what a reference is asks this. A newtype over a
-    /// reference is that reference here, at any depth of either (`spec-types`,
-    /// "A Newtype over a Reference"). The `spelled_` questions below stop at
-    /// such a newtype instead, for the two callers that must: a method lookup
-    /// trying the newtype's own impls first, and the TIR, whose `Ref` and
-    /// `Deref` add or remove a reference spelled as one.
+    /// Every question about what a reference is asks this.
     pub fn reference(&self, type_id: TypeId) -> Option<(RefKind, TypeId)> {
-        match self.get(self.representation_head(type_id)) {
+        match self.get(type_id) {
             ResolvedType::Ref(inner) => Some((RefKind::ImmutableReference, *inner)),
             ResolvedType::MutRef(inner) => Some((RefKind::Mut, *inner)),
             _ => None,
@@ -3520,24 +3520,14 @@ impl TypeTable {
         self.reference(type_id).map(|(_, inner)| inner)
     }
 
-    /// What `type_id` points at through every reference. A cell is a type of
-    /// its own here, as the receiver its own impls are written for.
+    /// The type of the place `type_id` names, or `type_id` itself where it is
+    /// no reference. A cell is a type of its own here until it is erased to a
+    /// `&mut`, which a `&` may then hold, so it peels every one.
     pub fn peel_refs(&self, mut type_id: TypeId) -> TypeId {
         while let Some(inner) = self.referent(type_id) {
             type_id = inner;
         }
         type_id
-    }
-
-    /// Whether any reference layer of `type_id` is a `&mut`.
-    pub fn crosses_mut_ref(&self, mut type_id: TypeId) -> bool {
-        while let Some((kind, inner)) = self.reference(type_id) {
-            if kind == RefKind::Mut {
-                return true;
-            }
-            type_id = inner;
-        }
-        false
     }
 
     /// Whether `type_id` is a reference to a function, which may be a closure
@@ -3555,25 +3545,9 @@ impl TypeTable {
         )
     }
 
-    /// What `type_id` points at through every `&` and `&mut` spelled as one,
-    /// stopping at a newtype over a reference: the receiver whose own impls a
-    /// method lookup tries before its base's.
-    pub fn peel_spelled_refs(&self, mut type_id: TypeId) -> TypeId {
-        while let ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) = self.get(type_id) {
-            type_id = *inner;
-        }
-        type_id
-    }
-
     /// Which reference `type_id` is, or `None` for a non-reference.
     pub fn ref_kind(&self, type_id: TypeId) -> Option<RefKind> {
         self.reference(type_id).map(|(kind, _)| kind)
-    }
-
-    /// Which reference spelled as one `type_id` is, or `None` for any other
-    /// type, a newtype over a reference included.
-    pub fn spelled_ref_kind(&self, type_id: TypeId) -> Option<RefKind> {
-        RefKind::from_resolved(self.get(type_id))
     }
 
     /// Whether `type_id` is a `&mut`, the one handle a holder can write through.
@@ -3581,39 +3555,22 @@ impl TypeTable {
         self.ref_kind(type_id) == Some(RefKind::Mut)
     }
 
-    /// Whether `type_id` is a `&mut` spelled as one; `false` for a newtype
-    /// over one.
-    pub fn is_spelled_mut_ref(&self, type_id: TypeId) -> bool {
-        self.spelled_mut_referent(type_id).is_some()
-    }
-
-    /// What the `&mut` spelled as one `type_id` is points at; `None` for any
-    /// other type, a newtype over one included.
-    pub fn spelled_mut_referent(&self, type_id: TypeId) -> Option<TypeId> {
-        match self.get(type_id) {
-            ResolvedType::MutRef(inner) => Some(*inner),
-            _ => None,
+    /// What the `&mut` `type_id` points at; `None` for any other type.
+    pub fn mut_referent(&self, type_id: TypeId) -> Option<TypeId> {
+        match self.reference(type_id)? {
+            (RefKind::Mut, inner) => Some(inner),
+            (RefKind::ImmutableReference, _) => None,
         }
     }
 
-    /// The references holding `type_id`'s pointee, outermost first, and the
-    /// pointee: `&&mut X` is `[ImmutableReference, Mut]` and `X`.
-    pub fn reference_path(&self, mut type_id: TypeId) -> (Vec<RefKind>, TypeId) {
-        let mut kinds = Vec::new();
-        while let Some((kind, inner)) = self.reference(type_id) {
-            kinds.push(kind);
-            type_id = inner;
-        }
-        (kinds, type_id)
-    }
-
-    /// What a reference spelled as one points at, and `None` at a newtype over
-    /// one: the type whose own impls answer before what the newtype is
-    /// represented as.
-    pub fn spelled_ref_pointee(&self, type_id: TypeId) -> Option<TypeId> {
-        match self.get(type_id) {
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => Some(*inner),
-            _ => None,
+    /// What reading a field typed `field` gives. The two kinds typed as a `&`, a
+    /// view's `#[shared_storage]` field and a template's lent hole, name what
+    /// they refer to, and any other field its own value. An erased cell, a
+    /// `&mut`, is a value too.
+    pub fn field_value(&self, field: TypeId) -> TypeId {
+        match self.get(field) {
+            ResolvedType::Ref(storage) => *storage,
+            _ => field,
         }
     }
 
@@ -3623,51 +3580,9 @@ impl TypeTable {
         self.single_arg_of(self.representation_head(type_id), CompilerItem::Shared)
     }
 
-    /// How many references spelled as one hold the pointee:
-    /// `&&mut X` → 2. A `Ref` or `Deref` in the TIR adds or removes one of
-    /// these, so this counts what those operations reach; a newtype over a
-    /// reference is a layer of none, unwrapped by a cast.
-    pub fn spelled_ref_depth(&self, mut type_id: TypeId) -> usize {
-        let mut depth = 0;
-        while let Some(inner) = self.spelled_ref_pointee(type_id) {
-            type_id = inner;
-            depth += 1;
-        }
-        depth
-    }
-
-    /// The types a value of `type_id` passes for through its references
-    /// spelled as one, outermost first, each with the dereferences reaching
-    /// it: every layer, and after a `&mut` layer the `&` to its pointee.
-    /// `&&mut X` → `(0, &&mut X)`, `(1, &mut X)`, `(1, &X)`, `(2, X)`.
-    pub fn spelled_reference_layers(&mut self, mut type_id: TypeId) -> Vec<(usize, TypeId)> {
-        let mut layers = vec![(0, type_id)];
-        while let Some(pointee) = self.spelled_ref_pointee(type_id) {
-            let depth = layers.last().expect("the first layer is pushed").0;
-            if self.is_spelled_mut_ref(type_id) {
-                layers.push((depth, self.make_ref(pointee)));
-            }
-            layers.push((depth + 1, pointee));
-            type_id = pointee;
-        }
-        layers
-    }
-
-    /// `type_id` with its outer references spelled as one stripped until at
-    /// most `layers` hold the pointee: `&&mut X` at 1 → `&mut X`, the layer
-    /// holding it.
-    pub fn spelled_ref_layers(&self, mut type_id: TypeId, layers: usize) -> TypeId {
-        for _ in layers..self.spelled_ref_depth(type_id) {
-            type_id = self
-                .spelled_ref_pointee(type_id)
-                .expect("a type deeper than `layers` is a reference");
-        }
-        type_id
-    }
-
-    /// [`Self::peel_spelled_refs`] as [`Self::get_pruned`] is to [`Self::get`]: an id this
-    /// table does not carry answers `None` rather than panicking.
-    pub fn try_peel_spelled_refs(&self, mut type_id: TypeId) -> Option<TypeId> {
+    /// [`Self::peel_refs`] as [`Self::get_pruned`] is to [`Self::get`]: an id
+    /// this table does not carry answers `None` rather than panicking.
+    pub fn try_peel_refs(&self, mut type_id: TypeId) -> Option<TypeId> {
         loop {
             match self.get_pruned(type_id)? {
                 ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => type_id = *inner,
@@ -3749,43 +3664,22 @@ impl TypeTable {
 
     /// Whether `type_id` names storage rather than holding a value: a `&T` or
     /// a `&mut T`.
-    pub fn is_spelled_reference(&self, type_id: TypeId) -> bool {
-        RefKind::from_resolved(self.get(type_id)).is_some()
-    }
-
-    /// Whether `type_id` is a reference, a newtype over one included.
     pub fn is_reference(&self, type_id: TypeId) -> bool {
         self.reference(type_id).is_some()
     }
 
     /// Whether a value of `type_id` names an object stored elsewhere: a
-    /// reference or a cell, read through newtypes.
+    /// reference or a cell.
     pub fn names_elsewhere(&self, type_id: TypeId) -> bool {
         self.is_reference(type_id) || self.is_cell(type_id)
     }
 
-    /// Whether a part of the pointee of `ty` can be written through it: every
-    /// reference layer `&mut`, read through newtypes at each. One `&` anywhere,
-    /// as in `&mut &T` or `&&mut T`, makes it immutable, but where the pointee
-    /// is a cell: its `value` is written whatever reached the cell. `None` for
-    /// a type that is neither a reference nor a cell.
-    pub fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
-        let mut mutable = None;
-        let mut layer = self.representation_head(ty);
-        loop {
-            let inner = match self.get(layer) {
-                ResolvedType::Ref(inner) => {
-                    mutable = Some(false);
-                    *inner
-                }
-                ResolvedType::MutRef(inner) => {
-                    mutable = Some(mutable.unwrap_or(true));
-                    *inner
-                }
-                _ if self.is_cell(layer) => return Some(true),
-                _ => return mutable,
-            };
-            layer = self.representation_head(inner);
+    /// Whether `ty` is a `&` that no part of its referent can be written
+    /// through. A cell's `value` is written whatever reached the cell.
+    pub fn refuses_writes(&self, ty: TypeId) -> bool {
+        match self.reference(ty) {
+            Some((RefKind::ImmutableReference, referent)) => !self.is_cell(referent),
+            Some((RefKind::Mut, _)) | None => false,
         }
     }
 
@@ -4427,26 +4321,6 @@ impl TypeTable {
     pub fn mentions_param(&self, ty: TypeId, param: TypeParamId) -> bool {
         self.type_param_id(ty) == Some(param)
             || self.any_constituent(ty, &mut |t| self.mentions_param(t, param))
-    }
-
-    /// [`Self::mentions_param`], where an associated type projected off
-    /// `param` itself does not count, though its arguments do.
-    pub fn mentions_param_unprojected(&self, ty: TypeId, param: TypeParamId) -> bool {
-        if let ResolvedType::AssocTypeProjection {
-            param_id,
-            args,
-            trait_args,
-            assoc_type_bindings,
-            ..
-        } = self.get(ty)
-            && self.type_param_id(*param_id) == Some(param)
-        {
-            return projection_arguments(args, trait_args)
-                .chain(assoc_type_bindings.iter().map(|(_, t)| *t))
-                .any(|t| self.mentions_param_unprojected(t, param));
-        }
-        self.type_param_id(ty) == Some(param)
-            || self.any_constituent(ty, &mut |t| self.mentions_param_unprojected(t, param))
     }
 
     /// `id` again, as a parameter its declaration already made.
@@ -5926,14 +5800,6 @@ impl TypeTable {
         }
     }
 
-    /// Whether `link` is a base anywhere in `id`'s newtype chain, rather than
-    /// one peel down, which a longer chain steps past.
-    #[must_use]
-    pub fn newtype_chain_reaches(&self, id: TypeId, link: TypeId) -> bool {
-        self.newtype_link_owning(id, |tid| self.get_newtype_base(tid) == Some(link))
-            .is_some()
-    }
-
     /// The declaration a newtype inherits from: its chain peeled to what it
     /// wraps, any other type unchanged (WEP 2026-01-29). That is where its
     /// impls live, and so where a `Reflect*` kind reads its members.
@@ -5962,7 +5828,7 @@ impl TypeTable {
     }
 
     /// `id` and every type its newtype chain wraps, nearest first.
-    fn newtype_chain(&self, id: TypeId) -> impl Iterator<Item = TypeId> {
+    pub fn newtype_chain(&self, id: TypeId) -> impl Iterator<Item = TypeId> {
         std::iter::successors(Some(id), |&current| match self.get(current) {
             ResolvedType::Newtype { base_type, .. } => Some(*base_type),
             _ => None,
@@ -6085,9 +5951,9 @@ impl TypeTable {
     /// a reference that does reaches the place the reference does.
     #[must_use]
     pub fn reinterprets(&self, source: TypeId, target: TypeId) -> bool {
-        let (source_refs, source) = self.reference_path(source);
-        let (target_refs, target) = self.reference_path(target);
-        source_refs == target_refs
+        let same_reference = self.ref_kind(source) == self.ref_kind(target);
+        let [source, target] = [source, target].map(|ty| self.referent(ty).unwrap_or(ty));
+        same_reference
             && (self.share_common_base(source, target)
                 || self.representation_awaits_substitution(source)
                 || self.representation_awaits_substitution(target))
@@ -6466,6 +6332,23 @@ impl TypeTable {
         }
     }
 
+    /// The name a call of `trait_name`'s `method` on a value of type `receiver`
+    /// is made under, its trait reached at `trait_args`. A head that awaits
+    /// substitution is left for monomorphization to name again.
+    pub fn method_name_on(
+        &self,
+        receiver: TypeId,
+        trait_name: &FqTraitName,
+        trait_args: &[TypeId],
+        method: String,
+    ) -> LocalMethodName {
+        let named = self.fq_type_name(receiver);
+        let mut info = LocalMethodName::new(named.head_only(), Some(trait_name.clone()), method)
+            .with_struct_type_args(named.args());
+        self.mark_receiver(&mut info, receiver, trait_args);
+        info
+    }
+
     /// Mark `info` as received by a value of type `receiver`, its trait reached
     /// at `trait_args`: whether its head awaits substitution, and if so the
     /// type it is. Monomorphization names such a call's trait from these
@@ -6657,7 +6540,7 @@ impl TypeTable {
     /// Whether `id` names its head, below any references: neither a variable
     /// nor a type a substitution or projection is yet to answer.
     pub fn head_is_known(&self, id: TypeId) -> bool {
-        let head = self.peel_spelled_refs(id);
+        let head = self.peel_refs(id);
         !self.is_infer_var(head) && !self.receiver_head_awaits_substitution(head)
     }
 
@@ -6723,10 +6606,7 @@ impl TypeTable {
     #[must_use]
     pub fn names_for_mismatch(&self, expected: TypeId, found: TypeId) -> (String, String) {
         let (a, b) = (self.name(expected), self.name(found));
-        let (pe, pf) = (
-            self.peel_spelled_refs(expected),
-            self.peel_spelled_refs(found),
-        );
+        let (pe, pf) = (self.peel_refs(expected), self.peel_refs(found));
         if self.name(pe) != self.name(pf) {
             return (a, b);
         }
@@ -6952,22 +6832,19 @@ impl TypeTable {
         }
     }
 
-    /// The receiver `id`'s impl blocks are indexed under, with the reference
-    /// kind lifted out.
+    /// The head `id`'s impl blocks are indexed under; a reference's, under which
+    /// none is written, is its kind.
     ///
     /// The head carries its declaring module, so two modules declaring the same
-    /// simple name index apart. Consumers pick the namespace they need:
-    /// [`Receiver::decl_key`] for the name an `impl` header writes,
-    /// [`Receiver::head_key`] for the mangled identity.
+    /// simple name index apart.
     #[must_use]
-    pub fn impl_receiver_key(&self, id: TypeId) -> Receiver {
-        let declared = |def: DefId| Receiver::Type(FqTypeName::declared(&self.defs, def));
-        let builtin = |name: &str| Receiver::Type(FqTypeName::builtin(name));
+    pub fn impl_receiver_key(&self, id: TypeId) -> FqTypeName {
+        let declared = |def: DefId| FqTypeName::declared(&self.defs, def);
+        let builtin = FqTypeName::builtin;
         match self.get(id) {
-            resolved @ (ResolvedType::Ref(_) | ResolvedType::MutRef(_)) => Receiver::Ref(
-                RefKind::from_resolved(resolved).expect("a reference has a reference kind"),
-            ),
-            ResolvedType::Struct { def, .. } => Receiver::Type(self.fq_struct_head(*def)),
+            ResolvedType::Ref(_) => builtin(RefKind::ImmutableReference.prefix()),
+            ResolvedType::MutRef(_) => builtin(RefKind::Mut.prefix()),
+            ResolvedType::Struct { def, .. } => self.fq_struct_head(*def),
             // The head is the declaration, arguments never spelled into it — an
             // `impl` header writes `MyArray`, not `MyArray<i32>`, and
             // `impl Stream<T>`, not `Stream<u8>`. A call keyed the other way
@@ -6978,15 +6855,13 @@ impl TypeTable {
             | ResolvedType::Resource { def, .. }
             | ResolvedType::Newtype { def, .. } => declared(*def),
             ResolvedType::Tuple(_) => declared(self.tuple_def()),
-            ResolvedType::TypeParam { id } => Receiver::Type(FqTypeName::binder_of(
-                &self.defs,
-                id.owner,
-                self.param_name(*id),
-            )),
+            ResolvedType::TypeParam { id } => {
+                FqTypeName::binder_of(&self.defs, id.owner, self.param_name(*id))
+            }
             ResolvedType::BuiltinArray(_) => builtin(ARRAY_TYPE_NAME),
             ResolvedType::Unit => builtin(UNIT_TYPE_NAME),
             ResolvedType::Primitive(prim) => builtin(prim.as_str()),
-            ResolvedType::Function { .. } => Receiver::Type(self.fn_receiver_name(self.get(id))),
+            ResolvedType::Function { .. } => self.fn_receiver_name(self.get(id)),
             _ => builtin(&self.base_type_name(id)),
         }
     }
@@ -7294,10 +7169,8 @@ fn spell<K: Hash + Eq>(names: &mut IndexMap<K, String>, id: K, name: String) {
 /// What an impl block's target writes.
 #[derive(Debug, Clone)]
 struct ImplTarget {
-    /// The target as a whole, its reference included.
     whole: TypeId,
-    /// The arguments of the head it names past any reference, a binder as its
-    /// own `TypeParam`.
+    /// The arguments of the head it names, a binder as its own `TypeParam`.
     args: Vec<TypeId>,
     /// The arguments the block's trait reference writes, empty for an
     /// inherent block.
@@ -7419,13 +7292,13 @@ impl TypeTable {
         self.impl_targets.contains_key(&def)
     }
 
-    /// Impl block `def`'s target as a whole, its reference included.
+    /// Impl block `def`'s target as a whole.
     pub fn impl_target_whole(&self, def: DefId) -> TypeId {
         self.impl_target(def).whole
     }
 
-    /// The arguments of the head impl block `def`'s target names past any
-    /// reference, a binder as its own `TypeParam`; empty for a non-generic one.
+    /// The arguments of the head impl block `def`'s target names, a binder as
+    /// its own `TypeParam`; empty for a non-generic one.
     pub fn impl_target_args(&self, def: DefId) -> &[TypeId] {
         &self.impl_target(def).args
     }
@@ -7476,24 +7349,17 @@ impl TypeTable {
         )
     }
 
-    /// Whether impl block `def` targets a tuple, past any reference.
+    /// Whether impl block `def` targets a tuple.
     pub fn impl_targets_tuple(&self, def: DefId) -> bool {
-        let target = self.peel_spelled_refs(self.impl_target_whole(def));
-        matches!(self.get(target), ResolvedType::Tuple(_))
+        matches!(
+            self.get(self.impl_target_whole(def)),
+            ResolvedType::Tuple(_)
+        )
     }
 
-    /// The declaration impl block `def` targets, past any reference.
+    /// The declaration impl block `def` targets.
     pub fn impl_target_decl(&self, def: DefId) -> Option<DefId> {
-        self.nominal_def(self.peel_spelled_refs(self.impl_target(def).whole))
-    }
-
-    /// Whether impl block `def` is written for a newtype on `receiver`'s
-    /// chain: the newtype's own, not one of what it is represented as.
-    pub fn impl_on_newtype_link(&self, def: DefId, receiver: TypeId) -> bool {
-        let decl = self.impl_target_decl(def);
-        self.newtype_chain(receiver).any(|link| {
-            matches!(self.get(link), ResolvedType::Newtype { .. }) && self.nominal_def(link) == decl
-        })
+        self.nominal_def(self.impl_target_whole(def))
     }
 
     /// `receiver`'s arguments as declaration `decl` names them, read at the
@@ -7502,7 +7368,7 @@ impl TypeTable {
     /// re-shaping newtype (`type Pair<T> = List<[T, i32]>`) differs on the two.
     /// `None` where no link is `decl`.
     pub fn args_at_decl(&self, receiver: TypeId, decl: DefId) -> Option<Vec<TypeId>> {
-        let mut link = self.peel_spelled_refs(receiver);
+        let mut link = self.peel_refs(receiver);
         loop {
             if self.nominal_def(link) == Some(decl) {
                 return self.declared_type_args(link);
@@ -7514,17 +7380,6 @@ impl TypeTable {
         }
     }
 
-    /// `receiver` as impl block `def`'s target asks it: a block on a reference
-    /// at that reference to the link of the referent's newtype chain it names,
-    /// whether or not `receiver` is the reference itself.
-    pub fn receiver_at_impl_target(&mut self, def: DefId, receiver: TypeId) -> TypeId {
-        let Some(kind) = self.spelled_ref_kind(self.impl_target_whole(def)) else {
-            return receiver;
-        };
-        let link = self.link_at_impl_target(def, self.peel_spelled_refs(receiver));
-        self.make_ref_of(kind, link)
-    }
-
     /// The link of `receiver`'s newtype chain that impl block `def`'s target
     /// names, the level a newtype inheriting the block is matched at; the
     /// receiver itself where no link is the declaration the target names.
@@ -7534,7 +7389,7 @@ impl TypeTable {
         };
         let mut link = receiver;
         loop {
-            if self.nominal_def(self.peel_spelled_refs(link)) == Some(decl) {
+            if self.nominal_def(link) == Some(decl) {
                 return link;
             }
             let ResolvedType::Newtype { base_type, .. } = self.get(link) else {
@@ -7590,45 +7445,29 @@ impl TypeTable {
     /// block targets a function type: [`Self::function_position`]. `None` for a
     /// block targeting anything else, even a newtype a function type underlies.
     pub fn function_target_position(&self, def: DefId, receiver: TypeId) -> Option<TypeId> {
-        let target = self.peel_spelled_refs(self.impl_target_whole(def));
-        matches!(self.get(target), ResolvedType::Function { .. })
-            .then(|| self.function_position(receiver))
-            .flatten()
+        matches!(
+            self.get(self.impl_target_whole(def)),
+            ResolvedType::Function { .. }
+        )
+        .then(|| self.function_position(receiver))
+        .flatten()
     }
 
     /// The positions impl block `def`'s target reads off the receiver type
-    /// `instance`, or `None` where a reference target's referent names another
-    /// declaration than any link of the receiver's referent does: reference
-    /// targets share one `&` head, so their referents' heads must agree too.
-    pub fn impl_instance_positions(&self, def: DefId, instance: TypeId) -> Option<Vec<TypeId>> {
-        let target = self.impl_target(def);
+    /// `instance`.
+    pub fn impl_instance_positions(&self, def: DefId, instance: TypeId) -> Vec<TypeId> {
         // A binder takes what stands at it whole.
-        if self.type_param_id(target.whole).is_some() {
-            return Some(vec![instance]);
+        if self.type_param_id(self.impl_target_whole(def)).is_some() {
+            return vec![instance];
         }
-        if let ResolvedType::Ref(written) | ResolvedType::MutRef(written) = self.get(target.whole)
-            && let ResolvedType::Ref(asked) | ResolvedType::MutRef(asked) = self.get(instance)
-        {
-            if self.type_param_id(*written).is_some() {
-                return Some(vec![*asked]);
-            }
-            let head = self.impl_receiver_key(*written);
-            let mut link = self.peel_spelled_refs(*asked);
-            while self.impl_receiver_key(link) != head {
-                let ResolvedType::Newtype { base_type, .. } = self.get(link) else {
-                    return None;
-                };
-                link = *base_type;
-            }
-        }
-        let instance = self.peel_spelled_refs(instance);
-        Some(match self.function_target_position(def, instance) {
+        let instance = self.peel_refs(instance);
+        match self.function_target_position(def, instance) {
             Some(function) => vec![function],
             None => match self.get(instance) {
                 ResolvedType::Struct { type_args, .. } => type_args.clone(),
                 _ => self.declared_type_args(instance).unwrap_or_default(),
             },
-        })
+        }
     }
 
     /// `binding` with each pack's run held in its slot as one tuple.
@@ -7713,7 +7552,7 @@ impl TypeTable {
             return agrees;
         }
         // A head written bare (`impl Slot<Box>`) constrains the head alone.
-        if self.peel_spelled_refs(written) == written
+        if self.peel_refs(written) == written
             && self.decl_of_type(written).is_some()
             && self.generic_type_args(written).is_none()
             && self.generic_type_args(concrete).is_some()
@@ -8865,14 +8704,10 @@ mod tests {
         let mut table = TypeTable::new();
         let shared = table.make_ref(TypeTable::I32);
         let mutable = table.make_mut_ref(TypeTable::I32);
-        let deep_shared = table.make_ref(shared);
-        let deep_mutable = table.make_ref(mutable);
 
         assert_ne!(shared, mutable);
         assert_eq!(table.cell_payload(mutable), Some(TypeTable::I32));
         assert_eq!(table.cell_key(shared), table.cell_key(mutable));
-        assert_eq!(table.cell_key(deep_shared), table.cell_key(deep_mutable));
-        assert_ne!(table.cell_key(shared), table.cell_key(deep_shared));
         assert_eq!(table.heap_object_key(mutable), Some(table.cell_key(shared)));
         assert_ne!(table.cell_key(shared), TypeTable::I32);
         assert_eq!(table.heap_object_key(TypeTable::I32), None);

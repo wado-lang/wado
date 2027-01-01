@@ -33,7 +33,7 @@ struct core:prelude/list.wado//List<i32> {  // TypeId(4)
     used: i32,
 }
 
-struct ./closure_row_in_synthesized_argument.wado//$Closure_0 {  // TypeId(5)
+struct ./closure_row_in_synthesized_argument.wado//$Closure_0@run {  // TypeId(5)
     $capture_0: ref "core:prelude/list.wado//List<i32>",
 }
 
@@ -104,7 +104,7 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" =
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref Array<u8>, i32, i32) -> i32;  // TypeId(37)
 
-type "functype//./closure_row_in_synthesized_argument.wado/./closure_row_in_synthesized_argument.wado/$Closure_0::$call" = fn(ref "./closure_row_in_synthesized_argument.wado//$Closure_0", i32) -> bool;  // TypeId(38)
+type "functype//./closure_row_in_synthesized_argument.wado/./closure_row_in_synthesized_argument.wado/$Closure_0@run::$call" = fn(ref "./closure_row_in_synthesized_argument.wado//$Closure_0@run", i32) -> bool;  // TypeId(38)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(39)
 
@@ -122,7 +122,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(45)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(46)
 
-type "functype//./closure_row_in_synthesized_argument.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(47)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(47)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -139,10 +139,6 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./closure_row_in_synthesized_argument.wado::$const_obj_0: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(0, 1, 0), used: 3 };
-
-fn "./closure_row_in_synthesized_argument.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./closure_row_in_synthesized_argument.wado/$cm_export__run"() {
     let $sroa_again_used_26: i32;
@@ -165,7 +161,7 @@ fn "./closure_row_in_synthesized_argument.wado/$cm_export__run"() {
     $sroa_again_used_26 = 0;
     self_15 = struct.new "core:prelude/slice.wado//SliceValueIter<i32>" { repr: elements_5, index: 0, end: 3 };
     $inline_core_prelude_list_wado_List_i32___extend_6: block {
-        multivalue_bind [elements_5, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceValueIter<i32>,fn(i32)->bool>>with()"(struct.new "core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceValueIter<i32>,fn(i32)->bool>" { inner: self_15, pred: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_row_in_synthesized_argument.wado//$Closure_0" { $capture_0: global:./closure_row_in_synthesized_argument.wado::$const_obj_0 }, func: ref.func "closure/./closure_row_in_synthesized_argument.wado/$closure_wrapper_0" } });
+        multivalue_bind [elements_5, $mv_used_2] = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterFilter<core:prelude/slice.wado/SliceValueIter<i32>,fn(i32)->bool>>with()"(struct.new "core:prelude/iter.wado//IterFilter<core:prelude/slice.wado/SliceValueIter<i32>,fn(i32)->bool>" { inner: self_15, pred: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_row_in_synthesized_argument.wado//$Closure_0@run" { $capture_0: global:./closure_row_in_synthesized_argument.wado::$const_obj_0 }, func: ref.func "closure/./closure_row_in_synthesized_argument.wado/$closure_wrapper_0" } });
         other_10 = struct.new "core:prelude/list.wado//List<i32>" { repr: elements_5, used: $mv_used_2 };
         break_if $inline_core_prelude_list_wado_List_i32___extend_6 $mv_used_2 == 0;
         if @unlikely($mv_used_2 > builtin::array_len($sroa_again_repr_25)) {
@@ -271,7 +267,7 @@ fn "./closure_row_in_synthesized_argument.wado/$cm_export__run"() {
     };
     $sroa_again_used_26 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_121 = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_again_used_26 = "./closure_row_in_synthesized_argument.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_again_used_26);
+    $sroa_again_used_26 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_again_used_26);
     builtin::array_copy<u8>(local.tee line_46(builtin::array_new<u8>($mv_used_2 + 1)), 0, $sroa_out_repr_547, 0, $mv_used_2);
     builtin::array_set<u8>(line_46, $mv_used_2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_121, line_46, $mv_used_2 + 1);
@@ -383,6 +379,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
@@ -752,7 +752,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
 }
 
-fn "./closure_row_in_synthesized_argument.wado/./closure_row_in_synthesized_argument.wado/$Closure_0::$call"(self, id) {
+fn "./closure_row_in_synthesized_argument.wado/./closure_row_in_synthesized_argument.wado/$Closure_0@run::$call"(self, id) {
     let self_8: i32;
     let $load_15: ref "core:prelude/list.wado//List<i32>";
     if @unlikely(id >=u local.tee self_8(local.tee $load_15(self.$capture_0).used)) {
@@ -895,7 +895,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
 }
 
 fn "closure/./closure_row_in_synthesized_argument.wado/$closure_wrapper_0"($env, $p_0) {
-    return "./closure_row_in_synthesized_argument.wado/./closure_row_in_synthesized_argument.wado/$Closure_0::$call"(ref.cast "./closure_row_in_synthesized_argument.wado//$Closure_0"($env), $p_0);
+    return "./closure_row_in_synthesized_argument.wado/./closure_row_in_synthesized_argument.wado/$Closure_0@run::$call"(ref.cast "./closure_row_in_synthesized_argument.wado//$Closure_0@run"($env), $p_0);
 }
 
 export fn "./closure_row_in_synthesized_argument.wado/$cm_export__run" as "run"

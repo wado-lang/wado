@@ -57,17 +57,17 @@ type "functype//./list_shrink_releases_slots.wado/run" = fn();  // TypeId(15)
 
 type "functype//./list_shrink_releases_slots.wado/$cm_export__run" = fn();  // TypeId(16)
 
-type "functype//./list_shrink_releases_slots.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(17)
+type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(17)
 
-type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(18)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(18)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(19)
+type "functype//core:prelude/string.wado/encode_char" = fn(ref Array<u8>, i32, u32) -> i32;  // TypeId(19)
 
-type "functype//core:prelude/string.wado/encode_char" = fn(ref Array<u8>, i32, u32) -> i32;  // TypeId(20)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(20)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(21)
+type "functype//core:rt/unreachable" = fn();  // TypeId(21)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(22)
+type "functype//core:prelude/string.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(22)
 
 type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<core:prelude/string.wado/String>$specialized0$dae[start,marker]" = fn(ref "Array<core:prelude/string.wado/String>", i32, ref "core:prelude/format.wado//Formatter", i32);  // TypeId(23)
 
@@ -99,7 +99,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(36)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(37)
 
-type "functype//./list_shrink_releases_slots.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(38)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(38)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -229,7 +229,7 @@ fn "./list_shrink_releases_slots.wado/run"() with Stdout {
             builtin::array_set<ref "core:prelude/string.wado//String">($array_clone_dst_2, new_used_106, (if ref.is_null(local.tee top(builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_names_repr_616, new_used_106))) -> ref null "core:prelude/string.wado//String" {
                 top;
             } else {
-                "./list_shrink_releases_slots.wado/$value_copy$core:prelude/string.wado/String"(ref.as_non_null(top));
+                "core:prelude/string.wado/$value_copy$core:prelude/string.wado/String"(ref.as_non_null(top));
             }));
             new_used_106 = new_used_106 + 1;
             continue l6;
@@ -274,21 +274,9 @@ fn "./list_shrink_releases_slots.wado/run"() with Stdout {
     "core:cli/println"(out_45.repr, out_45.used);
 }
 
-fn "./list_shrink_releases_slots.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./list_shrink_releases_slots.wado/$cm_export__run"() {
     "./list_shrink_releases_slots.wado/run"();
     "wasi/task-return"(0);
-}
-
-fn "./list_shrink_releases_slots.wado/$value_copy$core:prelude/string.wado/String"(v) {
-    let $load_1: i32;
-    let $array_clone_src_1: ref Array<u8>;
-    let $array_clone_dst_2: ref Array<u8>;
-    $load_1 = v.used;
-    return struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = v.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 };
 }
 
 fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
@@ -298,7 +286,7 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./list_shrink_releases_slots.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(line_18, $mv$message$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_18, $mv$message$used + 1);
@@ -375,6 +363,18 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "core:prelude/string.wado/$value_copy$core:prelude/string.wado/String"(v) {
+    let $load_1: i32;
+    let $array_clone_src_1: ref Array<u8>;
+    let $array_clone_dst_2: ref Array<u8>;
+    $load_1 = v.used;
+    return struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = v.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 };
 }
 
 fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<core:prelude/string.wado/String>$specialized0$dae[start,marker]"(repr, end, f, limit) {

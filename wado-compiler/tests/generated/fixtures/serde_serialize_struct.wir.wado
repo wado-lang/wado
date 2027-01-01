@@ -59,7 +59,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(22)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(23)
 
-type "functype//./serde_serialize_struct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -82,10 +82,6 @@ global global:./serde_serialize_struct.wado::$const_obj_4: ref Array<u8> = array
 global global:./serde_serialize_struct.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(34);
 global global:./serde_serialize_struct.wado::$const_obj_7: ref Array<u8> = array.new_fixed<u8>(34, 117, 115, 101, 114, 78, 97, 109, 101, 34, 58);
 
-fn "./serde_serialize_struct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./serde_serialize_struct.wado/$cm_export__run"() {
     let self_19: i32;
     let $sroa_$pattern_temp_0_0_28: i32;
@@ -98,7 +94,7 @@ fn "./serde_serialize_struct.wado/$cm_export__run"() {
     message_4 = ser.buf;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./serde_serialize_struct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_22(builtin::array_new<u8>(local.tee self_19(message_4.used) + 1)), 0, message_4.repr, 0, self_19);
     builtin::array_set<u8>(line_22, self_19, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_22, self_19 + 1);
@@ -153,6 +149,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

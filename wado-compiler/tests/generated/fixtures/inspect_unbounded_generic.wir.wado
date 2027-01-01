@@ -83,19 +83,19 @@ type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32
 
 type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(30)
 
-type "functype//core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(31)
+type "functype//core:rt/core:rt/inspect_slot_value<./inspect_unbounded_generic.wado/V>" = fn(ref "./inspect_unbounded_generic.wado//V") -> ref "core:prelude/string.wado//String";  // TypeId(31)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(32)
+type "functype//core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(32)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(33)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(33)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(34)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(34)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(35)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(35)
 
-type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(36)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(36)
 
-type "functype//core:rt/core:rt/inspect_slot_value<&./inspect_unbounded_generic.wado/V>$sroa[value.value]" = fn(ref "./inspect_unbounded_generic.wado//V") -> ref "core:prelude/string.wado//String";  // TypeId(37)
+type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(37)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(38)
 
@@ -245,7 +245,7 @@ fn "./inspect_unbounded_generic.wado/$cm_export__$test_0_unbounded_generic_inspe
         cold_path;
         "core:rt/panic"(local.tee $sroa_write_back_949("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_unbounded_generic_inspect_discovered_at_monomorphize at ./inspect_unbounded_generic.wado:34
 condition: show(&V::Leaf(3)) == \"V::Leaf(3)\"
-&V::Leaf(3): "), used: 178 }, "core:rt/core:rt/inspect_slot_value<&./inspect_unbounded_generic.wado/V>$sroa[value.value]"($sroa_$v_6_value_41), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+&V::Leaf(3): "), used: 178 }, "core:rt/core:rt/inspect_slot_value<./inspect_unbounded_generic.wado/V>"($sroa_$v_6_value_41), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 show(&V::Leaf(3)): "), used: 20 }), "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_942, used: $sroa_out_used_943 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $sroa_write_back_949.used);
         unreachable;
     }
@@ -508,6 +508,12 @@ fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
     return f_1.buf;
 }
 
+fn "core:rt/core:rt/inspect_slot_value<./inspect_unbounded_generic.wado/V>"(value) {
+    let f: ref "core:prelude/format.wado//Formatter";
+    "core:prelude/traits.wado/./inspect_unbounded_generic.wado/V^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
+    return f.buf;
+}
+
 fn "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(value) {
     let f_1: ref "core:prelude/format.wado//Formatter";
     "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }), value);
@@ -612,12 +618,6 @@ self.len(): "), used: 13 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_1), st
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     "core:rt/debug_eprintln"($mv$message$repr, $mv$message$used);
     unreachable;
-}
-
-fn "core:rt/core:rt/inspect_slot_value<&./inspect_unbounded_generic.wado/V>$sroa[value.value]"(value) {
-    let f: ref "core:prelude/format.wado//Formatter";
-    "core:prelude/traits.wado/./inspect_unbounded_generic.wado/V^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
-    return f.buf;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {

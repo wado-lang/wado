@@ -55,13 +55,12 @@ being the only place the order is written.
 ### Where the order applies
 
 The order governs the trait-impl step of a _method call_ `recv.m(args)`. Method
-lookup reaches it after two steps that are not part of it, and three other
+lookup reaches it after one step that is not part of it, and three other
 dispatch paths select without it:
 
 | Step or path                                  | What selects                                                              |
 | --------------------------------------------- | ------------------------------------------------------------------------- |
 | Inherent method (`impl Type { fn m }`)        | Shadows the trait methods of that name at its link and every link past it |
-| A reference receiver's `&T` impls             | Ranked ahead of the base type's, concrete before blanket                  |
 | Trait impls on the receiver                   | The order below                                                           |
 | A type parameter's bounds (`T: Tr` in a body) | The first bound declaring the method; two or more is an ambiguity error   |
 | `Type::m(recv, args)`, `m` taking a receiver  | What `recv.m(args)` selects                                               |
@@ -72,10 +71,7 @@ These paths do not yet follow this order: see Known gaps.
 
 An inherent method shadows by link, the way rank 1 ranks: a trait impl the
 newtype's author wrote answers before an inherent method its base declares. A
-link is one newtype of the chain with the references to it, so an inherent
-`fn m(&self)` on `P` also shadows `impl Tr for &P`. Rust reaches the same
-answers, since it looks a method up by the receiver type at each autoderef
-step and puts inherent before trait within a step (issue #2650).
+link is one newtype of the chain.
 
 Two inherent blocks that reach a common receiver may not both define one method
 name. An inherent method carries no trait contract that could rank the two, so
@@ -111,7 +107,9 @@ type is the exception, and Known gaps says what it costs.
 
 ### The candidates
 
-A call's candidates come from three places.
+A call's candidates come from two places. A receiver lent by `&` or `&mut` is
+asked as the type of the place it names, since no impl is written for a
+reference.
 
 First, the impls whose target reaches the receiver anywhere along its newtype
 chain: an impl written for the receiver's own type, for one instantiation of it
@@ -132,11 +130,7 @@ parameter carries at least one bound: an unbounded `impl<T> Tr for T` names no
 condition that could select it, so it is rejected where it is written rather
 than accepted and never reached.
 
-Third, every _reference blanket_ (`impl<T: Bound> Tr for &T`) whose bound a
-reference receiver's referent satisfies. It ranks below a concrete `&T` impl
-and above any impl on the base type.
-
-All three lists are then gated on scope, below.
+Both lists are then gated on scope, below.
 
 The compiler accepts a method an impl block declares beyond its trait's, and
 `core:cbor` calls one on `self`; whether the language keeps that is undecided
@@ -224,21 +218,6 @@ Depth is the level a candidate is selected _at_, so it covers both shapes: an
 impl whose target is the newtype sits at 0 and one targeting the base at 1, and
 a blanket sits at the level its bounds hold at.
 
-A reference does not interrupt the chain. The newtype is always preferred, so a
-call on `&W` visits `&W` and `W` before it reaches the base at all, and only
-then `&Inner` and `Inner`. Within one level the reference precedes its pointee,
-which is what ranks a `&T` impl ahead of the pointee's. `for let b of &bag` over
-a newtype of `List<u8>` therefore takes the newtype's own impl where it has one
-and the base's `impl<T> IntoIterator for &List<T>` where it does not
-(`newtype_for_of_iteration.wado`).
-
-A newtype over a reference (`type H = &mut T`) goes on past its base to `T`,
-since a call on it is the reference's call. Inherent methods already reached
-`T`, so stopping at `&mut T` left the trait methods alone unreachable
-(`newtype_over_mut_ref_inherits_trait_methods.wado`). Only a reference a newtype
-wraps leads on: the solver's chain for `&&T` ends at the inner `&`, and
-dereferencing a receiver stays the method call's own pass.
-
 A blanket's depth is measured over the whole derivation, not just its first
 step. Take `impl<T: Base> Derived for T` answering `T: Derived`. That bound sits
 at the depth the blanket's own bound holds at. A chained blanket therefore does
@@ -257,11 +236,11 @@ Within one level, among one trait's impls, the impl that names the most of the
 receiver answers. Impls of two traits at one level are the two-trait ambiguity
 below whatever they name. A target is one of three, least general first:
 
-| Generality | Target                       | Example                                                                              |
-| ---------- | ---------------------------- | ------------------------------------------------------------------------------------ |
-| exact      | mentions no type parameter   | `impl Tr for Point`, `impl Tag for Box<i32>`                                         |
-| head       | mentions one, but is not one | `impl<T> Tag for Box<T>`, `impl<T> Tag for Pair<T, i32>`, `impl<T: Bound> Tr for &T` |
-| any        | is a bare type parameter     | `impl<T: Bound> Tr for T`                                                            |
+| Generality | Target                       | Example                                                  |
+| ---------- | ---------------------------- | -------------------------------------------------------- |
+| exact      | mentions no type parameter   | `impl Tr for Point`, `impl Tag for Box<i32>`             |
+| head       | mentions one, but is not one | `impl<T> Tag for Box<T>`, `impl<T> Tag for Pair<T, i32>` |
+| any        | is a bare type parameter     | `impl<T: Bound> Tr for T`                                |
 
 An impl written for the receiver defines the exact function the call names, so a
 foreign `impl Tr for Point` beats a blanket written here. One written for the
@@ -274,7 +253,7 @@ and the head impl answers for the rest (`impl_trait_exact_over_partial_head.wado
 Head over any lets a blanket sit beside the impls written for the types it also
 covers: without this step, a type with its own impl of a trait that a blanket
 gives every implementor of another trait is the blanket ambiguity below
-(`assoc_type_of_reference_own_impl_outranks_blanket.wado`).
+(`trait_concrete_impl_beats_blanket.wado`).
 
 Generality reads the target and nothing else. Which bounds an impl carries is
 not part of it — see specificity, below. How many positions a head impl pins is
@@ -377,9 +356,8 @@ both reach, and a call is where one appears
 
 Ranking runs over candidates, and a bound that does not hold produces no
 candidate. An impl's bound on its own parameter is read the same way wherever
-the impl puts that parameter: in a type argument (`impl<T: B> Tr for List<T>`),
-in a pointee (`impl<T: B> Tr for &T`), or in a pack's elements
-(`impl<..T: B> Tr for [..T]`). A rigid type parameter satisfies such a bound
+the impl puts that parameter: in a type argument (`impl<T: B> Tr for List<T>`)
+or in a pack's elements (`impl<..T: B> Tr for [..T]`). A rigid type parameter satisfies such a bound
 from the bounds in force on it and from nothing else. So `[..T]: Ord` does not
 hold of `[A, B]` under `A: Inspect, B: Inspect`, and the body that wants it
 says `A: Ord, B: Ord` (`trait_bound_on_rigid_param_is_checked.wado`,
@@ -428,7 +406,7 @@ it. The solver takes one self-contained value instead:
 Program {
   impls:  ImplId      -> { trait_, trait_args, target, params: [{ bounds, pins }],
                            origin: Written | Derived | Marker }
-  traits: TraitDeclId -> { supertraits, holds_for_all, arg_defaults, on_ref,
+  traits: TraitDeclId -> { supertraits, holds_for_all, arg_defaults,
                            methods: [MethodId], assoc_bounds: AssocId -> [TraitDeclId] }
   types:  TypeDeclId  -> { newtype_base }
   facts:  (TypeDeclId, TraitDeclId) -> { assoc: AssocId -> SolverType }
@@ -472,7 +450,7 @@ these ways:
 - `Inspect` holds for everything.
 - A plain `enum` derives `Display`.
 - A generic body's parameter holds by its own signature.
-- A reference satisfies the reference identities.
+- A lent value satisfies what the type of the place it names does.
 - A primitive carries `Eq` / `Ord` and the operator items.
 - A struct satisfies `Eq` / `Ord` / `Default` / serde, and a variant `Eq` /
   serde, when its members do.
@@ -532,24 +510,18 @@ The remaining ways are read off a type, and each goes where it belongs:
 - A primitive's `Eq`, `Ord` and operator items are impls the lowering states.
 - A trait that holds for everything is a flag on its declaration, since the
   unbounded blanket that would say so is rejected.
-- How a reference answers is a flag on the trait: `Eq` of itself, `Ord` never,
-  and the rest by auto-deref to the pointee unless a method takes `self` by
-  value or a receiverless method names `Self`. A by-value `self` reached that
-  way read the referent out of the reference: a generic body handed `&mut x`
-  consumed an affine `x` in place, and it dropped twice.
+- A reference stands for the place it names, so it answers as the place's type
+  does, whatever the trait.
 - A reflection kind is a fact stated of a declaration. It depends on no member's
   trait and on no module, so it answers for every instance from everywhere. It
   states the kind's member channel and, for a struct, `FieldInputs`, which a
   derivation source's pins read.
-- So are the three the compiler reads off a type's shape, each holding from
-  everywhere: a plain `enum`'s `Display`; `Default` for a struct whose every
+- So are the two the compiler reads off a type's shape, each holding from
+  everywhere: a plain `enum`'s `Display`, and `Default` for a struct whose every
   field has a default, which a generic one does not get, since a default is
-  elaborated against the declaration; and `Ref` — whether a reference stands in
-  for the type — with `RefMut` the same minus a variant, whose case a write
-  could change, and a function. Each is stated by the compiler's own predicate,
-  asked through a type standing for the head, so the fact and the query cannot
-  drift. A reference satisfies `Ref` and `RefMut` of itself, which is the
-  reference flag above rather than a fact.
+  elaborated against the declaration. Each is stated by the compiler's own
+  predicate, asked through a type standing for the head, so the fact and the
+  query cannot drift.
 
 A fact is keyed by the declaration a type instantiates, and a tuple is an
 instance of the tuple declaration. It lowers to its own shape rather than to a
@@ -778,60 +750,12 @@ there, so that parameter stays as the impl restates it
 (`trait_method_bound_projects_trait_param.wado`). A default the trait gave it
 does not reach a call through the impl.
 
-### A ref blanket's `&self` method yields to the referent's
+### A parameter only the trait reference names
 
-The order ranks `impl<T: Bound> Tr for &T` as the third candidate list, and
-`candidates` names one for a reference receiver. The compiler's collection
-adopts it ahead of the referent for a method taking `self` by value
-(`TraitMethodMatch::answers_reference_receiver`,
-`iterator_through_mut_reference.wado`), which is what
-[WEP: Affine Types](./wep-2026-10-17-affine-types.md#a-by-value-self-is-a-parameter-like-any-other)
-decided. For a `&self` method it asks the referent first and adopts the blanket
-where the referent has no method of the name
-(`trait_ref_blanket_dispatch.wado`), as
-[The Order](./spec-traits.md#the-order) says. A `&mut self` method is not
-adopted, so no call reaches it: the call hands an impl for a reference a copy
-of the reference, and a write to `*self` would land in the copy. The prelude's
-`impl<T: AsStrSlice> AsStrSlice for &T` is why: its methods forward with
-`(*self).len()`, a call on a `&T`, which the blanket ranked first would send
-back to itself. `candidates` still ranks the blanket first, so the elaborator
-sets the solver's verdict aside for these methods. A tie among such blankets
-is set aside with it, and reported only where the referent has no method of
-the name: a tie between two traits
-(`trait_ref_blankets_tied_behind_referent.wado`), one between two blankets of
-one trait (`trait_ref_blankets_of_one_trait_tied_behind_referent.wado`), and
-one between two of one trait at different arguments
-(`trait_ref_blankets_at_arguments_tied_behind_referent.wado`).
-
-It adopts one for a receiver holding one reference only. On `&mut &mut I` the
-blanket's parameter would stand for `&mut I`, which the lookup does not hand
-over: it hands over the pointee under every reference. The referent's method
-is asked instead, and the call is refused as a by-value `self` read out past a
-`&mut` (`self_by_value_through_double_mut_reference.wado`); `(*rr).take(2)`
-names the reference that iterates.
-
-What such a blanket binds an associated type to is the solver's answer, as any
-impl's is. A projection off a reference normalizes before the referent
-settles, so `<&mut I as Iterator>::Item` is `I::Item` inside a generic body. An
-impl written for the reference itself outranks the blanket
-(`assoc_type_of_reference_own_impl_outranks_blanket.wado`), and blankets that
-differ only in their bounds are told apart by the bounds the referent keeps
-(`assoc_type_of_reference_blanket_by_bound.wado`).
-
-A call through a reference blanket is named by its pointee
-(`ref_blanket_instance`), and its instance is keyed by every parameter, as a
-value blanket's is (`blanket_impl_args`). A bound projects a parameter the
-pointee does not carry, `A` in `impl<A, T: Source<Item = A>> Tag<A> for &T`
-(`reference_blanket_parameter_projected_by_bound.wado`). The trait arguments
-the call names settle one only the trait reference holds, `A` in
-`impl<A, T: Source<A>> Tag<A> for &T`
-(`reference_blanket_parameter_set_by_trait_argument.wado`).
-
-- [x] Key a reference blanket's instance by every parameter, as
-  `blanket_impl_args` does for a value blanket.
-
-A call that names no trait arguments leaves such a parameter to its own
-inference. The solver asks a bound that reads the parameter at a variable, so
+A value blanket's instance is keyed by every parameter (`blanket_impl_args`).
+The trait arguments a call names settle one only the trait reference holds, `A`
+in `impl<A, T: Source<A>> Tag<A> for T`. A call that names no trait arguments
+leaves such a parameter to its own inference. The solver asks a bound that reads the parameter at a variable, so
 the block stays a candidate, and the call owes the bound once the parameter
 settles (`method_call_settles_blanket_parameter.wado`). The bound itself
 settles it where one impl of the trait applies to its subject, or one bound is
@@ -896,14 +820,6 @@ so two bounds on one trait that bind the name differently state nothing
 needs one of them is not met. Equalities that lead back to the projection being
 read state nothing either
 (`assoc_binding_of_mutual_bounds_states_nothing.wado`).
-
-A value blanket does not answer a reference either (`blanket_trait_impl_applies`
-mints no instance for one), so `&mut I` is an `Iterator` and not an
-`IntoIterator`. A for-of loop walks such an operand as it stands, and a method
-call spelling `into_iter` on it reads the referent.
-
-- [ ] Collect a reference blanket as a match, or materialize the match from the
-  winning `ImplId` (above), which makes the collection moot.
 
 ### The orphan rule still reads the AST
 

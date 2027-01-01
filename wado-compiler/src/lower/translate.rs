@@ -53,11 +53,11 @@ use crate::primitive::PrimitiveType;
 use crate::reflect_marker::{BridgeCallee, bridge_callee, tag_subject};
 use crate::tir::{
     CallArg, CaptureSource, ClosureFunctor, FunctionRef, GlobalInit, LetStorage, MonomorphInfo,
-    ResolvedType, StructDef, StructFields, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase,
-    TirExpr, TirExprKind, TirField, TirFlags, TirFlagsMember, TirFunction, TirGlobal,
-    TirLiteralPattern, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind,
-    TirStruct, TirStructField, TirStructPatternField, TirTest, TirTypeParam, TirUnaryOp,
-    TirVariantCase, TirVariantDecl, receiver_value, struct_fields,
+    ResolvedType, StructDef, StructFields, TirBlock, TirCapture, TirEnum, TirEnumCase, TirExpr,
+    TirExprKind, TirField, TirFlags, TirFlagsMember, TirFunction, TirGlobal, TirLiteralPattern,
+    TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField,
+    TirStructPatternField, TirTest, TirTypeParam, TirUnaryOp, TirVariantCase, TirVariantDecl,
+    receiver_value, struct_fields,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
@@ -337,8 +337,8 @@ impl Interner {
         // package *does* define means the call and the definition disagree on
         // some other part of the identity — the call then binds to a body-less
         // stub and only surfaces as an unsatisfied trait bound at WIR build.
-        // A module of intrinsics or imports defines nothing, so a call into one
-        // is a stub whatever the package names its own functions.
+        // A module of intrinsics or imports declares functions no body defines,
+        // so a call into one may be a stub whatever the package names its own.
         #[cfg(debug_assertions)]
         if !func_ref.module_source.is_builtin() && !func_ref.module_source.is_binding() {
             let name = &func_ref.name;
@@ -399,7 +399,7 @@ impl BoxedLocals {
         let held = type_table
             .cell_payload(declared)
             .expect("a cell local is declared as its cell");
-        (type_table.spelled_ref_depth(ty) == type_table.spelled_ref_depth(held)).then_some(declared)
+        (type_table.referent(ty) != Some(held)).then_some(declared)
     }
 }
 
@@ -525,12 +525,14 @@ fn copy_analysis(
     points_to: &PointsTo,
     struct_fields_map: &StructFields,
 ) -> Option<CopyAnalysis> {
+    // Ahead of the walk, to which one marked is a write and not a repoint.
+    value_copy::last_use::mark_in_place_assigns(func, type_table);
     let needs_copy_analysis = func
         .params
         .iter()
         .map(|p| p.type_id)
         .chain(func.locals.iter().map(|l| l.type_id))
-        .any(|tid| value_copy::needs_value_copy(type_table.peel_spelled_refs(tid), type_table))
+        .any(|tid| value_copy::needs_value_copy(type_table.peel_refs(tid), type_table))
         || func
             .body
             .as_ref()
@@ -597,13 +599,6 @@ impl<'a, 'p> FunctionTranslator<'a, 'p> {
                 .body
                 .as_ref()
                 .is_some_and(|b| !value_copy::last_use::has_unsupported_form(b));
-        if !analyzed {
-            value_copy::last_use::mark_unanalyzed_in_place_assigns(
-                func,
-                &base.type_table.borrow(),
-                base.value_copy,
-            );
-        }
         let guarded_locals = guarded_locals(func, |local, ty| {
             boxed_locals
                 .box_of_value(local, ty, &base.type_table.borrow())
@@ -1087,7 +1082,7 @@ impl FunctionTranslator<'_, '_> {
             ) => {
                 let mints_mut = {
                     let tt = self.base.type_table.borrow();
-                    tt.is_spelled_mut_ref(ref_type) && !tt.is_spelled_mut_ref(reference.type_id)
+                    tt.is_mut_ref(ref_type) && !tt.is_mut_ref(reference.type_id)
                 };
                 if mints_mut {
                     // A cast names its operand's storage, and outlives the
@@ -1125,11 +1120,7 @@ impl FunctionTranslator<'_, '_> {
         slot: tir::TypeId,
         span: Span,
     ) -> ExprId {
-        let is_reference = self
-            .base
-            .type_table
-            .borrow()
-            .is_spelled_reference(receiver.type_id);
+        let is_reference = self.base.type_table.borrow().is_reference(receiver.type_id);
         let holder = if is_reference {
             receiver.clone()
         } else {
@@ -1236,8 +1227,8 @@ impl FunctionTranslator<'_, '_> {
 
     /// The statements an assignment lowers to where it does not lower to one
     /// node: one that writes in place, and one to a guarded local. Every
-    /// position reaches it through [`Self::convert_expr`], so a mark the
-    /// ownership walk made is expanded wherever the assignment sits.
+    /// position reaches it through [`Self::convert_expr`], so a marked one is
+    /// expanded wherever it sits.
     fn expand_assignment(&self, expr: &TirExpr) -> Option<Vec<StmtId>> {
         match &expr.kind {
             TirExprKind::Assign { target, .. } => {
@@ -1248,16 +1239,15 @@ impl FunctionTranslator<'_, '_> {
                 }
                 self.try_expand_in_place_assign(expr)
             }
-            TirExprKind::Call { .. } => self.try_expand_in_place_element_assign(expr),
             _ => None,
         }
     }
 
     /// Expand an assignment that writes into the storage its place holds:
     /// `*ref = value` through a `&mut` to an in-place aggregate, and
-    /// `place = value` where the ownership walk found a holder of that storage
-    /// (WEP 2026-10-13). A deref-assign through a cell lowers as a single
-    /// statement via the regular `try_boxing_rewrite` `Deref` arm.
+    /// `variable = value` where a closure is lent the variable. A deref-assign
+    /// through a cell lowers as a single statement via the regular
+    /// `try_boxing_rewrite` `Deref` arm.
     fn try_expand_in_place_assign(&self, expr: &TirExpr) -> Option<Vec<StmtId>> {
         let TirExprKind::Assign { target, value } = &expr.kind else {
             return None;
@@ -1472,174 +1462,6 @@ impl FunctionTranslator<'_, '_> {
             expr: bound.into(),
         };
         self.alloc_expr(kind, reference.type_id, span)
-    }
-
-    /// Expand `xs[i] = value`, a `List::index_assign` call the ownership walk
-    /// marked, so an element in bounds is written field by field into its own
-    /// storage, every field of an in-place type into that field's storage
-    /// too. One out of bounds takes the call itself, which traps with its
-    /// message. The list, index and value are evaluated first, as for the call.
-    fn try_expand_in_place_element_assign(&self, call: &TirExpr) -> Option<Vec<StmtId>> {
-        let TirExprKind::Call { args, .. } = &call.kind else {
-            return None;
-        };
-        if !call.marks().in_place {
-            return None;
-        }
-        // Dropping an affine element may take the handler context after them.
-        let [list, index, value, ..] = args.iter().map(|a| &a.expr).collect::<Vec<_>>()[..] else {
-            unreachable!("`index_assign` takes a list, an index and a value")
-        };
-        let element = self
-            .base
-            .type_table
-            .borrow()
-            .as_list(list.type_id)
-            .expect("`index_assign` is a `List` method");
-        // An affine element is an object, which resource drop synthesis has
-        // written the call to drop and fill (WEP: Affine Types).
-        if self.base.type_table.borrow().holds_affine_resource(element) {
-            return None;
-        }
-        let span = call.span;
-
-        let list_idx = self.alloc_local(list.type_id, "$list".to_string());
-        let index_idx = self.alloc_local(TypeTable::I32, "$index".to_string());
-        let val_idx = self.alloc_local(element, "$deref_val".to_string());
-        let local = |index: u32, what: &str, ty: tir::TypeId| {
-            TirExpr::new(
-                TirExprKind::Local {
-                    index,
-                    name: minted_name(what, index),
-                },
-                ty,
-                span,
-            )
-        };
-        let val_nir = self.assigned_value(value, element);
-        let mut out = vec![
-            self.synthesized_let(
-                list_idx,
-                "list",
-                list.type_id,
-                self.convert_expr(list).into(),
-                span,
-            ),
-            self.synthesized_let(
-                index_idx,
-                "index",
-                TypeTable::I32,
-                self.convert_operand(index),
-                span,
-            ),
-            self.synthesized_let(val_idx, "deref_val", element, val_nir, span),
-        ];
-
-        let list_field = |field: SeqField, ty: tir::TypeId| {
-            TirExpr::new(
-                TirExprKind::FieldAccess {
-                    expr: Box::new(local(list_idx, "list", list.type_id)),
-                    field_index: field.index(),
-                },
-                ty,
-                span,
-            )
-        };
-        let compare = |left: TirExpr, op: TirBinaryOp, right: TirExpr| {
-            TirExpr::new(
-                TirExprKind::Binary {
-                    left: Box::new(left),
-                    op,
-                    right: Box::new(right),
-                },
-                TypeTable::BOOL,
-                span,
-            )
-        };
-        let zero = TirExpr::new(
-            TirExprKind::IntLiteral {
-                value: 0,
-                repr: "0".to_string(),
-            },
-            TypeTable::I32,
-            span,
-        );
-        let in_bounds = compare(
-            compare(
-                zero,
-                TirBinaryOp::LtEq,
-                local(index_idx, "index", TypeTable::I32),
-            ),
-            TirBinaryOp::BitAnd,
-            compare(
-                local(index_idx, "index", TypeTable::I32),
-                TirBinaryOp::Lt,
-                list_field(SeqField::Len, TypeTable::I32),
-            ),
-        );
-
-        let (array_type, array_ref_type, element_ref_type) = {
-            let mut tt = self.base.type_table.borrow_mut();
-            let array = tt.make_builtin_array(element);
-            (array, tt.make_mut_ref(array), tt.make_mut_ref(element))
-        };
-        let get = builtin_call(
-            Intrinsic::ArrayGetRefMut,
-            vec![
-                TirExpr::new(
-                    TirExprKind::Unary {
-                        op: TirUnaryOp::MutRef,
-                        expr: Box::new(list_field(SeqField::Backing, array_type)),
-                    },
-                    array_ref_type,
-                    span,
-                ),
-                local(index_idx, "index", TypeTable::I32),
-            ],
-            element_ref_type,
-        );
-        let ref_idx = self.alloc_local(element_ref_type, "$deref_ref".to_string());
-        let mut write = vec![self.synthesized_let(
-            ref_idx,
-            "deref_ref",
-            element_ref_type,
-            self.convert_expr(&get).into(),
-            span,
-        )];
-        self.write_in_place(
-            (ref_idx, element_ref_type),
-            (val_idx, element),
-            span,
-            &mut write,
-        );
-
-        let mut trapping = call.clone();
-        let TirExprKind::Call { args: locals, .. } = &mut trapping.kind else {
-            unreachable!()
-        };
-        for (arg, replacement) in locals.iter_mut().zip([
-            local(list_idx, "list", list.type_id),
-            local(index_idx, "index", TypeTable::I32),
-            local(val_idx, "deref_val", element),
-        ]) {
-            arg.expr = replacement;
-        }
-        let trap = self.alloc_stmt(
-            StmtKind::Expr(self.convert_expr_unexpanded(&trapping).into()),
-            span,
-        );
-
-        let then_block = self.alloc_block(write, span);
-        let else_block = self.alloc_block(vec![trap], span);
-        out.push(self.alloc_stmt(
-            StmtKind::If {
-                condition: self.convert_expr(&in_bounds).into(),
-                then_block,
-                else_block: Some(else_block),
-            },
-            span,
-        ));
-        Some(out)
     }
 
     fn synthesized_let(
@@ -2377,7 +2199,7 @@ impl FunctionTranslator<'_, '_> {
                 call_method_borrow
                     .params
                     .iter()
-                    .map(|p| type_table.is_spelled_mut_ref(p.type_id))
+                    .map(|p| type_table.is_mut_ref(p.type_id))
                     .collect()
             };
             // The receiver is the functor; it heads `args` so the list lines up
@@ -2400,7 +2222,7 @@ impl FunctionTranslator<'_, '_> {
                         is_mut,
                     }),
             );
-            let func = nir::FunctionRef::closure_call(&functor.module_source, functor.id);
+            let func = nir::FunctionRef::closure_call(&functor.module_source, &functor.struct_name);
             let func_id = self.base.interner.borrow_mut().resolve(&func);
             return self.alloc_expr(
                 ExprKind::call(func_id, Vec::new(), nir_args),
@@ -2618,7 +2440,7 @@ impl FunctionTranslator<'_, '_> {
                 let span = receiver.span;
                 let arity = {
                     let type_table = self.base.type_table.borrow();
-                    let tuple = type_table.peel_spelled_refs(receiver.type_id);
+                    let tuple = type_table.peel_refs(receiver.type_id);
                     type_table
                         .as_tuple(tuple)
                         .expect("monomorphization leaves a tuple of known arity")
@@ -2746,7 +2568,7 @@ impl FunctionTranslator<'_, '_> {
         result_type: tir::TypeId,
     ) -> ExprKind {
         if args.len() == 1
-            && let Some(type_id) = value_copy::copy_value_type_arg(func)
+            && let Some(type_id) = value_copy::copy_value_type_arg(func, type_args)
             && let Some((helper_module, helper_name)) = self
                 .base
                 .value_copy

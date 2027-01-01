@@ -23,9 +23,9 @@ type "functype//wasi/$test:lvl/tag@0.1.0#tag" = fn(i32) -> i32;  // TypeId(7)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(8)
 
-type "functype//./guest_effect_open_types_only.wado/$cm_binding__test:lvl/tag@0.1.0#tag" = fn(i32) -> u32;  // TypeId(9)
+type "functype//./guest_effect_open_types_only.wado/$cm_export__run" = fn();  // TypeId(9)
 
-type "functype//./guest_effect_open_types_only.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./sub/wasm_import_cm_guest_effect_types.wat/$cm_binding__test:lvl/tag@0.1.0#tag" = fn(i32) -> u32;  // TypeId(10)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(11)
 
@@ -51,7 +51,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(21)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(22)
 
-type "functype//./guest_effect_open_types_only.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -67,14 +67,6 @@ import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
-fn "./guest_effect_open_types_only.wado/$cm_binding__test:lvl/tag@0.1.0#tag"(l) with Tag {
-    return "wasi/$test:lvl/tag@0.1.0#tag"(l);
-}
-
-fn "./guest_effect_open_types_only.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./guest_effect_open_types_only.wado/$cm_export__run"() {
     let pos: i32;
     let $sroa_t_h0_129: u32;
@@ -85,7 +77,7 @@ fn "./guest_effect_open_types_only.wado/$cm_export__run"() {
     let $sroa_out_repr_296: ref Array<u8>;
     let line_18: ref Array<u8>;
     let $sroa_write_back_298: ref "core:prelude/string.wado//String";
-    $sroa_t_h0_129 = "./guest_effect_open_types_only.wado/$cm_binding__test:lvl/tag@0.1.0#tag"(1);
+    $sroa_t_h0_129 = "./sub/wasm_import_cm_guest_effect_types.wat/$cm_binding__test:lvl/tag@0.1.0#tag"(1);
     $sroa_out_repr_296 = builtin::array_new<u8>(16);
     $inline_core_prelude_string_wado_String__format___guest_effect_open_types_only_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_19: block {
         break $inline_core_prelude_string_wado_String__format___guest_effect_open_types_only_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_19;
@@ -145,13 +137,17 @@ fn "./guest_effect_open_types_only.wado/$cm_export__run"() {
     };
     pos = builtin::i32_wrap_i64(local.tee value("wasi/stream-new"()));
     pair = builtin::i32_wrap_i64(value >> 32_i64);
-    pos = "./guest_effect_open_types_only.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(pos);
+    pos = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(pos);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>($sroa_t_h0_129 + 1)), 0, $sroa_out_repr_296, 0, $sroa_t_h0_129);
     builtin::array_set<u8>(line_18, $sroa_t_h0_129, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(pair, line_18, $sroa_t_h0_129 + 1);
     "wasi/stream-drop-writable"(pair);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(pos);
     "wasi/task-return"(0);
+}
+
+fn "./sub/wasm_import_cm_guest_effect_types.wat/$cm_binding__test:lvl/tag@0.1.0#tag"(l) with Tag {
+    return "wasi/$test:lvl/tag@0.1.0#tag"(l);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -200,6 +196,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

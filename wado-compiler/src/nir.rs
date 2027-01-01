@@ -97,14 +97,14 @@ impl FunctionRef {
         self.intrinsic() == Some(intrinsic)
     }
 
-    /// The `$call` of closure functor `functor_id`, under the mangled name
+    /// The `$call` of the functor struct `struct_name`, under the mangled name
     /// `lower` mints. Spelled a second way it would be a second key.
-    pub fn closure_call(module: &ModuleSource, functor_id: u32) -> Self {
+    pub fn closure_call(module: &ModuleSource, struct_name: &str) -> Self {
         Self {
             module_source: module.clone(),
-            name: closure_call_name(module, functor_id),
+            name: closure_call_name(module, struct_name),
             monomorph_info: None,
-            method_info: Some(closure_call_method_info(module, functor_id)),
+            method_info: Some(closure_call_method_info(module, struct_name)),
         }
     }
 
@@ -282,16 +282,6 @@ pub struct MonomorphInfo {
     pub impl_type_args: Vec<TypeId>,
     /// Method-level type arguments (from the method's own generics, e.g. `[String]` for `.transform::<String>()`)
     pub method_type_args: Vec<TypeId>,
-}
-
-/// A builtin call's type arguments: the call's own, or, where monomorphization
-/// moved them off the call, the instance's.
-#[must_use]
-pub fn builtin_type_args<'a>(call: &'a [TypeId], instance: Option<&'a [TypeId]>) -> &'a [TypeId] {
-    match instance {
-        Some(instance) if call.is_empty() => instance,
-        Some(_) | None => call,
-    }
 }
 
 /// Global variable declaration in NIR
@@ -831,7 +821,10 @@ impl NirFunction {
         self.body.as_ref().is_some_and(|b| b.calls_any(callee))
     }
 
-    /// Bodyless stub for an extern / builtin callee (Phase 5 interning).
+    /// Bodyless stub for an extern / builtin callee (Phase 5 interning). It
+    /// states no signature: `params` is empty and `return_type` a placeholder,
+    /// since one generic builtin serves every type it is called at. The call
+    /// site states its types, and `BuiltinDeclarations` the parameters.
     pub fn extern_stub(func_ref: &FunctionRef) -> Self {
         Self {
             id: None,
@@ -1082,7 +1075,7 @@ impl NirParam {
             type_id,
             local_index,
             is_mut,
-            is_mut_ref: type_table.is_spelled_mut_ref(type_id),
+            is_mut_ref: type_table.is_mut_ref(type_id),
             span,
             param_abi: ParamAbi::default(),
         }
@@ -1093,7 +1086,7 @@ impl NirParam {
     /// it to a field that still references what the caller passed.
     #[must_use]
     pub fn writes_caller(&self, type_table: &TypeTable) -> bool {
-        self.is_mut_ref || type_table.is_spelled_mut_ref(self.type_id)
+        self.is_mut_ref || type_table.is_mut_ref(self.type_id)
     }
 }
 
@@ -1417,9 +1410,9 @@ pub struct NirTest {
 #[derive(Debug, Clone)]
 pub struct ClosureFunctor {
     pub module_source: ModuleSource,
-    /// Unique closure ID (matches the order closures are visited in the module)
+    /// The closure's index in the package, in the order lowering meets them.
     pub id: u32,
-    /// Name of the generated functor struct (e.g., `$Closure_0`)
+    /// Name of the generated functor struct (e.g., `$Closure_0@run`)
     pub struct_name: String,
     /// Type ID of the generated functor struct (bare struct type for definitions)
     pub struct_type_id: TypeId,

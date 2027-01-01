@@ -10,7 +10,7 @@ use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, FqTypeName, RefKind};
+use crate::name::{FqTraitName, FqTypeName};
 use crate::tir::{EffectRows, FunctionRef, SlotProjections, TypeArgMap, TypeId, TypeParamId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -36,9 +36,6 @@ pub(super) struct DispatchSite<'a> {
     pub(super) method_name: &'a str,
     pub(super) trait_name: Option<FqTraitName>,
     pub(super) matched_impl_decl: Option<DefId>,
-    /// Set where a `&T` / `&mut T` impl answered, which names the call after
-    /// the reference.
-    pub(super) matched_ref_kind: Option<RefKind>,
     pub(super) trait_impl_struct_name: Option<FqTypeName>,
     pub(super) trait_impl_module_source: Option<ModuleSource>,
     pub(super) inherent_impl_module: Option<ModuleSource>,
@@ -48,7 +45,6 @@ pub(super) struct DispatchSite<'a> {
     pub(super) dispatched_method_def: Option<DefId>,
     pub(super) dispatched_impl_block: Option<DefId>,
     pub(super) from_concrete_impl: bool,
-    pub(super) is_ref_impl: bool,
     pub(super) cm_name: Option<String>,
     pub(super) impl_slot_args: Vec<TypeId>,
     pub(super) trait_args: Vec<TypeId>,
@@ -158,7 +154,7 @@ pub(super) struct PendingCall {
     pub(super) call: AstId,
     /// The method name's token, whose use→def edge names the selected method.
     pub(super) method_id: Option<AstId>,
-    /// The receiver as written, references included.
+    /// The value the method is called on.
     pub(super) receiver: TypeId,
     pub(super) method_name: String,
     pub(super) args: Vec<TypeId>,
@@ -189,29 +185,6 @@ pub(crate) struct SelectedDispatch {
 }
 
 impl<H: CompilerHost> Elaborator<'_, H> {
-    /// What `trait_match`, found among the impls for a reference to
-    /// `base_type_id`, dispatches a call with.
-    pub(super) fn adopt_ref_match(
-        &self,
-        trait_match: TraitMethodMatch,
-        base_type_id: TypeId,
-        ref_kind: RefKind,
-    ) -> SelectedMethod {
-        let owner = trait_match.owner_for(base_type_id, &self.tysys.type_table.borrow());
-        let mut info = trait_match.method_info;
-        info.is_ref_impl = true;
-        info.owner = owner;
-        SelectedMethod {
-            info,
-            trait_name: Some(trait_match.trait_name),
-            matched_impl_decl: trait_match.impl_struct_fq.head().def(),
-            trait_impl_struct_name: Some(trait_match.impl_struct_fq),
-            trait_impl_module_source: Some(trait_match.impl_module_source),
-            blanket_binder: trait_match.blanket_binder,
-            ref_kind: Some(ref_kind),
-        }
-    }
-
     /// What `trait_match` dispatches a call on `base_type_id` with.
     pub(super) fn adopt_trait_match(
         &self,
@@ -258,11 +231,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             && link != base_type_id
             && info.owner == MethodOwner::Receiver
         {
-            info.owner = if self.tysys.link_behind_reference(base_type_id, link) {
-                MethodOwner::Referent(link)
-            } else {
-                MethodOwner::InheritedFrom(link)
-            };
+            info.owner = MethodOwner::InheritedFrom(link);
         } else if trait_match.impl_struct_fq.head()
             != self.tysys.fq_receiver_head(base_type_id).head()
         {
@@ -275,7 +244,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             trait_impl_struct_name,
             trait_impl_module_source: Some(trait_match.impl_module_source),
             blanket_binder: trait_match.blanket_binder,
-            ref_kind: None,
         }
     }
 
@@ -600,16 +568,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 expected: call.expected,
             },
         );
-        let receiver = self.tysys.get_base_type(named.receiver);
         match named.answer {
             MethodAnswer::Undecided(undecided) => {
                 assert!(
                     !matches!(
                         undecided,
-                        UndecidedMethod::Impls {
-                            lookup: TraitLookup::AwaitsClosureRow { .. },
-                            ..
-                        }
+                        UndecidedMethod::Impls(TraitLookup::AwaitsClosureRow { .. })
                     ),
                     "a waiting call classes its closures by their types"
                 );
@@ -768,7 +732,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             method_name: &selection.method_name,
             trait_name: selected.trait_name,
             matched_impl_decl: selected.matched_impl_decl,
-            matched_ref_kind: selected.ref_kind,
             trait_impl_struct_name: selected.trait_impl_struct_name,
             trait_impl_module_source: selected.trait_impl_module_source,
             inherent_impl_module: info.impl_module,
@@ -777,7 +740,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             dispatched_method_def: info.method_def,
             dispatched_impl_block: info.impl_block,
             from_concrete_impl: info.from_concrete_impl,
-            is_ref_impl: info.is_ref_impl,
             cm_name: info.cm_name,
             impl_slot_args: info.impl_slot_args,
             trait_args: info.trait_args,

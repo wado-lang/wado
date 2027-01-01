@@ -11,7 +11,8 @@ use crate::compiler_item::CompilerItem;
 use crate::elaborator::trait_env::TraitEnv;
 use crate::module_source::ModuleSource;
 use crate::synthesis::common::{
-    block, deref_expr, entry_call, local_ref, locals_from_params, ref_expr, return_stmt, synth_span,
+    block, deref_expr, local_ref, locals_from_params, ref_expr, return_stmt, synth_span,
+    synthesized_call,
 };
 use crate::synthesis::traits::trait_call_on_type;
 use crate::tir::{FunctionKind, TirExpr, TirExprKind, TirFunction, TirModule, TypeId};
@@ -86,7 +87,6 @@ fn list_view_ref(
         &[element],
         view_ref,
         vec![],
-        false,
         trait_env,
         module_source,
         tt,
@@ -129,7 +129,7 @@ pub fn lending_function(
             )
         })
         .collect();
-    let call = entry_call(
+    let call = synthesized_call(
         &callee.name,
         args,
         callee.return_type,

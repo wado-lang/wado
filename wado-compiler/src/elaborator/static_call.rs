@@ -8,7 +8,7 @@ use crate::ast;
 use crate::compiler_host::CompilerHost;
 use crate::defs::{DefId, DefTable};
 use crate::hashmap::IndexSet;
-use crate::name::{FqTraitName, RefKind};
+use crate::name::FqTraitName;
 use crate::resolve::Resolution;
 use crate::tir::{ResolvedType, TypeArgMap, TypeId};
 use crate::token::Span;
@@ -523,14 +523,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         (ty != TypeTable::UNKNOWN).then_some(ty)
     }
 
-    /// The receiver the call resolved to `ty`, which a reference keys by kind.
+    /// The receiver the call resolved to `ty`.
     pub(super) fn receiver_of(&self, ty: TypeId) -> ReceiverId {
-        let kind = RefKind::from_resolved(self.tysys.type_table.borrow().get(ty));
-        let key = match kind {
-            Some(kind) => ImplTargetKey::Ref(kind),
-            None => self.impl_target_of(ty),
-        };
-        ReceiverId::keyed(key, Some(ty))
+        ReceiverId::keyed(self.impl_target_of(ty), Some(ty))
     }
 
     /// Resolve what `query`'s spelling names, once, for every site that used to
@@ -1500,19 +1495,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return None;
         }
-        let (pointee, through_ref) = match self.tysys.type_table.borrow().get(receiver) {
-            ResolvedType::Ref(inner) => (*inner, Some(false)),
-            ResolvedType::MutRef(inner) => (*inner, Some(true)),
-            _ => (receiver, None),
-        };
         let method = self.tysys.resolutions.defs().name(candidates[0].method_id);
         let bridge = self.tysys.selection_solver()?;
         let (ordered, commitment) = bridge.select(
             &self.tysys,
             &self.annotate_ctx,
             self.frame_module(),
-            pointee,
-            through_ref,
+            receiver,
             method,
             Some(trait_decl),
             &[],

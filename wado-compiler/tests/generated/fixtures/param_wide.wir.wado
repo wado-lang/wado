@@ -126,7 +126,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(50)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(51)
 
-type "functype//./param_wide.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(52)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(52)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -148,10 +148,6 @@ global global:./param_wide.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u
 global global:./param_wide.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(78, 69, 71, 95, 73, 49, 50, 56, 61);
 global global:./param_wide.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(66, 73, 71, 95, 85, 49, 50, 56, 61, 49, 50, 48, 56, 57, 50, 53, 56, 49, 57, 54, 49, 52, 54, 50, 57, 49, 55, 52, 55, 48, 54, 49, 55, 53);
 global global:./param_wide.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(83, 77, 65, 76, 76, 95, 73, 49, 50, 56, 61);
-
-fn "./param_wide.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./param_wide.wado/$cm_export__run"() {
     let self_64: i64;
@@ -178,7 +174,7 @@ fn "./param_wide.wado/$cm_export__run"() {
     "core:cli/println"(out_3.repr, out_3.used);
     $sroa_$pattern_temp_0_0_28_508 = builtin::i32_wrap_i64(local.tee self_64("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_509 = builtin::i32_wrap_i64(self_64 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28_508 = "./param_wide.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_508);
+    $sroa_$pattern_temp_0_0_28_508 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_508);
     builtin::array_copy<u8>(local.tee line_498(builtin::array_new<u8>(35)), 0, global:./param_wide.wado::$const_obj_2, 0, 34);
     builtin::array_set<u8>(line_498, 34, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_509, line_498);
@@ -200,7 +196,7 @@ fn "./param_wide.wado/$cm_export__run"() {
     "core:cli/println"(out_3.repr, out_3.used);
     $sroa_$pattern_temp_0_0_28_508 = builtin::i32_wrap_i64(local.tee self_64("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_509 = builtin::i32_wrap_i64(self_64 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28_508 = "./param_wide.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_508);
+    $sroa_$pattern_temp_0_0_28_508 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_508);
     builtin::array_copy<u8>(local.tee line_498(builtin::array_new<u8>(15)), 0, global:./param_wide.wado::$const_obj_0, 0, 14);
     builtin::array_set<u8>(line_498, 14, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized1$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_509, line_498);
@@ -216,7 +212,7 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./param_wide.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(line_18, $mv$message$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_18, $mv$message$used + 1);
@@ -408,6 +404,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<u64>"(value) {

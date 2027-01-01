@@ -5072,20 +5072,10 @@ impl Type {
     /// Whether `name` is spelled anywhere in this type.
     #[must_use]
     pub fn mentions(&self, name: &str) -> bool {
-        self.names(name, Projections::Counted)
-    }
-
-    /// Whether `name` is spelled anywhere in this type. Under
-    /// [`Projections::Exempt`], `name` as the root of a projection
-    /// `name::Assoc` does not count, though the projection's arguments do.
-    #[must_use]
-    pub fn names(&self, name: &str, projections: Projections) -> bool {
         self.any(&mut |ty| match ty {
             Type::Named(n) => n.name == name,
             Type::Generic(g) => g.name == name,
-            Type::NamespacedGeneric(g) => {
-                g.name == name || g.namespace == name && matches!(projections, Projections::Counted)
-            }
+            Type::NamespacedGeneric(g) => g.name == name || g.namespace == name,
             Type::TypePackSpread(spread) => spread.name == name,
             Type::Function(_)
             | Type::Tuple(_)
@@ -5154,15 +5144,6 @@ impl Type {
             _ => return None,
         };
         Some(name.split('<').next().unwrap_or(name))
-    }
-
-    /// What one outer `&` / `&mut` refers to; the type itself where none.
-    #[must_use]
-    pub fn referent(&self) -> &Type {
-        match self {
-            Type::Reference(inner) | Type::MutReference(inner) => inner,
-            other => other,
-        }
     }
 
     /// Returns the source [`Span`] covering this type expression.
@@ -5391,13 +5372,7 @@ impl TraitBound {
     /// needs the frame that wrote it. Every position a bound writes a type in,
     /// an `fn` bound's own signature included.
     pub fn writes_self(&self) -> bool {
-        self.names_self(Projections::Counted)
-    }
-
-    /// Whether any type the bound writes names `Self`, as [`Type::names`]
-    /// finds it under `projections`.
-    pub fn names_self(&self, projections: Projections) -> bool {
-        let names = |ty: &Type| ty.names("Self", projections);
+        let names = |ty: &Type| ty.mentions("Self");
         let in_signature = self
             .fn_signature
             .as_ref()
@@ -5405,9 +5380,7 @@ impl TraitBound {
         in_signature
             || self.type_args.iter().any(names)
             || self.assoc_types.iter().any(|c| names(&c.ty))
-            || self
-                .nested_bounds()
-                .any(|bound| bound.names_self(projections))
+            || self.nested_bounds().any(Self::writes_self)
     }
 
     /// Each associated type of its trait the bound names, to pin or to bound.
@@ -5466,13 +5439,6 @@ impl TraitBound {
                 signature.params.iter().any(|p| p.any(pred)) || signature.return_type.any(pred)
             })
     }
-}
-
-/// Whether a projection `T::Assoc` counts as naming its root `T`.
-#[derive(Clone, Copy)]
-pub enum Projections {
-    Counted,
-    Exempt,
 }
 
 /// The most type parameters one list declares, a signature's repeat packs

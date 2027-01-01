@@ -26,11 +26,11 @@ struct core:prelude/list.wado//List<fn(i32)->i32> {  // TypeId(3)
     used: i32,
 }
 
-struct ./closure_field_type_precise.wado//$Closure_0 {  // TypeId(4)
+struct ./closure_field_type_precise.wado//$Closure_0@run {  // TypeId(4)
     $capture_0: i32,
 }
 
-struct ./closure_field_type_precise.wado//$Closure_1 {  // TypeId(5)
+struct ./closure_field_type_precise.wado//$Closure_1@run {  // TypeId(5)
     $capture_0: i32,
 }
 
@@ -103,9 +103,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::intern
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref Array<u8>, i32, i32) -> i32;  // TypeId(38)
 
-type "functype//./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_0::$call" = fn(ref "./closure_field_type_precise.wado//$Closure_0", i32) -> i32;  // TypeId(39)
+type "functype//./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_0@run::$call" = fn(ref "./closure_field_type_precise.wado//$Closure_0@run", i32) -> i32;  // TypeId(39)
 
-type "functype//./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_1::$call" = fn(ref "./closure_field_type_precise.wado//$Closure_1", i32) -> i32;  // TypeId(40)
+type "functype//./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_1@run::$call" = fn(ref "./closure_field_type_precise.wado//$Closure_1@run", i32) -> i32;  // TypeId(40)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(41)
 
@@ -123,7 +123,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(47)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(48)
 
-type "functype//./closure_field_type_precise.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(49)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(49)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -145,10 +145,6 @@ fn "./closure_field_type_precise.wado/apply$dae[x]"(g) {
     return call_ref "functype/$canonical_closure_fn_0"(g.func, g.env, 5);
 }
 
-fn "./closure_field_type_precise.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./closure_field_type_precise.wado/$cm_export__run"() {
     let $sroa_out_used_1251: i32;
     let k: i32;
@@ -162,8 +158,8 @@ fn "./closure_field_type_precise.wado/$cm_export__run"() {
     let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
     let h_1: ref "./closure_field_type_precise.wado//Holder";
     let fs: ref "core:prelude/list.wado//List<fn(i32)->i32>";
-    h_1 = black_box(struct.new "./closure_field_type_precise.wado//Holder" { f: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_field_type_precise.wado//$Closure_0" { $capture_0: local.tee k(black_box(3)) }, func: ref.func "closure/./closure_field_type_precise.wado/$closure_wrapper_0" } });
-    fs = black_box(struct.new "core:prelude/list.wado//List<fn(i32)->i32>" { repr: array.new_fixed<ref "canonical//CanonicalClosure_0">(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_field_type_precise.wado//$Closure_1" { $capture_0: k }, func: ref.func "closure/./closure_field_type_precise.wado/$closure_wrapper_1" }), used: 1 });
+    h_1 = black_box(struct.new "./closure_field_type_precise.wado//Holder" { f: struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_field_type_precise.wado//$Closure_0@run" { $capture_0: local.tee k(black_box(3)) }, func: ref.func "closure/./closure_field_type_precise.wado/$closure_wrapper_0" } });
+    fs = black_box(struct.new "core:prelude/list.wado//List<fn(i32)->i32>" { repr: array.new_fixed<ref "canonical//CanonicalClosure_0">(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_field_type_precise.wado//$Closure_1@run" { $capture_0: k }, func: ref.func "closure/./closure_field_type_precise.wado/$closure_wrapper_1" }), used: 1 });
     k = call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(h_1.f).env, 4);
     $sroa_t_h1_1319 = "./closure_field_type_precise.wado/apply$dae[x]"(h_1.f);
     if @unlikely(0 >= local.tee self_16(fs.used)) {
@@ -256,7 +252,7 @@ fn "./closure_field_type_precise.wado/$cm_export__run"() {
     $sroa_write_back_1254 = struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1250, used: $sroa_out_used_1251 };
     k = builtin::i32_wrap_i64(local.tee x_130("wasi/stream-new"()));
     $sroa_t_h1_1319 = builtin::i32_wrap_i64(x_130 >> 32_i64);
-    k = "./closure_field_type_precise.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(k);
+    k = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(k);
     builtin::array_copy<u8>(local.tee $sroa_out_repr_1250(builtin::array_new<u8>($sroa_out_used_1251 + 1)), 0, $sroa_write_back_1254.repr, 0, $sroa_out_used_1251);
     builtin::array_set<u8>($sroa_out_repr_1250, $sroa_out_used_1251, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_t_h1_1319, $sroa_out_repr_1250, $sroa_out_used_1251 + 1);
@@ -450,6 +446,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
@@ -689,11 +689,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
 }
 
-fn "./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_0::$call"(self, x) {
+fn "./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_0@run::$call"(self, x) {
     return x + self.$capture_0;
 }
 
-fn "./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_1::$call"(self, x) {
+fn "./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_1@run::$call"(self, x) {
     return x * self.$capture_0;
 }
 
@@ -768,11 +768,11 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
 }
 
 fn "closure/./closure_field_type_precise.wado/$closure_wrapper_0"($env, $p_0) {
-    return "./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_0::$call"(ref.cast "./closure_field_type_precise.wado//$Closure_0"($env), $p_0);
+    return "./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_0@run::$call"(ref.cast "./closure_field_type_precise.wado//$Closure_0@run"($env), $p_0);
 }
 
 fn "closure/./closure_field_type_precise.wado/$closure_wrapper_1"($env, $p_0) {
-    return "./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_1::$call"(ref.cast "./closure_field_type_precise.wado//$Closure_1"($env), $p_0);
+    return "./closure_field_type_precise.wado/./closure_field_type_precise.wado/$Closure_1@run::$call"(ref.cast "./closure_field_type_precise.wado//$Closure_1@run"($env), $p_0);
 }
 
 export fn "./closure_field_type_precise.wado/$cm_export__run" as "run"
