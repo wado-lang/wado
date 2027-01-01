@@ -83,11 +83,13 @@ impl<'a> Paths<'a> {
                 else_block,
             } => self.branch(condition, then_block, else_block.as_deref()),
             TirStmtKind::Loop { body } => self.within(None, body).1,
-            // A walk may yield nothing, and a tuple have no element.
-            TirStmtKind::WalkLoop {
-                call: entry, body, ..
-            } => self.turns(entry, body),
-            TirStmtKind::VariadicForOf { iterable, body, .. } => self.turns(iterable, body),
+            // The call's type is an element's. A walk of `!` yields none, and
+            // goes on past the loop.
+            TirStmtKind::WalkLoop { call, body, .. } => self.completes(call) && self.turns(body),
+            // A tuple may have no element.
+            TirStmtKind::VariadicForOf { iterable, body, .. } => {
+                self.expr(iterable) && self.turns(body)
+            }
             TirStmtKind::LabeledBlock { label, block } => self.labeled(label, block),
         }
     }
@@ -208,12 +210,10 @@ impl<'a> Paths<'a> {
         end || broken
     }
 
-    /// A loop that may run no turn.
-    fn turns(&mut self, entry: &'a TirExpr, body: &'a TirBlock) -> bool {
-        self.expr(entry) && {
-            self.within(None, body);
-            true
-        }
+    /// The turns of a loop that may run none.
+    fn turns(&mut self, body: &'a TirBlock) -> bool {
+        self.within(None, body);
+        true
     }
 
     /// Walks `block` as what a `break` of `label` leaves: whether control

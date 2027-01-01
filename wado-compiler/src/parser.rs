@@ -5879,11 +5879,10 @@ impl Parser {
         Ok(Some(self.parse_type()?))
     }
 
-    /// Whether `-> yield &` is next.
+    /// Whether `-> yield` is next. No type is named `yield`.
     fn at_walk_result(&self) -> bool {
         self.check(&TokenKind::Arrow)
             && self.peek_nth(1).kind.as_ident_name() == Some(ReturnKeyword::Yield.as_str())
-            && self.peek_nth(2).kind == TokenKind::Ampersand
     }
 
     fn parse_optional_closure_return_type(&mut self) -> ParseResult<Option<ast::Type>> {

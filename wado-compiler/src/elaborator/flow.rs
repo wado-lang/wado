@@ -11,8 +11,8 @@
 //! past that point is walked until another path lands there.
 
 use crate::ast::{
-    AssignTarget, BinaryOp, Block, ClosureExpr, Condition, ConditionElement, Expr, ForStmt,
-    IdentExpr, IfExpr, LetStmt, LiteralMember, MatchExpr, ReturnKeyword, Stmt, UnaryOp,
+    AssignTarget, BinaryOp, Block, ClosureExpr, Condition, ConditionElement, Expr, ForOfStmt,
+    ForStmt, IdentExpr, IfExpr, LetStmt, LiteralMember, MatchExpr, ReturnKeyword, Stmt, UnaryOp,
 };
 use crate::token::Span;
 
@@ -20,6 +20,9 @@ use crate::token::Span;
 pub(super) trait ExprTypes {
     /// Whether `expr` is of type `!`, or a newtype over it.
     fn is_never(&self, expr: &Expr) -> bool;
+
+    /// Whether `for_of` runs its body where a walk yields.
+    fn loops_over_walk(&self, for_of: &ForOfStmt) -> bool;
 }
 
 /// What a check knows at a point some path reaches.
@@ -182,7 +185,13 @@ impl<'a, T: ExprTypes, C: Check> Flow<'a, '_, T, C> {
             }
             Stmt::For(f) => self.for_stmt(f),
             Stmt::ForOf(f) => {
-                self.expr(&f.iterable);
+                // The type of a call of a walk is an element's. A walk of `!`
+                // yields none, and goes on past the loop.
+                if self.types.loops_over_walk(f) {
+                    self.parts(f.iterable.past_vouched());
+                } else {
+                    self.expr(&f.iterable);
+                }
                 self.repeat(None, |s| {
                     let ended = s.at.clone();
                     s.block(&f.body);
@@ -392,6 +401,14 @@ impl<'a, T: ExprTypes, C: Check> Flow<'a, '_, T, C> {
         if self.at.is_none() {
             return;
         }
+        self.parts(expr);
+        if self.types.is_never(expr) {
+            self.at = None;
+        }
+    }
+
+    /// [`Self::expr`], its own type aside.
+    fn parts(&mut self, expr: &'a Expr) {
         match expr {
             Expr::Ident(ident) => {
                 if let Some(at) = &self.at {
@@ -489,9 +506,6 @@ impl<'a, T: ExprTypes, C: Check> Flow<'a, '_, T, C> {
             }
             Expr::Closure(closure) => self.closure(closure),
             Expr::Literal(_) | Expr::Error(_) => {}
-        }
-        if self.types.is_never(expr) {
-            self.at = None;
         }
     }
 

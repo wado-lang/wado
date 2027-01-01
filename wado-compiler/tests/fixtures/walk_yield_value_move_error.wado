@@ -1,0 +1,32 @@
+// `yield` hands an affine value over, so a place it is read from says `move`.
+
+affine struct Guard { n: i32 }
+impl Drop for Guard { fn drop(self) {} }
+
+fn one(g: Guard) -> yield Guard {
+    yield g;
+}
+
+fn twice(g: Guard) -> yield Guard {
+    yield move g;
+    yield move g;
+}
+
+fn every(g: Guard) -> yield Guard {
+    loop { yield move g; }
+}
+
+export fn run() {
+    for let _ of one(Guard { n: 1 }) {}
+    for let _ of twice(Guard { n: 1 }) {}
+    for let _ of every(Guard { n: 1 }) {}
+}
+
+__DATA__
+{
+    "compile_error": ":7:11: analysis error: `g` holds an affine value, which is not copied: write `move g` to give it away",
+    "compile_errors_contains": [
+        ":12:16: analysis error: affine value `g` used after it was moved",
+        ":16:23: analysis error: affine value `g` used after it was moved"
+    ]
+}

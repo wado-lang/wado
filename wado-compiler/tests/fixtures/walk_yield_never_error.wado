@@ -1,0 +1,17 @@
+// A walk of `!` yields nothing, so control goes on past a loop over it.
+
+fn none() -> yield ! {}
+
+fn lacks_return() -> i32 {
+    for let _ of none() {}
+}
+
+test {
+    lacks_return();
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":5:1: analysis error: function with return type 'i32' must use explicit `return`"
+}

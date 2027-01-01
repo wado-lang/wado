@@ -369,7 +369,7 @@ impl FunctionTranslator<'_, '_> {
                     .as_tuple(value_ty)
                     .unwrap_or_else(|| panic!("[WIR] tuple pattern on non-tuple {value_ty:?}"));
                 for (i, sub_pattern) in patterns.iter().enumerate() {
-                    if self.is_unit_element(tuple_element_type(&element_types, i)) {
+                    if self.is_unit_wir(tuple_element_type(&element_types, i)) {
                         continue;
                     }
                     if matches!(arena.pats[*sub_pattern].kind, PatKind::Binding { .. }) {
@@ -587,7 +587,13 @@ impl FunctionTranslator<'_, '_> {
         }
         self.label_stack.truncate(base_labels);
 
-        WirInstr::Seq(vec![local_set(scrut_local, scrut), result])
+        // A unit pushes nothing to keep, and no pattern reads one.
+        let kept = if self.is_unit_wir(self.operand_type_id(scrutinee)) {
+            scrut
+        } else {
+            local_set(scrut_local, scrut)
+        };
+        WirInstr::Seq(vec![kept, result])
     }
 
     /// Per source-order arm, whether it lowers as irrefutable — emitted as its
@@ -975,15 +981,6 @@ impl FunctionTranslator<'_, '_> {
         }
     }
 
-    /// Whether a tuple element of `elem_type` is unit in Wasm: the tuple's
-    /// struct omits its field, and a binding of it has no local to set.
-    fn is_unit_element(&self, elem_type: TypeId) -> bool {
-        matches!(
-            self.ctx.type_id_to_wir_type(self.type_table, elem_type),
-            WirType::Unit
-        )
-    }
-
     /// Emit pattern bindings (local.set for bound variables).
     ///
     /// For or-patterns, conditionally extracts bindings from whichever alternative matched.
@@ -1133,7 +1130,7 @@ impl FunctionTranslator<'_, '_> {
                     .unwrap_or_else(|| panic!("[WIR] tuple pattern on non-tuple {scrut_type:?}"));
                 for (i, sub_pattern) in sub_patterns.iter().enumerate() {
                     let elem_type = tuple_element_type(&element_types, i);
-                    if self.is_unit_element(elem_type) {
+                    if self.is_unit_wir(elem_type) {
                         continue;
                     }
                     let (field_get, field_result_ty) = self.nir_field_get(

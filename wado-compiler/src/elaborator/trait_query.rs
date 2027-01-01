@@ -38,7 +38,7 @@ use super::util;
 use super::{AbstractSelection, Elaborator};
 use crate::ast::{AstId, SelfKind};
 use crate::elaborator::sig;
-use crate::elaborator::sig::{InstantiatedSig, TraitMethod, TraitSig};
+use crate::elaborator::sig::{HandsOver, InstantiatedSig, TraitMethod, TraitSig};
 use crate::elaborator::synth::{ArgClass, ArgSource, param_takes};
 use crate::elaborator::trait_env::{ImplHeader, TraitEnv, written_arg_nodes};
 use crate::elaborator::types::{RequiredTrait, StructFieldInfo, VariantInfo};
@@ -597,12 +597,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &projections,
                 &renamed,
             );
-            let expected_return = match declared.sig.decl.lends {
-                Some(kind) => {
-                    (self.tysys.type_table.borrow_mut()).make_ref_of(kind, expected.return_type)
-                }
-                None => expected.return_type,
-            };
+            let expected_return = sig::handed_over_type(
+                expected.return_type,
+                declared.sig.decl.lends,
+                &self.tysys.type_table,
+            );
             // A closure bound is part of the signature: a caller through the
             // trait passes what the trait's bound admits.
             let closure_bounds: Vec<(SigPosition, TypeId, TypeId)> = declared
@@ -642,16 +641,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 )))
                 .chain(closure_bounds);
             self.report_signature_mismatches(&header.name, method, positions);
-            let (expected, found) = (declared.sig.decl.hands_over(), written.decl.hands_over());
-            if expected != found {
-                let _ = self.emit(TypeError::HandsOverUnlikeTrait {
-                    trait_name: header.name.clone(),
-                    method_name: method.name.clone(),
-                    expected,
-                    found,
-                    span: method.name_span,
-                });
-            }
+            let expected = declared.sig.decl.hands_over();
+            self.require_hands_over(&header.name, method, expected, written);
             self.enforce_impl_method_bounds(
                 method,
                 &declared.sig,
@@ -786,6 +777,29 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect();
             drop(table);
             self.report_signature_mismatches(&effect_name, method, positions);
+            // `resume` hands over one value.
+            self.require_hands_over(&effect_name, method, HandsOver::Returned, written);
+        }
+    }
+
+    /// Require `method`, whose signature is `written`, to hand its result over
+    /// as `owner` does.
+    fn require_hands_over(
+        &self,
+        owner: &str,
+        method: &ast::Function,
+        expected: HandsOver,
+        written: &sig::MethodSig,
+    ) {
+        let found = written.decl.hands_over();
+        if expected != found {
+            let _ = self.emit(TypeError::HandsOverUnlikeTrait {
+                trait_name: owner.to_string(),
+                method_name: method.name.clone(),
+                expected,
+                found,
+                span: method.name_span,
+            });
         }
     }
 
