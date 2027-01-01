@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798806807518,
+  "lastUpdate": 1798810273209,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109529,6 +109529,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/972f6015b3dd6e95b7dc66246cd1aad817e3accb"
         },
         "date": 1798806806750,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30359,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "02f26e43f358ad3934d1a03eca37781145203b92",
+          "message": "Merge pull request #3474 from wado-lang/gfx/one-control-flow\n\nfeat(compiler)!: one rule says where a path ends",
+          "timestamp": "2027-01-01T10:48:28Z",
+          "tree_id": "e4e1daee4eb707aea3c07c7aa2c0f88987be4b77",
+          "url": "https://github.com/wado-lang/wado/commit/02f26e43f358ad3934d1a03eca37781145203b92"
+        },
+        "date": 1798810272362,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
