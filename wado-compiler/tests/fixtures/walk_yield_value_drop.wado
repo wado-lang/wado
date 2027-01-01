@@ -1,0 +1,151 @@
+// What `yield` hands over is the turn's: an affine element drops as its turn
+// ends, unless the body moved it on.
+
+global mut LOG: String = "";
+
+affine struct Guard { n: i32 }
+
+impl Drop for Guard {
+    fn drop(self) { LOG.push_str(`d${self.n}`); }
+}
+
+fn make(n: i32) -> yield Guard {
+    let _own = Guard { n: 90 };
+    for let i of 0..<n {
+        yield Guard { n: i };
+        LOG.push_str(".");
+    }
+}
+
+test "each turn drops its element" {
+    LOG = "";
+    for let g of make(2) { LOG.push_str(`[${g.n}]`); }
+    assert LOG == "[0]d0.[1]d1.d90";
+}
+
+fn leave_at(k: i32) -> i32 {
+    for let g of make(3) {
+        if g.n == 0 { continue; }
+        if g.n == k { return g.n; }
+    }
+    return -1;
+}
+
+test "a jump out drops the element and then the walk's own" {
+    LOG = "";
+    assert leave_at(1) == 1;
+    assert LOG == "d0.d1d90";
+    LOG = "";
+    for let _ of make(3) { break; }
+    assert LOG == "d0d90";
+}
+
+test "an element moved on is not dropped here" {
+    LOG = "";
+    let mut kept: List<Guard> = [];
+    for let g of make(3) {
+        if g.n == 1 { continue; }
+        kept.push(move g);
+    }
+    assert LOG == ".d1..d90";
+    LOG = "";
+    builtin::drop(move kept);
+    assert LOG == "d0d2";
+}
+
+affine struct Pair { a: Guard, b: Guard }
+
+fn pairs() -> yield Pair {
+    yield Pair { a: Guard { n: 1 }, b: Guard { n: 2 } };
+    let second = Pair { a: Guard { n: 3 }, b: Guard { n: 4 } };
+    yield move second;
+}
+
+test "a pattern takes an affine element apart" {
+    LOG = "";
+    for let { a, b } of pairs() { LOG.push_str(`[${a.n}${b.n}]`); }
+    assert LOG == "[12]d2d1[34]d4d3";
+}
+
+affine trait Give with _ {
+    affine type Item;
+    fn give(self) -> yield Self::Item;
+}
+
+struct Box<affine T> { items: List<T> }
+
+impl<affine T> Give for Box<T> {
+    type Item = T;
+    fn give(self) -> yield T {
+        let Box { items } = move self;
+        for let x of move items { yield move x; }
+    }
+}
+
+fn count<affine W: Give>(w: W) -> i32 with _ {
+    let mut n = 0;
+    for let _ of (move w).give() { n += 1; }
+    return n;
+}
+
+test "a walk that consumes what it walks" {
+    LOG = "";
+    let three = Box { items: [Guard { n: 1 }, Guard { n: 2 }, Guard { n: 3 }] };
+    for let g of (move three).give() {
+        if g.n == 2 { break; }
+    }
+    assert LOG == "d1d2d3";
+    LOG = "";
+    assert count(Box { items: [Guard { n: 5 }, Guard { n: 6 }] }) == 2;
+    assert LOG == "d5d6";
+    assert count(Box { items: [1, 2, 3] }) == 3;
+}
+
+test "in a closure" {
+    LOG = "";
+    let first = || {
+        for let g of make(2) { return move g; }
+        return Guard { n: -1 };
+    };
+    let g = first();
+    assert g.n == 0;
+    assert LOG == "d90";
+}
+
+fn checked(n: i32) -> yield Guard contract n > 0 {
+    yield Guard { n };
+}
+
+test "a contract hands the element on" {
+    LOG = "";
+    for let g of checked(4) { LOG.push_str(`${g.n}`); }
+    for let g of vouched checked(5) { LOG.push_str(`${g.n}`); }
+    assert LOG == "4d45d5";
+}
+
+fn one_then_three(first: bool) -> yield Guard {
+    let a = Guard { n: 1 };
+    let b = Guard { n: 2 };
+    if first { yield move a; } else { yield move b; }
+    LOG.push_str("|");
+    yield Guard { n: 3 };
+}
+
+test "a local given away is no longer the walk's" {
+    LOG = "";
+    for let _ of one_then_three(true) { break; }
+    assert LOG == "d1d2";
+    LOG = "";
+    for let _ of one_then_three(false) {}
+    assert LOG == "d2|d3d1";
+}
+
+fn above(n: i32) -> yield Guard {
+    for let g of one_then_three(true) { if g.n > n { yield move g; } }
+}
+
+test "a walk hands on what another gave it" {
+    LOG = "";
+    for let g of above(1) { LOG.push_str(`[${g.n}]`); }
+    assert LOG == "d1|[3]d3d2";
+}

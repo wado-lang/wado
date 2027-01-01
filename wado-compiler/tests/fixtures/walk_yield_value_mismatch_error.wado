@@ -1,0 +1,48 @@
+// How a walk hands its elements over, lent or given away, is part of its
+// result: `yield T` takes a value of `T`, and a trait's binds its impls.
+
+trait Numbers with () {
+    fn given(&self) -> yield i32;
+    fn lent(&self) -> yield &i32;
+    fn returned(&self) -> i32;
+}
+
+struct Cell { n: i32 }
+
+impl Numbers for Cell {
+    fn given(&self) -> yield &i32 { yield &self.n; }
+    fn lent(&self) -> yield i32 { yield self.n; }
+    fn returned(&self) -> yield i32 { yield self.n; }
+}
+
+fn refers(n: i32) -> yield i32 {
+    yield &n;
+}
+
+fn returns(n: i32) -> yield i32 {
+    yield n;
+    return n;
+}
+
+fn once(n: i32) -> i32 {
+    yield n;
+}
+
+export fn run() {
+    let n = returns(1);
+    let f = returns;
+}
+
+__DATA__
+{
+    "compile_error": ":13:8: analysis error: method `given` returns `&i32`, but `Numbers` declares `i32`",
+    "compile_errors_contains": [
+        ":14:8: analysis error: method `lent` returns `i32`, but `Numbers` declares `&i32`",
+        ":15:8: analysis error: method `returned` yields each result, but `Numbers` returns it",
+        ":19:5: analysis error: type mismatch: expected 'i32', found '&i32'",
+        ":24:5: analysis error: cannot use `return` in a function that yields its result; hand it over with `yield` instead",
+        ":28:5: analysis error: `yield` is only valid in a function whose result is written as a `&`, a `&mut` or a `yield T`",
+        ":32:13: analysis error: a walk is called where a `for` walks it, and nowhere else",
+        ":33:13: analysis error: `returns` is a walk: call it rather than read it as a value"
+    ]
+}

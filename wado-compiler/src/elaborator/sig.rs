@@ -248,7 +248,8 @@ pub(crate) struct DeclSig {
     /// projection writes on it, since a call of one is a place. `None` when the
     /// declaration declares no return type.
     pub(crate) return_type: Option<TypeId>,
-    /// How a projection lends its result. `None` for a function that returns.
+    /// How a projection, or a walk, lends what it yields. `None` where the
+    /// caller is given a value.
     pub(crate) lends: Option<RefKind>,
     /// Whether it is a walk, which only a `for` calls.
     pub(crate) walks: bool,
@@ -794,7 +795,7 @@ impl DeclSig {
 
     pub(crate) fn hands_over(&self) -> HandsOver {
         match self.lends {
-            Some(_) if self.walks => HandsOver::Each,
+            _ if self.walks => HandsOver::Each,
             Some(_) => HandsOver::Lent,
             None => HandsOver::Returned,
         }

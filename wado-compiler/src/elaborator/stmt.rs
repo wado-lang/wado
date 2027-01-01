@@ -2629,10 +2629,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             iterable,
             |this| this.resolve_expr(actual_iterable, ctx, None),
         );
-        if !is_enumerate && let Some(kind) = self.walk_lends(actual_iterable) {
+        if !is_enumerate && let Some(walk) = self.called_walk(actual_iterable) {
             self.record_desugar(for_of.id, DesugarKind::ForOfWalk);
-            let lent = (self.tysys.type_table.borrow_mut()).make_ref_of(kind, iterable_type_id);
-            self.resolve_turn_of(for_of, lent, ctx);
+            let element = match self.tysys.callee_lends(walk) {
+                Some(kind) => {
+                    (self.tysys.type_table.borrow_mut()).make_ref_of(kind, iterable_type_id)
+                }
+                None => iterable_type_id,
+            };
+            self.resolve_turn_of(for_of, element, ctx);
             return;
         }
         self.record_handed_out(actual_iterable, iterable_type_id, ctx);

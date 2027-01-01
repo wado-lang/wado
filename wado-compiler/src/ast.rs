@@ -3326,11 +3326,18 @@ impl Function {
         }
     }
 
-    /// How a call of this function lends its result, where it is a projection:
-    /// one whose return type is written as a `&` or `&mut`.
+    /// How this function lends what it yields: as the `&` or `&mut` its return
+    /// type is written as.
     #[must_use]
     pub fn lends(&self) -> Option<RefKind> {
         self.return_type.as_ref().and_then(RefKind::from_ast)
+    }
+
+    /// Whether the body hands its result over with `yield`, as a projection's
+    /// and a walk's do.
+    #[must_use]
+    pub fn yields(&self) -> bool {
+        self.walks || self.lends().is_some()
     }
 
     /// Whether this is the default method a trait declares, hidden, to hold

@@ -2115,7 +2115,9 @@ impl FunctionTranslator<'_, '_> {
         self.translate_stmts(&block.stmts)
     }
 
-    fn is_unit_wir(&self, type_id: TypeId) -> bool {
+    /// Whether a value of `type_id` is unit in Wasm: no stack slot, local or
+    /// field holds one.
+    pub(super) fn is_unit_wir(&self, type_id: TypeId) -> bool {
         matches!(self.wir_type(type_id), WirType::Unit)
     }
 

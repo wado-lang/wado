@@ -1,0 +1,16 @@
+// `()` has one value and no Wasm representation, and is matched as any other
+// value is: evaluated once, then bound or ignored.
+
+global mut CALLS: i32 = 0;
+
+fn unit() { CALLS += 1; }
+
+test "a wildcard, a binding and a guard" {
+    let u = ();
+    let mut n = 0;
+    match u { _ => { n += 1; } }
+    match unit() { x => { let _y = x; n += 1; } }
+    let picked = match unit() { _ && n == 5 => 10, _ => 20 };
+    if let _ = unit() { n += 1; }
+    assert [n, picked, CALLS] == [3, 20, 3];
+}

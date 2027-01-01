@@ -1,7 +1,7 @@
 //! Expression resolution (literals, identifiers, field access, index,
 //! if-expressions, match, cast, struct/tuple literals, etc.).
 
-use super::sig::AssocConstSig;
+use super::sig::{AssocConstSig, HandsOver};
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{self, AstId, Condition, Expr, IfExpr, LabeledBlockExpr, Literal, MatchArm};
@@ -718,7 +718,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 | Expr::StaticMethodCall(_)
         ) {
             self.solve_call_rows(expr);
-            if self.annotate_ctx.iterable != Some(ast_id) && self.walk_lends(expr).is_some() {
+            if self.annotate_ctx.iterable != Some(ast_id) && self.called_walk(expr).is_some() {
                 let span = expr.span();
                 let _ = self.emit(TypeError::WalkOutsideFor { span });
             }
@@ -1702,10 +1702,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .expect("the decl pass records every free function's signature")
             .clone();
 
-        if sig.decl.lends.is_some() {
+        let called_only = match sig.decl.hands_over() {
+            HandsOver::Returned => None,
+            HandsOver::Lent => Some(CallableKind::Projection),
+            HandsOver::Each => Some(CallableKind::Walk),
+        };
+        if let Some(callable) = called_only {
             let _ = self.emit(TypeError::CallableAsValue {
                 name: ident.name.clone(),
-                callable: CallableKind::Projection,
+                callable,
                 span: ident.span,
             });
             return TypeTable::ERROR;

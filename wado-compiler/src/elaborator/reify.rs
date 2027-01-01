@@ -3887,13 +3887,14 @@ impl<'a> Reify<'a> {
     /// `for let v of walk() { body }` as a [`TirStmtKind::WalkLoop`].
     fn reify_walk_for_of(&mut self, for_of: &ast::ForOfStmt, ctx: &mut FunctionContext) -> TirStmt {
         let span = for_of.span;
-        let place = self.reify_expr(&for_of.iterable, ctx, None);
-        let TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: call,
-        } = place.kind
-        else {
-            unreachable!("a call of a walk is the place it lends")
+        let element = self.reify_expr(&for_of.iterable, ctx, None);
+        // A call that lends is the place it lends; one that gives is the value.
+        let call = match element.kind {
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: call,
+            } => *call,
+            _ => element,
         };
         let type_id = call.type_id;
         let mut frame = ctx.enter_loop();
@@ -3906,10 +3907,10 @@ impl<'a> Reify<'a> {
         } else {
             let name = minted_name("lent", scope.fresh_serial());
             let lent = scope.add_local(name.clone(), type_id, false, None);
-            let read = local_ref(lent, &name, type_id);
+            let read = local_ref(lent, &name, type_id).moved();
             (lent, turn_of(for_of, pattern, read, body))
         };
-        TirStmt::new(walk_loop(*call, lent, Box::new(body)), span)
+        TirStmt::new(walk_loop(call, lent, Box::new(body)), span)
     }
 
     /// `for let v of &mut c` walked by index, as `for let v of &c` is through
@@ -10751,7 +10752,7 @@ fn yield_each_of(func: &mut TirFunction, mut call: TirExpr) -> TirStmtKind {
     };
     let lent = frame.alloc(name.clone(), type_id, false);
     let read = TirExprKind::Local { index: lent, name };
-    let turn = yield_of(TirExpr::new(read, type_id, span));
+    let turn = yield_of(TirExpr::new(read, type_id, span).moved());
     TirStmtKind::WalkLoop {
         call,
         lent,

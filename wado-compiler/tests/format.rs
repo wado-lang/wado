@@ -571,6 +571,7 @@ fn test_format_walk_result_roundtrips() {
     let source = concat!(
         "trait Walk {\n",
         "    fn walk(&self) -> yield &Self::Item with _;\n",
+        "    fn walk_move(self) -> yield Self::Item;\n",
         "}\n"
     );
     assert_format_preserves_ast(source);

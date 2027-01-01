@@ -107,6 +107,7 @@ pub enum CallableKind {
     Operation,
     StaticFunction,
     Projection,
+    Walk,
 }
 
 /// Each slot whose default names its own or a later parameter, with the name.
@@ -2235,6 +2236,7 @@ impl TypeError {
                     CallableKind::Operation => "an operation",
                     CallableKind::StaticFunction => "a static function",
                     CallableKind::Projection => "a projection",
+                    CallableKind::Walk => "a walk",
                 };
                 (
                     Code::UndefinedVariable,
@@ -3516,8 +3518,8 @@ impl TypeError {
             ),
             TypeError::YieldOutsideProjection { span } => (
                 Code::ProjectionInvalid,
-                "`yield` is only valid in a function whose return type is written as a `&` or \
-                 `&mut`"
+                "`yield` is only valid in a function whose result is written as a `&`, a `&mut` \
+                 or a `yield T`"
                     .to_string(),
                 *span,
             ),
@@ -3539,8 +3541,8 @@ impl TypeError {
                     ),
                     ReturnKeyword::Yield => (
                         Code::ProjectionInvalid,
-                        "a function whose result is a `&` or `&mut`",
-                        "lend the place with `yield` instead",
+                        "a function that yields its result",
+                        "hand it over with `yield` instead",
                     ),
                     ReturnKeyword::Return => {
                         unreachable!("a body that delivers with `return` takes it and `?`")

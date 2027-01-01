@@ -1644,7 +1644,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .types
             .decl_affine_params
             .insert(func.id, affine_params);
-        if ctx.delivers == ReturnKeyword::Return && func.lends().is_some() {
+        if ctx.delivers == ReturnKeyword::Return && func.yields() {
             ctx.delivers = ReturnKeyword::Yield;
             ctx.walks = func.walks;
         }

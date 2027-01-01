@@ -1504,8 +1504,16 @@ fn elab_target_body(block: &mut TirBlock, label: Option<String>, tail: Tail, cx:
     cx.targets.pop();
 }
 
-/// Elaborate the `body` of the walk loop binding `lent`.
+/// Elaborate the `body` of the walk loop binding `lent`, which each turn owns
+/// where the walk gives its elements away.
 fn elab_walk_body(body: &mut TirBlock, lent: u32, cx: &mut Cx) {
+    let element = &cx.locals[(lent - cx.local_base) as usize];
+    let given = cx.carries_affine(element.type_id).then(|| Live {
+        local: lent,
+        name: element.name.clone(),
+        type_id: element.type_id,
+        origin: Origin::Bound,
+    });
     let broken = cx.open_scope(Vec::new());
     cx.scopes[broken].walk = Some(lent);
     cx.targets.push(BreakTarget {
@@ -1513,7 +1521,13 @@ fn elab_walk_body(body: &mut TirBlock, lent: u32, cx: &mut Cx) {
         broken,
         continued: broken + 1,
     });
-    elab_scope(body, Vec::new(), ScopeKind::Iteration, Tail::Discarded, cx);
+    elab_scope(
+        body,
+        given.into_iter().collect(),
+        ScopeKind::Iteration,
+        Tail::Discarded,
+        cx,
+    );
     cx.targets.pop();
     cx.scopes.pop();
 }
