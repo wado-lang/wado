@@ -6,8 +6,7 @@ built this way, and [`TODO.md`](../TODO.md) lists what it cannot do yet.
 ## Two Key Types, and No Parameters
 
 `P256PrivateKey` signs and `P256PublicKey` verifies. The curve is in the type's
-name and the hash is fixed to it, so there is no combination to get wrong. Another
-curve is another pair of types.
+name and the hash is fixed to it, so there is no combination to get wrong.
 
 `sign` and `verify` take the message. An entry point taking a hash would accept a
 hash of the wrong length, or a message its caller forgot to hash.
