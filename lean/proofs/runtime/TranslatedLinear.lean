@@ -361,11 +361,11 @@ theorem write_bytes_runs (lin : Lin) (P n : Nat) (hp : lin.block.ptr = Int32.ofN
 /-- Truncated to nothing, an array keeps its block. -/
 theorem truncate_ok (a : «core:linear/LinearArray<u8>») (n : Nat) (hl : a.len = Int32.ofNat n) (hn : n < 2 ^ 31)
     (mem : Mem) (F : Nat) :
-    «core:linear/core:linear/LinearArray<u8>::truncate» a 0 mem F = .ok (((), { a with len := 0 }), mem) := by
+    «core:linear/core:linear/LinearArray<u8>::truncate» a (Int32.ofNat 0) mem F =
+      .ok (((), { a with len := Int32.ofNat 0 }), mem) := by
   simp (disch := omega) only [«core:linear/core:linear/LinearArray<u8>::truncate»,
     «core:linear/core:linear/LinearArray<u8>::truncate$unchecked», «core:linear/core:linear/LinearArray<u8>::len»,
-    hl, show (0 : Int32) = Int32.ofNat 0 from rfl, i32_le, Nat.zero_le, decide_true, Bool.true_and,
-    Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind]
+    hl, i32_le, Nat.zero_le, decide_true, ↓reduceIte, pure_bind]
   rfl
 
 /-- An empty array holds no block, so making one leaves memory as it was. -/

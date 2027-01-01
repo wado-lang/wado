@@ -106,6 +106,14 @@ def OutG (base s : Nat) (pre : ByteArray) (S E : List (Nat × Nat)) (Fr : Mem �
     s + out.size ≤ cap ∧ cap = B ∧ B < 2 ^ 31 ∧ Capped base s out.size B ∧ bytes.«$moved» = false ∧
     Outs P cap s out (Around base S E Fr pre P B) mem
 
+theorem OutG.base_le {base base' s : Nat} {pre : ByteArray} {S E : List (Nat × Nat)} {Fr : Mem → Prop}
+    {bytes : Arr} {out : ByteArray} {mem : Mem} (h : OutG base s pre S E Fr bytes out mem)
+    (hb : base ≤ base') : OutG base' s pre S E Fr bytes out mem := by
+  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨b1, b2, b3, hF0, hpr, hown, hS, hA, bs, bins, fr, k, hh, hfr, hk⟩,
+    hH⟩ := h
+  exact ⟨P, B, cap, e1, e2, e3, e4, e5, e6.mono hb (Nat.le_refl _), e7,
+    ⟨b1, b2, b3, hF0, hpr, hown, hS, hA, bs, bins, fr, k, hh, by omega, hk⟩, hH⟩
+
 /-- What a pass needs for its `reserve` to succeed: a frame on the blocks `S`
 alone, room under 4 GiB for the block a symbol past an output of `M` bytes
 grows to, and fuel for `realloc`. -/

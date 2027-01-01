@@ -26,14 +26,6 @@ theorem keptOf_le (w n : Nat) : keptOf w n ≤ n ∧ keptOf w n ≤ 2 * w ∧ (k
   unfold keptOf
   split <;> omega
 
-theorem OutG.base_le {base base' s : Nat} {pre : ByteArray} {S E : List (Nat × Nat)} {Fr : Mem → Prop}
-    {bytes : TranslatedInflateReserve.Arr} {out : ByteArray} {mem : Mem} (h : OutG base s pre S E Fr bytes out mem)
-    (hb : base ≤ base') : OutG base' s pre S E Fr bytes out mem := by
-  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨b1, b2, b3, hF0, hpr, hown, hS, hA, bs, bins, fr, k, hh, hfr, hk⟩,
-    hH⟩ := h
-  exact ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨b1, b2, b3, hF0, hpr, hown, hS, hA, bs, bins, fr, k, hh, by omega,
-    hk⟩, hH⟩
-
 theorem idle_le (w : Nat) : 3 * w + 273 ≤ 4 * (0 + w + 273) := by omega
 
 /-- `keep_window` on an output starting at 0 keeps its last `keptOf` bytes, in
