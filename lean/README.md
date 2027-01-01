@@ -474,14 +474,16 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflatePiece.decode_piece_body` and `decode_piece_trailer`: the
   translated `InflateStream::decode_piece`, on a raw or zlib stream paused with
   the bytes from its stop kept unread, in its body (`Paused`) or in its trailer
-  (`PausedT`), copies those bytes and the next piece, a nonempty one, into a fresh block and
-  decodes on from the stop. It pauses again on all the input so far, ends where
+  (`PausedT`), copies those bytes and the next piece, a nonempty one, into the
+  stream's staging array, grown only where its block is too small, and decodes
+  on from the stop. It pauses again on all the input so far, ends where
   the spec's blocks through the piece end and the trailer reads whole (`Tail`),
   or fails with an error that run allows or on a trailer whose check fails
-  (`Bad`, `PieceOut`). Each way, the block is given back.
+  (`Bad`, `PieceOut`). Each way, the stream keeps the staging array beside the
+  output (`OutS`).
 - `TranslatedInflatePiece.decode_piece_header`: `decode_piece` on a zlib stream
   paused before its header with the bytes it holds kept unread (`PausedH`)
-  copies those bytes and the next piece into a fresh block and reads the header
+  copies those bytes and the next piece into the staging array and reads the header
   from them. It pauses again where the two hold fewer than the header's two
   bytes, fails on a header the spec does not read, and past one it reads
   decodes on into the body as `PieceOut` says (`PieceOutH`).
@@ -499,8 +501,9 @@ toolchain that the libraries the task builds import, those included.
   end on a prefix of it and the stream's trailer checks (`Done`), or fails as
   `Bad` allows. It needs room under 4 GiB for the staging array, sized by all
   the stream's input so far (`T`, under 2^30 bytes), and for eight bytes per
-  byte it may write: the fewer of the bytes `max_output` allows and the bytes
-  the spec writes from all the input. The frontier's base, at least those eight
+  byte the output may hold once the call returns: the fewer of the window it
+  kept plus what `max_output` allows, and what the spec's run holds from all
+  the input. The frontier's base, at least those eight
   bytes per byte, stays where the stream opened it, since `keep_window` keeps
   the output's block.
 - `TranslatedInflateHeader.update_header_ok`: one call of `update` on a

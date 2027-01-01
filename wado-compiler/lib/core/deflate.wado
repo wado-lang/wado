@@ -3209,9 +3209,12 @@ variant OpenBlock {
 }
 
 impl InflateStream {
-    /// A match that reaches further back than 2^`window_bits` bytes is refused,
-    /// and the memory the stream holds between calls scales with that. So is one
-    /// past the window a zlib header declares, where that is the smaller.
+    /// A match that reaches further back than 2^`window_bits` bytes is refused.
+    /// So is one past the window a zlib header declares, where that is the
+    /// smaller. Between calls, and past `reset`, the stream keeps the blocks its
+    /// largest call took: one for what the call wrote and the window, which
+    /// `max_output` bounds, and one for the input it copied, at most 64 KiB
+    /// past the bytes it kept unread.
     pub fn new(format: Format, window_bits: i32 = MAX_WINDOW_BITS) -> InflateStream
         contract 8 <= window_bits <= MAX_WINDOW_BITS
     {
