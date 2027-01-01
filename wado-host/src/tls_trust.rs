@@ -17,13 +17,14 @@
 //! `webpki-roots` set, never replacing it.
 
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Once};
+use std::sync::{Arc, LazyLock, Once};
 use std::time::Duration;
 
 use indexmap::IndexSet;
-use rustls::RootCertStore;
+use rustls::crypto::{CryptoProvider, ring};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, TrustAnchor};
+use rustls::{ClientConfig, RootCertStore};
 
 macro_rules! warn_log {
     ($($arg:tt)*) => { eprintln!("warning: {}", format_args!($($arg)*)) };
@@ -36,23 +37,38 @@ type ExtraCa = (CertificateDer<'static>, TrustAnchor<'static>);
 /// Read once per process: every client shares them, and a bad entry warns once.
 static EXTRA_CAS: LazyLock<Vec<ExtraCa>> = LazyLock::new(|| extra_cas_in(bundle_paths()));
 
-/// Install the rustls process-level `CryptoProvider` exactly once.
+/// ring, the one provider the workspace enables. rustls deprecates it for
+/// having no post-quantum key exchange.
+#[allow(deprecated)]
+fn crypto_provider() -> CryptoProvider {
+    ring::default_provider()
+}
+
+/// Install ring as the rustls process-level `CryptoProvider` exactly once.
 ///
 /// reqwest and oci-client build without a provider of their own, so a client
-/// they build panics unless one is installed first. It installs ring, the one
-/// provider the workspace enables. Every client, `WadoHttpHooks`'s and the
-/// `wasi:tls` provider's `ClientConfig` included, calls this before it is built.
+/// they build panics unless one is installed first.
 pub fn install_default_crypto_provider() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
         // Ignore the result: another caller may have raced us, in which
         // case a provider is already in place and that is fine.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crypto_provider().install_default();
     });
 }
 
+/// A `ClientConfig` trusting `webpki-roots` plus [`extra_ca_certs`], with no
+/// client certificate.
+pub fn client_config() -> ClientConfig {
+    ClientConfig::builder_with_provider(Arc::new(crypto_provider()))
+        .with_safe_default_protocol_versions()
+        .expect("ring supports the default TLS versions")
+        .with_root_certificates(build_root_cert_store())
+        .with_no_client_auth()
+}
+
 /// Build a `RootCertStore` containing `webpki-roots` plus [`extra_ca_certs`].
-pub fn build_root_cert_store() -> RootCertStore {
+fn build_root_cert_store() -> RootCertStore {
     let mut roots = RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.into(),
     };

@@ -1,0 +1,8 @@
+/// The bytes `digits` spells, two hexadecimal digits to each.
+internal fn from_hex(digits: String) -> ByteList {
+    let mut out: ByteList = [];
+    for let i of 0..<digits.len() / 2 {
+        out.push(u8::from_str_hex(digits.as_str_slice().slice(i * 2, i * 2 + 2)).unwrap());
+    }
+    return out;
+}

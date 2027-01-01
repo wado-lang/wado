@@ -1,0 +1,109 @@
+// A path that ends needs no assignment: at a call that never returns, or in a
+// loop left only by a `break`, `while true` included.
+
+struct P { a: i32, b: String }
+
+fn or_panic(c: bool) -> String {
+    let x: String;
+    if c { x = "set"; } else { panic("no"); }
+    return x;
+}
+
+fn or_panic_in_operand(c: Option<i32>) -> P {
+    let x: P;
+    match c {
+        Some(n) => { x = P { a: n, b: "set" }; },
+        null => { let _ = 1 + panic("no"); },
+    }
+    return x;
+}
+
+fn or_panic_in_arm(c: bool) -> P {
+    let x: P;
+    match c {
+        true => x = P { a: 1, b: "set" },
+        false => panic("no"),
+    }
+    return x;
+}
+
+fn while_true() -> String {
+    let x: String;
+    while true {
+        x = "set";
+        break;
+    }
+    return x;
+}
+
+fn while_true_continues(n: i32) -> P {
+    let mut i = 0;
+    let x: P;
+    while true {
+        i += 1;
+        if i < n { continue; }
+        x = P { a: i, b: "set" };
+        break;
+    }
+    return x;
+}
+
+fn for_true() -> String {
+    let x: String;
+    for let mut i = 0; true; i += 1 {
+        if i == 3 {
+            x = `${i}`;
+            break;
+        }
+    }
+    return x;
+}
+
+fn let_else_panics(o: Option<i32>) -> i32 {
+    let x: i32;
+    let Some(v) = o else { panic("no"); };
+    x = v;
+    return x;
+}
+
+fn captured_after(c: bool) -> String {
+    let x: String;
+    if c { x = "set"; } else { panic("no"); }
+    let f = || x;
+    return f();
+}
+
+fn in_tuple_loop(c: bool) -> i32 {
+    let mut sum = 0;
+    for let v of [1, "two"] {
+        let x: String;
+        if c { x = `${v}`; } else { panic("no"); }
+        sum += x.len();
+    }
+    return sum;
+}
+
+test "the paths that go on have assigned" {
+    let yes = builtin::black_box(true);
+    assert or_panic(yes) == "set";
+    assert or_panic_in_operand(builtin::black_box(Option::Some(4))).a == 4;
+    assert or_panic_in_arm(yes).b == "set";
+    assert while_true() == "set";
+    assert while_true_continues(builtin::black_box(3)).a == 3;
+    assert for_true() == "3";
+    assert let_else_panics(builtin::black_box(Option::Some(5))) == 5;
+    assert captured_after(yes) == "set";
+    assert in_tuple_loop(yes) == 4;
+}
+
+#[expect_trap]
+test "the path that panics traps" {
+    let _ = or_panic(builtin::black_box(false));
+}
+
+test "an assert's message runs only where it fails" {
+    let x: i32;
+    let c = builtin::black_box(true);
+    assert c && done: { x = 1; true };
+    assert x == 1;
+}

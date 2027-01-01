@@ -1,0 +1,107 @@
+use { KeyError, P256PrivateKey, P256PublicKey } from "../src/lib.wado";
+use { from_hex } from "./hex.wado";
+
+// The key and the signatures of RFC 6979 A.2.5.
+
+global D: String = "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721";
+global X: String = "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6";
+global Y: String = "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299";
+global SAMPLE: String = "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8";
+global TEST: String = "f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083";
+
+// The domain parameters of P-256 (SP 800-186 §3.2.1.3).
+
+global P: String = "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff";
+global N: String = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
+global N_MINUS_1: String = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550";
+global GX: String = "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296";
+global GY: String = "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
+global MINUS_GY: String = "b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a";
+
+global ZERO: String = "0000000000000000000000000000000000000000000000000000000000000000";
+global ONE: String = "0000000000000000000000000000000000000000000000000000000000000001";
+
+fn private_key(d: String) -> Result<P256PrivateKey, KeyError> {
+    return P256PrivateKey::from_bytes(&from_hex(d));
+}
+
+fn public_key(x: String, y: String) -> Result<P256PublicKey, KeyError> {
+    return P256PublicKey::from_coordinates(&from_hex(x), &from_hex(y));
+}
+
+test "derives the public key of RFC 6979" {
+    let key = private_key(D).unwrap().public_key();
+    assert key.x().to_hex() == X;
+    assert key.y().to_hex() == Y;
+}
+
+test "writes the signatures of RFC 6979" {
+    let key = private_key(D).unwrap();
+    assert key.sign(&"sample").to_hex() == SAMPLE;
+    assert key.sign(&"test").to_hex() == TEST;
+}
+
+// "The octet sequence representations MUST NOT be shortened to omit any leading
+// zero octets" (RFC 7518 §3.4). OpenSSL wrote these, with RFC 6979's nonces.
+
+test "keeps the leading zeros of r and s" {
+    let key = private_key(D).unwrap();
+    assert key.sign(&"281").to_hex() == "00b90dab5b04415f83c172342c846e03cbda843b2d074e4783a1c9761c7c71e12e6f4e00016c725df0c8ae84b36230aaceb69afa625442551852d8cdfad65467";
+    assert key.sign(&"192").to_hex() == "e9ad937bdbe95ea89251bc94492eb0c0c4294b535767e4b11461b5a3aa31927b0006c67bed7318cdc11cfdd1154d763f35298856c65f796c807efe7fbace64c2";
+}
+
+test "verifies a signature over its own message alone" {
+    let key = public_key(X, Y).unwrap();
+    assert key.verify(&"sample", &from_hex(SAMPLE));
+    assert !key.verify(&"test", &from_hex(SAMPLE));
+    assert !public_key(GX, GY).unwrap().verify(&"sample", &from_hex(SAMPLE));
+}
+
+test "refuses a signature of another length" {
+    let key = public_key(X, Y).unwrap();
+    assert !key.verify(&"sample", &from_hex(""));
+    assert !key.verify(&"sample", &from_hex(SAMPLE).as_byte_slice().slice(0, 63));
+    assert !key.verify(&"sample", &from_hex(SAMPLE + "00"));
+}
+
+test "the least and the greatest scalar give G and -G" {
+    let least = private_key(ONE).unwrap().public_key();
+    assert least.x().to_hex() == GX;
+    assert least.y().to_hex() == GY;
+    let greatest = private_key(N_MINUS_1).unwrap().public_key();
+    assert greatest.x().to_hex() == GX;
+    assert greatest.y().to_hex() == MINUS_GY;
+}
+
+test "a private key round-trips through its bytes" {
+    assert private_key(D).unwrap().to_bytes().to_hex() == D;
+}
+
+test "refuses a scalar out of range" {
+    assert private_key(ZERO) matches { Err(KeyError::OutOfRange) };
+    assert private_key(N) matches { Err(KeyError::OutOfRange) };
+    assert private_key("01") matches { Err(KeyError::Length) };
+}
+
+test "refuses coordinates that are not a point's" {
+    assert public_key(GX, GX) matches { Err(KeyError::NotOnCurve) };
+    assert public_key(ZERO, ZERO) matches { Err(KeyError::NotOnCurve) };
+    assert public_key(P, GY) matches { Err(KeyError::OutOfRange) };
+    assert public_key(GX, P) matches { Err(KeyError::OutOfRange) };
+    assert public_key(GX, "01") matches { Err(KeyError::Length) };
+    assert public_key("01", GY) matches { Err(KeyError::Length) };
+}
+
+test "two generated keys differ" {
+    assert P256PrivateKey::generate().to_bytes() != P256PrivateKey::generate().to_bytes();
+}
+
+test "a private key is left out of debug output" {
+    assert `${private_key(ONE).unwrap():?}` == "P256PrivateKey { .. }";
+}
+
+test "KeyError renders its reason" {
+    assert `${KeyError::Length}` == "a scalar or a coordinate is not 32 bytes";
+    assert `${KeyError::OutOfRange}` == "a scalar or a coordinate is out of range";
+    assert `${KeyError::NotOnCurve}` == "the point is not on the curve";
+}

@@ -358,6 +358,14 @@ impl LinearArray<u8> {
         self.len = len;
     }
 
+    /// Shortens the array to `len` bytes and keeps its block, so lengthening
+    /// it again within the block takes no memory.
+    pub fn truncate(&mut self, len: i32)
+        contract 0 <= len <= self.len()
+    {
+        self.len = len;
+    }
+
     /// Every byte `stream` delivers until its writer drops. A host copy lands
     /// in the array's own block, so no byte passes through the GC heap; a
     /// handler's items are copied in. The block takes `expected` bytes up

@@ -474,14 +474,19 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflatePiece.decode_piece_body` and `decode_piece_trailer`: the
   translated `InflateStream::decode_piece`, on a raw or zlib stream paused with
   the bytes from its stop kept unread, in its body (`Paused`) or in its trailer
-  (`PausedT`), copies those bytes and the next piece, a nonempty one, into a fresh block and
-  decodes on from the stop. It pauses again on all the input so far, ends where
+  (`PausedT`), copies those bytes and the next piece, a nonempty one, into the
+  stream's staging array, grown only where its block is too small, and decodes
+  on from the stop. It pauses again on all the input so far, ends where
   the spec's blocks through the piece end and the trailer reads whole (`Tail`),
   or fails with an error that run allows or on a trailer whose check fails
-  (`Bad`, `PieceOut`). Each way, the block is given back.
+  (`Bad`, `PieceOut`). Each way, the stream keeps the staging array beside the
+  output (`OutS`). Where it pauses, it keeps at most `unreadBits / 8` bytes
+  unread (`Live.unread`): the stop lies within a dynamic block's header, a
+  symbol, or a stored block's header of the input's end (`Near`). So a call
+  stages at most `stageMax` bytes, those and a piece of at most 64 KiB.
 - `TranslatedInflatePiece.decode_piece_header`: `decode_piece` on a zlib stream
   paused before its header with the bytes it holds kept unread (`PausedH`)
-  copies those bytes and the next piece into a fresh block and reads the header
+  copies those bytes and the next piece into the staging array and reads the header
   from them. It pauses again where the two hold fewer than the header's two
   bytes, fails on a header the spec does not read, and past one it reads
   decodes on into the body as `PieceOut` says (`PieceOutH`).
@@ -497,8 +502,13 @@ toolchain that the libraries the task builds import, those included.
   in pieces (`loop_ok`, `pass_ok`), returns what they wrote, and keeps the
   window (`CallOut`). It pauses on all the input, ends where the spec's blocks
   end on a prefix of it and the stream's trailer checks (`Done`), or fails as
-  `Bad` allows. Its heap grows with the fewer of the bytes `max_output` allows
-  and the bytes the spec writes from all the input.
+  `Bad` allows. It needs room under 4 GiB for the staging array, sized by `T`,
+  at least `stageMax` bytes and under 2^30, and for eight bytes per
+  byte the output may hold once the call returns: the fewer of the window it
+  kept plus what `max_output` allows, and what the spec's run holds from all
+  the input. The frontier's base, at least those eight
+  bytes per byte, stays where the stream opened it, since `keep_window` keeps
+  the output's block.
 - `TranslatedInflateHeader.update_header_ok`: one call of `update` on a
   nonempty input, from a zlib stream paused before its header, reads the header
   in its first pass, then goes as `update_ok` does under the window the header
@@ -528,11 +538,15 @@ toolchain that the libraries the task builds import, those included.
   allows, and never with `TruncatedDeflateData` (`Fails`). Where the spec ends
   a stream within all the pieces, and each call's `max_output` allows all it
   writes, no call fails and the calls end the stream. It needs every piece
-  nonempty, all the input under 2^30 bytes, and the blocks the calls hand out
-  to fit under 4 GiB together (`Fits`). `Fits` counts eight bytes for each byte
-  a call may write, the fewer of what its `max_output` allows and what the spec
-  writes from all the input so far, so it covers any `max_output`, the default
-  of `i32::MAX` included.
+  nonempty and under 2^30 bytes, `T` at least `stageMax` and below 2^30, and
+  each call to fit
+  under 4 GiB past one frontier base `fb` (`Room`, for every call: `Fits`).
+  `Room` counts the staging array, sized by `T`, and eight bytes for each byte
+  the call may hold: twice the window, and the fewer of what its `max_output`
+  allows and what the spec writes from all the input so far (`peak`). `fb` is
+  at least eight bytes for each of those too. So it
+  covers any `max_output`, the default of `i32::MAX` included, and any number
+  of calls.
 - `TranslatedInflateFeedZlib.update_split_zlib`: the same for a zlib stream
   `InflateStream::new` opens. The spec's run is `zrun`: an error where the
   header is one the spec rejects, and otherwise the blocks from byte 2 under

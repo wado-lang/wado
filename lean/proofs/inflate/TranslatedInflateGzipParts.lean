@@ -271,7 +271,7 @@ theorem decode_parts_gzip {input : Input} {D : ByteArray} {a Pi mi Q : Nat} {o :
     (hc : ∀ p, gloop D gp a = .body p → CapOk (Zlib.Resume.rest ⟨D, W⟩ ⟨p * 8, .empty⟩) 0 Lc) {bytes : Arr}
     (z : IS) (hfmt : z.format = .Gzip) (hk : z.keeps_header = false) (hpart : z.part = toPart gp)
     (hn : z.state.next = 0) (hB : Base z.state D a Q) (hho : z.state.hold = 0) (hbits : z.state.bits = 0)
-    (hfx : z.state.fixed = false) (hblk : z.block = .None) (hds : D.size < 2 ^ 31)
+    (hfx : z.state.fixed = false) (hblk : z.block = .None) (hds : D.size - a < 2 ^ 31)
     (hout : z.output = outWith o bytes 0) (hck : z.checksum = chkOf .Gzip .empty) (htot : z.total = 0)
     (hFo : 2 ^ 31 < F) :
     Reaches F («core:deflate/core:deflate/InflateStream::decode_parts» z input)

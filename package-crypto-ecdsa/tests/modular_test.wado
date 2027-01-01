@@ -1,0 +1,35 @@
+// The ends of the range, where a carry or a borrow crosses every limb.
+
+use { Coordinate, Scalar } from "../src/p256.wado";
+
+test "coordinates wrap at either end" {
+    let zero = Coordinate::zero();
+    let one = Coordinate::one();
+    let greatest = zero - one;
+    assert greatest + one == zero;
+    assert greatest * greatest == one;
+    assert greatest + greatest == greatest - one;
+    assert greatest.to_bytes().to_hex() == "ffffffff00000001000000000000000000000000fffffffffffffffffffffffe";
+}
+
+test "scalars wrap at either end" {
+    let zero = Scalar::zero();
+    let one = Scalar::one();
+    let greatest = zero - one;
+    assert greatest + one == zero;
+    assert greatest * greatest == one;
+    assert greatest.to_bytes().to_hex() == "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550";
+}
+
+test "a number past the modulus is reduced, or refused" {
+    let past = ByteList::filled(32, 0xff);
+    assert Scalar::parse(past.as_byte_slice()) matches { null };
+    // 2^256 - 1 - n.
+    assert Scalar::reduce(past.as_byte_slice()).to_bytes().to_hex() == "00000000ffffffff00000000000000004319055258e8617b0c46353d039cdaae";
+}
+
+test "an inverse undoes its residue, and zero has none" {
+    let three = Scalar::of([3, 0, 0, 0, 0, 0, 0, 0]);
+    assert three * three.inverse() == Scalar::one();
+    assert Scalar::zero().inverse().is_zero();
+}

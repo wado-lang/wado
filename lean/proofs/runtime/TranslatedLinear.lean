@@ -91,27 +91,14 @@ theorem drop_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl,
       realloc_null_ok mem F h, pure, StateT.pure, ReaderT.pure, Except.pure]
 
-/-- What a drop as `drop_ok` runs it leaves of memory: its size, its cells and
-every other block's bytes. -/
-theorem drop_keeps {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem mem' : Mem} {F P B : Nat}
-    (h : Heap bs bins fr mem) (ho : Owns mem P B)
-    (hd : «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
-      { ptr := Int32.ofNat P, bytes := Int32.ofNat B } mem F = .ok ((), mem')) :
-    mem'.bytes.size = mem.bytes.size ∧ mem'.cells = mem.cells ∧ KeepsOthers mem mem' P := by
-  simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN», pure_bind]
-    at hd
-  rcases ho with hb | ⟨rfl, rfl⟩
-  · obtain ⟨m1, -, -, hr, -, -, hsz, hc, -, -, hk, -⟩ := realloc_free_ok mem F P B h hb (Int32.ofNat B) 16
-    simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hr, pure, StateT.pure, ReaderT.pure, Except.pure,
-      Except.ok.injEq, Prod.mk.injEq, true_and] at hd
-    subst hd
-    exact ⟨hsz, hc, hk⟩
-  · simp only [bind, StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl,
-      realloc_null_ok mem F h, pure, StateT.pure, ReaderT.pure, Except.pure, Except.ok.injEq, Prod.mk.injEq,
-      true_and] at hd
-    subst hd
-    exact ⟨rfl, rfl, fun _ _ _ _ _ _ _ => ⟨rfl, rfl⟩⟩
-
+/-- Dropping the null block leaves memory as it was. -/
+theorem drop_null {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
+    (h : Heap bs bins fr mem) :
+    «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+      { ptr := Int32.ofNat 0, bytes := Int32.ofNat 0 } mem F = .ok ((), mem) := by
+  simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN», bind,
+    StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl, realloc_null_ok mem F h, pure,
+    StateT.pure, ReaderT.pure, Except.pure]
 
 /-! ## Reading an element -/
 
@@ -349,27 +336,24 @@ theorem write_bytes_runs (lin : Lin) (P n : Nat) (hp : lin.block.ptr = Int32.ofN
   exact Runs.bind (to_memory_runs r d (a + start) (P + «at») F mem0 hd (by omega) (by omega) hP hF)
     (Runs.pure _ _ _)
 
-/-- `unwritten` of `n` bytes hands out a block `realloc` allocates, as
-`realloc_alloc_ok` says. -/
-theorem unwritten_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F n : Nat)
-    (h : Heap bs bins fr mem) (hn0 : 0 < n) (hn : n < 2 ^ 31) (hF : bs.length + 33 < F)
-    (hroom : fr + wide n < 2 ^ 32) :
-    ∃ mem' p bs' bins' fr', «core:linear/core:linear/LinearArray<u8>::unwritten» (Int32.ofNat n) mem F =
-        .ok (linAt p n, mem') ∧ Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide n ∧
-      mem'.blocks = (p, n) :: mem.blocks ∧ p + n ≤ mem'.bytes.size ∧ p + n < 2 ^ 32 ∧
-      mem.bytes.size ≤ mem'.bytes.size ∧ (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ p ∨ p + n ≤ q) ∧
-      mem'.cells = mem.cells ∧ KeepsOthers mem mem' p := by
-  obtain ⟨mem', p, bs', bins', fr', hR, hH, hfr, hbl, hpb, hsz, hap, -, hc, -, hk, -⟩ :=
-    realloc_alloc_ok mem F n h (Int32.ofNat 0) (Int32.ofNat 16) hn0 hn hF hroom
-  have hb := hH.block (show (p, n) ∈ mem'.blocks by rw [hbl]; exact List.mem_cons_self)
-  have hdiv : (WDiv.div (Int32.ofNat 2147483647) (Int32.ofNat 1) : M Int32) = pure (Int32.ofNat 2147483647) := rfl
-  refine ⟨mem', p, bs', bins', fr', ?_, hH, hfr, hbl, hpb, hb.2.2.2, hsz, hap, hc, hk⟩
-  simp (disch := omega) only [«core:linear/core:linear/LinearArray<u8>::unwritten», hdiv,
+/-- Truncated to nothing, an array keeps its block. -/
+theorem truncate_ok (a : «core:linear/LinearArray<u8>») (n : Nat) (hl : a.len = Int32.ofNat n) (hn : n < 2 ^ 31)
+    (mem : Mem) (F : Nat) :
+    «core:linear/core:linear/LinearArray<u8>::truncate» a (Int32.ofNat 0) mem F =
+      .ok (((), { a with len := Int32.ofNat 0 }), mem) := by
+  simp (disch := omega) only [«core:linear/core:linear/LinearArray<u8>::truncate»,
+    «core:linear/core:linear/LinearArray<u8>::truncate$unchecked», «core:linear/core:linear/LinearArray<u8>::len»,
+    hl, i32_le, Nat.zero_le, decide_true, ↓reduceIte, pure_bind]
+  rfl
+
+/-- An empty array holds no block, so making one leaves memory as it was. -/
+theorem empty_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
+    (h : Heap bs bins fr mem) :
+    «core:linear/core:linear/LinearArray<u8>::filled» 0 0 mem F = .ok (linAt 0 0, mem) := by
+  have hr := realloc_null_ok mem F h 0 16
+  simp only [«core:linear/core:linear/LinearArray<u8>::filled», «core:linear/core:linear/LinearArray<u8>::filled$unchecked»,
     «core:linear/core:linear/LinearArray<u8>::unwritten$unchecked», «core:linear/ALIGN», Builtin.size_of,
-    show Bits.width UInt8 = 1 from rfl, i32_lit, i32_le, i32_mul, Nat.zero_le, Nat.mul_one, decide_true,
-    Bool.true_and, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, show n ≤ 2147483647 by omega]
-  rw [show (0 : Int32) = Int32.ofNat 0 from rfl] at hR
-  simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hR, cast_u32_i32, pure, StateT.pure, ReaderT.pure,
-    Except.pure]
+    show Bits.width UInt8 = 1 from rfl, pure_bind]
+  simp [bind, StateT.bind, ReaderT.bind, Except.bind, hr, pure, StateT.pure, ReaderT.pure, Except.pure, WDiv.div]
 
 end TranslatedLinear

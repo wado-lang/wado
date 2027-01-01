@@ -36,7 +36,7 @@ use crate::process_host::{
 };
 use crate::random;
 use crate::timezone::add_to_linker as add_timezone_to_linker;
-use crate::tls_trust::{build_root_cert_store, install_default_crypto_provider};
+use crate::tls_trust::client_config;
 use crate::worker_host::{
     WorkerState, WorkerView, WorkersCtx, add_to_linker as add_worker_to_linker,
 };
@@ -69,13 +69,8 @@ struct WadoTlsProvider {
 
 impl WadoTlsProvider {
     fn shared() -> Self {
-        static CONFIG: LazyLock<Arc<rustls::ClientConfig>> = LazyLock::new(|| {
-            install_default_crypto_provider();
-            let config = rustls::ClientConfig::builder()
-                .with_root_certificates(build_root_cert_store())
-                .with_no_client_auth();
-            Arc::new(config)
-        });
+        static CONFIG: LazyLock<Arc<rustls::ClientConfig>> =
+            LazyLock::new(|| Arc::new(client_config()));
         Self {
             client_config: Arc::clone(&CONFIG),
         }
