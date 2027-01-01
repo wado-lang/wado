@@ -1,15 +1,10 @@
-// Positive coverage for every divergence shape `block_always_exits`
-// recognises. Each function declares a non-Unit return type and never
-// falls through — the validator must accept all of them.
+// A value-returning body needs no trailing `return` where no path reaches its
+// end:
 //
 //   * `loop` whose only exit is a `return`
 //   * `loop { break … }` followed by an explicit `return`
 //   * `match` with all arms diverging
 //   * labeled block whose body always returns
-//
-// Without these tests, a regression that re-tightened `block_always_exits`
-// to a less complete walk would silently break stdlib patterns
-// (`IterFilter::next`, `Iterator::for_each`, effect-handler `resume`, …).
 
 use { Stdout, println } from "core:cli";
 

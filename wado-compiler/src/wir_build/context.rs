@@ -270,7 +270,8 @@ impl<'a> WirContext<'a> {
             if let nir::ReturnAbi::MultiValue { fields } = &f.return_abi {
                 multi_value_return_funcs.insert(id(), fields.clone());
             }
-            for (param_idx, param) in f.params.iter().enumerate() {
+            let params = f.signature.iter().flat_map(|s| &s.params);
+            for (param_idx, param) in params.enumerate() {
                 let nir::ParamAbi::MultiValue {
                     fields,
                     through_ref,

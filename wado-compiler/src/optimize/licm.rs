@@ -244,31 +244,29 @@ pub fn apply_licm(
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Licm, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        let Some(body) = &func.body else {
-            return false;
-        };
-        let has_checks = may_hold_checks(body);
-        if !has_checks && !body_contains_loop(body) {
-            return false;
-        }
-        let params = FrameParam::of(&func.params);
-        let rule = LicmRule {
-            structs: &structs,
-            is_moved,
-            effects: &effects,
-            params: &params,
-            applied: Cell::new(false),
-        };
         let id = func.id;
-        let FuncParts {
+        let Some(FuncParts {
             body,
             locals,
             params,
             address_taken_locals,
             name,
             ..
-        } = func.parts();
-        let body = body.expect("checked above");
+        }) = func.parts()
+        else {
+            return false;
+        };
+        let has_checks = may_hold_checks(body);
+        if !has_checks && !body_contains_loop(body) {
+            return false;
+        }
+        let rule = LicmRule {
+            structs: &structs,
+            is_moved,
+            effects: &effects,
+            params: &FrameParam::of(params),
+            applied: Cell::new(false),
+        };
         let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
         let licm_changed = engine.run(&[&rule]);
         // Condition implication shares licm's session: licm hoists only

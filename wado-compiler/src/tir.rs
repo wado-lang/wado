@@ -11,6 +11,7 @@ use crate::builtin_facts::{BuiltinFacts, ParamShape, ReturnShape, SideEffect, St
 use crate::call_args::CallArgs;
 use crate::canonical::CmCallTarget;
 use crate::compiler_item::CompilerItem;
+use crate::divergence::tir_block_always_exits;
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{AstId, MAX_GENERIC_PARAMS, NamePolicy, RangeKind, RestClause, Visibility};
@@ -1024,6 +1025,7 @@ impl MarkCell {
     const SUBSCRIPT: u16 = 1024;
     const UNWRITTEN: u16 = 2048;
     const GUARD: u16 = 4096;
+    const REFILLS: u16 = 8192;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1040,6 +1042,7 @@ impl MarkCell {
             subscript: bits & Self::SUBSCRIPT != 0,
             unwritten: bits & Self::UNWRITTEN != 0,
             guard: bits & Self::GUARD != 0,
+            refills: bits & Self::REFILLS != 0,
         }
     }
 
@@ -1058,6 +1061,7 @@ impl MarkCell {
             (marks.subscript, Self::SUBSCRIPT),
             (marks.unwritten, Self::UNWRITTEN),
             (marks.guard, Self::GUARD),
+            (marks.refills, Self::REFILLS),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1119,8 +1123,8 @@ pub struct ExprMarks {
     /// its receiver may lend it, and a read of a binding reify made that hands
     /// its value on.
     pub taken: bool,
-    /// An element a subscript reads, which its container keeps: a place in
-    /// what it reads, never a temporary.
+    /// What a projection lends, an element a subscript reads among it: a place
+    /// in what it reads, never a temporary.
     pub element: bool,
     /// The `&mut` of a binding a closure captures mutably, which the closure
     /// holds and reads the binding through: the binding itself to the move
@@ -1148,6 +1152,9 @@ pub struct ExprMarks {
     /// The guard of a `matches`, which stands as its arm's body. The move check
     /// lends it what the pattern binds, as it does an arm's `guard`.
     pub guard: bool,
+    /// An assignment to a variable some path here moved a value out of. The
+    /// storage the variable held is another's, so it is never written in place.
+    pub refills: bool,
 }
 
 impl TirExpr {
@@ -2303,11 +2310,11 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
 
 /// Value-yielding type of a block: the last statement decides, except that a
 /// two-branch `If` needs its branches to agree (or one to be `Never`)
-/// and falls back to `Unit`, and a diverging `Return` / `Break` / `Continue`
-/// yields `Never`. The elaborator enforces the agreement rule while typing the
-/// surrounding expression, so a mismatch here is already reported.
+/// and falls back to `Unit`. A block that yields no value and whose end no path
+/// reaches is `Never`. The elaborator enforces the agreement rule while typing
+/// the surrounding expression, so a mismatch here is already reported.
 pub fn block_result_type(tt: &TypeTable, block: &TirBlock) -> TypeId {
-    block
+    let tail = block
         .stmts
         .last()
         .and_then(|s| match &s.kind {
@@ -2321,12 +2328,14 @@ pub fn block_result_type(tt: &TypeTable, block: &TirBlock) -> TypeId {
                 block_result_type(tt, then_block),
                 block_result_type(tt, else_block),
             ),
-            TirStmtKind::Return { .. } | TirStmtKind::Break { .. } | TirStmtKind::Continue => {
-                Some(TypeTable::NEVER)
-            }
             _ => None,
         })
-        .unwrap_or(TypeTable::UNIT)
+        .unwrap_or(TypeTable::UNIT);
+    if tail == TypeTable::UNIT && tir_block_always_exits(tt, block) {
+        TypeTable::NEVER
+    } else {
+        tail
+    }
 }
 
 impl TirStmtKind {

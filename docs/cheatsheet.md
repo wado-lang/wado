@@ -113,7 +113,7 @@ Wado↔CM type correspondence at the boundary is in [the spec](./spec-components
 
 See [the spec](./spec-memory.md#value-semantics).
 
-Wado uses Wasm GC for memory management. There is no borrow checker or lifetime annotations. Primitives and composite types have value semantics: assignment creates a copy. Reference types (`&T`, `&mut T`) share the underlying value.
+Wado uses Wasm GC for memory management. There are no lifetime annotations. Every type but a `Shared` has value semantics: a plain use is a copy, which the compiler elides where it can. `&x` and `&mut x` [lend](#lending) a value, and [`move x`](#affine-types) hands it over; neither ever copies.
 
 ## Literals
 
@@ -2176,7 +2176,6 @@ let sig = to_bytes_canonical(&p);            // deterministic, for COSE/CWT
   `merge` layers one over another
 - [`core:base64`](./stdlib-core-base64.md) — base64 encoding and decoding
 - [`core:digest`](./stdlib-core-digest.md) — cryptographic hashes and HMAC (SHA-256)
-- [`core:jwt`](./stdlib-core-jwt.md) — JSON Web Tokens over JWS Compact (`HS256`)
 - [`core:deflate`](./stdlib-core-deflate.md) — DEFLATE compression, raw or in
   the zlib and gzip formats
 - [`core:simd`](./stdlib-core-simd.md) — Wasm 128-bit SIMD, incl. Relaxed SIMD

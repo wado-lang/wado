@@ -13,6 +13,9 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
+use super::control_flow::return_values;
+use super::expr::Tail;
+use super::flow::Body;
 use super::item::reaches_location;
 use super::typecheck::LendHint;
 use super::types::{FunctionContext, LendTaken, TypeError};
@@ -127,30 +130,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             expected_type.map(|expected| self.open_fn_bound(expected).unwrap_or(expected));
         let expected_fn = self.tysys.extract_expected_fn(signature_from);
 
-        // Walk params + body so their facts land on `ModuleSemantics`.
-        let mut closure_ctx = FunctionContext::new_closure(TypeTable::UNKNOWN, ctx);
-        // In a default that reads the site's location, its holder's site
-        // parameters reach the closure only by capture.
-        if reaches_location(&closure.body) {
-            for (name, _) in site_params(&mut self.tysys.type_table.borrow_mut()) {
-                let _ = closure_ctx.lookup_or_capture(name);
-            }
-        }
-
         let params: Vec<(String, TypeId)> = closure
             .params
             .iter()
             .enumerate()
             .map(|(i, p)| {
                 let type_id = self.closure_param_type(p, i, expected_type, expected_fn.as_ref());
-                self.bind_local(
-                    &mut closure_ctx,
-                    p.id,
-                    &p.name,
-                    p.name_span,
-                    p.is_mut,
-                    type_id,
-                );
                 (p.name.clone(), type_id)
             })
             .collect();
@@ -163,56 +148,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // and the closure's body determines it: `fold(0, |acc, x| acc + x)`.
         let body_expected = declared_return.or_else(|| {
             expected_fn.as_ref().map(|ef| ef.return_type).filter(|&rt| {
-                !matches!(
-                    self.tysys.type_table.borrow().get(rt),
-                    ResolvedType::TypeParam { .. }
-                )
+                rt != TypeTable::UNKNOWN
+                    && !matches!(
+                        self.tysys.type_table.borrow().get(rt),
+                        ResolvedType::TypeParam { .. }
+                    )
             })
         });
-        // Seed the closure's return type before walking the body, so a `?`
-        // operator in the body (which checks `ctx.return_type` for
-        // Result/Option) resolves against the real return type instead of the
-        // UNKNOWN placeholder. Symmetric to the same seeding in
-        // `reify_closure`.
-        if let Some(rt) = body_expected {
-            closure_ctx.return_type = rt;
+        let mut walked = None;
+        let return_type = self.resolve_branching(body_expected, |this, expected| {
+            let mut closure_ctx = this.closure_frame(closure, &params, ctx);
+            let resolved = this.resolve_closure_body(closure, &mut closure_ctx, expected);
+            walked = Some(closure_ctx);
+            resolved
+        });
+        let return_type = declared_return.unwrap_or(return_type);
+        let closure_ctx = walked.expect("the body is walked at least once");
+        self.check_loop_jumps(Body::Expr(&closure.body));
+        if let ast::Expr::Block(block) = &closure.body {
+            self.check_missing_return(return_type, block, closure.span);
         }
-        // A block body is a function body: its last statement is a
-        // statement, its type comes from its `return`s or else from the type
-        // its context expects, and it owes one on every path that does not
-        // diverge. A single-expression body (`|c|
-        // c.to_ascii_uppercase()`) is its value.
-        let return_type = match &closure.body {
-            ast::Expr::Block(block) => {
-                self.resolve_block(block, &mut closure_ctx, None);
-                // A closure body is its own label stack: a loop around the
-                // closure binds no `break` / `continue` written inside it.
-                self.validate_loop_jumps_ast(Some(block));
-                let body_type = if self.ast_block_always_exits(block) {
-                    TypeTable::NEVER
-                } else {
-                    TypeTable::UNIT
-                };
-                self.record_expression_type(closure.body.id(), body_type);
-                let mut return_types = self.ast_return_types_in_block(block);
-                self.settle_branch_holes(&mut return_types, None);
-                let return_type = declared_return
-                    .or(return_types.first().copied())
-                    .or(self.settled_result_expectation(body_expected))
-                    .unwrap_or(body_type);
-                self.check_missing_return(return_type, block, closure.span);
-                return_type
-            }
-            body => {
-                let body_type = self.resolve_expr(body, &mut closure_ctx, body_expected);
-                // A diverging body returns what its context expects, as a
-                // block body's does: its type is not the closure's to settle.
-                let diverged_into = body_expected.filter(|_| body_type == TypeTable::NEVER);
-                declared_return.or(diverged_into).unwrap_or(body_type)
-            }
-        };
 
-        let (captures, lent) = self.settle_captures(&closure_ctx, ctx);
+        // `&|…| …` lasts no longer than what it is written in.
+        let only_lent = ctx.lend_site.is_some_and(|site| {
+            site.expr == closure.id && matches!(site.taken, LendTaken::Ref | LendTaken::MutRef)
+        });
+        let (captures, lent) = self.settle_captures(&closure_ctx, ctx, only_lent);
         if let Some(lend) = &lent {
             self.check_lent(closure.id, closure.span, lend, ctx);
         }
@@ -253,13 +214,102 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         func_type
     }
 
+    /// A frame for one walk of `closure`'s body, its parameters bound.
+    fn closure_frame(
+        &mut self,
+        closure: &ast::ClosureExpr,
+        params: &[(String, TypeId)],
+        ctx: &FunctionContext,
+    ) -> FunctionContext {
+        let mut frame = FunctionContext::new_closure(TypeTable::UNKNOWN, ctx);
+        // In a default that reads the site's location, its holder's site
+        // parameters reach the closure only by capture.
+        if reaches_location(&closure.body) {
+            for (name, _) in site_params(&mut self.tysys.type_table.borrow_mut()) {
+                let _ = frame.lookup_or_capture(name);
+            }
+        }
+        for (p, (name, type_id)) in closure.params.iter().zip(params) {
+            self.bind_local(&mut frame, p.id, name, p.name_span, p.is_mut, *type_id);
+        }
+        frame
+    }
+
+    /// The type `closure` returns, `expected` at its use, beside that of each
+    /// exit from its body. A block body is a function body: its last statement
+    /// is a statement, so its exits are its `return`s. Any other body is its
+    /// value (`|c| c.to_ascii_uppercase()`), one more exit.
+    fn resolve_closure_body(
+        &mut self,
+        closure: &ast::ClosureExpr,
+        ctx: &mut FunctionContext,
+        expected: Option<TypeId>,
+    ) -> (TypeId, Vec<TypeId>) {
+        // What a `return` and a `?` in the body answer to, as reify seeds it.
+        ctx.return_type = expected.unwrap_or(TypeTable::UNKNOWN);
+        let overlays_before = self.tuple_overlay_counts();
+        let (body_type, tail) = match &closure.body {
+            ast::Expr::Block(block) => {
+                self.resolve_block(block, ctx, None);
+                let body_type = if self.ast_block_always_exits(block) {
+                    TypeTable::NEVER
+                } else {
+                    TypeTable::UNIT
+                };
+                self.record_expression_type(closure.body.id(), body_type);
+                (body_type, None)
+            }
+            body => {
+                let type_id = self.resolve_expr(body, ctx, expected);
+                let tail = Tail {
+                    body: Body::Expr(body),
+                    type_id,
+                    span: body.span(),
+                };
+                (type_id, Some(tail))
+            }
+        };
+        let mut types: Vec<TypeId> = tail.iter().map(|t| t.type_id).collect();
+        types.extend(ctx.returns.iter().map(|exit| exit.type_id));
+        let agreed = if types.is_empty() {
+            None
+        } else if expected.is_some_and(|t| !self.exits_settle(t)) {
+            // Each `return` was checked against it.
+            self.settle_branch_holes(&mut types, None);
+            let table = self.tysys.type_table.borrow();
+            types
+                .iter()
+                .copied()
+                .find(|&t| t != TypeTable::NEVER && !table.is_indefinite(t))
+        } else {
+            let values = return_values(&closure.body);
+            Some(self.unify_exits(&values, &ctx.returns, tail, None, &overlays_before))
+        };
+        // One that never completes returns what its context expects.
+        let return_type = agreed
+            .filter(|&t| t != TypeTable::NEVER)
+            .or(expected.filter(|&t| !self.type_has_infer_hole(t)))
+            .unwrap_or(body_type);
+        (return_type, types)
+    }
+
+    /// Whether a body returning `return_type` leaves what it returns to its
+    /// exits: a closure's may be unknown, or hold a variable they answer.
+    pub(super) fn exits_settle(&self, return_type: TypeId) -> bool {
+        return_type == TypeTable::UNKNOWN || self.type_has_infer_hole(return_type)
+    }
+
     /// How the closure whose body `closure_ctx` walked holds each variable it
     /// captures, and what it is lent. `ctx`, the frame that makes the closure,
     /// captures and writes what it only reaches from a frame of its own.
+    ///
+    /// A closure that may outlast a lend copies what the lent name names. One
+    /// that is itself `only_lent` cannot, and holds the lend.
     fn settle_captures(
         &self,
         closure_ctx: &FunctionContext,
         ctx: &mut FunctionContext,
+        only_lent: bool,
     ) -> (Vec<CaptureEntry>, Option<ClosureLend>) {
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         let mut lent: Option<ClosureLend> = None;
@@ -268,6 +318,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|(name, binding)| {
                 let type_id = self.apply_infer_holes(binding.type_id);
                 let is_affine = self.tysys.is_affine(type_id, &affine_params);
+                let referent = self.tysys.type_table.borrow().referent(type_id);
+                let names_copyable =
+                    referent.is_some_and(|lent| !self.tysys.is_affine(lent, &affine_params));
                 let mut table = self.tysys.type_table.borrow_mut();
                 let reason = if closure_ctx.written_captures.contains(name) {
                     ctx.record_written(name);
@@ -289,7 +342,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         reason,
                     });
                 }
-                let mode = if !binding.is_mut {
+                let mode = if reason.is_none() && names_copyable && !only_lent {
+                    CaptureMode::CopiedLend
+                } else if !binding.is_mut {
                     CaptureMode::Unchanging
                 } else if reason == Some(LendReason::Written) || is_affine {
                     CaptureMode::Lent(table.make_mut_ref(type_id))

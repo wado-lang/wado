@@ -1,0 +1,191 @@
+//! The curve P-256 (SP 800-186 §3.2.1.3): `y^2 = x^3 - 3x + b` over the integers
+//! modulo `p`, a group of prime order `n`.
+//!
+//! A point is held in projective coordinates, `(X : Y : Z)` for
+//! `(X / Z, Y / Z)`, and the identity is `(0 : 1 : 0)`. The addition formulas
+//! are complete: they have no exceptional pair of points, so no branch is needed
+//! for the identity or for equal points. They are Algorithms 4 and 6 of Renes,
+//! Costello and Batina, "Complete addition formulas for prime order elliptic
+//! curves" (2016).
+
+use { Limbs, Modulus, Prime, Residue } from "./modular.wado";
+
+global P: Modulus = Modulus::new([0xffffffff, 0xffffffff, 0xffffffff, 0, 0, 0, 1, 0xffffffff]);
+global N: Modulus = Modulus::new(
+    [0xfc632551, 0xf3b9cac2, 0xa7179e84, 0xbce6faad, 0xffffffff, 0xffffffff, 0, 0xffffffff],
+);
+global B: Coordinate = Coordinate::of([
+    0x27d2604b, 0x3bce3c3e, 0xcc53b0f6, 0x651d06b0, 0x769886bc, 0xb3ebbd55, 0xaa3a93e7, 0x5ac635d8,
+]);
+
+/// The prime the coordinates are taken modulo.
+internal struct FieldPrime {
+}
+
+impl Prime for FieldPrime {
+    fn modulus() -> &Modulus {
+        yield &P;
+    }
+}
+
+/// The order of the group, which scalars are taken modulo.
+internal struct GroupOrder {
+}
+
+impl Prime for GroupOrder {
+    fn modulus() -> &Modulus {
+        yield &N;
+    }
+}
+
+internal type Coordinate = Residue<FieldPrime>;
+internal type Scalar = Residue<GroupOrder>;
+
+internal struct Point {
+    x: Coordinate,
+    y: Coordinate,
+    z: Coordinate,
+}
+
+/// The multiples of a point that a 4-bit window selects from: `[0]P ..= [15]P`.
+internal struct Multiples {
+    points: List<Point>,
+}
+
+/// The multiples of the base point `G`.
+internal global BASE: Multiples = Point {
+    x: Coordinate::of([0xd898c296, 0xf4a13945, 0x2deb33a0, 0x77037d81, 0x63a440f2, 0xf8bce6e5, 0xe12c4247, 0x6b17d1f2]),
+    y: Coordinate::of([0x37bf51f5, 0xcbb64068, 0x6b315ece, 0x2bce3357, 0x7c0f9e16, 0x8ee7eb4a, 0xfe1a7f9b, 0x4fe342e2]),
+    z: Coordinate::one(),
+}.multiples();
+
+impl Point {
+    /// The point `(x, y)`, or `null` when it is not on the curve. It is
+    /// never the identity, which has no such coordinates.
+    internal fn from_affine(x: Coordinate, y: Coordinate) -> Option<Point> {
+        let z = Coordinate::one();
+        let residual = y * y - (x * x * x - (x + x + x) + B);
+        if !residual.is_zero() {
+            return null;
+        }
+        return Option::Some(Point { x, y, z });
+    }
+
+    fn identity() -> Point {
+        return Point {
+            x: Coordinate::zero(),
+            y: Coordinate::one(),
+            z: Coordinate::zero(),
+        };
+    }
+
+    /// The coordinates `(x, y)`, or `null` for the identity, which has none.
+    internal fn to_affine(&self) -> Option<[Coordinate, Coordinate]> {
+        if self.z.is_zero() {
+            return null;
+        }
+        let inverse = self.z.inverse();
+        return Option::Some([self.x * inverse, self.y * inverse]);
+    }
+
+    internal fn multiples(&self) -> Multiples {
+        let mut points: List<Point> = [Point::identity()];
+        for let i of 1..<16 {
+            points.push(points[i - 1].plus(&self));
+        }
+        return Multiples { points };
+    }
+
+    /// `a` where `mask` is 1 and `b` where it is 0, reading both.
+    fn select(mask: u32, a: &Point, b: &Point) -> Point {
+        return Point {
+            x: Coordinate::select(mask, &a.x, &b.x),
+            y: Coordinate::select(mask, &a.y, &b.y),
+            z: Coordinate::select(mask, &a.z, &b.z),
+        };
+    }
+
+    /// Algorithm 4.
+    fn plus(&self, other: &Point) -> Point {
+        let mut t0 = self.x * other.x;
+        let mut t1 = self.y * other.y;
+        let mut t2 = self.z * other.z;
+        let t3 = (self.x + self.y) * (other.x + other.y) - (t0 + t1);
+        let t4 = (self.y + self.z) * (other.y + other.z) - (t1 + t2);
+        let mut y3 = (self.x + self.z) * (other.x + other.z) - (t0 + t2);
+        let mut x3 = y3 - B * t2;
+        x3 = x3 + (x3 + x3);
+        let mut z3 = t1 - x3;
+        x3 = t1 + x3;
+        t2 = t2 + t2 + t2;
+        y3 = B * y3 - t2 - t0;
+        y3 = y3 + y3 + y3;
+        t0 = t0 + t0 + t0 - t2;
+        t1 = t4 * y3;
+        t2 = t0 * y3;
+        y3 = x3 * z3 + t2;
+        x3 = t3 * x3 - t1;
+        z3 = t4 * z3 + t3 * t0;
+        return Point { x: x3, y: y3, z: z3 };
+    }
+
+    /// Algorithm 6.
+    fn double(&self) -> Point {
+        let mut t0 = self.x * self.x;
+        let t1 = self.y * self.y;
+        let mut t2 = self.z * self.z;
+        let mut t3 = self.x * self.y;
+        t3 = t3 + t3;
+        let mut z3 = self.x * self.z;
+        z3 = z3 + z3;
+        let mut y3 = B * t2 - z3;
+        y3 = y3 + y3 + y3;
+        let mut x3 = t1 - y3;
+        y3 = (t1 + y3) * x3;
+        x3 = x3 * t3;
+        t2 = t2 + t2 + t2;
+        z3 = B * z3 - t2 - t0;
+        z3 = z3 + z3 + z3;
+        t0 = (t0 + t0 + t0 - t2) * z3;
+        y3 = y3 + t0;
+        t0 = self.y * self.z;
+        t0 = t0 + t0;
+        x3 = x3 - t0 * z3;
+        z3 = t0 * t1;
+        z3 = z3 + z3;
+        z3 = z3 + z3;
+        return Point { x: x3, y: y3, z: z3 };
+    }
+}
+
+impl Multiples {
+    /// `[digit]P`. Every entry is read, so the memory touched does not tell
+    /// which one was wanted.
+    fn select(&self, digit: u32) -> Point {
+        let mut out = self.points[0];
+        for let i of 1..<16 {
+            let difference = i as u32 ^ digit;
+            // It is less than 16, so taking 1 borrows only from 0.
+            out = Point::select(difference - 1 >> 31, &self.points[i], &out);
+        }
+        return out;
+    }
+}
+
+/// The sum of `[k]P` over `terms`, for the price of one run of doublings.
+internal fn multiply(terms: List<[Scalar, Multiples]>) -> Point {
+    let digits = terms.into_iter().map(|term| term.0.to_limbs()).collect();
+    let mut out = Point::identity();
+    for let i of 0..<64 {
+        out = out.double().double().double().double();
+        for let t of 0..<terms.len() {
+            out = out.plus(&terms[t].1.select(window(&digits[t], i)));
+        }
+    }
+    return out;
+}
+
+/// The `i`th 4-bit digit from the most significant.
+fn window(limbs: &Limbs, i: i32) -> u32 {
+    return limbs[7 - i / 8] >> (28 - i % 8 * 4) as u32 & 15;
+}

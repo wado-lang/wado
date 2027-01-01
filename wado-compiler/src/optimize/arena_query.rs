@@ -2083,10 +2083,11 @@ fn node_yields_value(engine: &Engine, node: NodeRef) -> bool {
     // WIR sizes a value region from the owning expression's own type, so a
     // branch of a non-unit one yields whether or not anything reads it. A
     // unit-typed owner still yields where its own position recovers a value,
-    // which is what the walk answers.
-    let inherits = |pe| {
-        engine.body.exprs[pe].type_id != TypeTable::UNIT
-            || node_yields_value(engine, NodeRef::Expr(pe))
+    // which is what the walk answers. One of type `!` yields nowhere.
+    let inherits = |pe| match engine.body.exprs[pe].type_id {
+        TypeTable::NEVER => false,
+        TypeTable::UNIT => node_yields_value(engine, NodeRef::Expr(pe)),
+        _ => true,
     };
     match parent {
         NodeRef::Expr(pe) => match &engine.body.exprs[pe].kind {

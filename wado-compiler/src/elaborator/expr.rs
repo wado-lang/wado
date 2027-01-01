@@ -33,7 +33,7 @@ use super::typecheck::{
     LendHint, MeetRules, SlotFrame, TypeCheckResult, admits_condition, check_assignable, equations,
 };
 use super::types::TypeLookup;
-use super::types::{CallableKind, FunctionContext, TypeError, VarRef};
+use super::types::{CallableKind, Exit, FunctionContext, TypeError, VarRef};
 use super::tysys::TypeSystem;
 use super::util;
 use crate::ast::{RangeExpr, Visibility};
@@ -41,10 +41,10 @@ use crate::compiler_item::CompilerItem;
 use crate::const_eval::{Value, eval_cast, is_signed_int, prim_of};
 use crate::defs::{DefId, DefKind};
 use crate::elaborator::control_flow::{
-    break_values, collect_unresolved_null_breaks, collect_unresolved_null_tails,
-    collect_unresolved_null_tails_in_block,
+    break_values, collect_unresolved_null_tails, collect_unresolved_null_tails_in_block,
 };
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
+use crate::elaborator::flow::Body;
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{
     DesugarKind, FromCallFacts, GenericInstantiation, OperatorDispatch,
@@ -307,6 +307,15 @@ pub(super) fn compose_union_plan(
         }
     }
     merged.into_values().collect()
+}
+
+/// What the path reaching the end of a labeled block, or of a closure whose
+/// body is one expression, yields.
+#[derive(Clone, Copy)]
+pub(super) struct Tail<'a> {
+    pub(super) body: Body<'a>,
+    pub(super) type_id: TypeId,
+    pub(super) span: Span,
 }
 
 /// What retargeting a branch tail touches: the literals that adopt the type,
@@ -831,10 +840,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
                 // Reify rebuilds the `LabeledBlock` from the AST, re-running
                 // the same unification; project only the result type.
-                let type_id =
-                    this.unify_labeled_block(lb, &target.break_types, expected, &overlays_before);
-                let mut branches: Vec<TypeId> =
-                    target.break_types.iter().map(|&(_, t)| t).collect();
+                let tail = Tail {
+                    body: Body::Block(&lb.block),
+                    type_id: this.labeled_block_tail_type(lb),
+                    span: lb.span,
+                };
+                let values = break_values(&lb.block, &lb.label.name);
+                let type_id = this.unify_exits(
+                    &values,
+                    &target.breaks,
+                    Some(tail),
+                    expected,
+                    &overlays_before,
+                );
+                this.report_unresolved_null_values(type_id, &values);
+                let mut branches: Vec<TypeId> = target.breaks.iter().map(|b| b.type_id).collect();
                 branches.push(this.labeled_block_tail_type(lb));
                 (type_id, branches)
             }),
@@ -869,75 +889,73 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.branch_decidedness(branch) != Decidedness::Decided
     }
 
-    /// The type of a labeled block expression: its `break` values and its
-    /// fall-through tail unified into one, every disagreement reported.
-    fn unify_labeled_block(
+    /// The one type the `exits` of a labeled block or a closure agree on, every
+    /// disagreement reported. `values` are the expressions they yield, and
+    /// `tail` what the path reaching the end does, where that is one more exit.
+    pub(super) fn unify_exits(
         &mut self,
-        lb: &LabeledBlockExpr,
-        breaks: &[(Option<AstId>, TypeId)],
+        values: &[&ast::Expr],
+        exits: &[Exit],
+        tail: Option<Tail<'_>>,
         expected_type: Option<TypeId>,
         overlays_before: &IndexMap<AstId, usize>,
     ) -> TypeId {
         let expected_type = self.settled_result_expectation(expected_type);
-        let mut tail_type = self.labeled_block_tail_type(lb);
-        let mut breaks = breaks.to_vec();
+        let mut exits = exits.to_vec();
+        let mut tail_type = tail.map(|t| t.type_id);
         if expected_type.is_none() {
-            tail_type = self.retarget_labeled_literals(lb, &mut breaks, tail_type, overlays_before);
+            tail_type = self.retarget_exit_literals(values, &mut exits, tail, overlays_before);
         }
-        let mut branch_types: Vec<TypeId> = breaks
+        let (mut types, spans): (Vec<TypeId>, Vec<Span>) = exits
             .iter()
-            .map(|&(_, ty)| ty)
-            .chain(std::iter::once(tail_type))
-            .collect();
-        self.settle_branch_holes(&mut branch_types, expected_type);
+            .map(|exit| (exit.type_id, exit.span))
+            .chain(tail_type.zip(tail.map(|t| t.span)))
+            .unzip();
+        self.settle_branch_holes(&mut types, expected_type);
         let result_type = expected_type
-            .or_else(|| self.agreed_branch_type(&branch_types))
-            .unwrap_or_else(|| self.tysys.representative_branch_type(&branch_types));
+            .or_else(|| self.agreed_branch_type(&types))
+            .unwrap_or_else(|| self.tysys.representative_branch_type(&types));
 
-        self.report_unresolved_null_breaks(result_type, &lb.block, &lb.label.name);
-
-        let branches: Vec<(TypeId, Span)> = branch_types
+        let branches: Vec<(TypeId, Span)> = types
             .into_iter()
-            .filter(|&branch_type| branch_type != TypeTable::NEVER)
-            .map(|branch_type| (branch_type, lb.span))
+            .zip(spans)
+            .filter(|&(type_id, _)| type_id != TypeTable::NEVER)
             .collect();
         self.check_branch_types(expected_type, result_type, &branches);
         result_type
     }
 
-    /// Give the numeric-literal branches of a labeled block the type a sibling
-    /// fixed, as [`Self::if_branch_types`] does for an `if`. A `break` with no
-    /// value yields `()`, which fixes no numeric type. The type a value fixes
-    /// is the one its `break` recorded, since a value inside a tuple for-of has
-    /// its facts in that loop's element overlays by now. A retargeted value
-    /// updates every record of it in `breaks`. Returns the tail's type.
-    fn retarget_labeled_literals(
+    /// Give the exits that are numeric literals the type a sibling fixed, as
+    /// [`Self::if_branch_types`] does for an `if`. An exit with no value yields
+    /// `()`, which fixes no numeric type. The type a value fixes is the one its
+    /// exit recorded, since a value inside a tuple for-of has its facts in that
+    /// loop's element overlays by now. A retargeted value updates every record
+    /// of it in `exits`. Returns the tail's type.
+    fn retarget_exit_literals(
         &mut self,
-        lb: &LabeledBlockExpr,
-        breaks: &mut [(Option<AstId>, TypeId)],
-        tail_type: TypeId,
+        values: &[&ast::Expr],
+        exits: &mut [Exit],
+        tail: Option<Tail<'_>>,
         overlays_before: &IndexMap<AstId, usize>,
-    ) -> TypeId {
-        let values: Vec<&ast::Expr> = break_values(&lb.block, &lb.label.name)
-            .into_iter()
-            .filter(|v| breaks.iter().any(|&(id, _)| id == Some(v.id())))
-            .collect();
-        let mut tails = NumericLiteralTails::default();
-        let tail_is_literal = tail_type != TypeTable::NEVER
-            && self.collect_block_numeric_literal_tails(&lb.block, tail_type, &mut tails)
-            && !tails.literals.is_empty();
-        let fixed = breaks
+    ) -> Option<TypeId> {
+        let tail_type = tail.map(|t| t.type_id);
+        let literal_tail = tail.filter(|t| self.is_numeric_literal_tail(t));
+        let fixed = exits
             .iter()
-            .filter_map(|&(id, ty)| {
-                let value = values.iter().find(|v| Some(v.id()) == id)?;
-                (!self.is_numeric_literal_arm(value, ty)).then_some(ty)
+            .filter_map(|exit| {
+                let value = values.iter().find(|v| Some(v.id()) == exit.value)?;
+                (!self.is_numeric_literal_arm(value, exit.type_id)).then_some(exit.type_id)
             })
-            .chain((!tail_is_literal).then_some(tail_type))
+            .chain(tail_type.filter(|_| literal_tail.is_none()))
             .find(|&t| t != TypeTable::NEVER && !self.is_undecided_branch(t));
         let Some(target) = fixed else {
             return tail_type;
         };
-        for &value in &values {
+        for &value in values {
+            // A value in a body left unresolved made no exit.
+            if !exits.iter().any(|exit| exit.value == Some(value.id())) {
+                continue;
+            }
             // A value unrolled per element retargets in every element or in
             // none: its records carry one type, and an element left on its own
             // must keep the mismatch it is reported by.
@@ -956,19 +974,32 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .or(retargeted);
             });
             if let Some(retargeted) = retargeted {
-                for (id, ty) in breaks.iter_mut() {
-                    if *id == Some(value.id()) {
-                        *ty = retargeted;
+                for exit in exits.iter_mut() {
+                    if exit.value == Some(value.id()) {
+                        exit.type_id = retargeted;
                     }
                 }
             }
         }
-        if tail_is_literal {
-            return self
-                .coerce_block_numeric_literal_tail(&lb.block, target)
-                .unwrap_or(tail_type);
-        }
-        tail_type
+        let retargeted = literal_tail.and_then(|tail| match tail.body {
+            Body::Block(block) => self.coerce_block_numeric_literal_tail(block, target),
+            Body::Expr(expr) => self.coerce_numeric_literal_tail(expr, target),
+        });
+        retargeted.or(tail_type)
+    }
+
+    fn is_numeric_literal_tail(&self, tail: &Tail<'_>) -> bool {
+        let mut tails = NumericLiteralTails::default();
+        tail.type_id != TypeTable::NEVER
+            && match tail.body {
+                Body::Block(block) => {
+                    self.collect_block_numeric_literal_tails(block, tail.type_id, &mut tails)
+                }
+                Body::Expr(expr) => {
+                    self.collect_numeric_literal_tails(expr, tail.type_id, &mut tails)
+                }
+            }
+            && !tails.literals.is_empty()
     }
 
     /// Run `f` with each set of body facts that records `id` installed as the
@@ -1008,7 +1039,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// How many instantiations each tuple for-of has recorded so far, which
     /// [`Self::in_each_store_of`] takes as the walks a later one is not.
-    fn tuple_overlay_counts(&self) -> IndexMap<AstId, usize> {
+    pub(super) fn tuple_overlay_counts(&self) -> IndexMap<AstId, usize> {
         self.sem
             .types
             .tuple_overlays
@@ -1031,15 +1062,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Range-check an integer literal against the `i32` it defaults to, the
-    /// boundary chosen by `negated` — `-NUM` is one literal, so `-2147483648`
-    /// fits where the bare `2147483648` does not.
+    /// Range-check the integer literal `id` against the `i32` it defaults to,
+    /// the boundary chosen by `negated` — `-NUM` is one literal, so
+    /// `-2147483648` fits where the bare `2147483648` does not. In a body the
+    /// error waits for its end, since a sibling branch may still give the
+    /// literal its type.
     ///
     /// Only the defaulted case. An expectation no coercion took is a type the
     /// literal cannot be, reported as a mismatch, or a variable a call's
     /// inference answers and then re-coerces the literal to, checking the range
     /// against the type it lands on.
-    pub(super) fn check_default_int_literal(&self, repr: &str, negated: bool, span: Span) {
+    pub(super) fn check_default_int_literal(
+        &mut self,
+        id: AstId,
+        repr: &str,
+        negated: bool,
+        span: Span,
+    ) {
         let Some(value) = self.check_int_literal_parses(repr, span) else {
             return;
         };
@@ -1050,8 +1089,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             TypeTable::I32,
             &self.tysys.type_table.borrow(),
         );
-        if let Some(message) = message {
-            let _ = self.emit(TypeError::InvalidLiteral { message, span });
+        let Some(message) = message else { return };
+        let error = TypeError::InvalidLiteral { message, span };
+        if self.infer_holes.in_body && !self.logger.is_quiet() {
+            self.infer_holes.default_out_of_range.insert(id, error);
+        } else {
+            let _ = self.emit(error);
         }
     }
 
@@ -1097,7 +1140,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     pub(super) fn resolve_literal(
-        &self,
+        &mut self,
         lit: &ast::LiteralExpr,
         expected_type: Option<TypeId>,
     ) -> TypeId {
@@ -1117,7 +1160,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     TypeTable::F64
                 } else {
                     if expected_type.is_none() {
-                        self.check_default_int_literal(repr, false, lit.span);
+                        self.check_default_int_literal(lit.id, repr, false, lit.span);
                     } else {
                         self.check_int_literal_parses(repr, lit.span);
                     }
@@ -2519,7 +2562,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// type, so it typed its parts by an unresolved `null`'s `Option<!>`: a
     /// tuple, a generic struct or a payload holding a `null`. Only the
     /// expectation reaches those parts, as an annotation does.
-    fn resolve_branching(
+    pub(super) fn resolve_branching(
         &mut self,
         expected_type: Option<TypeId>,
         mut resolve: impl FnMut(&mut Self, Option<TypeId>) -> (TypeId, Vec<TypeId>),
@@ -2743,10 +2786,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.report_unresolved_nulls(&spans, result_type);
     }
 
-    /// Report each `break <label>: null` value inside `block` against a
-    /// resolved non-`Option` `result_type` (AST replacement for the
-    /// `NullBreakPatcher` pass).
-    fn report_unresolved_null_breaks(&self, result_type: TypeId, block: &ast::Block, label: &str) {
+    /// Report each unresolved-`null` tail of a `break`'s value against a
+    /// resolved non-`Option` `result_type`.
+    fn report_unresolved_null_values(&self, result_type: TypeId, values: &[&ast::Expr]) {
         if self
             .tysys
             .type_table
@@ -2756,10 +2798,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return;
         }
-        let spans = {
-            let ctx = self.ctrl_flow_ctx();
-            collect_unresolved_null_breaks(ctx, block, label)
-        };
+        let mut spans = Vec::new();
+        for value in values {
+            collect_unresolved_null_tails(self.ctrl_flow_ctx(), value, &mut spans);
+        }
         self.report_unresolved_nulls(&spans, result_type);
     }
 

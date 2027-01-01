@@ -51,9 +51,10 @@ immutable unless declared `mut`
 ### Return Values
 
 A function returns a value only through `return`
-([Statements](./spec-expressions.md#statements)). Every path through a
-value-returning body must end in a `return`, or in a call that never returns,
-such as `panic`:
+([Statements](./spec-expressions.md#statements)). No path through a
+value-returning body may reach its end
+([Where a Path Ends](./spec-control-flow.md#where-a-path-ends)). Each ends in a
+`return`, or in code that never completes, such as a call to `panic`:
 
 <!-- {"fixture":"spec_functions_declarations.wado"} -->
 
@@ -81,12 +82,8 @@ test "every path returns" {
 }
 ```
 
-Such a call ends the path wherever it is evaluated, so `show(panic("x"))` and
-`1 + panic("x")` end it too. The right operand of `&&` or `||` may not run, so
-a call there does not end the path.
-
-A path that reaches the end of the body without a `return` is an error. The
-error points at the function:
+A path that reaches the end of the body is an error, which points at the
+function:
 
 <!-- {"fixture":"spec_functions_missing_return.wado"} -->
 
@@ -524,8 +521,9 @@ test "a borrow lends the place" {
 
 A statement that ignores the place takes nothing out of it.
 
-`yield` is a statement. Each path through the body yields exactly once or
-diverges, and neither `return` nor `?` may stand in the body. The place is
+`yield` is a statement. No path through the body yields twice, and each that
+[reaches the end](./spec-control-flow.md#where-a-path-ends) has yielded. Neither
+`return` nor `?` may stand in the body. The place is
 yielded as `&` of it from a `&T` projection and as `&mut` of it from a `&mut T`
 one.
 
@@ -820,6 +818,11 @@ let compute = |x: i32| {
 assert compute(2) == 10;
 ```
 
+With no type declared or expected, its `return`s settle the return type, as the
+branches of an `if` settle its type: they must agree, and a numeric literal
+takes the type another one has. A `return` in an expression body agrees with the
+body's value too.
+
 An optional `-> Type` declares the return type. A `?` in the body needs a known
 return type: this one, or the `R` of an expected `fn(..) -> R`.
 
@@ -1026,6 +1029,23 @@ rate = 10;
 assert scale(3) == 6;
 ```
 
+It copies what a lent name names too, so it may outlast the lend:
+
+<!-- {"fixture":"closure_reads_lent_name.wado"} -->
+
+```wado
+fn struct_kept(page: &Page) -> fn() -> i32 {
+    return || page.lines.len();
+}
+
+test "a struct" {
+    let mut page = make(1);
+    let count = struct_kept(&page);
+    page.lines.push(2);
+    assert count() == 1;
+}
+```
+
 It is lent each variable its body writes, one it also reads included:
 
 <!-- {"fixture":"spec_functions_capture.wado"} -->
@@ -1040,8 +1060,10 @@ assert count == 2;
 
 A write assigns the variable or a place in it, calls a `&mut self` method on it,
 or takes `&mut` of it. Handing on what a `&mut` lends is a write too: passing it
-where a `&mut` is expected, binding it by a pattern, or looping over it. A variable of an [affine type](./spec-affine.md) has no copy, so a closure
-naming one is always lent it.
+where a `&mut` is expected, binding it by a pattern, or looping over it. A
+variable of an [affine type](./spec-affine.md) has no copy, so a closure naming
+one is always lent it. A closure is not called once a variable it is lent has
+[moved](./spec-affine.md#closures-over-affine-values).
 
 A closure that is lent a variable cannot be kept. It is called, lent on, or
 bound directly by a `let`. It is an error to store it, return it or pass it by

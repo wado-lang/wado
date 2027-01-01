@@ -53,6 +53,20 @@ test "lengthen keeps the bytes, in the block or past it" {
     assert array.to_list() == [1, 1, 7, 9];
 }
 
+test "truncate keeps the block, so lengthening within it keeps the bytes" {
+    let mut array = LinearArray::<u8>::filled(4, 5);
+    array.truncate(1);
+    assert array.to_list() == [5];
+    array.lengthen(4);
+    assert array.at(3) == 5;
+}
+
+#[expect_trap]
+test "truncate takes no length past the array" {
+    let mut array = LinearArray::<u8>::filled(2, 0);
+    array.truncate(3);
+}
+
 test "of_bytes copies a range and pads it with zeros" {
     let source: ByteList = [1, 2, 3, 4, 5];
     assert LinearArray::<u8>::of_bytes(source, 1, 3).to_list() == [2, 3, 4];

@@ -127,25 +127,24 @@ pub(super) fn run_peephole(
         // Per function, as its CTFE budget and remembered misses are: what one
         // body spends must not decide whether the next one folds.
         let const_fold_rule = ConstFoldRule::new(type_table, &callees, &ctfe_builtins);
-        let Some(pristine) = func.body.as_ref() else {
+        // Disjoint borrow of the body arena and the local list so rules can
+        // both rewrite the body and allocate fresh locals via the engine.
+        let Some(FuncParts {
+            body,
+            locals,
+            params,
+            address_taken_locals,
+            ..
+        }) = func.parts()
+        else {
             return false;
         };
         // Both analyse the body before any rule of the session edits it.
         let ref_elim_rule = heap_effects.as_ref().map(|effects| {
-            let params = FrameParam::of(&func.params);
-            build_ref_elim(pristine, LazyHeapFrame::new(effects, params), type_table)
+            let frame = LazyHeapFrame::new(effects, FrameParam::of(params));
+            build_ref_elim(body, frame, type_table)
         });
-        let elide_box_rule =
-            elide_box.then(|| build_elide_box_local(pristine, &func.address_taken_locals));
-        // Disjoint borrow of the body arena and the local list so rules can
-        // both rewrite the body and allocate fresh locals via the engine.
-        let FuncParts {
-            body,
-            locals,
-            params,
-            ..
-        } = func.parts();
-        let body = body.expect("checked above");
+        let elide_box_rule = elide_box.then(|| build_elide_box_local(body, address_taken_locals));
         let mut rules: Vec<&dyn Rule> = Vec::with_capacity(enabled.len());
         for &rule in &enabled {
             let instance: &dyn Rule = match rule {

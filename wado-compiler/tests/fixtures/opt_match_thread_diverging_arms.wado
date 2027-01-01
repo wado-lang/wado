@@ -1,0 +1,37 @@
+// A `match` whose every arm returns is of type `!`, and is threaded with the
+// inlined callee it matches as a unit one is: the intermediate `Option<u32>`
+// is never made, nor its discriminant tested.
+
+use { println, Stdout } from "core:cli";
+
+fn low_bits(raw: u64) -> Option<u32> {
+    if raw & 3 != raw { return null; }
+    return Some(raw as u32);
+}
+
+#[inline(never)]
+fn parse(given: Option<u64>) -> Result<u32, String> {
+    match given {
+        Some(raw) => {
+            match low_bits(raw) {
+                Some(bits) => { return Result::Ok(bits); },
+                null => { return Result::Err("unknown bits"); },
+            }
+        },
+        null => { return Result::Err("nothing"); },
+    }
+}
+
+export fn run() with Stdout {
+    assert parse(builtin::black_box(Option::Some(3 as u64))) matches { Ok(3) };
+    assert parse(builtin::black_box(Option::Some(9 as u64))) matches { Err(_) };
+    assert parse(builtin::black_box(Option::<u64>::None)) matches { Err(_) };
+    println("ok");
+}
+
+__DATA__
+{
+    "stdout": "ok\n",
+    "wir_pass": {"O2": ["nir/peephole/labeled_block_fusion"]},
+    "wir_not_expect:O2": ["$sroa_slot"]
+}

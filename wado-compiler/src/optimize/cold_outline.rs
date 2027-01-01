@@ -143,7 +143,7 @@ fn find_region(
     if runs.is_empty() {
         return None;
     }
-    let params = func.params.len();
+    let params = func.params().len();
     let type_table = project.type_table.borrow();
     let root = root_copied.then_some((body.root(), false));
     for (block, under_loop) in root.into_iter().chain(valueless_blocks(body, &type_table)) {
@@ -377,7 +377,7 @@ impl Writes {
     fn of(body: &Body, region: &[StmtId], func: &NirFunction, type_table: &TypeTable) -> Self {
         let no_signatures = IndexMap::default();
         let oracle = MutationOracle::new(&no_signatures);
-        let aliases = MutRefAliases::of_body(body, &func.locals, func.params.len(), type_table);
+        let aliases = MutRefAliases::of_body(body, &func.locals, func.params().len(), type_table);
         let mut writes = Self::default();
         for &s in region {
             for_each_mutation_under(
@@ -490,9 +490,9 @@ fn outline(project: &mut NirPackage, fi: usize, region: Region, ordinal: u32) {
     // locals by value. `is_mut` is the helper parameter's `is_mut_ref`, whether
     // the callee may write the caller's storage through the slot, as `lower`
     // reads it.
-    let lifted_from = helper.params.len() - region.args.len();
+    let lifted_from = helper.params().len() - region.args.len();
     let passed: Vec<(u32, TypeId, String, bool)> = helper
-        .params
+        .params()
         .iter()
         .enumerate()
         .map(|(k, p)| {
@@ -549,7 +549,7 @@ fn build_helper(
     ordinal: u32,
     type_table: &TypeTable,
 ) -> NirFunction {
-    let inherited = parent.params.len() as u32;
+    let inherited = parent.params().len() as u32;
     // The helper's frame is the enclosing one with the region's read-only
     // locals lifted to parameters: each takes the next slot past the inherited
     // ones, and every other local shifts by as many.
@@ -587,7 +587,7 @@ fn build_helper(
     let mut lifted_slots: Vec<NirLocal> = Vec::with_capacity(region.args.len());
     for (k, &idx) in region.args.iter().enumerate() {
         let local = &parent.locals[idx as usize];
-        helper.params.push(NirParam::declared(
+        helper.params_mut().push(NirParam::declared(
             local.name.clone(),
             local.type_id,
             inherited + k as u32,
@@ -638,7 +638,7 @@ fn build_helper(
     helper.kind = FunctionKind::Regular;
     helper.scalarized_from = None;
     helper.inline_hint = InlineHint::default();
-    helper.return_type = region.return_type;
+    helper.set_result(region.return_type);
     // The helper returns `()` or `!`, so an inherited `MultiValue` would put
     // result types on a signature nothing produces.
     helper.return_abi = ReturnAbi::Single;

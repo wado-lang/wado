@@ -37,8 +37,8 @@ use crate::lower::{cold_paths, wide_arith, wide_int_literal};
 use crate::name::{FunctionId, variant_tag_helper_name};
 use crate::nir::{
     FuncCell, FuncId, FuncRef, NirEnum, NirEnumCase, NirField, NirFlags, NirFlagsMember,
-    NirFunction, NirGlobal, NirLiteralPattern, NirLocal, NirParam, NirStruct, NirTest,
-    NirTypeParam, NirVariantCase, NirVariantDecl,
+    NirFunction, NirGlobal, NirLiteralPattern, NirLocal, NirParam, NirSignature, NirStruct,
+    NirTest, NirTypeParam, NirVariantCase, NirVariantDecl,
 };
 use crate::nir_arena::{
     ArenaCallArg, ArenaStructField, ArenaStructPatternField, ArmData, BlockId, BlockNode, Body,
@@ -266,7 +266,7 @@ pub fn translate(
     nir.rebuild_variant_indices();
     // Finalize the born-resolved callee ids: append the interned extern stubs,
     // set every function's `id` to its store position (`FuncId == position`), and
-    // publish the reverse index. Replaces the former post-pass `assign_func_ids`.
+    // publish the reverse index.
     let Interner {
         ids,
         stubs,
@@ -301,7 +301,7 @@ struct Translator<'a> {
     /// against the pre-built `FunctionId → FuncId` map (positions in
     /// `flat.functions`, 1:1 with the final function list); extern / builtin
     /// callees are interned on first sight as `extern_stub`s appended after the
-    /// in-package functions. Replaces the former post-pass `assign_func_ids`.
+    /// in-package functions.
     interner: RefCell<Interner>,
 }
 
@@ -797,8 +797,10 @@ impl Translator<'_> {
                 .collect(),
             monomorph_info: func.monomorph_info.as_ref().map(convert_monomorph_info),
             method_info: func.method_info.clone(),
-            params,
-            return_type: func.return_type,
+            signature: Some(NirSignature {
+                params,
+                return_type: func.return_type,
+            }),
             task_return_type: func.task_return_type,
             effects: func.effects.clone(),
             retains: self.retained_param_names(func),
@@ -1022,9 +1024,9 @@ impl FunctionTranslator<'_, '_> {
         })
     }
 
-    /// `isolated`: whether a write into the place while the reference lives
-    /// may reach what it holds, so a `&` that copies the value copies what a
-    /// variant's payload holds too.
+    /// `isolated`: whether a write into the storage a temporary was read out of
+    /// may come while the reference to the temporary lives, so the reference
+    /// takes a copy. Nothing writes a place while it is lent.
     fn try_boxing_ref(
         &self,
         inner: &TirExpr,
@@ -1033,11 +1035,12 @@ impl FunctionTranslator<'_, '_> {
         isolated: bool,
     ) -> Option<ExprId> {
         let lowering = PlaceRef::of_place(inner, &self.base.type_table.borrow());
-        let copies = self.base.type_table.borrow().ref_is_copy(ref_type);
+        let holds_value = self.base.type_table.borrow().ref_holds_value(ref_type);
         let new_cell = || {
             let value = self.convert_operand(inner);
-            let value = if copies
+            let value = if holds_value
                 && isolated
+                && !self.names_storage(inner)
                 && self.should_wrap_value_copy(inner)
                 && !self.source_is_immutable_storage(inner)
             {
@@ -1053,10 +1056,10 @@ impl FunctionTranslator<'_, '_> {
             // the local without wrapping it again. A local lowering mints, such
             // as a pattern's temporary, came after boxing and lives in no cell,
             // so its reference is a fresh cell holding its value, as is a `&`
-            // that copies the value (`TypeTable::ref_is_copy`).
+            // that holds the value (`TypeTable::ref_holds_value`).
             (PlaceRef::Storage, TirExprKind::Local { index, name }) => {
                 match self.box_type_of_local(*index, inner.type_id) {
-                    Some(cell) if !copies => Some(self.alloc_expr(
+                    Some(cell) if !holds_value => Some(self.alloc_expr(
                         ExprKind::Local {
                             index: *index,
                             name: name.clone(),

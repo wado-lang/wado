@@ -1,0 +1,19 @@
+// Error: a call of a closure that may return does not end the path, though the
+// closure's `return` stands in a loop and its end is never reached.
+
+fn first(xs: List<i32>) -> String {
+    let x: String;
+    let g = || {
+        for let v of xs { return v; }
+        panic("none");
+    };
+    let _w = g();
+    return x;
+}
+
+export fn run() {
+    let _ = first([1]);
+}
+
+__DATA__
+{"compile_error": ":11:12: analysis error: 'x' is used before initialization"}

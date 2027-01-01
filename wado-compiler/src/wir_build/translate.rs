@@ -135,9 +135,9 @@ pub(super) fn param_slots(
     tir_func: &NirFunction,
     type_table: &TypeTable,
 ) -> Vec<ParamSlot> {
-    let names = resolve_param_names(&tir_func.params);
+    let names = resolve_param_names(tir_func.params());
     let mut out = Vec::new();
-    for (tir_param, p) in tir_func.params.iter().enumerate() {
+    for (tir_param, p) in tir_func.params().iter().enumerate() {
         let name = &names[&p.local_index];
         if let nir::ParamAbi::MultiValue { fields, .. } = &p.param_abi {
             for field in fields {
@@ -633,7 +633,7 @@ fn register_inspect_wrapper(
             let impl_params: Vec<(String, TypeId)> = functor
                 .inspect_method
                 .borrow()
-                .params
+                .params()
                 .iter()
                 .map(|p| (p.name.clone(), p.type_id))
                 .collect();
@@ -920,7 +920,7 @@ pub fn translate_function_bodies(ctx: &mut WirContext<'_>) {
         // confined to `name.rs` and `synthesis::traits`.
         if tir_func.fn_canonical_dispatch().is_some() {
             let self_box_type_id = tir_func
-                .params
+                .params()
                 .first()
                 .and_then(|p| type_table.cell_payload(p.type_id).map(|_| p.type_id));
             drop(tir_func);
@@ -942,7 +942,7 @@ pub fn translate_function_bodies(ctx: &mut WirContext<'_>) {
             // contexts the walker doesn't recurse into, and pre-lower
             // function bodies that haven't been desugared yet.
             let mut local_names = IndexMap::default();
-            for param in &tir_func.params {
+            for param in tir_func.params() {
                 local_names.insert(param.local_index, param.name.clone());
             }
             collect_let_names(body, &mut local_names, body.root());
@@ -950,7 +950,7 @@ pub fn translate_function_bodies(ctx: &mut WirContext<'_>) {
                 let key = u32::try_from(idx).unwrap();
                 local_names.entry(key).or_insert_with(|| local.name.clone());
             }
-            let resolved_local_names = resolve_local_names(&local_names, &tir_func.params);
+            let resolved_local_names = resolve_local_names(&local_names, tir_func.params());
             let mut tir_locals: IndexMap<u32, WirLocalId> = IndexMap::default();
             let mut param_split_locals: IndexMap<u32, SplitLocals> = IndexMap::default();
             for (i, slot) in param_slots(ctx, &tir_func, &type_table)
@@ -958,7 +958,7 @@ pub fn translate_function_bodies(ctx: &mut WirContext<'_>) {
                 .enumerate()
             {
                 let local = WirLocals::param_id(i);
-                let tir_local = tir_func.params[slot.tir_param].local_index;
+                let tir_local = tir_func.params()[slot.tir_param].local_index;
                 match slot.field {
                     None => {
                         tir_locals.insert(tir_local, local);
@@ -1124,7 +1124,7 @@ impl FunctionTranslator<'_, '_> {
         let ty = self.local_wir_type(index);
         assert_declares_a_local(
             index,
-            self.tir_func.params.len(),
+            self.tir_func.params().len(),
             self.multi_value_split_locals.contains_key(&index),
             &ty,
         );
@@ -1147,9 +1147,9 @@ impl FunctionTranslator<'_, '_> {
 
     /// Resolve the WIR type of a TIR local variable by index.
     fn local_wir_type(&self, index: u32) -> WirType {
-        let param_count = self.tir_func.params.len();
+        let param_count = self.tir_func.params().len();
         if (index as usize) < param_count {
-            let type_id = self.tir_func.params[index as usize].type_id;
+            let type_id = self.tir_func.params()[index as usize].type_id;
             self.wir_type(type_id)
         } else {
             // `locals` is indexed absolutely (entries 0..param_count are
@@ -1655,7 +1655,7 @@ impl FunctionTranslator<'_, '_> {
         };
         let aggregate = self
             .ctx
-            .type_id_to_wir_type(self.type_table, self.tir_func.return_type);
+            .type_id_to_wir_type(self.type_table, self.tir_func.result());
         let WirType::Ref { type_id, .. } = &aggregate else {
             panic!(
                 "[WIR] the multi-value return of `{}` is not a struct reference",
@@ -2092,7 +2092,7 @@ impl FunctionTranslator<'_, '_> {
         // `locals` may only contain body locals (not params) or it may be empty
         // for functions that haven't been through the lower phase's local allocation.
         // Fall back to scanning Let statements to discover locals.
-        let param_count = self.tir_func.params.len();
+        let param_count = self.tir_func.params().len();
         if self.tir_func.locals.is_empty() {
             // Scan block for Let declarations to discover local types
             self.declare_locals_from_stmts(&block.stmts);
@@ -2122,7 +2122,7 @@ impl FunctionTranslator<'_, '_> {
     /// Recover each `let`'s local and its type from the statements. Used when
     /// `locals` is empty, as a library module's are.
     fn declare_locals_from_stmts(&mut self, stmts: &[StmtId]) {
-        let param_count = u32::try_from(self.tir_func.params.len()).unwrap();
+        let param_count = u32::try_from(self.tir_func.params().len()).unwrap();
         for stmt_id in stmts {
             match &self.body.stmts[*stmt_id].kind {
                 StmtKind::Let {

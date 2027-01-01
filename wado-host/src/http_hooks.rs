@@ -22,7 +22,7 @@ use tokio_rustls::TlsConnector;
 use wasmtime_wasi_http::{Error as HttpError, RequestOptions, WasiBody, WasiHttpHooks};
 
 use crate::sync::joined;
-use crate::tls_trust::{build_root_cert_store, install_default_crypto_provider};
+use crate::tls_trust::client_config;
 
 macro_rules! warn_log {
     ($($arg:tt)*) => { eprintln!("warning: {}", format_args!($($arg)*)) };
@@ -57,10 +57,7 @@ pub struct WadoHttpHooks {
 /// it is built once rather than copying the whole root store per request.
 fn shared_client_config() -> Arc<rustls::ClientConfig> {
     static CONFIG: LazyLock<Arc<rustls::ClientConfig>> = LazyLock::new(|| {
-        install_default_crypto_provider();
-        let mut config = rustls::ClientConfig::builder()
-            .with_root_certificates(build_root_cert_store())
-            .with_no_client_auth();
+        let mut config = client_config();
         config.alpn_protocols = vec![ALPN_H2.to_vec(), ALPN_HTTP11.to_vec()];
         Arc::new(config)
     });

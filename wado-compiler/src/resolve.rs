@@ -7,7 +7,6 @@
 use std::sync::Arc;
 
 use crate::ast::{self, AstId, AstVisitor, GenericParam, Item, Module, Type};
-use crate::bind::expr_references_var;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::hashmap;
@@ -19,6 +18,7 @@ use crate::name::{
     DeclaredHead, NAMESPACE_MEMBER_SEP, namespace_member_alias, repeat_pack_name,
     split_namespace_member,
 };
+use crate::name_mention::expr_references_var;
 use crate::reach::Reach;
 use crate::signature_reach::head_reach;
 use crate::stdlib_snapshot::judged_modules;
@@ -1645,8 +1645,7 @@ fn derived_from(pattern: &ast::Pattern, source: &ast::Expr) -> Vec<String> {
     out
 }
 
-/// Whether this statement scopes the names it binds to itself. With
-/// [`expr_scopes_bindings`] it mirrors every `enter_scope` in `bind.rs`.
+/// Whether this statement scopes the names it binds to itself.
 fn stmt_scopes_bindings(stmt: &ast::Stmt) -> bool {
     matches!(
         stmt,

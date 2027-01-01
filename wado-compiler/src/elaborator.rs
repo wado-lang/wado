@@ -21,10 +21,12 @@ mod default_check;
 mod exhaustiveness;
 mod expr;
 pub(crate) mod float_literal;
+mod flow;
 mod handlers;
 mod held_types;
 mod infer;
 mod infer_hole;
+mod initialization;
 mod instantiate;
 mod item;
 mod item_reads;
@@ -81,8 +83,9 @@ use crate::ast::{
 };
 use crate::compiler_host::{CompilerHost, Diagnostic};
 use crate::defs::{DefId, DefKind, DefTable};
-use crate::divergence;
 use crate::effect_check::OwnedEffectData;
+use crate::elaborator::flow::Body;
+use crate::elaborator::initialization::{Assigned, Initialization};
 use crate::elaborator::item::OperationOwner;
 pub(crate) use crate::elaborator::method_lookup::ImplParamSlots;
 use crate::elaborator::reify::default_impl_methods;
@@ -910,26 +913,30 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// types rather than from a `TirBlock`.
     fn ctrl_flow_ctx(&self) -> control_flow::CtrlFlowCtx<'_> {
         control_flow::CtrlFlowCtx {
-            expression_types: &self.sem.types.expression_types,
+            types: &self.sem.types,
             type_table: &self.tysys.type_table,
         }
     }
 
-    pub(super) fn ast_return_types_in_block(&self, block: &Block) -> Vec<TypeId> {
-        control_flow::return_types_in_block(self.ctrl_flow_ctx(), block)
-    }
-
     pub(super) fn ast_block_always_exits(&self, block: &Block) -> bool {
-        divergence::block_always_exits(&self.ctrl_flow_ctx(), block)
+        flow::block_always_exits(&self.ctrl_flow_ctx(), block)
     }
 
-    /// Reject an unlabeled `break` / `continue` that no enclosing loop binds.
-    /// Called per function, method, and closure body: each is its own label
-    /// stack.
-    pub(super) fn validate_loop_jumps_ast(&self, body: Option<&Block>) {
-        let Some(body) = body else {
-            return;
-        };
+    /// Report each name `body` reads or assigns where its `let x: T;` does not
+    /// allow it. A closure's body is judged with the body around it.
+    fn check_initialization(&self, body: Body<'_>) {
+        let mut check = Initialization::new(&self.sem.bindings.references);
+        let types = self.ctrl_flow_ctx();
+        flow::past(&types, &mut check, Assigned::default(), body);
+        for error in check.into_errors() {
+            let _ = self.emit(error);
+        }
+    }
+
+    /// Reject an unlabeled `break` / `continue` that no loop in `body`, a
+    /// function's, a test's or a closure's, binds. A loop around a closure
+    /// binds none written inside it. The parser refuses one in an initializer.
+    fn check_loop_jumps(&self, body: Body<'_>) {
         if let Some((jump, span)) = control_flow::find_unbound_loop_jump(body) {
             let _ = self.emit(types::TypeError::LoopJumpOutsideLoop { jump, span });
         }
@@ -984,11 +991,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 return;
             }
             ast::ReturnKeyword::Yield => {
-                let types = &self.ctrl_flow_ctx();
                 let faults = if func.walks {
-                    yield_check::walk_faults(types, body)
+                    yield_check::walk_faults(body)
                 } else {
-                    yield_check::faults(types, body)
+                    yield_check::faults(&self.ctrl_flow_ctx(), body)
                 };
                 for fault in faults {
                     let _ = self.emit(types::TypeError::BadYield {

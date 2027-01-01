@@ -1,0 +1,87 @@
+// A `break` no path reaches leaves no loop and no labeled block, so the
+// function needs no `return` past it.
+
+fn from_loop() -> i32 {
+    loop {
+        return 1;
+        break;
+    }
+}
+
+fn from_while() -> String {
+    while true {
+        return "w";
+        break;
+    }
+}
+
+fn from_label(c: bool) -> i32 {
+    done: {
+        if c { return 1; } else { return 2; }
+        break done;
+    }
+}
+
+fn past_panic(c: bool) -> String {
+    loop {
+        if c { return "p"; }
+        panic("no");
+        break;
+    }
+}
+
+fn from_closure() -> i32 {
+    let f = || {
+        loop {
+            return 7;
+            break;
+        }
+    };
+    return f();
+}
+
+fn else_block(o: Option<i32>) -> i32 {
+    let Some(v) = o else {
+        loop {
+            return 0;
+            break;
+        }
+    };
+    return v;
+}
+
+struct Pair { a: List<i32>, n: i32 }
+
+impl Pair {
+    fn lent(&self) -> &List<i32> {
+        loop {
+            yield &self.a;
+            break;
+        }
+    }
+
+    fn lent_or_panic(&self, c: bool) -> &List<i32> {
+        if c { yield &self.a; } else { panic("no"); }
+    }
+
+    fn lent_once(&self) -> &List<i32> {
+        while true {
+            yield &self.a;
+            break;
+        }
+    }
+}
+
+test "each returns from where it is left" {
+    let yes = builtin::black_box(true);
+    assert from_loop() == 1;
+    assert from_while() == "w";
+    assert from_label(yes) == 1;
+    assert past_panic(yes) == "p";
+    assert from_closure() == 7;
+    assert else_block(builtin::black_box(Option::Some(3))) == 3;
+    let p = Pair { a: [1, 2], n: 1 };
+    assert p.lent().len() == 2;
+    assert p.lent_or_panic(yes).len() == 2;
+    assert p.lent_once().len() == 2;
+}

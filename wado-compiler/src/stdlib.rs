@@ -176,7 +176,6 @@ stdlib_table! {
     "core:icu/properties.wado" => "core/icu/properties.wado",
     "core:temporal" => "core/temporal.wado",
     "core:log" => "core/log.wado",
-    "core:jwt" => "core/jwt.wado",
     "core:kiln" => "core/kiln.wado",
     "core:kiln/types.wado" => "core/kiln/types.wado",
     "core:kiln/worlds.wado" => "core/kiln/worlds.wado",

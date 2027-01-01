@@ -136,7 +136,8 @@ def BodyFrom (data : ByteArray) (a Pi mi Q : Nat) (z : IS) (o : Output) (base s 
       z' = { withB z st o' blk lb with checksum := chkOf z.format (X ++ y), total := t + UInt32.ofNat y.size } ∧
       st.codes = codesAt Q ∧ st.«$moved» = false ∧ o' = outWith o bytes (s + (out0 ++ y).size) ∧
       OutG base s pre (blks Pi mi Q) E (Piece data a Pi) bytes (out0 ++ y) mem ∧
-      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb (out0 ++ y) mem ∧ s + (out0 ++ y).size ≤ mx)
+      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb (out0 ++ y) mem ∧ s + (out0 ++ y).size ≤ mx ∧
+        Near data a st)
   | (.Ok, z'), mem => ∃ st pos b bytes y, R = .ok () ⟨pos, out0 ++ y⟩ ∧ s + (out0 ++ y).size ≤ mx ∧
       Base st data a Q ∧ FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
       z' = { withB z (seekIn st data a ((pos + 7) / 8 * 8) 0) (outWith o bytes (s + (out0 ++ y).size)) .None true
@@ -151,7 +152,7 @@ def BodyDone (data : ByteArray) (a Pi mi Q : Nat) (z : IS) (o : Output) (base s 
       z' = { withB z st o' blk lb with checksum := ck, total := tot } ∧
       st.codes = codesAt Q ∧ st.«$moved» = false ∧ o' = outWith o bytes (s + out.size) ∧
       OutG base s pre (blks Pi mi Q) E (Piece data a Pi) bytes out mem ∧
-      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb out mem ∧ s + out.size ≤ mx)
+      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb out mem ∧ s + out.size ≤ mx ∧ Near data a st)
   | (.Ok, z'), mem => ∃ st pos b out bytes, R = .ok () ⟨pos, out⟩ ∧ s + out.size ≤ mx ∧ Base st data a Q ∧
       FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
       z' = { withB z (seekIn st data a ((pos + 7) / 8 * 8) 0) (outWith o bytes (s + out.size)) .None true with
@@ -950,25 +951,27 @@ theorem loop_withWin {a W : Nat} (L : Loop input data a Pi mi Q o base s mx Lc W
 /-- A stream that stopped short of its member's end, as `WDone` reads it. -/
 theorem stopped {z z' : IS} {O : Output} (hf : z'.format = z.format) (hw : z'.window = z.window)
     (hh : z'.header = z.header) (hm : z'.«$moved» = z.«$moved») (hu : z'.unread = z.unread)
-    (hfl : z'.failed = z.failed) (hk : z'.keeps_header = z.keeps_header) (ho : z'.output = O) :
+    (hg : z'.staging = z.staging) (hfl : z'.failed = z.failed) (hk : z'.keeps_header = z.keeps_header)
+    (ho : z'.output = O) :
     z' = { z with
       state := z'.state, output := O, part := z'.part, block := z'.block, last_block := z'.last_block,
       checksum := z'.checksum, total := z'.total, header := z.header } := by
   cases z
   cases z'
-  simp only at hf hw hh hm hu hfl hk ho ⊢
-  subst hf hw hh hm hu hfl hk ho
+  simp only at hf hw hh hm hu hg hfl hk ho ⊢
+  subst hf hw hh hm hu hg hfl hk ho
   rfl
 
 /-- A stream at its member's end, as `WDone` reads it. -/
 theorem ended_of {z z' : IS} {O : Output} (hf : z'.format = z.format) (hw : z'.window = z.window)
-    (hm : z'.«$moved» = z.«$moved») (hu : z'.unread = z.unread) (hfl : z'.failed = z.failed)
-    (hk : z'.keeps_header = z.keeps_header) (hp : z'.part = .End) (hb : z'.block = .None) (ho : z'.output = O) :
+    (hm : z'.«$moved» = z.«$moved») (hu : z'.unread = z.unread) (hg : z'.staging = z.staging)
+    (hfl : z'.failed = z.failed) (hk : z'.keeps_header = z.keeps_header) (hp : z'.part = .End)
+    (hb : z'.block = .None) (ho : z'.output = O) :
     z' = ended z z'.state O z'.last_block z'.checksum z'.total z'.header := by
   cases z
   cases z'
-  simp only at hf hw hm hu hfl hk hp hb ho ⊢
-  subst hf hw hm hu hfl hk hp hb ho
+  simp only at hf hw hm hu hg hfl hk hp hb ho ⊢
+  subst hf hw hm hu hg hfl hk hp hb ho
   rfl
 
 /-- `decode_whole` decodes the zlib stream at `t` as `zlibAt` does. -/
@@ -1057,9 +1060,10 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
         have hout2 : Z2.output = outWith (withWin o (Int32.ofNat w)) bytes' (s + out.size) := by rw [hZ, hz']; rfl
         have hblk2 : Z2.block = .None := by rw [hZ, hz']; rfl
         have hsm : Z2.format = z.format ∧ Z2.window = z.window ∧ Z2.header = z.header ∧ Z2.«$moved» = z.«$moved» ∧
-            Z2.unread = z.unread ∧ Z2.failed = z.failed ∧ Z2.keeps_header = z.keeps_header := by
-          rw [hZ, hz']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        obtain ⟨hs1, hs2, hs3, hs4, hs5, hs6, hs7⟩ := hsm
+            Z2.unread = z.unread ∧ Z2.staging = z.staging ∧ Z2.failed = z.failed ∧
+            Z2.keeps_header = z.keeps_header := by
+          rw [hZ, hz']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        obtain ⟨hs1, hs2, hs3, hs4, hs5, hs8, hs6, hs7⟩ := hsm
         obtain ⟨r3, hy3, hok3, hsh3⟩ := check_trailer_zlib (F := F) L.hpi L.hil Z2 hf2 hn2 he2 hqd hds
         rw [hR] at hspec
         dsimp only at hspec
@@ -1079,7 +1083,7 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
             refine ⟨rfl, ?_⟩
             dsimp only
             refine ⟨fun h => (nomatch h), fun e' he' => ⟨fun r hr => ?_, (skip Z2 4).state, bytes', out,
-              Int32.ofNat w, _, _, _, _, _, _, stopped hs1 hs2 hs3 hs4 hs5 hs6 hs7 hout2, ?_, ?_,
+              Int32.ofNat w, _, _, _, _, _, _, stopped hs1 hs2 hs3 hs4 hs5 hs8 hs6 hs7 hout2, ?_, ?_,
               OutG.imp hO Kept.whole⟩⟩
             · simp only [specFmt, decodeAt, hspec, bind, Except.bind, hc3', ↓reduceIte] at hr
               cases hr
@@ -1099,7 +1103,7 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
               dsimp only
               subst hZ hz'
               refine ⟨out, (pos + 7) / 8 + 4, _, bytes', Int32.ofNat w, _, _, _, _, ?_, ?_, hs', ended_of rfl rfl rfl rfl
-                rfl rfl rfl rfl rfl, base_pos (st := st0) _ _ _ hB', by simp [skip, withB, lsb], rfl, trivial,
+                rfl rfl rfl rfl rfl rfl, base_pos (st := st0) _ _ _ hB', by simp [skip, withB, lsb], rfl, trivial,
                 OutG.imp hO fun h => kept_pos (st := st0) _ _ _ _ h, fun h => absurd rfl h, h4⟩
               · simp only [specFmt, decodeAt, hspec, bind, Except.bind, hc3', Bool.false_eq_true, ↓reduceIte,
                   pure, Except.pure]
@@ -1115,7 +1119,7 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
           dsimp only
           refine ⟨fun _ => ⟨by rw [hpt]; exact fun h => (nomatch h), by rw [hpt]; exact fun h => (nomatch h)⟩,
             fun e' _ => ⟨fun r hr => ?_, Z2.state, bytes', out, Int32.ofNat w, _, _, _, _, _, _,
-              stopped hs1 hs2 hs3 hs4 hs5 hs6 hs7 hout2, ?_, ?_, OutG.imp hO Kept.whole⟩⟩
+              stopped hs1 hs2 hs3 hs4 hs5 hs8 hs6 hs7 hout2, ?_, ?_, OutG.imp hO Kept.whole⟩⟩
           · simp only [specFmt, decodeAt, hspec, bind, Except.bind] at hr
             rcases hu : u32be data ((pos + 7) / 8) with _ | v
             · rw [hu] at hr; cases hr
@@ -1135,7 +1139,7 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
     refine ⟨rfl, fun h => absurd h hne, fun e' he' => ?_⟩
     obtain rfl := he' hne
     refine ⟨fun r hr => absurd hr (zlibAt_bad data t (by omega) hh r), _, bytes, .empty, o.window, _, _, _, _, _,
-      _, stopped rfl rfl rfl rfl rfl rfl rfl (by simp only [skip, startAt, fr.hout]; rfl), ?_, ?_,
+      _, stopped rfl rfl rfl rfl rfl rfl rfl rfl (by simp only [skip, startAt, fr.hout]; rfl), ?_, ?_,
       OutG.imp hm Kept.whole⟩
     · simp only [skip, startAt, fr.hst, fr.hB.hc]
     · simp only [skip, startAt, fr.hst, fr.hB.hm]

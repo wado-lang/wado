@@ -279,9 +279,8 @@ fn "./mut_ref_cold_call_writes_shared_object.wado/$cm_export__$test_2_a_tuple_el
 fn "./mut_ref_cold_call_writes_shared_object.wado/$cm_export__$test_3_a_payload"() {
     let $sroa_s_held_4: ref null "./mut_ref_cold_call_writes_shared_object.wado//Inner";
     let a: i32;
-    let $vc_payload_1: ref "./mut_ref_cold_call_writes_shared_object.wado//Inner";
     "./mut_ref_cold_call_writes_shared_object.wado/bump_payload$sroa[s.held]"(local.tee $sroa_s_held_4(struct.new "./mut_ref_cold_call_writes_shared_object.wado//Inner" { a: 1, b: 2 }), 3);
-    if @unlikely(local.tee a((if ref.is_null(local.tee $sroa_s_held_4(struct.new "./mut_ref_cold_call_writes_shared_object.wado//Inner" { a: local.tee $vc_payload_1(ref.as_non_null($sroa_s_held_4)).a, b: $vc_payload_1.b })) == 0 -> i32 {
+    if @unlikely(local.tee a((if ref.is_null($sroa_s_held_4) == 0 -> i32 {
         $sroa_s_held_4.a;
     } else {
         0;

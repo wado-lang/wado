@@ -107,7 +107,8 @@ impl Rule for LabeledBlockFusionRule {
             // value on: each exit breaks out of the fused block with the value
             // of its arm.
             let bound = matches!(engine.body.stmts[stmts[i + 1]].kind, StmtKind::Let { .. });
-            let tail = bound || (yields && i + 2 == stmts.len());
+            let tail = bound
+                || (yields && i + 2 == stmts.len() && !never_completes(engine.body, stmts[i + 1]));
             if tail && !yields_match_value(engine.body, stmts[i + 1]) {
                 continue;
             }
@@ -320,6 +321,11 @@ fn thread_bound_block(engine: &mut Engine, block: BlockId, stmts: &[StmtId], i: 
 /// `if`, leaves the block's value to the block.
 fn yields_match_value(body: &Body, consumer: StmtId) -> bool {
     consumer_match(body, consumer).is_some_and(|e| body.exprs[e].type_id != TypeTable::UNIT)
+}
+
+/// Whether `consumer` is a `match` no arm of which completes.
+fn never_completes(body: &Body, consumer: StmtId) -> bool {
+    consumer_match(body, consumer).is_some_and(|e| body.exprs[e].type_id == TypeTable::NEVER)
 }
 
 /// The `match` a consumer statement evaluates, as a statement of its own or as

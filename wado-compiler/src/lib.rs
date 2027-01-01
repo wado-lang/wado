@@ -12,7 +12,6 @@ pub mod analyze;
 pub mod ast;
 pub mod ast_index;
 pub mod attribute;
-pub mod bind;
 pub mod binding_free_let_else;
 mod body_checks;
 pub mod builtin_facts;
@@ -67,6 +66,7 @@ pub mod module_path;
 pub mod module_source;
 pub mod monomorphize;
 pub mod name;
+mod name_mention;
 pub mod nir;
 pub mod nir_arena;
 pub mod nir_engine;
@@ -159,7 +159,6 @@ pub mod world_registry;
 
 pub use analyze::Analyzer;
 pub use ast::{AstId, AstNodeKind, AstPtr};
-pub use bind::{BindError, Binder};
 pub use codegen::InvalidArtifact;
 pub use codegen_flags::CodegenFlags;
 pub use compiler_host::{
@@ -3221,14 +3220,7 @@ async fn dump_body(
         (ast, trivia)
     };
 
-    // === Phase 3: Bind ===
-    {
-        let _span = logger.span("bind");
-        let mut binder = Binder::new(&logger, &entry_source);
-        binder.bind_module(&ast)?;
-    }
-
-    // === Phase 4: Load all modules ===
+    // === Phase 3: Load all modules ===
     let mut load_result = {
         let module_loader = loader::ModuleLoader::new(host, log_level)
             .with_invocations(options.invocations.clone());

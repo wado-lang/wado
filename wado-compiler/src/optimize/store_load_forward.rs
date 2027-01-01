@@ -45,27 +45,26 @@ fn forward_one(
     facts: &EngineFacts,
     ctfe_builtins: &CtfeBuiltinMap,
 ) -> bool {
-    if func.body.is_none() {
-        return false;
-    }
     // Parameters are seeded only in a CM export wrapper: seeding them
     // everywhere forwards into the hot paths too, which trades shared locals
     // for duplicated constants and measures slower.
     let is_cm_export = func.is_cm_export;
-    // `Local`-read forwarding excludes address-taken locals: the canonical set
-    // plus the engine's body scan — the canonical set is a static elaboration
-    // record and goes stale after `inline` / `ref_elim` copy `Ref` nodes (see
-    // `elide_local::ElideRule`).
-    let mut unsafe_locals = func.address_taken_locals.clone();
     let id = func.id;
-    let FuncParts {
+    let Some(FuncParts {
         body,
         locals,
         address_taken_locals,
         params,
         ..
-    } = func.parts();
-    let body = body.expect("checked above");
+    }) = func.parts()
+    else {
+        return false;
+    };
+    // `Local`-read forwarding excludes address-taken locals: the canonical set
+    // plus the engine's body scan — the canonical set is a static elaboration
+    // record and goes stale after `inline` / `ref_elim` copy `Ref` nodes (see
+    // `elide_local::ElideRule`).
+    let mut unsafe_locals = address_taken_locals.clone();
     let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
     engine.set_ctfe_builtins(ctfe_builtins);
     if is_cm_export {
