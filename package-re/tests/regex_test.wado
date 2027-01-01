@@ -206,7 +206,8 @@ test "scan finds each match where the last ended, and stops at the first gap" {
 
 #[timeout(seconds = 30)]
 test "a match at a position reads no further than its threads live" {
-    let text = "a".repeat(100_000);
+    // A `String` would be copied whole at every call.
+    let text = "a".repeat(100_000).as_str_slice();
     let dfa = re(#"b"#);
     let pike = re(#"\bb"#);
     for let i of 0..<text.len() {

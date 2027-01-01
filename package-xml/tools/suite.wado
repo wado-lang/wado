@@ -1,0 +1,195 @@
+//! Holds the package to the W3C's XML Conformance Test Suite, and prints each
+//! test it answers wrongly: a document accepted that is not well-formed, one
+//! refused that is, or one read as something else than the suite's canonical
+//! form of it. The suite's license forbids handing it on in another form, so
+//! the repository holds neither the suite nor tests written from it.
+//!
+//! Run as `mise run suite-xml`, which fetches the suite. The argument is the
+//! directory of its `xmlconf.xml`.
+
+use { args, Environment, Exit, exit, println, Stdout } from "core:cli";
+use { Command } from "wasi:cli";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { Document, Element, Node, Notation, Options } from "../src/lib.wado";
+
+struct Totals {
+    passed: i32 = 0,
+    wrong: i32 = 0,
+    /// What only a processor that reads external entities can answer.
+    beyond: i32 = 0,
+    /// For XML 1.1, or an edition before the fifth.
+    other: i32 = 0,
+}
+
+export(Command::run) fn run() with (Stdout, Preopens, Environment, Exit) {
+    let Some(root) = args().get(0) else {
+        println("usage: suite.wado <xmlconf>");
+        exit(2);
+    };
+    let catalog = Document::parse_bytes(fs::read(`${root}/xmlconf.xml`).unwrap()).unwrap();
+    let mut totals: Totals = {};
+    for let cases of catalog.root().elements_named("", "TESTCASES") {
+        for let node of cases.children() {
+            // Each part of the catalog is an external entity of it.
+            let SkippedEntity(part) = node else {
+                continue;
+            };
+            let file = part.external_id.unwrap().system_id.unwrap();
+            let text = fs::read_to_string(`${root}/${file}`).unwrap();
+            // A part is content after its text declaration, not always one
+            // element.
+            let content = if text.starts_with("<?xml ") {
+                text.split_once("?>").unwrap().1;
+            } else {
+                text.as_str_slice();
+            };
+            let whole = Document::parse(`<PART>${content}</PART>`).unwrap();
+            // The URIs are relative to the part, whatever `xml:base` says: the
+            // catalog's last one names a directory that is not there.
+            let directory = file.rsplit_once("/").unwrap().0;
+            check_all(&whole.root(), `${root}/${directory}/`, &mut totals);
+        }
+    }
+    println(
+        `${totals.passed} right, ${totals.wrong} wrong; left out: ${totals.beyond} that need an external entity, ${totals.other} for another XML`,
+    );
+    if totals.wrong > 0 {
+        exit(1);
+    }
+}
+
+fn check_all(cases: &Element, base: String, totals: &mut Totals) with (Stdout, Preopens) {
+    for let e of cases.elements() {
+        if e.name().local == "TEST" {
+            check(&e, base, &mut totals);
+        } else {
+            check_all(&e, base, &mut totals);
+        }
+    }
+}
+
+fn check(t: &Element, base: String, totals: &mut Totals) with (Stdout, Preopens) {
+    let attribute = |name: String, default: StrSlice| t.attribute(name).unwrap_or(default);
+    let edition = attribute("EDITION", "5");
+    if attribute("RECOMMENDATION", "").ends_with("1.1")
+        || attribute("VERSION", "1.0") == "1.1"
+        || !edition.contains("5") {
+        totals.other += 1;
+        return;
+    }
+    let bytes = fs::read(`${base}${attribute("URI", "")}`).unwrap();
+    let options: Options = { namespaces: attribute("NAMESPACE", "yes") == "yes" };
+    let parsed = Document::parse_bytes(bytes, options);
+    let complete = attribute("ENTITIES", "none") == "none";
+    let wrong: Option<String> = match attribute("TYPE", "") {
+        "error" => null,
+        "not-wf" => if parsed matches { Err(_) } {
+            null;
+        } else if complete {
+            Some("accepted, and is not well-formed");
+        } else {
+            totals.beyond += 1;
+            return;
+        },
+        _ => match parsed {
+            // A processor need not know every encoding.
+            Err(e) => if e.message.contains("is not supported") {
+                null;
+            } else if !complete && e.message.contains("no declaration of the entity") {
+                totals.beyond += 1;
+                return;
+            } else {
+                Some(`refused: ${e}`);
+            },
+            Ok(doc) => if let Some(output) = t.attribute("OUTPUT") && complete {
+                let expected = fs::read_to_string(`${base}${output}`).unwrap();
+                let got = canonical(&doc);
+                if got == expected.replace("\r\n", "\n").trim_end().to_string() {
+                    null;
+                } else {
+                    Some(`read as:\n${got}\nnot:\n${expected}`);
+                }
+            } else {
+                null;
+            },
+        },
+    };
+    if let Some(why) = wrong {
+        totals.wrong += 1;
+        println(`${attribute("ID", "")} (${base}${attribute("URI", "")}): ${why}`);
+    } else {
+        totals.passed += 1;
+    }
+}
+
+/// The suite's Second XML Canonical Form of `doc`, in which a document that
+/// declares notations lists them.
+fn canonical(doc: &Document) -> String {
+    let mut out = "";
+    if let Some(doctype) = doc.doctype() {
+        for let p of doctype.processing_instructions {
+            out.push_str(`<?${p.target} ${p.data}?>`);
+        }
+        if !doctype.notations.is_empty() {
+            out.push_str(`<!DOCTYPE ${doctype.name} [\n`);
+            for let n of doctype.notations.sorted_by(&|a, b| a.name.cmp(&b.name)) {
+                write_notation(&mut out, &n);
+            }
+            out.push_str("]>\n");
+        }
+    }
+    for let node of doc.children() {
+        write(&mut out, &node);
+    }
+    return out;
+}
+
+fn write_notation(out: &mut String, n: &Notation) {
+    out.push_str(`<!NOTATION ${n.name} `);
+    match [n.external_id.public_id, n.external_id.system_id] {
+        [Some(p), Some(s)] => out.push_str(`PUBLIC '${p}' '${s}'`),
+        [Some(p), null] => out.push_str(`PUBLIC '${p}'`),
+        [null, Some(s)] => out.push_str(`SYSTEM '${s}'`),
+        [null, null] => unreachable(),
+    }
+    out.push_str(">\n");
+}
+
+fn write(out: &mut String, node: &Node) {
+    match node {
+        Element(e) => {
+            out.push_str(`<${e.name()}`);
+            for let a of e.attributes().sorted_by(&|a, b| `${a.name}`.cmp(&`${b.name}`)) {
+                out.push_str(` ${a.name}="${escape(a.value)}"`);
+            }
+            out.push_str(">");
+            for let child of e.children() {
+                write(&mut out, &child);
+            }
+            out.push_str(`</${e.name()}>`);
+        },
+        Text(text) => out.push_str(escape(text)),
+        ProcessingInstruction(p) => out.push_str(`<?${p.target} ${p.data}?>`),
+        Comment(_) => {
+        },
+        SkippedEntity(e) => out.push_str(`&${e.name};`),
+    }
+}
+
+fn escape(text: StrSlice) -> String {
+    let mut out = "";
+    for let c of text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\t' => out.push_str("&#9;"),
+            '\n' => out.push_str("&#10;"),
+            '\r' => out.push_str("&#13;"),
+            _ => out.push(c),
+        }
+    }
+    return out;
+}

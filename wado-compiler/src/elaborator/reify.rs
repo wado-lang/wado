@@ -374,7 +374,10 @@ fn convert_literal(value: TirExpr, conversion: LiteralConversion, span: Span) ->
         Some(call) => build_literal_from_call(value, call, span),
         None => value,
     };
-    cast_to_newtype(built, conversion.newtype_cast_to, span)
+    if built.type_id == conversion.target {
+        return built;
+    }
+    reinterpret(built, conversion.target, span)
 }
 
 /// `Output::from([[k0, v0], …])` over one run of a key-value literal's explicit

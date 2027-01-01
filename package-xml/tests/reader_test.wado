@@ -1,0 +1,209 @@
+//! What a document is read as, one rule of the specification at a time.
+
+use { Document, Options, Reader } from "../src/lib.wado";
+
+/// The events of `text`, a line each, up to an error if there is one.
+fn events(text: String, options: Options = {}) -> String {
+    let mut reader = match Reader::new(text, options) {
+        Ok(reader) => reader,
+        Err(e) => {
+            return `error ${e}`;
+        },
+    };
+    let mut lines: List<String> = [];
+    for let event of reader {
+        lines.push(match event {
+            Ok(Doctype(d)) => `doctype ${d.name}`,
+            Ok(StartElement(e)) => {
+                let attributes: List<String> = e.attributes.into_iter().map(|a| ` ${a.name}=[${a.value}]`).collect();
+                `start ${e.name}${attributes.join("")}`;
+            },
+            Ok(EndElement(name)) => `end ${name}`,
+            Ok(Text(data)) => `text [${data}]`,
+            Ok(Comment(data)) => `comment [${data}]`,
+            Ok(ProcessingInstruction(p)) => `instruction ${p.target} [${p.data}]`,
+            Ok(SkippedEntity(e)) => `skipped ${e.name}`,
+            Err(e) => `error ${e}`,
+        });
+    }
+    return lines.join("\n");
+}
+
+/// The reason `text` is refused for, with its place.
+fn refusal(text: String, options: Options = {}) -> String {
+    let Err(e) = Document::parse(text, options) else {
+        return "accepted";
+    };
+    return `${e}`;
+}
+
+/// The text of the root element of `text`.
+fn text_of(text: String) -> String {
+    return Document::parse(text).unwrap().root().text();
+}
+
+/// The attribute `a` of the root element of `text`.
+fn a_of(text: String) -> String {
+    return Document::parse(text).unwrap().root().attribute("a").unwrap().to_string();
+}
+
+test "a document is its events" {
+    assert events("<?xml version='1.0'?><!--c--><a x='1' y=\"2\">b<?p  q r?><c/></a>\n<?e?>") == "comment [c]
+start a x=[1] y=[2]
+text [b]
+instruction p [q r]
+start c
+end c
+end a
+instruction e []";
+}
+
+test "references and CDATA sections join the text around them" {
+    assert events("<a>x&lt;&#65;&#x42;<![CDATA[<&]]>y</a>") == "start a\ntext [x<AB<&y]\nend a";
+    assert events("<a><![CDATA[]]></a>") == "start a\nend a";
+}
+
+test "every line break is a line feed" {
+    assert text_of("<a>1\r\n2\r3\n4&#13;</a>") == "1\n2\n3\n4\r";
+}
+
+test "an attribute's white space is spaces, unless a reference gives it" {
+    assert a_of("<r a='1\t2\n3&#10;4'/>") == "1 2 3\n4";
+}
+
+test "a tokenized attribute has no needless spaces" {
+    let dtd = "<!DOCTYPE r [<!ATTLIST r a NMTOKENS #IMPLIED>]>";
+    assert a_of(`${dtd}<r a='  1 \n 2 '/>`) == "1 2";
+    // The specification's own example, of a reference to white space.
+    assert a_of(`${dtd}<r a='&#xd;&#xd;A&#xa;&#xa;B&#xd;&#xa;'/>`) == "\r\rA\n\nB\r\n";
+}
+
+test "a declared default stands in for an absent attribute" {
+    let dtd = "<!DOCTYPE r [<!ATTLIST r a (x|y) 'x' b CDATA #IMPLIED a CDATA 'z'>]>";
+    assert events(`${dtd}<r b='1'/>`) == "doctype r\nstart r b=[1] a=[x]\nend r";
+    assert a_of(`${dtd}<r a='y'/>`) == "y";
+}
+
+test "an internal entity is read in place" {
+    let dtd = "<!DOCTYPE r [<!ENTITY e '<b>&#38;f;</b>'><!ENTITY f \"F&#x26;#38;\">]>";
+    assert events(`${dtd}<r>1&e;2</r>`) == "doctype r\nstart r\ntext [1]\nstart b\ntext [F&]\nend b\ntext [2]\nend r";
+}
+
+test "the specification's example of nested entities" {
+    // Appendix D's first example.
+    let text = "<!DOCTYPE p [<!ENTITY example \"<p>An ampersand (&#38;#38;) may be escaped
+numerically (&#38;#38;#38;) or with a general entity
+(&amp;amp;).</p>\" >]><r>&example;</r>";
+    assert text_of(text) == "An ampersand (&) may be escaped
+numerically (&#38;) or with a general entity
+(&amp;).";
+}
+
+test "what is not read is reported" {
+    let external = "<!DOCTYPE r [<!ENTITY e SYSTEM 'e.xml'>]>";
+    assert events(`${external}<r>1&e;2</r>`) == "doctype r\nstart r\ntext [1]\nskipped e\ntext [2]\nend r";
+    assert refusal(`${external}<r a='&e;'/>`) == "1:47: an attribute value refers to the external entity `e`";
+    // A declaration that was not read may be what the name stands for.
+    assert events("<!DOCTYPE r SYSTEM 'r.dtd'><r>&e;</r>") == "doctype r\nstart r\nskipped e\nend r";
+    assert events("<!DOCTYPE r [<!ENTITY % p SYSTEM 'p'>%p;<!ENTITY e 'x'>]><r>&e;</r>") == "doctype r\nstart r\nskipped e\nend r";
+    assert events(
+        "<?xml version='1.0' standalone='yes'?><!DOCTYPE r [<!ENTITY % p SYSTEM 'p'>%p;<!ENTITY e 'x'>]><r>&e;</r>",
+    ) == "doctype r\nstart r\ntext [x]\nend r";
+}
+
+test "a declaration that does not count is held to the syntax alone" {
+    let unread = "<!DOCTYPE r [<!ENTITY % p SYSTEM 'p'>%p;<!ENTITY e 'x'>";
+    assert events(`${unread}<!ATTLIST r a CDATA '&e;'>]><r/>`) == "doctype r\nstart r\nend r";
+    assert refusal(`${unread}<!ATTLIST r a CDATA '<'>]><r/>`).contains("an attribute value holds `<`");
+    assert refusal(`${unread}<!ATTLIST r a CDATA '&e'>]><r/>`).contains("expected `;`");
+}
+
+test "an undeclared entity is an error once every declaration was read" {
+    assert refusal("<r>\n &e;</r>") == "2:2: the entity `e` is not declared";
+    assert refusal("<?xml version='1.0' standalone='yes'?><!DOCTYPE r SYSTEM 'r'><r>&e;</r>").contains("not declared");
+}
+
+test "the document type declaration names what it declares" {
+    let doctype = Document::parse(
+        "<!DOCTYPE r PUBLIC ' -//X//\n Y ' 'r.dtd' [<!NOTATION n PUBLIC 'n'><!ENTITY u SYSTEM 'u.gif' NDATA n><?p q?>]><r/>",
+    )
+        .unwrap()
+        .doctype()
+        .unwrap();
+    assert doctype.external_id.unwrap().public_id.unwrap() == "-//X// Y";
+    assert doctype.external_id.unwrap().system_id.unwrap() == "r.dtd";
+    assert doctype.notations[0].name == "n" && doctype.notations[0].external_id.system_id matches { null };
+    assert doctype.unparsed_entities[0].notation == "n";
+    assert doctype.processing_instructions[0].data == "q";
+}
+
+test "an entity opens and closes its own elements" {
+    assert refusal("<!DOCTYPE r [<!ENTITY e '<b>'>]><r>&e;</b></r>") == "1:36: in the entity `e`: `<b>` has no end tag";
+    assert refusal("<!DOCTYPE r [<!ENTITY e '</r>'>]><r>&e;") == "1:37: in the entity `e`: `</r>` ends an element that starts outside the entity";
+}
+
+test "entities that refer to themselves are refused" {
+    let dtd = "<!DOCTYPE r [<!ENTITY e '&f;'><!ENTITY f '&e;'>]>";
+    assert refusal(`${dtd}<r>&e;</r>`).contains("the entity `e` refers to itself");
+    assert refusal(`${dtd}<r a='&e;'/>`).contains("the entity `e` refers to itself");
+}
+
+/// Entities each of which refers ten times to the one before.
+fn laughs(levels: i32) -> String {
+    let mut dtd = "<!DOCTYPE r [<!ENTITY e0 'lol'>";
+    for let i of 1..=levels {
+        dtd.push_str(`<!ENTITY e${i} '${`&e${i - 1};`.repeat(10)}'>`);
+    }
+    dtd.push_str("]>");
+    return dtd;
+}
+
+test "expansion is bounded" {
+    let why = "entities and default attributes add more than 1000000 bytes";
+    let options: Options = { max_expansion: 1_000_000 };
+    assert refusal(`${laughs(9)}<r>&e9;</r>`, options).contains(why);
+    assert refusal(`${laughs(9)}<r a='&e9;'/>`, options).contains(why);
+    let filler = "x".repeat(10_000);
+    let defaults = `<!DOCTYPE r [<!ATTLIST b a CDATA '${filler}'>]><r>${"<b/>".repeat(200)}</r>`;
+    assert refusal(defaults, options).contains(why);
+    assert refusal(`${laughs(3)}<r>&e3;</r>`, options) == "accepted";
+}
+
+test "entities nest only so deep" {
+    let mut dtd = "<!DOCTYPE r [<!ENTITY e0 ''>";
+    for let i of 1..=100 {
+        dtd.push_str(`<!ENTITY e${i} '&e${i - 1};'>`);
+    }
+    dtd.push_str("]>");
+    assert refusal(`${dtd}<r>&e100;</r>`).contains("more than 64 deep");
+    assert refusal(`${dtd}<r a='&e100;'/>`).contains("more than 64 deep");
+}
+
+test "elements nest without bound" {
+    let depth = 100_000;
+    assert refusal(`${"<a>".repeat(depth)}${"</a>".repeat(depth)}`) == "accepted";
+}
+
+test "an error says where it is" {
+    assert refusal("<a>\n  <é></b></a>") == "2:8: expected `</é>`, not `</b>`";
+    assert refusal("<a>\n\u{1}</a>") == "2:1: XML does not allow this character";
+    assert refusal("<a>]]></a>") == "1:6: character data holds `]]>`";
+    assert refusal("<a b='<'/>") == "1:7: an attribute value holds `<`";
+    assert refusal("<a b='1' b='2'/>") == "1:2: the attribute `b` is given twice";
+    assert refusal("") == "1:1: expected the root element";
+    assert refusal("<a>") == "1:4: `<a>` has no end tag";
+    assert refusal("<a/><b/>") == "1:5: only comments and processing instructions follow the root element";
+}
+
+test "nothing follows an error" {
+    assert events("<a></b><c/>") == "start a\nerror 1:6: expected `</a>`, not `</b>`";
+}
+
+test "many attributes are still each given once" {
+    let mut tag = "<a";
+    for let i of 0..<40 {
+        tag.push_str(` b${i}=''`);
+    }
+    assert refusal(`${tag}/>`) == "accepted";
+    assert refusal(`${tag} b7=''/>`) == "1:2: the attribute `b7` is given twice";
+}

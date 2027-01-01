@@ -1866,8 +1866,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             id,
             LiteralConversion {
                 literal_type: found_type,
+                target: slot_type,
                 call,
-                newtype_cast_to: (link != slot_type).then_some(slot_type),
             },
         );
         true

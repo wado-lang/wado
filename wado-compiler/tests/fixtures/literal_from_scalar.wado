@@ -121,3 +121,51 @@ test "a literal at its own type converts through nothing" {
     let s: String = "plain";
     assert s == "plain";
 }
+
+fn by_if(known: bool, t: Tag) -> Tag {
+    return if known { t } else { "unknown" };
+}
+
+fn by_if_let(t: Option<Tag>) -> Tag {
+    return if let Some(t) = t { t } else { "none" };
+}
+
+fn by_else_if(n: i32, t: Tag) -> Tag {
+    return if n == 0 { "zero" } else if n == 1 { t } else { "many" };
+}
+
+fn by_arm_block(n: i32, t: Tag) -> Tag {
+    return match n {
+        0 => { "zero" },
+        1 => if t.name.is_empty() { "empty" } else { t },
+        _ => "many",
+    };
+}
+
+fn by_labeled_block(early: bool, t: Tag) -> Tag {
+    return pick: {
+        if early { break pick: t; }
+        "late"
+    };
+}
+
+fn called(f: fn() -> Tag) -> Tag {
+    return f();
+}
+
+test "a literal converts where a branch hands it on" {
+    let t = Tag { name: "t" };
+    assert by_if(true, t).name == "t";
+    assert by_if(false, t).name == "unknown";
+    assert by_if_let(null).name == "none";
+    assert by_else_if(0, t).name == "zero";
+    assert by_else_if(1, t).name == "t";
+    assert by_else_if(2, t).name == "many";
+    assert by_arm_block(0, t).name == "zero";
+    assert by_arm_block(1, t).name == "t";
+    assert by_arm_block(1, { name: "" }).name == "empty";
+    assert by_labeled_block(true, t).name == "t";
+    assert by_labeled_block(false, t).name == "late";
+    assert called(|| "closure").name == "closure";
+    assert called(|| { return "returned"; }).name == "returned";
+}
