@@ -28,12 +28,12 @@ is posted.
    tomorrow, in today's style, cannot break the rule.
 4. Fix. Write a test that fails against the defect, then make the change.
    Rerun step 2's search: every hit must be the deciding place or a caller of
-   it.
+   it. Commit.
 5. Reread `git diff origin/main...HEAD` as the person who changes this code
    next. Name the place most likely to mislead them, and the wrong code they
    would write there. If the branch made or spread it, it is a finding: take
    it through step 2. Go on once the worst place left is not the branch's.
-6. Commit, invoke `/distill`, run the tests.
+6. Invoke `/distill`, run the tests.
 
 A finding that comes back means step 2's search missed: redo it from there.
 
