@@ -5,7 +5,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { AttentionOperands, AttentionOptions, ComputedOp, CoreNode, RightMatrix, RunOp } from "./core.wado";
-use { Applied, Graph } from "./graph.wado";
+use { Applied, Graph, Known } from "./graph.wado";
 use { Splice, Uses } from "./rewrite.wado";
 use { Checked, owed_presumed } from "./infer.wado";
 use { Condition, Poly } from "./poly.wado";
@@ -119,11 +119,11 @@ pub fn share_repeated(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
     let mut changed = in_regions(&mut graph, &checked, share_repeated);
     // The first constant of each value, by the name of each one alike.
     let mut alike = HashMap::<String, String>::new();
-    let mut held = HashMap::<String, String>::new();
+    let mut held = HashMap::<Known, String>::new();
     for let [name, known] of graph.constants.entries() {
-        alike[name] = held.get_or_insert(`${known:?}`, name);
+        alike[name] = held.get_or_insert(known, name);
     }
-    let mut computed = HashMap::<String, List<String>>::new();
+    let mut computed = HashMap::<[ComputedOp, List<String>, List<bool>], List<String>>::new();
     let mut first = HashMap::<String, String>::new();
     for let operation of &mut graph.nodes {
         for let operand of &mut operation.operands {
@@ -138,7 +138,7 @@ pub fn share_repeated(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
         let read: List<String> = operation.operands.into_iter().map(|t| alike.get(t).unwrap_or(t)).collect();
         // One that leaves out a result the other gives does not stand for it.
         let given: List<bool> = operation.results.into_iter().map(|t| t != "").collect();
-        let results = computed.get_or_insert(`${op:?} ${read:?} ${given:?}`, operation.results);
+        let results = computed.get_or_insert([op, read, given], operation.results);
         for let [i, result] of operation.results.into_iter().enumerate() {
             if results[i] != result {
                 first[result] = results[i];

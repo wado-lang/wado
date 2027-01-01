@@ -412,6 +412,27 @@ pooled (float[1, 1, 4] X) => (float[1, 1, 2] Y, int64[1, 1, 2] J)
     assert made && reinfer(shared).unwrap().graph.outputs == graph.outputs;
 }
 
+test "constants that differ only at their end are two" {
+    let indices = |last: i32| -> String {
+        let mut all = List::<i32>::filled(300, 0);
+        all[299] = last;
+        return all.into_iter().map(|i| `${i}`).collect::<List<String>>().join(", ");
+    };
+    let source = `
+ends (float[2] X) => (float[300] Y)
+{
+    I = Constant<value = int64[300] {${indices(0)}}>()
+    J = Constant<value = int64[300] {${indices(1)}}>()
+    A = Gather(X, I)
+    B = Gather(X, J)
+    Y = Add(A, B)
+}
+`;
+    let { graph, checked, .. } = infer(read(source).unwrap()).unwrap();
+    let mut shared = graph;
+    assert !share_repeated(&mut shared, &checked);
+}
+
 test "a GroupQueryAttention that turns nothing reads no positions" {
     let attention = |rotary: i32| -> Graph<CoreNode> {
         return infer(

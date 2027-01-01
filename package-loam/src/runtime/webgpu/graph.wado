@@ -1460,7 +1460,11 @@ fn kept_splat(
     splat: f32,
     value: &Any<CpuBackend>,
 ) -> Any<WebGpuBackend> with (_, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-    let key = `${kind_of(&value)} ${splat.to_bits()} ${extents_of_any(&g.cpu, &value):?}`;
+    let key = [
+        kind_of(&value),
+        splat.to_bits(),
+        extents_of_any(&g.cpu, &value),
+    ];
     if let Some(kept) = g.kept_splats.get(key) {
         return kept;
     }
@@ -1804,11 +1808,13 @@ fn repeated_launch(
 }
 
 /// What every shape class of one graph records alike: each node's operation,
-/// without its attributes, and the nodes it reads, and the body's results.
+/// without its attributes, its element kind and the nodes it reads, and the
+/// body's results.
 fn structure_of(recorded: &Recorded) -> List<i32> {
     let mut structure: List<i32> = [];
     for let node of &recorded.nodes.cells {
         structure.push(ReflectVariant::<Operation>::discriminant(&node.value.op));
+        structure.push(ReflectEnum::<ElementKind>::discriminant(&node.value.kind));
         structure.push(node.value.operands.len());
         structure.extend(&node.value.operands);
     }
@@ -1822,7 +1828,6 @@ fn unchanged(was: &Recorded, now: &Recorded, of_weights: &List<bool>) -> List<i3
     let mut same: List<bool> = [];
     for let id of 0..<of_weights.len() {
         let mut alike = of_weights[id]
-            && was.nodes[id].kind == now.nodes[id].kind
             && was.nodes[id].extents == now.nodes[id].extents
             && was.nodes[id].op == now.nodes[id].op;
         for let o of &now.nodes[id].operands {
@@ -1910,11 +1915,7 @@ fn sign(g: &mut WebGpuBackend, recorded: &Recorded, k: &Kernel, key: &mut List<i
 /// `None` for an operation the backend may compute from more than those: a
 /// host value, or what it holds of a cache.
 fn node_signature(node: &RecordedNode) -> Option<List<i32>> {
-    let mut s = [
-        -1,
-        ReflectVariant::<Operation>::discriminant(&node.op),
-        ReflectEnum::<ElementKind>::discriminant(&node.kind),
-    ] as List<i32>;
+    let mut s = [-1, ReflectVariant::<Operation>::discriminant(&node.op)] as List<i32>;
     spelled_into(&mut s, &node.extents);
     match &node.op {
         _::Convert | _::Reshape => {
@@ -1956,9 +1957,7 @@ fn kernel_signature(recorded: &Recorded, k: &Kernel) -> List<i32> {
     }
     spelled_into(&mut s, &k.extents);
     s.push(if k.reduced { 1 } else { 0 });
-    let root = recorded.nodes[k.root];
-    spelled_into(&mut s, &root.extents);
-    s.push(ReflectEnum::<ElementKind>::discriminant(&root.kind));
+    spelled_into(&mut s, &recorded.nodes[k.root].extents);
     if let Some(p) = k.product {
         match recorded.nodes[p].op {
             DotGeneral(dims) => {

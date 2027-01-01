@@ -386,8 +386,8 @@ one value already.
 The past's length is what the graph owes it to be given the other inputs'
 lengths: Gemma's attention owes the total to be the past and the sequence, so
 the past is the mask's length less the ids'. `compute` fits the cache to the
-present's capacity, `capacity_of(past + sequence)`, before the pass and after
-it. A graph that owes its past's length no such equality gets no `compute`.
+present's capacity, that of the past and the sequence together, before the pass
+and after it. A graph that owes its past's length no such equality gets no `compute`.
 
 ### Requests share a pass through slots
 

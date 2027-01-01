@@ -248,9 +248,15 @@ token's among them, and the cache the ones before it.";
 }
 
 /// The extents of each past in a cache of `slots` rows, spelled, and the index of
-/// the axis it grows along. Null where one does not grow, or has an open axis
+/// the axis it grows along. Each length among `padded` is at its capacity, as
+/// `DECODE_ROWS` pads it. Null where one does not grow, or has an open axis
 /// besides its rows and its length.
-fn slotted(crossing: &Crossing, grown: &List<GrownLength>, checked: &Checked) -> Option<[List<String>, List<String>]> {
+fn slotted(
+    crossing: &Crossing,
+    grown: &List<GrownLength>,
+    checked: &Checked,
+    padded: &List<String>,
+) -> Option<[List<String>, List<String>]> {
     let mut empties: List<String> = [];
     let mut grown_indices: List<String> = [];
     for let [past, _] of crossing.pairs {
@@ -262,9 +268,13 @@ fn slotted(crossing: &Crossing, grown: &List<GrownLength>, checked: &Checked) ->
                 if axis.extent matches { Static(_) } {
                     return null;
                 }
-                "slots";
+                if axis.extent.lone_symbol() matches { Some(r) && padded.contains(&r) } {
+                    "capacity_of(slots)";
+                } else {
+                    "slots";
+                }
             } else if i == g.axis {
-                "capacity";
+                "capacity_of(capacity)";
             } else if let Static(n) = axis.extent {
                 `${n}`;
             } else {
@@ -285,9 +295,9 @@ fn slotted(crossing: &Crossing, grown: &List<GrownLength>, checked: &Checked) ->
 /// grow, or its extent has an open axis besides its rows and its length.
 internal fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes) {
     let EntryContext { graph, checked, prepared, .. } = context;
-    let Prepared { names, crossing, grown, .. } = prepared;
+    let Prepared { names, crossing, grown, padded, .. } = prepared;
     let bk = BACKEND_PARAM;
-    let Some([empties, grown_indices]) = slotted(&crossing, &grown, &checked) else {
+    let Some([empties, grown_indices]) = slotted(&crossing, &grown, &checked, &padded) else {
         return;
     };
     let mut place_params: List<ParamSpec> = [];
@@ -325,7 +335,7 @@ which `slots` keeps the rest of. The cache is kept through these calls.",
             &mut w,
             &mut |w| {
                 FnSpec::new("new", Vis::Pub)
-                    .set_doc("`slots` empty slots of `capacity` positions, each a capacity of its own.")
+                    .set_doc("`slots` empty slots of `capacity` positions.")
                     .add_param({ name: "backend", type: `&mut ${bk}` })
                     .add_param({ name: "slots", type: "i32" })
                     .add_param({ name: "capacity", type: "i32" })

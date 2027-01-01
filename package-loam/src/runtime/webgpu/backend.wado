@@ -313,8 +313,8 @@ affine struct CachedGroup {
     group: GpuBindGroup,
     key: List<i32>,
     /// The places in `buffers` of the buffers it binds, each once, but for its
-    /// parameters': thousands of groups share one, and it drops only once the
-    /// launches binding it are idle, and so are their groups.
+    /// parameters'. Thousands of groups share that one, so dropping it leaves
+    /// them, and the device frees it once they are idle too.
     buffers: List<i32>,
     /// The last pass a dispatch bound it in.
     used: i32,
@@ -721,7 +721,7 @@ pub affine struct WebGpuBackend {
     /// The constants of one value in every element a program keeps, by that
     /// value, its element and its extents: one held for every program reading
     /// it, since a program of each layer and shape class keeps its own.
-    internal kept_splats: HashMap<String, Any<WebGpuBackend>>,
+    internal kept_splats: HashMap<[ElementKind, u32, List<i32>], Any<WebGpuBackend>>,
     /// What `Backend::experts_on_host` answers for every run of shared layers,
     /// each layer's weights by its host step.
     internal experts_on_host: ExpertsOnHost,
@@ -2552,25 +2552,18 @@ impl WebGpuBackend {
         return numbered(&mut self.replay_keys, key);
     }
 
-    /// The replay key of the attention of the running launch, where one runs,
-    /// writing its result as `stored` says. Programs whose graphs differ in
-    /// their element kinds alone share a serial, so the format is in the key.
+    /// The replay key of the attention of the running launch, where one runs.
     /// `None` within another recording, which holds the attention's commands.
-    internal("./kernels.wado") fn attention_key(&mut self, stored: Option<HalfFloat>) -> Option<i32> {
+    internal("./kernels.wado") fn attention_key(&mut self) -> Option<i32> {
         if self.taping matches { Some(_) } {
             return null;
         }
         let Some(r) = self.running else {
             return null;
         };
-        let format = match stored {
-            null => 0,
-            Some(_::F16) => 1,
-            Some(_::BF16) => 2,
-        };
         // A kernel's key starts with its program's serial, which is never
         // negative.
-        return Option::Some(self.replay_key([-1, (r.launch >> 32) as i32, r.launch as i32, format]));
+        return Option::Some(self.replay_key([-1, (r.launch >> 32) as i32, r.launch as i32]));
     }
 
     /// Ends the recording `tape` started, keeping it under `key` as the

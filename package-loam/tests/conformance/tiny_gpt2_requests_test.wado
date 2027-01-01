@@ -105,6 +105,8 @@ fn alone(
     return tokens;
 }
 
+// Neither the slots nor their positions are a capacity a length pads to.
+
 test "requests in slots of a branching decoder each pick the tokens they pick alone" {
     let mut cpu = CpuBackend {};
     let mut model = decoding::Model::new(decoding::Params::embedded(&mut cpu));
@@ -117,7 +119,7 @@ test "requests in slots of a branching decoder each pick the tokens they pick al
         Sampling {},
         Sampling { temperature: 0.8, seed: 7 },
     ] {
-        let mut requests = decoding::Requests::new(&mut cpu, 4, 16);
+        let mut requests = decoding::Requests::new(&mut cpu, 3, 12);
         let mut tokens: List<List<i64>> = [];
         for let [slot, prompt] of prompts.into_iter().enumerate() {
             tokens.push(
