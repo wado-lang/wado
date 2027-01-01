@@ -1,0 +1,335 @@
+//! JSON Web Tokens (RFC 7519) in the JWS Compact Serialization (RFC 7515),
+//! with HMAC-SHA256 (`HS256`, RFC 7518 §3.2) and ECDSA over P-256 (`ES256`,
+//! RFC 7518 §3.4) built in.
+//!
+//! The claims are a struct of the caller's own. [`sign`] serializes it, and
+//! [`verify`] reads it back from a token that is authentic and current.
+//!
+//! The key decides the algorithm, never the token. [`verify`] takes a key that
+//! implements [`JwsVerifier`] and checks the signature with *that* algorithm,
+//! so a header naming another one cannot redirect verification — the
+//! algorithm-confusion class. `alg` is still read, and a token whose header
+//! disagrees with the key is rejected.
+//!
+//! A key type defined elsewhere, for RSA for instance, implements the same
+//! traits and works with the same entry points, with no change here to admit it.
+
+pub use { Hs256Key, Jwk, KeyError, PrivateJwk } from "./key.wado";
+use { Registered } from "./registered.wado";
+use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { hmac_sha256 } from "core:digest";
+use { decode_url_strict, encode_url } from "core:base64";
+use { from_bytes, from_string, to_string, write_escaped_string } from "core:json";
+use { Deserialize, DeserializeError, Deserializer, IgnoredAny, Serialize } from "core:serde";
+
+#[synopsis]
+test {
+    struct Session {
+        sub: String,
+        exp: i64,
+    }
+
+    let key = Hs256Key::new(&"a 32-byte-or-longer shared secret").unwrap();
+    let token = sign(&Session { sub: "joe", exp: 1300819380 }, &key);
+
+    // The time is in seconds since the Unix epoch.
+    let session = verify::<Session>(token, &key, 1300819379).unwrap();
+    assert session.sub == "joe";
+    assert verify::<Session>(token, &key, 1300819380) matches { Err(JwtError::Expired) };
+}
+
+/// The `alg` a key speaks for. Both halves inherit it, so a key that signs
+/// and verifies answers once.
+pub trait JwsAlgorithm with () {
+    /// The `alg` header value, e.g. `"HS256"`.
+    fn alg(&self) -> String;
+}
+
+/// The verifying half of a JWS algorithm. Implement it on a key type to teach
+/// [`verify`] an algorithm this module does not carry.
+pub trait JwsVerifier: JwsAlgorithm with () {
+    /// Whether `signature` is this key's over `signing_input` (the token's
+    /// `header.payload` ASCII bytes). An implementation compares with
+    /// `eq_constant_time`, never `==`.
+    fn verify(&self, signing_input: &ByteList, signature: &ByteList) -> bool;
+}
+
+/// The signing half of a JWS algorithm.
+pub trait JwsSigner: JwsAlgorithm with () {
+    fn sign(&self, signing_input: &ByteList) -> ByteList;
+}
+
+/// Why a token was rejected.
+pub variant JwtError {
+    /// Not three `.`-separated segments, a segment that is not canonical
+    /// base64url, a header or a payload that is not a JSON object, or an `exp`,
+    /// `nbf`, `iat` or `aud` of another type than its own.
+    Malformed,
+    /// The header's `alg` is not the one the key verifies.
+    AlgMismatch,
+    /// The header carries `crit`, which names extensions a recipient must
+    /// implement. RFC 7515 §4.1.11 requires rejecting the ones it does not,
+    /// and this package implements none.
+    CriticalHeader,
+    /// The signature is not this key's over this token.
+    InvalidSignature,
+    /// `exp` has passed.
+    Expired,
+    /// `nbf` has not arrived.
+    NotYetValid,
+    /// The header's `typ` is not the one expected.
+    TypMismatch,
+    /// The `aud` does not name the reader.
+    AudMismatch,
+    /// The token is authentic and current, but its claims are not those of the
+    /// type asked for.
+    Claims(DeserializeError),
+}
+
+impl Display for JwtError {
+    fn fmt(&self, f: &mut Formatter) {
+        let message: String = match self {
+            _::Malformed => "malformed token",
+            _::AlgMismatch => "algorithm does not match the key",
+            _::CriticalHeader => "unsupported critical header",
+            _::InvalidSignature => "invalid signature",
+            _::Expired => "token has expired",
+            _::NotYetValid => "token is not yet valid",
+            _::TypMismatch => "token is of another type",
+            _::AudMismatch => "token is for another audience",
+            Claims(e) => `unexpected claims: ${e}`,
+        };
+        f.write_str(message);
+    }
+}
+
+impl Error for JwtError {
+}
+
+/// What a token's header says beside `alg`, which is always the key's.
+pub struct Header {
+    /// The kind of token, such as `dpop+jwt`, where one kind could be taken for
+    /// another (RFC 8725 §3.11).
+    pub typ: String = "JWT",
+    /// Which of the signer's keys this is.
+    pub kid: Option<String> = null,
+    /// The public key that verifies the token.
+    pub jwk: Option<Jwk> = null,
+}
+
+/// Sign `claims` into a compact JWS: `base64url(header).base64url(payload).base64url(signature)`.
+///
+/// The claims serialize to a JSON object (RFC 7519 §3). Where it has them, its
+/// `exp`, `nbf` and `iat` are numbers and its `aud` is a string or strings. Claims
+/// that do not, one holding a NaN or a null `exp` among them, trap. So does a date
+/// past 2^53, which `core:json` writes as a string: a token that never expires is
+/// one without an `exp`.
+pub fn sign<C: Serialize, K: JwsSigner>(claims: &C, key: &K, header: Header = Header {}) -> String {
+    let payload = to_string(&claims).expect("the claims serialize to JSON");
+    assert from_string::<Registered>(payload).is_ok(), "exp, nbf and iat are numbers within 2^53, and aud a string or strings, in an object";
+
+    let signing_input = `${encode_url(&header_json(key.alg(), &header))}.${encode_url(&payload)}`;
+    let bytes: ByteList = signing_input.bytes().collect();
+    return `${signing_input}.${encode_url(&key.sign(&bytes))}`;
+}
+
+fn header_json(alg: String, header: &Header) -> String {
+    let mut json = `{"alg":`;
+    write_escaped_string(&mut json, alg);
+    json.push_str(`,"typ":`);
+    write_escaped_string(&mut json, header.typ);
+    if let Some(kid) = &header.kid {
+        json.push_str(`,"kid":`);
+        write_escaped_string(&mut json, kid);
+    }
+    if let Some(jwk) = &header.jwk {
+        json.push_str(`,"jwk":${to_string(&jwk).unwrap()}`);
+    }
+    json.push_str("}");
+    return json;
+}
+
+/// What a token must be for [`verify`] to take it, beside being signed by the key.
+pub struct Expect {
+    /// Who is reading the token, as its `aud` would name it. A token that does not
+    /// name this reader is refused. Where this is `null`, a token that has an `aud`
+    /// is refused, for it is meant for somebody (RFC 7519 §4.1.3).
+    pub aud: Option<String> = null,
+    /// The kind of token, as its `typ` would name it. A token without a `typ` is a
+    /// `JWT`, since the parameter is optional (RFC 7519 §5.1).
+    pub typ: String = "JWT",
+    /// How many seconds of clock skew to tolerate on either side.
+    pub leeway: i64 = 0,
+}
+
+/// The claims of `token`, once `key` verifies it, it is valid at `now`, and it is
+/// what `expect` says.
+///
+/// Checks, in order: three canonical base64url segments, the key's signature
+/// over `header.payload`, the header's `alg` against the key's, that no
+/// extension is marked critical, `typ`, `exp` and `nbf` where the token has them,
+/// and `aud`. What any other claim means, `iss` among them, is the caller's to
+/// check.
+///
+/// `now` is in seconds since the Unix epoch. The time is an argument rather than a
+/// clock read, so verifying a token needs no `SystemClock` effect. Pass
+/// `SystemClock::now().seconds` where you do have one.
+pub fn verify<C: Deserialize, K: JwsVerifier, S: AsStrSlice>(
+    token: S,
+    key: &K,
+    now: i64,
+    expect: Expect = Expect {},
+) -> Result<C, JwtError>
+    contract expect.leeway >= 0, "leeway must widen the window, never narrow it"
+{
+    let { typ, payload } = authenticate(token, &key)?;
+    if media_type(typ) != media_type(expect.typ) {
+        return Result::Err(JwtError::TypMismatch);
+    }
+    let Ok(claims) = from_bytes::<Registered>(payload) else {
+        return Result::Err(JwtError::Malformed);
+    };
+    if now as f64 - expect.leeway as f64 >= claims.exp.seconds {
+        return Result::Err(JwtError::Expired);
+    }
+    if (now as f64 + expect.leeway as f64) < claims.nbf.seconds {
+        return Result::Err(JwtError::NotYetValid);
+    }
+    if !claims.aud.admits(&expect.aud) {
+        return Result::Err(JwtError::AudMismatch);
+    }
+    return from_bytes::<C>(payload).map_err(&|e| JwtError::Claims(e));
+}
+
+/// The one spelling of the media type `typ` names (RFC 7515 §4.1.9). All but the
+/// value of a parameter is case-insensitive.
+fn media_type(typ: String) -> String {
+    let mut spelled = if typ.contains("/") { "" } else { "application/" };
+    let mut in_value = false;
+    let mut quoted = false;
+    let mut escaped = false;
+    for let c of typ.chars() {
+        spelled.push(if in_value { c } else { c.to_ascii_lowercase() });
+        if escaped {
+            escaped = false;
+        } else if quoted {
+            escaped = c == '\\';
+            quoted = c != '"';
+        } else if c == ';' {
+            in_value = false;
+        } else if c == '=' {
+            in_value = true;
+        } else if c == '"' {
+            quoted = true;
+        }
+    }
+    return spelled;
+}
+
+/// A JWS that holds: what RFC 7515 says of a token, before RFC 7519 makes it a JWT.
+internal struct Jws {
+    internal typ: String,
+    internal payload: ByteList,
+}
+
+/// Reads `token`, when the signature is the key's and the header allows it.
+internal fn authenticate<K: JwsVerifier, S: AsStrSlice>(token: S, key: &K) -> Result<Jws, JwtError> {
+    let parts: List<String> = token.split(".").collect();
+    if parts.len() != 3 {
+        return Result::Err(JwtError::Malformed);
+    }
+    let header_bytes = decode_segment(parts[0])?;
+    let payload = decode_segment(parts[1])?;
+    let signature = decode_segment(parts[2])?;
+
+    let signing_input: ByteList = `${parts[0]}.${parts[1]}`.bytes().collect();
+    if !key.verify(&signing_input, &signature) {
+        return Result::Err(JwtError::InvalidSignature);
+    }
+
+    let Ok(header) = from_bytes::<ReceivedHeader>(header_bytes) else {
+        return Result::Err(JwtError::Malformed);
+    };
+    if header.alg != key.alg() {
+        return Result::Err(JwtError::AlgMismatch);
+    }
+    if header.crit == Crit::Present {
+        return Result::Err(JwtError::CriticalHeader);
+    }
+    return Result::Ok(Jws { typ: header.typ, payload });
+}
+
+/// The header members [`verify`] reads back. Others are ignored, as JWS allows.
+struct ReceivedHeader {
+    alg: String,
+    typ: String = "JWT",
+    crit: Crit = Crit::Absent,
+}
+
+/// Whether the header carries `crit`, which is all [`verify`] asks: the member
+/// is refused for being present, so its contents are never read. An `Option`
+/// field would read an explicit `null` as the absent member it is not.
+enum Crit {
+    Absent,
+    Present,
+}
+
+impl Deserialize for Crit {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Crit, DeserializeError> {
+        let _ = IgnoredAny::deserialize(&mut d)?;
+        return Result::Ok(Crit::Present);
+    }
+}
+
+impl JwsAlgorithm for Hs256Key {
+    fn alg(&self) -> String {
+        return "HS256";
+    }
+}
+
+impl JwsSigner for Hs256Key {
+    fn sign(&self, signing_input: &ByteList) -> ByteList {
+        return hmac_sha256(&self.secret, &signing_input);
+    }
+}
+
+impl JwsVerifier for Hs256Key {
+    fn verify(&self, signing_input: &ByteList, signature: &ByteList) -> bool {
+        return eq_constant_time(&hmac_sha256(&self.secret, &signing_input), &signature);
+    }
+}
+
+// `ES256` is ECDSA over P-256 with SHA-256 and a 64-byte signature, which is all
+// these keys do, so the keys themselves are its key types (RFC 7518 §3.4).
+
+impl JwsAlgorithm for P256PrivateKey {
+    fn alg(&self) -> String {
+        return "ES256";
+    }
+}
+
+impl JwsSigner for P256PrivateKey {
+    fn sign(&self, signing_input: &ByteList) -> ByteList {
+        return P256PrivateKey::sign(&self, &signing_input);
+    }
+}
+
+impl JwsAlgorithm for P256PublicKey {
+    fn alg(&self) -> String {
+        return "ES256";
+    }
+}
+
+impl JwsVerifier for P256PublicKey {
+    fn verify(&self, signing_input: &ByteList, signature: &ByteList) -> bool {
+        return P256PublicKey::verify(&self, &signing_input, &signature);
+    }
+}
+
+/// One token segment, which JWS spells as canonical base64url or not at all.
+fn decode_segment<S: AsStrSlice>(segment: S) -> Result<ByteList, JwtError> {
+    let Some(bytes) = decode_url_strict(&segment.as_bytes()) else {
+        return Result::Err(JwtError::Malformed);
+    };
+    return Result::Ok(bytes);
+}

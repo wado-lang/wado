@@ -226,3 +226,15 @@ test "conditionless for assigns before each break" {
     }
     assert x == 3;
 }
+
+struct Spread {
+    a: i32,
+    b: i32,
+}
+
+test "the members of a struct literal evaluate in source order" {
+    let seed = Spread { a: 1, b: 2 };
+    let x: i32;
+    let s = Spread { ..base: { x = builtin::black_box(7); seed }, b: x };
+    assert s.a + s.b == 8;
+}

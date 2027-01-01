@@ -1,0 +1,69 @@
+// A closure's return type comes from its `return`s, wherever in the body they
+// stand.
+
+fn first_or_panic(xs: List<i32>) -> i32 {
+    let g = || {
+        for let v of xs { return v; }
+        panic("none");
+    };
+    return g() + 1;
+}
+
+fn in_while(n: i32) -> String {
+    let g = || {
+        let mut i = 0;
+        while i < 10 {
+            i += 1;
+            if i == n { return `${i}`; }
+        }
+        panic("none");
+    };
+    return g();
+}
+
+fn in_for(n: i32) -> i32 {
+    let g = || {
+        for let mut i = 0; i < 10; i += 1 {
+            if i == n { return i; }
+        }
+        panic("none");
+    };
+    return g() + 1;
+}
+
+fn in_value(c: bool) -> i32 {
+    let g = || {
+        let n = if c { return 7; } else { 1 };
+        panic(`${n}`);
+    };
+    return g() + 1;
+}
+
+fn in_tuple_loop(c: bool) -> i32 {
+    let g = || {
+        for let v of [1, 2] {
+            if c { return v; }
+        }
+        panic("none");
+    };
+    return g() + 1;
+}
+
+// A `return` of a value that never completes returns nothing.
+fn beside_a_panicking_return(c: bool) -> i32 {
+    let g = || {
+        if c { return panic("no"); }
+        return 1;
+    };
+    return g() + 1;
+}
+
+test "the closure returns what its `return` gives" {
+    let yes = builtin::black_box(true);
+    assert first_or_panic([3, 4]) == 4;
+    assert in_while(builtin::black_box(5)) == "5";
+    assert in_for(builtin::black_box(5)) == 6;
+    assert in_value(yes) == 8;
+    assert in_tuple_loop(yes) == 2;
+    assert beside_a_panicking_return(builtin::black_box(false)) == 2;
+}

@@ -2285,7 +2285,7 @@ impl<'a> Reify<'a> {
         let tt = self.tysys.type_table.borrow();
         let Some(first) = stmts.iter().position(|s| {
             matches!(&s.kind, TirStmtKind::Expr(e) if tt.is_never(e.type_id))
-                && divergence::tir_stmt_traps(s)
+                && divergence::tir_stmt_traps(&tt, s)
         }) else {
             return stmts;
         };

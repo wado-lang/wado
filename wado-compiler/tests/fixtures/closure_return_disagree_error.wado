@@ -1,0 +1,49 @@
+// Error: the `return`s of a closure with no declared type are branches of one
+// value, and disagree, with one another or with an expression body.
+
+fn disagree(c: bool) {
+    let block = || {
+        if c { return 1; }
+        return "x";
+    };
+    let elements = || {
+        for let v of [1, "x"] {
+            if c { return v; }
+        }
+        panic("none");
+    };
+    let body = || if c { return "x"; } else { 1 };
+    let bare = || {
+        if c { return; }
+        return 1;
+    };
+    let absent = || {
+        if c { return null; }
+        return 1;
+    };
+    let wide = || { return 3000000000; };
+    block();
+    elements();
+    body();
+    bare();
+    absent();
+    wide();
+}
+
+export fn run() {
+    disagree(true);
+}
+
+__DATA__
+{
+    "compile_error": "type mismatch",
+    "compile_error_count": 5,
+    "compile_errors_contains": [
+        ":7:9: analysis error: type mismatch: expected 'i32', found 'String'",
+        ":11:20: analysis error: type mismatch: expected 'i32', found 'String'",
+        ":15:19: analysis error: type mismatch: expected 'String', found 'i32'",
+        ":17:16: analysis error: type mismatch: expected 'i32', found '()'",
+        ":21:16: analysis error: type mismatch: expected 'i32', found 'Option<!>'",
+        ":24:28: analysis error: literal out of range for `i32`: 3000000000"
+    ]
+}

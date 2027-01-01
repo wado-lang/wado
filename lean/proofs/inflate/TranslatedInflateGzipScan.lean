@@ -132,6 +132,39 @@ theorem gloop_eq (D : ByteArray) (gp : GP) (p : Nat) :
   rw [gloop]
   split <;> rename_i h <;> rw [h]
 
+/-- A scan pauses fewer than four bytes short of the end of `D`: in the four
+bytes up to FLG, in FEXTRA's two length bytes, or at the end. -/
+theorem gloop_pause_near (D : ByteArray) : ∀ n gp p, rank gp < n → ∀ gp' q, gloop D gp p = .pause gp' q →
+    D.size < q + 4
+  | 0, _, _, h, _, _, _ => absurd h (Nat.not_lt_zero _)
+  | n + 1, gp, p, hr, gp', q, h => by
+    rw [gloop_eq] at h
+    split at h
+    · rename_i r hg
+      subst h
+      cases gp with
+      | head =>
+        simp only [gpass] at hg
+        split at hg
+        · cases hg; omega
+        · split at hg <;> cases hg
+      | fields fl =>
+        simp only [gpass] at hg
+        repeat' split at hg
+        all_goals first | (cases hg; done) | (cases hg; omega)
+      | counted f len fl =>
+        simp only [gpass] at hg
+        split at hg
+        · cases hg
+        · cases hg; omega
+      | term f fl =>
+        simp only [gpass] at hg
+        split at hg
+        · cases hg
+        · cases hg; omega
+    · rename_i gp2 p2 hg
+      exact gloop_pause_near D n gp2 p2 (by have := gpass_rank hg; omega) gp' q h
+
 /-! ## Bytes past the input, and before the scan -/
 
 theorem get_shift (A B : ByteArray) {i : Nat} (hi : i < B.size) : (A ++ B)[i + A.size]! = B[i]! := by

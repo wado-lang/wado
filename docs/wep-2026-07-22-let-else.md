@@ -92,10 +92,9 @@ A pattern name that shadows an outer binding is therefore the outer one
 throughout the else block: `let Some(x) = x else { … }` reads the shadowed `x`
 in both the scrutinee and the else block.
 
-Divergence is checked with the existing AST control-flow analysis
-(`divergence::block_always_exits`), extended to treat a `break`/`continue`
-statement as exiting (it already counted them as `Never` in
-`block_result_type`).
+Divergence is the specification's
+[Where a Path Ends](./spec-control-flow.md#where-a-path-ends), a `break` or
+`continue` that leaves the block included.
 
 ## Consequences
 

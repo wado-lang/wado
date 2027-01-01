@@ -1,0 +1,139 @@
+// Project Wycheproof's vectors for JWS and JWK, those under `HS256` or a P-256
+// key. Their payloads are not claims, so they judge the JWS alone.
+
+use { Hs256Key, Jwk, authenticate } from "../src/lib.wado";
+use { P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { decode_url_strict } from "core:base64";
+use { from_string } from "core:json";
+
+#[wire(name_policy = "camelCase")]
+struct Signatures {
+    test_groups: List<SignatureGroup>,
+}
+
+struct SignatureGroup {
+    /// Where the key is asymmetric. The other half is under `private`.
+    public: Option<Key> = null,
+    private: Option<Key> = null,
+    tests: List<Case>,
+}
+
+#[wire(name_policy = "camelCase")]
+struct Keys {
+    test_groups: List<KeyGroup>,
+}
+
+struct KeyGroup {
+    public: Option<KeySet> = null,
+    private: KeySet,
+    tests: List<Case>,
+}
+
+struct KeySet {
+    keys: List<Key>,
+}
+
+/// A symmetric key's own parameter beside a public one's.
+struct Key {
+    kty: String,
+    use: Option<String> = null,
+    key_ops: Option<List<String>> = null,
+    alg: Option<String> = null,
+    k: Option<String> = null,
+    crv: Option<String> = null,
+    x: Option<String> = null,
+    y: Option<String> = null,
+}
+
+#[wire(name_policy = "camelCase")]
+struct Case {
+    tc_id: i32,
+    comment: String,
+    jws: String,
+    result: Outcome,
+}
+
+#[wire(name_policy = "camelCase")]
+enum Outcome {
+    Valid,
+    Invalid,
+}
+
+/// Whether `jws` verifies under `key`, or `null` for a key that is out of scope.
+fn accepts(key: &Key, jws: String) -> Option<bool> {
+    if key.alg == Option::Some("HS256") {
+        let Ok(secret) = Hs256Key::new(&decode_url_strict(&key.k.unwrap()).unwrap()) else {
+            return Option::Some(false);
+        };
+        return Option::Some(authenticate(jws, &secret).is_ok());
+    }
+    if key.x matches { Some(x) && x.len() == 43 } {
+        let jwk = Jwk {
+            kty: key.kty,
+            use: key.use,
+            key_ops: key.key_ops,
+            alg: key.alg,
+            crv: key.crv,
+            x: key.x,
+            y: key.y,
+        };
+        let Ok(public_key) = P256PublicKey::try_from(jwk) else {
+            return Option::Some(false);
+        };
+        return Option::Some(authenticate(jws, &public_key).is_ok());
+    }
+    return null;
+}
+
+/// The vectors whose verdict RFC 7515 does not give.
+fn expected(case: &Case) -> bool {
+    return match case.tc_id {
+        // The same token as 357, which is valid.
+        367 | 370 => true,
+        // A `?` inside a segment. "Base64url decode … following the restriction
+        // that no line breaks, whitespace, or other additional characters have
+        // been used" (RFC 7515 §5.2).
+        372 | 373 => false,
+        _ => case.result == Outcome::Valid,
+    };
+}
+
+test "every signature in scope is judged as Wycheproof judges it" {
+    let vectors = from_string::<Signatures>(#include_str("./wycheproof/json_web_signature_test.json")).unwrap();
+    let mut judged = 0;
+    for let group of &vectors.test_groups {
+        let key = match group.public {
+            Some(key) => key,
+            null => group.private.unwrap(),
+        };
+        for let case of &group.tests {
+            if let Some(accepted) = accepts(&key, case.jws) {
+                assert accepted == expected(&case), `${case.tc_id}: ${case.comment}`;
+                judged += 1;
+            }
+        }
+    }
+    assert judged == 81;
+}
+
+test "every key in scope is judged as Wycheproof judges it" {
+    let vectors = from_string::<Keys>(#include_str("./wycheproof/json_web_key_test.json")).unwrap();
+    let mut judged = 0;
+    for let group of &vectors.test_groups {
+        let keys = match group.public {
+            Some(set) => set.keys,
+            null => group.private.keys,
+        };
+        // The package has no sets of keys.
+        if keys.len() != 1 {
+            continue;
+        }
+        for let case of &group.tests {
+            if let Some(accepted) = accepts(&keys[0], case.jws) {
+                assert accepted == (case.result == Outcome::Valid), `${case.tc_id}: ${case.comment}`;
+                judged += 1;
+            }
+        }
+    }
+    assert judged == 9;
+}

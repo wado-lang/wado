@@ -11,6 +11,7 @@ use crate::builtin_facts::{BuiltinFacts, ParamShape, ReturnShape, SideEffect, St
 use crate::call_args::CallArgs;
 use crate::canonical::CmCallTarget;
 use crate::compiler_item::CompilerItem;
+use crate::divergence::tir_block_always_exits;
 use crate::hashmap::{IndexMap, IndexSet};
 
 use crate::ast::{AstId, MAX_GENERIC_PARAMS, NamePolicy, RangeKind, RestClause, Visibility};
@@ -2308,11 +2309,11 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
 
 /// Value-yielding type of a block: the last statement decides, except that a
 /// two-branch `If` needs its branches to agree (or one to be `Never`)
-/// and falls back to `Unit`, and a diverging `Return` / `Break` / `Continue`
-/// yields `Never`. The elaborator enforces the agreement rule while typing the
-/// surrounding expression, so a mismatch here is already reported.
+/// and falls back to `Unit`. A block that yields no value and whose end no path
+/// reaches is `Never`. The elaborator enforces the agreement rule while typing
+/// the surrounding expression, so a mismatch here is already reported.
 pub fn block_result_type(tt: &TypeTable, block: &TirBlock) -> TypeId {
-    block
+    let tail = block
         .stmts
         .last()
         .and_then(|s| match &s.kind {
@@ -2326,12 +2327,14 @@ pub fn block_result_type(tt: &TypeTable, block: &TirBlock) -> TypeId {
                 block_result_type(tt, then_block),
                 block_result_type(tt, else_block),
             ),
-            TirStmtKind::Return { .. } | TirStmtKind::Break { .. } | TirStmtKind::Continue => {
-                Some(TypeTable::NEVER)
-            }
             _ => None,
         })
-        .unwrap_or(TypeTable::UNIT)
+        .unwrap_or(TypeTable::UNIT);
+    if tail == TypeTable::UNIT && tir_block_always_exits(tt, block) {
+        TypeTable::NEVER
+    } else {
+        tail
+    }
 }
 
 impl TirStmtKind {

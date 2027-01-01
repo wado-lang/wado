@@ -137,7 +137,7 @@ def newHeader : «core:deflate/GzipHeader» :=
 block at `Q`. -/
 def newStream (fmt : Fmt) (Q : Nat) (o : Output) : IS :=
   { format := fmt, window := o.window, state := newState 0 0 Q, output := o, unread := { repr := #[], used := 0 },
-    part := if fmt == .Raw then .Body else .Header, last_block := false, block := .None,
+    staging := TranslatedLinear.linAt 0 0, part := if fmt == .Raw then .Body else .Header, last_block := false, block := .None,
     checksum := initChk fmt, total := 0, failed := false, keeps_header := fmt == .Gzip, header := newHeader }
 
 /-- `InflateStream::whole` makes the output, then the state, whose table block
@@ -155,7 +155,11 @@ theorem whole_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (fmt : Fmt
   refine ⟨mem', Q, bs', bins', fr', ?_, r1, r2, r3, r4, r5, r8⟩
   simp only [«core:deflate/core:deflate/InflateStream::whole», «core:deflate/core:deflate/InflateStream::opened»]
   rw [bind_ok _ _ _ _ _ _ (new_returns mx F hmx mem h), show (0 : Int32) = Int32.ofNat 0 from rfl, bind_ok _ _ _ _ _ _ hn]
-  cases fmt <;> rfl
+  have hfrom : «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<u8>>::from»
+      #[] mem' F = .ok ({ repr := #[], used := 0 }, mem') := rfl
+  cases fmt <;> simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hfrom, show Int32.ofNat 0 = 0 from rfl,
+    TranslatedLinear.empty_ok mem' F r1]
+    <;> rfl
 
 /-! ## Where the spec's stream ends -/
 
@@ -516,8 +520,8 @@ theorem gzWhole_peak (data : ByteArray) (r : ByteArray × Nat) (hW : gzWhole dat
 
 /-! ## The frame `decode_whole` starts from, and the drops after it -/
 
-/-- Dropping three blocks the heap owns leaves only the blocks `E` it holds
-besides them. -/
+/-- Dropping three blocks the heap owns, and the null one between the second
+and the third, leaves only the blocks `E` it holds besides them. -/
 theorem drops3 {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {E : List (Nat × Nat)} (v : α)
     (mem : Mem) (F P1 B1 P2 B2 P3 B3 : Nat) (h : Heap bs bins fr mem)
     (h1 : Owns mem P1 B1) (h2 : Owns mem P2 B2) (h3 : Owns mem P3 B3)
@@ -528,6 +532,8 @@ theorem drops3 {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} 
       «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
         { ptr := Int32.ofNat P2, bytes := Int32.ofNat B2 } >>= fun _ =>
       «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat 0, bytes := Int32.ofNat 0 } >>= fun _ =>
+      «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
         { ptr := Int32.ofNat P3, bytes := Int32.ofNat B3 } >>= fun _ => pure v) mem F = .ok (v, mem') ∧
       ∀ x ∈ mem'.blocks, x ∈ E := by
   obtain ⟨m1, bs1, bins1, d1, hh1, hk1, hb1⟩ := drop_ok mem F P1 B1 h h1
@@ -535,7 +541,9 @@ theorem drops3 {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} 
   obtain ⟨m2, bs2, bins2, d2, hh2, hk2, hb2⟩ := drop_ok m1 F P2 B2 hh1 h2'
   have h3' : Owns m2 P3 B3 := h3.imp (fun hq => hk2 _ (hk1 _ hq (h13 hq)) (h23 hq)) id
   obtain ⟨m3, -, -, d3, -, -, hb3⟩ := drop_ok m2 F P3 B3 hh2 h3'
-  refine ⟨m3, by rw [bind_ok _ _ _ _ _ _ d1, bind_ok _ _ _ _ _ _ d2, bind_ok _ _ _ _ _ _ d3]; rfl,
+  refine ⟨m3, by
+    rw [bind_ok _ _ _ _ _ _ d1, bind_ok _ _ _ _ _ _ d2, bind_ok _ _ _ _ _ _ (drop_null m2 F hh2),
+      bind_ok _ _ _ _ _ _ d3]; rfl,
     fun x hx => ?_⟩
   obtain ⟨hx2, hx3⟩ := hb3 x hx
   obtain ⟨hx1, hxP2⟩ := hb2 x hx2
@@ -546,24 +554,27 @@ theorem drops3 {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} 
   · exact absurd h hx3
   · exact h
 
-/-- Dropping the table block at `Q`, the output's at `P` and the input's at `p`
-leaves only the blocks `E`. -/
+/-- Dropping the table block at `Q`, the output's at `P`, the empty staging
+array's and the input's at `p` leaves only the blocks `E`. -/
 def DropsTo (E : List (Nat × Nat)) (Q P B p n : Nat) (mem : Mem) (F : Nat) : Prop :=
   ∀ {α : Type} (v : α), ∃ mem', («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
       { ptr := Int32.ofNat Q, bytes := Int32.ofNat 5800 } >>= fun _ =>
     «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
       { ptr := Int32.ofNat P, bytes := Int32.ofNat B } >>= fun _ =>
     «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+      { ptr := Int32.ofNat 0, bytes := Int32.ofNat 0 } >>= fun _ =>
+    «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
       { ptr := Int32.ofNat p, bytes := Int32.ofNat n } >>= fun _ => pure v) mem F = .ok (v, mem') ∧
     ∀ x ∈ mem'.blocks, x ∈ E
 
 /-- What the drops that end `decompress` and `decode` read of the stream: no
-flag says a block moved out, and dropping its table block, its output's and
-the input's at `p` leaves only the blocks `E`. -/
+flag says a block moved out, its staging array is the empty one it opened
+with, and dropping its table block, its output's and the input's at `p` leaves
+only the blocks `E`. -/
 def Dropped (z : IS) (p n : Nat) (E : List (Nat × Nat)) (mem : Mem) (F : Nat) : Prop :=
   z.«$moved» = false ∧ z.state.«$moved» = false ∧ z.output.«$moved» = false ∧ z.output.bytes.«$moved» = false ∧
-    ∃ Q P B, z.state.codes = codesAt Q ∧ z.output.bytes.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧
-      DropsTo E Q P B p n mem F
+    z.staging = linAt 0 0 ∧ ∃ Q P B, z.state.codes = codesAt Q ∧
+      z.output.bytes.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧ DropsTo E Q P B p n mem F
 
 /-- Dropping the table block, the output's and the input's leaves only the
 blocks `E`, the only others `OutG` lets the heap hold. -/
@@ -603,7 +614,7 @@ theorem start_frame {data : ByteArray} {p Q c : Nat} {E : List (Nat × Nat)} {me
   have hh3 : Holds p data 0 data.size mem3 :=
     Holds.kept hhold (Nat.le_trans hhold.1 hsz) (Nat.le_refl _) (Nat.le_refl _) (Or.inl hin)
       fun _ j h1 h2 => hko p data.size hin hpQ j h1 h2
-  refine ⟨hpQ, 0, 0, 0, rfl, rfl, Nat.le_refl _, rfl, by decide, Nat.zero_le _, rfl,
+  refine ⟨hpQ, 0, 0, 0, rfl, rfl, Nat.le_refl _, rfl, by decide, .inl (Nat.zero_le _), rfl,
     ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, ⟨piece_zero.mpr hh3, fun h => by rw [hfx] at h; cases h⟩,
       Holds.empty (Nat.zero_le _) (Nat.zero_le _), Or.inr ⟨rfl, rfl⟩, fun x hx => ?_, fun x hx => ?_,
       bs3, bins3, fr3, 0, hH3, by omega, Or.inl ⟨rfl, rfl⟩⟩, Holds.empty (Nat.zero_le _) (Nat.zero_le _)⟩
@@ -628,7 +639,8 @@ theorem raw_empty (input : Input) (z : IS) (F : Nat) (hpi : input.block.ptr = In
     (mem : Mem) :
     Reaches F («core:deflate/core:deflate/InflateStream::decode_whole» z input (Int32.ofNat 0)) (· = mem)
       (fun r m => m = mem ∧ (∃ e, r.1 = .Err e) ∧ r.2.state.codes = z.state.codes ∧
-        r.2.state.«$moved» = z.state.«$moved» ∧ r.2.output = z.output ∧ r.2.«$moved» = z.«$moved») := by
+        r.2.state.«$moved» = z.state.«$moved» ∧ r.2.output = z.output ∧ r.2.«$moved» = z.«$moved» ∧
+        r.2.staging = z.staging) := by
   have hst : { z.state with next := Int32.ofNat 0, «end» := Int32.ofNat 0 } = seek z.state .empty 0 0 :=
     seek_start z.state .empty 0 hh hb he
   have hz : startAt z 0 ByteArray.empty.size =
@@ -663,7 +675,7 @@ theorem raw_empty (input : Input) (z : IS) (F : Nat) (hpi : input.block.ptr = In
   simp only [show ((1 : Nat) == 1) = true from rfl, ↓reduceIte, pure_bind, withB, startAt, hf]
   refine ⟨_, m, rfl, rfl, ?_⟩
   dsimp only
-  exact ⟨fun _ => ⟨by simp [hp], by simp [hp]⟩, fun e' _ => ⟨rfl, ⟨e', rfl⟩, rfl, rfl, rfl, rfl⟩⟩
+  exact ⟨fun _ => ⟨by simp [hp], by simp [hp]⟩, fun e' _ => ⟨rfl, ⟨e', rfl⟩, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-! ## `decompress`'s loop over the gzip members after the first -/
 
@@ -699,8 +711,9 @@ theorem OutG.unshift {base s : Nat} {pre : ByteArray} {S E : List (Nat × Nat)} 
     OutG base 0 .empty S E Fr bytes pre mem := by
   obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨b1, b2, b3, hF0, hpr, hA⟩, -⟩ := h
   have hz : ByteArray.empty.size = 0 := ByteArray.size_empty
-  rw [hz, Nat.add_zero] at e3 e6
-  exact ⟨P, B, cap, e1, e2, by rw [Nat.zero_add, hpre]; exact e3, e4, e5, by rw [Nat.zero_add, hpre]; exact e6, e7,
+  rw [hz, Nat.add_zero] at e3
+  exact ⟨P, B, cap, e1, e2, by rw [Nat.zero_add, hpre]; exact e3, e4, e5,
+    by unfold Capped at e6 ⊢; rw [hz, Nat.add_zero] at e6; rw [Nat.zero_add, hpre]; exact e6, e7,
     ⟨b1, b2, b3, hF0, ⟨by rw [hz]; omega, by rw [hz]; omega, fun k _ hk => absurd hk (by rw [hz]; exact Nat.not_lt_zero _)⟩,
       hA⟩, by rw [Nat.add_zero]; exact hpr⟩
 
@@ -715,8 +728,8 @@ def Mid (fmt : Fmt) (data : ByteArray) (p Q mx base : Nat) (E : List (Nat × Nat
     LoopSt → Mem → Prop
   | (lin, z, k, _), mem => lin = linAt p data.size ∧ k = Int32.ofNat t ∧ t ≤ data.size ∧ acc.size ≤ mx ∧
     z.format = fmt ∧ z.part = .End ∧ z.window = 32768 ∧ z.block = .None ∧ z.keeps_header = (fmt == .Gzip) ∧
-    z.«$moved» = false ∧ ∃ st bytes o, z.state = st ∧ Base st data 0 Q ∧ st.hold = 0 ∧ st.bits = 0 ∧
-      z.output = outWith o bytes acc.size ∧ o.max = Int32.ofNat mx ∧ o.«$moved» = false ∧
+    z.«$moved» = false ∧ z.staging = linAt 0 0 ∧ ∃ st bytes o, z.state = st ∧ Base st data 0 Q ∧ st.hold = 0 ∧
+      st.bits = 0 ∧ z.output = outWith o bytes acc.size ∧ o.max = Int32.ofNat mx ∧ o.«$moved» = false ∧
       (fmt ≠ .Zlib → o.window = 32768) ∧
       OutG base acc.size acc (blks p data.size Q) E (Kept data 0 p Q st) bytes .empty mem
 
@@ -750,7 +763,7 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
         | .done e z => LPost .Gzip W data p Q mx base E (e, z) mem) := by
   obtain ⟨lin, z, k, ret⟩ := s
   intro mem hI
-  obtain ⟨acc, t, f, rfl, hf, hW, hL, rfl, rfl, ht, hacc, hzf, hzp, hzw, hzb, hzk, hzm, st, bytes, o, hzs, hB, hh0,
+  obtain ⟨acc, t, f, rfl, hf, hW, hL, rfl, rfl, ht, hacc, hzf, hzp, hzw, hzb, hzk, hzm, hzg, st, bytes, o, hzs, hB, hh0,
     hb0, hzo, hom, homv, how, hO⟩ := hI
   have h30 := hr.h30
   simp only [«core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$loop_1»,
@@ -758,7 +771,7 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
     starts_eq hr t (by omega), pure_bind]
   rcases hs : startsGzipMember data t with _ | _
   · simp only [Bool.not_false, ↓reduceIte]
-    refine ⟨_, mem, rfl, acc, t, ?_, rfl, rfl, ht, hacc, hzf, hzp, hzw, hzb, hzk, hzm, st, bytes, o, hzs, hB, hh0,
+    refine ⟨_, mem, rfl, acc, t, ?_, rfl, rfl, ht, hacc, hzf, hzp, hzw, hzb, hzk, hzm, hzg, st, bytes, o, hzs, hB, hh0,
       hb0, hzo, hom, homv, how, hO⟩
     rw [← hW]
     cases f <;> simp only [Zlib.decompress.members, hs, Bool.false_eq_true, ↓reduceIte]
@@ -791,7 +804,7 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
     rw [gzRun_ok data acc.size t g hs hz'] at hL
     refine ⟨_, m, rfl, data.size - t', by omega, acc ++ out, t', g, rfl, by omega, ?_, by
       rw [ByteArray.size_append]; exact hL, rfl, rfl, ht', by rw [ByteArray.size_append]; exact hsm, hzf, rfl, hzw,
-      rfl, hzk, hzm, st', bytes', { o with start := Int32.ofNat acc.size }, rfl, hB', hh', hb', ?_, hom, homv,
+      rfl, hzk, hzm, hzg, st', bytes', { o with start := Int32.ofNat acc.size }, rfl, hB', hh', hb', ?_, hom, homv,
       fun _ => hw, by rw [ByteArray.size_append]; exact OutG.shift rfl hO'⟩
     · rw [← hW]
       simp only [Zlib.decompress.members, hs, ↓reduceIte, hz', bind, Except.bind]
@@ -810,7 +823,7 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
         obtain ⟨hlt, he⟩ := hE _ hg
         exact ⟨by dsimp only at hlt ⊢; omega, he⟩
     obtain ⟨P, B, hb1, hbmv, hd⟩ := outG_drops3 hO' hPQ F
-    simp only [nextOf, outWith, withWin, hzm, hm', hc', homv, hbmv, hb1, Bool.not_false, ↓reduceIte,
+    simp only [nextOf, outWith, withWin, hzm, hzg, hm', hc', homv, hbmv, hb1, Bool.not_false, ↓reduceIte,
       Nat.reduceMul]
     exact ⟨_, _, (hd _).choose_spec.1, ⟨e, rfl, hE'⟩, (hd _).choose_spec.2⟩
 
@@ -819,9 +832,9 @@ theorem Mid.dropped {fmt : Fmt} {data : ByteArray} {p Q mx base : Nat} {E : List
     {t : Nat} {lin : Input} {z : IS} {k : Int32} {ret : ListRes} {mem : Mem}
     (h : Mid fmt data p Q mx base E acc t (lin, z, k, ret) mem) (hPQ : p ≠ Q) (F : Nat) :
     Dropped z p data.size E mem F := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, hzm, st, bytes, o, hzs, hB, -, -, hzo, -, homv, -, hO⟩ := h
+  obtain ⟨-, -, -, -, -, -, -, -, -, hzm, hzg, st, bytes, o, hzs, hB, -, -, hzo, -, homv, -, hO⟩ := h
   obtain ⟨P, B, hb, hbm, hd⟩ := outG_drops3 hO hPQ F
-  exact ⟨hzm, by rw [hzs]; exact hB.hm, by rw [hzo]; exact homv, by rw [hzo]; exact hbm, Q, P, B,
+  exact ⟨hzm, by rw [hzs]; exact hB.hm, by rw [hzo]; exact homv, by rw [hzo]; exact hbm, hzg, Q, P, B,
     by rw [hzs]; exact hB.hc, by rw [hzo]; exact hb, hd⟩
 
 /-! ## The first member -/
@@ -877,7 +890,7 @@ theorem first_member {input : Bytes} {data : ByteArray} (hr : Rep input data) (f
     Nat.lt_of_le_of_lt (Nat.add_le_add_right (Nat.add_le_add_right hfr3 _) _) hroom
   -- What every way to an error before the member's frame drops.
   have hz0 : Dropped (newStream fmt Q (newOut (clampMax mx))) p data.size E mem3 F := by
-    refine ⟨rfl, rfl, rfl, rfl, Q, 0, 0, rfl, rfl, fun v => drops3 v mem3 F Q 5800 0 0 p data.size hH3
+    refine ⟨rfl, rfl, rfl, rfl, rfl, Q, 0, 0, rfl, rfl, fun v => drops3 v mem3 F Q 5800 0 0 p data.size hH3
       (Or.inl hQ3) (Or.inr ⟨rfl, rfl⟩) ?_ (fun h => absurd (hH3.block h).1 (Nat.lt_irrefl 0)) (fun _ => hpQ)
       (fun h => by have := (hH3.block h).1; omega) fun x hx => ?_⟩
     · by_cases h0 : data.size = 0
@@ -896,14 +909,15 @@ theorem first_member {input : Bytes} {data : ByteArray} (hr : Rep input data) (f
   by_cases hraw : fmt = .Raw ∧ data.size = 0
   · obtain ⟨rfl, h0⟩ := hraw
     have hp := hp0 h0
-    obtain ⟨⟨r1, r2⟩, m, hrun, rfl, ⟨e, he⟩, hc, hmv, ho, hm⟩ :=
+    obtain ⟨⟨r1, r2⟩, m, hrun, rfl, ⟨e, he⟩, hc, hmv, ho, hm, hg⟩ :=
       raw_empty (linAt p data.size) (newStream .Raw Q (newOut (clampMax mx))) F (by rw [hp]) (by rw [h0]) rfl rfl
         rfl rfl rfl rfl (Nat.lt_of_le_of_lt (show 2 ^ 16 ≤ 2 ^ 31 + data.size * 8 by omega) hF) mem3 mem3 rfl
     dsimp only at he
     subst he
     refine ⟨_, _, hw, hrun, hpQ, hbase, fun r hr => absurd hr (raw_none h0 r), ?_⟩
-    obtain ⟨-, -, -, -, Q', P, B, h1, h2, hd⟩ := hz0
-    exact ⟨hm, hmv, by rw [ho]; rfl, by rw [ho]; rfl, Q', P, B, by rw [hc]; exact h1, by rw [ho]; exact h2, hd⟩
+    obtain ⟨-, -, -, -, hzg, Q', P, B, h1, h2, hd⟩ := hz0
+    exact ⟨hm, hmv, by rw [ho]; rfl, by rw [ho]; rfl, by rw [hg]; exact hzg, Q', P, B, by rw [hc]; exact h1,
+      by rw [ho]; exact h2, hd⟩
   have hpos : 0 < data.size := by
     by_cases h0 : data.size = 0
     · cases fmt <;> simp_all [least]
@@ -937,12 +951,12 @@ theorem first_member {input : Bytes} {data : ByteArray} (hr : Rep input data) (f
   · obtain ⟨out, t', st', bytes', w', c, tt, h, lb, hz, rfl, hsm, rfl, hB', hh', hb', hHd, hO', hw', ht'⟩ := hpost
     have hO'' := OutG.shift ByteArray.size_empty hO'
     rw [Nat.zero_add, ByteArray.empty_append] at hO''
-    refine ⟨out, t', hz, hHd, rfl, rfl, ht', by omega, rfl, rfl, rfl, rfl, rfl, rfl, st', bytes',
+    refine ⟨out, t', hz, hHd, rfl, rfl, ht', by omega, rfl, rfl, rfl, rfl, rfl, rfl, rfl, st', bytes',
       withWin (newOut (clampMax mx)) w', rfl, hB', hh', hb', by simp only [ended, Nat.zero_add], rfl, rfl,
       fun h => hw' h, hO''⟩
   · obtain ⟨hE, st', bytes', out, w', blk, lb, pt, c, tt, h, rfl, hc', hm', hO'⟩ := hpost
     obtain ⟨P, B, hb, hbm, hd⟩ := outG_drops3 hO' hpQ F
-    exact ⟨fun r hr => by simpa using hE r hr, rfl, hm', rfl, hbm, Q, P, B, hc', hb, hd⟩
+    exact ⟨fun r hr => by simpa using hE r hr, rfl, hm', rfl, hbm, rfl, Q, P, B, hc', hb, hd⟩
 
 
 /-! ## The members after the first -/
@@ -1107,8 +1121,8 @@ theorem decompress_after {input : Bytes} {data : ByteArray} (hr : Rep input data
     rw [bind_ok _ _ _ _ _ _ hl]
     rcases ex with _ | _ | ex
     · obtain ⟨acc, t', hW, hM'⟩ := hlp
-      obtain ⟨hzm, hsm, hom, hbm, Q', P, B, hc, hb, hd⟩ := hM'.dropped hpQ F
-      obtain ⟨rfl, rfl, ht', hacc, -, -, -, -, -, -, st, bytes, o, -, -, -, -, hzo, -, -, -, hO⟩ := hM'
+      obtain ⟨hzm, hsm, hom, hbm, hzg, Q', P, B, hc, hb, hd⟩ := hM'.dropped hpQ F
+      obtain ⟨rfl, rfl, ht', hacc, -, -, -, -, -, -, -, st, bytes, o, -, -, -, -, hzo, -, -, -, hO⟩ := hM'
       have hpk := whole_peak hW
       have h29 : acc.size < 2 ^ 29 := by dsimp only at hpk; omega
       simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte, pure_bind,
@@ -1119,13 +1133,13 @@ theorem decompress_after {input : Bytes} {data : ByteArray} (hr : Rep input data
         rw [hzo, bind_ok _ _ _ _ _ _ (to_list_ok (outWith o bytes acc.size) acc mem5 F rfl (by omega)
           (Nat.lt_of_le_of_lt (show acc.size ≤ 2 ^ 31 + data.size * 8 by omega) hF) (OutG.unshift rfl hO))]
         rw [← hzo]
-        simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
+        simp only [hzm, hsm, hom, hbm, hzg, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
         refine ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, ?_⟩
         unfold Decompresses
         rw [decompress_spec, hW]
         simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, show acc.size ≤ mx by omega]
       · simp only [htn, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
-        simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
+        simp only [hzm, hsm, hom, hbm, hzg, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
         refine ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, ?_⟩
         unfold Decompresses
         rw [decompress_spec, hW]
@@ -1135,9 +1149,9 @@ theorem decompress_after {input : Bytes} {data : ByteArray} (hr : Rep input data
       simp only [show ((0 + 1 : Nat) == 1) = true from rfl, ↓reduceIte]
       exact ⟨_, mem5, rfl, hbl, exceeds hb29 hE⟩
     · exact hlp.elim
-  · obtain ⟨hE, hzm, hsm, hom, hbm, Q', P, B, hc, hb, hd⟩ := hpost
+  · obtain ⟨hE, hzm, hsm, hom, hbm, hzg, Q', P, B, hc, hb, hd⟩ := hpost
     dsimp only
-    simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
+    simp only [hzm, hsm, hom, hbm, hzg, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
     exact ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, exceeds_first hb29 hE⟩
 
 /-! ## The input's copy -/
@@ -1334,15 +1348,15 @@ theorem decode_copied {input : Bytes} {data : ByteArray} (hr : Rep input data) (
   obtain ⟨r1, z1⟩ := r
   rcases r1 with k | e
   · obtain ⟨out, t, hz, hHd, hM⟩ := hpost
-    obtain ⟨hzm, hsm, hom, hbm, Q', P, B, hc, hb, hd⟩ := hM.dropped hpQ F
-    obtain ⟨-, rfl, ht, hacc, -, -, -, -, -, -, st, bytes, o, -, -, -, -, hzo, -, -, -, hO⟩ := hM
+    obtain ⟨hzm, hsm, hom, hbm, hzg, Q', P, B, hc, hb, hd⟩ := hM.dropped hpQ F
+    obtain ⟨-, rfl, ht, hacc, -, -, -, -, -, -, -, st, bytes, o, -, -, -, -, hzo, -, -, -, hO⟩ := hM
     have hpk := decodeAt_peak hz
     have h29 : out.size < 2 ^ 29 := by omega
     dsimp only
     rw [hzo, bind_ok _ _ _ _ _ _ (to_list_ok (outWith o bytes out.size) out mem4 F rfl (by omega)
       (Nat.lt_of_le_of_lt (show out.size ≤ 2 ^ 31 + data.size * 8 by omega) hF) (OutG.unshift rfl hO)), ← hzo,
       pure_bind, slice_rest hr t ht, pure_bind]
-    simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
+    simp only [hzm, hsm, hom, hbm, hzg, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
     refine ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, ?_⟩
     unfold Decodes
     rw [decode_spec, hz]
@@ -1352,9 +1366,9 @@ theorem decode_copied {input : Bytes} {data : ByteArray} (hr : Rep input data) (
     · rfl
     · rfl
     · exact ⟨_, rfl, fun h q hh => (hHd h q hh).1 rfl⟩
-  · obtain ⟨hE, hzm, hsm, hom, hbm, Q', P, B, hc, hb, hd⟩ := hpost
+  · obtain ⟨hE, hzm, hsm, hom, hbm, hzg, Q', P, B, hc, hb, hd⟩ := hpost
     dsimp only
-    simp only [hzm, hsm, hom, hbm, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
+    simp only [hzm, hsm, hom, hbm, hzg, hc, hb, Bool.not_false, ↓reduceIte, Nat.reduceMul]
     exact ⟨_, _, (hd _).choose_spec.1, (hd _).choose_spec.2, decode_exceeds hb29 hE⟩
 
 /-- `decode`, run after `init` from a fresh instance, returns what

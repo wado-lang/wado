@@ -20,9 +20,10 @@
 //! argument writes the place holding a referent mutated in place, or a place an
 //! earlier argument computed a `&` to; a local that is bound to, or has stored
 //! in it, a `&` to a place the body writes after it; a `&mut` stored anywhere
-//! but a parameter; and a `Shared<T>` of anything but a scalar. A cell of a
-//! scalar is an index into `Mem.cells`, so every copy reads and writes one
-//! entry.
+//! but a parameter; and a `Shared<T>` of anything but a scalar. A local the
+//! compiler binds to a `&mut` of a field path stands for that path
+//! ([`LentPlaces`]). A cell of a scalar is an index into `Mem.cells`, so every
+//! copy reads and writes one entry.
 
 use std::cell::RefCell;
 use std::fmt::{self, Write as _};
@@ -46,7 +47,9 @@ use crate::tir::{
     TirStmtKind, TirStruct, TirUnaryOp, TypeId,
 };
 use crate::tir_place::{Step, local_index, step};
-use crate::tir_visitor::{TirRefVisitor, mentioned_locals, mentioned_locals_in_block};
+use crate::tir_visitor::{
+    TirMutVisitor, TirRefVisitor, mentioned_locals, mentioned_locals_in_block,
+};
 use crate::type_table::TypeTable;
 
 /// Why a function could not be translated.
@@ -85,10 +88,17 @@ impl fmt::Display for LeanErrors {
 /// out.
 pub fn translate(flat: &FlatPackage, roots: &[String], tests: bool) -> Result<String, LeanErrors> {
     let type_table = flat.type_table.borrow();
-    let borrowed: Vec<std::cell::Ref<'_, TirFunction>> =
-        flat.functions.iter().map(|f| f.borrow()).collect();
+    let rewritten: Vec<TirFunction> = flat
+        .functions
+        .iter()
+        .map(|f| {
+            let mut func = f.borrow().clone();
+            LentPlaces::default().walk_function(&mut func);
+            func
+        })
+        .collect();
     let functions: IndexMap<FunctionId, &TirFunction> =
-        borrowed.iter().map(|f| (function_key(f), &**f)).collect();
+        rewritten.iter().map(|f| (function_key(f), f)).collect();
     let modules = functions
         .keys()
         .map(|key| &key.module_source)
@@ -3321,6 +3331,51 @@ fn place_path(expr: &TirExpr) -> Option<Path> {
         }
         (Step::Ref | Step::MutRef | Step::Deref, _) => place_path(base),
         _ => None,
+    }
+}
+
+/// A local the compiler binds to `&mut p`, for `p` a local or a field path into
+/// one, as drop synthesis expands `builtin::replace`, replaced by `p` wherever
+/// it is named. A reference is no type, so no binding the source writes holds
+/// one, and the place a path names does not move while the local lives.
+#[derive(Default)]
+struct LentPlaces {
+    places: IndexMap<u32, TirExpr>,
+}
+
+impl TirMutVisitor for LentPlaces {
+    fn visit_block(&mut self, block: &mut TirBlock) {
+        let stmts = std::mem::take(&mut block.stmts);
+        for mut stmt in stmts {
+            self.visit_stmt(&mut stmt);
+            if let TirStmtKind::Let {
+                name,
+                local_index,
+                value: Some(value),
+                ..
+            } = &stmt.kind
+                && is_compiler_minted(name)
+                && let TirExprKind::Unary {
+                    op: TirUnaryOp::MutRef,
+                    expr: place,
+                } = &value.kind
+                && place_path(place).is_some()
+            {
+                self.places.insert(*local_index, (**place).clone());
+                continue;
+            }
+            block.stmts.push(stmt);
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        if let TirExprKind::Local { index, .. } = &expr.kind
+            && let Some(place) = self.places.get(index)
+        {
+            *expr = place.clone();
+            return;
+        }
+        self.walk_expr(expr);
     }
 }
 

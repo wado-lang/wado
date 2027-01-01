@@ -1757,9 +1757,10 @@ fn elab_operands<'e>(
     let mut operands: Vec<&mut TirExpr> = operands.into_iter().collect();
     let held = |operand: &TirExpr, cx: &Cx| consuming && cx.carries_affine(operand.type_id);
     let last_leaving = if operands.iter().any(|operand| held(operand, cx)) {
+        let tt = cx.affine_types.tt.borrow();
         operands
             .iter()
-            .rposition(|operand| divergence::tir_expr_may_leave(operand))
+            .rposition(|operand| divergence::tir_expr_may_leave(&tt, operand))
     } else {
         None
     };

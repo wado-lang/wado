@@ -1,0 +1,124 @@
+//! RFC 8725, JSON Web Token Best Current Practices, one test for each thing it
+//! requires.
+
+use { Expect, Header, JwtError, sign, verify } from "../../src/lib.wado";
+use { NoClaims, header_refusal, payload_refusal, refusal, shared_key, signed } from "../tokens.wado";
+use { Exempt, discrepancies } from "./requirements.wado";
+use { P256PrivateKey } from "wado-lang:crypto-ecdsa";
+
+global EXEMPT: List<Exempt> = [
+    { section: "1.2", reason: "defines the keywords" },
+    { section: "3.2", reason: "the caller chooses the algorithm, by its key" },
+    {
+        section: "3.3",
+        reason: "nested tokens are not supported",
+        quote: "both outer and inner operations MUST be validated",
+    },
+    { section: "3.4", reason: "key agreement is not supported" },
+    { section: "3.5", reason: "the caller chooses the secret, and RFC 7518 §3.2 bounds its length" },
+    { section: "3.8", reason: "the caller knows the issuer's keys and the subjects" },
+    {
+        section: "3.9",
+        reason: "the caller chooses the claims it signs",
+        quote: "the JWT MUST contain an \"aud\" (audience) claim",
+    },
+    { section: "3.11", reason: "nested tokens are not supported" },
+];
+
+test "every requirement has a test" {
+    let problems = discrepancies(#include_str("../../ref/rfc8725.txt"), #include_str("./rfc8725_test.wado"), EXEMPT);
+    assert problems == "";
+}
+
+// > If the JWT could be used in an application context in which it could be
+// > confused with other kinds of JWTs, then mitigations MUST be employed to prevent
+// > these substitution attacks.
+
+test "2.8 a token of an explicit type is not taken for a plain one" {
+    let logout = sign(&NoClaims {}, &shared_key(), Header { typ: "logout+jwt" });
+    assert refusal(logout) matches { Some(JwtError::TypMismatch) };
+}
+
+// > Libraries MUST enable the caller to specify a supported set of algorithms and
+// > MUST NOT use any other algorithms when performing cryptographic operations.
+
+test "3.1 the key's algorithm is the only one used" {
+    let key = P256PrivateKey::generate();
+    assert verify::<NoClaims>(sign(&NoClaims {}, &key), &key.public_key(), 0) matches { Ok(_) };
+    assert verify::<NoClaims>(sign(&NoClaims {}, &shared_key()), &key.public_key(), 0) matches { Err(JwtError::InvalidSignature) };
+}
+
+// > The library MUST ensure that the "alg" or "enc" header specifies the same
+// > algorithm that is used for the cryptographic operation.
+
+test "3.1 alg is the algorithm used" {
+    for let alg of ["none", "None", "HS384", "ES256", "RS256", ""] as List<String> {
+        assert header_refusal(`{"alg":"${alg}"}`) matches { Some(JwtError::AlgMismatch) };
+    }
+}
+
+// > Moreover, each key MUST be used with exactly one algorithm, and this MUST be
+// > checked when the cryptographic operation is performed.
+
+test "3.1 a key has one algorithm" {
+    let key = P256PrivateKey::generate();
+    let public = key.public_key();
+    assert verify::<NoClaims>(signed(&`{"alg":"ES256"}`, &"{}", &key), &public, 0) matches { Ok(_) };
+    assert verify::<NoClaims>(signed(&`{"alg":"HS256"}`, &"{}", &key), &public, 0) matches { Err(JwtError::AlgMismatch) };
+}
+
+// > All cryptographic operations used in the JWT MUST be validated and the entire
+// > JWT MUST be rejected if any of them fail to validate.
+
+test "3.3 a token changed anywhere is rejected" {
+    let token = signed(&`{"alg":"HS256"}`, &`{"sub":"joe"}`, &shared_key());
+    assert refusal(token) matches { null };
+    for let index of 0..<token.len() {
+        let swapped = if token.byte_at(index) == b'A' { "B" } else { "A" };
+        if token.byte_at(index) == b'.' {
+            continue;
+        }
+        let changed = `${token.substr_bytes(0, index)}${swapped}${token.substr_bytes(index + 1, token.len())}`;
+        assert refusal(changed) matches { Some(_) };
+    }
+}
+
+// > Implementations and applications MUST do this and not use or admit the use of
+// > other Unicode encodings for these purposes.
+
+test "3.7 JSON in another encoding is rejected" {
+    let utf16 = |text: String| {
+        let mut bytes: ByteList = [];
+        for let byte of text.bytes() {
+            bytes.push_le(byte as u16);
+        }
+        return bytes;
+    };
+    assert header_refusal(utf16(`{"alg":"HS256"}`)) matches { Some(JwtError::Malformed) };
+    assert payload_refusal(utf16(`{}`)) matches { Some(JwtError::Malformed) };
+    assert payload_refusal(b"{\"sub\":\"\xe9\"}") matches { Some(JwtError::Malformed) };
+}
+
+// > In such cases, the relying party or application MUST validate the audience
+// > value, and if the audience value is not present or not associated with the
+// > recipient, it MUST reject the JWT.
+
+test "3.9 a token that does not name the audience expected is rejected" {
+    let me = Expect { aud: Some("me") };
+    assert payload_refusal(`{"aud":"me"}`, 0, me) matches { null };
+    assert payload_refusal(`{"aud":"other"}`, 0, me) matches { Some(JwtError::AudMismatch) };
+    assert payload_refusal(`{}`, 0, me) matches { Some(JwtError::AudMismatch) };
+}
+
+// > the validation rules for those JWTs MUST be written such that they are mutually
+// > exclusive, rejecting JWTs of the wrong kind.
+
+test "3.12 each type of token is rejected where another is expected" {
+    let types: List<String> = ["JWT", "at+jwt", "dpop+jwt"];
+    for let signed_as of &types {
+        let token = sign(&NoClaims {}, &shared_key(), Header { typ: signed_as });
+        for let expected of &types {
+            assert refusal(token, 0, Expect { typ: expected }) matches { null } == (signed_as == expected);
+        }
+    }
+}

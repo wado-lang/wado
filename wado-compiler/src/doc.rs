@@ -865,7 +865,7 @@ pub fn resolve_stdlib_source(module_name: &str) -> Option<&'static str> {
 
 /// Parse a bundled stdlib source. Bundled stdlib must always parse cleanly;
 /// a recovered lex or parse error here is a compiler bug, so fail loudly
-/// rather than silently produce partial docs (matches `parse_bind_stdlib`
+/// rather than silently produce partial docs (matches `parse_stdlib`
 /// in `loader.rs`).
 fn parse_stdlib_for_doc(label: &str, source: &str) -> ParseResult {
     let parsed = parse(source);
