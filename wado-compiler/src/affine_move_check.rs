@@ -68,7 +68,7 @@ enum MoveError {
     DropSelfMove { type_name: String },
     /// `..base` over a type that implements `Drop`.
     DropSpread { type_name: String },
-    /// A closure used after `lent`, an affine value it is lent, moved.
+    /// A closure used after `lent`, a value it is lent, moved.
     ClosureOutlivesLend {
         closure: String,
         lent: String,

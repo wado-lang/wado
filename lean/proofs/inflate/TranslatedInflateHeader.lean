@@ -65,7 +65,7 @@ its header, leaves as `LoopOutH` says. -/
 theorem loop_header {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W T F : Nat}
     {E : List (Nat × Nat)} {z : IS} (r : Array UInt8) (a0 : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size ≤ T) (hT' : T < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (oq : Outq o .empty 0 mx W)
     (hrest : (Zlib.Result.state (Zlib.Resume.rest ⟨data ++ input, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩)).out.size ≤
       L)
@@ -113,7 +113,11 @@ theorem loop_header {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W
       (fun j hj => by
         rw [hps] at hj
         rw [Nat.add_zero, hd j (by omega), extract_get! _ _ _ _ (by rw [hps]; exact hj), Nat.zero_add])
-      (by omega) (by omega) (by rw [hps]; omega) hr (by rw [hps]; exact hL.1) (Nat.le_trans hsz2 hT) (Nat.le_refl T)
+      (by omega) (by omega) (by rw [hps]; omega) hr (by rw [hps]; exact hL.1)
+      (by
+        obtain ⟨_, h2, -⟩ := hP
+        rw [hsz1]
+        exact stage_le (Nat.le_trans (by omega : data.size ≤ 1) (by decide)) (pieceLen_le _ _) hT) (Nat.le_refl T)
       hT' oq hroom0 (room_mem hroom) hFd1 hFo hcap mem hP
     rw [hps] at e
     rcases hpo with ⟨hsh, hri, hPa⟩ | ⟨h2, hbad, ⟨er, hri, hne⟩, hf, -⟩ | ⟨h2, hh, hpo⟩
@@ -178,7 +182,7 @@ says. -/
 theorem update_header_ok {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W T more F : Nat}
     {E : List (Nat × Nat)} {z : IS} {mem : Mem} (r : Array UInt8) (a0 : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size ≤ T) (hT' : T < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (hP : PausedH data Q o base T W E z mem) (oq : Outq o .empty 0 mx W) (hmore : more < 2 ^ 31)
     (hrest : (Zlib.Result.state (Zlib.Resume.rest ⟨data ++ input, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩)).out.size ≤
       L)

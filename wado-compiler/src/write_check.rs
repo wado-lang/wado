@@ -120,7 +120,7 @@ impl From<WriteError> for Diagnostic {
 /// The refused writes of every body the checks judge, in source order.
 pub fn check_writes(sem: &Semantics) -> Vec<WriteError> {
     let mut out = Vec::new();
-    judged_bodies(sem, |module, function, twin, _| {
+    judged_bodies(sem, |module, function, twin| {
         check_function(sem, module, function, &mut out);
         if let Some(twin) = twin {
             check_function(sem, module, twin, &mut out);

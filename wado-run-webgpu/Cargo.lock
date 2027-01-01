@@ -861,6 +861,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "graviola"
+version = "0.4.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6544c0fd153728df3d9b4e9ff0137db211bd2922dc42fa818b86b19960ef12f"
+dependencies = [
+ "cfg-if",
+ "getrandom 0.4.3",
+]
+
+[[package]]
 name = "h2"
 version = "0.4.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1937,11 +1947,20 @@ checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
  "log",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "rustls-graviola"
+version = "0.4.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "79daba81c4eb8e5ff0cd7288a6b04ea571a5a8ecbc04e2f5d3361955b0293893"
+dependencies = [
+ "graviola",
+ "rustls",
 ]
 
 [[package]]
@@ -2623,6 +2642,7 @@ dependencies = [
  "rand",
  "reqwest",
  "rustls",
+ "rustls-graviola",
  "rustls-webpki",
  "serde",
  "serde_bytes",
@@ -3073,14 +3093,11 @@ dependencies = [
  "hyper",
  "pin-project-lite",
  "rustix",
- "rustls",
  "tokio",
- "tokio-rustls",
  "tokio-util",
  "tracing",
  "wasmtime",
  "wasmtime-wasi",
- "webpki-roots",
 ]
 
 [[package]]
@@ -3103,12 +3120,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4532ec79333a3506b510c2eec4ac0d22956ac7bab88c6ee58e342fa1f4671cd6"
 dependencies = [
  "bytes",
- "rustls",
  "tokio",
- "tokio-rustls",
  "tracing",
  "wasmtime",
- "webpki-roots",
 ]
 
 [[package]]

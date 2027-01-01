@@ -1,5 +1,6 @@
 import TranslatedInflateOutput
 import Zlib.Resume
+import Zlib.Reads
 
 /-!
 # One symbol of the spec's `codes`

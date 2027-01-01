@@ -98,16 +98,18 @@ wasmtime = { version = "=52.0.1", default-features = false, features = [
 wasmtime-wasi = { version = "=52.0.1", features = ["p3"] }
 # The version wasmtime-wasi already pulls in, whose `Rng` its random host takes.
 rand = { version = "0.10", default-features = false, features = ["chacha"] }
-wasmtime-wasi-http = { version = "=52.0.1" }
-wasmtime-wasi-tls = { version = "=52.0.1", default-features = false, features = ["p3", "rustls"] }
+# Without their own TLS clients, which enable ring: `wado-host` supplies both.
+wasmtime-wasi-http = { version = "=52.0.1", default-features = false, features = ["p3"] }
+wasmtime-wasi-tls = { version = "=52.0.1", default-features = false, features = ["p3"] }
 bytes = { version = "1" }
 futures = { version = "0.3" }
 http = { version = "1" }
 http-body-util = { version = "0.1" }
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["tokio", "http1", "http2", "server", "server-auto"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "logging"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"] }
+rustls-graviola = { version = "0.4" }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12", "logging"] }
 webpki-roots = { version = "1" }
 rustls-webpki = { version = "0.103", default-features = false }
 http-body = { version = "1" }

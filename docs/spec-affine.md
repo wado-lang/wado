@@ -138,6 +138,20 @@ fn lent(n: &Named) -> i32 {
 }
 ```
 
+A `move` never copies, whatever the type and at every optimization level: who
+receives `x` receives the storage `x` held. What was copied from `x` before, by a
+`let`, a closure or a call, keeps a value of its own:
+
+<!-- {"fixture":"move_leaves_copies_apart.wado"} -->
+
+```wado
+let page = make(1);
+let count = || page.lines.len();     // holds a copy of `page`
+out.push(move page);                 // `out` receives `page` itself
+out[0].lines.push(2);
+assert count() == 1;
+```
+
 A postfix operator binds tighter than `move`, so `move a.close()` moves the
 result of the call and is an error. Write `(move a).close()`.
 
@@ -379,7 +393,10 @@ performs what its release needs without declaring it.
 
 A closure is [lent](./spec-functions.md#capture) each affine variable it names.
 Where a `let` binds the closure, a call of it after the variable moved is an
-error (`TYPE_MISMATCH`), since the call would read a value that is gone.
+error (`TYPE_MISMATCH`), since the call would read a value that is gone. So is a
+call of a closure that writes a copyable variable, which it is lent too. Another
+value assigned to the variable is not the one the closure was lent, and leaves
+the call an error.
 
 <!-- {"fixture":"affine_closure_called_after_move.wado"} -->
 

@@ -1,0 +1,260 @@
+//! The keys: `HS256`'s own, and the JSON Web Key form (RFC 7517) of `ES256`'s.
+
+use { KeyError as EcdsaKeyError, P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { decode_url_strict, encode_url } from "core:base64";
+use { HashSet } from "core:collections";
+use { Serialize, SerializeError, Serializer, SerializeStruct } from "core:serde";
+
+/// Why bytes or a JWK are not a key.
+pub variant KeyError {
+    /// An `HS256` secret shorter than 32 bytes.
+    ShortSecret,
+    /// A JWK of a key type or a curve this package has no key for.
+    Unsupported,
+    /// A JWK whose `use`, `key_ops` or `alg` says it is not for this.
+    WrongUse,
+    /// A JWK without a parameter its key type requires, or with one that is not
+    /// canonical base64url.
+    Malformed,
+    /// The parameters are not those of a key on the curve.
+    Invalid(EcdsaKeyError),
+    /// A private JWK whose `x` and `y` are not the public key of its `d`.
+    Mismatched,
+}
+
+impl Display for KeyError {
+    fn fmt(&self, f: &mut Formatter) {
+        let message: String = match self {
+            _::ShortSecret => "an HS256 secret is at least 32 bytes",
+            _::Unsupported => "unsupported key type or curve",
+            _::WrongUse => "the key is not for this use",
+            _::Malformed => "a key parameter is missing or is not base64url",
+            Invalid(e) => `${e}`,
+            _::Mismatched => "the public key is not the private key's",
+        };
+        f.write_str(message);
+    }
+}
+
+impl Error for KeyError {
+}
+
+impl From<EcdsaKeyError> for KeyError;
+
+/// A shared secret for `HS256`, signing and verifying with HMAC-SHA256.
+pub struct Hs256Key {
+    #[secret]
+    internal secret: ByteList,
+}
+
+impl Hs256Key {
+    /// A secret of at least 32 bytes. RFC 7518 §3.2 requires a key at least as
+    /// long as the hash, since a shorter one is brute-forcible.
+    pub fn new<S: AsByteSlice>(secret: &S) -> Result<Hs256Key, KeyError> {
+        let secret = secret.as_byte_slice().to_list() as ByteList;
+        if secret.len() < 32 {
+            return Result::Err(KeyError::ShortSecret);
+        }
+        return Result::Ok(Hs256Key { secret });
+    }
+}
+
+/// A public key as a JSON Web Key (RFC 7517), ready for `core:json`.
+///
+/// It reads a JWK of any key type, and only becoming a key checks the
+/// parameters, so one key that is not understood does not spoil a set of them
+/// (RFC 7517 §5). It has no place for a private parameter: writing one cannot
+/// disclose a key, and reading a private JWK as one drops the secret.
+pub struct Jwk {
+    pub kty: String,
+    pub kid: Option<String> = null,
+    pub use: Option<String> = null,
+    pub key_ops: Option<List<String>> = null,
+    pub alg: Option<String> = null,
+    pub crv: Option<String> = null,
+    pub x: Option<String> = null,
+    pub y: Option<String> = null,
+}
+
+/// A private elliptic curve key as a JSON Web Key. Serializing it writes the
+/// secret.
+pub struct PrivateJwk {
+    pub kty: String,
+    pub kid: Option<String> = null,
+    pub use: Option<String> = null,
+    pub key_ops: Option<List<String>> = null,
+    pub alg: Option<String> = null,
+    pub crv: Option<String> = null,
+    pub x: Option<String> = null,
+    pub y: Option<String> = null,
+    #[secret]
+    pub d: String,
+}
+
+impl PrivateJwk {
+    fn public(&self) -> Jwk {
+        return Jwk {
+            kty: self.kty,
+            kid: self.kid,
+            use: self.use,
+            key_ops: self.key_ops,
+            alg: self.alg,
+            crv: self.crv,
+            x: self.x,
+            y: self.y,
+        };
+    }
+}
+
+// Each parameter is a string or an array where it is present, never a null, so
+// the derived `Serialize` would not do.
+
+impl Serialize for Jwk {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        let mut object = s.begin_struct("Jwk", self.present())?;
+        self.write(&mut object, &mut s)?;
+        return object.end(&mut s);
+    }
+}
+
+impl Serialize for PrivateJwk {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        let public = self.public();
+        let mut object = s.begin_struct("PrivateJwk", public.present() + 1)?;
+        public.write(&mut object, &mut s)?;
+        object.field(&mut s, "d", &self.d)?;
+        return object.end(&mut s);
+    }
+}
+
+impl Jwk {
+    fn strings(&self) -> List<[String, Option<String>]> {
+        return [
+            ["kid", self.kid],
+            ["use", self.use],
+            ["alg", self.alg],
+            ["crv", self.crv],
+            ["x", self.x],
+            ["y", self.y],
+        ];
+    }
+
+    /// How many parameters [`write`](Jwk::write) writes.
+    fn present(&self) -> i32 {
+        let mut count = 1;
+        for let [_, value] of self.strings() {
+            if value matches { Some(_) } {
+                count += 1;
+            }
+        }
+        if self.key_ops matches { Some(_) } {
+            count += 1;
+        }
+        return count;
+    }
+
+    fn write<affine S: Serializer>(&self, object: &mut S::StructSerializer, s: &mut S) -> Result<(), SerializeError> {
+        object.field(&mut s, "kty", &self.kty)?;
+        for let [name, value] of self.strings() {
+            if let Some(value) = value {
+                object.field(&mut s, name, &value)?;
+            }
+        }
+        if let Some(key_ops) = &self.key_ops {
+            object.field(&mut s, "key_ops", &key_ops)?;
+        }
+        return Result::Ok(());
+    }
+
+    /// The P-256 key these parameters give, once they allow it `operation`
+    /// under `ES256`.
+    fn p256(&self, operation: String) -> Result<P256PublicKey, KeyError> {
+        if self.kty != "EC" || self.crv != Option::Some(P256) {
+            return Result::Err(KeyError::Unsupported);
+        }
+        if !self.allows(operation) {
+            return Result::Err(KeyError::WrongUse);
+        }
+        return Result::Ok(P256PublicKey::from_coordinates(&parameter(&self.x)?, &parameter(&self.y)?)?);
+    }
+
+    /// RFC 7517 §4.2 to §4.4.
+    fn allows(&self, operation: String) -> bool {
+        if let Some(use_) = self.use && use_ != "sig" {
+            return false;
+        }
+        if let Some(alg) = self.alg && alg != "ES256" {
+            return false;
+        }
+        if let Some(key_ops) = self.key_ops {
+            let mut seen = HashSet::<String>::new();
+            for let op of &key_ops {
+                // "Duplicate key operation values MUST NOT be present in the array."
+                if !seen.insert(op) {
+                    return false;
+                }
+                // With a `use`, "the information they convey MUST be consistent".
+                if self.use matches { Some(_) } && op != "sign" && op != "verify" {
+                    return false;
+                }
+            }
+            return seen.contains(operation);
+        }
+        return true;
+    }
+}
+
+/// RFC 7518 §6.2.1.1.
+global P256: String = "P-256";
+
+impl From<P256PublicKey> for Jwk {
+    fn from(key: P256PublicKey) -> Jwk {
+        return Jwk {
+            kty: "EC",
+            crv: Some(P256),
+            x: Some(encode_url(&key.x())),
+            y: Some(encode_url(&key.y())),
+        };
+    }
+}
+
+impl TryFrom<Jwk> for P256PublicKey {
+    type Err = KeyError;
+
+    fn try_from(jwk: Jwk) -> Result<P256PublicKey, KeyError> {
+        return jwk.p256("verify");
+    }
+}
+
+impl From<P256PrivateKey> for PrivateJwk {
+    fn from(key: P256PrivateKey) -> PrivateJwk {
+        let public = Jwk::from(key.public_key());
+        return PrivateJwk {
+            kty: public.kty,
+            crv: public.crv,
+            x: public.x,
+            y: public.y,
+            d: encode_url(&key.to_bytes()),
+        };
+    }
+}
+
+impl TryFrom<PrivateJwk> for P256PrivateKey {
+    type Err = KeyError;
+
+    fn try_from(jwk: PrivateJwk) -> Result<P256PrivateKey, KeyError> {
+        let public_key = jwk.public().p256("sign")?;
+        let key = P256PrivateKey::from_bytes(&parameter(&Option::Some(jwk.d))?)?;
+        if key.public_key() != public_key {
+            return Result::Err(KeyError::Mismatched);
+        }
+        return Result::Ok(key);
+    }
+}
+
+fn parameter(text: &Option<String>) -> Result<ByteList, KeyError> {
+    let Some(text) = text else {
+        return Result::Err(KeyError::Malformed);
+    };
+    return decode_url_strict(&text).ok_or(KeyError::Malformed);
+}

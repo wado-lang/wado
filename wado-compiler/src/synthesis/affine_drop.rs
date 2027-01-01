@@ -23,7 +23,8 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DROP_GLUE_PREFIX, checked_function_name, drop_glue_name, is_contract_holder, minted_name,
+    DROP_GLUE_PREFIX, capture_copy_name, checked_function_name, drop_glue_name, is_contract_holder,
+    minted_name,
 };
 use crate::package::Package;
 use crate::synthesis::cm_binding::resource_drop_call;
@@ -34,14 +35,14 @@ use crate::synthesis::common::{
 };
 use crate::tir;
 use crate::tir::{
-    FrameLocals, FunctionRef, ResolvedType, StructDef, StructFields, TirBinaryOp, TirBlock,
-    TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt, TirStmtKind,
-    TirUnaryOp, TypeId, field_access,
+    CaptureSource, FrameLocals, FunctionRef, ResolvedType, StructDef, StructFields, TirBinaryOp,
+    TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
+    TirStmtKind, TirUnaryOp, TypeId, field_access, hoist_block,
 };
 use crate::tir_ownership::held_elsewhere;
 use crate::tir_place::{
-    Step, field_root, hoist_place, mut_ref_detaches, past_reinterprets_mut, slots_mut, step,
-    step_mut,
+    Step, field_root, hoist_place, local_index, mut_ref_detaches, past_reinterprets_mut, slots_mut,
+    step, step_mut,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
@@ -807,6 +808,99 @@ impl BindLentMoves<'_> {
     }
 }
 
+/// Mark each place a `move` the source writes takes a copyable value out of: it
+/// hands its storage over, so no copy of it is made ([`tir::ExprMarks::moves`]).
+///
+/// It stays in one frame: [`CopyGivenCaptures`] enters the closures.
+struct MarkGiven<'a> {
+    affine_types: AffineTypes<'a>,
+    /// The locals a marked place is rooted at.
+    given: IndexSet<u32>,
+}
+
+impl<'a> MarkGiven<'a> {
+    /// Mark what `walk` reaches, and answer the locals given away there.
+    fn given(affine_types: AffineTypes<'a>, walk: impl FnOnce(&mut Self)) -> IndexSet<u32> {
+        let mut marker = Self {
+            affine_types,
+            given: IndexSet::default(),
+        };
+        walk(&mut marker);
+        marker.given
+    }
+}
+
+impl TirRefVisitor for MarkGiven<'_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let TirExprKind::Move { expr: place } = &expr.kind
+            && !expr.marks().unwritten
+            && !self.affine_types.carried_by(place.type_id)
+            && let Some(root) = local_index(field_root(place))
+        {
+            place.mark(|marks| marks.moves = true);
+            self.given.insert(root);
+        }
+        self.walk_expr_in_frame(expr);
+    }
+}
+
+/// Copy each variable a closure reads and its frame gives away. A closure
+/// otherwise holds the storage of an unchanging variable itself, which the one
+/// it is given to may write.
+struct CopyGivenCaptures<'a> {
+    affine_types: AffineTypes<'a>,
+    frame: FrameLocals<'a>,
+    /// The locals of the frame a `move` gives away.
+    given: IndexSet<u32>,
+}
+
+impl TirMutVisitor for CopyGivenCaptures<'_> {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        let TirExprKind::Closure {
+            params,
+            captures,
+            body,
+            body_locals,
+            ..
+        } = &mut expr.kind
+        else {
+            self.walk_expr(expr);
+            return;
+        };
+        CopyGivenCaptures {
+            affine_types: self.affine_types,
+            given: MarkGiven::given(self.affine_types, |marker| marker.visit_expr(body)),
+            frame: FrameLocals::Closure {
+                params: params.as_slice(),
+                body_locals,
+            },
+        }
+        .visit_expr(body);
+        let mut copies = Vec::new();
+        for capture in captures {
+            let CaptureSource::Local(index) = capture.source else {
+                continue;
+            };
+            let type_id = capture.type_id;
+            if !self.given.contains(&index) || self.affine_types.carried_by(type_id) {
+                continue;
+            }
+            let name = capture_copy_name(&capture.name);
+            let copy = self.frame.alloc(name.clone(), type_id, false);
+            copies.push(let_stmt(
+                &name,
+                copy,
+                type_id,
+                local_ref(index, &capture.name, type_id),
+            ));
+            capture.source = CaptureSource::Local(copy);
+        }
+        if !copies.is_empty() {
+            *expr = hoist_block(expr.take(), copies);
+        }
+    }
+}
+
 /// What `place` is a part of, past its fields, payloads and elements, and the
 /// casts that read it as another type of the same representation.
 fn part_root_mut(place: &mut TirExpr) -> &mut TirExpr {
@@ -822,6 +916,15 @@ fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &
     if let Some(body) = &mut func.body {
         BindLentMoves {
             affine_types,
+            frame: FrameLocals::Function {
+                locals: &mut func.locals,
+                local_count: &mut func.local_count,
+            },
+        }
+        .visit_block(body);
+        CopyGivenCaptures {
+            affine_types,
+            given: MarkGiven::given(affine_types, |marker| marker.visit_block(body)),
             frame: FrameLocals::Function {
                 locals: &mut func.locals,
                 local_count: &mut func.local_count,
@@ -2213,7 +2316,7 @@ fn replace_projection(mut place: TirExpr, value: TirExpr, span: Span, cx: &mut C
     let (old, old_name) = cx.alloc_local(type_id, "replaced");
     let (new, new_name) = cx.alloc_local(type_id, "arg");
     stmts.extend([
-        let_stmt(&old_name, old, type_id, place.clone()),
+        let_stmt(&old_name, old, type_id, detached(place.clone())),
         let_stmt(&new_name, new, type_id, value),
         expr_stmt(assign(place, local_ref(new, &new_name, type_id))),
         expr_stmt(local_ref(old, &old_name, type_id)),
@@ -2340,9 +2443,16 @@ fn replace_through(
         return value.clone();
     }
     let (local, name) = cx.alloc_local(type_id, "replaced");
-    stmts.push(let_stmt(&name, local, type_id, place.clone()));
+    stmts.push(let_stmt(&name, local, type_id, detached(place.clone())));
     stmts.push(expr_stmt(assign(place, value.clone())));
     local_ref(local, &name, type_id)
+}
+
+/// A read of a place whose next write replaces what it held, which the read
+/// therefore hands over as a `move` does.
+fn detached(place: TirExpr) -> TirExpr {
+    place.mark(|marks| marks.moves = true);
+    place
 }
 
 /// Exchange what the places `a` and `b`, of one type with `fields`, hold. A

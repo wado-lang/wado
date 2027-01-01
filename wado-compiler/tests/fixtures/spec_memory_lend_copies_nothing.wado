@@ -1,0 +1,75 @@
+// A lend copies nothing at any level: an argument, a receiver, a scrutinee, and
+// what a loop walks, a type replaced on assignment included.
+variant Shape { Path(List<i32>), Empty }
+
+fn points(shape: &Shape) -> i32 {
+    return match shape {
+        Path(xs) => xs.len(),
+        _::Empty => 0,
+    };
+}
+
+fn total(shapes: &List<Shape>) -> i32 {
+    let mut n = 0;
+    for let shape of &shapes {      // each element is lent
+        n += points(&shape);        // and lent on
+    }
+    return n;
+}
+
+test {
+    let shapes: List<Shape> = [Shape::Path([1, 2]), Shape::Empty];
+    assert total(&shapes) == 2;
+}
+
+struct Scene { shape: Shape, name: Option<String> }
+
+impl Scene {
+    fn named(&self) -> bool {
+        return self.name matches { Some(_) };
+    }
+
+    fn shape_mut(&mut self) -> &mut Shape {
+        yield &mut self.shape;
+    }
+}
+
+fn add_point(shape: &mut Shape) {
+    if let Path(xs) = &mut shape {
+        xs.push(0);
+    }
+}
+
+fn clear(name: &mut Option<String>) {
+    name = null;
+}
+
+test "fields, and what a projection lends" {
+    let mut scene = Scene { shape: Shape::Path([1, 2]), name: Some("a") };
+    add_point(&mut scene.shape);
+    add_point(&mut scene.shape_mut());
+    assert points(&scene.shape) == 4 && scene.named();
+    clear(&mut scene.name);
+    scene.shape = Shape::Empty;
+    assert points(&scene.shape) == 0 && !scene.named();
+}
+
+test "elements" {
+    let mut shapes: List<Shape> = [Shape::Path([1]), Shape::Empty];
+    add_point(&mut shapes[0]);
+    for let shape of &mut shapes {
+        add_point(&mut shape);
+    }
+    if let Path(xs) = &shapes[0] {
+        assert xs.len() == 3;
+    }
+}
+
+__DATA__
+{
+    "test": {},
+    "wir_contrast": {"O0": [
+        {"    for let shape of &shapes {": "    for let shape of shapes {"}
+    ]},
+    "wir_not_expect:O0": ["$value_copy$"]
+}

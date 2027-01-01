@@ -16,10 +16,6 @@
   end with no call failing, even where no distance in it reaches past that
   window.
 - [ ] A fast decoder, proved equal to the spec one
-- [ ] The proofs bound the bytes a call of `update` stages by all the input the
-  stream has taken, not by what it keeps unread and the call's input. So a run
-  of calls is proved only where all its input is under 2^30 bytes, however
-  small each call is.
 
 ## `wado lean`
 

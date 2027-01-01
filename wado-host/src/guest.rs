@@ -5,10 +5,13 @@
 //! [`GuestState`] in its store data and naming that field to [`guest_views`].
 
 use std::future::Future;
+use std::io;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
+use std::task::{self, Poll};
 
 use anyhow::{Context, Result};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 #[cfg(feature = "cranelift")]
 use wasmtime::OptLevel;
 use wasmtime::component::{Linker, ResourceTable};
@@ -36,7 +39,7 @@ use crate::process_host::{
 };
 use crate::random;
 use crate::timezone::add_to_linker as add_timezone_to_linker;
-use crate::tls_trust::{build_root_cert_store, install_default_crypto_provider};
+use crate::tls_trust::client_config;
 use crate::worker_host::{
     WorkerState, WorkerView, WorkersCtx, add_to_linker as add_worker_to_linker,
 };
@@ -69,13 +72,8 @@ struct WadoTlsProvider {
 
 impl WadoTlsProvider {
     fn shared() -> Self {
-        static CONFIG: LazyLock<Arc<rustls::ClientConfig>> = LazyLock::new(|| {
-            install_default_crypto_provider();
-            let config = rustls::ClientConfig::builder()
-                .with_root_certificates(build_root_cert_store())
-                .with_no_client_auth();
-            Arc::new(config)
-        });
+        static CONFIG: LazyLock<Arc<rustls::ClientConfig>> =
+            LazyLock::new(|| Arc::new(client_config()));
         Self {
             client_config: Arc::clone(&CONFIG),
         }
@@ -96,8 +94,55 @@ impl TlsProvider for WadoTlsProvider {
                 .connect(domain, transport)
                 .await
                 .map_err(|e| WasiTlsError::msg(e.to_string()))?;
-            Ok(Box::new(stream) as Box<dyn TlsStream>)
+            Ok(Box::new(WadoTlsStream(stream)) as Box<dyn TlsStream>)
         })
+    }
+}
+
+/// What [`WadoTlsProvider`] connects. wasmtime implements its `TlsStream` for
+/// tokio-rustls's stream only beside its own rustls provider, which would
+/// enable ring.
+struct WadoTlsStream(tokio_rustls::client::TlsStream<Box<dyn TlsTransport>>);
+
+impl TlsStream for WadoTlsStream {}
+
+impl AsyncRead for WadoTlsStream {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut task::Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for WadoTlsStream {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut task::Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.0).poll_write(cx, buf)
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut task::Context<'_>,
+        bufs: &[io::IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.0).poll_write_vectored(cx, bufs)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.0.is_write_vectored()
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut task::Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut task::Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_shutdown(cx)
     }
 }
 

@@ -17,7 +17,8 @@ namespace TranslatedInflateCodesRun
 /-- `inflate_codes`' result for the spec's result `R`, run from `s0`: the
 state and output where the spec ends, within `max`; or an error `ErrOk` allows,
 with `s0`'s output and more, and on short input within `max` at a point from which
-`codesRest` on the input followed by any more ends as it does from `s0`. -/
+`codesRest` on the input followed by any more ends as it does from `s0`, within
+a symbol's 48 bits of the input's end. -/
 def CodesPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o : Output) (base s mx : Nat)
     (pre : ByteArray) (S E : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab) (w : Nat) (R : Zlib.Result Unit)
     (s0 : Zlib.State) : Unit' × TranslatedInflateBits.State × Output → Mem → Prop
@@ -27,7 +28,7 @@ def CodesPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o
   | (.Err e, st', o'), mem => ErrOk R s mx e ∧ ∃ bytes out, (∃ x, out = s0.out ++ x) ∧
       Kept st (outWith o bytes (s + out.size)) (st', o') ∧ OutG base s pre S E Fr bytes out mem ∧
       (e = .TruncatedDeflateData → s + out.size ≤ mx ∧ ∃ pos b, FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
-        st' = seekIn st data a pos b ∧ Rel lt dt data w R s0 pos out)
+        st' = seekIn st data a pos b ∧ Rel lt dt data w R s0 pos out ∧ data.size * 8 < pos + 48)
 
 /-- The loop's state: the buffer at `pos`, `out` written, the spec's run from
 there ending in `R` and, on more input, as it does from `s0`. -/
@@ -78,9 +79,10 @@ theorem slow_step (cc : Codes st input data a Pi Q lt dt Fr) (oq : Outq o pre s 
     subst hx
     -- The pass rewinds to the symbol's start, where `Rel` holds.
     have hk1 : st' = _ := hk.1
-    exact ⟨_, mem, rfl, rfl, hR.err hsym s mx he, bytes', out, hR.2.2, ⟨by rw [hk1], hk.2⟩,
+    exact ⟨_, mem, rfl, rfl, hR.err hsym s mx he.1, bytes', out, hR.2.2, ⟨by rw [hk1], hk.2⟩,
       ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hmvb, hO'⟩,
-      fun _ => ⟨hs, pos, b, hf, hlo, hb, by rw [hk1]; rfl, hR⟩⟩
+      fun ht => ⟨hs, pos, b, hf, hlo, hb, by rw [hk1]; rfl, hR,
+        (Zlib.Reads.symbol_reads lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩).2 _ (he.2 ht ▸ hsym)⟩⟩
   | ok ended st' =>
     obtain ⟨pos', out'⟩ := st'
     have hmv := symbol_moves lt.lens dt.lens data w pos out ended _ hsym
