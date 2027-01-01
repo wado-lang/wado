@@ -207,19 +207,13 @@ impl StoreBack<'_> {
         // The place is written before anything reads it again.
         let held = place.read(held_type);
         out.push(bind_local(local, name, held, true, LetStorage::Taken));
-<<<<<<< HEAD
-        out.push(TirStmt::new(TirStmtKind::Yield { value: lent }, span));
-        // The lend is over, and this is the last read of the local.
-        copy.mark(|marks| marks.moves = true);
-||||||| 58ae8c4f4fc
-        out.push(TirStmt::new(TirStmtKind::Yield { value: lent }, span));
-=======
         let leave = Box::new(TirBlock::empty(span));
         out.push(TirStmt::new(
             TirStmtKind::Yield { value: lent, leave },
             span,
         ));
->>>>>>> origin/main
+        // The lend is over, and this is the last read of the local.
+        copy.mark(|marks| marks.moves = true);
         out.push(expr_stmt(place.write(copy)));
     }
 }
