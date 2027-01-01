@@ -7,8 +7,7 @@
 Cryptographic hash functions, and [`hmac`] to key one.
 
 The [`Digest`] trait is the common interface for incremental hashing, and
-[`Sha256`] (FIPS 180-4 / RFC 6234) is so far its one implementation. The
-trait keeps the module name stable as more algorithms are added.
+[`Sha256`] and [`Sha384`] (FIPS 180-4) implement it.
 
 Message bytes are accepted from any `AsByteSlice` source: a `ByteSlice`,
 `ByteList`, `ByteArray`, or a `String` (its UTF-8 bytes).
@@ -36,6 +35,12 @@ Hash a complete message with SHA-256, returning the 32-byte digest.
 Accepts any byte source via `AsByteSlice` (a `String` hashes its UTF-8
 bytes). Render the result as hex with `to_hex`, e.g. `sha256(&data).to_hex()`.
 
+### `pub fn sha384<S: AsByteSlice>(data: &S) -> ByteList`
+
+Hash a complete message with SHA-384, returning the 48-byte digest.
+
+Accepts any byte source via `AsByteSlice`, as [`sha256`] does.
+
 ### `pub fn hmac<H: Digest, K: AsByteSlice, M: AsByteSlice>(hasher: H, key: &K, message: &M) -> ByteList`
 
 Keyed message authentication over any [`Digest`] (HMAC, RFC 2104):
@@ -51,6 +56,11 @@ Check the result with `eq_constant_time`, never `==`.
 Key a complete message with HMAC-SHA256, returning the 32-byte MAC.
 The one-shot counterpart to [`hmac`], as [`sha256`] is to [`Sha256`].
 
+### `pub fn hmac_sha384<K: AsByteSlice, M: AsByteSlice>(key: &K, message: &M) -> ByteList`
+
+Key a complete message with HMAC-SHA384, returning the 48-byte MAC.
+The one-shot counterpart to [`hmac`], as [`sha384`] is to [`Sha384`].
+
 ## Traits
 
 ### `pub trait Digest with ()`
@@ -63,8 +73,8 @@ A value must not be used after `finalize`.
 
 #### `fn block_len(&self) -> i32`
 
-The algorithm's compression block width in bytes, 64 for SHA-256.
-[`hmac`] pads its key to it.
+The algorithm's compression block width in bytes, 64 for SHA-256 and 128
+for SHA-384. [`hmac`] pads its key to it.
 
 #### `fn update<S: AsByteSlice>(&mut self, data: &S)`
 
@@ -90,6 +100,27 @@ _Fields are private._
 Create a fresh SHA-256 state initialized with the standard IV.
 
 #### `impl Digest for Sha256`
+
+##### `fn block_len(&self) -> i32`
+
+##### `fn update<S: AsByteSlice>(&mut self, data: &S)`
+
+##### `fn finalize(&mut self) -> ByteList`
+
+### `pub struct Sha384`
+
+Incremental SHA-384 hasher (FIPS 180-4).
+
+Produces a 48-byte digest. Use [`Sha384::new`] then the [`Digest`] trait
+methods, or the free [`sha384`] helper for one-shot hashing.
+
+_Fields are private._
+
+#### `pub fn new() -> Sha384`
+
+Create a fresh SHA-384 state initialized with the standard IV.
+
+#### `impl Digest for Sha384`
 
 ##### `fn block_len(&self) -> i32`
 
