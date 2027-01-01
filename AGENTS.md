@@ -129,6 +129,7 @@ mise run format          # format Rust, Markdown, and Wado files
 - Run `/code-review-response` to answer any review finding, whoever the reviewer is and however it reaches you. A finding arriving as a pull request event is one, and handling it straight from the event skips every step the skill ends with.
 - Another implementation's code is never a source: its license does not reach this repository, and code written after reading it is a derivative. A rule comes from the specification; an implementation may be run as a black-box oracle. A package's `AGENTS.md` lists what it may read.
 - Write a rule from the specification's text, read for the change, never from memory: memory carries an implementation's habits into the rule. Quote the sentence the rule follows, and transcribe a table as the specification prints it.
+- Implement no deprecated cryptography. Before writing an algorithm, read its status in [NIST's transition timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines), never from memory: the dates move. An exception is the user's call. Its package says that the algorithm is deprecated, until when it may be used, what needs it, and when it is removed.
 - Write a script or a tool the repository keeps in Wado and run it with `wado run`. An oracle, a checker that only judges what a generator emitted, or a throwaway script may be in another language.
 - A tool that edits hand-written source writes nothing by default: it prints what it would change, and `--apply` writes it. Git could undo a write, but a preview first is what a user expects of any tool. A generator that rewrites what it generates is not such a tool.
 - Do not commit a binary: its diff is unreadable. Where a text form means the same, commit that instead.
@@ -201,6 +202,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `example/` — standalone Wado programs: CLI tools, HTTP servers and clients, SIMD and numeric demos.
 - `tools/` — the scripts `mise` tasks and CI run, the baselines they check against, and `tools/bin`, the wrappers on `PATH`.
 - `cloudflare-worker/` — serves a `wasi:http/service` component from a Cloudflare Worker, via jco.
+- `package-crypto-ecdsa/` — ECDSA signatures over P-256 with SHA-256, with deterministic nonces. Deprecated, and kept for services that accept nothing else.
 - `package-eddy/` — a code review bot in Wado, on the Anthropic API for now; later, models of several providers review a change by exchanging opinions. Its docs and research live in this repository.
 - `package-firebrand/` — searches Rust and Wado declarations by name, owner, signature and doc comment, exactly or fuzzily, for a coding agent to call instead of grep.
 - `package-gale/` — a parser generator compatible with ANTLR4 (`.g4`) in Wado.
@@ -212,6 +214,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-grog/` — a Protocol Buffers compiler in Wado: a `.proto` becomes Wado declarations, and the runtime library encodes them.
 - `package-imager/` — decodes PNG, JPEG, WebP, TIFF, BMP, JPEG 2000 and Netpbm images, and encodes PNG.
 - `package-jade/` — a JSON Schema 2020-12 validator in Wado.
+- `package-jwt/` — JSON Web Tokens over JWS Compact, signed and verified by keys that name their own algorithm.
 - `package-marl/` — a CommonMark subset in Wado.
 - `package-mcp/` — a server framework for the Model Context Protocol: one variant declares the tools, served over stdio or HTTP.
 - `package-re/` — linear-time regular expressions in ECMA-262's syntax.

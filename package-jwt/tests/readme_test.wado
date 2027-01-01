@@ -1,0 +1,24 @@
+use { Expect, Hs256Key, JwtError, sign, verify } from "wado-lang:jwt";
+
+/// The claims this program issues.
+struct Session {
+    sub: String,
+    exp: i64,
+    admin: bool = false,
+}
+
+fn issue(session: &Session, key: &Hs256Key) -> String {
+    return sign(&session, &key);
+}
+
+/// The session `token` carries, unless it is forged, malformed or expired.
+fn admit(token: String, now: i64, key: &Hs256Key) -> Result<Session, JwtError> {
+    return verify(token, &key, now, Expect { leeway: 30 });
+}
+
+test "a session is admitted until it expires" {
+    let key = Hs256Key::new(&"a 32-byte-or-longer shared secret").unwrap();
+    let token = issue(&Session { sub: "joe", exp: 1000 }, &key);
+    assert admit(token, 500, &key).unwrap().sub == "joe";
+    assert admit(token, 1030, &key) matches { Err(JwtError::Expired) };
+}
