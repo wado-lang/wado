@@ -1,0 +1,63 @@
+use { Hs256Key, Jwk, KeyError, PrivateJwk } from "../src/lib.wado";
+use { KeyError as EcdsaKeyError, P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { from_string, to_string } from "core:json";
+
+// The key of RFC 7515 A.3.
+
+global X: String = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU";
+global Y: String = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0";
+global D: String = "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI";
+global PUBLIC: String = `{"kty":"EC","crv":"P-256","x":"${X}","y":"${Y}"}`;
+global PRIVATE: String = `{"kty":"EC","crv":"P-256","x":"${X}","y":"${Y}","d":"${D}"}`;
+
+fn public_key(json: String) -> Result<P256PublicKey, KeyError> {
+    return P256PublicKey::try_from(from_string::<Jwk>(json).unwrap());
+}
+
+fn private_key(json: String) -> Result<P256PrivateKey, KeyError> {
+    return P256PrivateKey::try_from(from_string::<PrivateJwk>(json).unwrap());
+}
+
+test "a public key round-trips through its JWK" {
+    assert to_string(&Jwk::from(public_key(PUBLIC).unwrap())).unwrap() == PUBLIC;
+}
+
+test "a private key round-trips through its JWK" {
+    assert to_string(&PrivateJwk::from(private_key(PRIVATE).unwrap())).unwrap() == PRIVATE;
+}
+
+test "a private JWK read as a public one loses its secret" {
+    assert to_string(&from_string::<Jwk>(PRIVATE).unwrap()).unwrap() == PUBLIC;
+}
+
+test "a JWK that is not a P-256 key is refused" {
+    assert public_key(`{"kty":"EC","crv":"P-384","x":"${X}","y":"${Y}"}`) matches { Err(KeyError::UnsupportedCurve) };
+    assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}=","y":"${Y}"}`) matches { Err(KeyError::Malformed) };
+    assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}","y":"${X}"}`) matches { Err(KeyError::Invalid(EcdsaKeyError::NotOnCurve)) };
+    assert from_string::<Jwk>(`{"kty":"RSA","n":"AQ","e":"AQAB"}`) matches { Err(_) };
+}
+
+test "a private JWK with another key's coordinates is refused" {
+    let other = PrivateJwk::from(P256PrivateKey::generate());
+    let EC(mut mixed) = other;
+    mixed.d = D;
+    assert P256PrivateKey::try_from(PrivateJwk::EC(mixed)) matches { Err(KeyError::Mismatched) };
+}
+
+test "a secret is left out of debug output" {
+    assert `${Hs256Key::new(&"a 32-byte-or-longer shared secret").unwrap():?}` == "Hs256Key { .. }";
+    assert !`${from_string::<PrivateJwk>(PRIVATE).unwrap():?}`.contains(D);
+}
+
+test "a short HS256 secret is refused" {
+    assert Hs256Key::new(&"31 bytes, one short of the hash") matches { Err(KeyError::ShortSecret) };
+    assert Hs256Key::new(&"32 bytes, as long as the hash is") matches { Ok(_) };
+}
+
+test "KeyError renders its reason" {
+    assert `${KeyError::ShortSecret}` == "an HS256 secret is at least 32 bytes";
+    assert `${KeyError::UnsupportedCurve}` == "unsupported curve";
+    assert `${KeyError::Malformed}` == "a key parameter is not base64url";
+    assert `${KeyError::Invalid(EcdsaKeyError::NotOnCurve)}` == "the point is not on the curve";
+    assert `${KeyError::Mismatched}` == "the public key is not the private key's";
+}

@@ -6,8 +6,8 @@ Signs and verifies JSON Web Tokens (RFC 7519) in the JWS Compact Serialization
 <!-- {"source": "./tests/readme_test.wado"} -->
 
 ```wado
-use { Hs256Key, RegisteredClaims, sign, verify } from "wado-lang:jwt";
-use { from_bytes, to_string } from "core:json";
+use { Header, Hs256Key, Jwk, JwtError, sign, verify } from "wado-lang:jwt";
+use { P256PrivateKey } from "wado-lang:crypto-ecdsa";
 
 /// The claims this program issues.
 struct Session {
@@ -17,30 +17,20 @@ struct Session {
 }
 
 fn issue(session: &Session, key: &Hs256Key) -> String {
-    return sign(&to_string(&session).unwrap(), &key);
+    return sign(&session, &key);
 }
 
 /// The session `token` carries, unless it is forged, malformed or expired.
-fn admit(token: String, now: i64, key: &Hs256Key) -> Option<Session> {
-    let Ok(payload) = verify(token, &key) else {
-        return null;
-    };
-    let Ok(claims) = from_bytes::<RegisteredClaims, ByteList>(payload) else {
-        return null;
-    };
-    if claims.validate_time(now, 30).is_err() {
-        return null;
-    }
-    let Ok(session) = from_bytes::<Session, ByteList>(payload) else {
-        return null;
-    };
-    return Option::Some(session);
+fn admit(token: String, now: i64, key: &Hs256Key) -> Result<Session, JwtError> {
+    return verify(token, &key, now, 30);
 }
 ```
 
-`verify` checks the signature and the header, and returns the payload's bytes.
-It checks no claim: `exp` and `nbf` are checked by `validate_time`, against the
-time you pass.
+`verify` returns the claims as the type you ask for, `verify::<Session>(…)` where
+nothing else says which. It checks the signature, the header, and `exp` and `nbf`
+where the token has them, against the time you pass in seconds since the Unix
+epoch. The last argument is the clock skew to tolerate. What other claims mean,
+`iss` and `aud` among them, is yours to check.
 
 ## Algorithms
 
@@ -57,6 +47,31 @@ An `HS256` secret is at least 32 bytes. The `ES256` keys come from
 Another algorithm is a key type of your own. It implements `JwsAlgorithm`, which
 names the `alg`, and `JwsVerifier`, `JwsSigner` or both. `sign` and `verify` take
 it as they take `Hs256Key`.
+
+## Headers and JSON Web Keys
+
+`sign` takes a `Header` where a token needs more than its `alg`: a `typ`, a `kid`
+or a `jwk`.
+
+<!-- {"source": "./tests/readme_test.wado"} -->
+
+```wado
+/// A DPoP proof, which carries the public key that verifies it (RFC 9449 §4.2).
+struct Proof {
+    jti: String,
+    htm: String,
+    htu: String,
+    iat: i64,
+}
+
+fn prove(proof: &Proof, key: &P256PrivateKey) -> String {
+    return sign(&proof, &key, Header { typ: "dpop+jwt", jwk: Some(Jwk::from(key.public_key())) });
+}
+```
+
+`Jwk` is a public key as a JSON Web Key and `PrivateJwk` a private one. Each is
+serialized with `core:json`, comes from a key through `from`, and becomes one
+through `P256PublicKey::try_from` or `P256PrivateKey::try_from`.
 
 [`docs/design.md`](./docs/design.md) says what the package protects against and
 what it leaves to you. [`TODO.md`](./TODO.md) lists what it cannot do yet.

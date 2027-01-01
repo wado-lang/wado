@@ -1,5 +1,5 @@
-use { Hs256Key, RegisteredClaims, sign, verify } from "wado-lang:jwt";
-use { from_bytes, to_string } from "core:json";
+use { Header, Hs256Key, Jwk, JwtError, sign, verify } from "wado-lang:jwt";
+use { P256PrivateKey } from "wado-lang:crypto-ecdsa";
 
 /// The claims this program issues.
 struct Session {
@@ -9,30 +9,35 @@ struct Session {
 }
 
 fn issue(session: &Session, key: &Hs256Key) -> String {
-    return sign(&to_string(&session).unwrap(), &key);
+    return sign(&session, &key);
 }
 
 /// The session `token` carries, unless it is forged, malformed or expired.
-fn admit(token: String, now: i64, key: &Hs256Key) -> Option<Session> {
-    let Ok(payload) = verify(token, &key) else {
-        return null;
-    };
-    let Ok(claims) = from_bytes::<RegisteredClaims, ByteList>(payload) else {
-        return null;
-    };
-    if claims.validate_time(now, 30).is_err() {
-        return null;
-    }
-    let Ok(session) = from_bytes::<Session, ByteList>(payload) else {
-        return null;
-    };
-    return Option::Some(session);
+fn admit(token: String, now: i64, key: &Hs256Key) -> Result<Session, JwtError> {
+    return verify(token, &key, now, 30);
 }
 
 test "a session is admitted until it expires" {
-    let key = Hs256Key::new(&"a 32-byte-or-longer shared secret");
+    let key = Hs256Key::new(&"a 32-byte-or-longer shared secret").unwrap();
     let token = issue(&Session { sub: "joe", exp: 1000 }, &key);
-    assert admit(token, 1029, &key) matches { Some(session) && session.sub == "joe" && !session.admin };
-    assert admit(token, 1030, &key) matches { null };
-    assert admit(`${token}A`, 0, &key) matches { null };
+    assert admit(token, 500, &key).unwrap().sub == "joe";
+    assert admit(token, 1030, &key) matches { Err(JwtError::Expired) };
+}
+
+/// A DPoP proof, which carries the public key that verifies it (RFC 9449 §4.2).
+struct Proof {
+    jti: String,
+    htm: String,
+    htu: String,
+    iat: i64,
+}
+
+fn prove(proof: &Proof, key: &P256PrivateKey) -> String {
+    return sign(&proof, &key, Header { typ: "dpop+jwt", jwk: Some(Jwk::from(key.public_key())) });
+}
+
+test "a proof verifies under its key" {
+    let key = P256PrivateKey::generate();
+    let proof = Proof { jti: "1", htm: "POST", htu: "https://server.example.com/token", iat: 0 };
+    assert verify::<Proof>(prove(&proof, &key), &key.public_key(), 0).unwrap() == proof;
 }

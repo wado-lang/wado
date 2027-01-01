@@ -1,8 +1,24 @@
-use { Hs256Key, JwsAlgorithm, JwsSigner, JwsVerifier, JwtError, RegisteredClaims, sign, verify } from "../src/lib.wado";
+use { Header, Hs256Key, Jwk, JwsAlgorithm, JwsSigner, JwsVerifier, JwtError, sign, verify } from "../src/lib.wado";
 use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
 use { decode_url_strict, encode_url } from "core:base64";
 use { hmac_sha256 } from "core:digest";
-use { from_bytes } from "core:json";
+use { DeserializeErrorKind } from "core:serde";
+
+struct Subject {
+    sub: String,
+}
+
+global JOE: Subject = Subject { sub: "joe" };
+
+/// The claims of the RFC 7515 example, which expires at 1300819380.
+struct Rfc7515Claims {
+    iss: String,
+    exp: i64,
+    #[wire(name = "http://example.com/is_root")]
+    is_root: bool,
+}
+
+global BEFORE_EXPIRY: i64 = 1300819379;
 
 // RFC 7515 A.1: the HS256 example token, its key, and its two segments.
 
@@ -12,7 +28,7 @@ global RFC7515_SIGNATURE: String = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 global RFC7515_KEY: String = "AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow";
 
 fn rfc7515_key() -> Hs256Key {
-    return Hs256Key::new(&decode_url_strict(&RFC7515_KEY).expect("the RFC 7515 key is canonical base64url"));
+    return Hs256Key::new(&decode_url_strict(&RFC7515_KEY).expect("the RFC 7515 key is canonical base64url")).unwrap();
 }
 
 fn rfc7515_token() -> String {
@@ -20,7 +36,7 @@ fn rfc7515_token() -> String {
 }
 
 fn shared_key() -> Hs256Key {
-    return Hs256Key::new(&"a 32-byte-or-longer shared secret");
+    return Hs256Key::new(&"a 32-byte-or-longer shared secret").unwrap();
 }
 
 /// A token carrying a header `sign` would not write, signed all the same.
@@ -31,119 +47,141 @@ fn token_with_header<K: JwsSigner>(header: String, payload: String, key: &K) -> 
 }
 
 test "verifies the RFC 7515 A.1 token" {
-    let key = rfc7515_key();
-    let Ok(payload) = verify(rfc7515_token(), &key) else {
-        panic("the RFC 7515 A.1 token verifies under its own key");
-    };
-    assert String::try_from_utf8(payload) matches { Ok(text) && text.contains("\"iss\":\"joe\"") };
+    let claims = verify::<Rfc7515Claims>(rfc7515_token(), &rfc7515_key(), BEFORE_EXPIRY).unwrap();
+    assert claims.iss == "joe";
+    assert claims.is_root;
 }
 
 test "signing reproduces the RFC 7515 A.1 signature" {
     let key = rfc7515_key();
-    // The RFC's header carries a line break this module does not write, so the
+    // The RFC's header carries a line break `sign` does not write, so the
     // signature is compared over the RFC's own signing input.
     let signing_input: ByteList = `${RFC7515_HEADER}.${RFC7515_PAYLOAD}`.bytes().collect();
     assert encode_url(&key.sign(&signing_input)) == RFC7515_SIGNATURE;
 }
 
 test "a tampered payload fails verification" {
-    let key = rfc7515_key();
-    let forged = encode_url(&`{"iss":"eve"}`);
+    let forged = encode_url(&`{"sub":"eve"}`);
     let token = `${RFC7515_HEADER}.${forged}.${RFC7515_SIGNATURE}`;
-    assert verify(token, &key) matches { Err(JwtError::InvalidSignature) };
+    assert verify::<Subject>(token, &rfc7515_key(), 0) matches { Err(JwtError::InvalidSignature) };
 }
 
 test "another key fails verification" {
-    let other = Hs256Key::new(&"another secret that is at least 32 bytes");
-    assert verify(rfc7515_token(), &other) matches { Err(JwtError::InvalidSignature) };
+    let other = Hs256Key::new(&"another secret that is at least 32 bytes").unwrap();
+    assert verify::<Subject>(rfc7515_token(), &other, 0) matches { Err(JwtError::InvalidSignature) };
 }
 
-test "a round trip carries the payload back" {
+test "a round trip carries the claims back" {
     let key = shared_key();
-    let token = sign(&`{"sub":"joe"}`, &key);
-    let Ok(payload) = verify(token, &key) else {
-        panic("a freshly signed token verifies");
-    };
-    assert String::try_from_utf8(payload) matches { Ok(text) && text == `{"sub":"joe"}` };
+    assert verify::<Subject>(sign(&JOE, &key), &key, 0).unwrap() == JOE;
 }
 
 test "a malformed token is rejected before any hashing" {
     let key = rfc7515_key();
-    assert verify("", &key) matches { Err(JwtError::Malformed) };
-    assert verify("a.b", &key) matches { Err(JwtError::Malformed) };
-    assert verify(`${RFC7515_HEADER}.${RFC7515_PAYLOAD}.${RFC7515_SIGNATURE}.x`, &key) matches { Err(JwtError::Malformed) };
+    assert verify::<Subject>("", &key, 0) matches { Err(JwtError::Malformed) };
+    assert verify::<Subject>("a.b", &key, 0) matches { Err(JwtError::Malformed) };
+    assert verify::<Subject>(`${RFC7515_HEADER}.${RFC7515_PAYLOAD}.${RFC7515_SIGNATURE}.x`, &key, 0) matches { Err(JwtError::Malformed) };
     // A padded signature is a second spelling of the same bytes, so accepting
     // it would let one token be rewritten into another that verifies.
-    assert verify(`${RFC7515_HEADER}.${RFC7515_PAYLOAD}.${RFC7515_SIGNATURE}=`, &key) matches { Err(JwtError::Malformed) };
+    assert verify::<Subject>(`${RFC7515_HEADER}.${RFC7515_PAYLOAD}.${RFC7515_SIGNATURE}=`, &key, 0) matches { Err(JwtError::Malformed) };
 }
 
 test "the header's alg must be the key's" {
     let key = shared_key();
     // The same payload signed by the same key, differing only in the header:
     // the signature is this key's either way, and one of the two is refused.
-    assert verify(token_with_header(`{"alg":"HS256"}`, `{"sub":"joe"}`, &key), &key) matches { Ok(_) };
-    assert verify(token_with_header(`{"alg":"RS256"}`, `{"sub":"joe"}`, &key), &key) matches { Err(JwtError::AlgMismatch) };
+    assert verify::<Subject>(token_with_header(`{"alg":"HS256"}`, `{"sub":"joe"}`, &key), &key, 0) matches { Ok(_) };
+    assert verify::<Subject>(token_with_header(`{"alg":"RS256"}`, `{"sub":"joe"}`, &key), &key, 0) matches { Err(JwtError::AlgMismatch) };
 }
 
 test "a crit header is rejected in every spelling" {
     let key = shared_key();
     let listed = `{"alg":"HS256","crit":["exp"],"exp":1300819380}`;
-    assert verify(token_with_header(listed, `{"sub":"joe"}`, &key), &key) matches { Err(JwtError::CriticalHeader) };
+    assert verify::<Subject>(token_with_header(listed, `{"sub":"joe"}`, &key), &key, 0) matches { Err(JwtError::CriticalHeader) };
     // Neither names an extension, and both are the member present. `null` is
     // the one an `Option` field would read as absent.
-    assert verify(token_with_header(`{"alg":"HS256","crit":null}`, `{"sub":"joe"}`, &key), &key) matches { Err(JwtError::CriticalHeader) };
-    assert verify(token_with_header(`{"alg":"HS256","crit":[]}`, `{"sub":"joe"}`, &key), &key) matches { Err(JwtError::CriticalHeader) };
+    assert verify::<Subject>(token_with_header(`{"alg":"HS256","crit":null}`, `{"sub":"joe"}`, &key), &key, 0) matches { Err(JwtError::CriticalHeader) };
+    assert verify::<Subject>(token_with_header(`{"alg":"HS256","crit":[]}`, `{"sub":"joe"}`, &key), &key, 0) matches { Err(JwtError::CriticalHeader) };
+}
+
+/// What a token with this payload is refused for at `now`, if it is.
+fn refusal(payload: String, now: i64, leeway: i64 = 0) -> Option<JwtError> {
+    let key = shared_key();
+    return match verify::<NoClaims>(token_with_header(`{"alg":"HS256"}`, payload, &key), &key, now, leeway) {
+        Ok(_) => null,
+        Err(e) => Option::Some(e),
+    };
+}
+
+struct NoClaims {
 }
 
 test "exp and nbf are checked against the time passed in" {
-    let claims = RegisteredClaims {
-        exp: Option::Some(1000),
-        nbf: Option::Some(100),
-    };
-    assert claims.validate_time(500) matches { Ok(_) };
-    assert claims.validate_time(1000) matches { Err(JwtError::Expired) };
-    assert claims.validate_time(99) matches { Err(JwtError::NotYetValid) };
-    assert claims.validate_time(1000, 1) matches { Ok(_) };
-    assert claims.validate_time(99, 1) matches { Ok(_) };
+    let payload = `{"exp":1000,"nbf":100}`;
+    assert refusal(payload, 500) matches { null };
+    assert refusal(payload, 999) matches { null };
+    assert refusal(payload, 1000) matches { Some(JwtError::Expired) };
+    assert refusal(payload, 100) matches { null };
+    assert refusal(payload, 99) matches { Some(JwtError::NotYetValid) };
 }
 
-test "the window clamps at the i64 boundaries" {
-    let past = RegisteredClaims { nbf: Option::Some(0 as i64) };
-    assert past.validate_time(9223372036854775807, 1) matches { Ok(_) };
-    let future = RegisteredClaims { exp: Option::Some(0 as i64) };
-    assert future.validate_time(-9223372036854775808, 1) matches { Ok(_) };
+test "leeway widens the window at both ends" {
+    let payload = `{"exp":1000,"nbf":100}`;
+    assert refusal(payload, 1000, 1) matches { null };
+    assert refusal(payload, 1001, 1) matches { Some(JwtError::Expired) };
+    assert refusal(payload, 99, 1) matches { null };
+    assert refusal(payload, 98, 1) matches { Some(JwtError::NotYetValid) };
+}
+
+test "a date may have a fraction" {
+    let payload = `{"exp":1000.5,"nbf":100.5}`;
+    assert refusal(payload, 1000) matches { null };
+    assert refusal(payload, 1001) matches { Some(JwtError::Expired) };
+    assert refusal(payload, 100) matches { Some(JwtError::NotYetValid) };
+}
+
+test "a token without dates is valid at any time" {
+    assert refusal(`{}`, i64::MIN, i64::MAX) matches { null };
+    assert refusal(`{"exp":null,"nbf":null}`, i64::MAX) matches { null };
 }
 
 #[expect_trap]
 test "a negative leeway is refused" {
-    let claims = RegisteredClaims { exp: Option::Some(1000 as i64) };
-    let _ = claims.validate_time(500, -60);
+    let _ = refusal(`{}`, 500, -60);
 }
 
-test "absent claims are not checked" {
-    let claims = RegisteredClaims {};
-    assert claims.validate_time(0) matches { Ok(_) };
-    assert claims.validate_time(9223372036854775807) matches { Ok(_) };
+test "a payload that is not a claims set is malformed" {
+    assert refusal(`not JSON`, 0) matches { Some(JwtError::Malformed) };
+    assert refusal(`"joe"`, 0) matches { Some(JwtError::Malformed) };
+    assert refusal(`{"exp":"tomorrow"}`, 0) matches { Some(JwtError::Malformed) };
 }
 
-test "registered claims deserialize from a verified payload" {
+test "claims of another shape are told apart from a bad token" {
     let key = shared_key();
-    let token = sign(&`{"iss":"wado","sub":"joe","exp":1300819380,"scope":"read"}`, &key);
-    let Ok(payload) = verify(token, &key) else {
-        panic("a freshly signed token verifies");
-    };
-    let Ok(claims) = from_bytes::<RegisteredClaims, ByteList>(payload) else {
-        panic("the payload is JSON");
-    };
-    assert claims.iss == Option::Some("wado");
-    assert claims.sub == Option::Some("joe");
-    assert claims.exp == Option::Some(1300819380 as i64);
-    assert claims.nbf == Option::<i64>::None;
+    let token = sign(&NoClaims {}, &key);
+    assert verify::<Subject>(token, &key, 0) matches { Err(JwtError::Claims(e)) && e.kind matches { DeserializeErrorKind::MissingField } };
 }
 
 #[expect_trap]
-test "a short HS256 secret is refused" {
-    let _ = Hs256Key::new(&"too short");
+test "claims that are not an object are not signed" {
+    let _ = sign(&"joe", &shared_key());
+}
+
+fn header_of(token: String) -> String {
+    let parts: List<String> = token.split(".").collect();
+    return String::try_from_utf8(decode_url_strict(&parts[0]).unwrap()).unwrap();
+}
+
+test "the header carries what it is given" {
+    let key = shared_key();
+    assert header_of(sign(&JOE, &key)) == `{"alg":"HS256","typ":"JWT"}`;
+    assert header_of(sign(&JOE, &key, Header { kid: Some(`a"b`) })) == `{"alg":"HS256","typ":"JWT","kid":"a\\"b"}`;
+}
+
+test "a DPoP proof's header names its type and its key" {
+    let key = P256PrivateKey::from_bytes(&decode_url_strict(&RFC7515_ES256_D).unwrap()).unwrap();
+    let token = sign(&JOE, &key, Header { typ: "dpop+jwt", jwk: Some(Jwk::from(key.public_key())) });
+    assert header_of(token) == `{"alg":"ES256","typ":"dpop+jwt","jwk":{"kty":"EC","crv":"P-256","x":"${RFC7515_ES256_X}","y":"${RFC7515_ES256_Y}"}}`;
 }
 
 // RFC 7515 A.3: the ES256 example, over the payload of A.1.
@@ -157,21 +195,17 @@ test "verifies the RFC 7515 A.3 token" {
     let x = decode_url_strict(&RFC7515_ES256_X).unwrap();
     let y = decode_url_strict(&RFC7515_ES256_Y).unwrap();
     let key = P256PublicKey::from_coordinates(&x, &y).unwrap();
-    assert verify(RFC7515_ES256_TOKEN, &key) matches { Ok(_) };
+    assert verify::<Rfc7515Claims>(RFC7515_ES256_TOKEN, &key, BEFORE_EXPIRY).unwrap().iss == "joe";
 }
 
 test "an ES256 token verifies under the signer's public key alone" {
-    let private_key = P256PrivateKey::from_bytes(&decode_url_strict(&RFC7515_ES256_D).unwrap()).unwrap();
-    let token = sign(&`{"sub":"joe"}`, &private_key);
-    assert verify(token, &private_key.public_key()) matches { Ok(_) };
-    assert verify(token, &P256PrivateKey::generate().public_key()) matches { Err(JwtError::InvalidSignature) };
+    let key = P256PrivateKey::generate();
+    let token = sign(&JOE, &key);
+    assert verify::<Subject>(token, &key.public_key(), 0).unwrap() == JOE;
+    assert verify::<Subject>(token, &P256PrivateKey::generate().public_key(), 0) matches { Err(JwtError::InvalidSignature) };
 }
 
-test "a secret key is left out of debug output" {
-    assert `${shared_key():?}` == "Hs256Key { .. }";
-}
-
-// An algorithm this module does not carry, added from outside it: the key type
+// An algorithm the package does not carry, added from outside it: the key type
 // is local to this file and plugs into `verify` unchanged.
 
 struct StubKey {
@@ -198,8 +232,8 @@ test "an out-of-tree key type plugs into the same entry points" {
     };
     let key = StubKey { accept: accept };
     let token = `${header}.${payload}.__8`;
-    assert verify(token, &key) matches { Ok(_) };
-    assert verify(`${header}.${payload}.__4`, &key) matches { Err(JwtError::InvalidSignature) };
+    assert verify::<Subject>(token, &key, 0) matches { Ok(_) };
+    assert verify::<Subject>(`${header}.${payload}.__4`, &key, 0) matches { Err(JwtError::InvalidSignature) };
 }
 
 // A key whose `alg` is whatever it is named, so `sign` is exercised over the
@@ -229,14 +263,14 @@ impl JwsVerifier for NamedKey {
 
 test "a collision-resistant URI alg round trips" {
     let key = NamedKey { name: "http://example.com/alg" };
-    assert verify(sign(&`{"sub":"joe"}`, &key), &key) matches { Ok(_) };
+    assert verify::<Subject>(sign(&JOE, &key), &key, 0) matches { Ok(_) };
 }
 
 test "an alg cannot break out of the header JSON" {
     // Spliced verbatim this closes the string and adds a member; escaped it is
     // one `alg` value that reads back as itself.
     let key = NamedKey { name: `hs","typ":"x` };
-    assert verify(sign(&`{"sub":"joe"}`, &key), &key) matches { Ok(_) };
+    assert verify::<Subject>(sign(&JOE, &key), &key, 0) matches { Ok(_) };
 }
 
 test "JwtError renders its reason" {
@@ -246,16 +280,21 @@ test "JwtError renders its reason" {
     assert `${JwtError::AlgMismatch}` == "algorithm does not match the key";
     assert `${JwtError::CriticalHeader}` == "unsupported critical header";
     assert `${JwtError::NotYetValid}` == "token is not yet valid";
+    let key = shared_key();
+    let Err(e) = verify::<Subject>(sign(&NoClaims {}, &key), &key, 0) else {
+        panic("the claims have no `sub`");
+    };
+    assert `${e}`.starts_with("unexpected claims: ");
 }
 
 test "a header or payload segment that is not base64url is malformed" {
     let key = rfc7515_key();
-    assert verify(`!.${RFC7515_PAYLOAD}.${RFC7515_SIGNATURE}`, &key) matches { Err(JwtError::Malformed) };
-    assert verify(`${RFC7515_HEADER}.!.${RFC7515_SIGNATURE}`, &key) matches { Err(JwtError::Malformed) };
+    assert verify::<Subject>(`!.${RFC7515_PAYLOAD}.${RFC7515_SIGNATURE}`, &key, 0) matches { Err(JwtError::Malformed) };
+    assert verify::<Subject>(`${RFC7515_HEADER}.!.${RFC7515_SIGNATURE}`, &key, 0) matches { Err(JwtError::Malformed) };
 }
 
 test "a signed header that is not a JSON object is malformed" {
     let key = shared_key();
-    assert verify(token_with_header(`{"alg":"HS256","crit":}`, `{}`, &key), &key) matches { Err(JwtError::Malformed) };
-    assert verify(token_with_header(`[]`, `{}`, &key), &key) matches { Err(JwtError::Malformed) };
+    assert verify::<Subject>(token_with_header(`{"alg":"HS256","crit":}`, `{}`, &key), &key, 0) matches { Err(JwtError::Malformed) };
+    assert verify::<Subject>(token_with_header(`[]`, `{}`, &key), &key, 0) matches { Err(JwtError::Malformed) };
 }

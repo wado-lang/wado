@@ -34,18 +34,39 @@ The cost is a mixed key set. Wado has no dynamic dispatch, so choosing among
 algorithms at run time, as a key set holding both RSA and EC keys asks, needs a
 closed `match` at the call site.
 
-## One Entry Point, and Claims Stay Bytes
+## One Entry Point, and Claims Are the Caller's Type
 
-`verify` is the only way in, and it returns the payload's bytes. A second
-function that verified the signature without reading the header would be a door
-around the `alg` and `crit` checks.
+`verify` is the only way in, and it returns claims only when every check has
+passed. A function that verified the signature and left `exp` to a second call
+would admit an expired token wherever that call was forgotten.
 
 Claims are an application's schema, not a token format: every deployment reads
-different ones. A caller deserializes the payload into its own struct, or into
-`RegisteredClaims` for the registered ones.
+different ones. So the package has no claims type of its own, and `verify` reads
+the payload into the one it is asked for. It reads `exp` and `nbf` by itself, so
+a claims type that leaves them out does not turn their check off.
 
-`RegisteredClaims::validate_time` takes the time rather than reading a clock, so
-verifying a token adds no effect to a program.
+Two things are given up. A payload that is not a JSON object is refused, which
+RFC 7519 §7.2 requires of a JWT. The claims of an expired token are not to be
+had.
+
+`verify` takes the time rather than reading a clock, so verifying a token adds no
+effect to a program.
+
+`sign` returns a `String` and not a `Result`. Claims that JSON cannot hold, such
+as a NaN, are a mistake in the program, so they trap.
+
+## The Header Is a Closed Set
+
+`Header` has a field for each parameter `sign` can write. `alg` is not one,
+since the key gives it, and neither is `crit`, since the package implements no
+extension. A `jwk` is a `Jwk`, which has no field for a private parameter, so a
+header cannot disclose a key (RFC 9449 §4.2 forbids it).
+
+## Keys From Outside Return a `Result`
+
+A secret, a scalar or a JWK comes from a file or an environment variable, so a
+bad one is reported rather than trapped on. A key that exists is valid. A private
+JWK holds its public key too, and one whose two halves disagree is refused.
 
 ## Primitives Belong to the Layer Below
 
@@ -61,8 +82,8 @@ for being present, whatever it holds. Each has callers beyond tokens.
 
 The attacker writes the whole token, header, payload and signature alike, and
 sends as many as it likes. It does not hold the key. `verify` promises one
-thing: it returns a payload only for a token whose signature is this key's over
-these exact bytes.
+thing: it returns claims only for a token whose signature is this key's over
+these exact bytes, and which is valid at the time given.
 
 ### What the Design Refuses
 
@@ -75,7 +96,8 @@ Each of these has a test that fails if the decision is undone.
   one encoding, which matters wherever a token is a cache key, a revocation-list
   key or a deduplication key.
 - A brute-forcible secret. RFC 7518 §3.2 asks for a key at least as long as the
-  hash, and `Hs256Key::new` asserts it, at startup rather than per request.
+  hash, and `Hs256Key::new` refuses a shorter one.
+- A token outside `exp` and `nbf`, whatever claims type is asked for.
 - A `crit` header in any spelling. An explicit `null` is refused too, which an
   optional field would have read as the absent member it is not.
 - A header member injected through `alg`. `sign` escapes the key's `alg`, so no
@@ -93,8 +115,9 @@ cannot feed the parser without the key.
 - Key management: storage, rotation, revocation, and fetching a key set.
 - Replay. A valid token stays valid until `exp`; there is no `jti` ledger and no
   nonce.
-- Claims semantics. `iss`, `aud` and scopes mean what the application says, and
-  `exp` is checked only when the caller calls `validate_time`.
+- Claims semantics. `iss`, `aud` and scopes mean what the application says.
+- The `typ` of a token received. Where one key signs several kinds of token, a
+  claim has to tell them apart.
 - Resource bounds. A token is decoded before its MAC is checked, so refuse an
   oversized request before it reaches `verify`.
 - Side channels beyond that one comparison. Neither the optimizer nor Wasm

@@ -1,0 +1,144 @@
+//! The keys: `HS256`'s own, and the JSON Web Key form (RFC 7517) of `ES256`'s.
+
+use { KeyError as EcdsaKeyError, P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { decode_url_strict, encode_url } from "core:base64";
+
+/// Why bytes or a JWK are not a key.
+pub variant KeyError {
+    /// An `HS256` secret shorter than 32 bytes.
+    ShortSecret,
+    /// A curve this package has no key for.
+    UnsupportedCurve,
+    /// A parameter that is not canonical base64url.
+    Malformed,
+    /// The parameters are not those of a key on the curve.
+    Invalid(EcdsaKeyError),
+    /// A private JWK whose `x` and `y` are not the public key of its `d`.
+    Mismatched,
+}
+
+impl Display for KeyError {
+    fn fmt(&self, f: &mut Formatter) {
+        let message: String = match self {
+            _::ShortSecret => "an HS256 secret is at least 32 bytes",
+            _::UnsupportedCurve => "unsupported curve",
+            _::Malformed => "a key parameter is not base64url",
+            Invalid(e) => `${e}`,
+            _::Mismatched => "the public key is not the private key's",
+        };
+        f.write_str(message);
+    }
+}
+
+impl Error for KeyError {
+}
+
+impl From<EcdsaKeyError> for KeyError;
+
+/// A shared secret for `HS256`, signing and verifying with HMAC-SHA256.
+pub struct Hs256Key {
+    #[secret]
+    internal secret: ByteList,
+}
+
+impl Hs256Key {
+    /// A secret of at least 32 bytes. RFC 7518 §3.2 requires a key at least as
+    /// long as the hash, since a shorter one is brute-forcible.
+    pub fn new<S: AsByteSlice>(secret: &S) -> Result<Hs256Key, KeyError> {
+        let secret = secret.as_byte_slice().to_list() as ByteList;
+        if secret.len() < 32 {
+            return Result::Err(KeyError::ShortSecret);
+        }
+        return Result::Ok(Hs256Key { secret });
+    }
+}
+
+/// A public key as a JSON Web Key (RFC 7517), ready for `core:json`.
+///
+/// It has no place for a private parameter, so writing one cannot disclose a
+/// key, and reading a private JWK as one drops the secret.
+#[wire(tag = "kty")]
+pub variant Jwk {
+    EC(EcJwk),
+}
+
+/// The parameters of an elliptic curve public key (RFC 7518 §6.2.1).
+pub struct EcJwk {
+    pub crv: String,
+    pub x: String,
+    pub y: String,
+}
+
+/// A private key as a JSON Web Key. Serializing it writes the secret.
+#[wire(tag = "kty")]
+pub variant PrivateJwk {
+    EC(EcPrivateJwk),
+}
+
+/// The parameters of an elliptic curve private key (RFC 7518 §6.2.2).
+pub struct EcPrivateJwk {
+    pub crv: String,
+    pub x: String,
+    pub y: String,
+    #[secret]
+    pub d: String,
+}
+
+/// RFC 7518 §6.2.1.1.
+global P256: String = "P-256";
+
+impl From<P256PublicKey> for Jwk {
+    fn from(key: P256PublicKey) -> Jwk {
+        return Jwk::EC(EcJwk {
+            crv: P256,
+            x: encode_url(&key.x()),
+            y: encode_url(&key.y()),
+        });
+    }
+}
+
+impl TryFrom<Jwk> for P256PublicKey {
+    type Err = KeyError;
+
+    fn try_from(jwk: Jwk) -> Result<P256PublicKey, KeyError> {
+        let EC(jwk) = jwk;
+        return p256_public_key(&jwk.crv, &jwk.x, &jwk.y);
+    }
+}
+
+impl From<P256PrivateKey> for PrivateJwk {
+    fn from(key: P256PrivateKey) -> PrivateJwk {
+        let public_key = key.public_key();
+        return PrivateJwk::EC(EcPrivateJwk {
+            crv: P256,
+            x: encode_url(&public_key.x()),
+            y: encode_url(&public_key.y()),
+            d: encode_url(&key.to_bytes()),
+        });
+    }
+}
+
+impl TryFrom<PrivateJwk> for P256PrivateKey {
+    type Err = KeyError;
+
+    fn try_from(jwk: PrivateJwk) -> Result<P256PrivateKey, KeyError> {
+        let EC(jwk) = jwk;
+        let public_key = p256_public_key(&jwk.crv, &jwk.x, &jwk.y)?;
+        let key = P256PrivateKey::from_bytes(&parameter(&jwk.d)?)?;
+        if key.public_key() != public_key {
+            return Result::Err(KeyError::Mismatched);
+        }
+        return Result::Ok(key);
+    }
+}
+
+fn p256_public_key(crv: &String, x: &String, y: &String) -> Result<P256PublicKey, KeyError> {
+    if crv != P256 {
+        return Result::Err(KeyError::UnsupportedCurve);
+    }
+    return Result::Ok(P256PublicKey::from_coordinates(&parameter(&x)?, &parameter(&y)?)?);
+}
+
+fn parameter(text: &String) -> Result<ByteList, KeyError> {
+    return decode_url_strict(&text).ok_or(KeyError::Malformed);
+}
