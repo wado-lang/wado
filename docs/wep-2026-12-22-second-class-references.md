@@ -174,7 +174,8 @@ The promises then grow:
 1. An elision that has proved stable enters the specification as "this does not
    copy". It qualifies only if a reader can tell from the source that it
    applies. "Where the analysis can prove it" does not.
-2. A promise is never withdrawn, and a fixture holds each one.
+2. A fixture holds each promise. Like any rule, a promise gives way to a better
+   one.
 
 The first candidate is a value at the last use of its variable.
 
