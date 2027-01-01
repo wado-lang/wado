@@ -242,7 +242,7 @@ has none:
 So a use site that must work with both writes every field that is not an
 `Option`, a `List`, or a `HashMap`.
 
-Loam's options hold three maps, a list of strings, an optional struct, an
+Loam's options hold two maps, two lists of strings, an optional struct, an
 optional map, and a flag. They are declared in `compile.wado`, which the `loam` command reads too,
 and the entry module re-exports them:
 
@@ -254,11 +254,12 @@ export struct Options {
     pub dims: HashMap<String, i32> = {},
     /// The graph outputs `compute` returns. Empty keeps every output.
     pub outputs: List<String> = [],
-    /// Outputs `compute` returns only the last position of, each by the axis
-    /// it is cut along. What computes each position from the same position of
-    /// its operands computes the last alone; what reads across them, as
-    /// attention does, still computes them all.
-    pub last: HashMap<String, i32> = {},
+    /// Outputs `compute` returns only the last position of. Positions run along
+    /// the axis before the last, as in logits of `[batch, positions,
+    /// vocabulary]`. What computes each position from the same position of its
+    /// operands computes the last alone; what reads across them, as attention
+    /// does, still computes them all.
+    pub last: List<String> = [],
     /// Outputs `compute` returns the index of the greatest element of, each by
     /// the axis it ranks along, kept at extent 1: a greedy pick reads one
     /// index rather than a vocabulary's scores. Applied after `last`.

@@ -390,6 +390,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &pending.receiver,
             receiver_type,
             &pending.method_name,
+            None,
             &args,
             &impl_args,
             &[],

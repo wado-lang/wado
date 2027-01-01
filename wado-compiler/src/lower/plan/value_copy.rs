@@ -16,6 +16,7 @@ pub mod place;
 pub mod points_to;
 pub mod reach;
 pub mod retention;
+mod stored_values;
 pub mod synthesize;
 
 use crate::compiler_host::{SpanEmitter, in_span};

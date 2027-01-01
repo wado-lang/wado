@@ -32,6 +32,7 @@ use { RunError, failed } from "./host_node.wado";
 use { Any, Recorded, Recorder, Run, Untyped, assert_carries, constants, kept_any } from "./recorded.wado";
 use { HostWeight, stored_bytes } from "./weight.wado";
 use { ExpertsOnHost, HostLayer } from "./cpu_experts.wado";
+use { PackedRows } from "./packed_rows.wado";
 use { scanned_by_repeating, scanned_on_host } from "./scan.wado";
 use {
     Experts,
@@ -1435,6 +1436,9 @@ pub fn fitted<affine G: Graph, E: Element, Axes>(
 pub fn resized<E: Default, Axes>(t: &Tensor<E, Axes>, extents: List<i32>) -> Tensor<E, Axes>
     contract extents.len() == t.extents.len()
 {
+    if extents == t.extents {
+        return t;
+    }
     let own = row_major_strides(&t.extents);
     let count = element_count(&extents);
     let mut data = List::<E>::with_capacity(count);
@@ -1468,6 +1472,18 @@ pub fn counted_length<In, Out>(numbers: &Tensor<i64, In>, at: i32) -> Result<Ten
     return Result::Ok(Tensor {
         data: List::filled(length, false),
         extents: [length],
+    });
+}
+
+/// A list as long as `length`, the number of the input `name`, which the graph
+/// takes from `least`.
+pub fn given_length<Out>(name: String, length: i64, least: i32) -> Result<Tensor<bool, Out>, RunError> {
+    if !(least as i64 <= length <= LONGEST_COUNTED as i64) {
+        return Result::Err(RunError::Length(`${name} is ${length}, and must be from ${least} to ${LONGEST_COUNTED}`));
+    }
+    return Result::Ok(Tensor {
+        data: List::filled(length as i32, false),
+        extents: [length as i32],
     });
 }
 
@@ -2267,234 +2283,60 @@ impl Graph for CpuBackend {
         return branch(&mut self, pred.data[0]);
     }
 
-    /// Each row of the weight dequantized once, as the decomposition rounds it,
-    /// then summed against each row of `a` as `dot_general` sums.
     fn quantized_product<E: Float, In, N, Blocks, Blob, Z, Out>(
         &mut self,
         a: &CpuTensor<E, In>,
         weight: &QuantizedWeight<CpuBackend, E, [N, Blocks, Blob], [N, Blocks], [N, Z]>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
-        let packed = PackedWeight::of(&self, &weight);
+        let packed = self.extents_of(&weight.packed);
+        let n = packed[0];
+        let rows = PackedRows::of(&self, &weight, &quantized, packed[1] * packed[2]);
         let mut extents = self.extents_of(&a);
         let last = extents.len() - 1;
-        let k = extents[last];
-        let n = self.extents_of(&weight.packed)[0];
-        let rows = element_count(&extents) / k;
-        let wide = f32s_of(&self.held(&a).data);
-        let mut weights = List::<f32>::filled(k, 0.0);
-        let mut out = List::<E>::filled(rows * n, E::from_f32(0.0));
-        for let c of 0..<n {
-            // A single row, as each step of a decode is, reads the weight as it
-            // sums; more rows unpack it once for all of them.
-            if rows == 1 {
-                out[c] = E::from_f32(unpacked_dot(&packed, &quantized, c, &wide, 0, k));
-                continue;
-            }
-            unpacked_row(&packed, &quantized, c, &mut weights);
-            for let r of 0..<rows {
-                out[r * n + c] = E::from_f32(dot::<f32, List<f32>, List<f32>>(&wide, r * k, &weights, 0, k));
-            }
-        }
+        let data = rows.product(&self.held_bytes(&weight.packed), &f32s_of(&self.held(&a).data), extents[last], n);
         extents[last] = n;
-        return CpuTensor::Value(Tensor { data: out, extents });
+        return CpuTensor::Value(Tensor { data, extents });
     }
 
-    /// Each row `indices` name dequantized as the decomposition rounds it, or
-    /// zeros where the index, wrapped once from the end, falls outside the
-    /// table.
+    /// Each row `indices` name dequantized, or zeros where the index, wrapped
+    /// once from the end, falls outside the table.
     fn quantized_gather<E: Float, R, P, I, Blocks, Z, Out>(
         &mut self,
         table: &QuantizedWeight<CpuBackend, E, [R, P], [R, Blocks], [R, Z]>,
         indices: &CpuTensor<i64, I>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
-        let packed = PackedWeight::of(&self, &table);
-        let indices = self.held(&indices);
-        let rows = self.extents_of(&table.packed)[0];
-        let width = packed.bytes.width * (8 / quantized.bits);
-        let mut values = List::<f32>::filled(width, 0.0);
-        let mut out = List::<E>::with_capacity(indices.data.len() * width);
-        for let index of indices.data {
-            let row = if index < 0 { index + rows as i64 } else { index };
-            if row < 0 || row >= rows as i64 {
-                out.extend(&List::<E>::filled(width, E::from_f32(0.0)));
-                continue;
-            }
-            unpacked_row(&packed, &quantized, row as i32, &mut values);
-            for let v of values {
-                out.push(E::from_f32(v));
-            }
+        let packed = self.extents_of(&table.packed);
+        let [count, width] = [packed[0], packed[1]];
+        // The rows the indices name are read alone, each at its place among
+        // them: a table may be most of a model.
+        let mut named: List<i32> = [];
+        let mut places: List<Option<i32>> = [];
+        for let index of self.held(&indices).data {
+            let row = if index < 0 { index + count as i64 } else { index };
+            places.push(
+                if 0 <= row < count as i64 {
+                    named.push(row as i32);
+                    Option::Some(named.len() - 1);
+                } else {
+                    null;
+                },
+            );
         }
-        let mut extents = indices.extents;
-        extents.push(width);
-        return CpuTensor::Value(Tensor { data: out, extents });
-    }
-}
-
-/// A tensor's elements, `width` to each index of its first axis.
-struct HeldRows<E> {
-    data: Slice<E>,
-    width: i32,
-}
-
-impl<E: Element> HeldRows<E> {
-    fn of<Axes>(x: &Tensor<E, Axes>) -> HeldRows<E> {
-        return HeldRows {
-            data: x.data.as_slice(),
-            width: element_count(&x.extents[1..<x.extents.len()].to_list()),
-        };
-    }
-
-    fn row(&self, at: i32) -> Slice<E> {
-        return self.data[at * self.width..<(at + 1) * self.width];
-    }
-}
-
-/// A quantized weight's bytes, scales and zero points, read where `CpuBackend`
-/// holds them.
-struct PackedWeight<E> {
-    bytes: HeldRows<u8>,
-    scales: HeldRows<E>,
-    zero_points: Option<HeldRows<u8>>,
-}
-
-impl<E: Float> PackedWeight<E> {
-    fn of<Packed, Scales, Zeros>(
-        cpu: &CpuBackend,
-        weight: &QuantizedWeight<CpuBackend, E, Packed, Scales, Zeros>,
-    ) -> PackedWeight<E> {
-        return PackedWeight {
-            bytes: HeldRows::of(&cpu.held(&weight.packed)),
-            scales: HeldRows::of(&cpu.held(&weight.scales)),
-            zero_points: match &weight.zero_points {
-                Some(z) => Option::Some(HeldRows::of(&cpu.held(&z))),
+        let read = QuantizedWeight::<CpuBackend, E, [R, P], [R, Blocks], [R, Z]> {
+            packed: self.rows_of(&table.packed, &named),
+            scales: self.rows_of(&table.scales, &named),
+            zero_points: match &table.zero_points {
+                Some(z) => Option::Some(self.rows_of(&z, &named)),
                 null => null,
             },
         };
-    }
-}
-
-/// The first `into.len()` values of row `row` of `packed`, each rounded to `E`
-/// as `dequantized` rounds it and held as an f32.
-fn unpacked_row<E: Float>(packed: &PackedWeight<E>, quantized: &Quantized, row: i32, into: &mut List<f32>) {
-    let mut values = PackedRow::new(&packed, &quantized, row, into.len());
-    for let b of 0..<values.blocks(into.len()) {
-        values.enter(b);
-        for let i of b * quantized.block..<i32::min(into.len(), (b + 1) * quantized.block) {
-            into[i] = values.at(i);
-        }
-    }
-}
-
-/// What `dot` sums of `a` from `a_at` and the first `k` values of row `row`
-/// of a packed weight, in the same order, each value as `unpacked_row` gives
-/// it but never written out.
-fn unpacked_dot<E: Float>(
-    packed: &PackedWeight<E>,
-    quantized: &Quantized,
-    row: i32,
-    a: &List<f32>,
-    a_at: i32,
-    k: i32,
-) -> f32
-    contract a_at + k <= a.len() && quantized.block % 4 == 0
-{
-    let mut values = PackedRow::new(&packed, &quantized, row, k);
-    let quads = k - k % 4;
-    let [mut s0, mut s1, mut s2, mut s3]: [f32, f32, f32, f32] = [0.0, 0.0, 0.0, 0.0];
-    for let b of 0..<values.blocks(k) {
-        values.enter(b);
-        let end = i32::min(k, (b + 1) * quantized.block);
-        // A block starts at a multiple of four, so its fours are `dot`'s.
-        let mut i = b * quantized.block;
-        while i + 4 <= i32::min(end, quads) {
-            s0 += vouched a[a_at + i] * values.at(i);
-            s1 += vouched a[a_at + i + 1] * values.at(i + 1);
-            s2 += vouched a[a_at + i + 2] * values.at(i + 2);
-            s3 += vouched a[a_at + i + 3] * values.at(i + 3);
-            i += 4;
-        }
-        for let j of i..<end {
-            s0 += vouched a[a_at + j] * values.at(j);
-        }
-    }
-    return s0 + s1 + (s2 + s3);
-}
-
-/// One row of a packed weight read a block at a time, each value rounded to
-/// `E` as `dequantized` rounds it and held as an f32. Where rounding to `E`
-/// changes a value, the `1 << bits` values a block takes are rounded once as
-/// the block is entered.
-struct PackedRow<E> {
-    /// The row's bytes, its scales, and its zero points where it has them.
-    packed: Slice<u8>,
-    scales: Slice<E>,
-    zero_points: Option<Slice<u8>>,
-    block: i32,
-    bits: i32,
-    /// How many bits a value's place in its byte takes: a byte holds a
-    /// power of two of them, so its byte and place are shifts.
-    places: i32,
-    mask: i32,
-    /// Whether `E` is f32, whose rounding changes nothing, so a value is
-    /// computed where it is read rather than looked up.
-    exact: bool,
-    zero: i32,
-    scale: f32,
-    rounded: List<f32>,
-}
-
-impl<E: Float> PackedRow<E> {
-    fn new(weight: &PackedWeight<E>, quantized: &Quantized, row: i32, count: i32) -> PackedRow<E> {
-        let bits = quantized.bits;
-        assert bits == 1 || bits == 2 || bits == 4 || bits == 8;
-        let per = 8 / bits;
-        assert (count + per - 1) / per <= weight.bytes.width;
-        return PackedRow {
-            packed: weight.bytes.row(row),
-            scales: weight.scales.row(row),
-            zero_points: weight.zero_points.map(&|z| z.row(row)),
-            block: quantized.block,
-            bits,
-            places: i32::ctz(per),
-            mask: (1 << bits) - 1,
-            exact: E::kind() matches { _::F32 },
-            zero: 0,
-            scale: 0.0,
-            rounded: List::<f32>::filled(1 << bits, 0.0),
-        };
-    }
-
-    /// How many blocks the first `count` values span.
-    fn blocks(&self, count: i32) -> i32 {
-        return (count + self.block - 1) / self.block;
-    }
-
-    /// Rounds the values block `b` takes.
-    fn enter(&mut self, b: i32) {
-        let per = 8 / self.bits;
-        self.zero = match self.zero_points {
-            Some(z) => z[b / per] as i32 >> b % per * self.bits & self.mask,
-            null => 1 << self.bits - 1,
-        };
-        self.scale = self.scales[b].cast_to::<f32>();
-        if self.exact {
-            return;
-        }
-        for let q of 0..<self.rounded.len() {
-            self.rounded[q] = E::from_f32((q - self.zero) as f32 * self.scale).cast_to::<f32>();
-        }
-    }
-
-    /// Value `i` of the row, which must be in the block last entered.
-    fn at(&self, i: i32) -> f32 {
-        let byte = vouched self.packed[i >> self.places] as i32;
-        let q = byte >> (i & (1 << self.places) - 1) * self.bits & self.mask;
-        if self.exact {
-            return (q - self.zero) as f32 * self.scale;
-        }
-        return vouched self.rounded[q];
+        let rows = PackedRows::of(&self, &read, &quantized, width);
+        let data = rows.gathered(&self.held_bytes(&read.packed), &places);
+        let mut extents = self.extents_of(&indices);
+        extents.push(width * (8 / quantized.bits));
+        return CpuTensor::Value(Tensor { data, extents });
     }
 }
 

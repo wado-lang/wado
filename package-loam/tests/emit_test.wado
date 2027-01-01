@@ -270,7 +270,7 @@ fn decoded(
 ) -> Result<String, EmitError> {
     let mut c = infer(seeded(&read(source).unwrap()).unwrap()).unwrap();
     if let Some(output) = last {
-        keep_last(&mut c.graph, &c.checked, &output, 1).unwrap();
+        keep_last(&mut c.graph, &c.checked, &output).unwrap();
         c = reinfer(c.graph).unwrap();
     }
     return emit(&c.graph, &c.checked, &RUNTIME, CHECKPOINT, Option::Some(Decode { ids, mask, logits }), cache);

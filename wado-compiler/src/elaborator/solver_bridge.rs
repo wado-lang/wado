@@ -2965,7 +2965,6 @@ impl SolverBridge {
     /// The link of `type_id`'s newtype chain where an impl the call site can
     /// name answers `method_name`, as [`Self::select`] asks it: where rank 1
     /// stops. An inherent method at that link or a nearer one shadows it.
-    /// `required_trait` keeps to that trait's impls.
     pub(super) fn answering_link(
         &self,
         tysys: &TypeSystem,
@@ -2973,17 +2972,8 @@ impl SolverBridge {
         module: &ModuleSource,
         type_id: TypeId,
         method_name: &str,
-        required_trait: Option<DefId>,
     ) -> Option<u32> {
-        let found = self.call_candidates(
-            tysys,
-            ctx,
-            module,
-            type_id,
-            method_name,
-            required_trait,
-            &[],
-        )?;
+        let found = self.call_candidates(tysys, ctx, module, type_id, method_name, None, &[])?;
         answering_link(&found.in_scope).map(|(link, _)| link)
     }
 

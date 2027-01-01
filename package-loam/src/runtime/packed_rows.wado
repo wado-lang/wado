@@ -1,0 +1,197 @@
+//! The rows of a block-quantized weight as `CpuBackend` reads them: a row's
+//! values are unpacked from linear memory 16 at a time and summed in 128-bit
+//! SIMD. A value is the f32 `(q - zero) * scale`, rounded to a bf16 in a graph of
+//! those and to no f16: that rounding costs more than the product, and moves a
+//! value by less than the tolerance outputs are held to.
+
+use { LinearArray } from "core:linear";
+use { f32x4, i16x8, i32x4, i8x16, u8x16 } from "core:simd";
+use { Quantized, QuantizedWeight } from "./hlo.wado";
+use { CpuBackend, Element, ElementKind, Float, Tensor, element_count } from "./tensor.wado";
+
+/// How many values a step unpacks or sums: the smallest block onnxruntime
+/// packs, so the values of one step share a scale and a zero point.
+global STEP: i32 = 16;
+
+/// A tensor's elements, `width` to each index of its first axis.
+struct HeldRows<E> {
+    data: Slice<E>,
+    width: i32,
+}
+
+impl<E: Element> HeldRows<E> {
+    fn of<Axes>(x: &Tensor<E, Axes>) -> HeldRows<E> {
+        return HeldRows {
+            data: x.data.as_slice(),
+            width: element_count(&x.extents[1..<x.extents.len()].to_list()),
+        };
+    }
+
+    fn row(&self, at: i32) -> Slice<E> {
+        return self.data[at * self.width..<(at + 1) * self.width];
+    }
+}
+
+/// A quantized weight but for its packed bytes, `width` of them to a row: its
+/// scales and zero points, read where `CpuBackend` holds them.
+pub struct PackedRows<E> {
+    quantized: Quantized,
+    width: i32,
+    scales: HeldRows<E>,
+    zero_points: Option<HeldRows<u8>>,
+}
+
+impl<E: Float> PackedRows<E> {
+    pub fn of<Packed, Scales, Zeros>(
+        cpu: &CpuBackend,
+        weight: &QuantizedWeight<CpuBackend, E, Packed, Scales, Zeros>,
+        quantized: &Quantized,
+        width: i32,
+    ) -> PackedRows<E>
+        contract quantized.block % STEP == 0
+    {
+        return PackedRows {
+            quantized: quantized,
+            width,
+            scales: HeldRows::of(&cpu.held(&weight.scales)),
+            zero_points: match &weight.zero_points {
+                Some(z) => Option::Some(HeldRows::of(&cpu.held(&z))),
+                null => null,
+            },
+        };
+    }
+
+    /// The rows of `bytes` that `places` name, one after another, and zeros for
+    /// each that names none.
+    pub fn gathered(&self, bytes: &LinearArray<u8>, places: &List<Option<i32>>) -> List<E> {
+        let count = self.width * (8 / self.quantized.bits);
+        let mut values = zeros(count);
+        let mut out = List::<E>::filled(places.len() * count, E::from_f32(0.0));
+        for let n of 0..<places.len() {
+            let Some(row) = places[n] else {
+                continue;
+            };
+            self.unpack(&bytes, row, count, &mut values);
+            for let i of 0..<count {
+                out[n * count + i] = E::from_f32(values.load_at::<f32>(4 * i));
+            }
+        }
+        return out;
+    }
+
+    /// Each row of `a`, `k` wide, times each of the `n` rows of `bytes`, in
+    /// `a`'s order.
+    pub fn product(&self, bytes: &LinearArray<u8>, a: &List<f32>, k: i32, n: i32) -> List<E>
+        contract a.len() % k == 0 && k <= self.width * (8 / self.quantized.bits)
+    {
+        let rows = a.len() / k;
+        let stride = padded(k);
+        let flat = LinearArray::from_slice(&a).cast::<u8>();
+        let mut inputs = zeros(rows * stride);
+        for let r of 0..<rows {
+            inputs.copy_from(4 * r * stride, &flat, 4 * r * k, 4 * k);
+        }
+        let mut weights = zeros(k);
+        let mut out = List::<E>::filled(rows * n, E::from_f32(0.0));
+        for let c of 0..<n {
+            self.unpack(&bytes, c, k, &mut weights);
+            for let r of 0..<rows {
+                out[r * n + c] = E::from_f32(dot(&inputs, 4 * r * stride, &weights, stride));
+            }
+        }
+        return out;
+    }
+
+    /// The first `count` values of row `row` of `bytes`, as f32s into `into`.
+    /// What it writes past them, up to a whole [`STEP`], is unspecified.
+    fn unpack(&self, bytes: &LinearArray<u8>, row: i32, count: i32, into: &mut LinearArray<u8>)
+        contract into.len() >= 4 * padded(count)
+    {
+        let { bits, block } = self.quantized;
+        let scales = self.scales.row(row);
+        let zero_points = self.zero_points.map(&|z| z.row(row));
+        // A row may end within a step, whose load would run past the weight.
+        let mut packed = LinearArray::<u8>::filled(padded(count) / 8 * bits + 16, 0);
+        packed.copy_from(0, &bytes, row * self.width, i32::min(self.width, padded(count) / 8 * bits));
+        for let mut first = 0; first < count; first += block {
+            let b = first / block;
+            let zero = match zero_points {
+                Some(z) => z[b * bits / 8] as i32 >> b * bits % 8 & (1 << bits) - 1,
+                null => 1 << bits - 1,
+            };
+            let middle = i32x4::splat(zero);
+            let scale = f32x4::splat(scales[b].cast_to::<f32>());
+            let end = i32::min(first + block, count);
+            for let mut i = first; i < end; i += STEP {
+                let q = spread(vouched packed.load_at::<v128>(i / 8 * bits) as u8x16, bits);
+                let low = i16x8::extend_low_i8x16_u(q as i8x16);
+                let high = i16x8::extend_high_i8x16_u(q as i8x16);
+                let value = |lanes: i32x4| (f32x4::convert_i32x4_s(lanes - middle) * scale) as v128;
+                vouched into.store_at::<v128>(4 * i, value(i32x4::extend_low_i16x8_u(low)));
+                vouched into.store_at::<v128>(4 * i + 16, value(i32x4::extend_high_i16x8_u(low)));
+                vouched into.store_at::<v128>(4 * i + 32, value(i32x4::extend_low_i16x8_u(high)));
+                vouched into.store_at::<v128>(4 * i + 48, value(i32x4::extend_high_i16x8_u(high)));
+            }
+        }
+        if E::kind() == ElementKind::BF16 {
+            round_to_bf16(&mut into, count);
+        }
+    }
+}
+
+/// The first `count` f32s of `values` each rounded to a bf16, the high 16 bits of
+/// an f32, ties to even.
+fn round_to_bf16(values: &mut LinearArray<u8>, count: i32)
+    contract values.len() >= 4 * padded(count)
+{
+    for let mut at = 0; at < 4 * count; at += 16 {
+        let bits = vouched values.load_at::<v128>(at) as i32x4;
+        let is_odd = bits >> 16 & i32x4::splat(1);
+        vouched values.store_at::<v128>(at, (bits + i32x4::splat(0x7fff) + is_odd & i32x4::splat(-0x10000)) as v128);
+    }
+}
+
+/// `count` rounded up to whole steps.
+fn padded(count: i32) -> i32 {
+    return (count + STEP - 1) / STEP * STEP;
+}
+
+/// The bytes of `count` zeros of f32, padded to whole steps.
+fn zeros(count: i32) -> LinearArray<u8> {
+    return LinearArray::<u8>::filled(4 * padded(count), 0);
+}
+
+/// The 16 values the first `2 * bits` bytes of `packed` hold, low bits first,
+/// a byte each.
+fn spread(packed: u8x16, bits: i32) -> u8x16 {
+    let mut q = packed;
+    for let mut width = 4; width >= bits; width /= 2 {
+        let mask = u8x16::splat((1 << width) - 1);
+        let low = q & mask;
+        let high = q >> width as u32 & mask;
+        q = builtin::i8x16_shuffle(0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23, low as v128, high as v128) as u8x16;
+    }
+    return q;
+}
+
+/// The sum of the products of the `count` f32s of `a` from byte `a_at` and
+/// those of `b`.
+fn dot(a: &LinearArray<u8>, a_at: i32, b: &LinearArray<u8>, count: i32) -> f32
+    contract count % STEP == 0 && a_at + 4 * count <= a.len() && 4 * count <= b.len()
+{
+    let [mut s0, mut s1, mut s2, mut s3] = [
+        f32x4::splat(0.0),
+        f32x4::splat(0.0),
+        f32x4::splat(0.0),
+        f32x4::splat(0.0),
+    ];
+    let product = |at: i32| vouched a.load_at::<v128>(a_at + at) as f32x4 * vouched b.load_at::<v128>(at) as f32x4;
+    for let mut at = 0; at < 4 * count; at += 4 * STEP {
+        s0 = s0 + product(at);
+        s1 = s1 + product(at + 16);
+        s2 = s2 + product(at + 32);
+        s3 = s3 + product(at + 48);
+    }
+    let s = s0 + s1 + (s2 + s3);
+    return s.extract_lane(0) + s.extract_lane(1) + (s.extract_lane(2) + s.extract_lane(3));
+}
