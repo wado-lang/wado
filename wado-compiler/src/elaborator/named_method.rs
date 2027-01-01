@@ -1,13 +1,5 @@
-<<<<<<< HEAD
-//! What a method's name means on a type: the method, the link of the newtype
-//! chain it is found at, and how the call takes a reference.
-||||||| 296985f3682
-//! What a method's name means on a receiver: the method, the link of the
-//! newtype chain it is found at, and how the call takes a reference.
-=======
-//! What a method's name means on a receiver: the method, and the link of the
+//! What a method's name means on a type: the method, and the link of the
 //! newtype chain it is found at.
->>>>>>> origin/main
 //!
 //! `x.m()`, the class of an argument that is a call, and a call selecting once
 //! its receiver has settled all read [`Elaborator::named_method`]. `Type::m()`
@@ -21,33 +13,18 @@ use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
-<<<<<<< HEAD
-use crate::name::{FqTraitName, FqTypeName, RefKind};
-use crate::tir::{ResolvedType, TypeId};
-||||||| 296985f3682
-use crate::name::{FqTraitName, FqTypeName, RefKind};
-use crate::tir::TypeId;
-=======
 use crate::name::{FqTraitName, FqTypeName};
-use crate::tir::TypeId;
->>>>>>> origin/main
+use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
-use super::method_lookup::{BlockFit, is_blanket_ref_impl};
+use super::method_lookup::BlockFit;
 use super::solver_bridge::{Ordered, Reach};
 use super::static_call::ReceiverId;
 use super::synth::ArgSource;
-<<<<<<< HEAD
-use super::trait_env::{ImplMethodEntry, ImplTargetKey};
+use super::trait_env::ImplMethodEntry;
 use super::types::{MethodInfo, MethodOwner, RequiredTrait, TraitLookup, TypeError};
-||||||| 296985f3682
-use super::trait_env::ImplTargetKey;
-use super::types::{MethodInfo, RequiredTrait, TraitLookup, TypeError};
-=======
-use super::types::{MethodInfo, RequiredTrait, TraitLookup, TypeError};
->>>>>>> origin/main
 
 /// `receiver.method_name(…)`, as selection reads it.
 #[derive(Clone, Copy)]
@@ -321,12 +298,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The link of `receiver`'s newtype chain whose inherent impl declares the
-    /// method `owner` says answered: 0 for the receiver's own. A reference a
-    /// newtype wraps is no link of its own.
-    pub(super) fn inherent_link(&self, receiver: TypeId, owner: MethodOwner) -> u32 {
+    /// method `owner` says answered: 0 for the receiver's own.
+    fn inherent_link(&self, receiver: TypeId, owner: MethodOwner) -> u32 {
         let declaring = match owner {
             MethodOwner::Receiver => return 0,
-            MethodOwner::InheritedFrom(ty) | MethodOwner::Referent(ty) => Some(ty),
+            MethodOwner::InheritedFrom(ty) => Some(ty),
             // A resource ends its newtype chain.
             MethodOwner::Ancestor(_) => None,
         };
@@ -341,33 +317,31 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             else {
                 return link;
             };
-            ty = self.tysys.get_base_type(base_type);
+            ty = base_type;
             link += 1;
         }
     }
 
     /// Whether a trait impl the call site can name answers `method_name` on
     /// `receiver` at a link nearer than `inherent_link`.
-    pub(super) fn trait_answers_before(
+    fn trait_answers_before(
         &self,
         receiver: TypeId,
-        through_ref: Option<bool>,
         method_name: &str,
         inherent_link: u32,
     ) -> bool {
         inherent_link > 0
             && self
-                .trait_answering_link(receiver, through_ref, method_name, None)
+                .trait_answering_link(receiver, method_name, None)
                 .is_some_and(|link| link < inherent_link)
     }
 
     /// The nearest link of `receiver`'s newtype chain where an impl the call
     /// site can name answers `method_name`, blankets included: an impl of
     /// `trait_` where one is given.
-    pub(super) fn trait_answering_link(
+    fn trait_answering_link(
         &self,
         receiver: TypeId,
-        through_ref: Option<bool>,
         method_name: &str,
         trait_: Option<DefId>,
     ) -> Option<u32> {
@@ -376,7 +350,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             &self.annotate_ctx,
             self.frame_module(),
             receiver,
-            through_ref,
             method_name,
             trait_,
         )
@@ -515,8 +488,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> impl Iterator<Item = &ImplMethodEntry> {
         self.impl_method_entries(receiver.key(), method_name)
             .filter(move |entry| {
-                entry.inherent
-                    && self.declaration_fits(entry.method_id, receiver.ty(), receiver_args, fit)
+                entry.inherent && self.declaration_fits(entry.method_id, receiver_args, fit)
             })
     }
 
@@ -527,7 +499,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (key, declared) = self.newtype_link_target(link.receiver.key())?;
         let known = link.receiver.ty();
         let wrapped = known.and_then(|ty| self.tysys.type_table.borrow().get_newtype_base(ty));
-        // A link keyed by no declaration (`&Point`) is told apart from the
+        // A link keyed by no declaration (a tuple) is told apart from the
         // key's other blocks by its whole type alone, which the chain writes
         // where the call knows none.
         let shaped = key.decl().is_none().then_some(declared);
@@ -549,37 +521,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// [`SolverBridge::nearest_impls`] at `ty`, by value and through each
-    /// reference. A reference blanket (`impl<T: B> Tr for &T`) answers a
-    /// reference receiver only, so a spelled type reaches the impls written
-    /// for a reference to it and none of those.
+    /// [`SolverBridge::nearest_impls`] at `ty`.
     fn ordered_impls(
         &self,
         ty: TypeId,
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        let bridge = self.tysys.selection_solver()?;
-        let module = self.frame_module();
-        nearest_link(
-            [None, Some(false), Some(true)]
-                .into_iter()
-                .filter_map(|through_ref| {
-                    let (link, mut blocks) = bridge.nearest_impls(
-                        &self.tysys,
-                        &self.annotate_ctx,
-                        module,
-                        ty,
-                        through_ref,
-                        method_name,
-                        reach,
-                    )?;
-                    blocks.retain(|block| {
-                        !is_blanket_ref_impl(&self.tysys.trait_env.impl_headers[block])
-                    });
-                    (!blocks.is_empty()).then_some((link, blocks))
-                })
-                .collect(),
+        self.tysys.selection_solver()?.nearest_impls(
+            &self.tysys,
+            &self.annotate_ctx,
+            self.frame_module(),
+            ty,
+            method_name,
+            reach,
         )
     }
 
@@ -595,7 +550,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let blocks: Vec<DefId> = this
                 .trait_impls_for_receiver(at, &[], BlockFit::Reaches)
                 .into_iter()
-                .chain(this.ref_impls_of_head(at.key()))
                 .filter(|&block| {
                     this.block_takes_receiver(block, method_name).is_some()
                         && this.answers_unqualified(block) == (reach == Reach::InScope)
@@ -603,28 +557,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .collect();
             (!blocks.is_empty()).then_some(blocks)
         })
-    }
-
-    /// The trait impls written for a reference to `key`'s declaration, at any
-    /// instance: `impl<T> Tr for &Pair<T>` for `Pair`.
-    fn ref_impls_of_head(&self, key: &ImplTargetKey) -> Vec<DefId> {
-        let Some(decl) = key.decl() else {
-            return Vec::new();
-        };
-        let defs = self.tysys.resolutions.defs();
-        let table = self.tysys.type_table.borrow();
-        [RefKind::ImmutableReference, RefKind::Mut]
-            .into_iter()
-            .flat_map(|kind| {
-                self.tysys
-                    .trait_env
-                    .entries_by_receiver_vec(&ImplTargetKey::Ref(kind).receiver(defs))
-            })
-            .filter(|&block| {
-                table.nominal_def(table.peel_spelled_refs(table.impl_target_whole(block)))
-                    == Some(decl)
-            })
-            .collect()
     }
 
     /// Whether the declaration that impl block `block` answers `method_name`
@@ -642,17 +574,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         Some(self_kind != ast::SelfKind::None)
     }
-}
-
-/// The nearest link among `found`, with every block answering there.
-fn nearest_link(found: Vec<(u32, Vec<DefId>)>) -> Option<(u32, Vec<DefId>)> {
-    let nearest = found.iter().map(|(link, _)| *link).min()?;
-    let blocks = found
-        .into_iter()
-        .filter(|(link, _)| *link == nearest)
-        .flat_map(|(_, blocks)| blocks)
-        .collect();
-    Some((nearest, blocks))
 }
 
 /// What kind of declaration a type answers `Type::method` with.

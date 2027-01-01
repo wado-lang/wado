@@ -678,8 +678,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .receiver_declaring_args(written.ty, &[], written.key.decl())
             .unwrap_or_default();
         candidates.retain(|c| match &c.supply {
-            Some(supply) => self.block_fits(supply.impl_def, written.ty, Some(&written_args), fit),
-            None => self.declaration_fits(c.method_id, written.ty, &written_args, fit),
+            Some(supply) => self.block_fits(supply.impl_def, Some(&written_args), fit),
+            None => self.declaration_fits(c.method_id, &written_args, fit),
         });
         candidates.extend(self.blanket_candidates(query.method_name, receiver.ty));
         // As a method call's, a trait's declarations answer only where the

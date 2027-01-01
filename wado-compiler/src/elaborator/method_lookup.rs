@@ -151,12 +151,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-    /// Whether the impl block `def` is a `receiver`'s at `receiver_args`, as
-    /// far as `fit` asks.
+    /// Whether the impl block `def` is a receiver's at `receiver_args`, as far
+    /// as `fit` asks.
     pub(super) fn block_fits(
         &self,
         def: DefId,
-        receiver: Option<TypeId>,
         receiver_args: Option<&[TypeId]>,
         fit: BlockFit,
     ) -> bool {
@@ -170,7 +169,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     && self.tysys.check_impl_block_bounds(
                         ctx,
                         def,
-                        receiver,
                         receiver_args,
                         Unsettled::MayHold,
                     )
@@ -181,20 +179,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether the block declaring `method`, if a block does, reaches a
     /// receiver with `receiver_args`.
     pub(super) fn declaration_reaches(&self, method: DefId, receiver_args: &[TypeId]) -> bool {
-        self.declaration_fits(method, None, receiver_args, BlockFit::Reaches)
+        self.declaration_fits(method, receiver_args, BlockFit::Reaches)
     }
 
     /// [`Self::block_fits`] of the block declaring `method`, if a block does.
     pub(super) fn declaration_fits(
         &self,
         method: DefId,
-        receiver: Option<TypeId>,
         receiver_args: &[TypeId],
         fit: BlockFit,
     ) -> bool {
         (self.tysys.signatures.method_sig(method))
             .and_then(|sig| sig.declaring_impl)
-            .is_none_or(|block| self.block_fits(block, receiver, Some(receiver_args), fit))
+            .is_none_or(|block| self.block_fits(block, Some(receiver_args), fit))
     }
 }
 
@@ -1202,26 +1199,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// `method_name` as the inherent block `def` declares it, where the block
-<<<<<<< HEAD
-    /// applies to `receiver` ([`BlockFit::Applies`]).
-||||||| 296985f3682
-    /// applies to `receiver` ([`Self::impl_block_applies`]).
-=======
-    /// applies to the receiver ([`Self::impl_block_applies`]).
->>>>>>> origin/main
+    /// applies to the receiver ([`BlockFit::Applies`]).
     fn applying_inherent_method(
         &self,
         def: DefId,
         receiver_type_args: Option<&[TypeId]>,
         method_name: &str,
     ) -> Option<MethodInfo> {
-<<<<<<< HEAD
-        if !self.block_fits(def, Some(receiver), receiver_type_args, BlockFit::Applies) {
-||||||| 296985f3682
-        if !self.impl_block_applies(def, receiver, receiver_type_args) {
-=======
-        if !self.impl_block_applies(def, receiver_type_args) {
->>>>>>> origin/main
+        if !self.block_fits(def, receiver_type_args, BlockFit::Applies) {
             return None;
         }
         self.tysys.inherent_method_info(
@@ -1232,44 +1217,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-<<<<<<< HEAD
-||||||| 296985f3682
-    /// Whether an `impl` block accepts a receiver with these type arguments —
-    /// its target's concrete positions must match, and its type parameters'
-    /// bounds must hold.
-    fn impl_block_applies(
-        &self,
-        def: DefId,
-        receiver: TypeId,
-        receiver_type_args: Option<&[TypeId]>,
-    ) -> bool {
-        self.tysys
-            .impl_reaches(&self.annotate_ctx, def, receiver_type_args)
-            && self.tysys.check_impl_block_bounds(
-                &self.annotate_ctx,
-                def,
-                Some(receiver),
-                receiver_type_args,
-                Unsettled::MayHold,
-            )
-    }
-
-=======
-    /// Whether an `impl` block accepts a receiver with these type arguments —
-    /// its target's concrete positions must match, and its type parameters'
-    /// bounds must hold.
-    fn impl_block_applies(&self, def: DefId, receiver_type_args: Option<&[TypeId]>) -> bool {
-        self.tysys
-            .impl_reaches(&self.annotate_ctx, def, receiver_type_args)
-            && self.tysys.check_impl_block_bounds(
-                &self.annotate_ctx,
-                def,
-                receiver_type_args,
-                Unsettled::MayHold,
-            )
-    }
-
->>>>>>> origin/main
     /// Require the bounds impl `def`, selected for `receiver`, places on its
     /// arguments where they name a variable: the selection asked those in
     /// three values, and one it could not answer yet holds or fails once

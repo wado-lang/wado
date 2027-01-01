@@ -1839,7 +1839,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .receiver_declaring_args(Some(target), &[], owner.decl())
                 .unwrap_or_default();
             this.static_method_entries(&owner, method_name)
-                .any(|entry| this.declaration_fits(entry.method_id, None, &args, BlockFit::Applies))
+                .any(|entry| this.declaration_fits(entry.method_id, &args, BlockFit::Applies))
         };
         required_trait.is_none() && inherent(self)
             || self.tysys.selection_solver().is_some_and(|bridge| {
