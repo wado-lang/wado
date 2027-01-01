@@ -879,14 +879,18 @@ impl<'a> Analyzer<'a> {
                     _ => AccessPath::local(r),
                 };
                 // A root the write cannot land in only produced the handle:
-                // `view.chars().count()` advances the iterator, not `view`.
+                // `view.chars().count()` advances the iterator, not `view`, and
+                // nothing writes the storage of a local not declared `mut`.
                 // A reference root's location is its slot, not where its
                 // referent lies.
                 if !matches!(lands, Lands::Local(_))
                     && !path.through_ref
                     && !self.reference_locals.contains(&path.root)
-                    && let Some(location) = self.points_to.location(self.frame, path.root)
-                    && !self.landed(lands).contains(location)
+                    && (!self.mutable_locals.contains(&path.root)
+                        || self
+                            .points_to
+                            .location(self.frame, path.root)
+                            .is_some_and(|location| !self.landed(lands).contains(location)))
                 {
                     continue;
                 }
