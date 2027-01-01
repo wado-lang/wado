@@ -44,14 +44,12 @@ inside it.
 
 ## Title
 
-A short summary of the value the branch creates, not of what was edited or how
-it works. A reader scanning a list of PRs is deciding whether to care. A gain
-that was measured is stated with its size.
+A changelog entry: what the branch changes, then what that gains, with its size
+if measured. Leave out a gain the change already implies.
 
-`<type>(<scope>): <the value>`
+`<type>(<scope>): <the change>, <the gain>`
 
-If the branch is worth more than one thing, name the largest and leave the rest
-to the description.
+Of several changes, name the one worth most.
 
 `type` is one of these, with `!` for a breaking change. The scope is optional.
 `.claude/hooks/pr-conventions.mts` reads the types from this list.
@@ -97,9 +95,9 @@ happened, at the length it took to do. Write the draft to a file, and open or
 edit nothing until this review is posted in the chat:
 
 1. The title alone, and what a reader who knows nothing of the branch learns
-   from it: what gets better, for whom, and by how much. If the answer needs
-   the description or the diff, rewrite the title and answer again.
-2. The same for the description's first sentence.
+   from it: what changed, and what that gains. If the answer needs the
+   description or the diff, rewrite the title and answer again.
+2. The same for the description's first sentence: what is better.
 3. The sentences cut because they tell the session's story, or because a reader
    would skip them.
 4. Each of the user's decisions, and the sentence that states it with its
