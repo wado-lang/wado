@@ -1439,19 +1439,7 @@ struct Analyzer<'a> {
     /// Those reads no path reads the local again after, with the local.
     final_reads: Vec<(&'a TirExpr, u32)>,
     /// Every write this body makes, with the locals live where it runs.
-<<<<<<< HEAD
     mutations: Vec<Mutation>,
-    /// Assignments to a place of an in-place type, decided once every reference
-    /// this body takes is known.
-    assign_sites: Vec<AssignSite<'a>>,
-||||||| f44a604f340
-    mutations: Vec<Mutation<'a>>,
-    /// Assignments to a place of an in-place type, decided once every reference
-    /// this body takes is known.
-    assign_sites: Vec<AssignSite<'a>>,
-=======
-    mutations: Vec<Mutation<'a>>,
->>>>>>> origin/main
     /// Whether a call's result can hold the storage an argument refers to.
     reach: &'a StorageReach<'a>,
     returns_owned: &'a FuncKeySet,

@@ -2935,43 +2935,11 @@ impl EffectIndex<'_> {
     /// `id` as an impl may name it, with its arguments: itself, then what it
     /// refers to and each base down that type's newtype chain, whose impls it
     /// takes where it has none.
-<<<<<<< HEAD
     fn spellings(&self, id: TypeId, rows: &Rows<'_>) -> Vec<FqTypeName> {
-        let mut out = Vec::new();
-        let mut current = id;
-        loop {
-            out.push(self.spelled_solved(current, rows));
-            match self.types.get(current) {
-                ResolvedType::Ref(next)
-                | ResolvedType::MutRef(next)
-                | ResolvedType::Newtype {
-                    base_type: next, ..
-                } => current = *next,
-                _ => return out,
-            }
-        }
-||||||| f44a604f340
-    fn spellings(&self, id: TypeId, rows: &Rows) -> Vec<FqTypeName> {
-        let mut out = Vec::new();
-        let mut current = id;
-        loop {
-            out.push(self.spelled_solved(current, rows));
-            match self.types.get(current) {
-                ResolvedType::Ref(next)
-                | ResolvedType::MutRef(next)
-                | ResolvedType::Newtype {
-                    base_type: next, ..
-                } => current = *next,
-                _ => return out,
-            }
-        }
-=======
-    fn spellings(&self, id: TypeId, rows: &Rows) -> Vec<FqTypeName> {
         self.types
             .newtype_chain(self.types.peel_refs(id))
             .map(|link| self.spelled_solved(link, rows))
             .collect()
->>>>>>> origin/main
     }
 
     /// `id` spelled with its rows, each effect variable in them replaced by
