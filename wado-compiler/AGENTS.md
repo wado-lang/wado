@@ -35,9 +35,7 @@ The Wado compiler crate. The standard library under `lib/` has its own
   through it, and `mise run check-minted-names` refuses a minted name formatted
   elsewhere.
 - Only `src/type_table.rs` reads `&` or `&mut` off a type. Ask its questions:
-  the plain ones read a newtype over a reference as that reference, and the
-  `spelled_` ones stop at it, for a newtype's own impls and the TIR's `Ref` and
-  `Deref`. `mise run check-reference-shape` refuses a `ResolvedType::Ref` or
+  `mise run check-reference-shape` refuses a `ResolvedType::Ref` or
   `ResolvedType::MutRef` written elsewhere past its baseline.
 - Every name the compiler mints for itself starts with one `$`
   (`name::INTERNAL_PREFIX`), which no Wado identifier can spell.

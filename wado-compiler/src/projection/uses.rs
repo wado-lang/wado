@@ -160,7 +160,7 @@ impl Uses<'_, '_> {
     /// the first `outer`. One that is a reference is taken to.
     fn may_borrow(&self, type_id: TypeId, outer: usize) -> bool {
         let table = self.table.borrow();
-        if table.is_spelled_reference(type_id) {
+        if table.is_reference(type_id) {
             return true;
         }
         let carrying = RefCarrying::new(&table, self.framed.captures);
@@ -573,7 +573,7 @@ impl Uses<'_, '_> {
                         if let Some((type_id, borrow)) = stored
                             && self.may_borrow(type_id, outer)
                         {
-                            if stmt.source.is_none() {
+                            if !stmt.written {
                                 out.push(stmt);
                                 return;
                             }
@@ -585,10 +585,18 @@ impl Uses<'_, '_> {
             // A desugaring's temporary, here and above, stands for the borrow
             // in the statements after it.
             TirStmtKind::Let {
+<<<<<<< HEAD
                 value: Some(value),
                 local_index,
                 ..
             } if stmt.source.is_none() => {
+||||||| f216053bd991
+                value: Some(value), ..
+            } if stmt.source.is_none() => {
+=======
+                value: Some(value), ..
+            } if !stmt.written => {
+>>>>>>> origin/main
                 self.value(value);
                 self.declared.insert(*local_index);
                 if self.open.len() > outer {

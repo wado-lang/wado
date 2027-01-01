@@ -13,18 +13,17 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
     DEFAULT_SITE_FILE, DEFAULT_SITE_FUNCTION, DEFAULT_SITE_LINE, DeclaredHead, FqTraitName,
-    FqTypeName, LocalMethodName, Receiver,
+    FqTypeName, LocalMethodName,
 };
 use crate::tir;
-use crate::tir::{EffectRef, FunctionRef, ResolvedType, TirEffectOp, TirTypeParam, TypeId};
+use crate::tir::{EffectRef, FunctionRef, TirEffectOp, TirTypeParam, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
 /// Method-dispatch decision for a [`crate::ast::MethodCallExpr`]:
 /// `function_ref` is the resolved target, so reify emits the call without
-/// re-running trait lookup or mangling, and `self_kind` plus its impl
-/// ([`impl_self_layers`]) are what `adjust_receiver_for_self_kind` needs.
-/// Short-circuiting paths leave no
+/// re-running trait lookup or mangling, and `self_kind` is what
+/// `adjust_receiver_for_self_kind` needs. Short-circuiting paths leave no
 /// entry: they rewrite the call into a shape reify reads off the receiver type.
 #[derive(Clone)]
 pub(crate) struct MethodDispatch {
@@ -33,10 +32,6 @@ pub(crate) struct MethodDispatch {
     pub(crate) method_def: Option<DefId>,
     pub(crate) function_ref: FunctionRef,
     pub(crate) self_kind: ast::SelfKind,
-    /// True when the method is the referent's, reached through the reference
-    /// a newtype wraps (`type H = &mut T`): the receiver passes that
-    /// reference, not one taken to the newtype.
-    pub(crate) through_referent: bool,
     /// Per-argument `is_mut` flag off the dispatched method's own signature.
     /// Reify zips this with the reified argument exprs to build
     /// [`crate::tir::CallArg`]s with the same `is_mut` shape annotate produced.
@@ -63,23 +58,9 @@ pub(crate) struct MethodDispatch {
     /// `function_ref.monomorph_info.method_type_args`, which the blanket-impl
     /// branch leaves empty even for a turbofish call.
     pub(crate) method_type_args: Vec<TypeId>,
-    /// Where the method takes `self` by value and reads it out of what a
-    /// receiver reference points to, a copyable value reached through a
-    /// `&mut`: the call would act on a copy, where the `&mut` names the value
-    /// itself.
-    pub(crate) self_copied_out: Option<SelfCopiedOut>,
     /// The pending selection this call waits on, whose dispatch the body's
     /// sweep writes over `method_def` and `function_ref`.
     pub(crate) selection: Option<usize>,
-}
-
-/// A by-value `self` read out of a `&mut` to a copyable value.
-#[derive(Clone, Debug)]
-pub(crate) struct SelfCopiedOut {
-    pub(crate) method: String,
-    /// The receiver as written, a reference.
-    pub(crate) receiver: TypeId,
-    pub(crate) at: Span,
 }
 
 /// Which sub-coercion [`super::super::Elaborator::try_coerce`] applied at
@@ -122,13 +103,12 @@ pub(crate) struct CoercionChoice {
     pub(crate) target_type: TypeId,
 }
 
-/// A call argument converting to the `&ListView<T>` parameter `view`: the
-/// argument dereferenced `depth` times holds `answering`, the type whose
-/// `ListArg<T>` impl answers.
+/// A call argument converting to the `&ListView<T>` parameter `view`. The
+/// place the argument names holds `answering`, the type whose `ListArg<T>` impl
+/// answers.
 #[derive(Clone)]
 pub(crate) struct ListViewConversion {
     pub(crate) view: TypeId,
-    pub(crate) depth: usize,
     pub(crate) answering: TypeId,
 }
 
@@ -487,8 +467,9 @@ pub(crate) struct FallbackSite {
 #[derive(Clone, Debug)]
 pub(crate) enum DestructuringFallback {
     NotAPermutation,
-    /// Every target is owned, so a copy survives only for a reference.
-    ReferenceReadable,
+    /// Every target is owned, so a copy survives only where a closure lent one
+    /// makes its assignment write in place.
+    LentToClosure,
     NotOwned,
     OtherContainer,
     UnplainIndex,
@@ -506,9 +487,7 @@ impl DestructuringFallback {
     pub(crate) fn note(&self) -> String {
         match self {
             Self::NotAPermutation => "the right side is not a permutation of the targets".into(),
-            Self::ReferenceReadable => {
-                "a reference to a target is readable after the statement".into()
-            }
+            Self::LentToClosure => "a closure is lent a target".into(),
             Self::NotOwned => "a target is not owned, and the statement is not a \
                  transposition within one container"
                 .into(),
@@ -1248,21 +1227,9 @@ pub(crate) struct ImplFacts {
     /// `LocalMethodName::trait_type_args`, and the instantiation the
     /// effect-dispatch synthesis builds a generic effect's infrastructure for.
     pub(crate) trait_type_args: Vec<tir::TypeId>,
-    /// True iff the impl target is `&T` / `&mut T`, whose `&self` holds two
-    /// layers over the pointee.
-    pub(crate) is_ref_impl: bool,
-    /// Mangled struct name the elaborator feeds into
-    /// [`crate::name::LocalMethodName::format_local`] when naming the impl's methods.
-    /// Reify reads it verbatim rather than rebuilding it from [`Self::self_type`],
-    /// which would mean re-encoding the `&` / `&mut` / tuple cases and the
-    /// `&T`-blanket carve-out that `get_type_name` already handles.
+    /// The receiver the impl's methods are named under, which reify reads
+    /// verbatim rather than rebuilding.
     pub(crate) struct_name: FqTypeName,
-    /// The impl target's typed receiver, decided from the AST type at record
-    /// time (`Receiver::Ref` for `&T` / `&mut T`, `Receiver::Type` otherwise).
-    /// Reify builds the method's `LocalMethodName` from this so a ref impl's
-    /// receiver stays typed end-to-end — no string is re-inspected to recover
-    /// the `&` shape. `head_key()` reproduces [`Self::struct_name`].
-    pub(crate) receiver: Receiver,
     /// Per-instantiation owner name (`"List<u8>"`) when this impl is a fully
     /// concrete generic instantiation (`impl List<u8>`, `impl Tag for
     /// List<u8>`) — `None` otherwise. Reify names such methods
@@ -1286,8 +1253,8 @@ pub(crate) struct OperatorDispatch {
     pub(crate) function_ref: FunctionRef,
     /// The declaration the dispatch selected.
     pub(crate) method_def: Option<DefId>,
-    /// Self-kind of the trait method's receiver, which reify feeds with
-    /// [`impl_self_layers`] into `adjust_receiver_for_self_kind`.
+    /// Self-kind of the trait method's receiver, which reify feeds into
+    /// `adjust_receiver_for_self_kind`.
     pub(crate) self_kind: ast::SelfKind,
     /// Per-argument flag: `true` when the operator's trait parameter
     /// is declared as `&T` / `&mut T` and reify must wrap the
@@ -1300,52 +1267,6 @@ pub(crate) struct OperatorDispatch {
     /// here so reify reads it without re-running impl-table lookups. A
     /// subscript's is the reference to the element that `expr[i]` reads.
     pub(crate) return_type: TypeId,
-}
-
-impl OperatorDispatch {
-    /// Whether the answering impl is written for a reference (`impl Eq for
-    /// &T`).
-    pub(crate) fn is_ref_impl(&self) -> bool {
-        self.function_ref
-            .method_info
-            .as_ref()
-            .is_some_and(|info| info.ref_receiver().is_some())
-    }
-}
-
-/// How many references the `Self` of the impl `func` belongs to holds over
-/// `receiver`'s pointee: a value's impl none, one for `&X`'s, and every one
-/// `receiver` holds for a blanket `&T`'s, whose `T` takes the rest.
-pub(crate) fn impl_self_layers(
-    func: &FunctionRef,
-    receiver: TypeId,
-    type_table: &TypeTable,
-) -> usize {
-    match func.method_info.as_ref().map(|info| &info.receiver) {
-        None | Some(Receiver::Type(_)) => 0,
-        Some(Receiver::RefTo(..)) => 1,
-        Some(Receiver::Ref(_)) => type_table.spelled_ref_depth(receiver),
-    }
-}
-
-/// Whether `func` is an impl written for the newtype over a reference that
-/// `receiver` is, or for a newtype on its chain above the reference.
-pub(crate) fn dispatched_on_newtype(
-    func: &FunctionRef,
-    receiver: TypeId,
-    type_table: &TypeTable,
-) -> bool {
-    let Some(written) = func.method_info.as_ref().map(|info| &info.receiver) else {
-        return false;
-    };
-    let mut link = receiver;
-    while let ResolvedType::Newtype { base_type, .. } = *type_table.get(link) {
-        if *written == type_table.impl_receiver_key(link) {
-            return true;
-        }
-        link = base_type;
-    }
-    false
 }
 
 /// How a loop reaches the iterator a place holds, each turn.
@@ -1368,9 +1289,6 @@ pub(crate) enum InPlaceWalk {
 /// without re-dispatching.
 #[derive(Clone)]
 pub(crate) struct ForOfIteratorInfo {
-    /// What the loop walks the operand as: a newtype over a reference is
-    /// walked as the reference.
-    pub(crate) operand_type: TypeId,
     /// The call that turns the operand into what the loop walks. `None` where
     /// the loop walks the operand as it stands: an iterator.
     pub(crate) start: Option<ForOfStart>,

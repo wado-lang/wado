@@ -192,7 +192,7 @@ impl Objects {
     /// in place, so one stands for the objects its payloads are. `walked` holds
     /// the variants the walk is inside.
     fn held_by(self, ty: TypeId, type_table: &TypeTable, walked: &mut Vec<TypeId>) -> bool {
-        if type_table.is_spelled_reference(ty) {
+        if type_table.is_reference(ty) {
             return false;
         }
         let Some(object) = type_table.heap_object_key(ty) else {

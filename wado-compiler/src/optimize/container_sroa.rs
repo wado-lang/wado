@@ -70,7 +70,8 @@ enum ListMethodKind {
 
 /// Whether `info` is a method on the compiler's `List`.
 fn is_list_method(info: &LocalMethodName, type_table: &TypeTable) -> bool {
-    info.receiver()
+    info.receiver
+        .head()
         .def()
         .is_some_and(|def| type_table.is_compiler_item(def, CompilerItem::List))
 }
@@ -1045,7 +1046,7 @@ fn demote_element_reading_queries(
         // A bodyless function's signature types may already be gone.
         f.body.as_ref()?;
         let first = f.params.first()?;
-        let ty = type_table.peel_spelled_refs(first.type_id);
+        let ty = type_table.peel_refs(first.type_id);
         f.id.filter(|_| matches!(type_table.get(ty), ResolvedType::BuiltinArray(_)))
     });
     let mut length_only: IndexSet<FuncId> = queries.iter().copied().chain(array_subjects).collect();

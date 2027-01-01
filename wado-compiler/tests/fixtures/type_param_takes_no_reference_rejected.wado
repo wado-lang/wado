@@ -1,0 +1,21 @@
+// A `&` is no type, so no type parameter stands for one: a function lent its argument is no `fn(T)`, and a generic function taking a value is no `fn(&String)`.
+
+struct Held<T> { f: fn(T) -> i32 }
+
+fn size(s: &String) -> i32 { return s.len(); }
+fn count<S: AsStrSlice>(s: S) -> i32 { return s.len(); }
+
+fn call<T: Default>(f: fn(T) -> i32) -> i32 { return f(T::default()); }
+fn lending(f: fn(&String) -> i32) -> i32 { return f(&"a"); }
+fn both<A, B>(f: fn(A) -> B, g: fn(A) -> B, a: A) -> B { return f(a); }
+
+test {
+    call(|s: &String| s.len());
+    call(size);
+    let h = Held { f: size };
+    lending(count);
+    both(count, size, "a");
+}
+
+__DATA__
+{"compile_error": ":13:10: analysis error: type mismatch: expected 'fn(String) -> i32', found 'fn(&String) -> i32'; 14:10: type mismatch: expected 'fn(String) -> i32', found 'fn(&String) -> i32'; 15:23: type mismatch: expected 'fn(String) -> i32', found 'fn(&String) -> i32'; 16:13: type mismatch: expected 'fn(&String) -> i32', found 'fn(String) -> i32'; 17:17: type mismatch: expected 'fn(String) -> i32', found 'fn(&String) -> i32'"}

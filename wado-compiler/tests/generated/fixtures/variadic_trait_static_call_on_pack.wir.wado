@@ -94,9 +94,9 @@ type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32
 
 type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(34)
 
-type "functype//core:rt/core:rt/inspect_slot_value<&[i32,core:prelude/string.wado/String]>" = fn(ref "tuple//[i32, core:prelude/string.wado/String]") -> ref "core:prelude/string.wado//String";  // TypeId(35)
+type "functype//core:rt/core:rt/inspect_slot<[i32,core:prelude/string.wado/String]>" = fn(ref "tuple//[i32, core:prelude/string.wado/String]") -> ref "core:prelude/string.wado//String";  // TypeId(35)
 
-type "functype//core:rt/core:rt/inspect_slot_value<&[i32]>" = fn(ref "tuple//[i32]") -> ref "core:prelude/string.wado//String";  // TypeId(36)
+type "functype//core:rt/core:rt/inspect_slot<[i32]>" = fn(ref "tuple//[i32]") -> ref "core:prelude/string.wado//String";  // TypeId(36)
 
 type "functype//core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(37)
 
@@ -244,7 +244,7 @@ fn "./variadic_trait_static_call_on_pack.wado/$cm_export__$test_0_a_tuple"() {
         cold_path;
         "core:rt/panic"(local.tee $sroa_write_back_189("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_tuple at ./variadic_trait_static_call_on_pack.wado:27
 condition: Tag::tag(&[1]) == \"(i)\"
-&[1]: "), used: 125 }, "core:rt/core:rt/inspect_slot_value<&[i32]>"($v_3), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+&[1]: "), used: 125 }, "core:rt/core:rt/inspect_slot<[i32]>"($v_3), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 Tag::tag(&[1]): "), used: 17 }), "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_185, used: 3 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $sroa_write_back_189.used);
         unreachable;
     }
@@ -303,7 +303,7 @@ Tag::tag(&[1]): "), used: 17 }), "core:rt/core:rt/inspect_slot<core:prelude/stri
         cold_path;
         "core:rt/panic"(local.tee $sroa_write_back_189("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_tuple at ./variadic_trait_static_call_on_pack.wado:28
 condition: Tag::tag(&[1, \"a\"]) == \"(is)\"
-&[1, \"a\"]: "), used: 136 }, "core:rt/core:rt/inspect_slot_value<&[i32,core:prelude/string.wado/String]>"($v_6), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+&[1, \"a\"]: "), used: 136 }, "core:rt/core:rt/inspect_slot<[i32,core:prelude/string.wado/String]>"($v_6), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 Tag::tag(&[1, \"a\"]): "), used: 22 }), "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_185, used: 4 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $sroa_write_back_189.used);
         unreachable;
     }
@@ -578,13 +578,13 @@ fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
     return f_1.buf;
 }
 
-fn "core:rt/core:rt/inspect_slot_value<&[i32,core:prelude/string.wado/String]>"(value) {
+fn "core:rt/core:rt/inspect_slot<[i32,core:prelude/string.wado/String]>"(value) {
     let f: ref "core:prelude/format.wado//Formatter";
     "core:prelude/tuple.wado/[i32,core:prelude/string.wado/String]^core:prelude/traits.wado/Inspect::inspect"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
     return f.buf;
 }
 
-fn "core:rt/core:rt/inspect_slot_value<&[i32]>"(value) {
+fn "core:rt/core:rt/inspect_slot<[i32]>"(value) {
     let f: ref "core:prelude/format.wado//Formatter";
     "core:prelude/tuple.wado/[i32]^core:prelude/traits.wado/Inspect::inspect"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
     return f.buf;

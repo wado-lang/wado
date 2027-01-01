@@ -13,7 +13,7 @@ use crate::tir::{
     FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
     TirUnaryOp, hoist_block, walk_loop,
 };
-use crate::tir_place::{is_literal, past_reinterprets, step};
+use crate::tir_place::{is_literal, lent_from, past_reinterprets, step};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
 
@@ -278,18 +278,13 @@ fn lends(arg: &TirExpr, table: &TypeTable, out: &mut Vec<Lend>) {
         }
         at = base;
     }
-    if let TirExprKind::Call { args, .. } = &at.kind
-        && table.is_reference(at.type_id)
-    {
-        for arg in args
-            .iter()
-            .filter(|arg| table.is_reference(arg.expr.type_id))
-        {
+    if let Some(args) = lent_from(at, table) {
+        for arg in args {
             let from = out.len();
-            lends(&arg.expr, table, out);
+            lends(arg, table, out);
             for lend in &mut out[from..] {
                 lend.in_place = false;
-                lend.writes |= table.is_mut_ref(arg.expr.type_id);
+                lend.writes |= table.is_mut_ref(arg.type_id);
             }
         }
         return;

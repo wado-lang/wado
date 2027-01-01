@@ -14,7 +14,7 @@ use crate::elaborator::trait_env::TraitEnv;
 use crate::flat_package::FlatPackage;
 use crate::lower::wide_int_literal::method_ref;
 use crate::module_source::ModuleSource;
-use crate::name::{FqTypeName, LocalMethodName, Receiver, RefKind, TypeHead};
+use crate::name::{FqTypeName, LocalMethodName, TypeHead};
 use crate::package::Package;
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, LocalFrame, ResolvedType,
@@ -37,9 +37,7 @@ use crate::hashmap;
 use crate::name::{FqTraitName, MarkerBridge, eq_payload_local};
 use crate::synthesis::common;
 use crate::synthesis::common::{bool_lit, locals_from_params, option_some, unreachable_call};
-use crate::synthesis::template::{
-    answering_link, blanket_dispatch_for, ref_blanket_call, trait_call_template,
-};
+use crate::synthesis::template::{answering_link, blanket_dispatch_for, trait_call_template};
 
 /// Snapshot of every `core:prelude/{traits,format}` symbol name that the
 /// trait-synthesis phase reaches for. Built once per pass through the
@@ -517,7 +515,7 @@ fn collect_reflect_targets(module: &TirModule) -> Vec<ReflectTarget> {
                 .iter()
                 .map(|f| ReflectFieldInfo {
                     name: f.name.clone(),
-                    type_id: f.type_id,
+                    type_id: tt.field_value(f.type_id),
                     index: f.index,
                     wire_name_override: f.wire_name_override.clone(),
                     is_secret: f.is_secret,
@@ -1085,7 +1083,7 @@ pub(super) fn generate_field_bridge_helpers(
             key: *index,
             index: *index,
             field_type: *field_type,
-            value_type: *field_type,
+            value_type: type_table.borrow().field_value(*field_type),
         })
         .collect();
     generate_value_and_ref_bridges(
@@ -1252,20 +1250,14 @@ fn generate_read_helper(
         Read::Ref => type_table.borrow_mut().make_ref(value_type),
     };
     let cases = members.iter().map(|member| {
-        let access = field_access_local(
+        let value = field_place_local(
             0,
             "v",
             ref_struct_type,
-            member.index,
-            member.field_type,
+            (member.field_type, member.index),
             span,
             &type_table.borrow(),
         );
-        let value = if member.field_type == member.value_type {
-            access
-        } else {
-            deref_expr(access, member.value_type, span)
-        };
         let answer = match read {
             Read::Value => value,
             Read::Ref => ref_expr(value, answer_type, span),
@@ -3013,13 +3005,12 @@ impl SynthesisCtx<'_, '_, '_> {
             ImplScope::CurrentModule => Some(&self.module),
             ImplScope::AnyModule => None,
         };
-        let receiver = Receiver::Type(receiver.clone());
         // A marker beside a bounded written impl answers the instances whose
         // bounds the written one misses, so the written one covers none of them.
-        let marked = self.trait_env.has_marker_by_receiver(&receiver, trait_);
+        let marked = self.trait_env.has_marker_by_receiver(receiver, trait_);
         pending
             || self.trait_env.has_covering_methodful_impl_by_receiver(
-                &receiver,
+                receiver,
                 trait_,
                 module,
                 |block| {
@@ -3168,17 +3159,13 @@ fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
             if tt.implemented_item(method) != Some(CompilerItem::Ord) {
                 return None;
             }
-            // A reference reads no row of the comparison table, so it gets no `eq`.
-            let Receiver::Type(receiver) = method.receiver() else {
-                return None;
-            };
             let self_ref = func.params.first().expect("`cmp` takes `&self`").type_id;
             Some(WrittenCmp {
                 block,
-                receiver: receiver.clone(),
+                receiver: method.receiver.clone(),
                 method_info: method.clone(),
                 impl_type_params: func.impl_type_params.clone(),
-                self_type: tt.peel_spelled_refs(self_ref),
+                self_type: tt.peel_refs(self_ref),
                 span: func.span,
             })
         })
@@ -3236,7 +3223,7 @@ fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>)
     for target in targets {
         let every_instance_from_cmp = ord_key.is_some_and(|ord| {
             ctx.trait_env.has_covering_methodful_impl_by_receiver(
-                &Receiver::Type(target.receiver.clone()),
+                &target.receiver,
                 ord,
                 None,
                 |block| solver.impl_covers_every_instance(block),
@@ -3802,7 +3789,7 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             // `self` is one `&` over it, and `&fn` inspects through `&T`'s.
             let receiver_type = self
                 .tt
-                .spelled_ref_pointee(args[0].expr.type_id)
+                .referent(args[0].expr.type_id)
                 .expect("`inspect` takes `&self`");
             let resolved = self.tt.get(receiver_type);
             let ResolvedType::Function {
@@ -4188,43 +4175,12 @@ fn format_call(
         &[],
         TypeTable::UNIT,
         vec![fmt],
-        true,
         trait_env,
         module_source,
         tt,
         span,
     );
     TirStmt::new(TirStmtKind::Expr(call), span)
-}
-
-/// Decompose a type into `(base_name, is_type_param, type_arg_names)` for `LocalMethodName`.
-///
-/// All parameterized types are explicitly handled to ensure the base name never
-/// contains `<`, which would cause `LocalMethodName::new` to panic.
-fn decompose_type_for_method_name(
-    resolved: &ResolvedType,
-    type_id: TypeId,
-    tt: &TypeTable,
-) -> (Receiver, bool, Vec<FqTypeName>) {
-    match resolved {
-        ResolvedType::Function { .. } => {
-            (Receiver::Type(tt.fn_receiver_name(resolved)), false, vec![])
-        }
-        ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => (
-            Receiver::Ref(RefKind::from_resolved(resolved).expect("ref classify")),
-            false,
-            vec![tt.fq_type_name(*inner)],
-        ),
-        _ => {
-            let fq = tt.fq_type_name(type_id);
-            let args = fq.args().to_vec();
-            (
-                Receiver::Type(fq.head_only()),
-                tt.receiver_head_awaits_substitution(type_id),
-                args,
-            )
-        }
-    }
 }
 
 /// A concrete instance of a generic resource, with its arguments.
@@ -4421,9 +4377,8 @@ fn scalar_order_stmts(
 
 /// Build a trait method call on a value: `value.Trait::method(args...)`.
 ///
-/// Handles type decomposition, method name mangling, impl module resolution,
-/// and Ref/MutRef monomorphization. The value is automatically wrapped in a reference.
-/// `trait_head` is reached at `trait_args`, which name it.
+/// The value is wrapped in a reference here. The trait is reached at
+/// `trait_args`, which name it.
 pub(super) fn trait_call_on_type(
     value: TirExpr,
     value_type: TypeId,
@@ -4431,7 +4386,6 @@ pub(super) fn trait_call_on_type(
     trait_args: &[TypeId],
     return_type: TypeId,
     args: Vec<TirExpr>,
-    needs_ref_monomorph: bool,
     trait_env: &TraitEnv,
     module_source: &ModuleSource,
     tt: &mut TypeTable,
@@ -4445,12 +4399,7 @@ pub(super) fn trait_call_on_type(
     let ref_type = tt.make_ref(value_type);
     let receiver = ref_expr(value, ref_type, span);
 
-    let resolved = tt.get(value_type).clone();
-    let (_, head_awaits, _) = decompose_type_for_method_name(&resolved, value_type, tt);
-    // Which impl answers for `&T` is known only at an instance, where the
-    // pointee says whether `impl<T: Tr> Tr for &T` admits it.
-    let awaits_instance =
-        head_awaits || (tt.spelled_ref_kind(value_type).is_some() && !tt.is_concrete(value_type));
+    let awaits_instance = tt.receiver_head_awaits_substitution(value_type);
     // For `T::method` where `T` is a type parameter, the body's home
     // module isn't known until monomorphization substitutes `T` with a
     // concrete type. `module_source` (the surrounding synthesis module)
@@ -4473,13 +4422,7 @@ pub(super) fn trait_call_on_type(
         _ => value_type,
     };
 
-    let resolved = tt.get(named).clone();
-    let (recv, _, type_arg_names) = decompose_type_for_method_name(&resolved, named, tt);
-    let mut info = LocalMethodName::of(recv, Some(trait_name.clone()), method_name.clone());
-    if !type_arg_names.is_empty() {
-        info = info.with_struct_type_args(&type_arg_names);
-    }
-    info.mark_receiver(awaits_instance.then_some(named), trait_args);
+    let info = tt.method_name_on(named, trait_name, trait_args, method_name);
 
     let (impl_module, monomorph_info, template) =
         if let Some((mono, blanket_module, template)) = blanket {
@@ -4487,16 +4430,9 @@ pub(super) fn trait_call_on_type(
         } else if awaits_instance {
             (module_source.clone(), None, None)
         } else {
-            let monomorph_info = match &resolved {
-                ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) if needs_ref_monomorph => {
-                    let ref_kind = RefKind::from_resolved(&resolved).expect("ref classify");
-                    Some(ref_blanket_call(ref_kind, trait_name, &method_name, *inner, vec![], tt).1)
-                }
-                _ => None,
-            };
             let template = trait_call_template(trait_env, &info, named, module_source, tt)
                 .expect("the receiver awaits no substitution");
-            (template.home(tt.defs()), monomorph_info, Some(template))
+            (template.home(tt.defs()), None, Some(template))
         };
 
     let fn_name = info.to_mangled_name();
@@ -4537,7 +4473,6 @@ fn eq_call_expr(
         &[],
         TypeTable::BOOL,
         vec![arg],
-        true,
         trait_env,
         module_source,
         tt,
@@ -4565,7 +4500,6 @@ fn cmp_call_expr(
         &[],
         ordering_type,
         vec![arg],
-        false,
         trait_env,
         module_source,
         tt,
@@ -4619,29 +4553,13 @@ fn build_struct_eq_chain(
         return bool_lit(true, span);
     }
 
-    let field_eq = |&(field_type, field_index): &FieldInfo, tt: &mut TypeTable| {
-        let self_field = field_access_local(
-            0,
-            "self",
-            ref_struct_type,
-            field_index,
-            field_type,
-            span,
-            tt,
-        );
-        let other_field = field_access_local(
-            1,
-            "other",
-            ref_struct_type,
-            field_index,
-            field_type,
-            span,
-            tt,
-        );
+    let field_eq = |&field: &FieldInfo, tt: &mut TypeTable| {
+        let [self_field, other_field] = compared_field(field, ref_struct_type, span, tt);
+        let compared = self_field.type_id;
         eq_call_expr(
             self_field,
             other_field,
-            field_type,
+            compared,
             trait_env,
             module_source,
             tt,
@@ -4656,6 +4574,45 @@ fn build_struct_eq_chain(
         result = bool_op(TirBinaryOp::And, result, cmp, span);
     }
     result
+}
+
+/// `field` of `self` and of `other`, the places a derived comparison compares.
+fn compared_field(
+    field: FieldInfo,
+    ref_struct_type: TypeId,
+    span: Span,
+    tt: &TypeTable,
+) -> [TirExpr; 2] {
+    [(0, "self"), (1, "other")]
+        .map(|(local, name)| field_place_local(local, name, ref_struct_type, field, span, tt))
+}
+
+/// The place `<local>.<field>` names, where `<local>` is a local of reference
+/// type: a field that holds a `&`, as a template's does a lent hole, names one
+/// elsewhere.
+fn field_place_local(
+    local_index: u32,
+    local_name: &str,
+    local_ref_type: TypeId,
+    (field_type, field_index): FieldInfo,
+    span: Span,
+    tt: &TypeTable,
+) -> TirExpr {
+    let field = field_access_local(
+        local_index,
+        local_name,
+        local_ref_type,
+        field_index,
+        field_type,
+        span,
+        tt,
+    );
+    let value_type = tt.field_value(field_type);
+    if value_type == field_type {
+        field
+    } else {
+        deref_expr(field, value_type, span)
+    }
 }
 
 /// Build `<local>.<field>` where `<local>` is a local of reference type.
@@ -4734,29 +4691,13 @@ fn build_struct_ord_body(
     let mut stmts = Vec::new();
     let mut locals = binary_method_locals(ref_struct_type);
 
-    for (local_idx, (field_type, field_index)) in (2_u32..).zip(fields.iter()) {
-        let self_field = field_access_local(
-            0,
-            "self",
-            ref_struct_type,
-            *field_index,
-            *field_type,
-            span,
-            tt,
-        );
-        let other_field = field_access_local(
-            1,
-            "other",
-            ref_struct_type,
-            *field_index,
-            *field_type,
-            span,
-            tt,
-        );
+    for (local_idx, &field) in (2_u32..).zip(fields.iter()) {
+        let [self_field, other_field] = compared_field(field, ref_struct_type, span, tt);
+        let compared = self_field.type_id;
         let cmp_result = cmp_call_expr(
             self_field,
             other_field,
-            *field_type,
+            compared,
             ordering_type,
             trait_env,
             module_source,

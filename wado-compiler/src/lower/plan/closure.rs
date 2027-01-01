@@ -242,7 +242,6 @@ fn build_specialized_method_info(info: &LocalMethodName, functor_suffix: &str) -
     LocalMethodName {
         method_name: format!("{}{}", info.full_method_name(), functor_suffix),
         method_type_args: Vec::new(),
-        is_ref_impl: false,
         ..info.clone()
     }
 }
@@ -610,7 +609,7 @@ impl ClosureLowerer {
         type_table: &TypeTable,
     ) {
         for (local_index, type_id) in param_locals {
-            let bare = type_table.peel_spelled_refs(*type_id);
+            let bare = type_table.peel_refs(*type_id);
             if let Some(closure_id) = functor_of_struct.get(&bare) {
                 self.local_to_closure.insert(*local_index, *closure_id);
                 self.functor_param_locals.insert(*local_index);
@@ -1196,7 +1195,7 @@ impl ClosureLowerer {
         for (arg_idx, &functor_type) in &arg_to_functor {
             let slot = (*arg_idx + param_offset) as usize;
             let param_type = callee.params[slot].type_id;
-            if type_table.spelled_ref_pointee(param_type).is_some() {
+            if type_table.referent(param_type).is_some() {
                 lent_params.insert(slot as u32, param_type);
             }
             let functor = self
@@ -1888,7 +1887,7 @@ fn fn_inspect_method<'f>(
     type_table: &TypeTable,
 ) -> Option<&'f LocalMethodName> {
     let info = func.method_info.as_ref()?;
-    (info.receiver().is_function()
+    (info.receiver.is_function()
         && type_table.implemented_item(info) == Some(CompilerItem::Inspect))
     .then_some(info)
 }
@@ -2179,7 +2178,7 @@ impl SpecializationReach<'_> {
             mut_fn_param_indices: &mut_fn_param_indices,
             found: fn_param_indices.iter().any(|&slot| {
                 self.type_table
-                    .spelled_mut_referent(callee.params[slot as usize].type_id)
+                    .mut_referent(callee.params[slot as usize].type_id)
                     .is_some_and(|lent| self.replaced_through_ref.contains(&lent))
             }),
         };
@@ -2399,9 +2398,7 @@ impl TirRefVisitor for CallbackSignatures<'_> {
 
 /// The function type of a param taking a closure, by value or lent.
 fn fn_param_type(param_type: TypeId, type_table: &TypeTable) -> Option<TypeId> {
-    let held = type_table
-        .spelled_ref_pointee(param_type)
-        .unwrap_or(param_type);
+    let held = type_table.referent(param_type).unwrap_or(param_type);
     matches!(type_table.get(held), ResolvedType::Function { .. }).then_some(held)
 }
 
@@ -2558,14 +2555,14 @@ impl HeldParams<'_> {
     fn param(&self, index: u32, name: String, span: Span) -> TirExpr {
         let held = self
             .type_table
-            .spelled_ref_pointee(self.lent_params[&index])
+            .referent(self.lent_params[&index])
             .expect("a lent param's type is a reference");
         TirExpr::new(TirExprKind::Local { index, name }, held, span)
     }
 
     fn lend(&self, index: u32, name: String, span: Span) -> TirExpr {
         let ref_type = self.lent_params[&index];
-        let op = if self.type_table.is_spelled_mut_ref(ref_type) {
+        let op = if self.type_table.is_mut_ref(ref_type) {
             TirUnaryOp::MutRef
         } else {
             TirUnaryOp::Ref

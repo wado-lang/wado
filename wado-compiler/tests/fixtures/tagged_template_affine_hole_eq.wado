@@ -1,5 +1,5 @@
-// A template holds an affine hole by `&`, and a reference to an affine type
-// has no `Eq`, so neither has the template.
+// A template lends an affine hole, and comparing two templates lends it on, so
+// the hole's own `Eq` answers and nothing is moved.
 
 affine struct Counter {
     n: i32,
@@ -19,11 +19,11 @@ fn id<T: ReflectTemplate<Holes = [..V]>, affine ..V>(t: T) -> T {
     return t;
 }
 
-test "a template of an affine hole is not compared" {
+test "templates of affine holes are compared" {
     let x = Counter { n: 1 };
     let y = Counter { n: 1 };
-    let same = id`${x:?}` == id`${y:?}`;
+    let z = Counter { n: 2 };
+    assert id`${x:?}` == id`${y:?}`;
+    assert id`${x:?}` != id`${z:?}`;
+    assert x.n + y.n + z.n == 4;
 }
-
-__DATA__
-{"compile_error": "operator `==` cannot be applied to type"}

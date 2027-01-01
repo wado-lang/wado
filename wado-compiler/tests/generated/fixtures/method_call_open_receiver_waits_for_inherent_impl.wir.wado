@@ -521,51 +521,53 @@ fn "./method_call_open_receiver_waits_for_inherent_impl.wado/$cm_export__$test_1
 }
 
 fn "./method_call_open_receiver_waits_for_inherent_impl.wado/$cm_export__$test_2_a_method_a_newtype_inherits"() {
-    let sum_27: i32;
-    let $sroa_$iter_0_index_13_39: i32;
-    let item_36: i32;
-    let $sroa_$sroa_pouch_items_23_repr_61: ref Array<i32>;
+    let sum_23: i32;
+    let $sroa_$iter_0_index_13_35: i32;
+    let item_32: i32;
+    let $array_clone_src_1: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
-    let $sroa_write_back_65: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_pouch_items_21: ref "core:prelude/list.wado//List<i32>";
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./method_call_open_receiver_waits_for_inherent_impl.wado::$modules_initialized);
         cold_path;
         "./method_call_open_receiver_waits_for_inherent_impl.wado/$initialize_modules$cold0"();
     };
-    $sroa_$sroa_pouch_items_23_repr_61 = array.new_fixed<i32>();
-    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(0)), 0, $sroa_$sroa_pouch_items_23_repr_61, 0, 0);
-    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_65(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }));
-    builtin::array_set<i32>(local.tee $sroa_$sroa_pouch_items_23_repr_61($sroa_write_back_65.repr), 0, 4);
-    sum_27 = 0;
-    $sroa_$iter_0_index_13_39 = 0;
+    $array_clone_src_1 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }.repr;
+    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(0)), 0, $array_clone_src_1, 0, 0);
+    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_pouch_items_21(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }));
+    builtin::array_set<i32>($sroa_pouch_items_21.repr, 0, 4);
+    $sroa_pouch_items_21.used = 1;
+    sum_23 = 0;
+    $sroa_$iter_0_index_13_35 = 0;
     b19: block {
         l20: loop {
-            break_if b19 $sroa_$iter_0_index_13_39 >= 0;
-            item_36 = builtin::array_get_value<i32>($array_clone_dst_2, $sroa_$iter_0_index_13_39);
-            $sroa_$iter_0_index_13_39 = $sroa_$iter_0_index_13_39 + 1;
-            sum_27 = sum_27 + item_36;
+            break_if b19 $sroa_$iter_0_index_13_35 >= 0;
+            item_32 = builtin::array_get_value<i32>($array_clone_dst_2, $sroa_$iter_0_index_13_35);
+            $sroa_$iter_0_index_13_35 = $sroa_$iter_0_index_13_35 + 1;
+            sum_23 = sum_23 + item_32;
             continue l20;
         };
     };
-    if @unlikely((sum_27 == 0) == 0) {
+    if @unlikely((sum_23 == 0) == 0) {
         cold_path;
-        "./method_call_open_receiver_waits_for_inherent_impl.wado/$test_2_a_method_a_newtype_inherits$cold1"(sum_27);
+        "./method_call_open_receiver_waits_for_inherent_impl.wado/$test_2_a_method_a_newtype_inherits$cold1"(sum_23);
         unreachable;
     }
-    sum_27 = 0;
-    $sroa_$iter_0_index_13_39 = 0;
+    sum_23 = 0;
+    $array_clone_src_1 = $sroa_pouch_items_21.repr;
+    $sroa_$iter_0_index_13_35 = 0;
     b22: block {
         l23: loop {
-            break_if b22 $sroa_$iter_0_index_13_39 >= 1;
-            item_36 = builtin::array_get_value<i32>($sroa_$sroa_pouch_items_23_repr_61, $sroa_$iter_0_index_13_39);
-            $sroa_$iter_0_index_13_39 = $sroa_$iter_0_index_13_39 + 1;
-            sum_27 = sum_27 + item_36;
+            break_if b22 $sroa_$iter_0_index_13_35 >= 1;
+            item_32 = builtin::array_get_value<i32>($array_clone_src_1, $sroa_$iter_0_index_13_35);
+            $sroa_$iter_0_index_13_35 = $sroa_$iter_0_index_13_35 + 1;
+            sum_23 = sum_23 + item_32;
             continue l23;
         };
     };
-    if @unlikely(sum_27 != 4) {
+    if @unlikely(sum_23 != 4) {
         cold_path;
-        "./method_call_open_receiver_waits_for_inherent_impl.wado/$test_2_a_method_a_newtype_inherits$cold0"(sum_27);
+        "./method_call_open_receiver_waits_for_inherent_impl.wado/$test_2_a_method_a_newtype_inherits$cold0"(sum_23);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -1131,52 +1133,54 @@ fn "./method_call_open_receiver_waits_for_inherent_impl.wado/$cm_export__$test_6
 }
 
 fn "./method_call_open_receiver_waits_for_inherent_impl.wado/$cm_export__$test_7_a_method_that_writes_the_receiver"() {
-    let sum_39: i32;
-    let $sroa_$iter_0_index_13_51: i32;
-    let item_48: i32;
-    let $sroa_$sroa_bag_items_33_repr_76: ref Array<i32>;
+    let sum_31: i32;
+    let $sroa_$iter_0_index_13_43: i32;
+    let item_40: i32;
+    let $array_clone_src_1: ref Array<i32>;
     let $array_clone_dst_2: ref Array<i32>;
-    let $sroa_write_back_82: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_bag_items_29: ref "core:prelude/list.wado//List<i32>";
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./method_call_open_receiver_waits_for_inherent_impl.wado::$modules_initialized);
         cold_path;
         "./method_call_open_receiver_waits_for_inherent_impl.wado/$initialize_modules$cold0"();
     };
-    $sroa_$sroa_bag_items_33_repr_76 = array.new_fixed<i32>();
-    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(0)), 0, $sroa_$sroa_bag_items_33_repr_76, 0, 0);
-    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_82(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }));
-    builtin::array_set<i32>(local.tee $sroa_$sroa_bag_items_33_repr_76($sroa_write_back_82.repr), 0, 4);
-    sum_39 = 0;
-    $sroa_$iter_0_index_13_51 = 0;
+    $array_clone_src_1 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }.repr;
+    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(0)), 0, $array_clone_src_1, 0, 0);
+    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_bag_items_29(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }));
+    builtin::array_set<i32>($sroa_bag_items_29.repr, 0, 4);
+    $sroa_bag_items_29.used = 1;
+    sum_31 = 0;
+    $sroa_$iter_0_index_13_43 = 0;
     b126: block {
         l127: loop {
-            break_if b126 $sroa_$iter_0_index_13_51 >= 0;
-            item_48 = builtin::array_get_value<i32>($array_clone_dst_2, $sroa_$iter_0_index_13_51);
-            $sroa_$iter_0_index_13_51 = $sroa_$iter_0_index_13_51 + 1;
-            sum_39 = sum_39 + item_48;
+            break_if b126 $sroa_$iter_0_index_13_43 >= 0;
+            item_40 = builtin::array_get_value<i32>($array_clone_dst_2, $sroa_$iter_0_index_13_43);
+            $sroa_$iter_0_index_13_43 = $sroa_$iter_0_index_13_43 + 1;
+            sum_31 = sum_31 + item_40;
             continue l127;
         };
     };
-    if @unlikely((sum_39 == 0) == 0) {
+    if @unlikely((sum_31 == 0) == 0) {
         cold_path;
-        "./method_call_open_receiver_waits_for_inherent_impl.wado/$test_7_a_method_that_writes_the_receiver$cold2"(sum_39);
+        "./method_call_open_receiver_waits_for_inherent_impl.wado/$test_7_a_method_that_writes_the_receiver$cold2"(sum_31);
         unreachable;
     }
-    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(1)), 0, $sroa_$sroa_bag_items_33_repr_76, 0, 1);
-    sum_39 = 0;
-    $sroa_$iter_0_index_13_51 = 0;
+    $array_clone_src_1 = $sroa_bag_items_29.repr;
+    builtin::array_copy<i32>(local.tee $array_clone_dst_2(builtin::array_new<i32>(1)), 0, $array_clone_src_1, 0, 1);
+    sum_31 = 0;
+    $sroa_$iter_0_index_13_43 = 0;
     b129: block {
         l130: loop {
-            break_if b129 $sroa_$iter_0_index_13_51 >= 1;
-            item_48 = builtin::array_get_value<i32>($array_clone_dst_2, $sroa_$iter_0_index_13_51);
-            $sroa_$iter_0_index_13_51 = $sroa_$iter_0_index_13_51 + 1;
-            sum_39 = sum_39 + item_48;
+            break_if b129 $sroa_$iter_0_index_13_43 >= 1;
+            item_40 = builtin::array_get_value<i32>($array_clone_dst_2, $sroa_$iter_0_index_13_43);
+            $sroa_$iter_0_index_13_43 = $sroa_$iter_0_index_13_43 + 1;
+            sum_31 = sum_31 + item_40;
             continue l130;
         };
     };
-    if @unlikely(sum_39 != 4) {
+    if @unlikely(sum_31 != 4) {
         cold_path;
-        "./method_call_open_receiver_waits_for_inherent_impl.wado/$test_7_a_method_that_writes_the_receiver$cold1"(sum_39);
+        "./method_call_open_receiver_waits_for_inherent_impl.wado/$test_7_a_method_that_writes_the_receiver$cold1"(sum_31);
         unreachable;
     }
     "wasi/task-return"(0);

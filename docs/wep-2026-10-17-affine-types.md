@@ -305,6 +305,12 @@ fields it was built with.
 
 ### A by-value `self` is a parameter like any other
 
+> Superseded in part by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md): a
+> lent name used plainly is copied, so a copyable value lent by `&mut` is copied
+> for the call as one lent by `&` is, and no reference implements a trait. The
+> first of the four rules stands.
+
 A by-value `self` is copied when its type is copyable and moved when it is
 affine, as every by-value parameter is. Four rules follow, and nothing else is
 special about a receiver.
@@ -318,9 +324,7 @@ special about a receiver.
   would move it out of the reference, and a `&` is refused for the same
   reason. For a copyable value it would act on a copy, where `&mut` says the
   caller meant the value itself. A written `*` asks for the copy. The standard
-  library and seven packages held no such call when the rule was adopted. A
-  newtype over a reference (`type H = &mut T`) is that reference here
-  (`self_by_value_through_newtype_over_reference.wado`).
+  library and seven packages held no such call when the rule was adopted.
 - Through a `&`, a copyable receiver is copied as before. A shared reference
   cannot write, so the copy and the referent are the same value to every
   reader, and `r.unwrap()` on an `&Option<T>` is too common to ask a `*` of.
@@ -383,6 +387,12 @@ What was considered and refused:
   a copy.
 
 ### A reference is read only while its local holds the value
+
+> Superseded by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md):
+> no value holds a reference, so nothing is followed. What remains is
+> [a closure lent an affine variable](./spec-affine.md#closures-over-affine-values),
+> which is not called once the variable moved.
 
 A reference into an affine local, and a closure capturing one, are read only
 while the local holds what they read. The move check follows them within a

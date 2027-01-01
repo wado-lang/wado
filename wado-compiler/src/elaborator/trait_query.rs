@@ -36,11 +36,11 @@ use super::types::{
 use super::tysys::TypeSystem;
 use super::util;
 use super::{AbstractSelection, Elaborator};
-use crate::ast::{AstId, Projections, SelfKind};
+use crate::ast::{AstId, SelfKind};
 use crate::elaborator::sig;
 use crate::elaborator::sig::{InstantiatedSig, TraitMethod, TraitSig};
 use crate::elaborator::synth::{ArgClass, ArgSource, param_takes};
-use crate::elaborator::trait_env::{BlanketReceiver, ImplHeader, TraitEnv, written_arg_nodes};
+use crate::elaborator::trait_env::{ImplHeader, TraitEnv, written_arg_nodes};
 use crate::elaborator::types::{RequiredTrait, StructFieldInfo, VariantInfo};
 use crate::name::FqTraitName;
 use crate::resolve::{Resolution, Resolutions};
@@ -237,9 +237,7 @@ pub(super) struct SelfBinding {
 }
 
 impl SelfBinding {
-    /// `target` as written. A static call's target is one: no receiver
-    /// adjustment reads through it, so an `impl … for &A` answers there with
-    /// `Self = &A`.
+    /// `Self` standing for `target`, as a static call names it.
     pub(super) fn of_static(target: TypeId, declaring_trait: Option<DefId>) -> Self {
         Self {
             type_id: target,
@@ -775,11 +773,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .enumerate()
                 .map(|(index, (position, (&expected, &found)))| {
                     if handle_at == Some(index) {
-                        (
-                            position,
-                            table.peel_spelled_refs(expected),
-                            table.peel_spelled_refs(found),
-                        )
+                        (position, table.peel_refs(expected), table.peel_refs(found))
                     } else {
                         (position, expected, found)
                     }
@@ -856,7 +850,7 @@ impl TypeSystem {
     /// none: a type parameter, a projection, an anonymous shape.
     pub(crate) fn type_def(&self, type_id: TypeId) -> Option<DefId> {
         let table = self.type_table.borrow();
-        let peeled = table.peel_spelled_refs(type_id);
+        let peeled = table.peel_refs(type_id);
         if let Some(def) = table.nominal_def(peeled) {
             return Some(def);
         }
@@ -920,10 +914,7 @@ impl TypeSystem {
             .copied()
             .collect::<IndexSet<_>>()
             .into_iter()
-            .partition(|&def| {
-                env.blanket_of_block(def)
-                    .is_some_and(|b| matches!(b.receiver, BlanketReceiver::Value))
-            });
+            .partition(|&def| env.blanket_of_block(def).is_some());
         let receiver = self.type_id_to_string(receiver);
         let mut errors = Vec::new();
         if let [_, _, ..] = blankets.as_slice() {
@@ -1321,63 +1312,6 @@ impl TypeSystem {
     fn represented_decl(&self, type_id: TypeId) -> Option<DefId> {
         let table = self.type_table.borrow();
         table.nominal_def(table.representation_head(type_id))
-    }
-
-    /// Whether a reference is denied `trait_`'s bound, which it otherwise
-    /// inherits from its pointee by auto-deref at the call. `==` on a reference
-    /// is identity, so `&T` is no `Ord`; and see below for the other rules.
-    pub(super) fn ref_denies_bound(&self, on_bound: Option<OnBoundTrait>, trait_: DefId) -> bool {
-        if on_bound == Some(OnBoundTrait::Ord) {
-            return true;
-        }
-        trait_sig_of_with(trait_, &self.trait_env, &self.signatures).is_some_and(|sig| {
-            sig.methods.values().any(|m| match m.sig.self_kind {
-                // A receiverless method has no receiver to deref, so `&T`
-                // inherits it by forwarding — which works only where `Self`
-                // is absent from the signature: `kind() -> String` forwards,
-                // `-> Option<Self>` cannot.
-                SelfKind::None => self.method_names_self(trait_, &m.sig, Projections::Counted),
-                // A by-value `self` is the value itself, which a deref would
-                // read out of the reference: a copy the caller of a `&mut`
-                // did not ask for, or a second owner of an affine pointee.
-                SelfKind::Value => true,
-                // The referent's method takes and gives the referent where the
-                // signature says `Self`, which the bound reads as the
-                // reference: `-> Routing<Self>` hands back a `Routing<T>`
-                // where a `Routing<&T>` is owed. A projection off `Self` is
-                // the answering impl's, so it reads through.
-                SelfKind::Ref | SelfKind::MutRef => {
-                    self.method_names_self(trait_, &m.sig, Projections::Exempt)
-                }
-            })
-        })
-    }
-
-    /// Whether a method's signature names `Self` past its receiver, a
-    /// projection off it counted as `projections` says — in a parameter, the
-    /// return type, or a bound on one of its own type parameters. Slot 0 of a
-    /// trait's frame is `Self`.
-    fn method_names_self(
-        &self,
-        trait_: DefId,
-        sig: &sig::MethodSig,
-        projections: Projections,
-    ) -> bool {
-        let table = self.type_table.borrow();
-        let mentions = match projections {
-            Projections::Counted => TypeTable::mentions_param,
-            Projections::Exempt => TypeTable::mentions_param_unprojected,
-        };
-        let in_types = sig
-            .value_param_types()
-            .iter()
-            .chain(sig.decl.return_type.iter())
-            .any(|t| mentions(&table, *t, TypeParamId::trait_self(trait_)));
-        in_types
-            || sig
-                .own_params
-                .iter()
-                .any(|p| p.bounds.iter().any(|b| b.names_self(projections)))
     }
 
     /// Which comparison trait `type_id` writes without the other, by
@@ -1870,12 +1804,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// Find a method in the traits the bounds of `self_type_id` name or
     /// inherit: `T: Ord` searches `Ord` and its supertraits. `call` is the
-    /// node [`Scope::abstract_selections`] records the selection under, and
-    /// `through_ref` whether its receiver was a reference to `self_type_id`.
+    /// node [`Scope::abstract_selections`] records the selection under.
     pub(super) fn find_method_in_trait_bounds(
         &mut self,
         call: Option<AstId>,
-        through_ref: bool,
         method_name: &str,
         self_type_id: TypeId,
         span: Span,
@@ -1975,7 +1907,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     AbstractSelection {
                         trait_decl: decl,
                         trait_args,
-                        through_ref,
                     },
                 );
             }
@@ -2055,11 +1986,10 @@ impl TypeSystem {
         &self,
         ctx: &Scope,
         def: DefId,
-        receiver: Option<TypeId>,
         type_args: Option<&[TypeId]>,
         unsettled: Unsettled,
     ) -> bool {
-        self.unmet_impl_bound(ctx, def, receiver, type_args, unsettled)
+        self.unmet_impl_bound(ctx, def, type_args, unsettled)
             .is_none()
     }
 
@@ -2070,7 +2000,6 @@ impl TypeSystem {
         &self,
         ctx: &Scope,
         def: DefId,
-        receiver: Option<TypeId>,
         type_args: Option<&[TypeId]>,
         unsettled: Unsettled,
     ) -> Option<UnmetImplBound> {
@@ -2096,28 +2025,18 @@ impl TypeSystem {
             unmet_at(TypeArgMap::from_iter([(slot, arg)]))
         };
 
-        // `impl<T: Bound> Trait for &T` writes no position, so `T` stands for
-        // the receiver's pointee rather than for an argument of it.
-        if let ast::Type::Reference(boxed) | ast::Type::MutReference(boxed) = &header.ty
-            && let ast::Type::Named(inner) = boxed.as_ref()
-        {
-            let pointee = receiver.and_then(|id| self.pointee_of(id))?;
-            return unmet(inner.name.as_str(), pointee);
-        }
         // An existence or bounds check that threaded no positions has nothing
         // to compare against.
         let type_args = type_args?;
 
-        // `&Container<T>` reads the pointee's arguments, as its positions do.
-        let impl_ty = header.ty.referent();
-        if let ast::Type::Generic(_) = impl_ty {
+        if let ast::Type::Generic(_) = &header.ty {
             let slots = self.impl_slots(ctx, def, type_args);
             return unmet_at(slots);
         }
         // Variadic tuple impl (`impl<..T: Trait> Trait for [..T]`, e.g.
         // `Eq`/`Ord` for tuples in core:prelude/tuple.wado): every entry in
         // `type_args` is one element of the same pack.
-        if let ast::Type::Tuple(elements) = impl_ty {
+        if let ast::Type::Tuple(elements) = &header.ty {
             return elements.iter().find_map(|elem| {
                 let ast::Type::TypePackSpread(ast::NamedType { name, .. }) = elem else {
                     return None;
@@ -3205,9 +3124,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             impl_module_source,
             blanket_binder: None,
             impl_struct_fq,
-            is_blanket_ref_impl: false,
-            tie_behind_referent: Vec::new(),
-            ref_impl_target: None,
         })
     }
 }

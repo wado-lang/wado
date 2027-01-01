@@ -89,7 +89,7 @@ pub(crate) fn bridge_callee(
 /// `builtin::variant_tag`.
 pub(crate) fn tag_subject(tt: &TypeTable, func: &FunctionRef, args: &[CallArg]) -> Option<TypeId> {
     func.is_intrinsic(Intrinsic::VariantTag)
-        .then(|| tt.peel_spelled_refs(args[0].expr.type_id))
+        .then(|| tt.peel_refs(args[0].expr.type_id))
 }
 
 /// The type a call of `func` needs a bridge of, if it is a marker of either

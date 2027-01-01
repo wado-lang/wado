@@ -12,7 +12,7 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_type_bridge,
+    FunctionId, LocalMethodName, TypeHead, global_init_function, is_type_bridge,
     is_variant_tag_helper,
 };
 use crate::nir_package::NirPackage;
@@ -189,7 +189,7 @@ impl Entry {
 /// The head of a value's type, through references, which an impl header and a
 /// receiver share. `None` for a type a caller has yet to settle.
 pub(crate) fn type_head(type_table: &TypeTable, id: TypeId) -> Option<TypeHead> {
-    let id = type_table.peel_spelled_refs(id);
+    let id = type_table.peel_refs(id);
     match type_table.get(id) {
         ResolvedType::Primitive(_)
         | ResolvedType::Unit
@@ -216,10 +216,7 @@ fn bridged_head(func: &TirFunction, type_table: &TypeTable) -> Option<TypeHead> 
 /// The head an impl method's receiver writes. `None` for a blanket impl's,
 /// which any type may take.
 fn receiver_head(method: Option<&LocalMethodName>) -> Option<TypeHead> {
-    match &method?.receiver {
-        Receiver::Type(fq) | Receiver::RefTo(_, fq) => settled(fq.head().clone()),
-        Receiver::Ref(_) => None,
-    }
+    settled(method?.receiver.head().clone())
 }
 
 fn settled(head: TypeHead) -> Option<TypeHead> {

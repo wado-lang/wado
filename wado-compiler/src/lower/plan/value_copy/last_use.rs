@@ -7,7 +7,6 @@ use std::cell::{OnceCell, RefCell};
 use super::analyze::is_owned_value;
 use super::confine::ConfinedParams;
 use super::funcset::FuncKeySet;
-use super::observed::ObservedFields;
 use super::ownership::OwnedCalls;
 use super::points_to::{LocalReach, Locations, PointsTo};
 use super::reach::StorageReach;
@@ -27,7 +26,8 @@ use crate::tir::{
     capture_source_locals, for_each_binding,
 };
 use crate::tir_place::{
-    Step, base_through, field_root, local_index, past_deref, root, root_local, step, strip_casts,
+    Step, base_through, borrowed, field_root, local_index, past_deref, root, root_local, step,
+    strip_casts,
 };
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result, mentioned_locals};
 use crate::type_table::TypeTable;
@@ -51,8 +51,7 @@ pub struct MoveEligible {
 ///   value read no path reads again after, of a local no kept reference pins,
 ///   and not reaching storage the same call writes;
 /// - `written` on a by-value argument whose storage the call's evaluation may
-///   write before the callee is done with it;
-/// - `in_place` on an assignment that writes into the storage its place holds.
+///   write before the callee is done with it.
 #[derive(Default)]
 pub struct Ownership {
     pub move_eligible: MoveEligible,
@@ -134,7 +133,7 @@ pub fn analyze_ownership(
             .filter(|&l| {
                 func.locals
                     .get(l as usize)
-                    .is_some_and(|local| type_table.is_spelled_reference(local.type_id))
+                    .is_some_and(|local| type_table.is_reference(local.type_id))
             })
             .collect(),
         mutable_locals: func
@@ -162,10 +161,8 @@ pub fn analyze_ownership(
         renaming_reads: IndexSet::default(),
         final_reads: Vec::new(),
         mutations: Vec::new(),
-        assign_sites: Vec::new(),
         reach,
         returns_owned: &plan.returns_owned,
-        list_element_assigns: &plan.list_element_assigns,
         capacity_reads: &plan.capacity_reads,
     };
     let mut live = IndexSet::default();
@@ -187,14 +184,6 @@ pub fn analyze_ownership(
             break;
         }
     }
-
-    a.mark_in_place_assigns(
-        func,
-        &paths,
-        &reference_copies,
-        &plan.observed_fields,
-        &ReferencePoints::of(body, plan),
-    );
 
     let fresh = a.owned_locals(func, oracle, type_table);
 
@@ -343,31 +332,6 @@ struct PlaceMove<'a> {
     live: IndexSet<u32>,
     /// Whether `base` is read again after the site, through other fields only.
     fields_only: bool,
-}
-
-/// An assignment to a place of an in-place type, and the locals live after it:
-/// the storage it would repoint stays reachable through a holder still readable
-/// there (WEP 2026-10-13).
-struct AssignSite<'a> {
-    /// The `Assign`, or the `List::index_assign` call.
-    node: &'a TirExpr,
-    /// The local the place is rooted at, `None` where no local roots it (a
-    /// field of a call's result, `xs[i].f`), so no reference to it can be ruled
-    /// out.
-    root: Option<u32>,
-    /// The first field the place reaches through, `None` for the whole root.
-    top: Option<u32>,
-    /// The last field the place names, as `(owner, index)`, `None` for a root.
-    last: Option<(TypeId, u32)>,
-    /// Whether the place lies past a reference, so its storage is the caller's.
-    through_ref: bool,
-    /// Whether the site assigns an element of the `List` the place names
-    /// (`xs[i] = v`) rather than the place itself.
-    element: bool,
-    /// The writes the assignment recorded, which stop repointing if it writes
-    /// in place.
-    mutations: std::ops::Range<usize>,
-    live: IndexSet<u32>,
 }
 
 /// What every share decision in one body reads, computed once.
@@ -886,99 +850,6 @@ impl<'a> Analyzer<'a> {
         self.record_write(place, lands, false, live);
     }
 
-    /// Note `assign`, writing `target`, for [`ExprMarks::in_place`] where
-    /// [`can_write_in_place`]; its writes are those recorded since `start`.
-    fn note_assign_site(
-        &mut self,
-        assign: &'a TirExpr,
-        target: &TirExpr,
-        start: usize,
-        live: &IndexSet<u32>,
-    ) {
-        if can_write_in_place(assign, self.type_table) {
-            self.note_site(assign, target, false, start, live);
-        }
-    }
-
-    /// Note `call`, a `List::index_assign` on `receiver`, for
-    /// [`ExprMarks::in_place`] when the elements are of an in-place type.
-    fn note_element_site(
-        &mut self,
-        call: &'a TirExpr,
-        func: &tir::FunctionRef,
-        receiver: &TirExpr,
-        start: usize,
-        live: &IndexSet<u32>,
-    ) {
-        if self
-            .list_element_assigns
-            .contains(&func.module_source, &func.name)
-            && self
-                .type_table
-                .as_list(receiver.type_id)
-                .is_some_and(|element| self.type_table.is_in_place_aggregate(element))
-        {
-            self.note_site(call, receiver, true, start, live);
-            // A list reached through a reference (`*capture` in a closure, or
-            // the capture itself) is the referent's, which no field of this
-            // body owns.
-            if place::receiver_place(receiver).is_none()
-                && let Some(site) = self.assign_sites.last_mut()
-            {
-                site.through_ref = true;
-                site.last = None;
-            }
-        }
-    }
-
-    fn note_site(
-        &mut self,
-        node: &'a TirExpr,
-        target: &TirExpr,
-        element: bool,
-        start: usize,
-        live: &IndexSet<u32>,
-    ) {
-        let site = match self.resolver.names(target) {
-            Names::Place(path) => AssignSite {
-                node,
-                root: Some(path.root),
-                top: match path.selectors.first() {
-                    Some(Selector::Field { index, .. }) => Some(*index),
-                    _ => None,
-                },
-                last: match path.selectors.last() {
-                    Some(Selector::Field { owner, index }) => Some((*owner, *index)),
-                    _ => None,
-                },
-                through_ref: path.through_ref,
-                element,
-                mutations: start..self.mutations.len(),
-                live: live.clone(),
-            },
-            // A place the resolver cannot follow is answered as the caller's.
-            Names::Value | Names::Unknown => {
-                let last = match &target.kind {
-                    TirExprKind::FieldAccess {
-                        expr, field_index, ..
-                    } => Some((field_owner(expr.type_id, self.type_table), *field_index)),
-                    _ => None,
-                };
-                AssignSite {
-                    node,
-                    root: place::place_root(target),
-                    top: None,
-                    last,
-                    through_ref: true,
-                    element,
-                    mutations: start..self.mutations.len(),
-                    live: live.clone(),
-                }
-            }
-        };
-        self.assign_sites.push(site);
-    }
-
     fn record_assign(&mut self, place: &TirExpr, live: &IndexSet<u32>) {
         let rebinds = self.rebinds_place(place);
         let lands = Lands::Place(self.points_to.written(place));
@@ -1186,7 +1057,7 @@ fn released_edges(alias_sites: &[(u32, u32, IndexSet<u32>)]) -> IndexSet<(u32, u
 fn is_reference_local(func: &TirFunction, local: u32, type_table: &TypeTable) -> bool {
     func.locals
         .get(local as usize)
-        .is_some_and(|l| type_table.is_spelled_reference(l.type_id))
+        .is_some_and(|l| type_table.is_reference(l.type_id))
 }
 
 /// Every local holding what `destinations` hold: they themselves, and whatever
@@ -1209,13 +1080,12 @@ fn holders_of(destinations: &[u32], holds: &[(u32, u32)]) -> IndexSet<u32> {
 const PATH_DEPTH: usize = 16;
 
 /// Whether `assign` stores a value of an in-place type, so that it writes in
-/// place where a reference holds its storage. A move emptying an affine place
+/// place where a closure is lent its variable. A move emptying an affine place
 /// stores `null`, which repoints: the object it held is the destination's now.
 /// An affine struct or list is an object, whose stores resource drop synthesis
 /// has already written into it where its place was not null, so one left is
 /// to a null place, and repoints too (WEP: Affine Types).
-#[must_use]
-pub fn can_write_in_place(assign: &TirExpr, type_table: &TypeTable) -> bool {
+fn can_write_in_place(assign: &TirExpr, type_table: &TypeTable) -> bool {
     let TirExprKind::Assign { target, value } = &assign.kind else {
         unreachable!("an assign site is an `Assign`");
     };
@@ -1226,231 +1096,64 @@ pub fn can_write_in_place(assign: &TirExpr, type_table: &TypeTable) -> bool {
         && type_table.is_in_place_aggregate(ty)
 }
 
-/// Where a forward walk over a body first takes a reference to each local, and
-/// where each assignment site runs. An assignment to a local no reference can
-/// precede writes storage nothing else reaches, so it repoints.
-///
-/// A reference is taken only where an expression names its local: by `&`, as
-/// the receiver of a `&self` / `&mut self` method, or by a closure's capture.
-/// What a repeated body references counts from where it starts, since the next
-/// turn brings it before every site the body runs.
-#[derive(Default)]
-struct ReferencePoints {
-    first: IndexMap<u32, usize>,
-    /// Each assignment site's position, by the node's address: the walks that
-    /// ask hold the same body by reference, so the node is its own key.
-    sites: IndexMap<*const TirExpr, usize>,
-}
-
-impl ReferencePoints {
-    fn of(body: &TirBlock, plan: &ValueCopyPlan) -> Self {
-        let mut walk = ReferenceWalk {
-            plan,
-            position: 0,
-            repeated_from: None,
-            points: ReferencePoints::default(),
-        };
-        walk.visit_block(body);
-        walk.points
+/// Mark the assignments of `func` that write into the storage their variable
+/// holds rather than repointing it: those to a variable a closure is lent, where
+/// the closure may have been made already. The closure holds the variable's
+/// object, where its type is an in-place one, so it reads what is assigned after
+/// it was made. No other lend outlasts the syntax that wrote it, so none meets
+/// an assignment to its place.
+pub fn mark_in_place_assigns(func: &TirFunction, type_table: &TypeTable) {
+    /// The variables a closure is lent, of the code met so far.
+    #[derive(Default)]
+    struct Lent(IndexSet<u32>);
+    impl Lent {
+        fn note(&mut self, expr: &TirExpr) {
+            if expr.marks().capture_box
+                && let Some(index) = borrowed(expr).and_then(local_index)
+            {
+                self.0.insert(index);
+            }
+        }
     }
-
-    /// Whether a reference to `local` may exist where the assignment `site`
-    /// runs.
-    fn referenced_at(&self, local: u32, site: &TirExpr) -> bool {
-        let at = self
-            .sites
-            .get(&std::ptr::from_ref(site))
-            .expect("the walk meets every assignment site");
-        self.first.get(&local).is_some_and(|first| first <= at)
+    impl TirRefVisitor for Lent {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            self.note(expr);
+            self.walk_expr_in_frame(expr);
+        }
     }
-}
-
-/// Each statement and expression takes the next position as the walk enters it.
-struct ReferenceWalk<'a> {
-    plan: &'a ValueCopyPlan,
-    position: usize,
-    /// Where the outermost body around the walk that runs again starts.
-    repeated_from: Option<usize>,
-    points: ReferencePoints,
-}
-
-impl ReferenceWalk<'_> {
-    fn reference(&mut self, local: u32) {
-        // Positions only grow, and a repeated body starts before every position
-        // in it, so the first reference the walk meets is the earliest.
-        let at = self.repeated_from.unwrap_or(self.position);
-        self.points.first.entry(local).or_insert(at);
+    struct Marker<'t> {
+        type_table: &'t TypeTable,
+        lent: Lent,
     }
-
-    fn walk_repeated(&mut self, walk: impl FnOnce(&mut Self)) {
-        let outer = self.repeated_from;
-        self.repeated_from = outer.or(Some(self.position));
-        walk(self);
-        self.repeated_from = outer;
-    }
-}
-
-impl TirRefVisitor for ReferenceWalk<'_> {
-    fn visit_stmt(&mut self, stmt: &TirStmt) {
-        self.position += 1;
-        if let TirStmtKind::Loop { .. } | TirStmtKind::VariadicForOf { .. } = &stmt.kind {
-            self.walk_repeated(|walk| walk.walk_stmt(stmt));
-        } else {
+    impl TirRefVisitor for Marker<'_> {
+        fn visit_stmt(&mut self, stmt: &TirStmt) {
+            // The next turn brings a closure the body makes before all of it.
+            if let TirStmtKind::Loop { body } | TirStmtKind::VariadicForOf { body, .. } = &stmt.kind
+            {
+                self.lent.visit_block(body);
+            }
             self.walk_stmt(stmt);
         }
-    }
 
-    fn visit_expr(&mut self, expr: &TirExpr) {
-        self.position += 1;
-        match &expr.kind {
-            // A closure body is a frame of its own; its captures are this
-            // frame's locals, and it holds them.
-            TirExprKind::Closure { captures, .. } => {
-                for local in capture_source_locals(captures) {
-                    self.reference(local);
-                }
-                return;
-            }
-            TirExprKind::Unary {
-                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                expr: place,
-            } => {
-                if let Some(root) = place::place_root(place) {
-                    self.reference(root);
-                }
-            }
-            TirExprKind::Call { func, .. }
-                if self
-                    .plan
-                    .ref_receiver_methods
-                    .contains(&func.module_source, &func.name) =>
-            {
-                if let Some(root) = expr
-                    .kind
-                    .call_receiver()
-                    .and_then(|(receiver, _)| place::place_root(receiver))
-                {
-                    self.reference(root);
-                }
-            }
-            TirExprKind::VariadicTupleComprehension { .. }
-            | TirExprKind::TypePackExpansion { .. } => {
-                self.walk_repeated(|walk| walk.walk_expr(expr));
-                return;
-            }
-            _ => {}
-        }
-        self.walk_expr(expr);
-        let is_site = match &expr.kind {
-            TirExprKind::Assign { .. } => true,
-            TirExprKind::Call { func, .. } => self
-                .plan
-                .list_element_assigns
-                .contains(&func.module_source, &func.name),
-            _ => false,
-        };
-        if is_site {
-            self.points
-                .sites
-                .insert(std::ptr::from_ref(expr), self.position);
-        }
-    }
-}
-
-/// Mark the assignments that write in place in a body the ownership walk does
-/// not read, answered without liveness: every one but to a place rooted at a
-/// local of this frame that no reference reaches yet, and to that a field some
-/// reference anywhere may observe.
-pub fn mark_unanalyzed_in_place_assigns(
-    func: &TirFunction,
-    type_table: &TypeTable,
-    plan: &ValueCopyPlan,
-) {
-    struct Scan<'a> {
-        func: &'a TirFunction,
-        type_table: &'a TypeTable,
-        observed: &'a ObservedFields,
-        list_element_assigns: &'a FuncKeySet,
-        references: ReferencePoints,
-    }
-    impl Scan<'_> {
-        /// Whether assigning `place` at `site` writes in place, as the walk
-        /// decides it without liveness. Past a reference, the caller's
-        /// references decide, through the field `owner` holding the place's
-        /// storage, and with no such field anything may hold it.
-        fn writes_in_place(
-            &self,
-            place: &TirExpr,
-            owner: Option<(TypeId, u32)>,
-            site: &TirExpr,
-        ) -> bool {
-            match place::place_root(place) {
-                None => true,
-                Some(root) if is_reference_local(self.func, root, self.type_table) => {
-                    owner.is_none_or(|(ty, field)| self.observed.contains(ty, field))
-                }
-                Some(root) => self.references.referenced_at(root, site),
-            }
-        }
-
-        fn owning_field(&self, place: &TirExpr) -> Option<(TypeId, u32)> {
-            match &place.kind {
-                TirExprKind::FieldAccess {
-                    expr, field_index, ..
-                } => Some((field_owner(expr.type_id, self.type_table), *field_index)),
-                _ => None,
-            }
-        }
-    }
-    impl TirRefVisitor for Scan<'_> {
         fn visit_expr(&mut self, expr: &TirExpr) {
-            match &expr.kind {
-                // A closure body is a frame of its own; its captures are this
-                // frame's locals, and it holds them.
-                TirExprKind::Closure { .. } => return,
-                TirExprKind::Call { func, .. }
-                    if self
-                        .list_element_assigns
-                        .contains(&func.module_source, &func.name) =>
-                {
-                    let (receiver, _) = expr
-                        .kind
-                        .call_receiver()
-                        .expect("`index_assign` takes its list as the receiver");
-                    let in_place_elements = self
-                        .type_table
-                        .as_list(receiver.type_id)
-                        .is_some_and(|element| self.type_table.is_in_place_aggregate(element));
-                    let writes_in_place = match place::receiver_place(receiver) {
-                        Some(list) => self.writes_in_place(list, self.owning_field(list), expr),
-                        None => true,
-                    };
-                    if in_place_elements && writes_in_place {
-                        expr.mark(|marks| marks.in_place = true);
-                    }
-                }
-                TirExprKind::Assign { target, .. }
-                    if can_write_in_place(expr, self.type_table)
-                        && self.writes_in_place(target, self.owning_field(target), expr) =>
-                {
+            if let TirExprKind::Assign { target, value } = &expr.kind
+                && let Some(index) = local_index(target)
+            {
+                // The value runs first, and may make the closure.
+                self.visit_expr(value);
+                if self.lent.0.contains(&index) && can_write_in_place(expr, self.type_table) {
                     expr.mark(|marks| marks.in_place = true);
                 }
-                _ => {}
+            } else {
+                self.lent.note(expr);
+                self.walk_expr_in_frame(expr);
             }
-            self.walk_expr(expr);
         }
     }
-    let Some(body) = &func.body else {
-        return;
-    };
-    let mut scan = Scan {
-        func,
-        type_table,
-        observed: &plan.observed_fields,
-        list_element_assigns: &plan.list_element_assigns,
-        references: ReferencePoints::of(body, plan),
-    };
-    scan.visit_block(body);
+    if let Some(body) = &func.body {
+        let lent = Lent::default();
+        Marker { type_table, lent }.visit_block(body);
+    }
 }
 
 /// Whether `body` borrows a value of its own ([`place::borrowed_own_value`])
@@ -1757,13 +1460,9 @@ struct Analyzer<'a> {
     final_reads: Vec<(&'a TirExpr, u32)>,
     /// Every write this body makes, with the locals live where it runs.
     mutations: Vec<Mutation<'a>>,
-    /// Assignments to a place of an in-place type, decided once every reference
-    /// this body takes is known.
-    assign_sites: Vec<AssignSite<'a>>,
     /// Whether a call's result can hold the storage an argument refers to.
     reach: &'a StorageReach<'a>,
     returns_owned: &'a FuncKeySet,
-    list_element_assigns: &'a FuncKeySet,
     capacity_reads: &'a FuncKeySet,
 }
 
@@ -2097,8 +1796,7 @@ impl<'a> Analyzer<'a> {
         };
         // What a reference hands over is the storage it names; any other value lands
         // in the result whole.
-        let Some((ty, fresh)) =
-            result_type.filter(|_| self.type_table.is_spelled_reference(arg.type_id))
+        let Some((ty, fresh)) = result_type.filter(|_| self.type_table.is_reference(arg.type_id))
         else {
             return landing(true);
         };
@@ -2253,8 +1951,6 @@ impl<'a> Analyzer<'a> {
         }
     }
 
-    /// Answer each deferred bounded retention against the liveness and the
-    /// escapes now known, and say whether that marked anything new.
     /// What hands a holder's value on to another local, and the storage
     /// readable anywhere: a local a reference outlives, or whose value went out
     /// of sight, and everything its value was read out of.
@@ -2283,79 +1979,8 @@ impl<'a> Analyzer<'a> {
         (holds, readable_storage(paths, &anywhere))
     }
 
-    /// Mark the assignments that write in place, each turning the writes it
-    /// recorded from a repoint into a write inside the storage. Every place asks
-    /// the references this body takes to it before the assignment: one a holder
-    /// outlives, or one whose holder is readable after the assignment. A place
-    /// past a reference is the caller's as well, so it also asks the references
-    /// other bodies may hold across the call that reaches this one.
-    fn mark_in_place_assigns(
-        &mut self,
-        func: &TirFunction,
-        paths: &IndexMap<u32, Vec<AccessPath>>,
-        reference_copies: &[(u32, u32)],
-        observed: &ObservedFields,
-        references: &ReferencePoints,
-    ) {
-        let (holds, readable_anywhere) = self.holder_graph(paths, reference_copies);
-        for site in &self.assign_sites {
-            let Some(root) = site.root else {
-                site.node.mark(|marks| marks.in_place = true);
-                for m in site.mutations.clone() {
-                    self.mutations[m].rebinds_place = false;
-                }
-                continue;
-            };
-            let external = site.through_ref || is_reference_local(func, root, self.type_table);
-            if !external && !references.referenced_at(root, site.node) {
-                continue;
-            }
-            let readable = readable_storage(paths, &site.live);
-            // Which of the root's fields a reference still holds after the site:
-            // `None` stands for the whole root, or a reference too imprecise to
-            // name a field.
-            let held: IndexSet<Option<u32>> = self
-                .pending_bounded
-                .iter()
-                .filter(|(pinned, _, destinations)| {
-                    *pinned == root
-                        && holders_of(destinations, &holds).iter().any(|holder| {
-                            readable.contains(holder) || readable_anywhere.contains(holder)
-                        })
-                })
-                .map(|(_, field, _)| *field)
-                .chain(self.escaped_fields(root))
-                .collect();
-            // A reference naming no field may be one taken through a call
-            // (`&hs[0].p`, an iterator) that holds any field, so it counts for
-            // every place under the root. An element of a `List` this body
-            // received by reference may be held by its caller.
-            let in_place = match site.top {
-                None => !held.is_empty(),
-                Some(top) => held.contains(&Some(top)) || held.contains(&None),
-            } || (external
-                && site.last.map_or(site.element, |(owner, field)| {
-                    observed.contains(owner, field)
-                }));
-            if in_place {
-                site.node.mark(|marks| marks.in_place = true);
-                for m in site.mutations.clone() {
-                    self.mutations[m].rebinds_place = false;
-                }
-            }
-        }
-    }
-
-    /// The fields of `root` a reference that outlives the frame reaches, `None`
-    /// for the whole root.
-    fn escaped_fields(&self, root: u32) -> Vec<Option<u32>> {
-        match self.ref_escaped.get(&root) {
-            None => Vec::new(),
-            Some(FieldEscape::Whole) => vec![None],
-            Some(FieldEscape::Fields(fields)) => fields.iter().map(|f| Some(*f)).collect(),
-        }
-    }
-
+    /// Answer each deferred bounded retention against the liveness and the
+    /// escapes now known, and say whether that marked anything new.
     fn resolve_pending_bounded(
         &mut self,
         paths: &IndexMap<u32, Vec<AccessPath>>,
@@ -2510,7 +2135,7 @@ impl<'a> Analyzer<'a> {
         else {
             // A reference handed on is written through, confined or not.
             if let TirExprKind::Local { index, .. } = &arg.kind
-                && !self.type_table.is_spelled_reference(arg.type_id)
+                && !self.type_table.is_reference(arg.type_id)
                 && !ref_receiver
                 && callee.is_some_and(|(c, position)| {
                     self.confined_params.is_confined(c, position as usize)
@@ -3574,8 +3199,7 @@ impl<'a> Analyzer<'a> {
             for (pos, arg) in exprs.iter().enumerate() {
                 // The callee owns a value handed whole, so what it writes
                 // there says nothing of what the value refers to.
-                let by_ref =
-                    pos == 0 && ref_receiver || self.type_table.is_spelled_reference(arg.type_id);
+                let by_ref = pos == 0 && ref_receiver || self.type_table.is_reference(arg.type_id);
                 let lands = if by_ref {
                     self.call_lands(func, arg, pos as u32)
                 } else {
@@ -3584,9 +3208,7 @@ impl<'a> Analyzer<'a> {
                 self.handed.push(lands);
             }
             if let Some(receiver) = mutated_receiver {
-                let start = self.mutations.len();
                 self.record_call_mutation(func, receiver, receiver, 0, live);
-                self.note_element_site(call, func, receiver, start, live);
             }
             // `walk_call_arg` records a `&mut place` argument's writes,
             // and the branch above a mutated receiver's.
@@ -3654,11 +3276,7 @@ impl<'a> Analyzer<'a> {
                             .entry(*index)
                             .or_default()
                             .push((**value).clone());
-                        // A whole-local assignment repoints the binding unless
-                        // `mark_in_place_assigns` finds a holder of its storage.
-                        let start = self.mutations.len();
-                        self.mark_local_mutated(*index, true, live);
-                        self.note_assign_site(expr, target, start, live);
+                        self.mark_local_mutated(*index, !expr.marks().in_place, live);
                     }
                     self.kill_local(*index, live);
                     if record {
@@ -3667,9 +3285,7 @@ impl<'a> Analyzer<'a> {
                     self.walk_stored_value(*index, value, live, record);
                 } else {
                     if record {
-                        let start = self.mutations.len();
                         self.record_assign(target, live);
-                        self.note_assign_site(expr, target, start, live);
                     }
                     let overwritten = overwritten_field(target);
                     if let Some((root, field, owner)) = overwritten {
@@ -3888,7 +3504,7 @@ fn reference_escape(expr: &TirExpr, type_table: &TypeTable) -> Option<(u32, Opti
     ) {
         return None;
     }
-    if !type_table.is_spelled_reference(expr.type_id) {
+    if !type_table.is_reference(expr.type_id) {
         return None;
     }
     Some((root_local(expr)?, top_field_of(expr)))
@@ -4243,7 +3859,7 @@ impl MoveEligible {
             read: |local: u32, local_type: Option<TypeId>, moved: bool, _: &TirExpr| {
                 let moved = moved
                     && local_type.is_some_and(|t| {
-                        needs_value_copy(t, type_table) && !type_table.is_spelled_reference(t)
+                        needs_value_copy(t, type_table) && !type_table.is_reference(t)
                     });
                 reads
                     .entry(local)

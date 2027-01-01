@@ -359,7 +359,7 @@ impl Walk<'_> {
                         _ => receiver,
                     };
                     let mut taken = self.taken(Copier::Slice, source)?;
-                    if self.type_table.is_spelled_reference(source.type_id) {
+                    if self.type_table.is_reference(source.type_id) {
                         taken.place.steps.push(Step::Deref);
                     }
                     Some(taken)

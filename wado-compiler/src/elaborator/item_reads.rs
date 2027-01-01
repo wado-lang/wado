@@ -161,7 +161,7 @@ fn types_at(facts: &BodyFacts, id: AstId, found: &mut Vec<TypeId>) {
         found.push(dispatch.return_type);
     }
     if let Some(walk) = facts.for_of_iterator.get(&id) {
-        found.extend([walk.operand_type, walk.item_type, walk.iter_type]);
+        found.extend([walk.item_type, walk.iter_type]);
     }
     if let Some(walk) = facts.for_of_index_walks.get(&id) {
         found.push(walk.item_type);

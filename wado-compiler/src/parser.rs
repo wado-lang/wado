@@ -6795,12 +6795,10 @@ impl Parser {
         } else {
             (None, first_type)
         };
-        if let Type::Reference(inner) | Type::MutReference(inner) = &ty
-            && matches!(**inner, Type::Reference(_) | Type::MutReference(_))
-        {
+        if matches!(ty, Type::Reference(_) | Type::MutReference(_)) {
             return Err(self.error_at_span(
                 target_span,
-                "an impl is written for a type or one reference to it, not a reference to a reference",
+                "an impl is written for a type, and a `&` is none: write it for the type itself",
             ));
         }
 

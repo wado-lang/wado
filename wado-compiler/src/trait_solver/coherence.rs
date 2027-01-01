@@ -115,7 +115,7 @@ fn is_unbounded_value_blanket(def: &ImplDef) -> bool {
 #[cfg(test)]
 mod tests {
     use super::super::program::{ArgDefault, Asked, AssocId, ParamDef, TraitDef, TypeDeclId};
-    use super::super::testing::{Builder, bounded, concrete, decl, ref_to};
+    use super::super::testing::{Builder, bounded, concrete, decl};
     use super::*;
 
     /// A program of these impls, at ids in order.
@@ -358,14 +358,6 @@ mod tests {
             coherence_errors(&p),
             vec![CoherenceError::UnboundedValueBlanket { impl_: ImplId(0) }]
         );
-    }
-
-    /// A reference blanket binds the parameter under a `&`, so the bound is not
-    /// what selects it and an unbounded one is a different question.
-    #[test]
-    fn an_unbounded_reference_blanket_is_not_this_error() {
-        let p = program([bounded(TR, ref_to(SolverType::Param(0)), vec![])]);
-        assert_eq!(coherence_errors(&p), vec![]);
     }
 
     /// An unbounded blanket is still one impl of its pair, so the two checks do

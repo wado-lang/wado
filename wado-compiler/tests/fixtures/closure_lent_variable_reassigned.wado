@@ -1,0 +1,28 @@
+struct P { a: i32, b: i32 }
+
+test "assigned between two calls" {
+    let mut x = P { a: 1, b: 2 };
+    let mut bump = || x.a += 1;
+    bump();
+    x = P { a: 10, b: 20 };
+    bump();
+    assert x.a == 11;
+}
+
+test "assigned in a loop" {
+    let mut x = P { a: 1, b: 2 };
+    let mut bump = || x.a += 1;
+    for let i of 0..<2 {
+        bump();
+        x = P { a: 10 * i, b: 20 };
+    }
+    assert x.a == 10;
+}
+
+test "assigned after" {
+    let mut x = P { a: 1, b: 2 };
+    let mut bump = || x.a += 1;
+    bump();
+    x = P { a: 10, b: 20 };
+    assert x.a == 10;
+}

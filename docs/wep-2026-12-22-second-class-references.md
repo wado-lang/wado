@@ -6,9 +6,6 @@
 > — Graydon Hoare, the creator of Rust, quoted in
 > [Second-Class References](https://borretti.me/article/second-class-references/)
 
-Status: adopted, and not implemented yet. The specification states the model this
-replaces until the [roadmap](#roadmap) reaches each rule.
-
 ## Context
 
 Wado took Rust's spelling and made `&x` a value that names a place. Wasm GC has
@@ -497,7 +494,7 @@ examples there quote fixtures that compile.
 - [x] A reference is no type: a `&` anywhere but in a lend is an error, and the
   unary `*`, `Ref`, `RefMut`, the `impl`s for `&T` and `&mut T`, `lost_write`,
   and what `stale_reference` said of a `&` are gone.
-- [ ] The analyses that existed for stored references are deleted, and so is
+- [x] The analyses that existed for stored references are deleted, and so is
   what the compiler did for an `impl` for a reference, a newtype over one, a
   reference to a reference, reborrowing, and the affinity of `&mut`.
 - [ ] The first promises of no copy enter the specification.

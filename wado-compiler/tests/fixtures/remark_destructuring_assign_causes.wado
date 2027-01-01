@@ -28,8 +28,8 @@ fn reference_readable() -> i32 {
 }
 
 fn not_owned(rs: &mut List<List<i32>>, x: &mut List<i32>) -> i32 {
-    [rs[0], x] = [x, rs[0]];
-    return rs.len();
+    [rs[0], x] = [x, rs[0]]; x[0] = 5; rs[0][0] += 1;
+    return rs[0][0];
 }
 
 fn other_container() -> i32 {
@@ -78,8 +78,8 @@ impl IndexSwap<String> for Shelf {
 
 fn no_index_swap() -> i32 {
     let mut s = Shelf { rows: rows() };
-    [s[0], s[1]] = [s[1], s[0]];
-    return s.rows.len();
+    [s[0], s[1]] = [s[1], s[0]]; s.rows[0][0] = 5;
+    return s.rows[1][0] + 1;
 }
 
 global mut SHELF: List<List<i32>> = [];
@@ -111,12 +111,12 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "3 2 2\n4 1 1 2\n1 1 3\n",
+    "stdout": "3 2 4\n4 1 1 2\n1 1 3\n",
     "remarks": {
         "O2": [
             {"contains": [":17:5 remark: a copy of", "\n  note: the right side is not a permutation of the targets"]},
-            {"contains": [":26:5 remark: a copy of", "\n  note: a reference to a target is readable after the statement"]},
-            {"contains": [":31:22 remark: a copy of", "\n  note: a target is not owned, and the statement is not a transposition within one container"]},
+            {"contains": [":26:5 remark: a copy of", "\n  note: a closure is lent a target"]},
+            {"contains": [":31:5 remark: a copy of", "\n  note: a target is not owned, and the statement is not a transposition within one container"]},
             {"contains": [":38:5 remark: a copy of", "\n  note: the two subscripts name different containers, or one the compiler cannot show to be the same"]},
             {"contains": [":46:5 remark: a copy of", "\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it"]},
             {"contains": [":52:5 remark: a copy of", "\n  note: an index reads a mutable global, an index local is referenced or captured, or a reference the container is reached through is held where something else may rebind it"]},

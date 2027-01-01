@@ -11,7 +11,7 @@ use crate::tir::{
     CallArg, FunctionRef, LetStorage, ResolvedType, StructDef, StructFields, TirBinaryOp, TirBlock,
     TirExpr, TirExprKind, TirField, TirFunction, TirLiteralPattern, TirLocal, TirMatchArm,
     TirPattern, TirStmt, TirStmtKind, TirStructPatternField, TirUnaryOp, TypeId, bool_block,
-    bool_op, deref_to_matched, struct_fields,
+    bool_op, deref_to_held, struct_fields,
 };
 use crate::tir_place::step;
 use crate::tir_visitor::for_each_block_result;
@@ -28,7 +28,7 @@ fn coerce_value_to_binding(
     type_table: &TypeTable,
     span: Span,
 ) -> TirExpr {
-    if type_table.is_spelled_reference(value.type_id) {
+    if type_table.is_reference(value.type_id) {
         return value;
     }
     match type_table.get(binding_type) {
@@ -430,7 +430,7 @@ impl<'a> PatternLowerer<'a> {
         out: &mut Vec<TirStmt>,
         type_table: &TypeTable,
     ) -> (TirExpr, TypeId) {
-        let read = deref_to_matched(self.pattern_base(value, span, out, type_table), type_table);
+        let read = deref_to_held(self.pattern_base(value, span, out, type_table), type_table);
         let matched = read.type_id;
         (read, matched)
     }
@@ -454,7 +454,7 @@ impl<'a> PatternLowerer<'a> {
             elem_type,
             span,
         );
-        (index, name, deref_to_matched(local, type_table))
+        (index, name, deref_to_held(local, type_table))
     }
 
     /// A refutable pattern as a binding of a fresh local of `ty` and the
@@ -1421,8 +1421,7 @@ impl<'a> PatternLowerer<'a> {
                 writable
             }
             _ => step(expr).is_some_and(|(_, inner)| {
-                type_table.is_spelled_reference(inner.type_id)
-                    || self.place_is_writable(inner, type_table)
+                type_table.is_reference(inner.type_id) || self.place_is_writable(inner, type_table)
             }),
         }
     }
@@ -1477,7 +1476,7 @@ impl<'a> PatternLowerer<'a> {
         let name = self.next_temp_name();
         let type_id = value.type_id;
         // A temp holding a reference names the scrutinee's storage, not its own.
-        let aliases_scrutinee = type_table.is_spelled_reference(type_id);
+        let aliases_scrutinee = type_table.is_reference(type_id);
         if !aliases_scrutinee {
             self.owned_temps.insert(local_index);
         }
@@ -1690,7 +1689,7 @@ impl<'a> PatternLowerer<'a> {
 
                 // Match ergonomics: peel Ref / MutRef off the scrutinee
                 let old = scrutinee.take();
-                *scrutinee.as_mut() = deref_to_matched(old, type_table);
+                *scrutinee.as_mut() = deref_to_held(old, type_table);
                 let scrutinee_type_id = scrutinee.type_id;
 
                 let unsigned = type_table.is_unsigned_int(scrutinee_type_id);

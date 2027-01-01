@@ -7,7 +7,6 @@ use crate::ast;
 use crate::compiler_host::CompilerHost;
 use crate::compiler_item::CompilerItem;
 use crate::format_spec::{self, FormatKind};
-use crate::synthesis::template::interpolation_dispatch_type;
 use crate::tir::{ResolvedType, TypeId};
 
 use super::Elaborator;
@@ -85,12 +84,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if kind == FormatKind::Inspect {
             return;
         }
-        let receiver = interpolation_dispatch_type(
-            hole_type,
-            kind,
-            &self.tysys.trait_env,
-            &self.tysys.type_table.borrow(),
-        );
+        let receiver = (self.tysys.type_table.borrow()).peel_refs(hole_type);
         if matches!(
             self.tysys.type_table.borrow().get(receiver),
             ResolvedType::Error | ResolvedType::Unknown
