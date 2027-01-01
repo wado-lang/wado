@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798845257240,
+  "lastUpdate": 1798846232114,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109925,6 +109925,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/999d7501a52846219d425a14dcf65a60ad0c55ff"
         },
         "date": 1798845256002,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e85283f18181d745f2669281c66cf72723aad7db",
+          "message": "Merge pull request #3482 from wado-lang/gfx/kind-ride-243e4a\n\ndocs: bugs in references and closures are fixed like any other",
+          "timestamp": "2027-01-01T22:20:22Z",
+          "tree_id": "d05fd6c82b4e4ce87ebbd1f2e26d41390f538228",
+          "url": "https://github.com/wado-lang/wado/commit/e85283f18181d745f2669281c66cf72723aad7db"
+        },
+        "date": 1798846231460,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
