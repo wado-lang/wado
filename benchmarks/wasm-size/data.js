@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798788346440,
+  "lastUpdate": 1798791714536,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109221,6 +109221,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a13795f47ff904603f583e0ee1e96e60eeb592ef"
         },
         "date": 1798788345690,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b6b3d6e2426bd6b7058f25f6de93179558bfc066",
+          "message": "Merge pull request #3464 from wado-lang/gfx/gc-keeps-incremental\n\nperf(hooks): rebuild in 2.5 minutes instead of 9 after a small compiler edit",
+          "timestamp": "2027-01-01T06:46:44Z",
+          "tree_id": "ade3d46c0c2b93a2e361418005d609497cc8c91d",
+          "url": "https://github.com/wado-lang/wado/commit/b6b3d6e2426bd6b7058f25f6de93179558bfc066"
+        },
+        "date": 1798791713748,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
