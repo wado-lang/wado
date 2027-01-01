@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798822865011,
+  "lastUpdate": 1798825990929,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109793,6 +109793,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/91eb17f4359f4f36b1bf450fbd10500e12b1ec6d"
         },
         "date": 1798822864393,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "16b2564247fbfc5b63fd1e85c652e3ea3e3055d6",
+          "message": "Merge pull request #3481 from wado-lang/loam-gemma4-speed\n\nperf(loam)!: Gemma 4 E2B on WebGPU runs 43% faster than onnxruntime",
+          "timestamp": "2027-01-01T15:29:25Z",
+          "tree_id": "ff7cb00d8c4b709eb50b06bc2a26ba12d2cdd05d",
+          "url": "https://github.com/wado-lang/wado/commit/16b2564247fbfc5b63fd1e85c652e3ea3e3055d6"
+        },
+        "date": 1798825990257,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
