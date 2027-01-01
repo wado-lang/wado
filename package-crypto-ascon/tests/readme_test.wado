@@ -1,12 +1,13 @@
 use { AsconAead128Key } from "wado-lang:crypto-ascon";
 
 test "seals a message and opens it" {
-    let key = AsconAead128Key::generate();
+    // Make a key once, and store its 16 bytes as a secret.
+    let stored = AsconAead128Key::generate().to_bytes();
 
-    // The second argument is not encrypted, only held to what sealed it.
+    let key = AsconAead128Key::from_bytes(&stored).unwrap();
     let sealed = key.seal(&"a secret", &"session/42");
 
-    let opened = key.open(&sealed, &"session/42").unwrap();
-    assert String::from_utf8(opened) == "a secret";
+    assert key.open(&sealed, &"session/42") == Option::Some(b"a secret");
+    // It was sealed for session 42, so it does not open for session 43.
     assert key.open(&sealed, &"session/43") matches { null };
 }

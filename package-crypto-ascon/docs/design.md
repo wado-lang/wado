@@ -31,6 +31,23 @@ came.
 The tag is always 128 bits. SP 800-232 §4.2.1 allows a shorter one, which is
 easier to forge.
 
+## The Standard Judges the Code
+
+The package has two implementations of the algorithm, for two readers.
+
+- `src/` is for the machine. It works on 64-bit words and gathers the terms of
+  the S-box.
+- `tests/conformance/` is for a person holding the standard. It works on bit
+  strings and follows Algorithms 1 to 4 line by line, in the standard's names. It
+  makes no step faster, since a shortcut is a place for a mistake to hide.
+
+NIST's vectors judge the transcription, and the transcription judges the package.
+Where the standard prints something twice, as it does the S-box, the padding and
+the initial value, a test compares the two forms.
+
+Where the two implementations disagree, the standard's text decides. Code written
+by another project never does, so no test holds an expected value from one.
+
 ## Security
 
 ### The Threat Model

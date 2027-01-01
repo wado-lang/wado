@@ -87,5 +87,13 @@ fn accept(token: String, now: i64, key: &P384PublicKey) -> Result<Proof, JwtErro
 serialized with `core:json`, comes from a key through `from`, and becomes one
 through `P384PublicKey::try_from` or `P384PrivateKey::try_from`.
 
+## Why You Can Trust the Result
+
+[`tests/conformance/`](./tests/conformance/) holds the package to RFC 7515,
+7517, 7518, 7519 and 8725, one file for each. A test quotes the sentence of the RFC it checks, so you can read
+the two together. The file fails when a MUST, SHALL or REQUIRED of its RFC is
+neither quoted by a test nor listed with the reason it has none. So a
+requirement cannot be missed silently.
+
 [`docs/design.md`](./docs/design.md) says what the package protects against and
 what it leaves to you. [`TODO.md`](./TODO.md) lists what it cannot do yet.

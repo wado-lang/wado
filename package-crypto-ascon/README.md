@@ -1,8 +1,10 @@
 # crypto-ascon — authenticated encryption
 
-Encrypts a message under a secret key, so that only the key reads it and no one
-alters it unnoticed. The algorithm is Ascon-AEAD128, which NIST standardized in
-[SP 800-232](https://doi.org/10.6028/NIST.SP.800-232).
+Encrypts a message with a secret key. Without the key, nobody can read the
+message, and nobody can change it without `open` noticing.
+
+The algorithm is Ascon-AEAD128, a NIST standard
+([SP 800-232](https://doi.org/10.6028/NIST.SP.800-232)).
 
 <!-- {"source": "./tests/readme_test.wado"} -->
 
@@ -10,38 +12,66 @@ alters it unnoticed. The algorithm is Ascon-AEAD128, which NIST standardized in
 use { AsconAead128Key } from "wado-lang:crypto-ascon";
 
 test "seals a message and opens it" {
-    let key = AsconAead128Key::generate();
+    // Make a key once, and store its 16 bytes as a secret.
+    let stored = AsconAead128Key::generate().to_bytes();
 
-    // The second argument is not encrypted, only held to what sealed it.
+    let key = AsconAead128Key::from_bytes(&stored).unwrap();
     let sealed = key.seal(&"a secret", &"session/42");
 
-    let opened = key.open(&sealed, &"session/42").unwrap();
-    assert String::from_utf8(opened) == "a secret";
+    assert key.open(&sealed, &"session/42") == Option::Some(b"a secret");
+    // It was sealed for session 42, so it does not open for session 43.
     assert key.open(&sealed, &"session/43") matches { null };
 }
 ```
 
-- `open` answers `null` for a wrong key, other associated data, or a message
-  altered anywhere. It does not say which.
-- The associated data says what a message is for, such as whose it is or which
-  format it has. Pass `&""` where there is nothing to say.
-- A sealed message is 32 bytes longer than the message: the nonce (16 bytes),
-  the ciphertext, and the tag (16 bytes).
-- `AsconAead128Key::from_bytes` and `to_bytes` carry a key as 16 bytes. Debug
-  output leaves them out.
+## The API
 
-## What You Owe
+| Call                             | Gives                                                 |
+| -------------------------------- | ----------------------------------------------------- |
+| `generate()`                     | a new random key                                      |
+| `from_bytes(bytes)`              | the key, or `null` where there are not 16 bytes       |
+| `to_bytes()`                     | the key's 16 bytes                                    |
+| `seal(message, associated_data)` | the encrypted message, 32 bytes longer than `message` |
+| `open(sealed, associated_data)`  | the message, or `null`                                |
 
-- A key is 16 bytes from a cryptographic random source, as `generate` makes it.
-  A password, or a hash of one, is not a key.
-- A key is for this package alone, and stays secret.
-- A key seals and opens less than 2^54 bytes in all. Replace it before that.
+The API leaves out every choice that could make the encryption unsafe.
 
-## What It Does Not Hide
+- **You never pick a nonce.** The cipher needs a number that is never used twice
+  with one key, and using one twice breaks it. `seal` draws a new random one each
+  time and puts it in the result.
+- **You never see a message that failed the check.** `open` gives the whole
+  message or `null`. It gives no reason, since a reason helps an attacker.
+- **You always say what a message is for.** That is the associated data. It is
+  not encrypted and not in the result. `open` must get the same bytes, so a
+  message sealed for one purpose cannot be passed off as another. Pass `&""`
+  where there is only one purpose.
+- **There is nothing to configure.** One algorithm, one key length and one tag
+  length, each at full strength.
 
-- How long a message is, to the byte.
-- That a sealed message is sent a second time. Put a time or a counter in the
-  message where that matters.
+## Using It Safely
 
-[`docs/design.md`](./docs/design.md) says what the package protects against, and
-[`TODO.md`](./TODO.md) lists what it cannot do yet.
+- Make keys with `generate`. A password, or the hash of one, is not a key.
+- Use a key for nothing but this package.
+- Replace a key before it has processed 2^54 bytes.
+- The length of a message is visible.
+- An attacker can send an old sealed message again. Put a time or a counter in
+  the message where that matters.
+
+## Why You Can Trust the Result
+
+The tests hold the package to the text of the standard, in two steps.
+
+1. [`tests/conformance/`](./tests/conformance/sp800_232.wado) writes the
+   standard's algorithms a second time, as plainly as the standard prints them:
+   the same steps and the same names, one bit at a time. You can read the two
+   side by side. NIST's official test vectors check this transcription.
+2. The package, which is written to be fast, must then give the same bytes as the
+   transcription. The tests try every length from 0 to 33 bytes, of the message
+   and of the associated data.
+
+Test vectors alone would leave most lengths untested. The transcription gives
+an expected result for any input, and anyone who can read the standard can check
+it.
+
+[`docs/design.md`](./docs/design.md) explains the design and what the package
+protects against. [`TODO.md`](./TODO.md) lists what it cannot do yet.
