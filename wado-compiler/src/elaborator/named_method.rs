@@ -322,37 +322,24 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Whether a trait impl the call site can name answers `method_name` on
-    /// `receiver` at a link nearer than `inherent_link`.
+    /// Whether a trait impl the call site can name, a blanket included, answers
+    /// `method_name` on `receiver` at a link nearer than `inherent_link`.
     fn trait_answers_before(
         &self,
         receiver: TypeId,
         method_name: &str,
         inherent_link: u32,
     ) -> bool {
-        inherent_link > 0
-            && self
-                .trait_answering_link(receiver, method_name, None)
-                .is_some_and(|link| link < inherent_link)
-    }
-
-    /// The nearest link of `receiver`'s newtype chain where an impl the call
-    /// site can name answers `method_name`, blankets included: an impl of
-    /// `trait_` where one is given.
-    fn trait_answering_link(
-        &self,
-        receiver: TypeId,
-        method_name: &str,
-        trait_: Option<DefId>,
-    ) -> Option<u32> {
-        self.tysys.selection_solver()?.answering_link(
-            &self.tysys,
-            &self.annotate_ctx,
-            self.frame_module(),
-            receiver,
-            method_name,
-            trait_,
-        )
+        let nearest = || {
+            self.tysys.selection_solver()?.answering_link(
+                &self.tysys,
+                &self.annotate_ctx,
+                self.frame_module(),
+                receiver,
+                method_name,
+            )
+        };
+        inherent_link > 0 && nearest().is_some_and(|link| link < inherent_link)
     }
 
     /// What `Type::method(…)` names. The spelled type answers the name once,
