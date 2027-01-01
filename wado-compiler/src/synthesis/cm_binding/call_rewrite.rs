@@ -16,15 +16,7 @@ use crate::module_source::ModuleSource;
 use crate::name::DeclaredHead;
 use crate::package::Package;
 use crate::tir::{
-<<<<<<< HEAD
-    CallArg, FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, deref_to_layers,
-||||||| f216053bd99
-    CallArg, FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, TirModule,
-    deref_to_layers,
-=======
-    CallArg, FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, TirModule,
-    deref_to_held,
->>>>>>> origin/main
+    CallArg, FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, deref_to_held,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;

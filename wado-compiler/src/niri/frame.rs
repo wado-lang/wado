@@ -1432,13 +1432,7 @@ impl Interpreter<'_> {
         // reference — would leave the snapshot standing for a value the program
         // no longer holds. The writes it performs are still applied; only its
         // result is refused.
-<<<<<<< HEAD
-        let returns_reference = self.type_table.is_spelled_reference(callee.result());
-||||||| f216053bd99
-        let returns_reference = self.type_table.is_spelled_reference(callee.return_type);
-=======
-        let returns_reference = self.type_table.is_reference(callee.return_type);
->>>>>>> origin/main
+        let returns_reference = self.type_table.is_reference(callee.result());
 
         let mut bound: Vec<(u32, Value)> = Vec::with_capacity(args.len());
         let mut targets: Vec<(u32, u32, Vec<u32>)> = Vec::new();
