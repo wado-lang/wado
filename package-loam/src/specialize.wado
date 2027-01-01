@@ -148,35 +148,35 @@ pub fn keep_outputs(graph: &mut Graph<Node>, names: &List<String>) -> Result<(),
     return Result::Ok(());
 }
 
-/// `output` cut to its last position along `axis`, as a language model's next
-/// token reads only the last position's logits. The cut moves back through the
-/// nodes that compute each position along that axis from the same position of
-/// their operands, so those compute the one position kept: an elementwise
-/// operator, a reduction keeping the axis, and a product, quantized or not,
-/// along its rows.
+/// `output` cut to its last position, as a language model's next token reads only
+/// the last position's logits. Positions run along the axis before the last,
+/// which holds what each position is. The cut moves back through the nodes that
+/// compute each position from the same position of their operands, so those
+/// compute the one position kept: an elementwise operator, a reduction keeping
+/// the axis, and a product, quantized or not, along its rows.
 /// `checked` is what checking the graph as it stands found: each operand's
 /// rank, the axes that broadcast, and the values stage 0 folds.
-pub fn keep_last(
-    graph: &mut Graph<CoreNode>,
-    checked: &Checked,
-    output: &String,
-    axis: i32,
-) -> Result<(), OptionConflict> {
-    let [at, rank] = output_with_axis("last", &graph, &checked, &output, axis)?;
+pub fn keep_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String) -> Result<(), OptionConflict> {
+    let [at, rank] = output_with_rank("last", &graph, &checked, &output)?;
+    if rank < 2 {
+        return conflict("last", `${output} is of rank ${rank}, and its positions run along the axis before the last`);
+    }
     let whole = renamed_output("last", &graph, &output, "all of it", "whole")?;
-    cut_last(&mut graph, &checked, &output, whole, axis - rank);
-    declare_unit_axis(&mut graph, at, axis);
+    cut_last(&mut graph, &checked, &output, whole);
+    declare_unit_axis(&mut graph, at, rank + POSITIONS);
     return Result::Ok(());
 }
 
-/// The place among `graph`'s outputs of `output`, which `option` names along
-/// `axis`, and its rank.
-fn output_with_axis<N>(
+/// The axis positions run along, counted from the end.
+global POSITIONS: i32 = -2;
+
+/// The place among `graph`'s outputs of `output`, which `option` names, and its
+/// rank.
+fn output_with_rank<N>(
     option: String,
     graph: &Graph<N>,
     checked: &Checked,
     output: &String,
-    axis: i32,
 ) -> Result<[i32, i32], OptionConflict> {
     let Some(at) = graph.outputs.position(&|vi| vi.name == output) else {
         return conflict(option, `the graph declares no output ${output}`);
@@ -187,11 +187,7 @@ fn output_with_axis<N>(
             `${output} is ${graph.outputs[at].form.typed(graph.outputs[at].dtype)}, and has no axes`,
         );
     };
-    let rank = shape.rank();
-    if axis < 0 || axis >= rank {
-        return conflict(option, `${output} has ${rank} axes, and no axis ${axis}`);
-    }
-    return Result::Ok([at, rank]);
+    return Result::Ok([at, shape.rank()]);
 }
 
 /// The output at `at` declared at extent 1 along `axis`, where it declares its
@@ -214,7 +210,10 @@ pub fn take_arg_max(
     output: &String,
     axis: i32,
 ) -> Result<(), OptionConflict> {
-    let [at, _] = output_with_axis("arg_max", &graph, &checked, &output, axis)?;
+    let [at, rank] = output_with_rank("arg_max", &graph, &checked, &output)?;
+    if axis < 0 || axis >= rank {
+        return conflict("arg_max", `${output} has ${rank} axes, and no axis ${axis}`);
+    }
     let element = checked.elements[output];
     let ranked = ComputedOp::ArgMax(Ranking { axis, keep: true });
     if !ranked.facts().computes.unwrap().admits(element) {
@@ -284,8 +283,9 @@ fn rename_computed(graph: &mut Graph<CoreNode>, tensor: &String, to: String) {
     graph.nodes[at].results[place] = to;
 }
 
-/// `output` cut to its last position along `axis`, counted from the end.
-fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, whole: String, axis: i32) {
+/// `output` cut to its last position along [`POSITIONS`].
+fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, whole: String) {
+    let axis = POSITIONS;
     let shapes = checked.shapes;
     let uses = Uses::of(&graph);
     // A node computes one position where every value it writes is read only at

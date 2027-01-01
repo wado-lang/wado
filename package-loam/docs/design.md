@@ -152,7 +152,8 @@ shares by name with other inputs. A cache that holds fewer positions than the
 mask says breaks it too. The code that calls the model can keep all of these. A
 user of a server chooses the rest: an image of odd height, say, that a graph
 halves, doubles and adds to itself. A `room` below 0, or `steps` below 1, is such
-a length, since a server may take either from its user.
+a length, since a server may take either from its user. So is an input taken as
+a length that is below its least or past 2^26.
 Where the specification says what an operator gives, as for an image that does
 not decode, the model gives that instead of an error.
 
@@ -260,6 +261,12 @@ run knows is as long as the host counts too, so a `Slice` between such bounds
 gathers the positions of one, and a function that computes with a length reads
 the extent of one. A counted length that must equal a number owes that it does,
 since no caller's `dims` could bind it.
+
+An input that is itself such a number, as a model's count of the logits to keep
+is, needs no stage of its own: the run knows it before the pass begins. Loam
+takes it as a length, like an input's extent, where the graph names a dimension
+after it and the pass is then one program. The caller still passes the number.
+It is 0 or more, or 1 or more where a `Slice` counts that many from the end.
 
 `Kept` is one of the host operations, `HostOp`, which no device computes.
 `Image` is another: the host decodes a file into an image, by `wado-lang:imager`,
@@ -601,9 +608,10 @@ int8, so the oracle runs a model without the attribute, as `exact` in
 
 No device unpacks a weight when it loads.
 
-- `CpuBackend` dequantizes one row of the weight at a time, rounded as the
-  decomposition rounds it and summed as `dot_general` sums, so it computes the
-  decomposition's bits.
+- `CpuBackend` reads the weight where linear memory holds it, and dequantizes a
+  row at a time in 128-bit SIMD. It rounds a value to a bf16 in a bf16 graph. In
+  an f16 graph a value stays an f32, so it parts from the decomposition's by the
+  rounding to the half.
 - `WebGpuBackend` holds a `u8` tensor four bytes to a word. The product runs
   one workgroup per output column and eight input rows, each lane unpacking
   every 256th byte of the column. The gather runs one invocation per output
@@ -617,7 +625,7 @@ Vulkan and on XLA's CPU plugin. Every row picks onnxruntime's tokens.
 
 | Run, in `example/gemma3-270m/`         | "Hello, my name is" | The France prompt |
 | -------------------------------------- | ------------------- | ----------------- |
-| `wado run --collector drc q4_cpu.wado` | 0.0000777           | 0.000122          |
+| `wado run --collector drc q4_cpu.wado` | 0.0000873           | 0.0000968         |
 | `wado run-webgpu q4_webgpu.wado`       | 0.0000758           | 0.000104          |
 | `wado run-pjrt -O2 q4_pjrt.wado`       | 0.0000820           | 0.000102          |
 
@@ -626,7 +634,7 @@ onnxruntime's as the fp16 export's. Every row picks onnxruntime's tokens.
 
 | Run, in `example/gemma3-270m/`            | "Hello, my name is" | The France prompt |
 | ----------------------------------------- | ------------------- | ----------------- |
-| `wado run --collector drc q4f16_cpu.wado` | 0.109               | 0.0781            |
+| `wado run --collector drc q4f16_cpu.wado` | 0.156               | 0.102             |
 | `wado run-webgpu q4f16_webgpu.wado`       | 0.141               | 0.102             |
 | `wado run-pjrt -O2 q4f16_pjrt.wado`       | 0.141               | 0.0703            |
 

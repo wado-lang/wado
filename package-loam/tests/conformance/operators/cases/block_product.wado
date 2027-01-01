@@ -85,6 +85,128 @@ impl OperatorCase for NBits2FloatZerosBiasCase {
     }
 }
 
+use NBitsListedScalesGraph from "../NBitsListedScales.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsListedScalesCase {
+}
+
+impl OperatorCase for NBitsListedScalesCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsListedScales.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = NBitsListedScalesGraph::Model::new(NBitsListedScalesGraph::Params::embedded(&mut backend));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NBitsListedScalesGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsListedScalesGraph::Params::embedded(&mut cpu);
+        let output = NBitsListedScalesGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsListedZerosGraph from "../NBitsListedZeros.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsListedZerosCase {
+}
+
+impl OperatorCase for NBitsListedZerosCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsListedZeros.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = NBitsListedZerosGraph::Model::new(NBitsListedZerosGraph::Params::embedded(&mut backend));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NBitsListedZerosGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsListedZerosGraph::Params::embedded(&mut cpu);
+        let output = NBitsListedZerosGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsListedFloatZerosGraph from "../NBitsListedFloatZeros.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsListedFloatZerosCase {
+}
+
+impl OperatorCase for NBitsListedFloatZerosCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsListedFloatZeros.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = NBitsListedFloatZerosGraph::Model::new(NBitsListedFloatZerosGraph::Params::embedded(
+            &mut backend,
+        ));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NBitsListedFloatZerosGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsListedFloatZerosGraph::Params::embedded(&mut cpu);
+        let output = NBitsListedFloatZerosGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use NBitsOmittedGraph from "../NBitsOmitted.onnx"
     with {
         type: "onnx",
@@ -1081,6 +1203,86 @@ impl OperatorCase for NBitsQLoRAQkvSumCase {
         let output = NBitsQLoRAQkvSumGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
             1,
         )), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsMlpListedScalesGraph from "../NBitsMlpListedScales.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsMlpListedScalesCase {
+}
+
+impl OperatorCase for NBitsMlpListedScalesCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsMlpListedScales.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = NBitsMlpListedScalesGraph::Model::new(NBitsMlpListedScalesGraph::Params::embedded(&mut backend));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NBitsMlpListedScalesGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsMlpListedScalesGraph::Params::embedded(&mut cpu);
+        let output = NBitsMlpListedScalesGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use NBitsMlpOmittedGraph from "../NBitsMlpOmitted.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct NBitsMlpOmittedCase {
+}
+
+impl OperatorCase for NBitsMlpOmittedCase {
+    fn oracle() -> String {
+        return #include_str("../NBitsMlpOmitted.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn loops() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, runs: &List<Inputs>) -> List<Result<Computed, RunError>> with _ {
+        let mut model = NBitsMlpOmittedGraph::Model::new(NBitsMlpOmittedGraph::Params::embedded(&mut backend));
+        let mut outputs: List<Result<Computed, RunError>> = [];
+        for let inputs of &runs {
+            outputs.push(NBitsMlpOmittedGraph::compute(&mut backend, &inputs.floats(0), &mut model).map(
+                &|t| Computed::floats(t),
+            ));
+        }
+        return outputs;
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = NBitsMlpOmittedGraph::Params::embedded(&mut cpu);
+        let output = NBitsMlpOmittedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

@@ -241,6 +241,14 @@ test "Gemma's pipeline reads as SentencePiece's spelling, with its prefix" {
     assert bpe.prefix == [1] as List<i32>;
 }
 
+test "a split at the spaces SentencePiece's spelling has replaced leaves the text whole" {
+    let given = |split: String| gemma("true").replace("\"pre_tokenizer\": null", `"pre_tokenizer": ${split}`);
+    let split = "{\"type\": \"Split\", \"pattern\": {\"String\": \" \"}, \"behavior\": \"MergedWithPrevious\", \"invert\": false}";
+    assert read(&given(split)) matches { Ok(bpe) && bpe.split matches { _::Whole } };
+    assert read_error(given(split.replace("\" \"", "\"a\""))) == "pre_tokenizer: Split is not supported";
+    assert read_error(given(split.replace("false", "true"))) == "pre_tokenizer: Split is not supported";
+}
+
 test "SentencePiece's spelling without byte tokens names itself" {
     assert read_error(gemma("false")) == "model: SentencePiece's spelling without byte_fallback is not supported";
 }

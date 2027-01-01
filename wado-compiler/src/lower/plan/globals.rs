@@ -15,12 +15,13 @@ use crate::name::{
     FunctionId, MODULE_INIT_FUNCTION, MODULES_INIT_FLAG, MODULES_INIT_FUNCTION,
     global_init_function, global_init_target, sole_init_function,
 };
+use crate::prelower_reach::{Callee, callees, expr_callees};
 use crate::synthesis::common::cold_path_stmt;
 use crate::tir::{
     FunctionRef, GlobalInit, LocalFrame, TirBlock, TirExpr, TirExprKind, TirFunction, TirGlobal,
     TirStmt, TirStmtKind, is_constant_initializer,
 };
-use crate::tir_visitor::{TirRefVisitor, shift_locals};
+use crate::tir_visitor::shift_locals;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -86,6 +87,7 @@ fn held_value(value: &TirExpr) -> Option<Held> {
 /// the entry module's whether read or not. [`extract`] sorts what the prune
 /// after this leaves of them, knowing they have an order.
 pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<(), Bail> {
+    let type_table = flat.type_table.borrow();
     let sites: Vec<InitSite> = flat
         .functions
         .iter()
@@ -100,8 +102,7 @@ pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<()
             else {
                 panic!("a global initializer ends in returning its value");
             };
-            let mut refs = BodyRefs::default();
-            refs.visit_block(body);
+            let refs = BodyRefs::of(callees(body, &type_table));
             Some(InitSite {
                 global,
                 module_source: func.module_source.clone(),
@@ -122,12 +123,11 @@ pub fn check_init_order(flat: &FlatPackage, errors: &dyn ErrorSink) -> Result<()
     let roots = sites
         .iter()
         .flat_map(|site| site.refs.callees.iter().cloned());
-    init_order(&sites, &global_refs_by_function(&flat.functions, roots))
-        .map(|_| ())
-        .map_err(|refusal| {
-            let (module_source, diagnostic) = *refusal;
-            errors.fatal_in(&module_source, diagnostic)
-        })
+    let refs = global_refs_by_function(&flat.functions, roots, &type_table);
+    init_order(&sites, &refs).map(|_| ()).map_err(|refusal| {
+        let (module_source, diagnostic) = *refusal;
+        errors.fatal_in(&module_source, diagnostic)
+    })
 }
 
 /// The value a `$init$` function returns, as a block ending in it where a pass
@@ -225,7 +225,7 @@ pub fn extract(flat: &mut FlatPackage) -> InitPlan {
             FunctionId::from_module_source(&func.module_source, &func.name)
         })
         .collect();
-    let refs = global_refs_by_function(&flat.functions, every_function);
+    let refs = global_refs_by_function(&flat.functions, every_function, &flat.type_table.borrow());
     for (module_source, global) in refs.values().flatten() {
         assert!(
             !flat.pruned.contains(&FunctionId::from_module_source(
@@ -241,16 +241,12 @@ pub fn extract(flat: &mut FlatPackage) -> InitPlan {
 
     let sites: Vec<InitSite> = inits
         .iter()
-        .map(|init| {
-            let mut refs = BodyRefs::default();
-            refs.visit_expr(&init.value);
-            InitSite {
-                global: init.global.clone(),
-                module_source: init.module_source.clone(),
-                span: init.value.span,
-                refs,
-                held: held_value(&init.value),
-            }
+        .map(|init| InitSite {
+            global: init.global.clone(),
+            module_source: init.module_source.clone(),
+            span: init.value.span,
+            refs: BodyRefs::of(expr_callees(&init.value, &flat.type_table.borrow())),
+            held: held_value(&init.value),
         })
         .collect();
     // The prune only drops edges from a graph `check_init_order` found acyclic.
@@ -415,47 +411,34 @@ fn set_global(module_source: ModuleSource, name: String, value: TirExpr, span: S
     TirStmt::new(TirStmtKind::Expr(global_set), span)
 }
 
-/// The globals a function body reads or writes, and what it calls, in one walk.
-#[derive(Default)]
+/// The globals code reads or writes, and the other functions it names.
 struct BodyRefs {
     globals: IndexSet<GlobalKey>,
     callees: IndexSet<FunctionId>,
 }
 
-impl TirRefVisitor for BodyRefs {
-    fn visit_expr(&mut self, expr: &TirExpr) {
-        match &expr.kind {
-            // A write is as much a dependency as a read: the global's own
-            // initializer, run later, would replace what was stored.
-            TirExprKind::GlobalVarGet {
-                name,
-                module_source,
+impl BodyRefs {
+    /// What `named`, all that [`callees`] or [`expr_callees`] found in some code,
+    /// holds. Those name a global that is used by its initializer. A write is as
+    /// much a dependency as a read: the global's own initializer, run later,
+    /// would replace what was stored.
+    fn of(named: Vec<Callee>) -> Self {
+        let mut refs = Self {
+            globals: IndexSet::default(),
+            callees: IndexSet::default(),
+        };
+        for Callee { key, .. } in named {
+            match global_init_target(&key.name) {
+                Some(global) => {
+                    refs.globals
+                        .insert((key.module_source.clone(), global.to_string()));
+                }
+                None => {
+                    refs.callees.insert(key);
+                }
             }
-            | TirExprKind::GlobalVarSet {
-                name,
-                module_source,
-                ..
-            } => {
-                self.globals.insert((module_source.clone(), name.clone()));
-            }
-            TirExprKind::Call { func, .. } => {
-                self.callees.insert(func.function_id());
-            }
-            // A function named as a value reaches a call this walk cannot see —
-            // `apply(reader)` calls `reader` through a parameter, and a closure
-            // body is a function of its own. Counting the mention keeps what it
-            // reads on the mentioning side of the graph.
-            TirExprKind::FuncRef {
-                module_source,
-                name,
-                ..
-            } => {
-                self.callees
-                    .insert(FunctionId::from_module_source(module_source, name));
-            }
-            _ => {}
         }
-        self.walk_expr(expr);
+        refs
     }
 }
 
@@ -470,6 +453,7 @@ impl TirRefVisitor for BodyRefs {
 fn global_refs_by_function(
     functions: &[Rc<RefCell<TirFunction>>],
     roots: impl IntoIterator<Item = FunctionId>,
+    type_table: &TypeTable,
 ) -> IndexMap<FunctionId, IndexSet<GlobalKey>> {
     let mut by_id: IndexMap<FunctionId, Vec<&Rc<RefCell<TirFunction>>>> = IndexMap::default();
     for func_rc in functions {
@@ -483,7 +467,7 @@ fn global_refs_by_function(
             .push(func_rc);
     }
     let mut refs: IndexMap<FunctionId, IndexSet<GlobalKey>> = IndexMap::default();
-    let mut callees: IndexMap<FunctionId, IndexSet<FunctionId>> = IndexMap::default();
+    let mut called: IndexMap<FunctionId, IndexSet<FunctionId>> = IndexMap::default();
     let mut visited: IndexSet<FunctionId> = IndexSet::default();
     let mut work: Vec<FunctionId> = roots.into_iter().collect();
     while let Some(key) = work.pop() {
@@ -495,25 +479,24 @@ fn global_refs_by_function(
             let Some(body) = func.body.as_ref() else {
                 continue;
             };
-            let mut scan = BodyRefs::default();
-            scan.visit_block(body);
+            let scan = BodyRefs::of(callees(body, type_table));
             work.extend(scan.callees.iter().cloned());
             refs.entry(key.clone()).or_default().extend(scan.globals);
-            callees.entry(key.clone()).or_default().extend(scan.callees);
+            called.entry(key.clone()).or_default().extend(scan.callees);
         }
     }
 
     assert!(
-        refs.keys().eq(callees.keys()),
-        "refs and callees index the walked functions alike"
+        refs.keys().eq(called.keys()),
+        "`refs` and `called` index the walked functions alike"
     );
     // Each component after the ones it calls, so one pass closes them all.
-    let successors: Vec<Vec<usize>> = callees
+    let successors: Vec<Vec<usize>> = called
         .values()
-        .map(|called| {
-            called
+        .map(|callees| {
+            callees
                 .iter()
-                .filter_map(|callee| callees.get_index_of(callee))
+                .filter_map(|callee| called.get_index_of(callee))
                 .collect()
         })
         .collect();

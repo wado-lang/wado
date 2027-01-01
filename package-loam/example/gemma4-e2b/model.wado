@@ -1,0 +1,141 @@
+//! Gemma 4 (E2B, instruction-tuned) as onnx-community exports Google's mobile
+//! checkpoint, its weights packed in 2, 4 and 8 bits. One graph embeds the
+//! tokens, each layer's own embedding of them among the rest, and the decoder
+//! reads what it gives. `checked` continues each prompt `generate.json` records
+//! on a device, and says whether it picks the tokens onnxruntime picks, and how
+//! far the logits it picks the first from are from onnxruntime's. `README.md`
+//! says how to run it.
+
+use { eprintln, println, Stderr, Stdout } from "core:cli";
+use { Preopens } from "core:fs";
+use { MonotonicClock } from "wasi:clocks";
+use { Backend, CpuBackend, FileSource, LoadError, Sampling, Tensor } from "wado-lang:loam";
+use { deviation, recorded, reported } from "../checks.wado";
+use embedding from "https://huggingface.co/onnx-community/gemma-4-E2B-it-qat-mobile-ONNX/resolve/a7f19b0ab28252b77cea830f52b8290b2479c87d/onnx/embed_tokens_q2f16.onnx"
+    with {
+        type: "onnx",
+        integrity: "sha256:ee1b97a04187ba19a23a8ca1761bcd5f241e37ef9ed29ccedb4c1f15e54ec114",
+        generator: {
+            module: "wado-lang:loam",
+            options: {
+                dims: { batch_size: 1 },
+            },
+        },
+    };
+use gemma from "https://huggingface.co/onnx-community/gemma-4-E2B-it-qat-mobile-ONNX/resolve/a7f19b0ab28252b77cea830f52b8290b2479c87d/onnx/decoder_model_merged_q2f16.onnx"
+    with {
+        type: "onnx",
+        integrity: "sha256:c0e72ee12b6715bc968621a09ee695e232f6e5f1190f4fae6d02ba2c5319ddee",
+        generator: {
+            module: "wado-lang:loam",
+            options: {
+                dims: { batch_size: 1 },
+            },
+        },
+    };
+
+/// Continues each prompt on `backend`, as `Model::continued` does.
+pub fn checked<affine Bk: Backend>(backend: Bk) with (_, Stdout, Stderr, Preopens, MonotonicClock) {
+    let Some([generate, expected]) = recorded("generate.json", "build/logits.bin") else {
+        return;
+    };
+    let mut loaded = match Model::load(move backend) {
+        Ok(loaded) => move loaded,
+        Err(e) => {
+            eprintln(`${e}; run fetch.sh first`);
+            return;
+        },
+    };
+    for let p of 0..<generate.len() {
+        let g = generate[p];
+        let [generated, logits, ms_per_token] = loaded.continued(&g.ids, g.generated.len());
+        reported(&g, &generated, deviation(&logits, &expected, p));
+        println(`  ${ms_per_token:.1} ms a token after the first`);
+    }
+}
+
+/// The export's weights, loaded from `build/`: the decoder's onto a backend, and
+/// the embedding's into the host, which gathers a row of its tables a token.
+pub affine struct Model<affine Bk: Backend> {
+    on: Bk,
+    host: CpuBackend,
+    embedding: embedding::Model<CpuBackend>,
+    decoder: gemma::Model<Bk>,
+}
+
+impl<affine Bk: Backend> Model<Bk> {
+    pub fn load(backend: Bk) -> Result<Model<Bk>, LoadError> with (_, Preopens) {
+        let mut on = move backend;
+        let source = FileSource { dir: "build" };
+        let decoder = gemma::Model::new(gemma::Params::load(&mut on, &source)?);
+        let mut host = CpuBackend {};
+        let embedding = embedding::Model::new(embedding::Params::load(&mut host, &source)?);
+        return Ok(Model { on: move on, host: move host, embedding, decoder });
+    }
+
+    /// The `steps` tokens greedy decoding picks after `ids` from an empty cache,
+    /// the logits it picks the first from, and the milliseconds each token after
+    /// the first took.
+    pub fn continued(&mut self, ids: &List<i32>, steps: i32) -> [List<i32>, List<f16>, f64] with (_, MonotonicClock) {
+        let greedy = Sampling {};
+        let mut fresh: List<i64> = ids.into_iter().map(|id| id as i64).collect();
+        let mut cache = gemma::Cache::empty(&mut self.on);
+        let mut seen = 0;
+        let mut generated: List<i32> = [];
+        let mut first: List<f16> = [];
+        let mut started = MonotonicClock::now();
+        while generated.len() < steps {
+            let passed = self.passed(fresh, seen, &cache);
+            seen += fresh.len();
+            cache = passed.cache;
+            let next = greedy.first_tokens(&passed.logits, seen as i64)[0];
+            if generated.is_empty() {
+                first = passed.logits.data;
+                started = MonotonicClock::now();
+            }
+            generated.push(next as i32);
+            fresh = [next];
+        }
+        let after_first = (MonotonicClock::now() - started) as u64 as f64 / 1_000_000.0;
+        return [generated, first, after_first / i32::max(steps - 1, 1) as f64];
+    }
+
+    /// The pass over `fresh`, the tokens after the `seen` ones `cache` holds.
+    fn passed(&mut self, fresh: List<i64>, seen: i32, cache: &gemma::Cache<Bk>) -> gemma::Outputs<Bk> with _ {
+        let count = fresh.len();
+        let embedded = embedding::compute(
+            &mut self.host,
+            &Tensor::<i64, [embedding::BatchSize, embedding::SequenceLength]> {
+                data: fresh,
+                extents: [1, count],
+            },
+            &mut self.embedding,
+        ).unwrap();
+        return gemma::compute(
+            &mut self.on,
+            &Tensor::<f32, [gemma::BatchSize, gemma::SequenceLength, gemma::InputsEmbeds2]> {
+                data: embedded.inputs_embeds.data,
+                extents: embedded.inputs_embeds.extents,
+            },
+            &Tensor::<i64, [gemma::BatchSize, gemma::TotalSequenceLength]> {
+                data: List::<i64>::filled(seen + count, 1),
+                extents: [1, seen + count],
+            },
+            &Tensor::<i64, [gemma::BatchSize, gemma::SequenceLength]> {
+                data: (seen as i64..<(seen + count) as i64).into_iter().collect(),
+                extents: [1, count],
+            },
+            // Only the last position ranks the next token.
+            &Tensor::<i64, []> {
+                data: [1],
+                extents: [],
+            },
+            &Tensor::<f32, [gemma::BatchSize, gemma::SequenceLength, gemma::PerLayerInputs2, gemma::PerLayerInputs3]> {
+                data: embedded.per_layer_inputs.data,
+                extents: embedded.per_layer_inputs.extents,
+            },
+            &cache,
+            &mut self.decoder,
+        ).unwrap();
+    }
+}

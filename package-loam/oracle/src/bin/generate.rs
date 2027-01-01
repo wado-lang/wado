@@ -53,6 +53,18 @@ fn outputs(example: &str) -> Vec<Generate<'_>> {
                 ),
             ]
         }
+        "gemma4-e2b" => vec![generate(
+            &[
+                "<bos>Hello, my name is",
+                "<bos><|turn>user\nWhat is the capital of France?<turn|>\n<|turn>model\n",
+            ],
+            // generation_config.json's `eos_token_id`.
+            &[1, 106, 50],
+            None,
+            "generate.json",
+            Some("build/logits.bin"),
+            true,
+        )],
         // Its weights outgrow an 8 GB device, so onnxruntime runs it on the CPU alone.
         "gpt-oss-20b" => vec![generate(
             &[

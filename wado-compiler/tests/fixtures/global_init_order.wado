@@ -15,6 +15,20 @@ global LIST: List<i32> = [1, 2, 3];
 // ordering would go untested.
 global THROUGH_FN_VALUE: i32 = apply(reader) + 1;
 
+// A template's hole renders through an `impl Display`, which the template does
+// not name either. `black_box` keeps `WORDS` from being a constant.
+global THROUGH_HOLE: String = `${Word {}}`;
+global WORDS: List<String> = ["a", builtin::black_box("b")];
+
+struct Word {}
+
+impl Display for Word {
+    #[inline(never)]
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(WORDS[builtin::black_box(1)]);
+    }
+}
+
 #[inline(never)]
 fn read_list() -> i32 {
     return LIST.len();
@@ -36,4 +50,8 @@ test "a dependency reached through a call is ordered first" {
 
 test "a dependency reached through a function value is ordered first" {
     assert THROUGH_FN_VALUE == 4;
+}
+
+test "a dependency reached through a template's hole is ordered first" {
+    assert THROUGH_HOLE == "b";
 }
