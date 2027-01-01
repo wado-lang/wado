@@ -480,7 +480,10 @@ toolchain that the libraries the task builds import, those included.
   the spec's blocks through the piece end and the trailer reads whole (`Tail`),
   or fails with an error that run allows or on a trailer whose check fails
   (`Bad`, `PieceOut`). Each way, the stream keeps the staging array beside the
-  output (`OutS`).
+  output (`OutS`). Where it pauses, it keeps at most `unreadBits / 8` bytes
+  unread (`Live.unread`): the stop lies within a dynamic block's header, a
+  symbol, or a stored block's header of the input's end (`Near`). So a call
+  stages at most `stageMax` bytes, those and a piece of at most 64 KiB.
 - `TranslatedInflatePiece.decode_piece_header`: `decode_piece` on a zlib stream
   paused before its header with the bytes it holds kept unread (`PausedH`)
   copies those bytes and the next piece into the staging array and reads the header
@@ -499,8 +502,8 @@ toolchain that the libraries the task builds import, those included.
   in pieces (`loop_ok`, `pass_ok`), returns what they wrote, and keeps the
   window (`CallOut`). It pauses on all the input, ends where the spec's blocks
   end on a prefix of it and the stream's trailer checks (`Done`), or fails as
-  `Bad` allows. It needs room under 4 GiB for the staging array, sized by all
-  the stream's input so far (`T`, under 2^30 bytes), and for eight bytes per
+  `Bad` allows. It needs room under 4 GiB for the staging array, sized by `T`,
+  at least `stageMax` bytes and under 2^30, and for eight bytes per
   byte the output may hold once the call returns: the fewer of the window it
   kept plus what `max_output` allows, and what the spec's run holds from all
   the input. The frontier's base, at least those eight
@@ -535,7 +538,8 @@ toolchain that the libraries the task builds import, those included.
   allows, and never with `TruncatedDeflateData` (`Fails`). Where the spec ends
   a stream within all the pieces, and each call's `max_output` allows all it
   writes, no call fails and the calls end the stream. It needs every piece
-  nonempty, all the input under `T` bytes, below 2^30, and each call to fit
+  nonempty and under 2^30 bytes, `T` at least `stageMax` and below 2^30, and
+  each call to fit
   under 4 GiB past one frontier base `fb` (`Room`, for every call: `Fits`).
   `Room` counts the staging array, sized by `T`, and eight bytes for each byte
   the call may hold: twice the window, and the fewer of what its `max_output`

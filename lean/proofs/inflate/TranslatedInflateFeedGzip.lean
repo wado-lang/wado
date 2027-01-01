@@ -194,14 +194,14 @@ theorem FedG.short {w : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y : ByteA
 /-- A call of `update` on a nonempty piece `p` keeps `FedG` as `FedOut` says,
 where `Room` holds of it under the window `w`. -/
 theorem FedG.update {w : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y p : ByteArray} {z : IS} {mem : Mem}
-    {m F : Nat} (hw : w ≤ 2 ^ 15) (hT' : T < 2 ^ 30) (hFo : 2 ^ 31 < F) (h : FedG w E Q fb T P Y z mem)
+    {m F : Nat} (hw : w ≤ 2 ^ 15) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30) (hFo : 2 ^ 31 < F)
+    (h : FedG w E Q fb T P Y z mem)
     (hroom : Room w F (grun w) fb T P p m) :
     ∃ res mem', «core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>» z
         { repr := p.data, start := Int32.ofNat 0, «end» := Int32.ofNat p.size } (Int32.ofNat m) mem F =
         .ok (res, mem') ∧
       FedOut .Gzip (grun w) (FedG w E Q fb T) P Y p m res mem' := by
-  obtain ⟨hn0, hT, hm, hrm, hpk, hFd⟩ := hroom
-  have hsz : p.size ≤ (P ++ p).size := by simp only [ByteArray.size_append]; omega
+  obtain ⟨hn0, hp30, hm, hrm, hpk, hFd⟩ := hroom
   have hd : ∀ j, j < p.size → p.data[0 + j]! = p[j]! := fun j hj => by
     rw [Nat.zero_add]; simp [getElem!_pos, hj]; rfl
   have hb0 : 0 + p.size < 2 ^ 30 := by omega
@@ -226,8 +226,8 @@ theorem FedG.update {w : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y p : By
         (fun j hj hne => ?_) (fun q => ?_) (keep_base hpk (by unfold peak; omega)) (fb_31 hrm) hc
       · rw [unshift_prepend_empty]; exact grun_body hp1 j hj hne
       · rw [unshift_prepend_empty]; exact grun_more hp1 q
-  · obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) (grun_pre w) hF hw hT' p.data hd hb0 hr0
-      ⟨hn0, hT, hm, hrm, hpk, hFd⟩ hFo
+  · obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) (grun_pre w) hF hw hT hT' p.data hd hb0 hr0
+      ⟨hn0, hp30, hm, hrm, hpk, hFd⟩ hFo
     rw [Nat.zero_add] at e
     exact ⟨res, mem', e, FedOut.imp (fun hF' => .inr ⟨p0, by
       rw [gloop_prefix p (by rw [hp0]; intro g q e; cases e), hp0], hF'⟩) hfo⟩
@@ -259,8 +259,8 @@ the member, under that window too. `Room` asks the heap `update_split`
 asks. -/
 theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat}
     {fr fb T : Nat} (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFo : 2 ^ 31 < F)
-    (hroom : fr + wide 5800 < 2 ^ 32) (hfb : fr + wide 5800 ≤ fb) (hT : T < 2 ^ 30) {E : List (Nat × Nat)}
-    (hall : ∀ x ∈ mem.blocks, x ∈ E) (ps : List (ByteArray × Nat))
+    (hroom : fr + wide 5800 < 2 ^ 32) (hfb : fr + wide 5800 ≤ fb) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
+    {E : List (Nat × Nat)} (hall : ∀ x ∈ mem.blocks, x ∈ E) (ps : List (ByteArray × Nat))
     (hfits : Fits (Room (2 ^ wb) F (grun (2 ^ wb)) fb T) .empty ps) :
     ∃ Q z mem1 rs z' mem2, «core:deflate/core:deflate/InflateStream::new» .Gzip (Int32.ofNat wb) mem F =
         .ok (z, mem1) ∧ feedAll z ps mem1 F = .ok ((rs, z'), mem2) ∧
@@ -268,11 +268,11 @@ theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
       (z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) → ∃ n, gzipAt (joined ps) 0 = .ok (returned rs, n)) ∧
       (wb = 15 → ∀ out n, gzipAt (joined ps) 0 = .ok (out, n) → (∀ q ∈ ps, out.size ≤ q.2) →
         z'.part = .End ∧ ∀ r ∈ rs, ∃ o, r = .Ok o) := by
-  obtain ⟨mem1, Q, fr', hfr, e, hP⟩ := new_gzip_ok wb h8 h15 mem F h hF (by omega) hroom hT hall
+  obtain ⟨mem1, Q, fr', hfr, e, hP⟩ := new_gzip_ok wb h8 h15 mem F h hF (by omega) hroom hT' hall
   have hW : 2 ^ wb ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) h15
   have h0 : FedG (2 ^ wb) E Q fb T .empty .empty (openStream .Gzip Q (winOut wb)) mem1 :=
-    .inl ⟨rfl, winOut wb, 0, .head, 0, winOut_outq h15, hP.mono (Nat.le_trans hfr hfb) (Nat.le_refl _) hT⟩
-  obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok (fun hz hr => FedG.update hW hT hFo hz hr) (fun hz => hz.going) ps
+    .inl ⟨rfl, winOut wb, 0, .head, 0, winOut_outq h15, hP.mono (Nat.le_trans hfr hfb) (Nat.le_refl _) hT'⟩
+  obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok (fun hz hr => FedG.update hW hT hT' hFo hz hr) (fun hz => hz.going) ps
     h0 hfits
   refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok => ?_, fun hwb out n hz hbound => ?_⟩
   rotate_left

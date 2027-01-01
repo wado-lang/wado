@@ -287,6 +287,7 @@ def Paused (fmt : «core:deflate/Format») (data : ByteArray) (c Q : Nat) (o : O
     HoldsBytes z.unread.repr z.unread.used (data.extract c data.size) ∧ z.format = fmt ∧
     z.part = .Body ∧ z.output = outWith o bytes (s + out.size) ∧ z.checksum = chkOf z.format X ∧ z.total = t ∧
     s + out.size ≤ mx ∧ Stop data a w run0 Q z.state z.block z.last_block out mem ∧
+    data.size - c ≤ unreadBits / 8 ∧
     OutS base T Q z.staging s pre E bytes out mem ∧ ∀ st, run0 .empty ≠ .ok () st
 
 /-- A zlib stream or a gzip member between two pieces of input, its blocks
@@ -547,7 +548,7 @@ theorem piece_tail {fmt : «core:deflate/Format»} {data piece : ByteArray} {c S
     have hO5 := OutS.of_staged hS hC hSQ hO4
     by_cases he : e = .TruncatedDeflateData
     · subst he
-      obtain ⟨hS4, hs4⟩ := hT4 rfl
+      obtain ⟨hS4, hs4, hN4⟩ := hT4 rfl
       have hS5 := hS4
       obtain ⟨pos3, b3, k3, hseek3, hB3, -, hf3, hlo3, -, -, -⟩ := hS4
       have hnx : st2.next = Int32.ofNat ((pos3 + b3) / 8 - c) := by rw [hseek3]; rfl
@@ -569,7 +570,7 @@ theorem piece_tail {fmt : «core:deflate/Format»} {data piece : ByteArray} {c S
           ((data ++ piece).extract ((pos3 + b3) / 8) (data ++ piece).size).size by simp; omega]
         exact holds_self _
       refine ⟨_, _, rfl, Or.inl ⟨rfl, (pos3 + b3) / 8, y, c, bytes2, by omega, by omega, hnx, hHB, hfz, hpart, rfl,
-        rfl, rfl, hs4, hS5, hO5, fun st h => ?_⟩⟩
+        rfl, rfl, hs4, hS5, hN4.unread hnx (by omega) (by omega), hO5, fun st h => ?_⟩⟩
       simp only [ByteArray.append_empty] at h
       rw [h] at hE
       cases hE.2
@@ -634,7 +635,7 @@ theorem decode_piece_body {fmt : «core:deflate/Format»} {data piece : ByteArra
         { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat b0 } (Int32.ofNat «at») (Int32.ofNat piece.size))
       (Paused fmt data c Q o base s mx w T pre E run0 X t out z)
       (PieceOut fmt data piece c Q o base s mx w T' pre E run0 X t out) := by
-  intro mem ⟨a, bytes, hac, hcd, hnext, hU, hfz, hpart, hout, hck, htot, hsmx, hStop, ⟨Sp, C, kc, hSt, hSQ, hO⟩, _⟩
+  intro mem ⟨a, bytes, hac, hcd, hnext, hU, hfz, hpart, hout, hck, htot, hsmx, hStop, _, ⟨Sp, C, kc, hSt, hSQ, hO⟩, _⟩
   have hsz : (data ++ piece).size = data.size + piece.size := ByteArray.size_append
   have husz : (data.extract c data.size).size = data.size - c := by simp
   have hnn : (data.extract c data.size).size + piece.size = (data ++ piece).size - c := by omega
@@ -917,9 +918,17 @@ theorem decode_piece_live {piece : ByteArray} {Lc T' F : Nat} (r : Array UInt8) 
 theorem Live.bound (h : Live fmt data c Q o base s mx w T pre E run0 X t out z mem) : s + out.size ≤ mx := by
   rcases h with ⟨_, _, _, _, _, _, _, _, _, _, _, h, -⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, h, -⟩ <;> exact h
 
+/-- A live stream keeps at most `unreadBits / 8` bytes unread. -/
+theorem Live.unread (h : Live fmt data c Q o base s mx w T pre E run0 X t out z mem) :
+    data.size - c ≤ unreadBits / 8 := by
+  rcases h with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩
+  · exact h
+  · have : trLen fmt ≤ 8 := by cases fmt <;> decide
+    simp only [unreadBits]; omega
+
 theorem Live.outS (h : Live fmt data c Q o base s mx w T pre E run0 X t out z mem) :
     ∃ bytes, z.output = outWith o bytes (s + out.size) ∧ OutS base T Q z.staging s pre E bytes out mem := by
-  rcases h with ⟨_, bytes, _, _, _, _, _, _, h1, _, _, _, _, h2, -⟩ |
+  rcases h with ⟨_, bytes, _, _, _, _, _, _, h1, _, _, _, _, _, h2, -⟩ |
     ⟨_, bytes, _, _, _, _, _, _, _, _, h1, _, _, _, _, _, h2⟩ <;> exact ⟨bytes, h1, h2⟩
 
 /-- From a live stream, the run on more input writes what the run on less

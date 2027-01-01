@@ -61,7 +61,7 @@ theorem gloop_prefix {x : ByteArray} (y : ByteArray) (h : ∀ g q, gloop x .head
 `LoopOutG` says. -/
 theorem loopN_gzip {data input : ByteArray} {Q : Nat} {o : Output} {base mx L w T F : Nat}
     {E : List (Nat × Nat)} (r : Array UInt8) (a0 : Nat) (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!)
-    (hb0 : a0 + input.size < 2 ^ 30) (hr : a0 + input.size ≤ r.size) (hT : (data ++ input).size ≤ T)
+    (hb0 : a0 + input.size < 2 ^ 30) (hr : a0 + input.size ≤ r.size) (hT : stageMax ≤ T)
     (hT' : T < 2 ^ 30) (oq : Outq o .empty 0 mx w)
     (hrest : (Zlib.Result.state (grun w (data ++ input))).out.size ≤ L)
     (hroom : 2 * (base + 4 * T + 1024) + 8 * (min mx L + 273) + 1024 < 2 ^ 32)
@@ -112,6 +112,15 @@ theorem loopN_gzip {data input : ByteArray} {Q : Nat} {o : Output} {base mx L w 
     have := congrArg ByteArray.size hwhole
     rw [ByteArray.size_append] at this
     omega
+  have hn : (data ++ input.extract 0 k0 ++ input.extract k0 (k0 + pieceLen k0 input.size)).size - q ≤ T := by
+    obtain ⟨_, hg, -⟩ := hPa
+    have hnear := gloop_pause_near _ 12 .head 0 (by decide) g q hg
+    have hs : (data ++ input.extract 0 k0 ++ input.extract k0 (k0 + pieceLen k0 input.size)).size =
+        (data ++ input.extract 0 k0).size + pieceLen k0 input.size := by
+      simp only [ByteArray.size_append, ByteArray.size_extract]; omega
+    rw [hs]
+    have h3 := stage_le (u := 3) (by decide) (pieceLen_le k0 input.size) hT
+    omega
   have hsettle : (∀ g q, gloop (data ++ input.extract 0 k0 ++ input.extract k0 (k0 + pieceLen k0 input.size)) .head 0
       ≠ .pause g q) → gloop (data ++ input) .head 0 =
         gloop (data ++ input.extract 0 k0 ++ input.extract k0 (k0 + pieceLen k0 input.size)) .head 0 := fun h => by
@@ -143,7 +152,7 @@ theorem loopN_gzip {data input : ByteArray} {Q : Nat} {o : Output} {base mx L w 
       have hj' := hj
       rw [hps] at hj'
       rw [Nat.add_assoc, hd (k0 + j) (by omega), extract_get! _ _ _ _ hj])
-    (by omega) (by omega) (by rw [hps]; omega) hr (by rw [hps]; exact hL.1) (Nat.le_trans hD hT) (Nat.le_refl T)
+    (by omega) (by omega) (by rw [hps]; omega) hr (by rw [hps]; exact hL.1) hn (Nat.le_refl T)
     hT' oq hroom0 (room_mem hroom) hFd' hFo hcap mem hPa
   rw [hps] at e
   obtain ⟨hpause, hfail, hbody⟩ := hpo
@@ -210,7 +219,7 @@ its header, lets the output grow by `more` and leaves as `CallOutG` says. -/
 theorem update_gzip_ok {data input : ByteArray} {gp : GP} {c Q : Nat} {o : Output} {base mx L w T more F : Nat}
     {E : List (Nat × Nat)} {z : IS} {mem : Mem} (r : Array UInt8) (a0 : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size ≤ T) (hT' : T < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (hP : PausedG data gp c Q o base T E z mem) (oq : Outq o .empty 0 mx w) (hw : w ≤ 2 ^ 15) (hmore : more < 2 ^ 31)
     (hrest : (Zlib.Result.state (grun w (data ++ input))).out.size ≤ L)
     (hroom : 2 * (base + 4 * T + 1024) + 8 * (min (allowed 0 more) L + 273) + 1024 < 2 ^ 32)
