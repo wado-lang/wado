@@ -1,5 +1,22 @@
 # Changelog
 
+## [v0.0.60](https://github.com/wado-lang/wado/compare/v0.0.59...v0.0.60) - 2027-01-01
+
+- feat(lean): prove update decodes a gzip member fed in any split as gzipAt does by @gfx in https://github.com/wado-lang/wado/pull/3451
+- chore(loam): test the eight outputs no case had read by @gfx in https://github.com/wado-lang/wado/pull/3449
+- perf(ci): the longest test job takes 31 minutes after a compiler change, not 45 by @gfx in https://github.com/wado-lang/wado/pull/3446
+- refactor(compiler): compile a standard library function to the same body in every program by @gfx in https://github.com/wado-lang/wado/pull/3445
+- fix(ci): stop tagpr reopening a release that was just merged by @gfx in https://github.com/wado-lang/wado/pull/3454
+- perf(ci): the slowest test job after a compiler change is projected to end within 31 minutes, not 35 by @gfx in https://github.com/wado-lang/wado/pull/3455
+- refactor(compiler)!: drop 6,300 lines that followed stored references by @gfx in https://github.com/wado-lang/wado/pull/3453
+- perf(compiler): a large program compiles 15% faster by @gfx in https://github.com/wado-lang/wado/pull/3456
+- feat(lean): prove a valid raw stream decodes in any split with no call failing by @gfx in https://github.com/wado-lang/wado/pull/3457
+- feat(lean): prove a valid zlib stream or gzip member decodes in any split with no call failing by @gfx in https://github.com/wado-lang/wado/pull/3459
+- feat(compiler): write an iteration as a function that yields each element by @gfx in https://github.com/wado-lang/wado/pull/3438
+- feat(lean): prove a streamed zlib or gzip input decodes what the spec writes under any window by @gfx in https://github.com/wado-lang/wado/pull/3463
+- fix(cli): a package that imports its own files builds and runs on Windows by @gfx in https://github.com/wado-lang/wado/pull/3461
+- fix(compiler): `Type::m(x)` no longer fails over a same-named method of another instance by @gfx in https://github.com/wado-lang/wado/pull/3458
+
 ## [v0.0.59](https://github.com/wado-lang/wado/compare/v0.0.58...v0.0.59) - 2026-12-31
 
 - feat(loam): compile region pooling and deformable convolution by @gfx in https://github.com/wado-lang/wado/pull/3264
