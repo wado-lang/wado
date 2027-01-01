@@ -609,8 +609,9 @@ int8, so the oracle runs a model without the attribute, as `exact` in
 No device unpacks a weight when it loads.
 
 - `CpuBackend` reads the weight where linear memory holds it, and dequantizes a
-  row at a time in 128-bit SIMD. A value stays an f32, so in a half graph it
-  parts from the decomposition's by the rounding to the half.
+  row at a time in 128-bit SIMD. It rounds a value to a bf16 in a bf16 graph. In
+  an f16 graph a value stays an f32, so it parts from the decomposition's by the
+  rounding to the half.
 - `WebGpuBackend` holds a `u8` tensor four bytes to a word. The product runs
   one workgroup per output column and eight input rows, each lane unpacking
   every 256th byte of the column. The gather runs one invocation per output
