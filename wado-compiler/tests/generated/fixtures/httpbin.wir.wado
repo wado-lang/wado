@@ -841,8 +841,8 @@ fn "./httpbin.wado/route"($mv$request$method, $mv$request$path_with_query, $mv$r
     let $local_22: ref null "core:prelude/list.wado//List<u8>";
     let $match_scrut_0: ref null "tuple//[core:prelude/string.wado/StrSlice, core:prelude/string.wado/StrSlice]";
     let $variant_payload_3: ref "tuple//[core:prelude/string.wado/StrSlice, core:prelude/string.wado/StrSlice]";
-    let $mv$$vr_17$1: i64;
-    let $mv$$vr_17$2: ref null "core:prelude/numparse.wado//ParseIntError";
+    let $mv$$local_17_443$1: i64;
+    let $mv$$local_17_443$2: ref null "core:prelude/numparse.wado//ParseIntError";
     if ref.is_null(local.tee $match_scrut_0("core:prelude/string.wado/core:prelude/string.wado/StrSlice::split_once<core:prelude/string.wado/String>$specialized0"(struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$request$path_with_query.repr, start: 0, end: $mv$request$path_with_query.used }, local.tee $mv_arg_2(global:./httpbin.wado::$const_obj_16).repr, $mv_arg_2.used))) == 0 {
         $arg_spill_1 = local.tee $variant_payload_3(ref.as_non_null($match_scrut_0)).0;
         q = $variant_payload_3.1;
@@ -1373,11 +1373,11 @@ fn "./httpbin.wado/route"($mv$request$method, $mv$request$path_with_query, $mv$r
     if ref.is_null(local.tee $match_19("core:prelude/string.wado/core:prelude/string.wado/StrSlice::strip_prefix<core:prelude/string.wado/String>$specialized0"(struct.new "core:prelude/string.wado//StrSlice" { repr: $sroa_slot_663.repr, start: 0, end: $sroa_slot_663.used }, local.tee $mv$request$method(global:./httpbin.wado::$const_obj_3).repr, $mv$request$method.used))) == 0 {
         $arg_spill_1 = ref.as_non_null($match_19);
         $fused_$inline_i32_core_prelude_traits_wado_FromStr__from_str_core_prelude_string_wado_StrSlice__sroa_return__154: block {
-            if (local.tee start_32(builtin::i32_wrap_i64(multivalue_bind [start_32, $mv$$vr_17$1, $mv$$vr_17$2] = "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[radix,max,min_abs]"(struct.new "core:prelude/string.wado//StrSlice" { repr: $arg_spill_1.repr, start: $arg_spill_1.start, end: $arg_spill_1.end }); (if @likely(start_32 == 0) -> i64 {
-                $mv$$vr_17$1;
+            if (local.tee start_32(builtin::i32_wrap_i64(multivalue_bind [start_32, $mv$$local_17_443$1, $mv$$local_17_443$2] = "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[radix,max,min_abs]"(struct.new "core:prelude/string.wado//StrSlice" { repr: $arg_spill_1.repr, start: $arg_spill_1.start, end: $arg_spill_1.end }); (if @likely(start_32 == 0) -> i64 {
+                $mv$$local_17_443$1;
             } else if @likely(start_32 == 1) -> i64 {
                 cold_path;
-                drop(ref.as_non_null($mv$$vr_17$2));
+                drop(ref.as_non_null($mv$$local_17_443$2));
                 break _i141: cold_path;
             } else {
                 unreachable;
@@ -6207,7 +6207,7 @@ fn "core:collections/entries.wado/core:collections/entries.wado/EntryLog<core:pr
     let new_used_20: i32;
     let start_21: i32;
     let self_15: ref "core:prelude/string.wado//String";
-    let $match_10: ref null "core:serde//SerializeError";
+    let $match_11: ref null "core:serde//SerializeError";
     let m: ref "core:json//JsonMapSerializer";
     if @unlikely(local.tee new_used_20(local.tee self_15(s.buf).used + 1) > builtin::array_len(self_15.repr)) {
         cold_path;
@@ -6249,15 +6249,15 @@ fn "core:collections/entries.wado/core:collections/entries.wado/EntryLog<core:pr
     b907: block {
         l908: loop {
             break_if b907 new_used_20 >= $mv$self$count;
-            if @likely(ref.is_null(local.tee $match_10("core:json/core:json/JsonMapSerializer^core:serde/SerializeMap<core:json/JsonSerializer>::key<core:prelude/string.wado/String>"(m, s, builtin::array_get_value<ref "core:prelude/string.wado//String">($mv$self$keys, new_used_20))))) {
+            if @likely(ref.is_null(local.tee $match_11("core:json/core:json/JsonMapSerializer^core:serde/SerializeMap<core:json/JsonSerializer>::key<core:prelude/string.wado/String>"(m, s, builtin::array_get_value<ref "core:prelude/string.wado//String">($mv$self$keys, new_used_20))))) {
             } else {
                 cold_path;
-                return ref.as_non_null($match_10);
+                return ref.as_non_null($match_11);
             }
-            if @likely(ref.is_null(local.tee $match_10("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value]"(builtin::array_get_value<ref "core:value//Value">($mv$self$values, new_used_20), s)))) {
+            if @likely(ref.is_null(local.tee $match_11("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value]"(builtin::array_get_value<ref "core:value//Value">($mv$self$values, new_used_20), s)))) {
             } else {
                 cold_path;
-                return ref.as_non_null($match_10);
+                return ref.as_non_null($match_11);
             }
             new_used_20 = new_used_20 + 1;
             if $mv$self$deleted_count {
@@ -6657,7 +6657,7 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
     let bytes: ref "core:prelude/list.wado//List<u8>";
     let seq: ref "core:json//JsonSeqSerializer";
     let arr: ref "core:prelude/list.wado//List<core:value/Value>";
-    let $local_24: ref null "core:serde//SerializeError";
+    let $local_25: ref null "core:serde//SerializeError";
     let $licm_repr_446: ref "Array<core:value/Value>";
     return (if self.discriminant == 0 -> ref null "core:serde//SerializeError" {
         if @unlikely(local.tee new_used_38(local.tee out_31(s.buf).used + 4) > builtin::array_len(out_31.repr)) {
@@ -7071,10 +7071,10 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
                     builtin::array_set<u8>(out_31.repr, start_850, 44);
                 }
                 seq.count = seq.count + 1;
-                if @likely(ref.is_null(local.tee $local_24("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value]"(self, s)))) {
+                if @likely(ref.is_null(local.tee $local_25("core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[self.value]"(self, s)))) {
                 } else {
                     cold_path;
-                    return ref.as_non_null($local_24);
+                    return ref.as_non_null($local_25);
                 }
                 new_used_38 = new_used_38 + 1;
                 continue l1019;

@@ -1063,6 +1063,9 @@ pub(crate) enum CaptureMode {
     Unchanging,
     /// As a copy of the `mut` variable, taken where the closure is made.
     Copied,
+    /// As a reference to a copy of what the lent variable names, taken where
+    /// the closure is made, since the closure may outlast the lend.
+    CopiedLend,
     /// As a `&mut` of the `mut` variable, whose type this is.
     Lent(TypeId),
 }

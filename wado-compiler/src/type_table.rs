@@ -1296,9 +1296,11 @@ impl TypeTable {
         self.is_boxed_reference_target(ty) || matches!(self.get(ty), ResolvedType::TypeParam { .. })
     }
 
-    /// Whether a reference of `ref_type` is a copy of its referent rather than
-    /// its place: a `&` of a type replaced on assignment that is not affine.
-    pub fn ref_is_copy(&self, ref_type: TypeId) -> bool {
+    /// Whether a reference of `ref_type` is a cell of its own holding its
+    /// referent's value, rather than the referent's place: a `&` of a type
+    /// replaced on assignment that is not affine. The value's storage is
+    /// shared, not copied.
+    pub fn ref_holds_value(&self, ref_type: TypeId) -> bool {
         let ResolvedType::Ref(referent) = *self.get(ref_type) else {
             return false;
         };

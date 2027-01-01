@@ -358,11 +358,11 @@ global global:core:prelude/fpfmt.wado::POW10_FINE: ref "core:prelude/list.wado//
 global global:./spec_types_half_precision.wado::$const_obj_0: ref "core:prelude/traits.wado//ConvertError" = struct.new "core:prelude/traits.wado//ConvertError" { message: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(118, 97, 108, 117, 101, 32, 105, 115, 32, 110, 111, 116, 32, 101, 120, 97, 99, 116, 32, 105, 110, 32, 102, 49, 54), used: 25 } };
 
 fn "./spec_types_half_precision.wado/$cm_export__$test_0_conversions"() {
-    let bits_50: u32;
-    let exp_52: i32;
-    let sign_51: u16;
-    let kept_58: u16;
-    let half_69: u32;
+    let bits_51: u32;
+    let exp_53: i32;
+    let sign_52: u16;
+    let kept_59: u16;
+    let half_70: u32;
     let wide: f32;
     let $float_cmp_1: f32;
     if @unlikely(local.tee wide("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(15360)) != 1_f32) {
@@ -370,92 +370,92 @@ fn "./spec_types_half_precision.wado/$cm_export__$test_0_conversions"() {
         "./spec_types_half_precision.wado/$test_0_conversions$cold2"(wide);
         unreachable;
     }
-    sign_51 = (local.tee bits_50(builtin::i32_reinterpret_f32(0.1_f32)) >>u 16) & 32768;
-    exp_52 = (bits_50 >>u 23) & 255;
-    if @unlikely(local.tee bits_50($inline_f16__from_f32_specialized0_dae_v__0: block -> u16 {
-        bits_50 = bits_50 & 8388607;
-        if exp_52 == 255 {
-            break $inline_f16__from_f32_specialized0_dae_v__0: ((sign_51 | 31744) | select u16(bits_50 == 0, 0, 512)) & 65535;
+    sign_52 = (local.tee bits_51(builtin::i32_reinterpret_f32(0.1_f32)) >>u 16) & 32768;
+    exp_53 = (bits_51 >>u 23) & 255;
+    if @unlikely(local.tee bits_51($inline_f16__from_f32_specialized0_dae_v__0: block -> u16 {
+        bits_51 = bits_51 & 8388607;
+        if exp_53 == 255 {
+            break $inline_f16__from_f32_specialized0_dae_v__0: ((sign_52 | 31744) | select u16(bits_51 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_52(exp_52 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized0_dae_v__0: (sign_51 | 31744) & 65535;
+        if local.tee exp_53(exp_53 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized0_dae_v__0: (sign_52 | 31744) & 65535;
         }
-        if exp_52 <= 0 {
-            if exp_52 < -10 {
-                break $inline_f16__from_f32_specialized0_dae_v__0: sign_51;
+        if exp_53 <= 0 {
+            if exp_53 < -10 {
+                break $inline_f16__from_f32_specialized0_dae_v__0: sign_52;
             }
-            kept_58 = (local.tee bits_50(bits_50 | 8388608) >>u local.tee exp_52(14 - exp_52)) & 65535;
-            half_69 = 1 << (exp_52 - 1);
-            break $inline_f16__from_f32_specialized0_dae_v__0: (sign_51 | $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: block -> u16 {
-                if local.tee bits_50(bits_50 & ((1 << exp_52) - 1)) >u half_69 {
-                    break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: (kept_58 + 1) & 65535;
+            kept_59 = (local.tee bits_51(bits_51 | 8388608) >>u local.tee exp_53(14 - exp_53)) & 65535;
+            half_70 = 1 << (exp_53 - 1);
+            break $inline_f16__from_f32_specialized0_dae_v__0: (sign_52 | $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: block -> u16 {
+                if local.tee bits_51(bits_51 & ((1 << exp_53) - 1)) >u half_70 {
+                    break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: (kept_59 + 1) & 65535;
                 }
-                if (bits_50 == half_69) & ((kept_58 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: (kept_58 + 1) & 65535;
+                if (bits_51 == half_70) & ((kept_59 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: (kept_59 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: kept_58;
+                break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: kept_59;
             }) & 65535;
         }
-        exp_52 = ((exp_52 << 10) | (bits_50 >>u 13)) & 65535;
-        break $inline_f16__from_f32_specialized0_dae_v__0: (sign_51 | $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: block -> u16 {
-            if local.tee bits_50(bits_50 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: (exp_52 + 1) & 65535;
+        exp_53 = ((exp_53 << 10) | (bits_51 >>u 13)) & 65535;
+        break $inline_f16__from_f32_specialized0_dae_v__0: (sign_52 | $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: block -> u16 {
+            if local.tee bits_51(bits_51 & 8191) >u 4096 {
+                break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: (exp_53 + 1) & 65535;
             }
-            if (bits_50 == 4096) & ((exp_52 & 1) == 1) {
-                break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: (exp_52 + 1) & 65535;
+            if (bits_51 == 4096) & ((exp_53 & 1) == 1) {
+                break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: (exp_53 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: exp_52;
+            break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: exp_53;
         }) & 65535;
     }) != 11878) {
         cold_path;
-        "./spec_types_half_precision.wado/$test_0_conversions$cold1"(bits_50);
+        "./spec_types_half_precision.wado/$test_0_conversions$cold1"(bits_51);
         unreachable;
     }
-    sign_51 = (local.tee bits_50(builtin::i32_reinterpret_f32(wide)) >>u 16) & 32768;
-    if @unlikely(((local.tee wide("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(local.tee bits_50($thread_$inline_f16_core_prelude_traits_wado_TryFrom_f32___try_from_7: block -> u16 {
-        exp_52 = (bits_50 >>u 23) & 255;
-        if (local.tee $float_cmp_1("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(local.tee bits_50($inline_f16__from_f32_0: block -> u16 {
-            bits_50 = bits_50 & 8388607;
-            if exp_52 == 255 {
-                break $inline_f16__from_f32_0: ((sign_51 | 31744) | select u16(bits_50 == 0, 0, 512)) & 65535;
+    sign_52 = (local.tee bits_51(builtin::i32_reinterpret_f32(wide)) >>u 16) & 32768;
+    if @unlikely(((local.tee wide("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(local.tee bits_51($thread_$inline_f16_core_prelude_traits_wado_TryFrom_f32___try_from_7: block -> u16 {
+        exp_53 = (bits_51 >>u 23) & 255;
+        if (local.tee $float_cmp_1("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(local.tee bits_51($inline_f16__from_f32_0: block -> u16 {
+            bits_51 = bits_51 & 8388607;
+            if exp_53 == 255 {
+                break $inline_f16__from_f32_0: ((sign_52 | 31744) | select u16(bits_51 == 0, 0, 512)) & 65535;
             }
-            if local.tee exp_52(exp_52 - 112) >= 31 {
-                break $inline_f16__from_f32_0: (sign_51 | 31744) & 65535;
+            if local.tee exp_53(exp_53 - 112) >= 31 {
+                break $inline_f16__from_f32_0: (sign_52 | 31744) & 65535;
             }
-            if exp_52 <= 0 {
-                if exp_52 < -10 {
-                    break $inline_f16__from_f32_0: sign_51;
+            if exp_53 <= 0 {
+                if exp_53 < -10 {
+                    break $inline_f16__from_f32_0: sign_52;
                 }
-                kept_58 = (local.tee bits_50(bits_50 | 8388608) >>u local.tee exp_52(14 - exp_52)) & 65535;
-                half_69 = 1 << (exp_52 - 1);
-                break $inline_f16__from_f32_0: (sign_51 | $inline_f16__from_f32_0__$inline_round_to_even_4: block -> u16 {
-                    if local.tee bits_50(bits_50 & ((1 << exp_52) - 1)) >u half_69 {
-                        break $inline_f16__from_f32_0__$inline_round_to_even_4: (kept_58 + 1) & 65535;
+                kept_59 = (local.tee bits_51(bits_51 | 8388608) >>u local.tee exp_53(14 - exp_53)) & 65535;
+                half_70 = 1 << (exp_53 - 1);
+                break $inline_f16__from_f32_0: (sign_52 | $inline_f16__from_f32_0__$inline_round_to_even_4: block -> u16 {
+                    if local.tee bits_51(bits_51 & ((1 << exp_53) - 1)) >u half_70 {
+                        break $inline_f16__from_f32_0__$inline_round_to_even_4: (kept_59 + 1) & 65535;
                     }
-                    if (bits_50 == half_69) & ((kept_58 & 1) == 1) {
-                        break $inline_f16__from_f32_0__$inline_round_to_even_4: (kept_58 + 1) & 65535;
+                    if (bits_51 == half_70) & ((kept_59 & 1) == 1) {
+                        break $inline_f16__from_f32_0__$inline_round_to_even_4: (kept_59 + 1) & 65535;
                     }
-                    break $inline_f16__from_f32_0__$inline_round_to_even_4: kept_58;
+                    break $inline_f16__from_f32_0__$inline_round_to_even_4: kept_59;
                 }) & 65535;
             }
-            exp_52 = ((exp_52 << 10) | (bits_50 >>u 13)) & 65535;
-            break $inline_f16__from_f32_0: (sign_51 | $inline_f16__from_f32_0__$inline_round_to_even_6: block -> u16 {
-                if local.tee bits_50(bits_50 & 8191) >u 4096 {
-                    break $inline_f16__from_f32_0__$inline_round_to_even_6: (exp_52 + 1) & 65535;
+            exp_53 = ((exp_53 << 10) | (bits_51 >>u 13)) & 65535;
+            break $inline_f16__from_f32_0: (sign_52 | $inline_f16__from_f32_0__$inline_round_to_even_6: block -> u16 {
+                if local.tee bits_51(bits_51 & 8191) >u 4096 {
+                    break $inline_f16__from_f32_0__$inline_round_to_even_6: (exp_53 + 1) & 65535;
                 }
-                if (bits_50 == 4096) & ((exp_52 & 1) == 1) {
-                    break $inline_f16__from_f32_0__$inline_round_to_even_6: (exp_52 + 1) & 65535;
+                if (bits_51 == 4096) & ((exp_53 & 1) == 1) {
+                    break $inline_f16__from_f32_0__$inline_round_to_even_6: (exp_53 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_0__$inline_round_to_even_6: exp_52;
+                break $inline_f16__from_f32_0__$inline_round_to_even_6: exp_53;
             }) & 65535;
         }))) == wide) | (($float_cmp_1 != $float_cmp_1) & (wide != wide)) {
-            break $thread_$inline_f16_core_prelude_traits_wado_TryFrom_f32___try_from_7: bits_50;
+            break $thread_$inline_f16_core_prelude_traits_wado_TryFrom_f32___try_from_7: bits_51;
         }
         "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<core:prelude/traits.wado/ConvertError>"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("called Result::unwrap() on an Err value"), used: 39 }, global:./spec_types_half_precision.wado::$const_obj_0);
         unreachable;
     }))) == local.tee $float_cmp_1("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(15360))) | ((wide != wide) & ($float_cmp_1 != $float_cmp_1))) == 0) {
         cold_path;
-        "./spec_types_half_precision.wado/$test_0_conversions$cold0"(15360, bits_50);
+        "./spec_types_half_precision.wado/$test_0_conversions$cold0"(15360, bits_51);
         unreachable;
     }
     "wasi/task-return"(0);

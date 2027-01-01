@@ -212,6 +212,8 @@ impl StoreBack<'_> {
             TirStmtKind::Yield { value: lent, leave },
             span,
         ));
+        // The lend is over, and this is the last read of the local.
+        copy.mark(|marks| marks.moves = true);
         out.push(expr_stmt(place.write(copy)));
     }
 }

@@ -1372,23 +1372,23 @@ fn "./effect_handler_resource_stream_stdlib_wrapper.wado/./effect_handler_resour
 }
 
 fn "./effect_handler_resource_stream_stdlib_wrapper.wado/./effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_1@run::$call$dae[self#1,max,into,$context]"(self) {
-    let self_9: i32;
-    let $sroa_chunk_result_18: "core:prelude/async.wado//enum:CopyResult";
+    let $load_1: i32;
+    let v: ref "core:prelude/list.wado//List<u8>";
     let $array_clone_src_1: ref Array<u8>;
     let $array_clone_dst_2: ref Array<u8>;
-    let snapshot: ref "core:prelude/list.wado//List<u8>";
     let self_1: ref "./effect_handler_resource_stream_stdlib_wrapper.wado//MockStream";
-    snapshot = local.tee self_1(self.$capture_0).log;
+    $load_1 = local.tee v(local.tee self_1(self.$capture_0).log).used;
+    v = struct.new "core:prelude/list.wado//List<u8>" { repr: $array_clone_src_1 = v.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 };
     self_1.log = struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(), used: 0 };
-    return struct.new "core:prelude/async.wado//StartedRead<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: 0, packed: (if local.tee $sroa_chunk_result_18((if local.tee self_9(snapshot.used) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+    return struct.new "core:prelude/async.wado//StartedRead<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: 0, packed: (if local.tee $load_1((if $load_1 == 0 -> "core:prelude/async.wado//enum:CopyResult" {
         1;
     } else {
         0;
     })) == 0 -> i32 {
         0;
     } else {
-        select i32($sroa_chunk_result_18 == 1, 1, 2);
-    }), ptr: 0, size: 0, align: 1, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1 } }, items: struct.new "core:prelude/list.wado//List<u8>" { repr: $array_clone_src_1 = snapshot.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(self_9)), 0, $array_clone_src_1, 0, self_9); $array_clone_dst_2, used: self_9 } };
+        select i32($load_1 == 1, 1, 2);
+    }), ptr: 0, size: 0, align: 1, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1 } }, items: v };
 }
 
 fn "./effect_handler_resource_stream_stdlib_wrapper.wado/./effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_4@run::$call$dae[self#1,$context]"(self, $mv$data$repr, $mv$data$used) {
@@ -1412,33 +1412,33 @@ fn "./effect_handler_resource_stream_stdlib_wrapper.wado/./effect_handler_resour
 }
 
 fn "./effect_handler_resource_stream_stdlib_wrapper.wado/./effect_handler_resource_stream_stdlib_wrapper.wado/MockStream^core:prelude/async.wado/StreamWritable<u8>::begin_write$sroa[&mut(self.log)]$dae[this]"(self, $mv$data$repr, $mv$data$used) {
-    let $hfs_used_34: i32;
+    let $hfs_used_30: i32;
     let $sroa_$iter_0_index_26: i32;
     let item: u8;
     let $licm_repr_29: ref Array<u8>;
     $sroa_$iter_0_index_26 = 0;
     $licm_repr_29 = self.repr;
-    $hfs_used_34 = self.used;
+    $hfs_used_30 = self.used;
     b141: block {
         l142: loop {
             if $sroa_$iter_0_index_26 >= $mv$data$used {
-                self.used = $hfs_used_34;
+                self.used = $hfs_used_30;
                 break b141;
             }
             item = builtin::array_get_value<u8>($mv$data$repr, $sroa_$iter_0_index_26);
             $sroa_$iter_0_index_26 = $sroa_$iter_0_index_26 + 1;
-            if @unlikely($hfs_used_34 >= builtin::array_len($licm_repr_29)) {
+            if @unlikely($hfs_used_30 >= builtin::array_len($licm_repr_29)) {
                 cold_path;
-                self.used = $hfs_used_34;
+                self.used = $hfs_used_30;
                 "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(self);
                 $licm_repr_29 = self.repr;
             }
-            builtin::array_set<u8>($licm_repr_29, $hfs_used_34, item);
-            $hfs_used_34 = $hfs_used_34 + 1;
+            builtin::array_set<u8>($licm_repr_29, $hfs_used_30, item);
+            $hfs_used_30 = $hfs_used_30 + 1;
             continue l142;
         };
     };
-    return struct.new "core:prelude/async.wado//CopyBuffer" { handle: 0, packed: 0, ptr: 0, size: 0, align: 1, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1 } }, struct.new "core:prelude/list.wado//List<u8>" { repr: builtin::array_new<u8>(0), used: 0 };
+    return struct.new "core:prelude/async.wado//CopyBuffer" { handle: 0, packed: 0, ptr: 0, size: 0, align: 1, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$1 } }, struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(), used: 0 };
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {

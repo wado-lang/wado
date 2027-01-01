@@ -6327,7 +6327,7 @@ impl<'a> Reify<'a> {
         let mut closure_ctx = FunctionContext::new_closure(TypeTable::UNKNOWN, ctx);
         closure_ctx.seed_captures(cap_info.captures.iter().map(|entry| {
             let boxed = match entry.mode {
-                CaptureMode::Unchanging | CaptureMode::Copied => None,
+                CaptureMode::Unchanging | CaptureMode::Copied | CaptureMode::CopiedLend => None,
                 CaptureMode::Lent(ref_type) => Some(ref_type),
             };
             (entry.name.as_str(), boxed)
@@ -6418,8 +6418,9 @@ impl<'a> Reify<'a> {
 
     /// The environment of a closure made in `ctx`, whose slots are `entries`,
     /// and what binds it ahead of the closure: `let $ref_x = &mut x;` for a
-    /// variable it is lent, `let $copy_x = x;` for one it copies. A frame
-    /// holding the variable so already hands its own slot on.
+    /// variable it is lent, `let $copy_x = x;` for one it copies, and both, the
+    /// second of the first's copy, for a lent name it copies. A frame holding
+    /// the variable so already hands its own slot on.
     fn reify_captures(
         &self,
         entries: &[CaptureEntry],
@@ -6432,6 +6433,21 @@ impl<'a> Reify<'a> {
             type_id,
         };
         let mut preamble = Vec::new();
+        let mut bind = |ctx: &mut FunctionContext, name: String, type_id, value| {
+            let local_index = ctx.add_local(name.clone(), type_id, false, None);
+            preamble.push(TirStmt::new(
+                TirStmtKind::Let {
+                    name,
+                    local_index,
+                    is_mut: false,
+                    type_id,
+                    value: Some(value),
+                    storage: LetStorage::Planned,
+                },
+                span,
+            ));
+            local_index
+        };
         let captures = entries
             .iter()
             .map(|entry| {
@@ -6443,7 +6459,9 @@ impl<'a> Reify<'a> {
                     )
                 };
                 let type_id = match entry.mode {
-                    CaptureMode::Unchanging | CaptureMode::Copied => entry.type_id,
+                    CaptureMode::Unchanging | CaptureMode::Copied | CaptureMode::CopiedLend => {
+                        entry.type_id
+                    }
                     CaptureMode::Lent(ref_type) => ref_type,
                 };
                 let (bound, value) = match (entry.mode, held) {
@@ -6459,6 +6477,24 @@ impl<'a> Reify<'a> {
                     }
                     (CaptureMode::Copied, VarRef::Local { .. } | VarRef::DerefCapture { .. }) => {
                         (capture_copy_name(name), var_ref_expr(held, name, span))
+                    }
+                    (CaptureMode::CopiedLend, _) => {
+                        let referent = self.tysys.type_table.borrow().referent(type_id);
+                        let referent = referent.expect("a lent name's type");
+                        let value = deref_expr(var_ref_expr(held, name, span), referent, span);
+                        let copy_name = capture_copy_name(name);
+                        let copy = bind(ctx, copy_name.clone(), referent, value);
+                        ctx.address_taken_locals.insert(copy);
+                        // `&` for a name lent by `&mut` too: the body only
+                        // reads it.
+                        let reference = TirExprKind::Unary {
+                            op: TirUnaryOp::Ref,
+                            expr: Box::new(local_ref(copy, &copy_name, referent)),
+                        };
+                        (
+                            capture_ref_name(name),
+                            TirExpr::new(reference, type_id, span),
+                        )
                     }
                     (CaptureMode::Lent(_), VarRef::Local { index, .. }) => {
                         ctx.address_taken_locals.insert(index);
@@ -6479,19 +6515,8 @@ impl<'a> Reify<'a> {
                         ctx.function_name
                     ),
                 };
-                let local_index = ctx.add_local(bound.clone(), type_id, false, None);
-                preamble.push(TirStmt::new(
-                    TirStmtKind::Let {
-                        name: bound,
-                        local_index,
-                        is_mut: false,
-                        type_id,
-                        value: Some(value),
-                        storage: LetStorage::Planned,
-                    },
-                    span,
-                ));
-                capture(name, CaptureSource::Local(local_index), type_id)
+                let local = bind(ctx, bound, type_id, value);
+                capture(name, CaptureSource::Local(local), type_id)
             })
             .collect();
         (captures, preamble)
