@@ -1672,8 +1672,9 @@ pub enum TirExprKind {
         elements: Vec<TirExpr>,
     },
 
-    /// Spread a tuple expression into an enclosing `TupleLiteral`.
-    /// Created by the elaborator for `[..expr]` syntax. Expanded by monomorphization
+    /// Spread a tuple holding a pack into an enclosing `TupleLiteral`.
+    /// Created by the elaborator for `[..expr]` syntax, over a local holding what
+    /// `expr` evaluated to. Expanded by monomorphization
     /// into individual `FieldAccess` elements once the concrete tuple arity is known.
     TupleSpread {
         expr: Box<TirExpr>,
