@@ -9,8 +9,8 @@ running out of input, it fails the same there. Each step reads only the bits it
 decodes, and a loop's fuel, which grows with the input, never changes what a
 loop that does not run out of it returns. `inflateRun_extends` concludes this
 for a raw stream, and `inflateRun_append` for one that ends within an input: it
-ends there, with the same output, whatever follows it. `decompress` is another matter: it refuses bytes past the stream
-(`trailingData`).
+ends there, with the same output, whatever follows it. `decompress` is another
+matter: it refuses bytes past the stream (`trailingData`).
 -/
 
 namespace Zlib.Extend
