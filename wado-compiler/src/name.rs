@@ -661,6 +661,12 @@ pub fn cm_post_return_func_name(name: &str) -> String {
     format!("{INTERNAL_PREFIX}cm_post_return__{name}")
 }
 
+/// The binding that delivers a result through the `task-return` of the export
+/// `name`.
+pub fn cm_task_delivery_func_name(name: &str) -> String {
+    format!("{INTERNAL_PREFIX}cm_task_delivery__{name}")
+}
+
 /// The copy of the `export async fn` `name` its binding calls.
 pub fn cm_task_entry_func_name(name: &str) -> String {
     format!("{INTERNAL_PREFIX}cm_task_entry__{name}")

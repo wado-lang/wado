@@ -1,0 +1,19 @@
+// A generic body is judged as its template is written: a payload no type
+// argument decides is refused though nothing instantiates the function.
+
+#[allow(dead_code)]
+fn unused<T>(x: T) -> T with Future {
+    let [_rx, _tx] = Future::<()>::new();
+    return x;
+}
+
+export fn run() {}
+
+__DATA__
+{
+    "compile_error": "analysis error:",
+    "compile_error_count": 1,
+    "compile_errors_contains": [
+        ":6:22: analysis error: `()` has no Component Model representation as a `future` payload"
+    ]
+}

@@ -61,23 +61,23 @@ type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(18)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(19)
 
-type "functype//core:prelude/list.wado/$drop$core:prelude/list.wado/List<./affine_list_element_field_is_place.wado/Slot>" = fn(ref null "Array<./affine_list_element_field_is_place.wado/Slot>", i32);  // TypeId(20)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(20)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(21)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(21)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(22)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(22)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(23)
+type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(23)
 
-type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(24)
+type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(24)
 
-type "functype//core:rt/debug_println" = fn(ref Array<u8>, i32);  // TypeId(25)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(25)
 
-type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(26)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(26)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(27)
+type "functype//core:rt/unreachable" = fn();  // TypeId(27)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(28)
+type "functype//core:prelude/list.wado/$drop$core:prelude/list.wado/List<./affine_list_element_field_is_place.wado/Slot>" = fn(ref null "Array<./affine_list_element_field_is_place.wado/Slot>", i32);  // TypeId(28)
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(29)
 
@@ -324,56 +324,20 @@ fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
     return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
 }
 
-fn "core:prelude/list.wado/$drop$core:prelude/list.wado/List<./affine_list_element_field_is_place.wado/Slot>"($mv$value$repr, $mv$value$used) {
-    let $index_3: i32;
-    let $mv_used_3: i32;
-    let $load_7: ref null "core:prelude/option.wado//Option<./affine_list_element_field_is_place.wado/Tok>";
-    let $slot_4: ref null "./affine_list_element_field_is_place.wado//Slot";
-    let $slot_box_1: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<./affine_list_element_field_is_place.wado/Tok>>";
-    let $mv_repr_2: ref Array<u8>;
-    $index_3 = 0;
-    b16: block {
-        l17: loop {
-            break_if b16 $index_3 >= $mv$value$used;
-            if ref.is_null(local.tee $slot_4(builtin::array_get_value<ref null "./affine_list_element_field_is_place.wado//Slot">($mv$value$repr, $index_3))) == 0 {
-                if ref.is_null(local.tee $load_7((if ref.is_null(local.tee $slot_box_1($slot_4.tok)) -> ref null "core:prelude/option.wado//Option<./affine_list_element_field_is_place.wado/Tok>" {
-                    ref.null none;
-                } else {
-                    $slot_box_1.value;
-                }))) == 0 {
-                    if $load_7.discriminant == 0 {
-                    } else {
-                        multivalue_bind [$mv_repr_2, $mv_used_3] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_list_element_field_is_place.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(ref.cast "core:prelude/option.wado//Option<./affine_list_element_field_is_place.wado/Tok>::Some"($load_7).payload_0.n);
-                        "core:rt/debug_println"($mv_repr_2, $mv_used_3);
-                    }
-                }
-                $load_7 = global:core:builtin::$shared$core:prelude/option.wado//Option<./affine_list_element_field_is_place.wado/Tok>$2;
-                if ref.is_null(local.tee $slot_box_1($slot_4.tok)) {
-                    $slot_4.tok = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<./affine_list_element_field_is_place.wado/Tok>>" { value: $load_7 };
-                } else {
-                    $slot_box_1.value = $load_7;
-                }
-            }
-            $index_3 = $index_3 + 1;
-            continue l17;
-        };
-    };
-}
-
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
     let tens: i32;
     let pair: i32;
     let q: u64;
     digit_count = offset + digit_count;
-    b23: block {
-        l24: loop {
-            break_if b23 (digit_count - offset) < 2;
+    b16: block {
+        l17: loop {
+            break_if b16 (digit_count - offset) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (local.tee q(val /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-            continue l24;
+            continue l17;
         };
     };
     if digit_count > offset {
@@ -447,35 +411,35 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b45: block {
-        l46: loop {
-            break_if b45 i > $licm_arith_9;
+    b38: block {
+        l39: loop {
+            break_if b38 i > $licm_arith_9;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, i)), builtin::array_get_value<u8>(arr, i + 1)), builtin::array_get_value<u8>(arr, i + 2)), builtin::array_get_value<u8>(arr, i + 3)), builtin::array_get_value<u8>(arr, i + 4)), builtin::array_get_value<u8>(arr, i + 5)), builtin::array_get_value<u8>(arr, i + 6)), builtin::array_get_value<u8>(arr, i + 7)), builtin::array_get_value<u8>(arr, i + 8)), builtin::array_get_value<u8>(arr, i + 9)), builtin::array_get_value<u8>(arr, i + 10)), builtin::array_get_value<u8>(arr, i + 11)), builtin::array_get_value<u8>(arr, i + 12)), builtin::array_get_value<u8>(arr, i + 13)), builtin::array_get_value<u8>(arr, i + 14)), builtin::array_get_value<u8>(arr, i + 15)));
             i = i + 16;
-            continue l46;
+            continue l39;
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, i + 7)) << 56_i64));
         i = i + 8;
     }
-    b48: block {
-        l49: loop {
-            break_if b48 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b41: block {
+        l42: loop {
+            break_if b41 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l49;
+            continue l42;
         };
     };
-    b50: block {
-        l51: loop {
-            break_if b50 i >= len;
+    b43: block {
+        l44: loop {
+            break_if b43 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, i));
             i = i + 1;
-            continue l51;
+            continue l44;
         };
     };
 }
@@ -527,6 +491,42 @@ fn "core:rt/unreachable"() {
 
 fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "core:prelude/list.wado/$drop$core:prelude/list.wado/List<./affine_list_element_field_is_place.wado/Slot>"($mv$value$repr, $mv$value$used) {
+    let $index_3: i32;
+    let $mv_used_3: i32;
+    let $load_7: ref null "core:prelude/option.wado//Option<./affine_list_element_field_is_place.wado/Tok>";
+    let $slot_4: ref null "./affine_list_element_field_is_place.wado//Slot";
+    let $slot_box_1: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<./affine_list_element_field_is_place.wado/Tok>>";
+    let $mv_repr_2: ref Array<u8>;
+    $index_3 = 0;
+    b45: block {
+        l46: loop {
+            break_if b45 $index_3 >= $mv$value$used;
+            if ref.is_null(local.tee $slot_4(builtin::array_get_value<ref null "./affine_list_element_field_is_place.wado//Slot">($mv$value$repr, $index_3))) == 0 {
+                if ref.is_null(local.tee $load_7((if ref.is_null(local.tee $slot_box_1($slot_4.tok)) -> ref null "core:prelude/option.wado//Option<./affine_list_element_field_is_place.wado/Tok>" {
+                    ref.null none;
+                } else {
+                    $slot_box_1.value;
+                }))) == 0 {
+                    if $load_7.discriminant == 0 {
+                    } else {
+                        multivalue_bind [$mv_repr_2, $mv_used_3] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./affine_list_element_field_is_place.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(ref.cast "core:prelude/option.wado//Option<./affine_list_element_field_is_place.wado/Tok>::Some"($load_7).payload_0.n);
+                        "core:rt/debug_println"($mv_repr_2, $mv_used_3);
+                    }
+                }
+                $load_7 = global:core:builtin::$shared$core:prelude/option.wado//Option<./affine_list_element_field_is_place.wado/Tok>$2;
+                if ref.is_null(local.tee $slot_box_1($slot_4.tok)) {
+                    $slot_4.tok = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<./affine_list_element_field_is_place.wado/Tok>>" { value: $load_7 };
+                } else {
+                    $slot_box_1.value = $load_7;
+                }
+            }
+            $index_3 = $index_3 + 1;
+            continue l46;
+        };
+    };
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
