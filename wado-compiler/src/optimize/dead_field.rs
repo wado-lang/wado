@@ -81,9 +81,8 @@ pub(super) fn remove_dead_fields(project: &mut NirPackage, exec: &Executor) -> b
     };
     for (i, func) in project.functions.iter().enumerate() {
         let mut func = func.borrow_mut();
-        let parts = func.parts();
-        if let Some(body) = parts.body {
-            rewrite(summaries.of_body(i)).body(body, Some(parts.locals));
+        if let Some(parts) = func.parts() {
+            rewrite(summaries.of_body(i)).body(parts.body, Some(parts.locals));
         }
     }
     for global in &mut project.globals {

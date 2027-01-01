@@ -93,7 +93,7 @@ theorem slow_step (cc : Codes st input data a Pi Q lt dt Fr) (oq : Outq o pre s 
         cases hr
         exact ⟨_, mem, rfl, data.size * 8 - pos', by omega, pos', b', out', bytes', rfl, hf', hlo', hb'',
           hmx, ⟨P, B, cap, hb', hc, by omega, hcB, hB31,
-            Nat.le_trans hB4 (Nat.mul_le_mul_left 4 (Nat.add_le_add_right (Nat.add_le_add_left hmv.1 s) 273)), hmvb, hO'⟩,
+            hB4.mono (Nat.le_refl _) hmv.1, hmvb, hO'⟩,
           hR.next hsym, rfl⟩
       · obtain ⟨hx, hk, hO'⟩ := hq.2 (by omega)
         simp only at hx

@@ -20,7 +20,7 @@ pub(in crate::optimize) fn build_param_mut(project: &NirPackage) -> IndexMap<Fun
             continue;
         }
         let Some(id) = func.id else { continue };
-        map.insert(id, func.params.iter().map(|p| p.is_mut_ref).collect());
+        map.insert(id, func.params().iter().map(|p| p.is_mut_ref).collect());
     }
     map
 }

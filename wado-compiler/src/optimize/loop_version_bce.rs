@@ -245,19 +245,21 @@ pub(super) fn version_loops(
         EngineBuffers::default,
         |buffers, func_rc| {
             let mut func = func_rc.borrow_mut();
-            if !func.body.as_ref().is_some_and(body_contains_loop) {
-                return false;
-            }
             let id = func.id;
-            let FuncParts {
+            let Some(FuncParts {
                 body,
                 locals,
                 params,
                 address_taken_locals,
                 ..
-            } = func.parts();
+            }) = func.parts()
+            else {
+                return false;
+            };
+            if !body_contains_loop(body) {
+                return false;
+            }
             let frame = LazyHeapFrame::new(&effects, FrameParam::of(params));
-            let body = body.expect("checked above");
             let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
 
             let binds = build_copy_bindings(&engine);

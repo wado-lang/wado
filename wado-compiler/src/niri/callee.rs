@@ -36,10 +36,10 @@ impl Callee {
         let (arity, mut_params, retained_params) = {
             let borrowed = func.borrow();
             (
-                borrowed.params.len(),
-                borrowed.params.iter().map(|p| p.is_mut_ref).collect(),
+                borrowed.params().len(),
+                borrowed.params().iter().map(|p| p.is_mut_ref).collect(),
                 borrowed
-                    .params
+                    .params()
                     .iter()
                     .map(|p| borrowed.retains.contains(&p.name))
                     .collect(),

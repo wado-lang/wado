@@ -29,13 +29,13 @@ pub fn prune_constant_branches(project: &mut NirPackage, gate: &mut FunctionGate
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::BranchPrune, len, |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        let FuncParts {
+        let Some(FuncParts {
             body,
             locals,
             params,
             ..
-        } = func.parts();
-        let Some(body) = body else {
+        }) = func.parts()
+        else {
             return false;
         };
         let mut engine = Engine::new(body, buffers, locals, params, type_table);

@@ -792,6 +792,34 @@ test "InflateStream gives the same output however its input is split" {
     }
 }
 
+// Where the heap's next block goes. The test world's allocator never reuses a
+// block given back, so this moves by every block taken since.
+
+fn frontier() -> i32 {
+    let probe = builtin::realloc(0, 0, 1, 1);
+    builtin::realloc(probe, 1, 1, 0);
+    return probe;
+}
+
+test "InflateStream takes no memory once its calls are no larger" {
+    let input = compress(&make_wordy(400000), Format::Raw);
+    let mut stream = InflateStream::new(Format::Raw);
+    let piece = 2000;
+    let mut at = 0;
+    let mut settled = 0;
+    while at < input.len() {
+        let end = i32::min(at + piece, input.len());
+        stream.update(input[at..<end] as ByteSlice).unwrap();
+        at = end;
+        if at == 20 * piece {
+            settled = frontier();
+        }
+    }
+    assert stream.is_finished() && at > 40 * piece;
+    // Less than one call copies: the probe's block alone.
+    assert frontier() - settled < piece;
+}
+
 test "each flush reaches the reader whole, at every window" {
     let data = make_wordy(9000);
     for let window_bits of 8..=15 {

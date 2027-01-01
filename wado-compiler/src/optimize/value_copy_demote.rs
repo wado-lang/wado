@@ -121,7 +121,7 @@ pub fn demote_value_copies(
             collect_sites(
                 body,
                 &list_wrapper_copies,
-                &f.params,
+                f.params(),
                 fi,
                 &mut analyzer,
                 &effects,
@@ -617,7 +617,7 @@ impl Analyzer<'_> {
     /// callee's `FuncId` (== store position).
     fn callee_mutates_self(&self, key: FuncKey) -> Option<bool> {
         let f = self.funcs.get(key.index())?.borrow();
-        let p0 = f.params.first()?;
+        let p0 = f.stated_param(0)?;
         Some(self.type_table.is_mut_ref(p0.type_id))
     }
 

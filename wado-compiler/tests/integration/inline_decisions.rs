@@ -94,6 +94,17 @@ fn a_synthesized_call_names_no_position() {
     );
 }
 
+/// One generic builtin serves every type it is called at, so its record holds
+/// no parameters to count.
+#[test]
+fn a_builtin_shows_no_parameter_count() {
+    let log = decisions("", 1);
+    let builtin = "  callee `black_box` in core:builtin: ";
+    let line = (log.lines().find_map(|line| line.strip_prefix(builtin)))
+        .unwrap_or_else(|| panic!("no line for `black_box` in {log}"));
+    assert!(!line.contains("params"), "{line}");
+}
+
 #[test]
 fn the_pattern_keeps_only_the_functions_it_names() {
     let log = decisions("work", 1);
