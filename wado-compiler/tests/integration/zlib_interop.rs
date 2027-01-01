@@ -11,8 +11,8 @@
 //! - `zlib_cross_inflate.wado`: inflate/decompress operations
 
 use crate::common::{
-    TestHttpCtx, TestReport, WasiState, cli_engine, cli_linker, compile_file,
-    install_default_crypto_provider, limit_store, report_fuel_used, runtime,
+    TestHttpCtx, TestReport, WasiState, cli_engine, cli_linker, compile_file, limit_store,
+    report_fuel_used, runtime,
 };
 use std::path::Path;
 use std::sync::OnceLock;
@@ -61,7 +61,6 @@ fn run_component(component: &Component, stdin: &[u8]) -> String {
             .stdout(stdout_pipe)
             .stderr(stderr_pipe)
             .build();
-        install_default_crypto_provider();
         let state = WasiState {
             ctx,
             table: wasmtime::component::ResourceTable::new(),

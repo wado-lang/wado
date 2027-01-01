@@ -162,7 +162,7 @@ code, all of which Wado emits.
   without Cranelift, as a static library that runs an embedded `.cwasm`.
 - [x] The release workflow embeds that library and its native library list in
   `wado`, on every host `wado exe` links on. The C code of the runtime's
-  dependencies (ring, ittapi) builds for musl with clang as the target's C
+  dependencies (wasmtime, ittapi) builds for musl with clang as the target's C
   compiler; no musl toolchain is needed. `tools/test-exe.sh` links through the
   embedded runtime, as a release `wado` does.
 - [x] `wado exe` precompiles the component, writes its object file and
