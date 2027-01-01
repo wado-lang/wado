@@ -1665,7 +1665,6 @@ impl ClosureCallSiteLowerer<'_> {
                     build_capture_fields(captures, self.enclosing_self, expr.span, self.type_table);
                 expr.kind = TirExprKind::StructLiteral {
                     struct_type: functor.struct_type_id,
-                    struct_name: functor.struct_name.clone(),
                     fields,
                 };
                 functor.ref_type_id

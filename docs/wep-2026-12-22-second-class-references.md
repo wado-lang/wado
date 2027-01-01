@@ -272,8 +272,7 @@ receiver does, and means what a receiver means:
 the element instead would be cheaper, but an unmarked name would then mean a copy
 in one place and a lend in another. The cost is the optimizer's to remove: where
 the body neither writes nor keeps `v`, and does not write `xs`, the loop can
-compile as `for let v of &xs` does. That elision waits until the rules of this
-proposal are in place.
+compile as `for let v of &xs` does.
 
 No iterator adapter takes a lend, so an affine collection is walked by `for`, or
 by a function that is lent a closure.
@@ -362,7 +361,7 @@ bump(&mut hits.value); // lent as any place is
 Two cells have no `==`, which could mean either of two things. The program says
 which: `a.value == b.value` compares what they hold, and `ref_eq(&a, &b)` asks
 whether they are one. `ref_eq` takes cells and nothing else, since only a cell
-has an identity. Until a reference is no type, it takes any two references.
+has an identity.
 
 ### `Borrow<R>`
 
@@ -491,14 +490,20 @@ examples there quote fixtures that compile.
   reference to a reference, reborrowing, and the affinity of `&mut`.
 - [x] The specification says that `&`, `&mut` and `move` never copy, and the
   compiler holds to it at every optimization level.
+- [ ] A write that certainly reaches what is lent of a cell or a `global` is an
+  error, one a called function makes included.
+- [ ] A build that checks contracts traps at a write to a cell or a `global`
+  that is lent.
+- [ ] A write that may reach what is lent of a cell or a `global` warns.
 
 ## Known gaps
 
-- Nothing judges a write to a cell or a `global` while it is lent. One that
-  certainly reaches what is lent is no error, one that may does not warn, and a
-  build that checks contracts traps at neither.
 - A closure lent to a projection is not judged past the projection's call. In
   `for let _ of &noting(&xs, &mut |x| n += x)`, the body may use `n`.
+- `call(&f, move t)`, where `f` is a closure lent an affine `t`, is accepted,
+  and so is `call(&|| t.id, move t)`.
+- A closure assigned to a variable whose earlier closure was lent a place that
+  has moved is refused when it is called, whatever the new one is lent.
 - A build that checks contracts does not trap at a `Borrow` whose handle number
   was given to another resource.
 - A projection that hands on a scalar or a `variant` it was lent, as
@@ -533,8 +538,6 @@ examples there quote fixtures that compile.
 
 ## Supersedes
 
-Once the roadmap lands:
-
 - [Writable References](./wep-2026-11-27-writable-references.md)
 - [Reference Representation and Mutation Write-Back](./wep-2026-06-13-reference-representation.md)
 - [Iterator Reference Model](./wep-2026-07-05-iterator-reference-model.md)
@@ -553,10 +556,6 @@ Once the roadmap lands:
 - [Associated Type Bounds](./wep-2026-12-19-associated-type-bounds.md#the-indexing-traits-on-one-element-type):
   its indexing traits. Every one of them now extends `Index`, whose `Output` they
   share.
-- [Trait Resolution](./wep-2026-09-01-trait-resolution.md): how an `impl` for a
-  reference is ranked, and how a newtype over one is looked through.
-- [String Views](./wep-2026-09-13-string-slice.md): that a view shares the
-  string it was taken from.
 
 ## References
 

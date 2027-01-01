@@ -85,7 +85,7 @@ pub affine struct PjrtBackend {
     executables: List<Executable>,
     /// The executables of `pool` and `written`, by the element and extents
     /// they are of.
-    helpers: HashMap<String, i32>,
+    helpers: HashMap<[Helper, ElementKind, List<i32>], i32>,
     /// The topology a program compiles for, instead of running on a device.
     topology: Option<String>,
     analyses: List<Analysis>,
@@ -262,7 +262,7 @@ impl PjrtBackend {
     }
 
     /// The executable of `recorded`, compiled once for its `key`.
-    fn compiled_once(&mut self, key: String, recorded: &fn() -> Recorded) -> i32 with PjrtHost {
+    fn compiled_once(&mut self, key: [Helper, ElementKind, List<i32>], recorded: &fn() -> Recorded) -> i32 with PjrtHost {
         if let Some(at) = self.helpers.get(key) {
             return at;
         }
@@ -562,7 +562,7 @@ impl Backend for PjrtBackend {
         if self.topology matches { Some(_) } {
             return shape_only(kind, extents);
         }
-        let at = self.compiled_once(`zeros ${kind:?} ${extents:?}`, &|| zeros_pass(kind, extents));
+        let at = self.compiled_once([Helper::Zeros, kind, extents], &|| zeros_pass(kind, extents));
         let zeros = done(self.executables[at].execute([], [])).pop().unwrap();
         let on = self.device_buffer(self.stored(move zeros), extents, false);
         return returned_at(kind, on);
@@ -577,7 +577,7 @@ impl Backend for PjrtBackend {
             unreachable();
         };
         let kind = kind_of(&pool);
-        let at = self.compiled_once(`slot ${kind:?} ${d.extents:?}`, &|| slot_pass(kind, d.extents));
+        let at = self.compiled_once([Helper::Slot, kind, d.extents], &|| slot_pass(kind, d.extents));
         let held = self.slot_of(&d);
         let mut one = d.extents;
         one[0] = 1;
@@ -591,6 +591,14 @@ impl Backend for PjrtBackend {
         let updated = done(self.executables[at].execute(read, [])).pop().unwrap();
         self.buffers[held] = Option::Some(move updated);
     }
+}
+
+/// A program the backend compiles for itself.
+enum Helper {
+    /// `zeros_pass`.
+    Zeros,
+    /// `slot_pass`.
+    Slot,
 }
 
 /// A pass of no parameters that returns zeros of `kind` and `extents`.

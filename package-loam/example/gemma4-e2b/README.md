@@ -11,26 +11,28 @@ A file runs it on each device:
     wado run-webgpu -f no-contract-checks webgpu.wado
 
 Each continues every prompt `generate.json` records, and says whether it picks
-the tokens onnxruntime picks, and how far the logits it picks the first from are
-from onnxruntime's. It reads onnxruntime's logits from `build/logits.bin`, which
-`mise run loam-oracle-generate` writes.
+the tokens onnxruntime picks. A pass picks its token on the device and reads
+back that token alone.
 
 `-f no-contract-checks` drops the checks the default `-O1` makes of each load a
 product does. Unlike Gemma 3's, these runs keep the default collector:
-`--collector drc` takes longer over a token. `-O2` compiles for longer than
-either run takes.
+`--collector drc` takes longer over a token. `-O2` takes minutes to compile and
+runs no faster.
 
 On an AMD Ryzen 7 5700X with an NVIDIA RTX 4060 Ti over Vulkan, both pick
-onnxruntime's tokens:
+onnxruntime's tokens. Each figure is a first run, which compiles the programs as
+it meets them, and onnxruntime's read back the logits:
 
 | Run                               | A token, "Hello, my name is" | A token, the France prompt |
 | --------------------------------- | ---------------------------- | -------------------------- |
 | `cpu.wado`, as above              | 3,079 ms                     | 3,044 ms                   |
-| `webgpu.wado`, as above           | 80.7 ms                      | 66.0 ms                    |
+| `webgpu.wado`, as above           | 15.3 ms                      | 12.7 ms                    |
 | onnxruntime on the CPU            | 1,962 ms                     | 2,134 ms                   |
 | onnxruntime on its WebGPU backend | 41.0 ms                      | 30.6 ms                    |
 
-`CpuBackend` runs on one core, and onnxruntime on every core.
+`CpuBackend` runs on one core, and onnxruntime on every core. Warm, and with
+onnxruntime picking on the device too, [the benchmark](../../benchmark/README.md#gemma-4-e2b)
+compares the two.
 
 ## Two graphs
 

@@ -9,6 +9,7 @@ use { Graph } from "../graph.wado";
 use { BACKEND_PARAM, CACHE, CHOSEN, LENGTHS } from "../idents.wado";
 use { Checked } from "../infer.wado";
 use { Poly } from "../poly.wado";
+use { capacity_within } from "../runtime/hlo.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Crossed, ProgramArgument, ProgramArguments } from "./arguments.wado";
 use { Caller, branch_checks, checks_at, held_extent, input_checks } from "./checks.wado";
@@ -138,7 +139,7 @@ internal fn prepared_entry(
         }
         lines.push(wado`refuse(unmet(${positions} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
     }
-    let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, &lengths, &caller)?;
+    let mut capacities = at_capacities(&mut symbols, &mut lines, &checked, &padded, &grown, &names, &lengths, &caller)?;
     // The cache was computed before the pass this call begins.
     if has_cache {
         lines.push("retain_fields(&mut backend, &cache);");
@@ -316,6 +317,48 @@ internal fn moves_a_step(symbol: &String, total: &String, grown: &List<GrownLeng
     return Result::Ok(true);
 }
 
+/// The call giving the capacity of `length`, spelled: no more than any bound
+/// the graph owes a sum of `padded` lengths to meet, such as the positions a
+/// table holds.
+internal fn capacity_call(
+    length: String,
+    checked: &Checked,
+    padded: &List<String>,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
+    let mut bounds: List<Poly> = [];
+    collect_bounds(&checked, &padded, &mut bounds);
+    if bounds.is_empty() {
+        return Result::Ok(`capacity_within(${length})`);
+    }
+    let mut spelled: List<String> = [];
+    for let b of bounds {
+        spelled.push(symbols.spell(&b)?);
+    }
+    return Result::Ok(`capacity_within(${length}, [${spelled.join(", ")}])`);
+}
+
+/// Adds to `bounds` each bound `checked` and the scopes within it owe a sum of
+/// `padded` lengths to meet, but one that is a capacity already.
+fn collect_bounds(checked: &Checked, padded: &List<String>, bounds: &mut List<Poly>) {
+    for let c of &checked.owed {
+        let Some(b) = c.slack.bound_of(&padded) else {
+            continue;
+        };
+        if b.as_constant() matches { Some(n) && !capacity_within(n) matches { Ok(held) && held != n } } {
+            continue;
+        }
+        if !bounds.contains(&b) {
+            bounds.push(b);
+        }
+    }
+    for let [_, scopes] of checked.regions.entries() {
+        for let scope of &scopes {
+            collect_bounds(&scope, &padded, &mut bounds);
+        }
+    }
+}
+
 /// `symbols` with each padded length's capacity standing for it in every
 /// extent, each bound by a line `lines` takes. A grown past's holds the present
 /// too, which the pass writes into it, so where the present is the past and
@@ -323,6 +366,7 @@ internal fn moves_a_step(symbol: &String, total: &String, grown: &List<GrownLeng
 internal fn at_capacities(
     symbols: &mut Symbols,
     lines: &mut List<String>,
+    checked: &Checked,
     padded: &List<String>,
     grown: &List<GrownLength>,
     names: &Names,
@@ -343,12 +387,14 @@ internal fn at_capacities(
         let capacity = names.get(&capacity_key(&symbol));
         let Some({ grown: g, .. }) = grows(&symbol) else {
             let own_more = if &lengths matches { Room(r) && r.symbol == symbol } { more } else { "" };
-            let held = caller.value_of(`capacity_within(${symbols.spell(&Poly::symbol(&symbol))?}${own_more})`);
-            lines.push(`let ${capacity} = ${held};`);
+            let length = `${symbols.spell(&Poly::symbol(&symbol))?}${own_more}`;
+            let held = capacity_call(length, &checked, &padded, &mut symbols)?;
+            lines.push(`let ${capacity} = ${caller.value_of(held)};`);
             capacities.spell_as(&symbol, capacity);
             continue;
         };
-        let present = caller.value_of(`capacity_within(${symbols.spell(&g.present)?}${more})`);
+        let length = `${symbols.spell(&g.present)?}${more}`;
+        let present = caller.value_of(capacity_call(length, &checked, &padded, &mut symbols)?);
         lines.push(match g.present.linear_in(&symbol) {
             Some([1, rest]) => `let ${capacity} = ${present} - (${capacities.spell(&rest)?});`,
             _ => `let ${capacity} = ${present};`,

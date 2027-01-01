@@ -1,0 +1,353 @@
+//! A place in a text, and the syntax every part of a document shares.
+
+use { Fault } from "./error.wado";
+use { ExternalId, ProcessingInstruction } from "./model.wado";
+
+/// What an `&` begins.
+internal variant Reference {
+    Character(char),
+    Entity(StrSlice),
+}
+
+/// An attribute value as written, without its quotes, whose syntax was checked.
+internal struct AttributeLiteral {
+    internal text: StrSlice,
+    /// Where its opening quote is.
+    internal at: i32,
+}
+
+/// Reads `text`, whose line breaks are normalized and whose characters are all
+/// ones XML allows.
+internal struct Cursor {
+    internal text: StrSlice,
+    internal at: i32 = 0,
+    /// Whether a colon means a prefix, as Namespaces in XML has it.
+    internal namespaces: bool,
+}
+
+/// S ::= (#x20 | #x9 | #xD | #xA)+
+internal fn is_space(b: u8) -> bool {
+    return b == b' ' || b == b'\n' || b == b'\t' || b == b'\r';
+}
+
+/// Char ::= #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF]
+fn is_char(c: u32) -> bool {
+    return match c {
+        0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF => true,
+        _ => false,
+    };
+}
+
+/// NameStartChar ::= ":" | [A-Z] | "_" | [a-z] | [#xC0-#xD6] | [#xD8-#xF6] | [#xF8-#x2FF] | [#x370-#x37D]
+/// | [#x37F-#x1FFF] | [#x200C-#x200D] | [#x2070-#x218F] | [#x2C00-#x2FEF] | [#x3001-#xD7FF] | [#xF900-#xFDCF]
+/// | [#xFDF0-#xFFFD] | [#x10000-#xEFFFF]
+fn is_name_start(c: char) -> bool {
+    return match c {
+        'a'..='z' | 'A'..='Z' | '_' | ':' => true,
+        '\u{C0}'..='\u{D6}' | '\u{D8}'..='\u{F6}' | '\u{F8}'..='\u{2FF}' | '\u{370}'..='\u{37D}' => true,
+        '\u{37F}'..='\u{1FFF}' | '\u{200C}'..='\u{200D}' | '\u{2070}'..='\u{218F}' => true,
+        '\u{2C00}'..='\u{2FEF}' | '\u{3001}'..='\u{D7FF}' | '\u{F900}'..='\u{FDCF}' => true,
+        '\u{FDF0}'..='\u{FFFD}' | '\u{10000}'..='\u{EFFFF}' => true,
+        _ => false,
+    };
+}
+
+/// NameChar ::= NameStartChar | "-" | "." | [0-9] | #xB7 | [#x0300-#x036F] | [#x203F-#x2040]
+fn is_name_char(c: char) -> bool {
+    return match c {
+        '-' | '.' | '0'..='9' | '\u{B7}' | '\u{300}'..='\u{36F}' | '\u{203F}'..='\u{2040}' => true,
+        _ => is_name_start(c),
+    };
+}
+
+/// PubidChar ::= #x20 | #xD | #xA | [a-zA-Z0-9] | [-'()+,./:=?;!*#@$_%]
+fn is_pubid_char(c: char) -> bool {
+    return c == ' ' || c == '\r' || c == '\n' || c.is_ascii_alphanumeric() || "-'()+,./:=?;!*#@$_%".contains_char(c);
+}
+
+impl Cursor {
+    internal fn fail<T>(&self, message: String) -> Result<T, Fault> {
+        return Result::Err(Fault { message, at: self.at });
+    }
+
+    internal fn at_end(&self) -> bool {
+        return self.at >= self.text.len();
+    }
+
+    /// The next byte, or 0, which no document holds, at the end.
+    internal fn peek(&self) -> u8 {
+        return if self.at_end() { 0 } else { self.text.byte_at(self.at) };
+    }
+
+    internal fn rest(&self) -> StrSlice {
+        return self.text.slice(self.at, self.text.len());
+    }
+
+    /// What was read since `start`.
+    internal fn since(&self, start: i32) -> StrSlice {
+        return self.text.slice(start, self.at);
+    }
+
+    /// Whether `token` was next, which then is read.
+    internal fn eat(&mut self, token: &String) -> bool {
+        let end = self.at + token.len();
+        if end > self.text.len() {
+            return false;
+        }
+        for let i of 0..<token.len() {
+            if self.text.byte_at(self.at + i) != token.byte_at(i) {
+                return false;
+            }
+        }
+        self.at = end;
+        return true;
+    }
+
+    internal fn expect(&mut self, token: String) -> Result<(), Fault> {
+        if self.eat(&token) {
+            return Result::Ok(());
+        }
+        return self.fail(`expected \`${token}\``);
+    }
+
+    /// Whether there was any white space.
+    internal fn skip_space(&mut self) -> bool {
+        let start = self.at;
+        while is_space(self.peek()) {
+            self.at += 1;
+        }
+        return self.at > start;
+    }
+
+    internal fn expect_space(&mut self) -> Result<(), Fault> {
+        if self.skip_space() {
+            return Result::Ok(());
+        }
+        return self.fail("expected white space");
+    }
+
+    /// The text up to `end`, which is read too.
+    internal fn until(&mut self, end: String, what: String) -> Result<StrSlice, Fault> {
+        let Some(len) = self.rest().find(end) else {
+            return self.fail(`${what} has no \`${end}\``);
+        };
+        let start = self.at;
+        self.at += len;
+        let body = self.since(start);
+        self.at += end.len();
+        return Result::Ok(body);
+    }
+
+    /// Name ::= NameStartChar (NameChar)*
+    internal fn name(&mut self) -> Result<StrSlice, Fault> {
+        if self.at_end() || !is_name_start(self.text.char_at_byte(self.at)) {
+            return self.fail("expected a name");
+        }
+        return self.nmtoken();
+    }
+
+    /// Nmtoken ::= (NameChar)+
+    internal fn nmtoken(&mut self) -> Result<StrSlice, Fault> {
+        let start = self.at;
+        while !self.at_end() {
+            let c = self.text.char_at_byte(self.at);
+            if !is_name_char(c) {
+                break;
+            }
+            self.at += c.len_utf8();
+        }
+        if self.at == start {
+            return self.fail("expected a name token");
+        }
+        return Result::Ok(self.since(start));
+    }
+
+    /// The name of an entity, a notation or a processing instruction's target.
+    /// "All other tokens in the document which are REQUIRED, for XML 1.0
+    /// well-formedness, to match the XML production for Name MUST match this
+    /// specification's production for NCName."
+    internal fn unprefixed_name(&mut self) -> Result<StrSlice, Fault> {
+        let start = self.at;
+        let name = self.name()?;
+        if self.namespaces && name.contains(":") {
+            self.at = start;
+            return self.fail(`\`${name}\` holds a colon`);
+        }
+        return Result::Ok(name);
+    }
+
+    /// The name of an element or an attribute, a QName where namespaces are
+    /// read.
+    internal fn qualified_name(&mut self) -> Result<StrSlice, Fault> {
+        let start = self.at;
+        let name = self.name()?;
+        if self.namespaces && let Some([prefix, local]) = name.split_once(":") {
+            let well_formed = !prefix.is_empty()
+                && !local.is_empty()
+                && !local.contains(":")
+                && is_name_start(local.char_at_byte(0));
+            if !well_formed {
+                self.at = start;
+                return self.fail(`\`${name}\` is no prefix and local name`);
+            }
+        }
+        return Result::Ok(name);
+    }
+
+    /// Eq ::= S? '=' S?
+    internal fn equals(&mut self) -> Result<(), Fault> {
+        self.skip_space();
+        self.expect("=")?;
+        self.skip_space();
+        return Result::Ok(());
+    }
+
+    /// What stands between two quotes of one kind.
+    internal fn quoted(&mut self) -> Result<StrSlice, Fault> {
+        if self.eat(&"\"") {
+            return self.until("\"", "a quoted value");
+        }
+        if self.eat(&"'") {
+            return self.until("'", "a quoted value");
+        }
+        return self.fail("expected a quoted value");
+    }
+
+    /// Reads an attribute value as written, and resolves no reference in it.
+    internal fn attribute_literal(&mut self) -> Result<AttributeLiteral, Fault> {
+        let at = self.at;
+        let text = self.quoted()?;
+        let end = self.at;
+        self.at = at + 1;
+        self.attribute_text(end - 1)?;
+        self.at = end;
+        return Result::Ok(AttributeLiteral { text, at });
+    }
+
+    /// Reads up to `end` what an attribute value may hold, as written or by way
+    /// of an entity.
+    ///
+    /// AttValue ::= '"' ([^<&"] | Reference)* '"' | "'" ([^<&'] | Reference)* "'"
+    internal fn attribute_text(&mut self, end: i32) -> Result<(), Fault> {
+        while self.at < end {
+            let b = self.peek();
+            if b == b'<' {
+                return self.fail("an attribute value holds `<`");
+            }
+            self.at += 1;
+            if b == b'&' {
+                self.reference()?;
+            }
+        }
+        return Result::Ok(());
+    }
+
+    /// The rest of a reference, its `&` already read.
+    internal fn reference(&mut self) -> Result<Reference, Fault> {
+        if !self.eat(&"#") {
+            let name = self.unprefixed_name()?;
+            self.expect(";")?;
+            return Result::Ok(Reference::Entity(name));
+        }
+        let start = self.at;
+        let radix: u32 = if self.eat(&"x") { 16 } else { 10 };
+        let digits = self.at;
+        let mut code: u32 = 0;
+        loop {
+            let c = self.peek() as char;
+            if !(c.is_ascii_digit() || radix == 16 && c.is_hexdigit()) {
+                break;
+            }
+            // Past the last character it only has to stay there.
+            code = u32::min(code * radix + c.hex_digit_value() as u32, 0x11_0000);
+            self.at += 1;
+        }
+        if self.at == digits {
+            return self.fail("expected the number of a character");
+        }
+        self.expect(";")?;
+        if !is_char(code) {
+            self.at = start;
+            return self.fail("XML does not allow the character referred to");
+        }
+        return Result::Ok(Reference::Character(vouched char::from_u32(code)));
+    }
+
+    /// The rest of a comment, its `<!--` already read.
+    internal fn comment(&mut self) -> Result<StrSlice, Fault> {
+        let body = self.until("--", "a comment")?;
+        if !self.eat(&">") {
+            return self.fail("a comment holds `--`");
+        }
+        return Result::Ok(body);
+    }
+
+    /// The rest of a processing instruction, its `<?` already read.
+    internal fn processing_instruction(&mut self) -> Result<ProcessingInstruction, Fault> {
+        let start = self.at;
+        let target = self.unprefixed_name()?;
+        if target.eq_ignore_ascii_case("xml") {
+            self.at = start;
+            return self.fail(`\`<?${target}\` stands only at the start of a document`);
+        }
+        if self.eat(&"?>") {
+            return Result::Ok(ProcessingInstruction { target, data: "" });
+        }
+        self.expect_space()?;
+        return Result::Ok(ProcessingInstruction { target, data: self.until("?>", "a processing instruction")? });
+    }
+
+    /// An ExternalID, or null where none starts here. A notation may leave out
+    /// the system identifier of a public one.
+    internal fn external_id(&mut self, notation: bool) -> Result<Option<ExternalId>, Fault> {
+        if self.eat(&"SYSTEM") {
+            self.expect_space()?;
+            return Result::Ok(Some(ExternalId { system_id: Some(self.quoted()?) }));
+        }
+        if !self.eat(&"PUBLIC") {
+            return Result::Ok(null);
+        }
+        self.expect_space()?;
+        let start = self.at;
+        let literal = self.quoted()?;
+        if !literal.chars().all(&|c| is_pubid_char(c)) {
+            self.at = start;
+            return self.fail("a public identifier holds a character it may not");
+        }
+        // "All strings of white space in the public identifier MUST be
+        // normalized to single space characters (#x20), and leading and
+        // trailing white space MUST be removed."
+        let public_id: StrSlice = collapse(literal, &|b| is_space(b)).as_str_slice();
+        let spaced = self.skip_space();
+        let quote = self.peek();
+        if notation && quote != b'"' && quote != b'\'' {
+            return Result::Ok(Some(ExternalId { public_id: Some(public_id) }));
+        }
+        if !spaced {
+            return self.fail("expected white space");
+        }
+        return Result::Ok(Some(ExternalId {
+            public_id: Some(public_id),
+            system_id: Some(self.quoted()?),
+        }));
+    }
+}
+
+/// `text` with each run of separators made one space, and none at its ends.
+internal fn collapse(text: StrSlice, is_separator: &fn(u8) -> bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut from = 0;
+    for let at of 0..=text.len() {
+        if at < text.len() && !is_separator(text.byte_at(at)) {
+            continue;
+        }
+        if at > from {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(text.slice(from, at));
+        }
+        from = at + 1;
+    }
+    return out;
+}

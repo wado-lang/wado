@@ -592,9 +592,9 @@ fn synthesize_stream_write_func(elem_type_id: TypeId, ctx: &SynthCtx) -> TirFunc
         i32_const(elem_size),
         TypeTable::I32,
     );
-    stmts.push(return_stmt(Some(started_copy_literal(
+    // `StartedWrite { buffer, data }`
+    stmts.push(return_stmt(Some(struct_literal(
         started_type_id,
-        CompilerItem::StartedWrite,
         [
             copy_buffer(
                 local_ref(handle_idx, "handle", TypeTable::I32),
@@ -606,7 +606,6 @@ fn synthesize_stream_write_func(elem_type_id: TypeId, ctx: &SynthCtx) -> TirFunc
             ),
             local_ref(data_idx, "data", list_type_id),
         ],
-        type_table,
     ))));
 
     binding_function(
@@ -798,13 +797,8 @@ fn synthesize_future_write_func(payload_type_id: TypeId, ctx: &SynthCtx) -> TirF
         block(vec![expr_stmt(assign(rest(), some))]),
         None,
     ));
-    let write_name = type_table
-        .borrow()
-        .compiler_struct_name(CompilerItem::FutureWrite)
-        .to_string();
     stmts.push(return_stmt(Some(struct_literal(
         write_type_id,
-        write_name,
         [rest(), future_write_result_of(written(), type_table)],
     ))));
 
@@ -1203,9 +1197,9 @@ fn synthesize_stream_read_funcs(
         vec![handle(), ptr(), count()],
         TypeTable::I32,
     );
-    let started = started_copy_literal(
+    // `StartedRead { buffer, items }`
+    let started = struct_literal(
         started_type_id,
-        CompilerItem::StartedRead,
         [
             copy_buffer(
                 handle(),
@@ -1217,7 +1211,6 @@ fn synthesize_stream_read_funcs(
             ),
             list_with_capacity(elem_type_id, i32_const(0), type_table),
         ],
-        type_table,
     );
     stmts.push(return_stmt(Some(started)));
     let begin = binding_function(
@@ -1443,18 +1436,6 @@ fn copy_buffer(
         buffer_type,
         synth_span(),
     )
-}
-
-/// `StartedRead { buffer, items }` / `StartedWrite { buffer, data }`: a copy
-/// started and not yet settled. Field order follows the declaration.
-fn started_copy_literal(
-    type_id: TypeId,
-    item: CompilerItem,
-    fields: [TirExpr; 2],
-    type_table: &RefCell<TypeTable>,
-) -> TirExpr {
-    let struct_name = type_table.borrow().compiler_struct_name(item).to_string();
-    struct_literal(type_id, struct_name, fields)
 }
 
 /// A binding function synthesized in [`helper_home`]. Its parameters are the

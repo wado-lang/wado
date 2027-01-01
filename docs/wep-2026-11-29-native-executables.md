@@ -71,7 +71,8 @@ since the executable calls its `run`.
 It compiles the component with `Engine::precompile_component`, on an `Engine`
 whose `Config::target` names the host's triple. A target set that way infers no
 CPU feature from the build machine, so the code runs on any CPU of the
-architecture, not only on the CI runner's. Cranelift compiles at the level the
+architecture, not only on the CI runner's. The runtime's TLS needs
+[more of the CPU](../README.md#prebuilt-binaries). Cranelift compiles at the level the
 build's `-O` maps to, as `wado run` does. The runtime loads code of any level:
 wasmtime does not hold a `.cwasm` to the loading engine's `opt_level`.
 
@@ -162,7 +163,7 @@ code, all of which Wado emits.
   without Cranelift, as a static library that runs an embedded `.cwasm`.
 - [x] The release workflow embeds that library and its native library list in
   `wado`, on every host `wado exe` links on. The C code of the runtime's
-  dependencies (ring, ittapi) builds for musl with clang as the target's C
+  dependencies (wasmtime, ittapi) builds for musl with clang as the target's C
   compiler; no musl toolchain is needed. `tools/test-exe.sh` links through the
   embedded runtime, as a release `wado` does.
 - [x] `wado exe` precompiles the component, writes its object file and

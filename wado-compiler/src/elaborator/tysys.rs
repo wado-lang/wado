@@ -589,14 +589,12 @@ impl TypeSystem {
             )
     }
 
-    /// The prelude struct a `kind` range literal builds: its name, and its
-    /// instance over `element`.
-    pub(crate) fn range_type(&self, kind: RangeKind, element: TypeId) -> (String, TypeId) {
-        let item = range_item(kind);
+    /// The instance over `element` of the prelude struct a `kind` range literal
+    /// builds.
+    pub(crate) fn range_type(&self, kind: RangeKind, element: TypeId) -> TypeId {
         let mut type_table = self.type_table.borrow_mut();
-        let name = type_table.compiler_items().struct_name(item).to_string();
-        let def = type_table.require_compiler_item_def(item);
-        (name, type_table.make_generic_instance(def, vec![element]))
+        let def = type_table.require_compiler_item_def(range_item(kind));
+        type_table.make_generic_instance(def, vec![element])
     }
 
     /// The name an operator impl on `ty` is indexed under. `None` for a type no

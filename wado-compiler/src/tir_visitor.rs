@@ -504,7 +504,6 @@ pub trait TirMutVisitor {
             }
             TirExprKind::StructLiteral {
                 struct_type,
-                struct_name: _,
                 fields,
             } => {
                 self.visit_type_id(struct_type);

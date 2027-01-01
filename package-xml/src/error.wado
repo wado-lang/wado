@@ -1,0 +1,39 @@
+//! What a document that cannot be read is refused with.
+
+/// Why a document was refused, and where. Reading ends at the first error.
+pub struct XmlError {
+    pub message: String,
+    /// The line, counted from 1.
+    pub line: i32,
+    /// The character in the line, counted from 1.
+    pub column: i32,
+}
+
+impl Display for XmlError {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`${self.line}:${self.column}: ${self.message}`);
+    }
+}
+
+impl Error for XmlError {
+}
+
+/// An error at a byte of the text being read, which may be an entity's.
+internal struct Fault {
+    internal message: String,
+    internal at: i32,
+}
+
+impl XmlError {
+    /// `message`, about the byte `at` of `text`.
+    internal fn at(text: StrSlice, at: i32, message: String) -> XmlError {
+        let before = text.slice(0, text.floor_char_boundary(at));
+        let line_start = match before.rfind("\n") {
+            Some(newline) => newline + 1,
+            null => 0,
+        };
+        let line = 1 + before.bytes().filter(|b| b == b'\n').count();
+        let column = 1 + before.slice(line_start, before.len()).chars().count();
+        return XmlError { message, line, column };
+    }
+}

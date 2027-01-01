@@ -68,7 +68,9 @@ instance holds.
 ## Backends
 
 Each semantics is written once per backend: `CpuBackend`, `WebGpuBackend`, and
-`PjrtBackend`. `CpuBackend` is the reference the others are held to.
+`PjrtBackend`. `CpuBackend` is the reference the others are held to. It is also
+meant for production, on a machine that has only a CPU. Its speed comes after
+the devices', but it is not exempt.
 
 ## NaN
 

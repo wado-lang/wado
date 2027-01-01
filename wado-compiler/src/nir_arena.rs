@@ -112,7 +112,7 @@ enum Slot {
 const _: () = assert!(size_of::<ExprNode>() <= 128);
 
 /// An expression node.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct ExprNode {
     pub kind: ExprKind,
     pub type_id: TypeId,
@@ -120,42 +120,42 @@ pub struct ExprNode {
 }
 
 /// A statement node.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct StmtNode {
     pub kind: StmtKind,
     pub span: Span,
 }
 
 /// A block node.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct BlockNode {
     pub stmts: Vec<StmtId>,
     pub span: Span,
 }
 
 /// A pattern node.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct PatNode {
     pub kind: PatKind,
     pub span: Span,
 }
 
 /// A call argument with its parameter mutability flag.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct ArenaCallArg {
     pub expr: Operand,
     pub is_mut: bool,
 }
 
 /// A struct-literal field.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct ArenaStructField {
     pub value: Operand,
     pub field_index: u32,
 }
 
 /// A match arm.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct ArmData {
     pub pattern: PatId,
     pub guard: Option<Operand>,
@@ -164,7 +164,7 @@ pub struct ArmData {
 }
 
 /// A struct destructuring field.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct ArenaStructPatternField {
     pub field_index: u32,
     pub pattern: PatId,
@@ -276,7 +276,7 @@ impl PackedData {
 }
 
 /// Expression kinds: leaf data is stored inline, children by id.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub enum ExprKind {
     /// Tombstone for an orphaned node: `become_expr` and the various
     /// move-out rewrites leave the vacated `ExprId` slot here. A `Dead` node
@@ -531,7 +531,7 @@ impl CallArgs<ArenaCallArg> {
 }
 
 /// Statement kinds.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum StmtKind {
     Let {
         name: String,
@@ -600,7 +600,7 @@ impl StmtKind {
 
 /// Pattern kinds. Leaf payloads (`NirLiteralPattern`, range bounds) are
 /// stored inline; nested patterns and the `ConstantValue` expression are ids.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub enum PatKind {
     Wildcard,
     Binding {

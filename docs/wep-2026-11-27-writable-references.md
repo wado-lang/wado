@@ -1,5 +1,10 @@
 # WEP: Writable References — A Borrow That Is Not Copied, and a Shared Cell
 
+> Superseded by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md):
+> `&` and `&mut` lend a place and are no types, and a `Shared<T>` is a `struct`
+> with one field, `value`.
+
 ## Context
 
 A `&T` is meant to be a read-only view. It is not one when `T` holds a `&mut F`:

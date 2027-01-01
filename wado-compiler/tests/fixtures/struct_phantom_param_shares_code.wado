@@ -1,7 +1,9 @@
 // A type parameter no value holds costs no code: the instances of `total` that
 // differ only in `U` are one function, and so are those of `step` and `walk`,
-// which call each other. An instance that reads the parameter through a
-// trait stays its own. `Model` and `Kind` reflect on a member of such a type.
+// which call each other, those of `doubled`, which builds such a type, and those
+// of `valued`, which the program holds as function values. An instance that
+// reads the parameter through a trait stays its own. `Model` and `Kind` reflect
+// on a member of such a type.
 
 use { println, Stdout } from "core:cli";
 
@@ -49,6 +51,18 @@ fn walk<U>(all: &List<Held<i32, U>>) -> i32 {
 }
 
 #[inline(never)]
+fn doubled<U>(t: &Tagged<i32, U>) -> Tagged<i32, U> {
+    let mut data: List<i32> = [];
+    for let x of &t.data { data.push(x * 2); }
+    return Tagged::<i32, U> { data };
+}
+
+#[inline(never)]
+fn valued<U>(t: Tagged<i32, U>) -> i32 {
+    return total(&t) + 1;
+}
+
+#[inline(never)]
 fn shown<U: Unit>(t: &Tagged<i32, U>) -> String {
     return `${total(&t)}${U::symbol()}`;
 }
@@ -58,6 +72,10 @@ export fn run() with Stdout {
     let b: Tagged<i32, Foot> = { data: [3, 4] };
     println(`${shown(&a)} ${shown(&b)}`);
     println(`${a:?} ${b:?}`);
+    println(`${doubled(&a):?} ${doubled(&b):?}`);
+    let fs: List<fn(Tagged<i32, Meter>) -> i32> = builtin::black_box([valued::<Meter>]);
+    let gs: List<fn(Tagged<i32, Foot>) -> i32> = builtin::black_box([valued::<Foot>]);
+    println(`${fs[0](a)} ${gs[0](b)}`);
     let c: List<Held<i32, Meter>> = [Own(a), Nested([_::Empty])];
     let d: List<Held<i32, Foot>> = [Nested([Own(b)]), _::Empty];
     println(`${walk(&c)} ${walk(&d)}`);
@@ -69,9 +87,11 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "3m 7ft\nTagged { data: [1, 2] } Tagged { data: [3, 4] }\n3 7\n[Held::Nested([Held::Own(Tagged { data: [3, 4] })]), Held::Empty]\nModel { weight: Tagged { data: [5] }, n: 6 } false\nKind::One(Tagged { data: [8] }) Kind::Two\n",
-    "wir_pass": { "O2": ["nir/merge_instances"] },
+    "stdout": "3m 7ft\nTagged { data: [1, 2] } Tagged { data: [3, 4] }\nTagged { data: [2, 4] } Tagged { data: [6, 8] }\n4 8\n3 7\n[Held::Nested([Held::Own(Tagged { data: [3, 4] })]), Held::Empty]\nModel { weight: Tagged { data: [5] }, n: 6 } false\nKind::One(Tagged { data: [8] }) Kind::Two\n",
+    "wir_pass": { "O2": ["lower/merge_instances"] },
     "wir_not_expect:O2": [
+        "/doubled<./struct_phantom_param_shares_code.wado/Meter>",
+        "/valued<./struct_phantom_param_shares_code.wado/Meter>",
         "/total<./struct_phantom_param_shares_code.wado/Foot>",
         "/walk<./struct_phantom_param_shares_code.wado/Meter>",
         "/step<./struct_phantom_param_shares_code.wado/Foot>"

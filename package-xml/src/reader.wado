@@ -1,0 +1,532 @@
+//! A document as a run of events.
+
+use { HashMap, HashSet } from "core:collections";
+use { Cursor } from "./cursor.wado";
+use { AttributeRules, DoctypeReader } from "./dtd.wado";
+use { decode, normalize, read_declaration } from "./encoding.wado";
+use { Entities } from "./entities.wado";
+use { Fault, XmlError } from "./error.wado";
+use { Attribute, Doctype, ExternalId, Name, ProcessingInstruction } from "./model.wado";
+use { XML_NAMESPACE, XMLNS_NAMESPACE } from "./model.wado";
+
+pub struct Options {
+    /// Whether to read names as Namespaces in XML does. Without, a name keeps
+    /// its colons and has no namespace.
+    pub namespaces: bool = true,
+    /// How many bytes entities and default attributes may add to a document
+    /// before it is refused.
+    pub max_expansion: i32 = 10_000_000,
+}
+
+pub variant Event {
+    Doctype(Doctype),
+    /// An empty-element tag is a start and an end.
+    StartElement(StartElement),
+    EndElement(Name),
+    /// All the character data up to the next other event: references are
+    /// replaced, and a CDATA section is text like any other.
+    Text(StrSlice),
+    Comment(StrSlice),
+    ProcessingInstruction(ProcessingInstruction),
+    /// A reference in place of which nothing was read.
+    SkippedEntity(SkippedEntity),
+}
+
+pub struct StartElement {
+    pub name: Name,
+    /// Those of the tag in its order, then those the document type declaration
+    /// supplies.
+    pub attributes: List<Attribute>,
+}
+
+pub struct SkippedEntity {
+    pub name: StrSlice,
+    /// Where the entity is, or null for one whose declaration was not read.
+    pub external_id: Option<ExternalId>,
+}
+
+enum Stage {
+    Prolog,
+    Content,
+    Epilog,
+    Ended,
+}
+
+/// A text whose reading waits for an entity it refers to.
+struct Suspended {
+    cursor: Cursor,
+    /// Where the reference is.
+    at: i32,
+    /// The entity read in its place.
+    entity: StrSlice,
+    /// How many elements were open there. The entity opens and closes its own.
+    elements: i32,
+}
+
+struct OpenElement {
+    /// The name as written.
+    written: StrSlice,
+    name: Name,
+    /// The prefixes it declares, each with the namespace it had before.
+    shadowed: List<[StrSlice, Option<StrSlice>]>,
+}
+
+/// Reads a document event by event. An error is the last thing it hands over.
+pub struct Reader {
+    /// The text being read: the document, or an entity's replacement text.
+    c: Cursor,
+    suspended: List<Suspended> = [],
+    stage: Stage = Stage::Prolog,
+    standalone: bool,
+    has_doctype: bool = false,
+    entities: Entities,
+    rules: HashMap<StrSlice, Shared<AttributeRules>> = HashMap::new(),
+    open: List<OpenElement> = [],
+    /// Whether the last event started an empty element, whose end is next.
+    ends_at_once: bool = false,
+    /// The namespace of each prefix in scope, the default one's as the empty
+    /// prefix's.
+    scope: HashMap<StrSlice, StrSlice> = HashMap::new(),
+}
+
+/// Character data, copied only once it comes in more than one piece.
+struct Text {
+    first: StrSlice = "",
+    joined: String = "",
+}
+
+impl Text {
+    fn is_empty(&self) -> bool {
+        return self.first.is_empty() && self.joined.is_empty();
+    }
+
+    fn push(&mut self, piece: StrSlice) {
+        if self.is_empty() {
+            self.first = piece;
+            return;
+        }
+        self.join();
+        self.joined.push_str(piece);
+    }
+
+    fn push_char(&mut self, c: char) {
+        self.join();
+        self.joined.push(c);
+    }
+
+    fn join(&mut self) {
+        if !self.first.is_empty() {
+            self.joined.push_str(self.first);
+            self.first = "";
+        }
+    }
+
+    fn event(&self) -> Event {
+        return Event::Text(if self.joined.is_empty() { self.first } else { self.joined.as_str_slice() });
+    }
+}
+
+impl Reader {
+    /// Reads `text`. Whatever encoding it declares is that of the bytes it came
+    /// from, and is passed over.
+    pub fn new<S: AsStrSlice>(text: S, options: Options = {}) -> Result<Reader, XmlError> {
+        let text = normalize(text.as_str_slice())?;
+        let mut c = Cursor { text, namespaces: options.namespaces };
+        let declaration = match read_declaration(&mut c) {
+            Ok(declaration) => declaration,
+            Err(fault) => {
+                return Result::Err(XmlError::at(text, fault.at, fault.message));
+            },
+        };
+        return Result::Ok(Reader {
+            c,
+            standalone: declaration.standalone,
+            entities: Entities { namespaces: options.namespaces, max_expansion: options.max_expansion },
+        });
+    }
+
+    /// Reads `bytes`, in UTF-8, UTF-16, US-ASCII or ISO-8859-1 as they say
+    /// themselves.
+    pub fn from_bytes<B: AsByteSlice>(bytes: B, options: Options = {}) -> Result<Reader, XmlError> {
+        return Reader::new(decode(bytes.as_byte_slice())?, options);
+    }
+
+    fn read(&mut self) -> Result<Option<Event>, Fault> {
+        if self.ends_at_once {
+            self.ends_at_once = false;
+            return Result::Ok(Some(self.close()));
+        }
+        return match self.stage {
+            _::Prolog | _::Epilog => self.outside(),
+            _::Content => self.content(),
+            _::Ended => Result::Ok(null),
+        };
+    }
+
+    /// What stands before or after the root element.
+    fn outside(&mut self) -> Result<Option<Event>, Fault> {
+        self.c.skip_space();
+        if let Some(event) = self.comment_or_instruction()? {
+            return Result::Ok(Some(event));
+        }
+        if self.stage matches { _::Epilog } {
+            if !self.c.at_end() {
+                return self.c.fail("only comments and processing instructions follow the root element");
+            }
+            return Result::Ok(null);
+        }
+        if !self.has_doctype && self.c.eat(&"<!DOCTYPE") {
+            self.has_doctype = true;
+            let mut reader = DoctypeReader { c: self.c, entities: self.entities, standalone: self.standalone };
+            let doctype = reader.doctype();
+            self.c = reader.c;
+            self.entities = reader.entities;
+            self.rules = reader.rules;
+            return Result::Ok(Some(Event::Doctype(doctype?)));
+        }
+        if !self.c.eat(&"<") {
+            return self.c.fail("expected the root element");
+        }
+        self.stage = Stage::Content;
+        return Result::Ok(Some(self.start_tag()?));
+    }
+
+    fn comment_or_instruction(&mut self) -> Result<Option<Event>, Fault> {
+        if self.c.eat(&"<!--") {
+            return Result::Ok(Some(Event::Comment(self.c.comment()?)));
+        }
+        if self.c.eat(&"<?") {
+            return Result::Ok(Some(Event::ProcessingInstruction(self.c.processing_instruction()?)));
+        }
+        return Result::Ok(null);
+    }
+
+    fn content(&mut self) -> Result<Option<Event>, Fault> {
+        let mut text: Text = {};
+        loop {
+            let run = self.character_data()?;
+            if !run.is_empty() {
+                text.push(run);
+            }
+            if self.c.at_end() {
+                self.resume_suspended()?;
+                continue;
+            }
+            let at = self.c.at;
+            if self.c.eat(&"&") {
+                let name = match self.c.reference()? {
+                    Character(c) => {
+                        text.push_char(c);
+                        continue;
+                    },
+                    Entity(name) => name,
+                };
+                let open: List<StrSlice> = self.suspended.into_iter().map(|s| s.entity).collect();
+                match self.entities.resolve(name, &open, at)? {
+                    Character(c) => text.push_char(c),
+                    Text(replacement) => {
+                        self.suspended.push({ cursor: self.c, at, entity: name, elements: self.open.len() });
+                        self.c = Cursor { text: replacement, namespaces: self.c.namespaces };
+                    },
+                    Skipped(external_id) => {
+                        if !text.is_empty() {
+                            self.c.at = at;
+                            return Result::Ok(Some(text.event()));
+                        }
+                        return Result::Ok(Some(Event::SkippedEntity({ name, external_id })));
+                    },
+                }
+                continue;
+            }
+            if self.c.eat(&"<![CDATA[") {
+                let section = self.c.until("]]>", "a CDATA section")?;
+                if !section.is_empty() {
+                    text.push(section);
+                }
+                continue;
+            }
+            if !text.is_empty() {
+                return Result::Ok(Some(text.event()));
+            }
+            if self.c.eat(&"</") {
+                return Result::Ok(Some(self.end_tag()?));
+            }
+            if let Some(event) = self.comment_or_instruction()? {
+                return Result::Ok(Some(event));
+            }
+            self.c.expect("<")?;
+            return Result::Ok(Some(self.start_tag()?));
+        }
+    }
+
+    /// CharData ::= [^<&]* - ([^<&]* ']]>' [^<&]*)
+    fn character_data(&mut self) -> Result<StrSlice, Fault> {
+        let start = self.c.at;
+        while !self.c.at_end() {
+            let b = self.c.peek();
+            if b == b'<' || b == b'&' {
+                break;
+            }
+            if b == b'>' && self.c.since(start).ends_with("]]") {
+                return self.c.fail("character data holds `]]>`");
+            }
+            self.c.at += 1;
+        }
+        return Result::Ok(self.c.since(start));
+    }
+
+    /// How many of the open elements the text being read did not open.
+    fn opened_outside(&self) -> i32 {
+        return if self.suspended.is_empty() { 0 } else { self.suspended[self.suspended.len() - 1].elements };
+    }
+
+    /// Goes back to the text that refers to the entity just read.
+    fn resume_suspended(&mut self) -> Result<(), Fault> {
+        if self.open.len() > self.opened_outside() {
+            return self.c.fail(`\`<${self.open[self.open.len() - 1].written}>\` has no end tag`);
+        }
+        // The root element closes before the document ends, so some text waits.
+        self.c = self.suspended.pop().unwrap().cursor;
+        return Result::Ok(());
+    }
+
+    /// The rest of a tag, its `<` already read.
+    fn start_tag(&mut self) -> Result<Event, Fault> {
+        let at = self.c.at;
+        let written = self.c.qualified_name()?;
+        let rules = self.rules.get(written);
+        let mut names: List<StrSlice> = [];
+        let mut values: List<StrSlice> = [];
+        let mut empty = false;
+        loop {
+            let spaced = self.c.skip_space();
+            if self.c.eat(&">") {
+                break;
+            }
+            if self.c.eat(&"/>") {
+                empty = true;
+                break;
+            }
+            if !spaced {
+                return self.c.fail("expected white space, `>` or `/>`");
+            }
+            let name = self.c.qualified_name()?;
+            self.c.equals()?;
+            let tokenized = match rules {
+                Some(declared) => declared.value.tokenized.get(name).unwrap_or(false),
+                null => false,
+            };
+            names.push(name);
+            values.push(self.entities.attribute_value(self.c.attribute_literal()?, tokenized)?);
+        }
+        if let Some(i) = first_repeated(&names) {
+            return Result::Err(Fault { message: `the attribute \`${names[i]}\` is given twice`, at });
+        }
+        if let Some(declared) = rules && !declared.value.defaults.is_empty() {
+            let mut given = HashSet::<StrSlice>::with_capacity(names.len());
+            for let name of names {
+                given.insert(name);
+            }
+            for let [name, value] of &declared.value.defaults {
+                if !given.contains(name) {
+                    self.entities.charge(name.len() + value.len(), at)?;
+                    names.push(name);
+                    values.push(value);
+                }
+            }
+        }
+        let element = self.named(written, names, values, at)?;
+        self.ends_at_once = empty;
+        return Result::Ok(Event::StartElement(element));
+    }
+
+    /// Opens the element `written`, its name and its attributes' resolved.
+    fn named(
+        &mut self,
+        written: StrSlice,
+        names: List<StrSlice>,
+        values: List<StrSlice>,
+        at: i32,
+    ) -> Result<StartElement, Fault> {
+        let mut shadowed: List<[StrSlice, Option<StrSlice>]> = [];
+        if self.c.namespaces {
+            for let i of 0..<names.len() {
+                let Some(prefix) = declared_prefix(names[i]) else {
+                    continue;
+                };
+                if let Some(message) = refused_binding(prefix, values[i]) {
+                    return Result::Err(Fault { message, at });
+                }
+                shadowed.push([prefix, self.scope.get(prefix)]);
+                self.scope[prefix] = values[i];
+            }
+        }
+        let name = self.resolve_name(written, true, at)?;
+        let mut attributes: List<Attribute> = List::with_capacity(names.len());
+        let mut prefixed = false;
+        for let i of 0..<names.len() {
+            let attribute = self.resolve_name(names[i], false, at)?;
+            prefixed = prefixed || !attribute.prefix.is_empty();
+            attributes.push({ name: attribute, value: values[i] });
+        }
+        if prefixed {
+            let expanded: List<Name> = attributes.into_iter().map(|a| a.name).collect();
+            if let Some(i) = first_repeated(&expanded) {
+                return Result::Err(Fault {
+                    message: `the attribute \`${names[i]}\` is given twice, under two prefixes`,
+                    at,
+                });
+            }
+        }
+        self.open.push({ written, name, shadowed });
+        return Result::Ok(StartElement { name, attributes });
+    }
+
+    fn resolve_name(&self, written: StrSlice, element: bool, at: i32) -> Result<Name, Fault> {
+        if !self.c.namespaces {
+            return Result::Ok(Name { namespace: "", local: written, prefix: "" });
+        }
+        let Some([prefix, local]) = written.split_once(":") else {
+            // "The namespace name for an unprefixed attribute name always has
+            // no value."
+            let namespace: StrSlice = if element {
+                self.scope.get("").unwrap_or("");
+            } else if written == "xmlns" {
+                XMLNS_NAMESPACE;
+            } else {
+                "";
+            };
+            return Result::Ok(Name { namespace, local: written, prefix: "" });
+        };
+        let namespace: Option<StrSlice> = match prefix {
+            "xml" => Some(XML_NAMESPACE),
+            // "Element names MUST NOT have the prefix xmlns."
+            "xmlns" => if element { null } else { Some(XMLNS_NAMESPACE) },
+            _ => self.scope.get(prefix),
+        };
+        let Some(namespace) = namespace else {
+            return Result::Err(Fault { message: `the prefix \`${prefix}\` is not declared`, at });
+        };
+        return Result::Ok(Name { namespace, local, prefix });
+    }
+
+    /// The rest of an end tag, its `</` already read.
+    fn end_tag(&mut self) -> Result<Event, Fault> {
+        let at = self.c.at;
+        let name = self.c.qualified_name()?;
+        self.c.skip_space();
+        self.c.expect(">")?;
+        let message = if self.open.len() == self.opened_outside() {
+            `\`</${name}>\` ends an element that starts outside the entity`;
+        } else {
+            let expected = self.open[self.open.len() - 1].written;
+            if name == expected {
+                return Result::Ok(self.close());
+            }
+            `expected \`</${expected}>\`, not \`</${name}>\``;
+        };
+        return Result::Err(Fault { message, at });
+    }
+
+    fn close(&mut self) -> Event {
+        let element = self.open.pop().unwrap();
+        for let [prefix, before] of element.shadowed {
+            match before {
+                Some(namespace) => {
+                    self.scope[prefix] = namespace;
+                },
+                null => {
+                    self.scope.remove(prefix);
+                },
+            }
+        }
+        if self.open.is_empty() {
+            self.stage = Stage::Epilog;
+        }
+        return Event::EndElement(element.name);
+    }
+
+    /// `fault` as the document's reader sees it: an error within an entity is
+    /// one of the outermost reference that led there.
+    fn report(&self, fault: Fault) -> XmlError {
+        if self.suspended.is_empty() {
+            return XmlError::at(self.c.text, fault.at, fault.message);
+        }
+        let outermost = self.suspended[0];
+        let entity = self.suspended[self.suspended.len() - 1].entity;
+        return XmlError::at(
+            outermost.cursor.text,
+            outermost.at,
+            `in the entity \`${entity}\`: ${fault.message}`,
+        );
+    }
+}
+
+impl Iterator for Reader {
+    type Item = Result<Event, XmlError>;
+
+    fn next(&mut self) -> Option<Result<Event, XmlError>> {
+        match self.read() {
+            Ok(Some(event)) => {
+                return Some(Result::Ok(event));
+            },
+            Ok(null) => {
+                self.stage = Stage::Ended;
+                return null;
+            },
+            Err(fault) => {
+                let error = self.report(fault);
+                self.stage = Stage::Ended;
+                self.ends_at_once = false;
+                return Some(Result::Err(error));
+            },
+        }
+    }
+}
+
+/// The prefix the attribute `name` declares, the empty one for the default
+/// namespace, or null where it declares none.
+fn declared_prefix(name: StrSlice) -> Option<StrSlice> {
+    return if name == "xmlns" { Some("") } else { name.strip_prefix("xmlns:") };
+}
+
+/// Why `prefix` cannot be bound to `namespace`, if it cannot.
+fn refused_binding(prefix: StrSlice, namespace: StrSlice) -> Option<String> {
+    if prefix == "xmlns" {
+        return Some("the prefix `xmlns` cannot be declared");
+    }
+    if (prefix == "xml") != (namespace == XML_NAMESPACE) {
+        return Some(`the prefix \`xml\` and the namespace \`${XML_NAMESPACE}\` are bound to each other alone`);
+    }
+    if namespace == XMLNS_NAMESPACE {
+        return Some(`nothing can be bound to the namespace \`${XMLNS_NAMESPACE}\``);
+    }
+    if namespace.is_empty() && !prefix.is_empty() {
+        return Some(`the prefix \`${prefix}\` is bound to no namespace`);
+    }
+    return null;
+}
+
+/// Above this many items a set finds a repeated one rather than a comparison
+/// of each pair.
+global LINEAR_CHECK: i32 = 8;
+
+fn first_repeated<T: Eq + Hash>(items: &List<T>) -> Option<i32> {
+    if items.len() <= LINEAR_CHECK {
+        for let i of 1..<items.len() {
+            for let j of 0..<i {
+                if items[i] == items[j] {
+                    return Some(i);
+                }
+            }
+        }
+        return null;
+    }
+    let mut seen = HashSet::<T>::with_capacity(items.len());
+    for let i of 0..<items.len() {
+        if !seen.insert(items[i]) {
+            return Some(i);
+        }
+    }
+    return null;
+}

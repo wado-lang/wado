@@ -277,6 +277,9 @@ impl EditSink for EngineSink<'_, '_> {
     fn edits_the_program(&self) -> bool {
         true
     }
+    fn may_name_outside(&self, e: ExprId, locals: &IndexSet<u32>) -> bool {
+        self.engine.may_name_outside(e, locals)
+    }
     fn replace_kind(&mut self, e: ExprId, kind: ExprKind) {
         self.engine.replace_expr_kind(e, kind);
     }

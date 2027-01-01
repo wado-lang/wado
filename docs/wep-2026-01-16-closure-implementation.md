@@ -1,5 +1,10 @@
 # WEP: Closure Implementation
 
+> Superseded in part by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md#closures):
+> a closure copies what it reads and is lent what it writes, and `fn` is the one
+> closure type.
+
 ## Context
 
 Wado has closure literals:

@@ -29,8 +29,9 @@ use { Reading, Rotation, normalized_heads, projected, reaching_back, sink_of } f
 internal fn is_past_kernel(node: &Node, known: &HashMap<String, Known>, extents: &HashMap<String, List<Extent>>) -> bool {
     let numbers: List<String> = ["rotary_interleaved", "smooth_softmax", "qk_output", "sliding_window_cache"];
     let kinds: List<String> = ["k_quant_type", "v_quant_type"];
+    // Positions only say how far a rotation turns.
     return !(node.has_operand(3) && node.has_operand(4))
-        || node.has_operand(9)
+        || node.has_operand(9) && !node.int_attr("do_rotary") matches { Ok(0) }
         || (12..<17).into_iter().any(&|i| node.has_operand(i))
         || node.has_output(3)
         || !node.int_attr("causal") matches { Ok(1) }

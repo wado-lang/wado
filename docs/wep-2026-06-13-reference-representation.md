@@ -1,5 +1,10 @@
 # WEP: Reference Representation and Mutation Write-Back
 
+> Superseded by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md):
+> a `&mut` names a place for as long as the syntax shows, and is no handle a
+> program can hold.
+
 ## Context
 
 Wado has no raw pointers and no borrow checker. A reference (`&T` / `&mut T`) is
