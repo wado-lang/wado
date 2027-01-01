@@ -61,24 +61,45 @@ pub fn merge_instances(flat: &mut FlatPackage) {
     if merged == 0 {
         return;
     }
-    let mut redirect = Callees {
-        closures,
-        visit: |callee: &mut FunctionRef| {
-            let named = firsts.get(&callee.module_source);
-            if let Some(first) = named.and_then(|named| named.get(&callee.name)) {
-                *callee = first.clone();
-            }
-        },
-    };
-    for (index, func) in flat.functions.iter().enumerate() {
-        if groups[index] == index
-            && let Some(body) = &mut func.borrow_mut().body
-        {
-            redirect.visit_block(body);
-        }
-    }
+    // A merged function may be kept too, such as a type's bridge, so its body
+    // is redirected like any other.
+    let mut redirect = Redirect { closures, firsts };
+    flat.visit_bodies_mut(&mut redirect);
     for global in &mut flat.globals {
         redirect.walk_global(global);
+    }
+}
+
+/// Points each call and function value at the first of its group.
+struct Redirect {
+    closures: Closures,
+    firsts: IndexMap<ModuleSource, IndexMap<String, FunctionRef>>,
+}
+
+impl TirMutVisitor for Redirect {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        if self.closures.shows(expr) {
+            return;
+        }
+        let first = (expr.kind.reached_function())
+            .and_then(|(module_source, name)| self.firsts.get(module_source)?.get(name));
+        if let Some(first) = first {
+            match &mut expr.kind {
+                TirExprKind::Call { func, .. } => **func = first.clone(),
+                TirExprKind::FuncRef {
+                    module_source,
+                    name,
+                    type_args: _,
+                    template,
+                } => {
+                    (**module_source).clone_from(&first.module_source);
+                    name.clone_from(&first.name);
+                    *template = first.template.clone().map(Box::new);
+                }
+                _ => unreachable!("only a call or a function value reaches a function"),
+            }
+        }
+        self.walk_expr(expr);
     }
 }
 
@@ -101,11 +122,15 @@ impl Closures {
         }
     }
 
-    /// Whether `expr` is a closure the program may inspect.
+    /// Whether `expr` is a closure the program may inspect. A function value
+    /// shows as a closure that calls the function.
     fn shows(self, expr: &TirExpr) -> bool {
         matches!(
             (self, &expr.kind),
-            (Self::Shown, TirExprKind::Closure { .. })
+            (
+                Self::Shown,
+                TirExprKind::Closure { .. } | TirExprKind::FuncRef { .. }
+            )
         )
     }
 }
