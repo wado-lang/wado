@@ -1,0 +1,51 @@
+//! The names SVG and MathML write in mixed case, which a page may write in any.
+//! § 13.2.6.1 and § 13.2.6.5 of the HTML Standard.
+
+use { HashMap } from "core:collections";
+use { Attribute, Namespace } from "./model.wado";
+
+global SVG_ELEMENTS: HashMap<StrSlice, StrSlice> = by_lower_case(
+    "altGlyph altGlyphDef altGlyphItem animateColor animateMotion animateTransform clipPath feBlend feColorMatrix
+    feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow
+    feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset
+    fePointLight feSpecularLighting feSpotLight feTile feTurbulence foreignObject glyphRef linearGradient
+    radialGradient textPath",
+);
+
+global SVG_ATTRIBUTES: HashMap<StrSlice, StrSlice> = by_lower_case(
+    "attributeName attributeType baseFrequency baseProfile calcMode clipPathUnits diffuseConstant edgeMode filterUnits
+    glyphRef gradientTransform gradientUnits kernelMatrix kernelUnitLength keyPoints keySplines keyTimes lengthAdjust
+    limitingConeAngle markerHeight markerUnits markerWidth maskContentUnits maskUnits numOctaves pathLength
+    patternContentUnits patternTransform patternUnits pointsAtX pointsAtY pointsAtZ preserveAlpha preserveAspectRatio
+    primitiveUnits refX refY repeatCount repeatDur requiredExtensions requiredFeatures specularConstant
+    specularExponent spreadMethod startOffset stdDeviation stitchTiles surfaceScale systemLanguage tableValues targetX
+    targetY textLength viewBox viewTarget xChannelSelector yChannelSelector zoomAndPan",
+);
+
+fn by_lower_case(names: String) -> HashMap<StrSlice, StrSlice> {
+    let mut map = HashMap::<StrSlice, StrSlice>::new();
+    for let name of names.split_whitespace() {
+        map[name.to_ascii_lowercase().as_str_slice()] = name.as_str_slice();
+    }
+    return map;
+}
+
+/// What an element named `name` in the page is named in `namespace`.
+internal fn element_name(name: StrSlice, namespace: Namespace) -> StrSlice {
+    return match namespace {
+        _::Svg => SVG_ELEMENTS.get(name).unwrap_or(name),
+        _ => name,
+    };
+}
+
+/// `attributes` with the names they have in `namespace`.
+internal fn adjust_attributes(mut attributes: List<Attribute>, namespace: Namespace) -> List<Attribute> {
+    for let attribute of &mut attributes {
+        attribute.name = match namespace {
+            _::Svg => SVG_ATTRIBUTES.get(attribute.name).unwrap_or(attribute.name),
+            _::MathMl => if attribute.name == "definitionurl" { "definitionURL" } else { attribute.name },
+            _::Html => attribute.name,
+        };
+    }
+    return attributes;
+}

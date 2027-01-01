@@ -1,0 +1,125 @@
+//! What a tree says of itself, and what bounds it. The shape of a tree is for
+//! `tree_construction_test.wado`.
+
+use { Document, Element, Namespace, Quirks } from "../src/lib.wado";
+
+/// The first element named `name`.
+fn first(page: &Document, name: StrSlice) -> Element {
+    return page.root().descendants().find(&|e| e.name() == name).unwrap();
+}
+
+test "any text is a page" {
+    let page = Document::parse("");
+    assert page.root().name() == "html";
+    let names: List<String> = page.root().elements().map(|e| e.name().to_string()).collect();
+    assert names.join(" ") == "head body";
+}
+
+test "the doctype is a child of the document, and sets its quirks" {
+    let page = Document::parse("<!doctype HTML PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN' 'x'>");
+    let Some(Doctype(doctype)) = page.children().next() else {
+        panic("no doctype");
+    };
+    assert doctype.name == "html";
+    assert doctype.public_id == Some("-//W3C//DTD XHTML 1.0 Strict//EN");
+    assert doctype.system_id == Some("x");
+    assert page.quirks() == Quirks::None;
+
+    assert Document::parse("<p>").quirks() == Quirks::Full;
+    assert Document::parse("<!doctype>").quirks() == Quirks::Full;
+    assert Document::parse("<!doctype html PUBLIC '-//w3c//dtd xhtml 1.0 transitional//en'>").quirks() == Quirks::Limited;
+    // This one turns on whether there is a system identifier.
+    let html_4 = "<!doctype html PUBLIC '-//W3C//DTD HTML 4.01 Transitional//EN'";
+    assert Document::parse(`${html_4}>`).quirks() == Quirks::Full;
+    assert Document::parse(`${html_4} 'x'>`).quirks() == Quirks::Limited;
+}
+
+test "an attribute is named in lower case, and the first of a name counts" {
+    let element = first(&Document::parse("<P ID=a id=b hidden Title='&lt;&copy=1'>"), "p");
+    assert element.attribute("id") == Some("a");
+    assert element.attribute("hidden") == Some("");
+    assert element.attribute("title") == Some("<&copy=1");
+    assert element.attribute("ID") matches { null };
+    assert element.attributes().len() == 3;
+}
+
+test "a class is one of the names between white space" {
+    let element = first(&Document::parse("<p class=' a\tb&#13;c-d '>"), "p");
+    assert element.has_class("a") && element.has_class("b") && element.has_class("c-d");
+    assert !element.has_class("c") && !element.has_class("") && !element.has_class("a\tb");
+    assert !first(&Document::parse("<p>"), "p").has_class("a");
+}
+
+test "text is all there is inside, but for templates" {
+    let page = Document::parse("<div>a<b>b<!--x--></b><script>c&amp;</script><template>d</template>e</div>f");
+    let div = first(&page, "div");
+    assert div.text() == "abc&amp;e";
+    assert div.descendants().count() == 3;
+    assert div.contents().next() matches { null };
+
+    let template = first(&page, "template");
+    assert template.children().next() matches { null };
+    assert template.contents().next() matches { Some(Text(t)) && t == "d" };
+    assert template.text() == "";
+}
+
+test "SVG keeps its names" {
+    let page = Document::parse("<svg VIEWBOX='0 0 1 1'><lineargradient xlink:HREF=#a /></svg><viewbox>");
+    let svg = first(&page, "svg");
+    assert svg.namespace() == Namespace::Svg;
+    assert svg.attribute("viewBox") == Some("0 0 1 1");
+    assert first(&page, "linearGradient").attribute("xlink:href") == Some("#a");
+    assert first(&page, "viewbox").namespace() == Namespace::Html;
+}
+
+test "a fragment is what the element it is read in holds" {
+    let item = Element::parse("a<li>b", "li");
+    assert item.name() == "li";
+    assert item.text() == "ab";
+    assert Element::parse("<b>x</b>", "textarea").text() == "<b>x</b>";
+    assert Element::parse("<b>x</b>", "template").contents().count() == 1;
+    assert Element::parse("<circle/>", "svg", Namespace::Svg).elements().next().unwrap().namespace() == Namespace::Svg;
+}
+
+/// How deep the elements in `element` go.
+fn depth(element: Element) -> i32 {
+    let mut level: List<Element> = [element];
+    let mut count = 0;
+    while !level.is_empty() {
+        count += 1;
+        let mut below: List<Element> = [];
+        for let e of level {
+            for let inner of e.elements() {
+                below.push(inner);
+            }
+        }
+        level = below;
+    }
+    return count;
+}
+
+test "elements nest 512 deep at most, and none is lost" {
+    for let tag of ["<div>", "<span>", "<b>", "<table><td>", "<template>", "<svg>"] as List<String> {
+        let page = Document::parse(tag.repeat(2000));
+        assert depth(page.root()) <= 512, tag;
+    }
+    assert Document::parse("<div>".repeat(2000)).root().descendants().count() == 2002;
+}
+
+test "what is opened again is bounded by the length of the page" {
+    let mut text = "";
+    for let i of 0..<1000 {
+        text.push_str(`<b a=${i}>`);
+    }
+    text.push_str("<p>x</p>".repeat(1000));
+    let count = Document::parse(text).root().descendants().count();
+    assert count < text.len() * 2;
+}
+
+test "an element has 512 attributes at most" {
+    let mut text = "";
+    for let i of 0..<1000 {
+        text.push_str(`<html a${i}=x>`);
+    }
+    assert Document::parse(text).root().attributes().len() == 512;
+}

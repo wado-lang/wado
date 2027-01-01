@@ -212,6 +212,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-gale-rust/` — a Rust parser, built with `package-gale` from the grammars-v4 grammar, and the repository's Rust corpus checks.
 - `package-gale-typescript/` — a TypeScript parser, built with `package-gale` from the grammars-v4 grammar.
 - `package-grog/` — a Protocol Buffers compiler in Wado: a `.proto` becomes Wado declarations, and the runtime library encodes them.
+- `package-html/` — reads HTML into the tree a browser makes of it.
 - `package-imager/` — decodes PNG, JPEG, WebP, TIFF, BMP, JPEG 2000 and Netpbm images, and encodes PNG.
 - `package-jade/` — a JSON Schema 2020-12 validator in Wado.
 - `package-jwt/` — JSON Web Tokens over JWS Compact, signed and verified by keys that name their own algorithm.

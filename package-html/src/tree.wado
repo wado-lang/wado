@@ -1,0 +1,129 @@
+//! The nodes of a document, linked to each other by their indices, as the
+//! parser moves nodes about while it builds.
+
+use { Attribute, Doctype, Namespace, ProcessingInstruction } from "./model.wado";
+
+internal struct Tree {
+    internal nodes: List<Linked> = [],
+}
+
+internal struct Linked {
+    internal item: Item,
+    internal parent: Option<i32> = null,
+    internal first: Option<i32> = null,
+    internal last: Option<i32> = null,
+    internal previous: Option<i32> = null,
+    internal next: Option<i32> = null,
+}
+
+internal variant Item {
+    /// The one that holds all the others.
+    Document,
+    Doctype(Doctype),
+    Element(ElementItem),
+    Text(String),
+    Comment(StrSlice),
+    ProcessingInstruction(ProcessingInstruction),
+}
+
+internal struct ElementItem {
+    internal name: StrSlice,
+    internal namespace: Namespace,
+    internal attributes: List<Attribute>,
+}
+
+impl Linked {
+    /// Whether the nodes in this one are a template's contents, which are not its
+    /// children.
+    internal fn is_template(&self) -> bool {
+        return self.item matches { Element(e) && e.name == "template" && e.namespace == Namespace::Html };
+    }
+}
+
+/// Where a node goes: into `parent`, before one of its nodes or after them all.
+internal struct Place {
+    internal parent: i32,
+    internal before: Option<i32> = null,
+}
+
+impl Tree {
+    /// Adds a node that is nowhere yet.
+    internal fn create(&mut self, item: Item) -> i32 {
+        self.nodes.push(Linked { item });
+        return self.nodes.len() - 1;
+    }
+
+    /// Puts `node`, which is nowhere, at `place`.
+    internal fn insert(&mut self, node: i32, place: Place) {
+        let previous = self.before(place);
+        self.nodes[node].parent = Some(place.parent);
+        self.nodes[node].previous = previous;
+        self.nodes[node].next = place.before;
+        match previous {
+            Some(at) => self.nodes[at].next = Some(node),
+            null => self.nodes[place.parent].first = Some(node),
+        }
+        match place.before {
+            Some(next) => self.nodes[next].previous = Some(node),
+            null => self.nodes[place.parent].last = Some(node),
+        }
+    }
+
+    /// The node just before `place`.
+    fn before(&self, place: Place) -> Option<i32> {
+        return match place.before {
+            Some(next) => self.nodes[next].previous,
+            null => self.nodes[place.parent].last,
+        };
+    }
+
+    /// Takes `node` from where it is, with all it holds.
+    internal fn detach(&mut self, node: i32) {
+        let Some(parent) = self.nodes[node].parent else {
+            return;
+        };
+        let previous = self.nodes[node].previous;
+        let next = self.nodes[node].next;
+        match previous {
+            Some(at) => self.nodes[at].next = next,
+            null => self.nodes[parent].first = next,
+        }
+        match next {
+            Some(at) => self.nodes[at].previous = previous,
+            null => self.nodes[parent].last = previous,
+        }
+        self.nodes[node].parent = null;
+        self.nodes[node].previous = null;
+        self.nodes[node].next = null;
+    }
+
+    /// Moves all that `from` holds to the end of what `to` does.
+    internal fn move_children(&mut self, from: i32, to: i32) {
+        while let Some(child) = self.nodes[from].first {
+            self.detach(child);
+            self.insert(child, Place { parent: to });
+        }
+    }
+
+    /// Puts `text` at `place`, into the text that ends there if there is one.
+    internal fn insert_text(&mut self, text: StrSlice, place: Place) {
+        if let Some(previous) = self.before(place) && let Text(data) = &mut self.nodes[previous].item {
+            data.push_str(text);
+            return;
+        }
+        let node = self.create(Item::Text(text.to_string()));
+        self.insert(node, place);
+    }
+
+    /// Whether `node` is `inner` or holds it.
+    internal fn contains(&self, node: i32, inner: i32) -> bool {
+        let mut at: Option<i32> = Some(inner);
+        while let Some(i) = at {
+            if i == node {
+                return true;
+            }
+            at = self.nodes[i].parent;
+        }
+        return false;
+    }
+}
