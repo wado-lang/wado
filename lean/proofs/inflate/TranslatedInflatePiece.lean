@@ -795,7 +795,7 @@ theorem decode_piece_fresh {fmt : «core:deflate/Format»} {data piece : ByteArr
   have hu : z.unread.used = Int32.ofNat 0 := by have := hU.hu; simpa using this
   have e := decode_piece_empty (zz := startAt { z with staging := linAt 0 0 } 0 0) r a0 b0 «at» hu hstg hab hb0
     (by simpa using hs) hr (OutG.heap hO) (Nat.lt_trans (by decide) hFo)
-    (decode_parts_body_empty (stagedAt 0 0 0) { z with staging := linAt 0 0 } rfl hraw hpart hblk hh hb he
+    (decode_parts_body_empty (stagedAt 0 0 0) { z with staging := linAt 0 0 } rfl hraw hpart hblk hh hb
       (Nat.lt_trans (by decide) hFo)) rfl rfl rfl
   refine ⟨_, _, e, .inl ⟨rfl, 0, .empty, ?_⟩⟩
   simp only [ByteArray.empty_append, ByteArray.append_empty, ByteArray.size_empty,
@@ -805,17 +805,16 @@ theorem decode_piece_fresh {fmt : «core:deflate/Format»} {data piece : ByteArr
   rw [← hstg]
   exact OutS.mono ⟨Sp, 0, kc, hSt, hSQ, hO⟩ (Nat.le_refl _) hT hT'
 
-/-- `decode_piece` on no bytes, from a zlib stream or a gzip member before its
-header that has staged none, pauses as it was. -/
+/-- `decode_piece` on no bytes, from a stream before its header that has
+staged none, pauses as it was. -/
 theorem decode_piece_header_empty {z : IS} {F : Nat} {mem : Mem} (r : Array UInt8) (a0 b0 «at» : Nat)
-    (hu : z.unread.used = Int32.ofNat 0) (hstg : z.staging = stagedAt 0 0 0) (hfmt : z.format ≠ .Raw)
-    (hpart : z.part = .Header) (hab : a0 ≤ b0) (hb0 : b0 < 2 ^ 30) (hs : «at» ≤ b0 - a0) (hr : b0 ≤ r.size)
+    (hu : z.unread.used = Int32.ofNat 0) (hstg : z.staging = stagedAt 0 0 0) (hpart : z.part = .Header) (hab : a0 ≤ b0) (hb0 : b0 < 2 ^ 30) (hs : «at» ≤ b0 - a0) (hr : b0 ≤ r.size)
     (hh : ∃ bs bins fr, Heap bs bins fr mem) (hFo : 2 ^ 31 < F) :
     «core:deflate/core:deflate/InflateStream::decode_piece» z
         { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat b0 } (Int32.ofNat «at») (Int32.ofNat 0) mem F =
       .ok ((.Ok (Int32.ofNat 0), { handed z 0 with unread := emptyList, staging := stagedAt 0 0 0 }), mem) :=
   decode_piece_empty r a0 b0 «at» hu hstg hab hb0 hs hr hh (Nat.lt_trans (by decide) hFo)
-    (decode_parts_header_short (input := stagedAt 0 0 0) (D := .empty) (handed z 0) hfmt hpart rfl rfl (by decide) (Nat.le_of_lt (Nat.lt_trans (by decide) hFo))) rfl rfl rfl
+    (decode_parts_header_short (input := stagedAt 0 0 0) (D := .empty) (handed z 0) hpart rfl rfl (by decide) (Nat.le_of_lt (Nat.lt_trans (by decide) hFo))) rfl rfl rfl
 
 /-- How `decode_piece` leaves a zlib stream `PausedH` on `data`, given `piece`:
 paused again where the two still fall short of the header; failed where they
@@ -861,7 +860,7 @@ theorem decode_piece_header {data piece : ByteArray} {Q : Nat} {o : Output} {bas
     obtain rfl := empty_of_size (show piece.size = 0 by omega)
     obtain ⟨hstg, rfl⟩ := hSt.unstaged hns
     have hu : z.unread.used = Int32.ofNat 0 := by have := hU.hu; simpa using this
-    have e := decode_piece_header_empty r a0 b0 «at» hu hstg (by simp only [hfz]; nofun) hpart hab hb0
+    have e := decode_piece_header_empty r a0 b0 «at» hu hstg hpart hab hb0
       (by simpa using hs) hr (OutG.heap hO) hFo
     refine ⟨_, _, e, .inl ⟨by simp, rfl, bytes, by simp, by simpa using holds_emptyList, hfz, hpart, hwin, hW, hout,
       hck, htot, hblk, ⟨hB.hc, hB.hm, by simp, ⟨hB.ha.hl, hB.ha.hw⟩⟩, hho, hbits, hfx, ?_, .inr (by simp)⟩⟩
@@ -895,7 +894,7 @@ theorem decode_piece_header {data piece : ByteArray} {Q : Nat} {o : Output} {bas
         exact decode_parts_header_short (input := stagedAt Sp' C' ((data ++ piece).size - 0)) (D := data ++ piece)
           { z with
             staging := linAt 0 0,
-            state := { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - 0) } } (by rw [hfz]; nofun)
+            state := { z.state with next := 0, «end» := Int32.ofNat ((data ++ piece).size - 0) } }
           hpart rfl (by rw [Nat.sub_zero]) hsh (by omega) mem3 (OutG.imp hO3 fun _ => hH3))
       (fun _ _ h => by rw [h.2]; exact ⟨rfl, OutG.heap h.1⟩) fun _ => ?_
     rintro mem4 ⟨hO4, rfl⟩

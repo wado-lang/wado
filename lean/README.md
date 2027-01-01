@@ -470,29 +470,33 @@ toolchain that the libraries the task builds import, those included.
   up to 2^15 and decodes on into the body from the same buffer, under the
   window the header sets (`hdrWin`). A header the spec does not read fails, with
   an error other than `TruncatedDeflateData`. `decode_parts_header_short`: on
-  fewer than two bytes, the stream pauses as it was.
+  fewer than two bytes, a zlib stream or a gzip member before its header pauses
+  as it was (`read_header_short`).
 - `TranslatedInflatePiece.decode_piece_body` and `decode_piece_trailer`: the
   translated `InflateStream::decode_piece`, on a raw or zlib stream paused with
   the bytes from its stop kept unread, in its body (`Paused`) or in its trailer
   (`PausedT`), copies those bytes and the next piece into the stream's staging
   array, grown only where its block is too small, and decodes on from the
-  stop. A raw stream that has staged nothing yet, given an empty piece, pauses
-  as it was (`decode_piece_fresh`).
-  The predicates record, beside the stream, that it staged bytes or has been
-  fed none, so no piece needs to be nonempty. It pauses again on all the input so far, ends where
+  stop. It pauses again on all the input so far, ends where
   the spec's blocks through the piece end and the trailer reads whole (`Tail`),
   or fails with an error that run allows or on a trailer whose check fails
   (`Bad`, `PieceOut`). Each way, the stream keeps the staging array beside the
   output (`OutS`). Where it pauses, it keeps at most `unreadBits / 8` bytes
   unread (`Live.unread`): the stop lies within a dynamic block's header, a
   symbol, or a stored block's header of the input's end (`Near`). So a call
-  stages at most `stageMax` bytes, those and a piece of at most 64 KiB.
+  stages at most `stageMax` bytes, those and a piece of at most 64 KiB. Each
+  paused predicate also records that the stream has staged bytes or has been
+  fed none, so a piece may be empty: a raw stream fed none, given an empty
+  piece, pauses as it was (`decode_piece_fresh`, from `decode_parts_body_empty`,
+  which `decode_body_empty` and `decode_blocks_empty` give).
 - `TranslatedInflatePiece.decode_piece_header`: `decode_piece` on a zlib stream
   paused before its header with the bytes it holds kept unread (`PausedH`)
   copies those bytes and the next piece into the staging array and reads the header
   from them. It pauses again where the two hold fewer than the header's two
   bytes, fails on a header the spec does not read, and past one it reads
-  decodes on into the body as `PieceOut` says (`PieceOutH`).
+  decodes on into the body as `PieceOut` says (`PieceOutH`). Fed none and
+  given an empty piece, a zlib stream or a gzip member pauses as it was
+  (`decode_piece_header_empty`).
 - `TranslatedInflateWindow.keep_window_ok`: `Output::keep_window` keeps only
   the output's last `keptOf` bytes, the window a match may still reach back
   into. `Live.keep`: the stream paused (`Live`: `Paused` or `PausedT`) on

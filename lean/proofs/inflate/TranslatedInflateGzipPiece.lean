@@ -93,7 +93,7 @@ theorem decode_piece_gzip {data piece : ByteArray} {gp : GP} {c Q : Nat} {o : Ou
     cases hg
     obtain ⟨hstg, rfl⟩ := hSt.unstaged hns
     have hu : z.unread.used = Int32.ofNat 0 := by have := hU.hu; simpa using this
-    have e := decode_piece_header_empty r a0 b0 «at» hu hstg (by simp only [hfz]; nofun) hpart hab hb0
+    have e := decode_piece_header_empty r a0 b0 «at» hu hstg hpart hab hb0
       (by simpa using hs) hr (OutG.heap hO) hFo
     have hg00 : gloop (ByteArray.empty ++ ByteArray.empty) .head 0 = .pause .head 0 := by
       rw [ByteArray.empty_append]; exact hg0

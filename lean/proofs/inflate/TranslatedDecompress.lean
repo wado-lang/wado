@@ -635,14 +635,13 @@ theorem start_frame {data : ByteArray} {p Q c : Nat} {E : List (Nat × Nat)} {me
 header, and leaves the memory as it found it. -/
 theorem raw_empty (input : Input) (z : IS) (F : Nat) (hpi : input.block.ptr = Int32.ofNat 0)
     (hil : input.len = Int32.ofNat 0) (hf : z.format = .Raw) (hp : z.part = .Body) (hblk : z.block = .None)
-    (hh : z.state.hold = 0) (hb : z.state.bits = 0) (he : z.state.«end» = Int32.ofNat 0) (hF : 2 ^ 16 < F)
-    (mem : Mem) :
+    (hh : z.state.hold = 0) (hb : z.state.bits = 0) (hF : 2 ^ 16 < F) (mem : Mem) :
     Reaches F («core:deflate/core:deflate/InflateStream::decode_whole» z input (Int32.ofNat 0)) (· = mem)
       (fun r m => m = mem ∧ (∃ e, r.1 = .Err e) ∧ r.2.state.codes = z.state.codes ∧
         r.2.state.«$moved» = z.state.«$moved» ∧ r.2.output = z.output ∧ r.2.«$moved» = z.«$moved» ∧
         r.2.staging = z.staging) := by
   refine decode_whole_of (data := .empty) hil (by rw [hf]; simp [least]) (by decide)
-    ((decode_parts_body_empty input z hpi hf hp hblk hh hb he (by omega)).mono (fun _ h => h) ?_)
+    ((decode_parts_body_empty input z hpi hf hp hblk hh hb (by omega)).mono (fun _ h => h) ?_)
   rintro ⟨r, z'⟩ m ⟨rfl, hr⟩
   simp only [Prod.mk.injEq] at hr
   obtain ⟨rfl, rfl⟩ := hr
@@ -882,7 +881,7 @@ theorem first_member {input : Bytes} {data : ByteArray} (hr : Rep input data) (f
     have hp := hp0 h0
     obtain ⟨⟨r1, r2⟩, m, hrun, rfl, ⟨e, he⟩, hc, hmv, ho, hm, hg⟩ :=
       raw_empty (linAt p data.size) (newStream .Raw Q (newOut (clampMax mx))) F (by rw [hp]) (by rw [h0]) rfl rfl
-        rfl rfl rfl rfl (Nat.lt_of_le_of_lt (show 2 ^ 16 ≤ 2 ^ 31 + data.size * 8 by omega) hF) mem3 mem3 rfl
+        rfl rfl rfl (Nat.lt_of_le_of_lt (show 2 ^ 16 ≤ 2 ^ 31 + data.size * 8 by omega) hF) mem3 mem3 rfl
     dsimp only at he
     subst he
     refine ⟨_, _, hw, hrun, hpQ, hbase, fun r hr => absurd hr (raw_none h0 r), ?_⟩

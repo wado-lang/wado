@@ -240,31 +240,17 @@ theorem decode_parts_body_resumes {input : Input} {data : ByteArray} {a Pi mi Q 
     · exact .inl h
     · exact .inr ⟨z', hD, .inr ⟨hfmt, q, hn, hq, hT⟩⟩
 
-/-- `decode_parts` on a zlib stream or a gzip member before its header, on a
-buffer `D` short of a zlib header's two bytes, pauses as it was, the memory as
-it was. -/
-theorem decode_parts_header_short {input : Input} {D : ByteArray} {F : Nat} (z : IS) (hfmt : z.format ≠ .Raw)
-    (hpart : z.part = .Header)
+/-- `decode_parts` on a stream before its header, on a buffer `D` short of a
+zlib header's two bytes, pauses as it was, the memory as it was. -/
+theorem decode_parts_header_short {input : Input} {D : ByteArray} {F : Nat} (z : IS) (hpart : z.part = .Header)
     (hn : z.state.next = 0) (he : z.state.«end» = Int32.ofNat D.size) (hs : D.size < 2) (hF : 1 ≤ F)
     {P : Mem → Prop} :
     Reaches F («core:deflate/core:deflate/InflateStream::decode_parts» z input) P
       (fun r mem => P mem ∧ r = (.Err .TruncatedDeflateData, z)) := by
   refine decode_parts_of (loopN_step' (S' := fun _ _ => False) hF ?_ fun _ _ h => h.elim)
-  rw [parts_header input z default hpart]
-  cases hf : z.format with
-  | Raw => exact absurd hf hfmt
-  | Zlib =>
-    have hfz : (z.format == .Zlib) = true := by rw [hf]; rfl
-    simp only [«core:deflate/core:deflate/InflateStream::read_header», hfz, ↓reduceIte,
-      take_u16_short (input := input) z (t := 0) hn he (Nat.zero_le _) hs (by omega), pure_bind,
-      nextPart]
-    exact reaches_pure fun mem hm => ⟨rfl, hm, rfl⟩
-  | Gzip =>
-    have hfz : (z.format == .Zlib) = false := by rw [hf]; rfl
-    simp only [«core:deflate/core:deflate/InflateStream::read_header», hfz, Bool.false_eq_true, ↓reduceIte,
-      take_u32_short (input := input) z (t := 0) hn he (Nat.zero_le _) (by omega) (by omega), pure_bind,
-      nextPart]
-    exact reaches_pure fun mem hm => ⟨rfl, hm, rfl⟩
+  rw [parts_header input z default hpart, read_header_short (input := input) z (t := 0) hn he (Nat.zero_le _)
+    (by split <;> omega) (by omega), pure_bind]
+  exact reaches_pure fun mem hm => ⟨rfl, hm, rfl⟩
 
 /-- The window a zlib stream that allows `W` keeps once it reads the header
 `D` starts with: the fewer of `W` and what the header declares. -/
