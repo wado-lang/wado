@@ -31,8 +31,8 @@ is posted.
    it. Commit.
 5. Reread `git diff origin/main...HEAD` as the person who changes this code
    next. Name the place most likely to mislead them, and the wrong code they
-   would write there. If the branch made or spread it, it is a finding: take
-   it through step 2. Go on once the worst place left is not the branch's.
+   would write there. If there is such code and the branch made or spread the
+   place, it is a finding: take it through step 2. Otherwise go on.
 6. Invoke `/distill`, run the tests.
 
 A finding that comes back means step 2's search missed: redo it from there.
