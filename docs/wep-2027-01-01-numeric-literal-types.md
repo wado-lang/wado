@@ -178,9 +178,6 @@ two implementations of one rule, which is accepted for the compile time it
 saves. The library's reads the text with `from_str`, which the specification
 already requires to round as a literal does.
 
-`from_str` answers an infinity for a float past the type's range, where a literal
-is an error. The library's `from` traps there.
-
 A test gives one text to both and compares the results. The library's side takes
 its text through `builtin::black_box`, so the optimizer cannot fold it and the
 test means the same at every level. It covers:
@@ -192,13 +189,28 @@ test means the same at every level. It covers:
   largest finite one
 - texts out of range, which one side refuses to compile and the other traps on
 
+### A float past its range does not parse
+
+`from_str` on a float type is an `Err` where the text rounds past the largest
+finite value, as an integer's is where the value does not fit. It answers an
+infinity today, as Rust's does. An integer's `from_str`, a literal and
+`core:json` all refuse what does not fit, so one rule now covers the four:
+out of range is a failure.
+
+`"inf"` still parses, so an infinity is there for whoever writes one. Text that
+rounds to zero, as `1e-999` does, is a result of rounding and stays `Ok`. The
+price is a difference from Rust, and from IEEE 754's default handling of an
+overflow. `from_str_lenient` follows the same rule.
+
 ## Consequences
 
 - `f64::from(1.5)`, `i64::from(3)`, `u8::from(3)` and `u16::from(300)` hold.
 - `let w: W = 42` holds for a type with `From<i64>` alone, and is an error for
   one with both `From<i32>` and `From<i64>`, where it took the `i32` one.
 - `core:value::Value` implements `From<IntLiteral>` and `From<FloatLiteral>`, so
-  `let v: Value = 5_000_000_000` holds.
+  `let v: Value = 5_000_000_000` holds. Its `from` is an ordinary function of the
+  library, and builds the first of `Int`, `UInt`, `Int128` and `UInt128` that
+  holds the value. It traps where none does.
 - A `T: From<IntLiteral>` bound lets a generic body write `let x: T = 0`.
 
 ## Roadmap
@@ -207,6 +219,8 @@ Each step writes its rules into the specification in the same change.
 
 - [ ] The prelude has `IntLiteral` and `FloatLiteral`, and every built-in number
   type implements `From` for them. The agreement test passes.
+- [ ] `from_str` and `from_str_lenient` on a float type are an `Err` past the
+  type's range.
 - [ ] `T::from(lit)` and `let x: T = lit` take one path, and the literal's own
   type comes first. The table in [Context](#tfromlit-and-let-x-t--lit-disagree)
   has one column.
@@ -226,7 +240,6 @@ Once the roadmap lands:
 
 ## Known gaps
 
-- Which case of `Value` an integer literal past `i64` builds.
 - What a literal is at a blanket `impl<T: Display> From<T> for W`. `T` is never a
   literal type, and nothing says whether it takes the default.
 - How a literal behaves in a pattern, where no `from` is written.
