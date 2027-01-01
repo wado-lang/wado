@@ -29,7 +29,18 @@ use {
 use { HashMap } from "core:collections";
 use { LinearArray } from "core:linear";
 use { RunError, failed } from "./host_node.wado";
-use { Any, Recorded, Recorder, Run, Untyped, assert_carries, constants, kept_any } from "./recorded.wado";
+use {
+    Any,
+    Recorded,
+    Recorder,
+    Run,
+    Untyped,
+    assert_carries,
+    constants,
+    kept_any,
+    marked,
+    reading_none,
+} from "./recorded.wado";
 use { HostWeight, stored_bytes } from "./weight.wado";
 use { ExpertsOnHost, HostLayer } from "./cpu_experts.wado";
 use { PackedRows } from "./packed_rows.wado";
@@ -1768,7 +1779,8 @@ impl Backend for CpuBackend {
         weights: &List<Any<CpuBackend>>,
         earlier: &List<CpuProgram>,
     ) -> CpuProgram {
-        return CpuProgram { constants: Shared::new(constants(&mut self, &recorded)), recorded };
+        let folded = marked(&reading_none(&recorded));
+        return CpuProgram { constants: Shared::new(constants(&mut self, &recorded, &folded)), recorded };
     }
 
     fn executed(
@@ -1952,7 +1964,13 @@ impl Graph for CpuBackend {
         dims: List<i32>,
     ) -> CpuTensor<E, Out> {
         let walk = broadcasting(&self.extents_of(&x), extents, &dims);
-        return CpuTensor::Value(Tensor { data: walked(&self.held(&x).data, &walk), extents: walk.extents });
+        let own = self.held(&x).data;
+        let data = if own.len() == 1 {
+            List::<E>::filled(element_count(&walk.extents), own[0]);
+        } else {
+            walked(&own, &walk);
+        };
+        return CpuTensor::Value(Tensor { data, extents: walk.extents });
     }
 
     fn reshape<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, extents: List<i32>) -> CpuTensor<E, Out> {

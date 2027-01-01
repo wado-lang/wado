@@ -225,6 +225,12 @@ impl Operation {
     pub fn is_given(&self) -> bool {
         return self matches { Parameter(_) | _::Carried };
     }
+
+    /// Whether a node of it moves its one operand's elements, which a device
+    /// may do by a view.
+    internal fn regroups(&self) -> bool {
+        return self matches { BroadcastInDim(_) | _::Reshape | Transpose(_) | Slice(_) | Reverse(_) };
+    }
 }
 
 /// A node: its operation, the nodes it reads, and what it holds.
@@ -266,6 +272,9 @@ pub struct Recorded {
     /// same positions with more of them valid, or a pool and the pool with a
     /// slot written.
     pub appended: List<[i32, i32]>,
+    /// Whether a host step runs between programs of the pass this is one of,
+    /// which may set a weight to another value.
+    pub stepped: bool = false,
 }
 
 /// What a `Repeat` node starts each carried value at.
@@ -278,11 +287,20 @@ pub struct Value<E, Axes> {
     pub id: i32,
 }
 
-/// A `Graph` that records each operation rather than computing it.
+/// The region operations are being recorded into, and the nodes one in it may
+/// read instead of being recorded again: its own and those of the regions
+/// around it, by `computed_key`.
+struct Scope {
+    region: Region,
+    computed: HashMap<List<i32>, List<i32>>,
+}
+
+/// A `Graph` that records each operation rather than computing it, and one of
+/// the same operands once.
 pub struct Recorder {
     nodes: List<RecordedNode>,
-    /// The region operations are recorded into, a branch's while it records.
-    current: Region,
+    /// The body's, or a branch's or a loop's while it records.
+    current: Scope,
     parameters: i32,
     /// Whether a composite records as the operations it is made of, for a
     /// compiler with no operation for it.
@@ -294,7 +312,7 @@ impl Recorder {
     pub fn new() -> Recorder {
         return Recorder {
             nodes: [],
-            current: Region::empty(),
+            current: Scope { region: Region::empty(), computed: HashMap::new() },
             parameters: 0,
             decomposes: false,
             appended: [],
@@ -314,16 +332,40 @@ impl Recorder {
 
     /// The graph recorded, returning `results`.
     pub fn finished(&self, results: List<i32>) -> Recorded {
-        let mut body = self.current;
+        let mut body = self.current.region;
         body.results = results;
         return Recorded { nodes: self.nodes, body, parameters: self.parameters, appended: self.appended };
     }
 
     fn added(&mut self, op: Operation, operands: List<i32>, kind: ElementKind, extents: List<i32>) -> i32 {
         let id = self.nodes.len();
+        if let Some(key) = computed_key(&op, &operands, kind, &extents) {
+            let mut alike = self.current.computed.get(key).unwrap_or([]);
+            for let known of &alike {
+                if self.nodes[known].op == op {
+                    return known;
+                }
+            }
+            alike.push(id);
+            self.current.computed[key] = alike;
+        }
         self.nodes.push(RecordedNode { op, operands, kind, extents });
-        self.current.nodes.push(id);
+        self.current.region.nodes.push(id);
         return id;
+    }
+
+    /// Starts recording a region within the one that is, which it returns.
+    fn region_entered(&mut self) -> Scope {
+        let outer = self.current;
+        self.current.region = Region::empty();
+        return outer;
+    }
+
+    /// Goes back to recording into `outer`, and gives the region that was.
+    fn region_left(&mut self, outer: Scope) -> Region {
+        let region = self.current.region;
+        self.current = outer;
+        return region;
     }
 
     fn value<E, Axes>(
@@ -348,6 +390,53 @@ impl Recorder {
     fn extents(&self, id: i32) -> List<i32> {
         return self.nodes[id].extents;
     }
+}
+
+/// What the nodes holding the values of a node of `op` over `operands` share,
+/// but for the operation's attributes. `None` where none may stand for it: it
+/// yields several values, is what a run is given or a region's own, or is a
+/// constant of more than one element, whose elements a key would hold.
+fn computed_key(op: &Operation, operands: &List<i32>, kind: ElementKind, extents: &List<i32>) -> Option<List<i32>> {
+    let mut key = [
+        ReflectVariant::<Operation>::discriminant(&op),
+        ReflectEnum::<ElementKind>::discriminant(&kind),
+    ] as List<i32>;
+    match op {
+        Parameter(_) | Case(_) | Repeat(_) | _::Carried | _::Yield | Attention(_) | Routing(_) | ExpertMixture(_) | Fetched(_) => {
+            return null;
+        },
+        Constant(data) => {
+            // By its bits, which tell the two zeros apart.
+            let bits = bits_of_one(&data)?;
+            key.push(bits as i32);
+            key.push((bits >> 32) as i32);
+        },
+        _ => {
+        },
+    }
+    key.push(operands.len());
+    key.extend(&operands);
+    key.extend(&extents);
+    return Option::Some(key);
+}
+
+/// The bits of the one element of `data`, or `None` where it holds another
+/// count.
+fn bits_of_one(data: &Data) -> Option<i64> {
+    return match &data {
+        F32(v) && v.len() == 1 => Option::Some(v[0].to_bits() as i64),
+        F16(v) && v.len() == 1 => Option::Some(v[0].to_bits() as i64),
+        BF16(v) && v.len() == 1 => Option::Some(v[0].to_bits() as i64),
+        U8(v) && v.len() == 1 => Option::Some(v[0] as i64),
+        I8(v) && v.len() == 1 => Option::Some(v[0] as i64),
+        U16(v) && v.len() == 1 => Option::Some(v[0] as i64),
+        I16(v) && v.len() == 1 => Option::Some(v[0] as i64),
+        U32(v) && v.len() == 1 => Option::Some(v[0] as i64),
+        I64(v) && v.len() == 1 => Option::Some(v[0]),
+        I32(v) && v.len() == 1 => Option::Some(v[0] as i64),
+        Bool(v) && v.len() == 1 => Option::Some(v[0] as i64),
+        _ => null,
+    };
 }
 
 /// `v`'s elements, as `Data` holds them.
@@ -566,14 +655,12 @@ impl Graph for Recorder {
         pred: &Value<bool, Axes>,
         branch: &mut fn(&mut Recorder, bool) -> T with _,
     ) -> T with _ {
-        let outer = self.current;
-        self.current = Region::empty();
+        let outer = self.region_entered();
         let taken = branch(&mut self, true);
-        let first = self.current;
-        self.current = Region::empty();
+        let first = self.region_left(outer);
+        self.region_entered();
         branch(&mut self, false);
-        let second = self.current;
-        self.current = outer;
+        let second = self.region_left(outer);
         assert first.results.len() == second.results.len(), "both branches yield as many results";
         self.added(Operation::Case([first, second]), [pred.id], ElementKind::Bool, []);
         return taken;
@@ -581,14 +668,14 @@ impl Graph for Recorder {
 
     fn yielded<E: Element, Axes>(&mut self, x: &Value<E, Axes>) -> Value<E, Axes> {
         let id = self.added(Operation::Yield, [x.id], E::kind(), self.extents(x.id));
-        self.current.results.push(id);
+        self.current.region.results.push(id);
         return Value { id };
     }
 
     fn taken<T>(&mut self, chosen: bool, branch: &mut fn(&mut Recorder, bool) -> T with _) -> T with _ {
-        let results = self.current.results.len();
+        let results = self.current.region.results.len();
         let value = branch(&mut self, chosen);
-        self.current.results.truncate(results);
+        self.current.region.results.truncate(results);
         return value;
     }
 
@@ -601,8 +688,7 @@ impl Graph for Recorder {
         initial: &List<Any<Recorder>>,
         body: &mut fn(&mut Recorder, &Value<i64, []>, &List<Any<Recorder>>) -> List<Any<Recorder>> with _,
     ) -> List<Any<Recorder>> with _ {
-        let outer = self.current;
-        self.current = Region::empty();
+        let outer = self.region_entered();
         let step = self.added(Operation::Carried, [], ElementKind::I64, []);
         let mut carried: List<i32> = [];
         for let start of &initial {
@@ -614,10 +700,10 @@ impl Graph for Recorder {
         assert_carries(&self, &state, &returned);
         for let r of &returned {
             let node = self.nodes[node_of(&r)];
-            self.current.results.push(self.added(Operation::Yield, [node_of(&r)], node.kind, node.extents));
+            let id = self.added(Operation::Yield, [node_of(&r)], node.kind, node.extents);
+            self.current.region.results.push(id);
         }
-        let region = self.current;
-        self.current = outer;
+        let region = self.region_left(outer);
         let mut operands: List<i32> = [count.id];
         for let start of &initial {
             operands.push(node_of(&start));
@@ -1281,11 +1367,10 @@ fn holding_steps(recorded: &Recorded) -> List<bool> {
     let mut holds: List<bool> = [];
     for let node of &recorded.nodes {
         // A region's nodes are recorded before the node holding it.
-        let within = |region: &Region| region.nodes.into_iter().any(&|n| holds[n]);
         let held = match &node.op {
             Fetched(_) => true,
-            Case([first, second]) => within(&first) || within(&second),
-            Repeat(repeat) => within(&repeat.body),
+            Case([first, second]) => any_marked(&holds, &first.nodes, true) || any_marked(&holds, &second.nodes, true),
+            Repeat(repeat) => any_marked(&holds, &repeat.body.nodes, true),
             _ => false,
         };
         holds.push(held);
@@ -1407,7 +1492,7 @@ impl Splitting {
 
 /// Whether each node of `recorded` reads the weights and constants alone, the
 /// parameters from the `arguments`th on being the weights.
-fn weights_only(recorded: &Recorded, arguments: i32) -> List<bool> {
+internal fn weights_only(recorded: &Recorded, arguments: i32) -> List<bool> {
     let mut only: List<bool> = [];
     for let node of &recorded.nodes {
         only.push(match &node.op {
@@ -1415,10 +1500,31 @@ fn weights_only(recorded: &Recorded, arguments: i32) -> List<bool> {
             // A node of several outputs, and each `Part` of it, follows its
             // operands, so the part is computed again where its node is.
             Fetched(_) | _::Carried | _::Yield | Repeat(_) | Case(_) => false,
-            _ => node.operands.into_iter().all(&|o| only[o]),
+            _ => !any_marked(&only, &node.operands, false),
         });
     }
     return only;
+}
+
+/// The places `marks` marks.
+internal fn marked(marks: &List<bool>) -> List<i32> {
+    let mut at: List<i32> = [];
+    for let i of 0..<marks.len() {
+        if marks[i] {
+            at.push(i);
+        }
+    }
+    return at;
+}
+
+/// Whether `marks` has `mark` at any of `ids`.
+fn any_marked(marks: &List<bool>, ids: &List<i32>, mark: bool) -> bool {
+    for let id of ids {
+        if marks[id] == mark {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// `ids` and the nodes of the weights alone they read, but the parameters, in
@@ -1535,6 +1641,7 @@ fn cut(
         body: Region { nodes: body, results: gives.into_iter().map(|id| copy.at[id]).collect() },
         parameters: arguments + takes.len() + weights,
         appended,
+        stepped: true,
     };
 }
 
@@ -1867,24 +1974,43 @@ pub fn run<affine G: Graph>(g: &mut G, recorded: &Recorded, arguments: &List<Any
     );
 }
 
-/// The value of each node of `recorded` that reads no argument, computed on
-/// `cpu`: what a program computes once, when it is compiled.
-pub fn constants(cpu: &mut CpuBackend, recorded: &Recorded) -> HashMap<i32, Any<CpuBackend>> {
-    let mut state = Run::<CpuBackend>::new(&recorded, &[], &[], Shared::new(HashMap::new()));
-    for let id of 0..<recorded.nodes.len() {
-        let reads_none = match &recorded.nodes[id].op {
+/// Whether each node of `recorded` reads no argument, so that a program
+/// computes it once, when it is compiled: one of several outputs never does.
+pub fn reading_none(recorded: &Recorded) -> List<bool> {
+    let mut none: List<bool> = [];
+    for let node of &recorded.nodes {
+        none.push(match &node.op {
             Parameter(_) | Case(_) | Repeat(_) | _::Carried | _::Yield | Attention(_) | Routing(_) | Part(_) => false,
-            _ => state.values.holds_all(&recorded.nodes[id].operands),
-        };
-        if reads_none {
+            _ => !any_marked(&none, &node.operands, false),
+        });
+    }
+    return none;
+}
+
+/// The values of the nodes `ids` of `recorded`, each `reading_none`, computed
+/// on `cpu`.
+pub fn constants(cpu: &mut CpuBackend, recorded: &Recorded, ids: &List<i32>) -> HashMap<i32, Any<CpuBackend>> {
+    let mut needed = List::<bool>::filled(recorded.nodes.len(), false);
+    for let id of ids {
+        needed[id] = true;
+    }
+    for let back of 1..=needed.len() {
+        let id = needed.len() - back;
+        if needed[id] {
+            for let o of &recorded.nodes[id].operands {
+                needed[o] = true;
+            }
+        }
+    }
+    let mut state = Run::<CpuBackend>::new(&recorded, &[], &[], Shared::new(HashMap::new()));
+    for let id of 0..<needed.len() {
+        if needed[id] {
             state.values[id] = state.computed(&mut cpu, id, &recorded.nodes[id]);
         }
     }
     let mut folded = HashMap::<i32, Any<CpuBackend>>::new();
-    for let id of 0..<recorded.nodes.len() {
-        if let Some(value) = state.values.at[id].take() {
-            folded[id] = value;
-        }
+    for let id of ids {
+        folded[id] = state.values[id];
     }
     return folded;
 }
@@ -1896,41 +2022,33 @@ internal struct Run<affine G: Graph> {
     parts: HashMap<i32, List<Any<G>>>,
 }
 
-/// Each node's value, by its id, where a run has computed one: a slot for
-/// every node of the recording, since a call computes most of them. A
-/// parameter reads the call's argument or weight and a constant the
-/// program's, in place, so a call copies none of them.
+/// Each node's value, by its id, where a run has computed one. A parameter
+/// reads the call's argument or weight and a constant the program's, in place,
+/// so a call copies none of them.
 internal struct Values<affine G: Graph> {
-    at: List<Option<Any<G>>>,
+    /// Each node's place in `held`, or `-1`: a list of `Option`s would be read
+    /// by a copy of the value.
+    places: List<i32>,
+    held: List<Any<G>>,
     nodes: Slice<RecordedNode>,
+    /// The first parameter that is a weight.
+    given: i32,
     arguments: Slice<Any<G>>,
     weights: Slice<Any<G>>,
     constants: Shared<HashMap<i32, Any<G>>>,
-}
-
-impl<affine G: Graph> Values<G> {
-    /// Whether node `id` has a value that reads no argument.
-    internal fn holds(&self, id: i32) -> bool {
-        return self.at[id] matches { Some(_) } || self.constants.value.contains_key(id);
-    }
-
-    internal fn holds_all(&self, ids: &List<i32>) -> bool {
-        return ids.into_iter().all(&|id| self.holds(id));
-    }
 }
 
 impl<affine G: Graph> Index<i32> for Values<G> {
     type Output = Any<G>;
 
     fn index(&self, id: i32) -> &Any<G> {
-        if let Some(value) = &self.at[id] {
-            yield &value;
+        if self.places[id] >= 0 {
+            yield &self.held[self.places[id]];
         } else if let Parameter(i) = &self.nodes[id].op {
-            let given = self.arguments.len();
-            if i < given {
+            if i < self.given {
                 yield &self.arguments[i];
             } else {
-                yield &self.weights[i - given];
+                yield &self.weights[i - self.given];
             }
         } else {
             if !self.constants.value.contains_key(id) {
@@ -1943,7 +2061,12 @@ impl<affine G: Graph> Index<i32> for Values<G> {
 
 impl<affine G: Graph> IndexAssign<i32> for Values<G> {
     fn index_assign(&mut self, id: i32, value: Any<G>) {
-        self.at[id] = Option::Some(value);
+        if self.places[id] >= 0 {
+            self.held[self.places[id]] = value;
+            return;
+        }
+        self.places[id] = self.held.len();
+        self.held.push(value);
     }
 }
 
@@ -1958,8 +2081,10 @@ impl<affine G: Graph> Run<G> {
     ) -> Run<G> {
         return Run {
             values: Values {
-                at: List::<Option<Any<G>>>::filled(recorded.nodes.len(), null),
+                places: List::<i32>::filled(recorded.nodes.len(), -1),
+                held: [],
                 nodes: recorded.nodes.as_slice(),
+                given: recorded.parameters - weights.len(),
                 arguments: arguments.as_slice(),
                 weights: weights.as_slice(),
                 constants: computed,

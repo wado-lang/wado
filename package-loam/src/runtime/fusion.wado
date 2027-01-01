@@ -7,8 +7,8 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Binary, Comparison, Unary } from "./hlo.wado";
-use { Any, Operation, Recorded, RecordedNode, Region } from "./recorded.wado";
-use { BinaryOp, CpuBackend, ElementKind, Expr, HalfFloat, Step, UnaryOp, operand } from "./tensor.wado";
+use { Operation, Recorded, RecordedNode, Region, constants, marked, reading_none } from "./recorded.wado";
+use { BinaryOp, CpuBackend, ElementKind, Expr, HalfFloat, Step, UnaryOp, element_count, operand } from "./tensor.wado";
 
 /// What a program runs for one region, in order, and the nodes it yields.
 pub struct Plan {
@@ -212,20 +212,45 @@ impl Kernel {
     }
 }
 
-/// Each node `constants` holds, by the one value every element of it holds
-/// where there is one.
-pub fn splats_of(constants: &HashMap<i32, Any<CpuBackend>>) -> HashMap<i32, Option<f32>> {
-    let mut splats = HashMap::<i32, Option<f32>>::new();
-    for let [id, value] of constants.entries() {
-        splats[id] = match value {
-            F32(t) => splat(&t.value().data),
-            F16(t) => splat(&t.value().converted::<f32>().data),
-            BF16(t) => splat(&t.value().converted::<f32>().data),
-            Bool(t) => splat(&t.value().converted::<f32>().data),
-            U8(_) | I8(_) | U16(_) | I16(_) | U32(_) | I64(_) | I32(_) => null,
+/// Each node of `recorded` that reads no argument, by the one value every
+/// element of it holds where there is one. `known` holds some of them already.
+/// A broadcast holds its operand's, which spares computing it.
+pub fn splats_of(
+    recorded: &Recorded,
+    known: HashMap<i32, Option<f32>> = HashMap::<i32, Option<f32>>::new(),
+) -> HashMap<i32, Option<f32>> {
+    let mut splats = known;
+    let mut unknown: List<i32> = [];
+    let mut computed: List<i32> = [];
+    for let id of marked(&reading_none(&recorded)) {
+        if splats.contains_key(id) {
+            continue;
+        }
+        unknown.push(id);
+        if !spreads(&recorded.nodes[id]) {
+            computed.push(id);
+        }
+    }
+    let values = constants(&mut CpuBackend {}, &recorded, &computed);
+    for let id of unknown {
+        splats[id] = if spreads(&recorded.nodes[id]) {
+            splats[recorded.nodes[id].operands[0]];
+        } else {
+            match &values[id] {
+                F32(t) => splat(&t.value().data),
+                F16(t) => splat(&t.value().converted::<f32>().data),
+                BF16(t) => splat(&t.value().converted::<f32>().data),
+                Bool(t) => splat(&t.value().converted::<f32>().data),
+                U8(_) | I8(_) | U16(_) | I16(_) | U32(_) | I64(_) | I32(_) => null,
+            };
         };
     }
     return splats;
+}
+
+/// Whether `node` holds the elements of its operand alone, and some.
+fn spreads(node: &RecordedNode) -> bool {
+    return node.op matches { BroadcastInDim(_) } && element_count(&node.extents) > 0;
 }
 
 fn splat(values: &List<f32>) -> Option<f32> {
@@ -245,9 +270,11 @@ pub fn planned(recorded: &Recorded, splats: &HashMap<i32, Option<f32>>) -> Plan 
 
 /// `plan`, planned for `was` folding `splats_was`, as `planned` plans `now`
 /// folding `splats`, where `now` records what `was` does at other extents:
-/// `None` where the two may plan apart. Planning reads an extent only to
-/// compare it with 1 or with another, so where each extent of `was` stands for
-/// one of `now`, and 1 for 1, it groups alike, and only the extents differ.
+/// `None` where `plan` may not fit. Planning reads an extent only to compare it
+/// with 1 or with another, so `plan` holds for any recording where each extent
+/// of `was` stands for one of `now`, and 1 alone for 1. Two that differ in `was`
+/// may meet in `now`: `plan` then only leaves apart what planning `now` could
+/// have joined by that chance.
 pub fn replanned(
     was: &Recorded,
     plan: &Plan,
@@ -261,20 +288,24 @@ pub fn replanned(
         return null;
     }
     let mut to = HashMap::<i32, i32>::new();
-    let mut from = HashMap::<i32, i32>::new();
     to[1] = 1;
-    from[1] = 1;
     for let i of 0..<now.nodes.len() {
-        let [a, b] = [was.nodes[i], now.nodes[i]];
-        if a.kind != b.kind || a.extents.len() != b.extents.len() || planned_apart(&a.op, &b.op) {
+        if was.nodes[i].kind != now.nodes[i].kind
+            || was.nodes[i].extents.len() != now.nodes[i].extents.len()
+            || planned_apart(&was.nodes[i].op, &now.nodes[i].op) {
             return null;
         }
-        for let [x, y] of a.extents.into_iter().zip(b.extents.into_iter()) {
-            if to.get(x) matches { Some(t) && t != y } || from.get(y) matches { Some(f) && f != x } {
+        for let axis of 0..<was.nodes[i].extents.len() {
+            let [x, y] = [was.nodes[i].extents[axis], now.nodes[i].extents[axis]];
+            if let Some(t) = to.get(x) {
+                if t != y {
+                    return null;
+                }
+            } else if y == 1 {
                 return null;
+            } else {
+                to[x] = y;
             }
-            to[x] = y;
-            from[y] = x;
         }
     }
     return Option::Some(mapped_plan(&plan, &to));

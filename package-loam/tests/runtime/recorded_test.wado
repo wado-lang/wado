@@ -94,6 +94,44 @@ test "an arg max records as one node, which a run computes as the backend's kern
     ] as List<Any<CpuBackend>>;
 }
 
+test "an operation of the same operands records once, but for one only another branch holds" {
+    let mut r = Recorder::new();
+    let x = r.parameter::<f32, [A]>([2]);
+    let pred = r.parameter::<bool, []>([]);
+    let filled = |r: &mut Recorder, v: f32| {
+        let one = r.upload(&Tensor::<f32, []> { data: [v], extents: [] });
+        return r.broadcast_in_dim::<f32, [], [A]>(&one, [2], []);
+    };
+    let zero = filled(&mut r, 0.0);
+    assert filled(&mut r, 0.0).id == zero.id && filled(&mut r, -0.0).id != zero.id;
+    let sum = r.binary(Binary::Add, &x, &zero);
+    assert r.binary(Binary::Add, &x, &zero).id == sum.id;
+    assert r.binary(Binary::Subtract, &x, &zero).id != sum.id;
+    let mut within: List<[i32, i32]> = [];
+    let taken = r.conditional(&pred, &mut |r, _| {
+        let outside = r.binary(Binary::Add, &x, &zero);
+        let inside = r.binary(Binary::Multiply, &x, &zero);
+        within.push([outside.id, inside.id]);
+        return r.yielded(&inside);
+    });
+    let after = r.binary(Binary::Multiply, &x, &zero);
+    let [[outside_first, first], [outside_second, second]] = [within[0], within[1]];
+    assert outside_first == sum.id && outside_second == sum.id;
+    assert first != second && after.id != first && after.id != second;
+    let recorded = r.finished([sum.id, taken.id, after.id]);
+    let given = host_of(&Tensor::<f32, [A]> { data: [1.0, 2.0], extents: [2] });
+    for let chosen of [true, false] as List<bool> {
+        assert run(&mut CpuBackend {}, &recorded, &[
+            given,
+            host_of(&Tensor::<bool, []> { data: [chosen], extents: [] }),
+        ]) == [
+            given,
+            host_of(&Tensor::<f32, [A]> { data: [0.0, 0.0], extents: [2] }),
+            host_of(&Tensor::<f32, [A]> { data: [0.0, 0.0], extents: [2] }),
+        ] as List<Any<CpuBackend>>;
+    }
+}
+
 test "every recorded elementwise operation computes the CPU's" {
     let mut cpu = CpuBackend {};
     let [x, y] = elementwise_inputs();

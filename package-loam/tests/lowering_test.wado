@@ -3,7 +3,13 @@ use { Graph } from "../src/graph.wado";
 use { Checked, infer, reinfer } from "../src/infer.wado";
 use { read as read_model } from "../src/onnx_proto.wado";
 use { read } from "../src/onnx_text.wado";
-use { merge_regroupings, read_weights_as_stored, regions_of, spell_attentions } from "../src/lowering.wado";
+use {
+    merge_regroupings,
+    read_weights_as_stored,
+    regions_of,
+    share_repeated,
+    spell_attentions,
+} from "../src/lowering.wado";
 use { Poly } from "../src/poly.wado";
 
 /// `source` checked, with each weight a product reads by its transpose read
@@ -352,6 +358,41 @@ scales (float[3, 1] S) => (float[3, 4, 1] Y)
         Poly::constant(4),
         Poly::constant(1),
     ] as List<Poly>;
+}
+
+test "an operation done twice is read from its first, by constants of one value too" {
+    let source = `
+twice (float[2, 3] X) => (float[2, 3] Y, float[2, 3] B)
+{
+    One = Constant<value = float {1}>()
+    Unit = Constant<value = float {1}>()
+    Two = Constant<value = float {2}>()
+    A = Add(X, One)
+    B = Add(X, Unit)
+    C = Exp(A)
+    D = Exp(B)
+    E = Add(X, Two)
+    F = Mul(C, D)
+    Y = Mul(F, E)
+}
+`;
+    let { graph, checked, .. } = infer(read(source).unwrap()).unwrap();
+    let mut shared = graph;
+    assert share_repeated(&mut shared, &checked);
+    let reads = |name: String| -> List<String> {
+        for let node of &shared.nodes {
+            if node.results[0] == name {
+                return node.operands;
+            }
+        }
+        unreachable();
+    };
+    assert reads("D") == ["A"] as List<String>;
+    assert reads("F") == ["C", "C"] as List<String>;
+    assert reads("Y") == ["F", "E"] as List<String>;
+    // An output keeps its maker, though nothing else reads it.
+    assert shared.outputs == graph.outputs && reads("B") == ["X", "Unit"] as List<String>;
+    assert !share_repeated(&mut shared, &reinfer(shared).unwrap().checked);
 }
 
 test "a GroupQueryAttention that turns nothing reads no positions" {
