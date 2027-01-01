@@ -99,7 +99,10 @@ test "an operation of the same operands records once, but for one only another b
     let x = r.parameter::<f32, [A]>([2]);
     let pred = r.parameter::<bool, []>([]);
     let filled = |r: &mut Recorder, v: f32| {
-        let one = r.upload(&Tensor::<f32, []> { data: [v], extents: [] });
+        let one = r.upload(&Tensor::<f32, []> {
+            data: [v],
+            extents: [],
+        });
         return r.broadcast_in_dim::<f32, [], [A]>(&one, [2], []);
     };
     let zero = filled(&mut r, 0.0);
@@ -119,15 +122,27 @@ test "an operation of the same operands records once, but for one only another b
     assert outside_first == sum.id && outside_second == sum.id;
     assert first != second && after.id != first && after.id != second;
     let recorded = r.finished([sum.id, taken.id, after.id]);
-    let given = host_of(&Tensor::<f32, [A]> { data: [1.0, 2.0], extents: [2] });
+    let given = host_of(&Tensor::<f32, [A]> {
+        data: [1.0, 2.0],
+        extents: [2],
+    });
     for let chosen of [true, false] as List<bool> {
         assert run(&mut CpuBackend {}, &recorded, &[
             given,
-            host_of(&Tensor::<bool, []> { data: [chosen], extents: [] }),
+            host_of(&Tensor::<bool, []> {
+                data: [chosen],
+                extents: [],
+            }),
         ]) == [
             given,
-            host_of(&Tensor::<f32, [A]> { data: [0.0, 0.0], extents: [2] }),
-            host_of(&Tensor::<f32, [A]> { data: [0.0, 0.0], extents: [2] }),
+            host_of(&Tensor::<f32, [A]> {
+                data: [0.0, 0.0],
+                extents: [2],
+            }),
+            host_of(&Tensor::<f32, [A]> {
+                data: [0.0, 0.0],
+                extents: [2],
+            }),
         ] as List<Any<CpuBackend>>;
     }
 }

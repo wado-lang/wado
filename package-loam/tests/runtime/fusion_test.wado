@@ -1,16 +1,7 @@
 use { Binary, DotDims, Fold, Graph, Quantized, QuantizedWeight, Unary } from "../../src/runtime/hlo.wado";
 use { Kernel, Plan, planned, replanned, splats_of } from "../../src/runtime/fusion.wado";
 use { Any, Recorded, Recorder, Untyped, Value, typed } from "../../src/runtime/recorded.wado";
-use {
-    BinaryOp,
-    ElementKind,
-    Float,
-    HalfFloat,
-    Holds,
-    Tensor,
-    UnaryOp,
-    operand,
-} from "../../src/runtime/tensor.wado";
+use { BinaryOp, ElementKind, Float, HalfFloat, Holds, Tensor, UnaryOp, operand } from "../../src/runtime/tensor.wado";
 
 fn plan_of(recorded: &Recorded) -> Plan {
     return planned(&recorded, &splats_of(&recorded));
