@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798828334541,
+  "lastUpdate": 1798845257240,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109881,6 +109881,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/855a537c43162bf09c32f8ce1f5f05fa07e646a1"
         },
         "date": 1798828333489,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "999d7501a52846219d425a14dcf65a60ad0c55ff",
+          "message": "Merge pull request #3483 from wado-lang/gfx/merge-before-lower\n\nperf(compiler): Loam's operator tests compile in 13% less CPU and 10% less memory",
+          "timestamp": "2027-01-01T22:19:09Z",
+          "tree_id": "507a8bd08688ac9b43e8e181013c7e149b47f306",
+          "url": "https://github.com/wado-lang/wado/commit/999d7501a52846219d425a14dcf65a60ad0c55ff"
+        },
+        "date": 1798845256002,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
