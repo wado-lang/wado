@@ -24,8 +24,8 @@ impl Compaction {
             .map(|(i, _)| i)
             .collect();
         exec.for_each(&written, |&i| {
-            if let Some(body) = functions[i].borrow_mut().parts().body {
-                body.compact();
+            if let Some(parts) = functions[i].borrow_mut().parts() {
+                parts.body.compact();
             }
         });
         for i in written {

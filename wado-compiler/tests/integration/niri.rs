@@ -22,7 +22,7 @@ use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_compiler::module_source::ModuleSource;
 use wado_compiler::nir::{
     FuncCell, FunctionKind, InlineHint, NirBinaryOp, NirFunction, NirLiteralPattern, NirLocal,
-    NirParam, NirUnaryOp, ParamAbi, ReturnAbi,
+    NirParam, NirSignature, NirUnaryOp, ParamAbi, ReturnAbi,
 };
 use wado_compiler::nir_arena::{
     ArenaStructField, ArenaStructPatternField, ArmData, BlockId, BlockNode, Body, ExprId, ExprKind,
@@ -5225,8 +5225,10 @@ fn make_pure_fn_stmts(
         impl_type_params: Vec::new(),
         monomorph_info: None,
         method_info: None,
-        params: tir_params,
-        return_type,
+        signature: Some(NirSignature {
+            params: tir_params,
+            return_type,
+        }),
         task_return_type: None,
         effects: Vec::new(),
         retains: Vec::new(),
@@ -5253,7 +5255,7 @@ fn make_pure_fn_stmts(
 /// Mirrors what the elaborator emits for a free function call.
 fn call_expr(func: &NirFunction, args: Vec<Build>) -> Build {
     let func_id = func.id.expect("test function must have an id");
-    let return_type = func.return_type;
+    let return_type = func.result();
     Rc::new(move |b| {
         let call_args = args
             .iter()
@@ -5274,7 +5276,7 @@ fn call_expr(func: &NirFunction, args: Vec<Build>) -> Build {
 /// argument takes at a call site.
 fn call_expr_args(func: &NirFunction, args: Vec<(Build, bool)>) -> Build {
     let func_id = func.id.expect("test function must have an id");
-    let return_type = func.return_type;
+    let return_type = func.result();
     Rc::new(move |b| {
         let call_args = args
             .iter()
@@ -5294,7 +5296,7 @@ fn call_expr_args(func: &NirFunction, args: Vec<(Build, bool)>) -> Build {
 /// A method call, whose receiver is the callee's first parameter.
 fn method_call_expr(func: &NirFunction, receiver: Build, args: Vec<Build>) -> Build {
     let func_id = func.id.expect("test function must have an id");
-    let return_type = func.return_type;
+    let return_type = func.result();
     Rc::new(move |b| {
         let receiver = receiver(b);
         let call_args = args
@@ -5315,7 +5317,7 @@ fn method_call_expr(func: &NirFunction, receiver: Build, args: Vec<Build>) -> Bu
 /// `func` with the listed parameters declared `&mut T`.
 fn with_mut_ref_params(mut func: NirFunction, indices: &[usize]) -> NirFunction {
     for i in indices {
-        func.params[*i].is_mut_ref = true;
+        func.params_mut()[*i].is_mut_ref = true;
     }
     func
 }

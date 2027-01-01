@@ -227,7 +227,7 @@ pub(super) fn first_param_types(project: &NirPackage) -> FirstParamTypes {
     let mut map = FirstParamTypes::new();
     for func_rc in &project.functions {
         let func = func_rc.borrow();
-        if let (Some(id), Some(first_param)) = (func.id, func.params.first()) {
+        if let (Some(id), Some(first_param)) = (func.id, func.stated_param(0)) {
             map[id] = Some(first_param.type_id);
         }
     }
@@ -710,7 +710,7 @@ fn compute_receiver_mutating(
         let f = func_rc.borrow();
         let Some(id) = f.id else { continue };
         if f.body.is_some()
-            && let Some(p0) = f.params.first()
+            && let Some(p0) = f.params().first()
         {
             has_body[id] = true;
             // A caller-visible receiver write needs a writable declaration:

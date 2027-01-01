@@ -129,8 +129,7 @@ impl PartialEq for Code<'_> {
     fn eq(&self, other: &Self) -> bool {
         let (a, b) = (self.func, other.func);
         a.module_source == b.module_source
-            && a.params == b.params
-            && a.return_type == b.return_type
+            && a.signature == b.signature
             && a.task_return_type == b.task_return_type
             && a.is_async == b.is_async
             && a.retains == b.retains
@@ -151,8 +150,7 @@ impl Eq for Code<'_> {}
 impl Hash for Code<'_> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.func.module_source.hash(state);
-        self.func.params.hash(state);
-        self.func.return_type.hash(state);
+        self.func.signature.hash(state);
         for (_, node) in self.body.exprs.iter_with_orphans() {
             node.type_id.hash(state);
             node.span.hash(state);
