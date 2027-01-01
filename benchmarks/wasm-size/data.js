@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798765418740,
+  "lastUpdate": 1798770617609,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108781,6 +108781,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/58ae8c4f4fc9b410b4140d7a6d4271594c78a07c"
         },
         "date": 1798765417764,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c3e15d88bf6549667ee70d67100ead31626eed5d",
+          "message": "Merge pull request #3456 from wado-lang/gfx/points-to-reach\n\nperf(compiler): a large program compiles 15% faster",
+          "timestamp": "2027-01-01T01:30:07Z",
+          "tree_id": "42122b0955a1c46fe0f51dc2da5402091ad54223",
+          "url": "https://github.com/wado-lang/wado/commit/c3e15d88bf6549667ee70d67100ead31626eed5d"
+        },
+        "date": 1798770616553,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
