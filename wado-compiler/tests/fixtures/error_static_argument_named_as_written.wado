@@ -1,0 +1,27 @@
+// An argument no impl of the newtype's own static accepts is reported at the
+// type it was written with. Only a static the newtype inherits reads it as the
+// base.
+
+type Feet = f64;
+type Miles = f64;
+type Meters = f64;
+
+trait Unit<A> with () {
+    fn unit(x: A) -> String;
+}
+
+impl Unit<Feet> for Meters {
+    fn unit(_x: Feet) -> String { return "ft"; }
+}
+
+impl Unit<Miles> for Meters {
+    fn unit(_x: Miles) -> String { return "mi"; }
+}
+
+export fn run() {
+    let m: Meters = 1.0;
+    Meters::unit(m);
+}
+
+__DATA__
+{"compile_error": "no impl of 'Unit' for 'Meters' takes an argument of type 'Meters'; 'Meters::unit' is available for 'Feet' and 'Miles'"}
