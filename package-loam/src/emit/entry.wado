@@ -123,11 +123,14 @@ internal fn prepared_entry(
     if let Some(end) = &at_end {
         symbols.use_what(&end);
     }
-    // Each `If` on an input takes its branch on the host, so the program holds
+    // Each `If` the host decides takes its branch there, so the program holds
     // the one branch, at lengths it holds at.
-    let chosen: List<String> = conditions.into_iter().map(|c| names.get(&c)).collect();
+    let chosen: List<String> = conditions.into_iter().map(|c| c.field).collect();
     if !chosen.is_empty() {
-        let fields: List<String> = chosen.into_iter().map(|c| `${c}: Option::Some(${c}.data[0])`).collect();
+        let mut fields: List<String> = [];
+        for let c of &conditions {
+            fields.push(`${c.field}: Option::Some(${c.spelled(&names, &mut symbols)?})`);
+        }
         lines.push(`let chosen = ${CHOSEN} { ${fields.join(", ")} };`);
     }
     let mut nonnegative = HashSet::<String>::new();

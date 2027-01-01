@@ -1,6 +1,6 @@
 //! `Scan`, written over the core one, which runs forward along first axes.
 
-use { Node, dims_of } from "../graph.wado";
+use { Node } from "../graph.wado";
 use { Decomposed, FunctionBody, graph_holder, int_holder } from "./body.wado";
 use { ScanOp } from "./operators.wado";
 
@@ -88,13 +88,7 @@ internal fn scan(op: ScanOp, decomposed: &mut Decomposed, body: &mut FunctionBod
             y = body.reversed(&y, 0);
         }
         if output_axes[i - states] != 0 {
-            let Some(slice) = dims_of(&graph.outputs[i].rank) else {
-                return Result::Err(
-                    `${site}: stacks ${graph.outputs[i].name} along axis ${output_axes[i - states]}, and the body declares no rank for it`,
-                );
-            };
-            let rank = slice.len() + 1;
-            y = body.moved(&y, rank, 0, decomposed.axis_of(output_axes[i - states], rank)?);
+            y = body.moved_first(y, output_axes[i - states]);
         }
         if names[i] != "" {
             body.output_to(_::Identity, [y], names[i]);

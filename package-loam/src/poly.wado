@@ -233,26 +233,24 @@ impl Derivation {
         };
     }
 
-    /// The value over its operands' at `lengths`, as `Poly::at` takes them.
-    fn at(&self, lengths: &HashMap<String, i64>) -> Option<i64> {
+    /// The value over its operands' given `lengths`, as `Poly::given` reads them.
+    fn given(&self, lengths: &HashMap<String, i64>) -> Option<Poly> {
         let mut operands: List<Poly> = [];
         for let o of &self.operands {
-            operands.push(Poly::constant(o.at(&lengths)?));
+            operands.push(o.given(&lengths)?);
         }
         let a = operands[0];
-        let value = match self.op {
-            _::Min => Poly::min_of(&a, &operands[1], &self.origin),
-            _::Max => Poly::max_of(&a, &operands[1], &self.origin),
-            _::CeilDiv | _::FloorDiv => {
-                if operands[1].as_constant().unwrap() <= 0 {
-                    return null;
-                }
-                Poly::quotient(self.op, &a, &operands[1], &self.origin);
+        return match self.op {
+            _::Min => Option::Some(Poly::min_of(&a, &operands[1], &self.origin)),
+            _::Max => Option::Some(Poly::max_of(&a, &operands[1], &self.origin)),
+            _::CeilDiv | _::FloorDiv => if operands[1].as_constant() matches { Some(d) && d <= 0 } {
+                null;
+            } else {
+                Option::Some(Poly::quotient(self.op, &a, &operands[1], &self.origin));
             },
-            _::FromEnd => Poly::from_end(&a, &operands[1], &self.origin)?,
-            _::Wrap32 => Poly::wrapped32(&a, &self.origin),
+            _::FromEnd => Poly::from_end(&a, &operands[1], &self.origin),
+            _::Wrap32 => Option::Some(Poly::wrapped32(&a, &self.origin)),
         };
-        return value.as_constant();
     }
 
     /// A lower and an upper bound on the value, over every input.
@@ -816,19 +814,44 @@ impl Poly {
     /// where it holds no value of one, one divides by no positive number, or the
     /// value leaves `i64`.
     pub fn at(&self, lengths: &HashMap<String, i64>) -> Option<i64> {
+        return self.given(&lengths)?.as_constant();
+    }
+
+    /// The polynomial where each input symbol `lengths` holds is what it holds,
+    /// and every other stays a symbol. `None` where one divides by no positive
+    /// number, or a coefficient leaves `i64`.
+    pub fn given(&self, lengths: &HashMap<String, i64>) -> Option<Poly> {
         let mut sum = Poly::constant(0);
         for let t of &self.terms {
             let mut value = Poly::constant(t.coefficient);
             for let s of &t.symbols {
                 let factor = match s.derivation {
-                    Some(d) => d.at(&lengths)?,
-                    null => lengths.get(s.name)?,
+                    Some(d) => d.given(&lengths)?,
+                    null => match lengths.get(s.name) {
+                        Some(length) => Poly::constant(length),
+                        null => Poly::of(s),
+                    },
                 };
-                value = value.try_mul(&Poly::constant(factor))?;
+                value = value.try_mul(&factor)?;
             }
             sum = sum.try_add(&value)?;
         }
-        return sum.as_constant();
+        return Option::Some(sum);
+    }
+
+    /// The one length, at least 0, that makes this 0 where it reads that symbol
+    /// alone: the symbol and the length.
+    pub fn root(&self) -> Option<[String, i64]> {
+        let read = self.symbols();
+        if read.len() != 1 {
+            return null;
+        }
+        let [coefficient, rest] = self.linear_in(&read[0])?;
+        let constant = rest.as_constant()?;
+        if constant % coefficient != 0 || constant / coefficient > 0 {
+            return null;
+        }
+        return Option::Some([read[0], -(constant / coefficient)]);
     }
 
     /// `terms` summed into canonical form, or `None` where a sum leaves `i64`.

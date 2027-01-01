@@ -49,14 +49,14 @@ internal fn emit_build(
         w.blank();
         lengths.emit(&mut w);
     }
-    let Prepared { conditions, names, .. } = prepared;
+    let conditions = prepared.conditions;
     if !conditions.is_empty() {
         let mut chosen = StructSpec::new(CHOSEN, Vis::Pub);
         for let c of conditions {
-            chosen.add_field({ name: names.get(&c), type: "Option<bool>", vis: Vis::Pub });
+            chosen.add_field({ name: c.field, type: "Option<bool>", vis: Vis::Pub });
         }
         chosen.set_doc(
-            "The branch each `If` on an input takes, which the host read off it; or\nnone, where `build` adds both at lengths each branch holds at.",
+            "The branch each `If` on an input or on the lengths takes, which the host\nread off them; or none, where `build` adds both at lengths each branch holds at.",
         );
         w.blank();
         chosen.emit(&mut w);
@@ -498,7 +498,7 @@ fn branch_block(
     let types: List<String> = results.into_iter().map(|o| prepared_type(&checked, &o)).collect();
     let yielded = if types.len() == 1 { types[0] } else { `[${types.join(", ")}]` };
     let axes = axis_list(&checked.shapes[held]);
-    let opening = match symbols.chosen_branch(&held) {
+    let opening = match symbols.chosen_branch(&operation) {
         Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(&mut backend, ${condition}, ${chosen}, &mut |backend, taken| {`,
         null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, &mut |backend, taken| {`,
     };

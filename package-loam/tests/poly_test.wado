@@ -443,3 +443,22 @@ test "a polynomial takes the value its symbols' lengths give it" {
     assert n.try_mul(&clamped).unwrap().at(&lengths) == Option::Some(45);
     assert quotient.at(&lengths) == Option::Some(1);
 }
+
+test "a polynomial given some of its symbols' lengths keeps the rest" {
+    let [n, m] = [s("N"), s("M")];
+    let half = Poly::floor_div(&plus(n, m), &c(2), &ORIGIN);
+    let lengths = { N: 3 } as HashMap<String, i64>;
+    assert plus(times(n, m), n).given(&lengths) == Option::Some(plus(times(c(3), m), c(3)));
+    assert half.given(&lengths) == Option::Some(Poly::floor_div(&plus(c(3), m), &c(2), &ORIGIN));
+}
+
+test "the one length at which a polynomial is 0" {
+    let n = s("N");
+    assert minus(n, c(1)).root() == Option::Some(["N", 1]);
+    assert minus(c(6), times(c(2), n)).root() == Option::Some(["N", 3]);
+    assert n.root() == Option::Some(["N", 0]);
+    assert minus(times(c(2), n), c(1)).root() == null;
+    assert plus(n, c(1)).root() == null;
+    assert minus(n, s("M")).root() == null;
+    assert times(n, n).root() == null;
+}

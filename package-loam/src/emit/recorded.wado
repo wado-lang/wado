@@ -18,7 +18,9 @@ global RAISES: i32 = 4096;
 
 /// The least lengths, found by raising each from 1, that keep every extent of
 /// `checked` from being negative and meet what it owes of its inputs. The past
-/// of each of `grown` rises from 0, which it is at a first run.
+/// of each of `grown` rises from 0, which it is at a first run. A length some
+/// branch runs at alone is that, so that every branch is recorded at lengths it
+/// holds at.
 fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<GrownLength>) -> HashMap<String, i64> {
     let mut lengths: HashMap<String, i64> = HashMap::new();
     for let c of carriers {
@@ -26,6 +28,10 @@ fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<Grown
     }
     for let g of grown {
         lengths[g.grown.symbol] = 0;
+    }
+    let fixed = lengths_fixed(&checked);
+    for let [symbol, n] of fixed.entries() {
+        lengths[symbol] = n;
     }
     let mut needed: List<Poly> = [];
     let mut listed: HashSet<String> = HashSet::new();
@@ -43,7 +49,7 @@ fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<Grown
         }
     }
     for let _ of 0..<RAISES {
-        let Some(symbol) = too_short(&needed, &lengths) else {
+        let Some(symbol) = too_short(&needed, &lengths, &fixed) else {
             break;
         };
         lengths[symbol] += 1;
@@ -51,9 +57,22 @@ fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<Grown
     return lengths;
 }
 
-/// A symbol whose rise from its length in `lengths` raises one of `needed` that
-/// is negative there, or `None` where no symbol's does.
-fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>) -> Option<String> {
+/// The lengths `checked` and each region in it run at alone.
+fn lengths_fixed(checked: &Checked) -> HashMap<String, i64> {
+    let mut all = checked.fixed;
+    for let scopes of checked.regions.values() {
+        for let within of scopes {
+            for let [symbol, n] of lengths_fixed(&within).entries() {
+                assert all.get_or_insert(symbol, n) == n, "the branches of a model each run at one number of a length";
+            }
+        }
+    }
+    return all;
+}
+
+/// A symbol `fixed` does not hold whose rise from its length in `lengths` raises
+/// one of `needed` that is negative there, or `None` where no symbol's does.
+fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>, fixed: &HashMap<String, i64>) -> Option<String> {
     for let p of &needed {
         let Some(value) = p.at(&lengths) else {
             continue;
@@ -62,6 +81,9 @@ fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>) -> Option<Stri
             continue;
         }
         for let symbol of p.symbols() {
+            if fixed.contains_key(symbol) {
+                continue;
+            }
             let mut raised = lengths;
             raised[symbol] += 1;
             if p.at(&raised) matches { Some(v) && v > value } {

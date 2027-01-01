@@ -59,6 +59,15 @@ impl Extent {
         };
     }
 
+    /// The length where each symbol `lengths` holds is what it holds. Itself
+    /// where that is no length, which no run has.
+    pub fn given(&self, lengths: &HashMap<String, i64>) -> Extent {
+        if let Symbolic(p) = &self && let Some(at) = p.given(&lengths) && let Some(e) = Extent::of(at) {
+            return e;
+        }
+        return self;
+    }
+
     /// Whether stage 0 can prove these are the same length: the same number, or
     /// the same polynomial of the same symbols. A symbol proves nothing about a
     /// number.

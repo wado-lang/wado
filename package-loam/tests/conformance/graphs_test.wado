@@ -41,6 +41,11 @@ use branch from "./branch.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use asked from "./asked.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use indexed32 from "./indexed32.onnxtext"
     with {
         type: "onnxtext",
@@ -401,6 +406,35 @@ test "what a branch owes is checked where it runs" {
         &mut m,
     );
     assert given matches { Err(Length(_)) };
+}
+
+test "one model runs the branch each sequence's length picks" {
+    let mut cpu = CpuBackend {};
+    let mut m = asked::Model::new(asked::Params::embedded(&mut cpu));
+    let state = Tensor::<f32, [asked::S, asked::X1]> {
+        data: [10.0, 20.0],
+        extents: [1, 2],
+    };
+    for let [x, sums, last] of [
+        [
+            [1.0, 2.0],
+            [11.0, -22.0],
+            [11.0, 22.0],
+        ],
+        [
+            [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            [11.0, -22.0, 14.0, -26.0, 19.0, -32.0],
+            [19.0, 32.0],
+        ],
+    ] as List<[List<f32>, List<f32>, List<f32>]> {
+        let given = Tensor::<f32, [asked::S, asked::X1]> {
+            data: x,
+            extents: [x.len() / 2, 2],
+        };
+        let o = asked::compute(&mut cpu, &given, &state, &mut m).unwrap();
+        assert o.Y.extents == given.extents && o.Y.data == sums;
+        assert o.Q.extents == [1, 2] && o.Q.data == last;
+    }
 }
 
 // An attention matched as the composite whose past is held outside the cache,

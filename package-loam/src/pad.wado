@@ -38,6 +38,9 @@ pub enum Why {
     /// A node reads across the rows a regrouping merged the length behind,
     /// where their padding lies between them.
     ReadsMerged,
+    /// A branch runs where the length is one number, and reads its tensors as
+    /// that long, which a capacity is not.
+    Fixed,
 }
 
 impl Display for Why {
@@ -52,6 +55,7 @@ impl Display for Why {
             _::Shrinks => "an extent may fall as it rises",
             _::Tied => "it must equal a sum of lengths, one refused there",
             _::ReadsMerged => "it reads rows a regrouping merged",
+            _::Fixed => "a branch takes it as one number",
         });
     }
 }
@@ -165,6 +169,7 @@ fn judge_scope(
         // Sibling regions may reuse a name, so each reads only what merged
         // around it.
         for let region of regions(&operation, &checked) {
+            refuse(region.checked.fixed.keys().filter(|s| !checked.fixed.contains_key(s)).collect(), Why::Fixed);
             let mut around = merged;
             judge_scope(&region.graph, &region.checked, &mut refusals, &mut ties, &mut around);
         }

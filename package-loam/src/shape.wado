@@ -129,6 +129,11 @@ impl Axes {
         return Option::Some(first);
     }
 
+    /// These with no word declared but those `around` declared.
+    pub fn with_words_of(&self, around: &Axes) -> Axes {
+        return Axes { ..self, declared: around.declared };
+    }
+
     /// The root of `name`'s class.
     fn find(&self, name: &String) -> String {
         let mut at = name;
