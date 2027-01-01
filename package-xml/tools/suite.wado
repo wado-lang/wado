@@ -13,10 +13,15 @@ use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Document, Element, Node, Notation, Options } from "../src/lib.wado";
 
+/// How many tests the suite holds. Its catalog is read by the package itself,
+/// so one that loses some would otherwise pass.
+global TESTS: i32 = 2585;
+
 struct Totals {
     passed: i32 = 0,
     wrong: i32 = 0,
-    /// What only a processor that reads external entities can answer.
+    /// What turns on an entity the package does not read: an external one, or a
+    /// parameter entity.
     beyond: i32 = 0,
     /// For XML 1.1, or an edition before the fifth.
     other: i32 = 0,
@@ -52,9 +57,13 @@ export(Command::run) fn run() with (Stdout, Preopens, Environment, Exit) {
         }
     }
     println(
-        `${totals.passed} right, ${totals.wrong} wrong; left out: ${totals.beyond} that need an external entity, ${totals.other} for another XML`,
+        `${totals.passed} right, ${totals.wrong} wrong; left out: ${totals.beyond} that turn on an entity not read, ${totals.other} for another XML`,
     );
-    if totals.wrong > 0 {
+    let read = totals.passed + totals.wrong + totals.beyond + totals.other;
+    if read != TESTS {
+        println(`the catalog gave ${read} tests, not ${TESTS}`);
+    }
+    if totals.wrong > 0 || read != TESTS {
         exit(1);
     }
 }

@@ -186,7 +186,9 @@ test "elements nest without bound" {
 
 test "an error says where it is" {
     assert refusal("<a>\n  <é></b></a>") == "2:8: expected `</é>`, not `</b>`";
-    assert refusal("<a>\n\u{1}</a>") == "2:1: XML does not allow this character";
+    for let line of ["\n", "\r\n", "\r"] as List<String> {
+        assert refusal(`<a>${line}\u{1}</a>`) == "2:1: XML does not allow this character";
+    }
     assert refusal("<a>]]></a>") == "1:6: character data holds `]]>`";
     assert refusal("<a b='<'/>") == "1:7: an attribute value holds `<`";
     assert refusal("<a b='1' b='2'/>") == "1:2: the attribute `b` is given twice";
