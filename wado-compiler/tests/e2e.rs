@@ -985,8 +985,7 @@ async fn run_http_request_async(
                 use std::pin::pin;
 
                 let answer = async |http_req: http::Request<Full<Bytes>>| {
-                    let (req, io) =
-                        Request::from_http(wasmtime_wasi_http::default_hooks(), http_req);
+                    let (req, io) = Request::from_http(&mut common::TestHttpCtx::new(), http_req);
                     let handler = pin!(async {
                         let res = match service.handle(store, req).await? {
                             Ok(res) => res,
