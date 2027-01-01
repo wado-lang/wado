@@ -1,0 +1,217 @@
+// A value already evaluated is its expression's until the expression takes it.
+// A `return`, `?`, `break` or `continue` in a later operand drops it.
+
+global mut LOG: String = "";
+
+fn logged() -> String {
+    let log = LOG;
+    LOG = "";
+    return log;
+}
+
+affine struct Guard { n: i32 }
+
+impl Drop for Guard {
+    fn drop(self) { LOG.push_str(`${self.n}`); }
+}
+
+impl Guard {
+    fn keep(self, n: i32) -> i32 { return self.n + n; }
+}
+
+affine struct Held { a: Guard, b: Guard, n: i32 }
+
+fn both(a: Guard, b: Guard, n: i32) -> i32 { return a.n + b.n + n; }
+
+fn guard(n: i32) -> Guard { return Guard { n }; }
+
+fn some(skip: bool) -> Result<i32, String> {
+    if skip { return Result::Err("none"); }
+    return Result::Ok(0);
+}
+
+fn call(skip: bool) -> Result<i32, String> {
+    return Result::Ok(both(guard(1), guard(2), some(skip)?));
+}
+
+test "a call's arguments" {
+    assert call(true).is_err();
+    assert logged() == "21";
+    assert call(false).unwrap() == 3;
+    assert logged() == "21";
+}
+
+fn between(skip: bool) -> i32 {
+    return both(guard(1), if skip { return 9; } else { guard(2) }, if skip { 1 } else { 0 });
+}
+
+test "an operand that leaves, then others" {
+    assert between(true) == 9;
+    assert logged() == "1";
+    assert between(false) == 3;
+    assert logged() == "21";
+}
+
+fn moved(skip: bool) -> i32 {
+    let a = guard(1);
+    let b = guard(2);
+    return both(move a, move b, if skip { return 9; } else { 0 });
+}
+
+test "a variable moved into an argument" {
+    assert moved(true) == 9;
+    assert logged() == "21";
+    assert moved(false) == 3;
+    assert logged() == "21";
+}
+
+test "a receiver, in a loop" {
+    let mut sum = 0;
+    for let n of 1..=4 {
+        sum += guard(n).keep(if n == 2 { continue; } else if n == 4 { break; } else { n });
+        LOG.push_str(",");
+    }
+    assert sum == 8;
+    assert logged() == "1,23,4";
+}
+
+fn fields(skip: bool) -> Option<i32> {
+    let held = Held { a: guard(1), b: guard(2), n: if skip { return null; } else { 3 } };
+    LOG.push_str(",");
+    return Option::Some(held.n);
+}
+
+test "a struct literal" {
+    assert fields(true) matches { null };
+    assert logged() == "21";
+    assert fields(false) matches { Some(3) };
+    assert logged() == ",12";
+}
+
+fn elements(skip: bool) -> i32 {
+    let t = [guard(1), if skip { return 9; } else { guard(2) }];
+    LOG.push_str(",");
+    return t.0.n;
+}
+
+test "a tuple" {
+    assert elements(true) == 9;
+    assert logged() == "1";
+    assert elements(false) == 1;
+    assert logged() == ",12";
+}
+
+fn spread(skip: bool) -> i32 {
+    let pair = [guard(1), guard(2)];
+    let t = [..move pair, if skip { return 9; } else { 3 }];
+    LOG.push_str(",");
+    return t.2;
+}
+
+test "a tuple spread into another" {
+    assert spread(true) == 9;
+    assert logged() == "21";
+    assert spread(false) == 3;
+    assert logged() == ",12";
+}
+
+fn spread_pack<affine ..T>(first: Guard, rest: [..T], skip: bool) -> i32 {
+    let t = [move first, ..move rest, if skip { return 9; } else { 3 }];
+    LOG.push_str(",");
+    return t.0.n;
+}
+
+test "a pack spread into a tuple" {
+    assert spread_pack(guard(1), [guard(2), 0, guard(3)], true) == 9;
+    assert logged().len() == 3;
+    assert spread_pack(guard(1), [guard(2), 0, guard(3)], false) == 1;
+    assert logged() == ",123";
+}
+
+fn nested(leave: i32) -> i32 {
+    let inner = both(
+        guard(1),
+        guard(both(guard(2), guard(3), if leave == 1 { return 8; } else { 0 })),
+        if leave == 2 { return 9; } else { 0 },
+    );
+    return inner;
+}
+
+test "a call in an argument" {
+    assert nested(1) == 8;
+    assert logged() == "321";
+    assert nested(2) == 9;
+    assert logged() == "3251";
+    assert nested(0) == 6;
+    assert logged() == "3251";
+}
+
+fn listed(skip: bool) -> i32 {
+    let xs: List<Guard> = [guard(1), guard(2), if skip { return 9; } else { guard(3) }];
+    LOG.push_str(",");
+    return xs.len();
+}
+
+test "a list" {
+    assert listed(true) == 9;
+    assert logged() == "21";
+    assert listed(false) == 3;
+    assert logged().len() == 4;
+}
+
+test "a jump that stays in the expression" {
+    let n = both(guard(1), guard(2), found: { if LOG.len() == 0 { break found: 3; } 4 });
+    assert n == 6;
+    assert logged() == "21";
+}
+
+fn closing(skip: bool) -> i32 {
+    let f = |a: Guard, n: i32| a.n + n;
+    return f(guard(1), if skip { return 9; } else { 2 });
+}
+
+test "a call of a closure" {
+    assert closing(true) == 9;
+    assert logged() == "1";
+    assert closing(false) == 3;
+    assert logged() == "1";
+}
+
+fn fill(g: Guard, at: &mut i32) -> i32 {
+    at += g.n;
+    return at;
+}
+
+fn index_lent(skip: bool) -> i32 {
+    let mut xs: List<i32> = [5, 6];
+    fill(guard(1), &mut xs[if skip { return 9; } else { 1 }]);
+    return xs[1];
+}
+
+test "a lent element whose index leaves" {
+    assert index_lent(true) == 9;
+    assert logged() == "1";
+    assert index_lent(false) == 7;
+    assert logged() == "1";
+}
+
+fn walk(g: Guard, n: i32) -> yield &i32 {
+    yield &g.n;
+    yield &n;
+}
+
+fn walked(skip: bool) -> i32 {
+    let mut seen = 0;
+    for let i of 1..=2 {
+        for let x of walk(guard(i), if skip { continue; } else { 7 }) { seen = seen * 10 + x; }
+        LOG.push_str(",");
+    }
+    return seen;
+}
+
+test "a walk's arguments" {
+    assert walked(true) == 0;
+    assert logged() == "12";
+    assert walked(false) == 1727;
+    assert logged() == "1,2,";
+}

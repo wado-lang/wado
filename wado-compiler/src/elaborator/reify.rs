@@ -54,6 +54,7 @@ use crate::ast::{AttrArg, Attribute, Visibility};
 use crate::compiler_item::{CompilerItem, Resolved};
 use crate::coverage::{CoverageMap, ProbeSite};
 use crate::defs::DefId;
+use crate::divergence;
 use crate::elaborator::assert::{MOVED, NOT_EVALUATED};
 use crate::elaborator::call::{RECEIVER, omits_a_default};
 use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields};
@@ -111,7 +112,7 @@ use crate::tir_place::{
     PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
     reads_alike_later, reborrowed, source_root, strip_casts,
 };
-use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
+use crate::tir_visitor::{TirMutVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
 
@@ -2294,7 +2295,8 @@ impl<'a> Reify<'a> {
     fn mark_diverging_stmts(&self, mut stmts: Vec<TirStmt>) -> Vec<TirStmt> {
         let tt = self.tysys.type_table.borrow();
         let Some(first) = stmts.iter().position(|s| {
-            matches!(&s.kind, TirStmtKind::Expr(e) if tt.is_never(e.type_id)) && traps(s)
+            matches!(&s.kind, TirStmtKind::Expr(e) if tt.is_never(e.type_id))
+                && divergence::tir_stmt_traps(s)
         }) else {
             return stmts;
         };
@@ -6642,8 +6644,11 @@ impl<'a> Reify<'a> {
     ) -> TirExpr {
         let mut elements: Vec<TirExpr> = Vec::new();
         let mut elem_types: Vec<TypeId> = Vec::new();
-        // (local_idx, name, expr, span) for non-trivial spread operands.
-        let mut spread_bindings: Vec<(u32, String, TirExpr, Span)> = Vec::new();
+        // A spread operand is read once per element it splices, so `stmts` binds
+        // one that does more than name a local, after every element ahead of
+        // it. The first `bound` elements read such bindings.
+        let mut stmts: Vec<TirStmt> = Vec::new();
+        let mut bound = 0;
 
         for elem in &tuple_lit.elements {
             if let ast::Expr::Spread(inner, _span) = elem {
@@ -6664,7 +6669,15 @@ impl<'a> Reify<'a> {
                     ));
                     continue;
                 }
-                let spread_expr = self.reify_expr(inner, ctx, None);
+                let mut spread_expr = self.reify_expr(inner, ctx, None);
+                let binds = !matches!(spread_expr.kind, TirExprKind::Local { .. })
+                    || self.is_affine_type(spread_expr.type_id);
+                if binds {
+                    for ahead in &mut elements[bound..] {
+                        self.bind_element_ahead(ctx, ahead, &mut stmts);
+                    }
+                    spread_expr = bind_fresh(ctx, "spread", spread_expr, &mut stmts);
+                }
                 let contains_pack = self
                     .tysys
                     .type_table
@@ -6686,35 +6699,15 @@ impl<'a> Reify<'a> {
                     );
                     elements.push(TirExpr::new(
                         TirExprKind::TupleSpread {
-                            expr: Box::new(spread_expr),
+                            expr: Box::new(handed_on(spread_expr)),
                         },
                         spread_type_id,
                         elem.span(),
                     ));
                 } else if let ResolvedType::Tuple(inner_elems) = spread_type {
-                    // Concrete tuple: expand inline via FieldAccess. Bind a
-                    // non-trivial operand to a temporary for single evaluation.
-                    let spread_ref = if matches!(spread_expr.kind, TirExprKind::Local { .. })
-                        && !self.is_affine_type(spread_expr.type_id)
-                    {
-                        spread_expr
-                    } else {
-                        let spread_type_id = spread_expr.type_id;
-                        let tmp_name = minted_name("spread", ctx.fresh_serial());
-                        let tmp_idx = ctx.add_local(tmp_name.clone(), spread_type_id, false, None);
-                        spread_bindings.push((tmp_idx, tmp_name.clone(), spread_expr, elem.span()));
-                        TirExpr::new(
-                            TirExprKind::Local {
-                                index: tmp_idx,
-                                name: tmp_name,
-                            },
-                            spread_type_id,
-                            elem.span(),
-                        )
-                    };
                     for (i, &et) in inner_elems.iter().enumerate() {
                         elements.push(handed_on(tir::field_access(
-                            spread_ref.clone(),
+                            spread_expr.clone(),
                             i as u32,
                             et,
                             elem.span(),
@@ -6727,6 +6720,9 @@ impl<'a> Reify<'a> {
                     // diagnosed it; pass the operand through unchanged.
                     elem_types.push(spread_expr.type_id);
                     elements.push(spread_expr);
+                }
+                if binds {
+                    bound = elements.len();
                 }
             } else {
                 let resolved = self.reify_expr(elem, ctx, None);
@@ -6746,31 +6742,38 @@ impl<'a> Reify<'a> {
         }
 
         let tuple_type = self.tysys.type_table.borrow_mut().make_tuple(elem_types);
-        let tuple_expr = TirExpr::new(TirExprKind::TupleLiteral { elements }, tuple_type, span);
+        let literal = TirExpr::new(TirExprKind::TupleLiteral { elements }, tuple_type, span);
+        hoist_block(literal, stmts)
+    }
 
-        if spread_bindings.is_empty() {
-            tuple_expr
-        } else {
-            let mut stmts: Vec<TirStmt> = spread_bindings
-                .into_iter()
-                .map(|(idx, name, value, span)| {
-                    let type_id = value.type_id;
-                    TirStmt::new(
-                        TirStmtKind::Let {
-                            name,
-                            local_index: idx,
-                            value: Some(value),
-                            is_mut: false,
-                            type_id,
-                            storage: LetStorage::Planned,
-                        },
-                        span,
-                    )
-                })
-                .collect();
-            stmts.push(TirStmt::new(TirStmtKind::Expr(tuple_expr), span));
-            let block = TirBlock::new(stmts, span);
-            TirExpr::new(TirExprKind::Block(block), tuple_type, span)
+    /// Read `element` of a tuple literal here, ahead of a spread operand
+    /// written after it.
+    fn bind_element_ahead(
+        &self,
+        ctx: &mut FunctionContext,
+        element: &mut TirExpr,
+        stmts: &mut Vec<TirStmt>,
+    ) {
+        match &mut element.kind {
+            TirExprKind::TupleSpread { expr: local } => {
+                **local = self.hoist_once(ctx, local.take(), "spread", stmts);
+            }
+            // How many values it makes is known once it is instantiated, so a
+            // tuple holds them.
+            TirExprKind::TypePackExpansion { .. } => {
+                let span = element.span;
+                let run = element.take();
+                let type_id = self
+                    .tysys
+                    .type_table
+                    .borrow_mut()
+                    .make_tuple(vec![run.type_id]);
+                let elements = vec![run];
+                let tuple = TirExpr::new(TirExprKind::TupleLiteral { elements }, type_id, span);
+                let expr = Box::new(handed_on(bind_fresh(ctx, "spread", tuple, stmts)));
+                *element = TirExpr::new(TirExprKind::TupleSpread { expr }, type_id, span);
+            }
+            _ => *element = handed_on(self.hoist_once(ctx, element.take(), "elem", stmts)),
         }
     }
 
@@ -11178,30 +11181,6 @@ fn half_literal(bits: u64, ty: TypeId, span: Span) -> TirExpr {
     )
 }
 
-/// Whether every path through the `!` statement `stmt` traps: none holds a
-/// `return`, a `break` / `continue` leaving `stmt`, or a loop no `break`
-/// leaves.
-fn traps(stmt: &TirStmt) -> bool {
-    let mut finder = ExitFinder {
-        scope: ExitScope::default(),
-        found: false,
-        breaks_only: false,
-    };
-    finder.visit_stmt(stmt);
-    !finder.found
-}
-
-/// Whether a `break` in the loop body `body` leaves the loop.
-fn breaks_out(body: &TirBlock) -> bool {
-    let mut finder = ExitFinder {
-        scope: ExitScope::default(),
-        found: false,
-        breaks_only: true,
-    };
-    finder.visit_block(body);
-    finder.found
-}
-
 /// The alternatives of `pattern` with no `|` holding a binding of
 /// `held_locals`, each with the indices of the held bindings it binds, which
 /// count those met so far in `seen`. Held bindings are met in the order reify
@@ -11484,63 +11463,6 @@ impl TirMutVisitor for ExitStores<'_, '_> {
                 self.scope.leave_label();
             }
             _ => self.walk_expr(expr),
-        }
-    }
-}
-
-struct ExitFinder {
-    scope: ExitScope,
-    found: bool,
-    /// Whether only a `break` leaving the region counts.
-    breaks_only: bool,
-}
-
-impl ExitFinder {
-    fn within_label(&mut self, label: &str, block: &TirBlock) {
-        self.scope.enter_label(label);
-        self.visit_block(block);
-        self.scope.leave_label();
-    }
-}
-
-impl TirRefVisitor for ExitFinder {
-    fn visit_stmt(&mut self, stmt: &TirStmt) {
-        self.found |= self.scope.exits(&stmt.kind)
-            && (!self.breaks_only || matches!(stmt.kind, TirStmtKind::Break { .. }));
-        match &stmt.kind {
-            TirStmtKind::Loop { body } if !self.breaks_only && !breaks_out(body) => {
-                self.found = true;
-            }
-            TirStmtKind::Loop { .. }
-            | TirStmtKind::WalkLoop { .. }
-            | TirStmtKind::VariadicForOf { .. } => {
-                let (entry, body) = stmt.kind.as_loop().expect("each is a loop");
-                if let Some(entry) = entry {
-                    self.visit_expr(entry);
-                }
-                self.scope.enter_loop();
-                self.visit_block(body);
-                self.scope.leave_loop();
-            }
-            TirStmtKind::LabeledBlock { label, block } => self.within_label(label, block),
-            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
-            TirStmtKind::Let { .. }
-            | TirStmtKind::Expr(_)
-            | TirStmtKind::Return { .. }
-            | TirStmtKind::Yield { .. }
-            | TirStmtKind::TaskReturn { .. }
-            | TirStmtKind::If { .. }
-            | TirStmtKind::Break { .. }
-            | TirStmtKind::Continue
-            | TirStmtKind::LetDestructure { .. } => self.walk_stmt(stmt),
-        }
-    }
-
-    fn visit_expr(&mut self, expr: &TirExpr) {
-        if let TirExprKind::LabeledBlock { label, block, .. } = &expr.kind {
-            self.within_label(label, block);
-        } else {
-            self.walk_expr_in_frame(expr);
         }
     }
 }

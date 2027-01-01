@@ -9,6 +9,7 @@
 //! a `let` keeps the borrow.
 
 use std::cell::RefCell;
+use std::iter;
 use std::rc::Rc;
 
 use crate::affine_holding::{Held, HeldTypes, holds_affine};
@@ -1755,6 +1756,36 @@ fn elab_value_expr(mut expr: TirExpr, cx: &mut Cx) -> TirExpr {
     expr
 }
 
+/// Elaborate the operands of one expression, in evaluation order. The
+/// expression owns what it consumes only once every operand is evaluated. Until
+/// the last one that may leave, a temporary holds each value already evaluated,
+/// so the way out drops it.
+fn elab_operands<'e>(
+    operands: impl IntoIterator<Item = &'e mut TirExpr>,
+    consuming: bool,
+    cx: &mut Cx,
+) {
+    let mut operands: Vec<&mut TirExpr> = operands.into_iter().collect();
+    let held = |operand: &TirExpr, cx: &Cx| consuming && cx.carries_affine(operand.type_id);
+    let last_leaving = if operands.iter().any(|operand| held(operand, cx)) {
+        operands
+            .iter()
+            .rposition(|operand| divergence::tir_expr_may_leave(operand))
+    } else {
+        None
+    };
+    let mut holders = Vec::new();
+    for (at, operand) in operands.iter_mut().enumerate() {
+        elab_expr(operand, consuming, cx);
+        if last_leaving.is_some_and(|last| at < last) && held(operand, cx) {
+            holders.push(spill_temporary(operand, Lifetime::Owner, cx));
+        } else if last_leaving == Some(at) {
+            let handed_on = holders.drain(..).map(empty_place).collect();
+            append_expr_drops(operand, handed_on, cx);
+        }
+    }
+}
+
 /// Elaborate `expr` in place, in evaluation order: empty every place an
 /// affine value moves out of, spill every temporary it only references (see
 /// [`spill_temporary`]), and elaborate each nested scope.
@@ -1817,10 +1848,12 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         TirExprKind::Unary { expr: inner, .. }
         | TirExprKind::Convert { expr: inner, .. }
         | TirExprKind::Reinterpret { expr: inner }
-        | TirExprKind::TupleSpread { expr: inner }
         | TirExprKind::TupleZip { expr: inner }
         | TirExprKind::TupleLen { expr: inner } => {
             elab_expr(inner, consuming, cx);
+        }
+        TirExprKind::TupleSpread { .. } => {
+            unreachable!("instantiating a generic body expands every spread before drops")
         }
         // A payload cannot be emptied on its own, so taking it moves the
         // variant it is read from.
@@ -1849,23 +1882,9 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         }
 
         TirExprKind::Call { func, args, .. } => {
-            let (receiver, rest) = args.split_mut();
             // `is_moved` reads the place it tests; taking it would empty it.
             let consumes_args = !func.is_intrinsic(Intrinsic::IsMoved);
-            if let Some(receiver) = receiver {
-                // A `&self` method auto-references its receiver, and a
-                // by-value `self` takes it as written, transferring it.
-                match &mut receiver.expr.kind {
-                    TirExprKind::Unary {
-                        op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                        expr,
-                    } => elab_expr(expr, false, cx),
-                    _ => elab_expr(&mut receiver.expr, true, cx),
-                }
-            }
-            for arg in rest {
-                elab_expr(&mut arg.expr, consumes_args, cx);
-            }
+            elab_operands(args.iter_mut().map(|arg| &mut arg.expr), consumes_args, cx);
             moving = func.intrinsic().and_then(|intrinsic| {
                 MovingBuiltin::of(
                     intrinsic,
@@ -1880,16 +1899,9 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
                 dropped = Some(arg.expr.take());
             }
         }
-        TirExprKind::CmRawCall { args, .. } => {
-            for arg in args {
-                elab_expr(arg, true, cx);
-            }
-        }
+        TirExprKind::CmRawCall { args, .. } => elab_operands(args, true, cx),
         TirExprKind::IndirectCall { callee, args } => {
-            elab_expr(callee, true, cx);
-            for arg in args {
-                elab_expr(arg, true, cx);
-            }
+            elab_operands(iter::once(&mut **callee).chain(args), true, cx);
         }
 
         // Every operator takes its operands by reference.
@@ -1951,14 +1963,14 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
 
         TirExprKind::StructLiteral { fields, .. } => {
             let owns_fields = !cx.affine_types.is_template(type_id);
-            for field in fields {
-                elab_expr(&mut field.value, owns_fields, cx);
-            }
+            elab_operands(
+                fields.iter_mut().map(|field| &mut field.value),
+                owns_fields,
+                cx,
+            );
         }
         TirExprKind::TupleLiteral { elements } | TirExprKind::ArrayLiteral { elements } => {
-            for elem in elements {
-                elab_expr(elem, true, cx);
-            }
+            elab_operands(elements, true, cx);
         }
         TirExprKind::VariantConstruct { payload, .. } => {
             if let Some(payload) = payload {

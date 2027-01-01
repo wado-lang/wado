@@ -1,6 +1,6 @@
 //! Whether control reaches past a construct, answered once per IR for every
 //! walk that asks. Over the AST: the missing-return walk, labeled-block typing
-//! and the affine move check. Over TIR: drop elaboration.
+//! and the affine move check. Over TIR: reify and drop elaboration.
 //!
 //! Evaluating an expression ends its path when the expression is of type `!`
 //! (or a newtype over it), or when an operand it always evaluates does, so
@@ -9,7 +9,7 @@
 //! block it names, never right after the loop.
 
 use crate::ast::{self, AstVisitor, ReturnKeyword};
-use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind};
+use crate::tir::{ExitScope, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind};
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 
@@ -450,6 +450,101 @@ pub(crate) fn tir_breaks_to(block: &TirBlock, label: &str) -> bool {
     };
     probe.visit_block(block);
     probe.found
+}
+
+/// Whether evaluating `expr` may leave it otherwise than by completing or
+/// trapping.
+pub(crate) fn tir_expr_may_leave(expr: &TirExpr) -> bool {
+    let mut finder = ExitFinder::any();
+    finder.visit_expr(expr);
+    finder.found
+}
+
+/// Whether every path through the `!` statement `stmt` traps: none holds a
+/// `return`, a `break` / `continue` leaving `stmt`, or a loop no `break`
+/// leaves.
+pub(crate) fn tir_stmt_traps(stmt: &TirStmt) -> bool {
+    let mut finder = ExitFinder::any();
+    finder.visit_stmt(stmt);
+    !finder.found
+}
+
+/// Whether a `break` in the loop body `body` leaves the loop.
+fn breaks_out(body: &TirBlock) -> bool {
+    let mut finder = ExitFinder {
+        breaks_only: true,
+        ..ExitFinder::any()
+    };
+    finder.visit_block(body);
+    finder.found
+}
+
+/// Searches a region for what ends it other than its own end or a trap.
+struct ExitFinder {
+    scope: ExitScope,
+    found: bool,
+    /// Whether only a `break` leaving the region counts.
+    breaks_only: bool,
+}
+
+impl ExitFinder {
+    fn any() -> Self {
+        ExitFinder {
+            scope: ExitScope::default(),
+            found: false,
+            breaks_only: false,
+        }
+    }
+
+    fn within_label(&mut self, label: &str, block: &TirBlock) {
+        self.scope.enter_label(label);
+        self.visit_block(block);
+        self.scope.leave_label();
+    }
+}
+
+impl TirRefVisitor for ExitFinder {
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        self.found |= self.scope.exits(&stmt.kind)
+            && (!self.breaks_only || matches!(stmt.kind, TirStmtKind::Break { .. }));
+        match &stmt.kind {
+            TirStmtKind::Loop { body } if !self.breaks_only && !breaks_out(body) => {
+                self.found = true;
+            }
+            TirStmtKind::Loop { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::VariadicForOf { .. } => {
+                let (entry, body) = stmt.kind.as_loop().expect("each is a loop");
+                if let Some(entry) = entry {
+                    self.visit_expr(entry);
+                }
+                self.scope.enter_loop();
+                self.visit_block(body);
+                self.scope.leave_loop();
+            }
+            TirStmtKind::LabeledBlock { label, block } => self.within_label(label, block),
+            TirStmtKind::LeaveWalk { .. } => {
+                unreachable!("only code whose drops are not elaborated yet is asked about")
+            }
+            TirStmtKind::Let { .. }
+            | TirStmtKind::Expr(_)
+            | TirStmtKind::Return { .. }
+            | TirStmtKind::Yield { .. }
+            | TirStmtKind::TaskReturn { .. }
+            | TirStmtKind::If { .. }
+            | TirStmtKind::Break { .. }
+            | TirStmtKind::Continue
+            | TirStmtKind::LetDestructure { .. } => self.walk_stmt(stmt),
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let TirExprKind::LabeledBlock { label, block, .. } = &expr.kind {
+            self.within_label(label, block);
+        } else {
+            self.walk_expr_in_frame(expr);
+        }
+    }
 }
 
 /// Searches for a `break` reaching one target: the loop being searched when

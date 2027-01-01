@@ -1867,14 +1867,21 @@ impl Monomorphizer {
                     for elem in old_elements {
                         if let TirExprKind::TupleSpread { ref expr } = elem.kind {
                             if let Some(inner_elems) = type_table.as_tuple(expr.type_id) {
+                                let place = expr.unmoved();
+                                assert!(
+                                    matches!(place.kind, TirExprKind::Local { .. }),
+                                    "reify binds a spread operand to a local"
+                                );
+                                let moves = matches!(expr.kind, TirExprKind::Move { .. });
                                 for (i, &elem_type) in inner_elems.iter().enumerate() {
-                                    elements.push(field_access(
-                                        (**expr).clone(),
+                                    let field = field_access(
+                                        place.clone(),
                                         i as u32,
                                         elem_type,
                                         elem.span,
                                         type_table,
-                                    ));
+                                    );
+                                    elements.push(if moves { field.moved() } else { field });
                                 }
                             } else {
                                 // Single-type spread (not a tuple), keep as-is
