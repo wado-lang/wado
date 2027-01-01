@@ -1,0 +1,41 @@
+// `Bag::weigh(x)` means `Bag::<_>::weigh(x)`: each commits to the type's own
+// static before the argument settles `T`, and reports the bound `T` then misses.
+// Regression: the bare spelling selected a second time at the settled instance,
+// and called the trait's static through the inherent one's signature.
+
+trait Low with () {
+    fn low(&self) -> bool;
+}
+
+impl Low for bool {
+    fn low(&self) -> bool {
+        return true;
+    }
+}
+
+struct Bag<T> {
+    items: List<T>,
+}
+
+impl<T: Low> Bag<T> {
+    fn weigh(_x: T) -> i32 {
+        return 1;
+    }
+}
+
+trait Weigh<T> with () {
+    fn weigh(x: T) -> i32;
+}
+
+impl<T> Weigh<T> for Bag<T> {
+    fn weigh(_x: T) -> i32 {
+        return 2;
+    }
+}
+
+export fn run() {
+    Bag::weigh("a");
+}
+
+__DATA__
+{"compile_error": ":37:5: analysis error: type 'String' does not implement trait 'Low' required by bound on 'T'"}
