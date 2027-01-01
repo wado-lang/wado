@@ -76,7 +76,7 @@ test "every vector is judged as NIST judges it" {
             }
             let package = AsconAead128Key::from_bytes(&key).unwrap();
             let nonce = bytes_of(&n);
-            let [plaintext, tag] = package.decrypt(&nonce, &ct, &ad);
+            let [plaintext, tag] = package.decrypt_unverified(&nonce, &ct, &ad);
             assert (bits_of(&tag, case.tag_len) == t) == case.test_passed, `${case.tc_id}`;
             if case.test_passed {
                 assert plaintext == pt, `${case.tc_id}`;

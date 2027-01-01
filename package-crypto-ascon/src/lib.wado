@@ -74,7 +74,7 @@ impl AsconAead128Key {
         if tag_at < BYTES {
             return null;
         }
-        let [message, tag] = self.decrypt(
+        let [message, tag] = self.decrypt_unverified(
             &sealed.slice(0, BYTES),
             &sealed.slice(BYTES, tag_at),
             &associated_data,
@@ -113,7 +113,7 @@ impl AsconAead128Key {
     ///
     /// Adding the recovered plaintext to the state leaves the ciphertext there,
     /// as encrypting does.
-    internal fn decrypt<N: AsByteSlice, C: AsByteSlice, A: AsByteSlice>(
+    internal fn decrypt_unverified<N: AsByteSlice, C: AsByteSlice, A: AsByteSlice>(
         &self,
         nonce: &N,
         ciphertext: &C,
