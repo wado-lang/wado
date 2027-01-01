@@ -1034,6 +1034,20 @@ fn held_constant(name: String, k: Known, origin: &Origin, scope: &mut Checked) -
     return Result::Ok(constant);
 }
 
+/// `graph`'s constants as operations of `node`, which writes the graph out.
+fn written_constants(
+    graph: &Graph<Node>,
+    node: &Node,
+    scope: &mut Checked,
+) -> Result<List<CoreNode<CoreOp>>, InferError> {
+    let origin = node.origin();
+    let mut core: List<CoreNode<CoreOp>> = [];
+    for let [name, k] of graph.constants.entries() {
+        core.push(held_constant(name, k, &origin, &mut scope)?);
+    }
+    return Result::Ok(core);
+}
+
 /// The core operations of `inlined`, which the body of `node` runs among its own,
 /// `around` being the graph that holds the node.
 fn checked_inline(
@@ -1044,11 +1058,7 @@ fn checked_inline(
 ) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let { graph, operand } = inlined;
     assert graph.initializers.is_empty();
-    let origin = node.origin();
-    let mut core: List<CoreNode<CoreOp>> = [];
-    for let [name, k] of graph.constants.entries() {
-        core.push(held_constant(name, k, &origin, &mut scope)?);
-    }
+    let mut core = written_constants(&graph, &node, &mut scope)?;
     let [x, y] = [graph.inputs[0], graph.outputs[0]];
     let handed = Node {
         op: _::Identity,
@@ -1756,11 +1766,7 @@ fn taken_branch(
     around: &Graph<Node>,
 ) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let graph = branch_of(&node, attr)?.named_under(&`${node.name()}/${attr}`);
-    let origin = node.origin();
-    let mut core: List<CoreNode<CoreOp>> = [];
-    for let [name, k] of graph.constants.entries() {
-        core.push(held_constant(name, k, &origin, &mut scope)?);
-    }
+    let mut core = written_constants(&graph, &node, &mut scope)?;
     for let own of &graph.nodes {
         core.extend(&checked_node(&own, &mut scope, &around)?);
     }

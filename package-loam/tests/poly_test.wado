@@ -445,7 +445,10 @@ test "a polynomial takes the value its symbols' lengths give it" {
 }
 
 test "a polynomial given some of its symbols' lengths keeps the rest" {
-    let [n, m] = [s("N"), s("M")];
+    let [n, m] = [
+        s("N"),
+        s("M"),
+    ];
     let half = Poly::floor_div(&plus(n, m), &c(2), &ORIGIN);
     let lengths = { N: 3 } as HashMap<String, i64>;
     assert plus(times(n, m), n).given(&lengths) == Option::Some(plus(times(c(3), m), c(3)));

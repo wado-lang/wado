@@ -35,8 +35,11 @@ fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<Grown
     }
     let mut needed: List<Poly> = [];
     let mut listed: HashSet<String> = HashSet::new();
-    let mut need = |p: &Poly| if p.as_constant() matches { null } && listed.insert(`${p}`) {
-        needed.push(p);
+    // No rise moves a fixed length, so what is needed reads none.
+    let mut need = |p: &Poly| if let Some(open) = p.given(&fixed)
+        && open.as_constant() matches { null }
+        && listed.insert(`${open}`) {
+        needed.push(open);
     };
     for let owed of scopes_owed(&checked) {
         for let condition of owed {
@@ -49,7 +52,7 @@ fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<Grown
         }
     }
     for let _ of 0..<RAISES {
-        let Some(symbol) = too_short(&needed, &lengths, &fixed) else {
+        let Some(symbol) = too_short(&needed, &lengths) else {
             break;
         };
         lengths[symbol] += 1;
@@ -70,9 +73,9 @@ fn lengths_fixed(checked: &Checked) -> HashMap<String, i64> {
     return all;
 }
 
-/// A symbol `fixed` does not hold whose rise from its length in `lengths` raises
-/// one of `needed` that is negative there, or `None` where no symbol's does.
-fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>, fixed: &HashMap<String, i64>) -> Option<String> {
+/// A symbol whose rise from its length in `lengths` raises one of `needed` that
+/// is negative there, or `None` where no symbol's does.
+fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>) -> Option<String> {
     for let p of &needed {
         let Some(value) = p.at(&lengths) else {
             continue;
@@ -81,9 +84,6 @@ fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>, fixed: &HashMa
             continue;
         }
         for let symbol of p.symbols() {
-            if fixed.contains_key(symbol) {
-                continue;
-            }
             let mut raised = lengths;
             raised[symbol] += 1;
             if p.at(&raised) matches { Some(v) && v > value } {
