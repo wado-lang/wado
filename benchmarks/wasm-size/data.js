@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798778753248,
+  "lastUpdate": 1798780802608,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109045,6 +109045,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/debb8a79f1506e24bba1f4f15fbd31457d5388ee"
         },
         "date": 1798778752059,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1a4f53905565e781c2bf9f4da674d6f51b4ab233",
+          "message": "Merge pull request #3458 from wado-lang/gfx/gracious-meitner-miqgfy\n\nfix(compiler): `Type::m(x)` no longer fails over a same-named method of another instance",
+          "timestamp": "2027-01-01T03:55:18Z",
+          "tree_id": "bc4b009477991d2a38ed9f042eaea5705f154406",
+          "url": "https://github.com/wado-lang/wado/commit/1a4f53905565e781c2bf9f4da674d6f51b4ab233"
+        },
+        "date": 1798780801549,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
