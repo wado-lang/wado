@@ -160,7 +160,9 @@ one body: `task.return` hands a resource result to the host, so the same value
 cannot also be returned.
 
 So the delivery lives in a copy. `split_task_entry` clones the user's function
-as `$cm_task_entry__<name>`, and the export binding calls the copy. DCE drops
+as `$cm_task_entry__<name>`, and the export binding calls the copy. Where the
+function writes a `contract` clause, its `unchecked` twin holds the body, so the
+twin is cloned too, and the copy calls that clone. DCE drops
 whichever copy nothing reaches.
 
 Each `task return` of the copy calls `$cm_task_delivery__<name>`, a CM binding

@@ -1096,9 +1096,9 @@ fn generate_test_world_bindings(project: &mut Package) {
 }
 
 /// Reduce every `TaskReturn` the export synthesis above did not deliver, in any
-/// module. Such a function is an async fn the target world does not export, so
-/// there is no CM task to deliver to; its operand is still evaluated, and
-/// nothing reaches monomorphize. Idempotent: a delivering function has none left.
+/// module. The function holding one is called from Wado alone, so there is no CM
+/// task to deliver to; its operand is still evaluated, and nothing reaches
+/// monomorphize.
 fn reduce_undelivered_task_returns(project: &Package) {
     for module in project.tir_modules.values() {
         for f in &module.functions {

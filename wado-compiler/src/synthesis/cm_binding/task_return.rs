@@ -185,11 +185,11 @@ const TASK_RESULT_LOCAL: &str = "$task_result";
 /// `task.return` does.
 const TASK_DELIVERED_LOCAL: &str = "$task_delivered";
 
-/// The functions `name` the export binding calls in the user's place, the one it
-/// calls first: a copy of `user_func` and, where `user_func` writes `contract`
-/// clauses, one of `twin`, its `unchecked` twin in `module`, which the first
-/// calls. They return nothing, and leave the user's own to keep a lowering its
-/// Wado callers can use.
+/// The task entry `name`, which the export binding calls: a copy of `user_func`,
+/// a function of `module`. Where `user_func` writes a `contract` clause, `twin`
+/// is its `unchecked` twin, and a copy of it, which the entry calls, follows.
+/// The copies return nothing. The user's own function keeps a lowering its Wado
+/// callers can use.
 pub(super) fn split_task_entry(
     user_func: &TirFunction,
     twin: Option<&TirFunction>,
@@ -202,15 +202,12 @@ pub(super) fn split_task_entry(
     };
     let twin = task_copy(twin, unchecked_twin_name(name));
     let forward = (entry.body.as_mut())
-        .and_then(|body| body.stmts.pop())
-        .map(|stmt| stmt.kind);
-    let Some(
-        TirStmtKind::Expr(mut call)
-        | TirStmtKind::Return {
-            value: Some(mut call),
-        },
-    ) = forward
-    else {
+        .and_then(|body| body.stmts.last_mut())
+        .map(|stmt| &mut stmt.kind);
+    let Some(forward) = forward else {
+        unreachable!("a function with a twin has a body");
+    };
+    let (TirStmtKind::Expr(call) | TirStmtKind::Return { value: Some(call) }) = forward else {
         unreachable!("a function with a twin ends in the call to it");
     };
     let TirExprKind::Call { func, .. } = &mut call.kind else {
@@ -218,10 +215,7 @@ pub(super) fn split_task_entry(
     };
     **func = FunctionRef::from_resolved(&twin, module.clone());
     call.type_id = TypeTable::UNIT;
-    (entry.body.as_mut())
-        .expect("its last statement was taken above")
-        .stmts
-        .push(expr_stmt(call));
+    *forward = TirStmtKind::Expr(call.take());
     vec![Rc::new(RefCell::new(entry)), Rc::new(RefCell::new(twin))]
 }
 
