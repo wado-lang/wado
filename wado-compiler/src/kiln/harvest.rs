@@ -16,8 +16,8 @@ use crate::loader::{
     LoadError, refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs,
 };
 use crate::module_path::{
-    canonicalize_entry_point, decl_file_of, entry_dir_of, relative_from, resolve_import_with_entry,
-    resolve_module_path,
+    canonicalize_entry_point, decl_file_of, entry_dir_of, module_parent_dir, relative_from,
+    resolve_import_with_entry, resolve_module_path,
 };
 use crate::module_source::{
     ModuleSource, ModuleSourceInterner, PackageHost, PackageId, is_bundled_specifier,
@@ -220,8 +220,8 @@ impl Harvest {
         };
         let root = key
             .strip_suffix(&inside)
-            .expect("a module's key ends in its path inside its package")
-            .trim_end_matches('/');
+            .expect("a module's key ends in its path inside its package");
+        let root = module_parent_dir(root);
         ClausePackage::new(relative_from(manifest_root, root), package.coordinate)
     }
 
