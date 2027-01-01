@@ -35,14 +35,7 @@ pub fn merge_instances(flat: &mut FlatPackage) {
     if !pass_dump::decides("lower/merge_instances") {
         return;
     }
-    let closures = if flat.functions.iter().any(|func| {
-        let func = func.borrow();
-        func.fn_canonical_dispatch().is_some()
-    }) {
-        Closures::Shown
-    } else {
-        Closures::Unseen
-    };
+    let closures = Closures::of(&flat.functions);
     let groups = group(&flat.functions, closures);
     let mut merged = 0;
     let mut firsts: IndexMap<ModuleSource, IndexMap<String, FunctionRef>> = IndexMap::default();
@@ -97,6 +90,17 @@ enum Closures {
 }
 
 impl Closures {
+    /// Inspecting a closure calls the `Inspect` stub of its function type.
+    fn of(functions: &[Rc<RefCell<TirFunction>>]) -> Self {
+        let inspects =
+            |func: &Rc<RefCell<TirFunction>>| func.borrow().fn_canonical_dispatch().is_some();
+        if functions.iter().any(inspects) {
+            Self::Shown
+        } else {
+            Self::Unseen
+        }
+    }
+
     /// Whether `expr` is a closure the program may inspect.
     fn shows(self, expr: &TirExpr) -> bool {
         matches!(
