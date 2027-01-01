@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798777640216,
+  "lastUpdate": 1798778753248,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109001,6 +109001,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/341649b5420ad07aa1b49f1184f094047fb7d74e"
         },
         "date": 1798777639506,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "debb8a79f1506e24bba1f4f15fbd31457d5388ee",
+          "message": "Merge pull request #3461 from wado-lang/gfx/vigilant-carson-452gqg\n\nfix(cli): a package that imports its own files builds and runs on Windows",
+          "timestamp": "2027-01-01T03:35:31Z",
+          "tree_id": "1ed0b61bcbda858bff9262492b7373a924dd1d3e",
+          "url": "https://github.com/wado-lang/wado/commit/debb8a79f1506e24bba1f4f15fbd31457d5388ee"
+        },
+        "date": 1798778752059,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
