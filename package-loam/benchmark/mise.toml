@@ -179,6 +179,26 @@ for precision in Q4_0 Q4_1; do
 done
 """
 
+[tasks.gemma4-e2b]
+description = "Run Gemma 4 (E2B) greedy generation (Loam WebGPU vs onnxruntime WebGPU)"
+depends = ["build"]
+run = """
+#!/usr/bin/env bash
+set -e
+source ../../benchmark/wado.sh
+model=../example/gemma4-e2b
+if [ ! -f $model/build/decoder_model_merged_q2f16.onnx_data ]; then
+    echo "SKIP: run $model/fetch.sh first"
+    exit 0
+fi
+wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
+
+./onnxruntime_webgpu.sh gemma4-e2b $model decoder_model_merged_q2f16 "<bos>Hello, my name is"
+
+# `-O2` runs no faster, and takes minutes and 14 GB to compile.
+wado_row 'Loam `WebGpuBackend`' env WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O1 -f no-contract-checks --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gemma4_e2b/gemma4_e2b_webgpu.wado
+"""
+
 [tasks.gpt-oss-20b]
 description = "Run gpt-oss-20b greedy generation (Loam WebGPU vs llama.cpp, its experts of some layers on the CPU)"
 depends = ["build", "build-llama-cpp"]
@@ -211,5 +231,6 @@ source ../../benchmark/wado.sh
 MISE_JOBS=1 mise run gpt2-124m
 MISE_JOBS=1 mise run gemma3-270m
 MISE_JOBS=1 mise run gemma3-270m-quantized
+MISE_JOBS=1 mise run gemma4-e2b
 MISE_JOBS=1 mise run gpt-oss-20b
 """

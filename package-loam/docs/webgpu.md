@@ -88,6 +88,21 @@ and finds the bind group that one made. Making a bind group cost the host 2.9
 times what setting the pipeline and bind group and dispatching did, and making a
 buffer 0.9 times.
 
+### A step does again what the one before it did
+
+What a launch dispatches is recorded under a key of its kernels' signatures. A
+later launch of that key binds its own buffers and parameters to the recorded
+commands, and builds nothing else. A node the backend computes without a
+kernel, such as a `reshape`, a `slice` or a `convert`, is a launch too.
+
+A decode step meets a new [shape class](./devices.md#an-extent-that-varies-is-a-capacity)
+each time its cache outgrows its capacity, and the class's program compiles in
+the middle of a reply. So a class starts from the program the graph's last class
+compiled. It takes its fusion plan with the extents replaced, where no folded
+value changes. It shares each node, launch, constant and replay that came out
+alike, which also leaves the collector one copy to trace rather than one a
+class. And it replays the last class's launches wherever the signatures agree.
+
 ### A product weight is kept column by column, in bf16 where that loses nothing
 
 A weight is written column by column, so the inner axis of a product is the

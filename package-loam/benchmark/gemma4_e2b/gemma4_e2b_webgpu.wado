@@ -1,0 +1,60 @@
+//! Gemma 4 (E2B) on Loam's `WebGpuBackend`, under `wado run-webgpu` with the
+//! model's directory as the one grant, as `mise run gemma4-e2b` does:
+//!
+//!     wado run-webgpu -O1 -f no-contract-checks --dir ../example/gemma4-e2b gemma4_e2b/gemma4_e2b_webgpu.wado
+//!
+//! Each token is picked on the device and read back.
+
+use { eprintln, Environment, Stderr, Stdout } from "core:cli";
+use { Responder } from "core:message";
+use { Preopens } from "core:fs";
+use { MonotonicClock } from "wasi:clocks";
+use {
+    Webgpu,
+    Gpu,
+    GpuAdapter,
+    GpuDevice,
+    GpuQueue,
+    GpuCommandEncoder,
+    GpuCommandBuffer,
+    GpuBuffer,
+    GpuBindGroupLayout,
+    GpuBindGroup,
+    GpuShaderModule,
+    GpuComputePipeline,
+    GpuComputePassEncoder,
+    GpuSupportedFeatures,
+    GpuSupportedLimits,
+    RecordOptionGpuSize64,
+} from "wasi:webgpu";
+use { Backend, WebGpuBackend } from "wado-lang:loam";
+use { Model } from "wado-lang:loam-example/gemma4-e2b/model.wado";
+use { Tokenizer } from "wado-lang:loam-example/gemma4-e2b/tokenizer.wado";
+use { Generator, STEPS, timed_by } from "../generate.wado";
+
+impl<affine Bk: Backend> Generator for Model<Bk> {
+    /// Each run starts from an empty cache, so there is nothing to drop.
+    fn reset(&mut self) {
+    }
+
+    fn step(&mut self, ids: &List<i32>) -> i32 with (_, MonotonicClock) {
+        return self.continued(&ids, 1).0[0];
+    }
+
+    fn encode(text: &String) -> List<i32> {
+        return Tokenizer::encode(&`<bos>${text}`);
+    }
+
+    fn decode(ids: &List<i32>) -> String {
+        return Tokenizer::decode(&ids);
+    }
+}
+
+export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+    let Some(gpu) = WebGpuBackend::new() else {
+        eprintln("no WebGPU adapter");
+        return;
+    };
+    let mut model = Model::load(move gpu).unwrap();
+    timed_by("gemma4-e2b", &mut model, |m, ids| m.continued(&ids, STEPS).0);
+}
