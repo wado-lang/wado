@@ -2,7 +2,7 @@
 //! only where control flows from statement to statement, never inside an
 //! expression, whose operands already evaluated would have to outlive it.
 
-use super::flow::{Check, ExprTypes, Fact, past_block};
+use super::flow::{Body, Check, ExprTypes, Fact, past};
 use crate::ast::{self, AstVisitor, Block, Expr, ReturnKeyword, Stmt};
 use crate::token::Span;
 
@@ -42,7 +42,7 @@ pub(super) fn faults(types: &impl ExprTypes, body: &Block) -> Vec<YieldFault> {
         before: true,
         after: false,
     };
-    let end = past_block(types, &mut once, start, body);
+    let end = past(types, &mut once, start, Body::Block(body));
     found.append(&mut once.faults);
     if end.is_some_and(|reached| reached.before) {
         found.push(YieldFault::Missing);

@@ -84,6 +84,7 @@ use crate::ast::{
 use crate::compiler_host::{CompilerHost, Diagnostic};
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::effect_check::OwnedEffectData;
+use crate::elaborator::flow::Body;
 use crate::elaborator::initialization::{Assigned, Initialization};
 use crate::elaborator::item::OperationOwner;
 pub(crate) use crate::elaborator::method_lookup::ImplParamSlots;
@@ -927,25 +928,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Report each name `body` reads or assigns where its `let x: T;` does not
     /// allow it. A closure's body is judged with the body around it.
-    pub(super) fn check_initialization(&self, body: &Block) {
-        self.report_initialization(|types, check| {
-            flow::past_block(types, check, Assigned::default(), body);
-        });
-    }
-
-    /// [`Self::check_initialization`], of a body that is one expression.
-    pub(super) fn check_expr_initialization(&self, body: &Expr) {
-        self.report_initialization(|types, check| {
-            flow::past_expr(types, check, Assigned::default(), body);
-        });
-    }
-
-    fn report_initialization(
-        &self,
-        walk: impl FnOnce(&control_flow::CtrlFlowCtx<'_>, &mut Initialization<'_>),
-    ) {
+    fn check_initialization(&self, body: Body<'_>) {
         let mut check = Initialization::new(&self.sem.bindings.references);
-        walk(&self.ctrl_flow_ctx(), &mut check);
+        let types = self.ctrl_flow_ctx();
+        flow::past(&types, &mut check, Assigned::default(), body);
         for error in check.into_errors() {
             let _ = self.emit(error);
         }

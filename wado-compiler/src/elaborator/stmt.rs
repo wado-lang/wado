@@ -34,6 +34,7 @@ use crate::defs::DefId;
 use crate::elaborator::control_flow::find_unbound_loop_jump;
 use crate::elaborator::expr::MemberOwner;
 use crate::elaborator::float_literal::FloatFormat;
+use crate::elaborator::flow::Body;
 use crate::elaborator::sem::types::{
     BodyFacts, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, ForOfStart, InPlaceWalk,
     OperatorDispatch,
@@ -1488,7 +1489,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx.with_caller_bindings_hidden(|ctx| {
             self.with_resolving_home(Some(assoc.module.clone()), |s| {
                 s.resolve_expr(&assoc.value, ctx, Some(assoc.ty));
-                s.check_expr_initialization(&assoc.value);
+                s.check_initialization(Body::Expr(&assoc.value));
             });
         });
     }

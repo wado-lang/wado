@@ -1,5 +1,5 @@
-//! Whether control reaches past a TIR construct, for reify, drop elaboration,
-//! lowering and the affine move check. `elaborator::flow` answers it of source.
+//! Whether control reaches past a TIR construct, for reify, drop elaboration
+//! and the affine move check. `elaborator::flow` answers it of source.
 //!
 //! Evaluating an expression ends its path when the expression is of type `!`
 //! (or a newtype over it), or when an operand it always evaluates does, so

@@ -54,34 +54,38 @@ pub(super) trait Check {
     fn leave_closure(&mut self) {}
 }
 
-/// What holds past the end of `block`, entered with `entry`. `None` where no
-/// path gets there.
-pub(super) fn past_block<C: Check>(
-    types: &impl ExprTypes,
-    check: &mut C,
-    entry: C::Fact,
-    block: &Block,
-) -> Option<C::Fact> {
-    let mut flow = Flow::new(types, check, entry);
-    flow.block(block);
-    flow.at
+/// What a walk follows the paths through.
+#[derive(Clone, Copy)]
+pub(super) enum Body<'a> {
+    Block(&'a Block),
+    /// A body that is one expression, such as a default value.
+    Expr(&'a Expr),
 }
 
-/// [`past_block`], of an expression.
-pub(super) fn past_expr<C: Check>(
+/// What holds past the end of `body`, entered with `entry`. `None` where no
+/// path gets there.
+pub(super) fn past<C: Check>(
     types: &impl ExprTypes,
     check: &mut C,
     entry: C::Fact,
-    expr: &Expr,
+    body: Body<'_>,
 ) -> Option<C::Fact> {
-    let mut flow = Flow::new(types, check, entry);
-    flow.expr(expr);
+    let mut flow = Flow {
+        types,
+        check,
+        at: Some(entry),
+        targets: Vec::new(),
+    };
+    match body {
+        Body::Block(block) => flow.block(block),
+        Body::Expr(expr) => flow.expr(expr),
+    }
     flow.at
 }
 
 /// Whether every path through `block` ends before reaching its end.
 pub(super) fn block_always_exits(types: &impl ExprTypes, block: &Block) -> bool {
-    past_block(types, &mut Reachability, (), block).is_none()
+    past(types, &mut Reachability, (), Body::Block(block)).is_none()
 }
 
 /// Asks only whether a point is reached.
@@ -137,15 +141,6 @@ struct Flow<'a, 'c, T, C: Check> {
 }
 
 impl<'a, 'c, T: ExprTypes, C: Check> Flow<'a, 'c, T, C> {
-    fn new(types: &'c T, check: &'c mut C, entry: C::Fact) -> Self {
-        Self {
-            types,
-            check,
-            at: Some(entry),
-            targets: Vec::new(),
-        }
-    }
-
     fn join(&mut self, other: Option<C::Fact>) {
         self.at = meet(self.at.take(), other);
     }
