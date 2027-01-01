@@ -113,6 +113,20 @@ test "claims with a date that is not a number are not signed" {
     let _ = sign(&Lapsing { exp: null }, &shared_key());
 }
 
+#[expect_trap]
+test "claims with a date JSON writes as a string are not signed" {
+    struct Lasting {
+        exp: i64,
+    }
+
+    let _ = sign(&Lasting { exp: i64::MAX }, &shared_key());
+}
+
+test "a date of any size is read" {
+    assert payload_refusal(`{"exp":9223372036854775807,"nbf":-9223372036854775808}`) matches { null };
+    assert payload_refusal(`{"exp":1e300}`) matches { null };
+}
+
 test "a type expected is the type signed with" {
     let key = shared_key();
     let token = sign(&JOE, &key, Header { typ: "dpop+jwt" });

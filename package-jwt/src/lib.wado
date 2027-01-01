@@ -119,12 +119,14 @@ pub struct Header {
 
 /// Sign `claims` into a compact JWS: `base64url(header).base64url(payload).base64url(signature)`.
 ///
-/// The claims serialize to a JSON object (RFC 7519 §3), whose `exp`, `nbf` and
-/// `iat` are numbers and whose `aud` is a string or strings, where it has them. Claims that do not, one holding a NaN or a null
-/// `exp` among them, trap.
+/// The claims serialize to a JSON object (RFC 7519 §3). Where it has them, its
+/// `exp`, `nbf` and `iat` are numbers and its `aud` is a string or strings. Claims
+/// that do not, one holding a NaN or a null `exp` among them, trap. So does a date
+/// past 2^53, which `core:json` writes as a string: a token that never expires is
+/// one without an `exp`.
 pub fn sign<C: Serialize, K: JwsSigner>(claims: &C, key: &K, header: Header = Header {}) -> String {
     let payload = to_string(&claims).expect("the claims serialize to JSON");
-    assert from_string::<Registered>(payload).is_ok(), "the claims are an object whose registered ones have their types";
+    assert from_string::<Registered>(payload).is_ok(), "exp, nbf and iat are numbers within 2^53, and aud a string or strings, in an object";
 
     let signing_input = `${encode_url(&header_json(key.alg(), &header))}.${encode_url(&payload)}`;
     let bytes: ByteList = signing_input.bytes().collect();
