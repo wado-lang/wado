@@ -1965,6 +1965,16 @@ impl CpuBackend {
         return out;
     }
 
+    /// The rows of `t`, a table, that `rows` lists, in its order.
+    pub fn rows_of<E: Element, Axes>(&self, t: &CpuTensor<E, Axes>, rows: &List<i32>) -> CpuTensor<E, Axes> {
+        let mut extents = self.extents_of(&t);
+        extents[0] = 1;
+        let run = element_count(&extents);
+        extents[0] = rows.len();
+        let starts: List<i32> = rows.into_iter().map(|row| row * run).collect();
+        return CpuTensor::Value(Tensor { data: self.runs_at(&t, &starts, run), extents });
+    }
+
     /// `w`, kept for as long as this lives.
     pub fn kept_weight(&mut self, w: HostWeight) -> KeptWeight {
         let extents = w.extents;

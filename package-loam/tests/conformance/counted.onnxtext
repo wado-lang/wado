@@ -1,11 +1,14 @@
 # The head of a decoder that computes the logits of as many last positions as
-# `keep` says, a dimension of `Y` named after it.
+# `keep` says, a dimension of `Y` named after it, beside a list of zeros as long
+# as `zeros` says.
 <ir_version: 8, opset_import: [ "" : 13 ]>
-counted (float[1, S, 4] X, int64 keep) => (float[1, keep, 3] Y)
+counted (float[1, S, 4] X, int64 keep, int64 zeros) => (float[1, keep, 3] Y, float[zeros] Z)
 <float[4, 3] W = {0.5, -1.0, 0.25, 1.0, 0.0, -0.5, -0.25, 1.5, 0.75, 2.0, -0.75, 1.0}, int64[1] Zero = {0}, int64[1] End = {9223372036854775807}, int64[1] Axis = {1}>
 {
     N = Neg(keep)
     Start = Unsqueeze(N, Zero)
     H = Slice(X, Start, End, Axis)
     Y = MatMul(H, W)
+    Long = Unsqueeze(zeros, Zero)
+    Z = ConstantOfShape(Long)
 }

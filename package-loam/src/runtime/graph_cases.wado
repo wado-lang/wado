@@ -626,17 +626,12 @@ pub fn quantizing<affine G: Graph, E: Float = f32>(
     return [product, rows];
 }
 
-/// A product's scales are powers of two, so that a half holds each weight
-/// exactly: `CpuBackend` rounds none to the half, and a device does.
 pub fn quantized_case() -> QuantizedCase {
     let [n, k, blocks, rows] = [3, 40, 2, 5];
     return QuantizedCase {
         a: noisy([2, k], 8),
         weight: bytes([n, blocks, 16], 1),
-        scales: Tensor {
-            data: [0.5, -0.25, 1.0, 0.125, -0.5, 2.0],
-            extents: [n, blocks],
-        },
+        scales: noisy([n, blocks], 9),
         zero_points: bytes([n, 1], 2),
         table: bytes([rows, k / 2], 3),
         table_scales: noisy([rows, blocks], 10),

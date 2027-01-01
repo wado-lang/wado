@@ -6,6 +6,7 @@
 use { HashSet } from "core:collections";
 use { CoreNode } from "./core.wado";
 use { Named } from "./element.wado";
+use { Extent } from "./extent.wado";
 use { Dim, Graph, Node, ValueInfo, dims_of } from "./graph.wado";
 use { CheckedGraph, infer } from "./infer.wado";
 use { Poly } from "./poly.wado";
@@ -22,18 +23,52 @@ pub fn measures(input: &String) -> Option<String> {
     return input.strip_prefix(LENGTH_OF).map(&|name| name.to_string());
 }
 
+/// An input whose number is a length, and the least length it may be, 0 or 1.
+struct Given {
+    input: String,
+    least: i32,
+}
+
 /// `read`, which `core` checks, with each input that gives a length the run
 /// counts taken as a length, where that leaves the pass one program. Otherwise
-/// `core`.
+/// `core`. A length is at least 0, or 1 where the graph takes no 0: a `Slice`
+/// from a length before the end starts at the first position for 0.
 pub fn with_given_lengths(read: &Graph<Node>, core: CheckedGraph) -> CheckedGraph {
-    let given = length_inputs(&read, &core.graph);
+    let mut given: List<Given> = length_inputs(&read, &core.graph)
+        .into_iter()
+        .map(|input| Given { input, least: 1 })
+        .collect();
     if given.is_empty() {
         return core;
     }
-    return match infer(measured(read, &given)) {
-        Ok(whole) && !is_staged(&whole.graph) => whole,
-        _ => core,
+    let Some(mut whole) = one_program(&read, &given) else {
+        return core;
     };
+    for let i of 0..<given.len() {
+        let mut lower = given;
+        lower[i].least = 0;
+        // A graph that takes no 0 owes that its caller gives none.
+        if let Some(admitted) = one_program(&read, &lower) && admitted.checked.owed.len() <= whole.checked.owed.len() {
+            given = lower;
+            whole = admitted;
+        }
+    }
+    return whole;
+}
+
+/// `read` checked with its inputs `given` taken as lengths, where its pass is
+/// then one program.
+fn one_program(read: &Graph<Node>, given: &List<Given>) -> Option<CheckedGraph> {
+    return match infer(measured(read, &given)) {
+        Ok(whole) && !is_staged(&whole.graph) => Option::Some(whole),
+        _ => null,
+    };
+}
+
+/// The least length the tensor over `extent`, as long as an input's number, may
+/// be.
+pub fn least_length(extent: &Extent) -> i32 {
+    return if extent.lone_symbol() matches { Some(_) } { 0 } else { 1 };
 }
 
 /// The inputs of one int64 that a length the host counts in `core` is computed
@@ -70,22 +105,26 @@ fn length_inputs(read: &Graph<Node>, core: &Graph<CoreNode>) -> List<String> {
 }
 
 /// `graph` with a tensor as long as its number in place of each input of
-/// `given`, which the first nodes compute from it. The length is spelled as 1
-/// and more, so that `Slice` counts its negative from the end: the run refuses
-/// a 0.
-fn measured(mut graph: Graph<Node>, given: &List<String>) -> Graph<Node> {
+/// `given`, which the first nodes compute from it. A length of 1 and more is
+/// spelled as 1 and a symbol, as no symbol is below 0.
+fn measured(mut graph: Graph<Node>, given: &List<Given>) -> Graph<Node> {
     let mut nodes: List<Node> = [];
     for let input of &mut graph.inputs {
         let name = input.name;
-        if !given.contains(&name) {
+        let Some(at) = given.position(&|g| g.input == name) else {
             continue;
-        }
+        };
         let long = `${LENGTH_OF}${name}`;
-        let more_than_one = Poly::symbol(&`${name} past 1`);
+        let length = if given[at].least == 0 {
+            Dim::Symbol(name);
+        } else {
+            let past = Poly::symbol(&`${name} past 1`);
+            Dim::Computed(past.try_add(&Poly::constant(1)).unwrap());
+        };
         input = ValueInfo {
             name: long,
             dtype: ElementKind::Bool.dtype(),
-            rank: _::Dims([Dim::Computed(more_than_one.try_add(&Poly::constant(1)).unwrap())]),
+            rank: _::Dims([length]),
         };
         let extents = `${long}/extents`;
         nodes.push(Node {

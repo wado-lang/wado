@@ -1,13 +1,13 @@
 //! The rows of a block-quantized weight as `CpuBackend` reads them: a row's
 //! values are unpacked from linear memory 16 at a time and summed in 128-bit
-//! SIMD. A value stays the f32 `(q - zero) * scale`, never rounded to a half:
-//! the rounding costs more than the product, and moves a value by less than the
-//! tolerance outputs are held to.
+//! SIMD. A value is the f32 `(q - zero) * scale`, rounded to a bf16 in a graph of
+//! those and to no f16: that rounding costs more than the product, and moves a
+//! value by less than the tolerance outputs are held to.
 
 use { LinearArray } from "core:linear";
 use { f32x4, i16x8, i32x4, i8x16, u8x16 } from "core:simd";
 use { Quantized, QuantizedWeight } from "./hlo.wado";
-use { CpuBackend, Element, Float, Tensor, element_count } from "./tensor.wado";
+use { CpuBackend, Element, ElementKind, Float, Tensor, element_count } from "./tensor.wado";
 
 /// How many values a step unpacks or sums: the smallest block onnxruntime
 /// packs, so the values of one step share a scale and a zero point.
@@ -61,20 +61,17 @@ impl<E: Float> PackedRows<E> {
         };
     }
 
-    /// The rows of `bytes`, a table of `rows`, that `indices` name, one after
-    /// another: an index wraps once from the end, and one still outside the
-    /// table names zeros.
-    pub fn gathered(&self, bytes: &LinearArray<u8>, rows: i32, indices: &List<i64>) -> List<E> {
+    /// The rows of `bytes` that `places` name, one after another, and zeros for
+    /// each that names none.
+    pub fn gathered(&self, bytes: &LinearArray<u8>, places: &List<Option<i32>>) -> List<E> {
         let count = self.width * (8 / self.quantized.bits);
         let mut values = zeros(count);
-        let mut out = List::<E>::filled(indices.len() * count, E::from_f32(0.0));
-        for let n of 0..<indices.len() {
-            let index = indices[n];
-            let row = if index < 0 { index + rows as i64 } else { index };
-            if !(0 <= row < rows as i64) {
+        let mut out = List::<E>::filled(places.len() * count, E::from_f32(0.0));
+        for let n of 0..<places.len() {
+            let Some(row) = places[n] else {
                 continue;
-            }
-            self.unpack(&bytes, row as i32, count, &mut values);
+            };
+            self.unpack(&bytes, row, count, &mut values);
             for let i of 0..<count {
                 out[n * count + i] = E::from_f32(values.load_at::<f32>(4 * i));
             }
@@ -116,6 +113,7 @@ impl<E: Float> PackedRows<E> {
         // A row may end within a step, whose load would run past the weight.
         let mut packed = LinearArray::<u8>::filled(padded(count) / 8 * bits + 16, 0);
         packed.copy_from(0, &bytes, row * self.width, i32::min(self.width, padded(count) / 8 * bits));
+        let rounds = E::kind() == ElementKind::BF16;
         for let mut first = 0; first < count; first += block {
             let b = first / block;
             let zero = match zero_points {
@@ -129,7 +127,10 @@ impl<E: Float> PackedRows<E> {
                 let q = spread(vouched packed.load_at::<v128>(i / 8 * bits) as u8x16, bits);
                 let low = i16x8::extend_low_i8x16_u(q as i8x16);
                 let high = i16x8::extend_high_i8x16_u(q as i8x16);
-                let value = |lanes: i32x4| (f32x4::convert_i32x4_s(lanes - middle) * scale) as v128;
+                let value = |lanes: i32x4| {
+                    let v = f32x4::convert_i32x4_s(lanes - middle) * scale;
+                    return (if rounds { rounded_to_bf16(v) } else { v }) as v128;
+                };
                 vouched into.store_at::<v128>(4 * i, value(i32x4::extend_low_i16x8_u(low)));
                 vouched into.store_at::<v128>(4 * i + 16, value(i32x4::extend_high_i16x8_u(low)));
                 vouched into.store_at::<v128>(4 * i + 32, value(i32x4::extend_low_i16x8_u(high)));
@@ -137,6 +138,13 @@ impl<E: Float> PackedRows<E> {
             }
         }
     }
+}
+
+/// Each lane rounded to a bf16, the high 16 bits of an f32, ties to even.
+fn rounded_to_bf16(v: f32x4) -> f32x4 {
+    let bits = v as v128 as i32x4;
+    let is_odd = bits >> 16 & i32x4::splat(1);
+    return (bits + i32x4::splat(0x7fff) + is_odd & i32x4::splat(-0x10000)) as v128 as f32x4;
 }
 
 /// `count` rounded up to whole steps.

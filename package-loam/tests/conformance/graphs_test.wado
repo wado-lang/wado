@@ -577,8 +577,9 @@ test "an empty sequence has no last position" {
     assert last_run(2, 0) matches { Err(Length(_)) };
 }
 
-/// What `counted.onnxtext` computes of the last `keep` of `seq` positions.
-fn counted_run(seq: i32, keep: i64) -> Result<Tensor<f32, [counted::X0, counted::Keep, counted::Y2]>, RunError> {
+/// What `counted.onnxtext` computes of the last `keep` of `seq` positions, beside
+/// `zeros` zeros.
+fn counted_run(seq: i32, keep: i64, zeros: i64 = 0) -> Result<counted::Outputs, RunError> {
     let mut cpu = CpuBackend {};
     let mut model = counted::Model::new(counted::Params::embedded(&mut cpu));
     return counted::compute(
@@ -589,6 +590,10 @@ fn counted_run(seq: i32, keep: i64) -> Result<Tensor<f32, [counted::X0, counted:
         },
         &Tensor::<i64, []> {
             data: [keep],
+            extents: [],
+        },
+        &Tensor::<i64, []> {
+            data: [zeros],
             extents: [],
         },
         &mut model,
@@ -618,7 +623,7 @@ test "an input that counts positions keeps as many, and no more than there are" 
         [3, 5],
         [1, 6],
     ] as List<[i32, i32]> {
-        let got = counted_run(seq, keep as i64).unwrap();
+        let got = counted_run(seq, keep as i64).unwrap().Y;
         let kept = i32::min(seq, keep);
         assert got.extents == [1, kept, 3];
         assert_close(&got.data, &counted_rows(seq - kept, seq));
@@ -629,6 +634,15 @@ test "an input that counts positions is refused where it is no length of one and
     for let keep of [0, -1, i64::MIN, 1 << 40, i64::MAX] as List<i64> {
         assert counted_run(3, keep) matches { Err(Length(_)) };
     }
+}
+
+test "an input that is an extent as it is may be 0, and not below" {
+    for let zeros of [0, 1, 5] as List<i32> {
+        let got = counted_run(1, 1, zeros as i64).unwrap().Z;
+        assert got.extents == [zeros];
+        assert got.data == List::<f32>::filled(zeros, 0.0);
+    }
+    assert counted_run(1, 1, -1) matches { Err(Length(_)) };
 }
 
 fn halved_run(x: List<f32>) -> Result<Tensor<f32, [halved::X0, halved::X1, halved::N]>, RunError> {

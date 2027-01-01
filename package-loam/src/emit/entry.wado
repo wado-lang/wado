@@ -4,7 +4,7 @@
 use { HashSet } from "core:collections";
 use { FnSpec, wado } from "wado-lang:wadopoet";
 use { CoreNode } from "../core.wado";
-use { measures } from "../given_length.wado";
+use { least_length, measures } from "../given_length.wado";
 use { Graph } from "../graph.wado";
 use { BACKEND_PARAM, CACHE, CHOSEN, LENGTHS } from "../idents.wado";
 use { Checked } from "../infer.wado";
@@ -260,7 +260,10 @@ internal fn entry_lines(
     }
     for let vi of &context.graph.inputs {
         if let Some(number) = measures(&vi.name) {
-            all.push(wado`let ${names.get(&vi.name)} = given_length("${number}", ${names.get(&number)}.data[0])?;`);
+            let least = least_length(&context.checked.shapes[vi.name].axes[0].extent);
+            all.push(
+                wado`let ${names.get(&vi.name)} = given_length("${number}", ${names.get(&number)}.data[0], ${least})?;`,
+            );
         }
     }
     all.extend(
