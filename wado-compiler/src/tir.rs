@@ -1560,8 +1560,9 @@ pub enum TirExprKind {
         elements: Vec<TirExpr>,
     },
 
-    /// Spread a tuple expression into an enclosing `TupleLiteral`.
-    /// Created by the elaborator for `[..expr]` syntax. Expanded by monomorphization
+    /// Spread a tuple holding a pack into an enclosing `TupleLiteral`.
+    /// Created by the elaborator for `[..expr]` syntax, over a local holding what
+    /// `expr` evaluated to. Expanded by monomorphization
     /// into individual `FieldAccess` elements once the concrete tuple arity is known.
     TupleSpread {
         expr: Box<TirExpr>,
@@ -2205,6 +2206,26 @@ impl TirBlock {
     }
 }
 
+/// The [`TirStmtKind::WalkLoop`] over `iterable`, a call of a walk. A block that
+/// evaluates something ahead of the call holds the loop in the call's place, so
+/// what it declares lasts as long as the loop.
+pub fn walk_loop(mut iterable: TirExpr, lent: u32, body: Box<TirBlock>) -> TirStmtKind {
+    if let TirExprKind::Block(block) = &mut iterable.kind {
+        let last = block.stmts.last_mut().expect("the block has a value");
+        let TirStmtKind::Expr(call) = &mut last.kind else {
+            unreachable!("the block's value is a call of a walk")
+        };
+        last.kind = walk_loop(call.take(), lent, body);
+        iterable.type_id = TypeTable::UNIT;
+        return TirStmtKind::Expr(iterable);
+    }
+    TirStmtKind::WalkLoop {
+        call: iterable,
+        lent,
+        body,
+    }
+}
+
 /// `value` after `stmts`, as a block of `value`'s type, or `value` alone when
 /// there are none.
 pub fn hoist_block(value: TirExpr, mut stmts: Vec<TirStmt>) -> TirExpr {
@@ -2314,6 +2335,30 @@ pub fn block_result_type(tt: &TypeTable, block: &TirBlock) -> TypeId {
         .unwrap_or(TypeTable::UNIT)
 }
 
+impl TirStmtKind {
+    /// Where this is a loop, what it evaluates once, ahead of its first turn,
+    /// and the block each turn runs. A bare jump in the first is one of the code
+    /// around the loop.
+    pub fn as_loop(&self) -> Option<(Option<&TirExpr>, &TirBlock)> {
+        match self {
+            Self::Loop { body } => Some((None, body)),
+            Self::WalkLoop { call, body, .. } => Some((Some(call), body)),
+            Self::VariadicForOf { iterable, body, .. } => Some((Some(iterable), body)),
+            _ => None,
+        }
+    }
+
+    /// [`Self::as_loop`], to rewrite.
+    pub fn as_loop_mut(&mut self) -> Option<(Option<&mut TirExpr>, &mut TirBlock)> {
+        match self {
+            Self::Loop { body } => Some((None, body)),
+            Self::WalkLoop { call, body, .. } => Some((Some(call), body)),
+            Self::VariadicForOf { iterable, body, .. } => Some((Some(iterable), body)),
+            _ => None,
+        }
+    }
+}
+
 /// The loops and labeled blocks a walk has entered since the region it
 /// started at: a bare `break` / `continue` inside one of the loops, and a
 /// `break L` inside `L`, stay in the region.
@@ -2339,6 +2384,8 @@ impl ExitScope {
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Loop { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::LeaveWalk { .. }
             | TirStmtKind::LabeledBlock { .. }
             | TirStmtKind::LetDestructure { .. }
             | TirStmtKind::VariadicForOf { .. } => false,
@@ -2453,9 +2500,27 @@ pub enum TirStmtKind {
     },
     /// `yield &place;` — lends the place to the projection's caller, which
     /// runs the statements past it once its use of the place ends.
-    /// Eliminated by [`crate::projection`] before lowering.
+    /// Eliminated by [`crate::projection`] before lowering, and a walk's by
+    /// [`crate::walk`].
     Yield {
         value: TirExpr,
+        /// What a walk's caller runs where its loop leaves the walk here: the
+        /// drops of the walk's own locals. Empty in a projection, whose caller
+        /// always runs the statements past the `yield`.
+        leave: Box<TirBlock>,
+    },
+    /// `for let v of walk(args) { body }`: `call`, whose arguments are evaluated
+    /// once, then `body` with the local `lent` bound to each place it yields.
+    /// Eliminated by [`crate::walk`], as is [`Self::LeaveWalk`].
+    WalkLoop {
+        call: TirExpr,
+        lent: u32,
+        body: Box<TirBlock>,
+    },
+    /// Stands ahead of a jump out of the [`Self::WalkLoop`] that binds `lent`,
+    /// where the `leave` of the `yield` it is run from goes.
+    LeaveWalk {
+        lent: u32,
     },
     /// `task return expr;` — delivers the async task result without terminating the function.
     /// Eliminated by `synthesis::cm_binding` before lower/optimize phases.
@@ -2619,14 +2684,14 @@ pub struct RowClosing {
 /// `effects` with each variable `rows` solves replaced by its solution, and each
 /// variable in that solution in turn, each effect once. `read` sees every
 /// variable looked up; one with no solution stays as it is.
-pub fn solve_row(
+pub fn solve_row<'r>(
     effects: &[EffectRef],
-    rows: &EffectRows,
+    rows: impl Fn(RowVar) -> Option<&'r Vec<EffectRef>>,
     read: &mut impl FnMut(RowVar),
 ) -> Vec<EffectRef> {
-    fn expand(
+    fn expand<'r>(
         effects: &[EffectRef],
-        rows: &EffectRows,
+        rows: &impl Fn(RowVar) -> Option<&'r Vec<EffectRef>>,
         read: &mut impl FnMut(RowVar),
         expanded: &mut IndexSet<RowVar>,
         out: &mut Vec<EffectRef>,
@@ -2634,7 +2699,7 @@ pub fn solve_row(
         for effect in effects {
             if let Some(var) = effect.as_var() {
                 read(var);
-                if let Some(solution) = rows.get(&var) {
+                if let Some(solution) = rows(var) {
                     if expanded.insert(var) {
                         expand(solution, rows, read, expanded, out);
                     }
@@ -2647,7 +2712,7 @@ pub fn solve_row(
         }
     }
     let mut out = Vec::new();
-    expand(effects, rows, read, &mut IndexSet::default(), &mut out);
+    expand(effects, &rows, read, &mut IndexSet::default(), &mut out);
     out
 }
 
@@ -3039,6 +3104,9 @@ pub struct TirFunction {
     pub method_info: Option<LocalMethodName>,
     pub params: Vec<TirParam>,
     pub return_type: TypeId,
+    /// Whether this is a walk, which yields any number of times. `return_type`
+    /// is what one `yield` lends.
+    pub walks: bool,
     /// The result an `async fn` delivers through `task return`. `None` for a
     /// non-async fn and for a synthesized wrapper. The effect checker reads it
     /// to infer signature resources.
@@ -3809,6 +3877,7 @@ impl TirFunction {
             local_count: u32::try_from(locals.len()).expect("local count fits in u32"),
             locals,
             address_taken_locals: address_taken,
+            walks: false,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,

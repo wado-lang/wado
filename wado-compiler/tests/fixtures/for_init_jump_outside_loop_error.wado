@@ -1,0 +1,10 @@
+// The initializer of a `for` runs before the loop, so a `continue` in it has no
+// loop to continue.
+
+export fn run() {
+    let xs: List<i32> = [1];
+    for let mut i = if xs.len() == 1 { continue; } else { 0 }; i < 2; i += 1 {}
+}
+
+__DATA__
+{"compile_error": ":6:40: analysis error: `continue` outside of a loop"}

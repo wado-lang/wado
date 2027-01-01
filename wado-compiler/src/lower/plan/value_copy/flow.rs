@@ -1322,7 +1322,7 @@ impl<'p, 'a> Body<'p, 'a> {
             }
             TirStmtKind::Expr(e) => self.eval(e),
             TirStmtKind::Return { value: Some(value) }
-            | TirStmtKind::Yield { value }
+            | TirStmtKind::Yield { value, .. }
             | TirStmtKind::TaskReturn { value } => {
                 if let Some(v) = self.eval(value) {
                     self.g.copy(v, self.result);
@@ -1373,6 +1373,9 @@ impl<'p, 'a> Body<'p, 'a> {
                 self.eval(iterable);
                 self.block_value(body);
                 None
+            }
+            TirStmtKind::WalkLoop { .. } | TirStmtKind::LeaveWalk { .. } => {
+                unreachable!("`walk` runs before this phase")
             }
         }
     }

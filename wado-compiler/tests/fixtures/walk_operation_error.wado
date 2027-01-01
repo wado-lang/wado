@@ -1,0 +1,12 @@
+// An operation is answered by a handler's `resume`, which hands over one value.
+
+interface Rows {
+    fn each() -> yield &i32;
+}
+
+export fn run() with Rows {
+    for let _ of Rows::each() {}
+}
+
+__DATA__
+{"compile_error": "cannot be a walk"}

@@ -193,6 +193,7 @@ fn generate_copy_function(
         local_count,
         locals,
         address_taken_locals: IndexSet::default(),
+        walks: false,
         is_cm_binding: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,

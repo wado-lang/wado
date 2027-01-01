@@ -32,6 +32,7 @@ use crate::elaborator::sem::types::{
     CoercionKind, DesugarKind, FallbackSite, MethodDispatch, TypeAnnotations,
 };
 use crate::elaborator::sem::{Fact, ModuleSemantics};
+use crate::entry_name::EntryName;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::InvocationIndex;
 use crate::kiln::request_adapter::inject_kiln_request_adapter;
@@ -795,6 +796,13 @@ impl Semantics {
         )
     }
 
+    /// Whether the `for` at `id` runs its body where a walk yields, in any of
+    /// the walks over it.
+    pub(crate) fn loops_over_walk(&self, id: AstId) -> bool {
+        self.facts_at(ModuleSemantics::DESUGARS, id)
+            .any(|kind| *kind == DesugarKind::ForOfWalk)
+    }
+
     /// Whether a value of `type_id` is move-only in a body whose `affine` type
     /// parameters are `affine_params`.
     pub(crate) fn is_affine(&self, type_id: TypeId, affine_params: &[TypeId]) -> bool {
@@ -973,6 +981,7 @@ impl Semantics {
             DesugarKind::ForOfVariadic => "for_of_variadic",
             DesugarKind::ForOfIterator => "for_of_iterator",
             DesugarKind::ForOfNever => "for_of_never",
+            DesugarKind::ForOfWalk => "for_of_walk",
             DesugarKind::CStyleFor => "c_style_for",
             DesugarKind::While => "while",
             DesugarKind::WhileLetChain => "while_let_chain",
@@ -1603,9 +1612,9 @@ impl<'a> Cursor<'a> {
 pub async fn semantics<H: CompilerHost>(
     source: &str,
     host: &H,
-    filename: Option<&str>,
+    entry: impl Into<EntryName>,
 ) -> Semantics {
-    semantics_for_world(source, host, filename, None, InvocationIndex::new()).await
+    semantics_for_world(source, host, entry, None, InvocationIndex::new()).await
 }
 
 /// [`semantics`] with the target world and kiln redirects threaded through, so a
@@ -1619,14 +1628,15 @@ pub async fn semantics<H: CompilerHost>(
 pub async fn semantics_for_world<H: CompilerHost>(
     source: &str,
     host: &H,
-    filename: Option<&str>,
+    entry: impl Into<EntryName>,
     target_world: Option<&str>,
     invocations: InvocationIndex,
 ) -> Semantics {
+    let entry = entry.into();
     semantics_for_world_erased(
         source,
         &ErasedHost::new(host),
-        filename,
+        entry.text(),
         target_world,
         invocations,
     )

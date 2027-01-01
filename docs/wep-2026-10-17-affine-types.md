@@ -684,6 +684,9 @@ which leaves two owners.
 
 ### `for-of` dispatches to `ForOf`
 
+> Superseded by [WEP: Walks](./wep-2026-12-31-walks.md#three-traits): a loop over
+> `move xs` calls `WalkMove`, and `ForOf` goes.
+
 `for-of` is syntax, and like `+` it dispatches to a trait named for it:
 
 ```wado

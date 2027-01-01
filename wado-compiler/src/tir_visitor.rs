@@ -65,6 +65,7 @@ pub trait TirMutVisitor {
             local_count: _,
             locals,
             address_taken_locals: _,
+            walks: _,
             is_cm_binding: _,
             is_cm_export: _,
             inline_hint: _,
@@ -236,9 +237,20 @@ pub trait TirMutVisitor {
                 self.visit_pattern(pattern);
                 self.visit_expr(value);
             }
-            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
+            TirStmtKind::TaskReturn { value } => self.visit_expr(value),
+            TirStmtKind::Yield { value, leave } => {
                 self.visit_expr(value);
+                self.visit_block(leave);
             }
+            TirStmtKind::WalkLoop {
+                call,
+                lent: _,
+                body,
+            } => {
+                self.visit_expr(call);
+                self.visit_block(body);
+            }
+            TirStmtKind::LeaveWalk { lent: _ } => {}
             TirStmtKind::VariadicForOf {
                 iterable,
                 binding_name: _,
@@ -669,9 +681,16 @@ pub trait TirRefVisitor {
                 self.visit_pattern(pattern);
                 self.visit_expr(value);
             }
-            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
+            TirStmtKind::TaskReturn { value } => self.visit_expr(value),
+            TirStmtKind::Yield { value, leave } => {
                 self.visit_expr(value);
+                self.visit_block(leave);
             }
+            TirStmtKind::WalkLoop { call, body, .. } => {
+                self.visit_expr(call);
+                self.visit_block(body);
+            }
+            TirStmtKind::LeaveWalk { .. } => {}
             TirStmtKind::VariadicForOf { iterable, body, .. } => {
                 self.visit_expr(iterable);
                 self.visit_block(body);
@@ -931,9 +950,17 @@ pub fn opt_walk_stmt(visitor: &mut impl TirOptVisitor, stmt: &mut TirStmt) -> bo
         }
         TirStmtKind::Loop { body } => visitor.visit_block(body),
         TirStmtKind::LabeledBlock { block, .. } => visitor.visit_block(block),
-        TirStmtKind::Continue => false,
-        TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
-            visitor.visit_expr(value)
+        TirStmtKind::Continue | TirStmtKind::LeaveWalk { .. } => false,
+        TirStmtKind::TaskReturn { value } => visitor.visit_expr(value),
+        TirStmtKind::Yield { value, leave } => {
+            let mut changed = visitor.visit_expr(value);
+            changed |= visitor.visit_block(leave);
+            changed
+        }
+        TirStmtKind::WalkLoop { call, body, .. } => {
+            let mut changed = visitor.visit_expr(call);
+            changed |= visitor.visit_block(body);
+            changed
         }
         TirStmtKind::VariadicForOf { iterable, body, .. } => {
             let mut changed = visitor.visit_expr(iterable);
@@ -1120,9 +1147,13 @@ pub fn stmt_has_break_to(label: &str, stmt: &TirStmt) -> bool {
         TirStmtKind::Loop { body } | TirStmtKind::LabeledBlock { block: body, .. } => {
             block_has_break_to(label, body)
         }
-        TirStmtKind::Continue => false,
-        TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
-            expr_has_break_to(label, value)
+        TirStmtKind::Continue | TirStmtKind::LeaveWalk { .. } => false,
+        TirStmtKind::TaskReturn { value } => expr_has_break_to(label, value),
+        TirStmtKind::Yield { value, leave } => {
+            expr_has_break_to(label, value) || block_has_break_to(label, leave)
+        }
+        TirStmtKind::WalkLoop { call, body, .. } => {
+            expr_has_break_to(label, call) || block_has_break_to(label, body)
         }
         TirStmtKind::VariadicForOf { iterable, body, .. } => {
             expr_has_break_to(label, iterable) || block_has_break_to(label, body)
@@ -1338,7 +1369,11 @@ impl<F: Fn(u32) -> u32> TirMutVisitor for RemapLocals<F> {
         | TirStmtKind::VariadicForOf {
             binding_local: local_index,
             ..
-        } = &mut stmt.kind
+        }
+        | TirStmtKind::WalkLoop {
+            lent: local_index, ..
+        }
+        | TirStmtKind::LeaveWalk { lent: local_index } = &mut stmt.kind
         {
             *local_index = (self.map)(*local_index);
         }

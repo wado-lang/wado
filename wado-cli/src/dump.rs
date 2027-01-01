@@ -6,7 +6,7 @@ use wado_compiler::world_registry::DEFAULT_WORLD;
 use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
-use crate::compile::{Settled, entry_profile, load_nearest_manifest, load_source};
+use crate::compile::{Settled, entry_name, entry_profile, load_nearest_manifest, load_source};
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, DeveloperKnobOpt, GraphKnobOpt, GraphKnobs, HostKnobOpt,
     HostKnobs,
@@ -400,7 +400,7 @@ async fn run_single(opts: &DumpOptions, input: &str) -> Result<(), CliExit> {
     let result = wado_compiler::dump_with_options(
         &source,
         &host,
-        Some(input),
+        entry_name(path).map_err(CliExit::error)?,
         options,
         opts.inline_decisions.as_deref(),
     )

@@ -1,0 +1,24 @@
+// A trait's `yield &T` binds its implementations: a loop through the bound
+// walks what a projection would lend once.
+
+trait Numbers with () {
+    fn numbers(&self) -> yield &i32;
+}
+
+struct Cell { n: i32 }
+
+impl Numbers for Cell {
+    fn numbers(&self) -> &i32 {
+        yield &self.n;
+    }
+}
+
+test {
+    let _c = Cell { n: 1 };
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":11:8: analysis error: method `numbers` lends its result, but `Numbers` yields each"
+}

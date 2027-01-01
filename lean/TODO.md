@@ -12,13 +12,9 @@
 
 - [ ] A run of `update` calls is proved only where every call's input is
   nonempty: an empty call is not shown to keep the stream as it was.
-- [ ] A run of `update` calls over a whole valid stream, raw, zlib or gzip, is
-  not shown to end it with no call failing. So its agreement with `inflateAt`,
-  `zlibAt` or `gzipAt` covers only a run that does.
 - [ ] A gzip member streamed under a `window_bits` below 15 is not shown to
-  decode what `gzipAt` writes. Its calls are proved to follow the spec's blocks
-  under that window, but no proof relates a run under a smaller window to one
-  under 32 KiB.
+  end with no call failing, even where no distance in it reaches past that
+  window.
 - [ ] A fast decoder, proved equal to the spec one
 - [ ] The proofs bound the heap's frontier by every block handed out so far:
   no proof shows the allocator reusing a block given back. So a theorem over

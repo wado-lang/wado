@@ -1146,7 +1146,7 @@ impl<'t, 's> Walker<'t, 's> {
             }
             TirStmtKind::Expr(value)
             | TirStmtKind::TaskReturn { value }
-            | TirStmtKind::Yield { value } => {
+            | TirStmtKind::Yield { value, .. } => {
                 self.walk(value);
                 false
             }
@@ -1160,6 +1160,11 @@ impl<'t, 's> Walker<'t, 's> {
                 }
                 true
             }
+            TirStmtKind::WalkLoop { call, lent, body } => {
+                self.walk(call);
+                self.visit_loop(body, Some(self.own_var(*lent)))
+            }
+            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
             TirStmtKind::If {
                 condition,
                 then_block,

@@ -1654,7 +1654,7 @@ fn binding_performed_effects(
     annotations: Option<&TypeAnnotations>,
     index: &EffectIndex,
     binding: &EffectHandlerBinding,
-    rows: &Rows,
+    rows: &Rows<'_>,
 ) -> IndexMap<DeclaredHead, Vec<EffectRef>> {
     let mut performed: IndexMap<DeclaredHead, Vec<EffectRef>> = IndexMap::default();
     for facts in annotations
@@ -2133,7 +2133,7 @@ fn walk_early<R>(
     decls: &OwnedEffectData,
     module: &ModuleSource,
     solved: &EffectRows,
-    walk: impl FnOnce(&mut SemEffectWalker<'_>) -> R,
+    walk: impl FnOnce(&mut SemEffectWalker<'_, '_>) -> R,
 ) -> Option<R> {
     let index = decls.index(facts.types, facts.resolutions, facts.cm_registry);
     let mut found = Vec::new();
@@ -2148,7 +2148,7 @@ fn walk_early<R>(
         out: &mut found,
         closures: ClosureEffects::default(),
         collecting: None,
-        rows: Rows::starting_from(solved.clone()),
+        rows: Rows::over(solved),
         reach: BodyReach::default(),
     };
     let answer = walk(&mut walker);
@@ -2539,7 +2539,7 @@ fn call_site_effects(
     callee: &Expr,
     id: AstId,
     args: &[Expr],
-    rows: &Rows,
+    rows: &Rows<'_>,
 ) -> Vec<CalleeEffects> {
     let bare = |name: String, declared: Vec<EffectRef>| CalleeEffects {
         name,
@@ -2627,7 +2627,7 @@ fn dispatch_effects(
     self_in_args: bool,
     receiver: Option<&Expr>,
     args: &[Expr],
-    rows: &Rows,
+    rows: &Rows<'_>,
 ) -> (Resolved, OperationDemands) {
     // A synthesized template (a derived method) is a method of the type it is
     // derived for, so it takes `self`.
@@ -2713,7 +2713,7 @@ impl BodyFacts for Semantics {
 type ClosureEffects = IndexMap<AstId, Vec<EffectRef>>;
 
 /// Walks a function body, checking that each call's required effects are held.
-struct SemEffectWalker<'a> {
+struct SemEffectWalker<'a, 'r> {
     sem: &'a dyn BodyFacts,
     annotations: Option<&'a TypeAnnotations>,
     index: &'a EffectIndex<'a>,
@@ -2737,7 +2737,7 @@ struct SemEffectWalker<'a> {
     /// the body to perform beyond `current`, reported as nothing missing.
     collecting: Option<IndexSet<EffectRef>>,
     /// What each effect variable this body's calls instantiated stands for.
-    rows: Rows,
+    rows: Rows<'r>,
     /// The calls this body makes and its handler scopes, for what each scope
     /// leaves out.
     reach: BodyReach,
@@ -2794,7 +2794,7 @@ impl EffectIndex<'_> {
         &self,
         func_ref: &FunctionRef,
         receiver_types: &[TypeId],
-        rows: &Rows,
+        rows: &Rows<'_>,
     ) -> Brought {
         let mut brought = Brought::default();
         let Some(method_info) = func_ref.method_info.as_ref() else {
@@ -2935,7 +2935,7 @@ impl EffectIndex<'_> {
     /// `id` as an impl may name it, with its arguments: itself, then what it
     /// refers to and each base down that type's newtype chain, whose impls it
     /// takes where it has none.
-    fn spellings(&self, id: TypeId, rows: &Rows) -> Vec<FqTypeName> {
+    fn spellings(&self, id: TypeId, rows: &Rows<'_>) -> Vec<FqTypeName> {
         self.types
             .newtype_chain(self.types.peel_refs(id))
             .map(|link| self.spelled_solved(link, rows))
@@ -2945,7 +2945,7 @@ impl EffectIndex<'_> {
     /// `id` spelled with its rows, each effect variable in them replaced by
     /// what `rows` solved it to: an impl names no variable. One left unsolved
     /// stands for the empty row, as it does once the check is done.
-    fn spelled_solved(&self, id: TypeId, rows: &Rows) -> FqTypeName {
+    fn spelled_solved(&self, id: TypeId, rows: &Rows<'_>) -> FqTypeName {
         rows.spelled(&spelled_with_bounds(self.types, id))
     }
 
@@ -3128,7 +3128,12 @@ impl EffectIndex<'_> {
     /// performs: what its methods declare, an effect parameter of the impl
     /// closed over the handler's type arguments as a dispatch to one of the
     /// methods closes it.
-    fn installed_effects(&self, block: DefId, handler: TypeId, rows: &Rows) -> IndexSet<EffectRef> {
+    fn installed_effects(
+        &self,
+        block: DefId,
+        handler: TypeId,
+        rows: &Rows<'_>,
+    ) -> IndexSet<EffectRef> {
         let declared: Vec<EffectRef> = self.block_effects[&block].iter().cloned().collect();
         let defs = self.resolutions.defs();
         let bounds = defs
@@ -3257,7 +3262,7 @@ fn resolve_effect_params(
     receiver: Option<&Expr>,
     args: &[Expr],
     brought: &Brought,
-    rows: &Rows,
+    rows: &Rows<'_>,
 ) -> Resolved {
     let type_table = sem.types();
     let skip = usize::from(is_method && !param_types.is_empty());
@@ -3416,7 +3421,7 @@ fn pair_effects(
     types: &TypeTable,
     declared: TypeId,
     actual: TypeId,
-    rows: &Rows,
+    rows: &Rows<'_>,
     met: &mut IndexMap<EffectParam, Option<IndexSet<EffectRef>>>,
 ) {
     types.zip_rows(declared, actual, true, &mut |de, ae| {
@@ -3441,7 +3446,7 @@ fn brought_by_call(
     annotations: Option<&TypeAnnotations>,
     callee: AstId,
     site: AstId,
-    rows: &Rows,
+    rows: &Rows<'_>,
 ) -> Brought {
     let mut brought = Brought::default();
     let Some(slots) = index.fn_bound_traits.get(&callee) else {
@@ -3532,7 +3537,7 @@ fn type_arg_at<'a>(args: &'a [FqTypeName], path: &[usize]) -> Option<&'a FqTypeN
     Some(arg)
 }
 
-impl SemEffectWalker<'_> {
+impl SemEffectWalker<'_, '_> {
     fn report_missing(&mut self, effects: &[EffectRef], callee: &str, span: Span) {
         self.report_missing_as(effects, callee, span, EffectFault::Missing);
     }
@@ -3589,7 +3594,7 @@ impl SemEffectWalker<'_> {
     }
 }
 
-impl AstVisitor<'_> for SemEffectWalker<'_> {
+impl AstVisitor<'_> for SemEffectWalker<'_, '_> {
     fn visit_stmt(&mut self, stmt: &Stmt) {
         // A clause may perform no effect at all, which the purity check
         // reports; a missing effect there would be the same fault twice.
@@ -3698,7 +3703,7 @@ impl AstVisitor<'_> for SemEffectWalker<'_> {
     }
 }
 
-impl SemEffectWalker<'_> {
+impl SemEffectWalker<'_, '_> {
     /// Check what `expr` demands where it is a call, its arguments already
     /// walked, solving the variables its type carries out.
     fn check_call(&mut self, expr: &Expr) {
@@ -3759,7 +3764,7 @@ impl SemEffectWalker<'_> {
     }
 }
 
-impl SemEffectWalker<'_> {
+impl SemEffectWalker<'_, '_> {
     /// Run `walk` holding `granted` besides what is held already.
     fn walk_granted(
         &mut self,
@@ -3907,27 +3912,44 @@ impl SemEffectWalker<'_> {
 /// What each effect variable a body's calls minted is solved to so far, and
 /// which solutions the walk has read.
 #[derive(Default)]
-struct Rows {
+struct Rows<'a> {
+    /// The solutions a walk part way through a body starts from. They are
+    /// borrowed: such a walk runs for each call, and they grow with the body.
+    before: Option<&'a EffectRows>,
+    /// Those the walk grew, each in place of the one in `before`.
     solved: EffectRows,
     /// Each variable read, with the length its solution had when first read.
     reads: RefCell<IndexMap<RowVar, Option<usize>>>,
 }
 
-impl Rows {
+impl<'a> Rows<'a> {
     fn starting_from(solved: EffectRows) -> Self {
         Self {
             solved,
-            reads: RefCell::default(),
+            ..Self::default()
         }
+    }
+
+    fn over(before: &'a EffectRows) -> Self {
+        Self {
+            before: Some(before),
+            ..Self::default()
+        }
+    }
+
+    fn solution(&self, var: RowVar) -> Option<&Vec<EffectRef>> {
+        self.solved
+            .get(&var)
+            .or_else(|| self.before.and_then(|before| before.get(&var)))
     }
 
     /// `effects` with each variable replaced by what it is solved to so far.
     fn row(&self, effects: &[EffectRef]) -> Vec<EffectRef> {
-        solve_row(effects, &self.solved, &mut |var| {
+        solve_row(effects, |var| self.solution(var), &mut |var| {
             self.reads
                 .borrow_mut()
                 .entry(var)
-                .or_insert_with(|| self.solved.get(&var).map(Vec::len));
+                .or_insert_with(|| self.solution(var).map(Vec::len));
         })
     }
 
@@ -3946,7 +3968,11 @@ impl Rows {
     /// call site may resolve through several dispatches, each adding what it
     /// brings.
     fn widen(&mut self, var: RowVar, effects: &[EffectRef]) -> bool {
-        let row = self.solved.entry(var).or_default();
+        let before = self.before.and_then(|before| before.get(&var));
+        let row = self
+            .solved
+            .entry(var)
+            .or_insert_with(|| before.cloned().unwrap_or_default());
         let had = row.len();
         for effect in effects {
             if !row.contains(effect) {
@@ -4033,7 +4059,7 @@ impl Rows {
         self.reads
             .borrow()
             .keys()
-            .all(|var| self.solved.contains_key(var))
+            .all(|&var| self.solution(var).is_some())
     }
 
     /// Every variable a settled body's walk read is solved: each is minted by a
@@ -4042,7 +4068,7 @@ impl Rows {
         let reads = self.reads.borrow();
         let unsolved: Vec<&RowVar> = reads
             .keys()
-            .filter(|var| !self.solved.contains_key(*var))
+            .filter(|var| self.solution(**var).is_none())
             .collect();
         assert!(
             unsolved.is_empty(),
@@ -4056,7 +4082,7 @@ impl Rows {
         self.reads
             .borrow()
             .iter()
-            .all(|(var, len)| self.solved.get(var).map(Vec::len) == *len)
+            .all(|(&var, len)| self.solution(var).map(Vec::len) == *len)
     }
 }
 

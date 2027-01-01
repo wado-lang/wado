@@ -221,6 +221,7 @@ fn method(
         params,
         params_span: span,
         return_type: Some(return_type),
+        walks: false,
         effects: Vec::new(),
         effects_source: EffectsSource::Written,
         holds_contracts_of: None,

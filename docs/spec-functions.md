@@ -533,7 +533,8 @@ The projection is lent its receiver and its arguments until the use of the place
 ends. It then resumes after its `yield` and runs to its end. The use ends with
 the call the place is lent to, with the read of it, or with the write into it.
 Leaving it by `return`, `break`, `continue` or `?` ends it too, and a trap does
-not.
+not. Where what the projection was lent drops as well, the projection finishes
+first.
 
 <!-- {"fixture":"projection_finishes_after_the_use.wado"} -->
 

@@ -468,6 +468,11 @@ statement: it leaves an enclosing [labeled block](#labeled-blocks), and is how
 to leave more than the innermost loop. A closure body starts its own loop scope,
 so a loop around a closure binds nothing written inside it.
 
+What a loop evaluates once, before its first turn, is outside it: the
+initializer of a `for`, and the iterable of a for-of. A `break` or `continue`
+there belongs to the loop around, and is an error where there is none. A
+condition or an update runs each turn, so one there belongs to the loop itself.
+
 ## Labeled Blocks
 
 A labeled block is a named block that `break LABEL` leaves from anywhere inside

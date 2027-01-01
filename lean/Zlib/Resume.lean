@@ -268,20 +268,20 @@ theorem copy_add (h r : Nat) (e : Env) (s : State) : copy (h + r) e s = (copy h 
 so what follows it there starts where it ended. -/
 theorem resume {m : Dec α} (hm : Extends m m) {k : α → Dec β} {input more : ByteArray} {w : Nat} {s s' : State}
     {a : α} (h : m ⟨input, w⟩ s = .ok a s') : (m >>= k) ⟨input ++ more, w⟩ s = k a ⟨input ++ more, w⟩ s' := by
-  rw [Dec.bind_run, hm input more w s a s' h]
+  rw [Dec.bind_run, hm.ok h]
 
 theorem symbol_ext (lit dist : Huffman) : Extends (symbol lit dist) (symbol lit dist) := by
   unfold symbol; ext_steps
 
 theorem codesRest_ext (lit dist : Huffman) : Extends (codesRest lit dist) (codesRest lit dist) := by
-  intro input more w s a s' h
-  rw [codesRest_eq] at h ⊢
-  exact Extend.codes_ext lit dist _ _ (by simp only [left, ByteArray.size_append]; omega) input more w s a s' h
+  intro input more w s h
+  simp only [codesRest_eq] at h ⊢
+  exact Extend.codes_ext lit dist _ _ (by simp only [left, ByteArray.size_append]; omega) input more w s h
 
 theorem rest_ext : Extends rest rest := by
-  intro input more w s a s' h
-  rw [rest_eq] at h ⊢
-  exact Extend.blocks_ext _ _ (by simp only [left, ByteArray.size_append]; omega) input more w s a s' h
+  intro input more w s h
+  simp only [rest_eq] at h ⊢
+  exact Extend.blocks_ext _ _ (by simp only [left, ByteArray.size_append]; omega) input more w s h
 
 /-- After a block's header, its body and what follows it. -/
 theorem rest_head {input more : ByteArray} {w : Nat} {s s1 s2 : State} {final btype : Nat}

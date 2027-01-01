@@ -1350,8 +1350,11 @@ impl<'a> PatternLowerer<'a> {
             TirStmtKind::Continue => {
                 out.push(TirStmt::new(TirStmtKind::Continue, stmt.span));
             }
-            TirStmtKind::TaskReturn { .. } | TirStmtKind::Yield { .. } => {
-                unreachable!("synthesis and `projection` run before this phase")
+            TirStmtKind::TaskReturn { .. }
+            | TirStmtKind::Yield { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::LeaveWalk { .. } => {
+                unreachable!("synthesis, `walk` and `projection` run before this phase")
             }
             TirStmtKind::VariadicForOf { .. } => {
                 unreachable!("VariadicForOf should be expanded during monomorphization")

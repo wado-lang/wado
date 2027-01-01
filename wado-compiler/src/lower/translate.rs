@@ -1827,8 +1827,11 @@ impl FunctionTranslator<'_, '_> {
             TirStmtKind::Return { value } => StmtKind::Return {
                 value: value.as_ref().map(|v| self.convert_returned_operand(v)),
             },
-            TirStmtKind::TaskReturn { .. } | TirStmtKind::Yield { .. } => {
-                unreachable!("synthesis and `projection` run before this phase")
+            TirStmtKind::TaskReturn { .. }
+            | TirStmtKind::Yield { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::LeaveWalk { .. } => {
+                unreachable!("synthesis, `walk` and `projection` run before this phase")
             }
             TirStmtKind::If {
                 condition,

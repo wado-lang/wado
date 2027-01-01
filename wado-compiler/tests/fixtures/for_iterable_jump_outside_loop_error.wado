@@ -1,0 +1,10 @@
+// The iterable of a `for` is evaluated before the loop, so a `break` in it has
+// no loop to leave.
+
+export fn run() {
+    let xs: List<i32> = [1];
+    for let _ of (if xs.len() == 1 { break; } else { xs }) {}
+}
+
+__DATA__
+{"compile_error": ":6:38: analysis error: `break` outside of a loop"}

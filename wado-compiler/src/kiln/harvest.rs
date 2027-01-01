@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 
 use crate::ast::{ImportAttributes, Module, UseDecl};
 use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
+use crate::entry_name::EntryName;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{
     ClauseFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
@@ -15,8 +16,8 @@ use crate::loader::{
     LoadError, refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs,
 };
 use crate::module_path::{
-    canonicalize_entry_point, decl_file_of, entry_dir_of, relative_from, resolve_import_with_entry,
-    resolve_module_path,
+    canonicalize_entry_point, decl_file_of, entry_dir_of, module_parent_dir, relative_from,
+    resolve_import_with_entry, resolve_module_path,
 };
 use crate::module_source::{
     ModuleSource, ModuleSourceInterner, PackageHost, PackageId, is_bundled_specifier,
@@ -219,8 +220,8 @@ impl Harvest {
         };
         let root = key
             .strip_suffix(&inside)
-            .expect("a module's key ends in its path inside its package")
-            .trim_end_matches('/');
+            .expect("a module's key ends in its path inside its package");
+        let root = module_parent_dir(root);
         ClausePackage::new(relative_from(manifest_root, root), package.coordinate)
     }
 
@@ -312,7 +313,7 @@ impl Harvest {
 )]
 pub async fn harvest_module_graph<L>(
     entry_key: &str,
-    entry_identity: &str,
+    entry_identity: &EntryName,
     entry_ast: Module,
     settled: &IndexSet<String>,
     redirects: &InvocationIndex,
@@ -323,6 +324,7 @@ pub async fn harvest_module_graph<L>(
 where
     L: AsyncFn(&str, Option<Integrity>) -> Result<String, Unloaded>,
 {
+    let entry_identity = entry_identity.text().expect("a walked entry is named");
     let mut modules = IndexMap::<String, Module>::default();
     let mut identities = IndexMap::<String, String>::default();
     let mut packages = IndexMap::<String, Option<String>>::default();
@@ -709,7 +711,7 @@ mod tests {
     /// The walk with no dependencies, every module in no package.
     async fn walk(
         entry_key: &str,
-        entry_identity: &str,
+        entry_identity: &'static str,
         entry_ast: Module,
         settled: &IndexSet<String>,
         load: impl AsyncFn(&str, Option<Integrity>) -> Result<String, Unloaded>,
@@ -717,7 +719,7 @@ mod tests {
         let dependencies = DependencyIndex::default();
         harvest_module_graph(
             entry_key,
-            entry_identity,
+            &EntryName::from(Some(entry_identity)),
             entry_ast,
             settled,
             &InvocationIndex::default(),
@@ -800,10 +802,10 @@ mod tests {
     /// answered with `/out/calc.wado`.
     fn walk_from_calc(sources: &'static [(&'static str, &'static str)]) -> Harvest {
         let mut redirects = InvocationIndex::default();
-        redirects.insert("./main.wado", "./Calc.g4", "kiln:/out/calc.wado");
+        redirects.insert("main.wado", "./Calc.g4", "kiln:/out/calc.wado");
         block_on(harvest_module_graph(
             "./src/main.wado",
-            "./main.wado",
+            &EntryName::from(Some("./main.wado")),
             ast_of("use calc from \"./Calc.g4\" with { generator: { module: \"lib:gale\" } };\n"),
             &IndexSet::default(),
             &redirects,
@@ -883,7 +885,7 @@ mod tests {
 
         assert_eq!(harvest.modules.len(), 2);
         // The back-reference keeps the entry's pinned identity.
-        assert_eq!(harvest.identities.get("./src/a.wado").unwrap(), "./a.wado");
+        assert_eq!(harvest.identities.get("./src/a.wado").unwrap(), "a.wado");
     }
 
     #[test]
@@ -1001,7 +1003,7 @@ mod tests {
         ];
         let harvest = block_on(harvest_module_graph(
             "./main.wado",
-            "./main.wado",
+            &EntryName::from(Some("./main.wado")),
             ast_of(
                 "use { l } from \"lib:shapes\";\n\
                  use { p } from \"lib:shapes/src/point.wado\";\n\
