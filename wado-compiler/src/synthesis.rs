@@ -2,8 +2,9 @@
 //! `Ord` for enums, `Inspect` / `Display` fallback impls, a template shape's
 //! per-hole formatting bridge, and Component Model import / export adapters.
 //! What emits a trait call runs pre-monomorphize, so the call resolves to a
-//! concrete implementation there. What needs concrete types, a type's reflect
-//! bridges or a worker's entries, runs after it.
+//! concrete implementation there. What needs concrete types runs after it: a
+//! type's reflect bridges, a worker's entries, the drops of affine values, and
+//! the Component Model's async and resource primitives.
 
 pub mod affine_drop;
 pub mod cm_binding;

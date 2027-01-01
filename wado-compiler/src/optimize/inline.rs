@@ -2042,12 +2042,12 @@ fn never_spliced(func: &NirFunction, type_table: &TypeTable) -> Option<Basis> {
         InlineHint::Auto | InlineHint::Hint => {}
     }
     // A CM binding is an ABI bridge between Wado GC types and CM linear memory,
-    // and has to stay a function of its own.
+    // and has to stay a function of its own unless synthesis forced it in.
     if func.is_cm_binding {
         return Some(Basis::CmBinding);
     }
     // A `!`-returning body is an error/abort path: never hot, nothing to gain.
-    (func.diverges(type_table)).then_some(Basis::Diverges)
+    func.diverges(type_table).then_some(Basis::Diverges)
 }
 
 /// The threshold `func`'s own hint puts it under. An `#[inline]` hint raises it

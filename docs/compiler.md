@@ -115,11 +115,12 @@ Synthesis generates the TIR the user does not write:
   monomorphization, the installed handlers become a hidden argument of each
   function that may need them
   ([WEP: Handler Context](./wep-2026-12-26-handler-context.md)).
-- Resource drops. An owned Component Model resource that is still owned at the
-  end of its scope gets a `resource.drop`
+- Resource drops, inserted after monomorphization. An owned Component Model
+  resource that is still owned at the end of its scope gets a `resource.drop`
   ([WEP: Resource Lifecycle](./wep-2026-01-12-resource-lifecycle.md)).
 - Component Model boundary adapters: lift, lower, async export, and every
-  canonical operation, as ordinary TIR
+  canonical operation, as ordinary TIR. The operations on streams, futures and
+  resources are bound after monomorphization
   ([WEP: CM Binding Synthesis](./wep-2026-02-15-cm-binding-synthesis.md)).
 
 ## Link and Monomorphize

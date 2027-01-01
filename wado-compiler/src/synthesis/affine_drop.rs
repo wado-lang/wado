@@ -592,7 +592,9 @@ fn with_flat_affine_types<R>(
 
 /// Elaborate the drops of the functions of `flat` from `first` on, the ones
 /// ahead of it elaborated already. Every type is known by now, a generic body's
-/// included (WEP: Affine Types).
+/// included (WEP: Affine Types). `WithHandler` has desugared, so a handler held
+/// by value drops after the `with` restores the handler it shadowed, on every
+/// path out.
 pub fn elaborate_affine_drops(flat: &mut FlatPackage, first: usize, generics: &Generics) {
     let glue_functions = with_flat_affine_types(flat, generics, |affine_types| {
         elaborate_functions(flat, first, affine_types)
@@ -618,7 +620,7 @@ fn elaborate_functions(
             .collect(),
     };
     for func_rc in &flat.functions[first..] {
-        // A CM binding hands each handle over by hand.
+        // Synthesis writes what a CM binding does with each handle it holds.
         if func_rc.borrow().is_cm_binding {
             continue;
         }

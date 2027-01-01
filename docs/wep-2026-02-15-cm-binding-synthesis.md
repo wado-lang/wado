@@ -25,6 +25,10 @@ codegen like any other function. So the optimizer can inline a small binding and
 fold its branches, and codegen knows nothing about lifting or lowering.
 `wado dump` shows the whole CM glue as TIR.
 
+An operation on a stream, a future or a resource is bound after monomorphization
+instead, in every function alike: a generic body names its payload by a type
+parameter until then.
+
 ### Lifting and lowering follow the type
 
 The synthesizer recurses into a type's structure, so no type has a converter of
@@ -156,12 +160,17 @@ one body: `task.return` hands a resource result to the host, so the same value
 cannot also be returned.
 
 So the delivery lives in a copy. `split_task_entry` clones the user's function
-as `$cm_task_entry__<name>`, `expand_task_returns_in_func` rewrites the copy's
-`task return` statements into the canonical calls, and the export binding calls
-the copy. DCE drops whichever copy nothing reaches.
+as `$cm_task_entry__<name>`, and the export binding calls the copy. DCE drops
+whichever copy nothing reaches.
+
+Each `task return` of the copy calls `$cm_task_delivery__<name>`, a CM binding
+that lowers the value and makes the canonical call. The user's code and the
+handling of CM memory so stay in separate functions, and drop elaboration skips
+a CM binding alone. The inliner always splices the delivery: most sites name the
+case they deliver, which folds the others away.
 
 The user's own function keeps its `task return` statements for
-`reduce_unexpanded_task_returns`, which runs after export synthesis. There each
+`reduce_undelivered_task_returns`, which runs after export synthesis. There each
 `task return value` becomes a binding into an `Option` slot, and the body ends
 by returning what it bound. It traps if it reaches the end having delivered
 nothing, which for the task entry is a CM protocol error either way. The
