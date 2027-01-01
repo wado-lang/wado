@@ -2,7 +2,7 @@
 //! stands for.
 
 use { HashMap } from "core:collections";
-use { collapse, Cursor, is_space } from "./cursor.wado";
+use { AttributeLiteral, collapse, Cursor, is_space } from "./cursor.wado";
 use { Fault } from "./error.wado";
 use { ExternalId } from "./model.wado";
 
@@ -22,6 +22,8 @@ internal struct Entities {
     /// An external subset or a parameter entity may hold others, unless the
     /// document declares itself `standalone`.
     internal complete: bool = true,
+    /// Whether names are read as Namespaces in XML has them.
+    internal namespaces: bool,
     internal max_expansion: i32,
     /// How many bytes entities and default attributes have added.
     internal expansion: i32 = 0,
@@ -88,17 +90,16 @@ impl Entities {
         return Result::Err(Fault { message, at });
     }
 
-    /// Reads a quoted attribute value and normalizes it. `tokenized` says its
-    /// type is declared, and not as CDATA.
-    internal fn attribute_value(&mut self, c: &mut Cursor, tokenized: bool) -> Result<StrSlice, Fault> {
-        let at = c.at;
-        let raw = c.quoted()?;
-        let plain = !raw.bytes().any(&|b| b == b'&' || b == b'<' || b < b' ');
+    /// The normalized value of `literal`. `tokenized` says its type is declared,
+    /// and not as CDATA.
+    internal fn attribute_value(&mut self, literal: AttributeLiteral, tokenized: bool) -> Result<StrSlice, Fault> {
+        let AttributeLiteral { text, at } = literal;
+        let plain = !text.bytes().any(&|b| b == b'&' || b < b' ');
         let value = if plain {
-            raw;
+            text;
         } else {
-            let mut out = String::with_capacity(raw.len());
-            self.append_value(&mut out, raw, &[], c.namespaces).map_err(&|e| Fault { message: e.message, at })?;
+            let mut out = String::with_capacity(text.len());
+            self.append_value(&mut out, text, &[]).map_err(&|e| Fault { message: e.message, at })?;
             out.as_str_slice();
         };
         if !tokenized {
@@ -109,22 +110,14 @@ impl Entities {
         return Result::Ok(collapse(value, &|b| b == b' ').as_str_slice());
     }
 
-    /// Appends the normalized `text`, which the entities `open` led to.
-    fn append_value(
-        &mut self,
-        out: &mut String,
-        text: StrSlice,
-        open: &List<StrSlice>,
-        namespaces: bool,
-    ) -> Result<(), Fault> {
-        let mut c = Cursor { text, namespaces };
+    /// Appends the normalized `text`, which the entities `open` led to and whose
+    /// syntax was checked.
+    fn append_value(&mut self, out: &mut String, text: StrSlice, open: &List<StrSlice>) -> Result<(), Fault> {
+        let mut c = Cursor { text, namespaces: self.namespaces };
         while !c.at_end() {
             let start = c.at;
             let b = c.peek();
             c.at += 1;
-            if b == b'<' {
-                return c.fail("an attribute value holds `<`");
-            }
             if is_space(b) {
                 out.push(' ');
                 continue;
@@ -132,7 +125,7 @@ impl Entities {
             if b != b'&' {
                 while !c.at_end() {
                     let next = c.peek();
-                    if next == b'<' || next == b'&' || is_space(next) {
+                    if next == b'&' || is_space(next) {
                         break;
                     }
                     c.at += 1;
@@ -150,9 +143,10 @@ impl Entities {
             match self.resolve(name, &open, start)? {
                 Character(referred) => out.push(referred),
                 Text(replacement) => {
+                    Cursor { text: replacement, namespaces: self.namespaces }.attribute_text(replacement.len())?;
                     let mut inner = open;
                     inner.push(name);
-                    self.append_value(&mut out, replacement, &inner, namespaces)?;
+                    self.append_value(&mut out, replacement, &inner)?;
                 },
                 Skipped(Some(_)) => {
                     return c.fail(`an attribute value refers to the external entity \`${name}\``);

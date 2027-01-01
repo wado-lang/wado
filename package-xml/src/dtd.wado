@@ -2,7 +2,7 @@
 //! and parameter entities are not read.
 
 use { HashMap } from "core:collections";
-use { Cursor } from "./cursor.wado";
+use { AttributeLiteral, Cursor } from "./cursor.wado";
 use { Entities, Entity } from "./entities.wado";
 use { Fault } from "./error.wado";
 use { Doctype, UnparsedEntity } from "./model.wado";
@@ -189,7 +189,6 @@ impl DoctypeReader {
     fn attribute_list(&mut self) -> Result<(), Fault> {
         self.c.expect_space()?;
         let element = self.c.qualified_name()?;
-        let rules = self.rules.get_or_insert(element, Shared::new(AttributeRules {}));
         loop {
             let spaced = self.c.skip_space();
             if self.c.eat(&">") {
@@ -202,13 +201,33 @@ impl DoctypeReader {
             self.c.expect_space()?;
             let tokenized = self.attribute_type()?;
             self.c.expect_space()?;
-            let default = self.default_value(tokenized)?;
-            // "The first declaration is binding and later declarations are
-            // ignored."
-            if self.processing && rules.value.tokenized.try_insert(name, tokenized) && let Some(value) = default {
-                rules.value.defaults.push([name, value]);
-            }
+            let default = self.default_literal()?;
+            self.declare_attribute(element, name, tokenized, default)?;
         }
+    }
+
+    /// Records the declaration, if it counts.
+    fn declare_attribute(
+        &mut self,
+        element: StrSlice,
+        name: StrSlice,
+        tokenized: bool,
+        default: Option<AttributeLiteral>,
+    ) -> Result<(), Fault> {
+        if !self.processing {
+            return Result::Ok(());
+        }
+        // An ignored declaration is still held to naming only declared entities.
+        let value: Option<StrSlice> = match default {
+            Some(literal) => Some(self.entities.attribute_value(literal, tokenized)?),
+            null => null,
+        };
+        let rules = self.rules.get_or_insert(element, Shared::new(AttributeRules {}));
+        // "The first declaration is binding and later declarations are ignored."
+        if rules.value.tokenized.try_insert(name, tokenized) && let Some(value) = value {
+            rules.value.defaults.push([name, value]);
+        }
+        return Result::Ok(());
     }
 
     /// Reads an AttType, and answers whether it is another than CDATA.
@@ -252,14 +271,14 @@ impl DoctypeReader {
     }
 
     /// DefaultDecl ::= '#REQUIRED' | '#IMPLIED' | (('#FIXED' S)? AttValue)
-    fn default_value(&mut self, tokenized: bool) -> Result<Option<StrSlice>, Fault> {
+    fn default_literal(&mut self) -> Result<Option<AttributeLiteral>, Fault> {
         if self.c.eat(&"#REQUIRED") || self.c.eat(&"#IMPLIED") {
             return Result::Ok(null);
         }
         if self.c.eat(&"#FIXED") {
             self.c.expect_space()?;
         }
-        return Result::Ok(Some(self.entities.attribute_value(&mut self.c, tokenized)?));
+        return Result::Ok(Some(self.c.attribute_literal()?));
     }
 
     /// elementdecl ::= '<!ELEMENT' S Name S contentspec S? '>'

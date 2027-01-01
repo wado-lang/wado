@@ -9,6 +9,13 @@ internal variant Reference {
     Entity(StrSlice),
 }
 
+/// An attribute value as written, without its quotes, whose syntax was checked.
+internal struct AttributeLiteral {
+    internal text: StrSlice,
+    /// Where its opening quote is.
+    internal at: i32,
+}
+
 /// Reads `text`, whose line breaks are normalized and whose characters are all
 /// ones XML allows.
 internal struct Cursor {
@@ -204,6 +211,35 @@ impl Cursor {
             return self.until("'", "a quoted value");
         }
         return self.fail("expected a quoted value");
+    }
+
+    /// Reads an attribute value as written, and resolves no reference in it.
+    internal fn attribute_literal(&mut self) -> Result<AttributeLiteral, Fault> {
+        let at = self.at;
+        let text = self.quoted()?;
+        let end = self.at;
+        self.at = at + 1;
+        self.attribute_text(end - 1)?;
+        self.at = end;
+        return Result::Ok(AttributeLiteral { text, at });
+    }
+
+    /// Reads up to `end` what an attribute value may hold, as written or by way
+    /// of an entity.
+    ///
+    /// AttValue ::= '"' ([^<&"] | Reference)* '"' | "'" ([^<&'] | Reference)* "'"
+    internal fn attribute_text(&mut self, end: i32) -> Result<(), Fault> {
+        while self.at < end {
+            let b = self.peek();
+            if b == b'<' {
+                return self.fail("an attribute value holds `<`");
+            }
+            self.at += 1;
+            if b == b'&' {
+                self.reference()?;
+            }
+        }
+        return Result::Ok(());
     }
 
     /// The rest of a reference, its `&` already read.

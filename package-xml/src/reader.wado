@@ -141,7 +141,7 @@ impl Reader {
         return Result::Ok(Reader {
             c,
             standalone: declaration.standalone,
-            entities: Entities { max_expansion: options.max_expansion },
+            entities: Entities { namespaces: options.namespaces, max_expansion: options.max_expansion },
         });
     }
 
@@ -317,7 +317,7 @@ impl Reader {
                 null => false,
             };
             names.push(name);
-            values.push(self.entities.attribute_value(&mut self.c, tokenized)?);
+            values.push(self.entities.attribute_value(self.c.attribute_literal()?, tokenized)?);
         }
         if let Some(i) = first_repeated(&names) {
             return Result::Err(Fault { message: `the attribute \`${names[i]}\` is given twice`, at });

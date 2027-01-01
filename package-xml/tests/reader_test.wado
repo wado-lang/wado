@@ -111,6 +111,13 @@ test "what is not read is reported" {
     ) == "doctype r\nstart r\ntext [x]\nend r";
 }
 
+test "a declaration that does not count is held to the syntax alone" {
+    let unread = "<!DOCTYPE r [<!ENTITY % p SYSTEM 'p'>%p;<!ENTITY e 'x'>";
+    assert events(`${unread}<!ATTLIST r a CDATA '&e;'>]><r/>`) == "doctype r\nstart r\nend r";
+    assert refusal(`${unread}<!ATTLIST r a CDATA '<'>]><r/>`).contains("an attribute value holds `<`");
+    assert refusal(`${unread}<!ATTLIST r a CDATA '&e'>]><r/>`).contains("expected `;`");
+}
+
 test "an undeclared entity is an error once every declaration was read" {
     assert refusal("<r>\n &e;</r>") == "2:2: the entity `e` is not declared";
     assert refusal("<?xml version='1.0' standalone='yes'?><!DOCTYPE r SYSTEM 'r'><r>&e;</r>").contains("not declared");
@@ -181,7 +188,7 @@ test "an error says where it is" {
     assert refusal("<a>\n  <é></b></a>") == "2:8: expected `</é>`, not `</b>`";
     assert refusal("<a>\n\u{1}</a>") == "2:1: XML does not allow this character";
     assert refusal("<a>]]></a>") == "1:6: character data holds `]]>`";
-    assert refusal("<a b='<'/>") == "1:6: an attribute value holds `<`";
+    assert refusal("<a b='<'/>") == "1:7: an attribute value holds `<`";
     assert refusal("<a b='1' b='2'/>") == "1:2: the attribute `b` is given twice";
     assert refusal("") == "1:1: expected the root element";
     assert refusal("<a>") == "1:4: `<a>` has no end tag";
