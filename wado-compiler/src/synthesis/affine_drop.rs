@@ -146,7 +146,7 @@ struct Cx<'a> {
 /// drops, in whose module it goes.
 struct DropGlue {
     called: IndexMap<String, TypeId>,
-    /// The glue that exists already, from elaborating before monomorphization.
+    /// The glue that an earlier elaboration built.
     prebuilt: IndexSet<String>,
 }
 
@@ -1750,13 +1750,7 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
         }
 
         TirStmtKind::VariadicForOf { .. } => {
-            // Type-pack `for` expansion is resolved post-monomorphize; leave its
-            // body untouched (it holds no affine value in practice).
-            let mut stmt = stmt;
-            if let TirStmtKind::VariadicForOf { iterable, .. } = &mut stmt.kind {
-                elab_expr(iterable, true, cx);
-            }
-            out.push(stmt);
+            unreachable!("monomorphization expands a walk over a pack")
         }
     }
 }
@@ -1884,12 +1878,14 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         TirExprKind::Unary { expr: inner, .. }
         | TirExprKind::Convert { expr: inner, .. }
         | TirExprKind::Reinterpret { expr: inner }
-        | TirExprKind::TupleZip { expr: inner }
         | TirExprKind::TupleLen { expr: inner } => {
             elab_expr(inner, consuming, cx);
         }
-        TirExprKind::TupleSpread { .. } => {
-            unreachable!("instantiating a generic body expands every spread before drops")
+        TirExprKind::TupleSpread { .. }
+        | TirExprKind::TupleZip { .. }
+        | TirExprKind::TypePackExpansion { .. }
+        | TirExprKind::VariadicTupleComprehension { .. } => {
+            unreachable!("monomorphization expands a pack before drops")
         }
         // A payload cannot be emptied on its own, so taking it moves the
         // variant it is read from.
@@ -2012,13 +2008,6 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
             if let Some(payload) = payload {
                 elab_expr(payload, true, cx);
             }
-        }
-        TirExprKind::TypePackExpansion { call_expr, .. } => {
-            elab_expansion(call_expr, cx);
-        }
-        TirExprKind::VariadicTupleComprehension { iterable, body, .. } => {
-            elab_expr(iterable, true, cx);
-            elab_expansion(body, cx);
         }
         TirExprKind::GlobalVarGet { .. } => {}
 
@@ -2842,31 +2831,6 @@ fn zero_object(value: TirExpr, cx: &Cx) -> Vec<TirStmt> {
             Vec::new()
         }
     }
-}
-
-/// Elaborate `expr`, expanded once per pack element, as an owner of its own:
-/// what it declares (its temporaries) drops once its value is computed.
-fn elab_expansion(expr: &mut TirExpr, cx: &mut Cx) {
-    let depth = cx.open_scope(Vec::new());
-    cx.owners.push(Owner::Scope(depth));
-    let first_declaration = cx.declarations.len();
-    elab_expr(expr, true, cx);
-    cx.owners.pop();
-    let scope = cx.scopes.pop().expect("pushed above");
-    let lives: Vec<Live> = scope.lives.into_iter().rev().collect();
-    let drops = drop_lives(&lives, cx);
-    append_expr_drops(expr, drops, cx);
-    let declarations = cx.declarations.split_off(first_declaration);
-    if declarations.is_empty() {
-        return;
-    }
-    if !matches!(expr.kind, TirExprKind::Block(_)) {
-        wrap_in_block(expr, |value| vec![expr_stmt(value)]);
-    }
-    let TirExprKind::Block(block) = &mut expr.kind else {
-        unreachable!("wrapped above");
-    };
-    block.stmts.splice(0..0, declarations);
 }
 
 /// Replace `expr` with a block of the same type, built from its value.

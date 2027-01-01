@@ -1480,7 +1480,7 @@ pub(super) enum ExportReturnStrategy {
     /// out-pointer into fresh linear memory.
     SyncReturn,
     /// `export async fn`: the user body performs its own `task return`
-    /// (made a call by `deliver_task_returns_in_func`), so the binding only
+    /// (made a call by `deliver_task_returns`), so the binding only
     /// lifts params and calls.
     AsyncTaskReturn,
     /// Async export returning `Result<T, E>`: match Ok/Err, lower the active
@@ -1488,7 +1488,7 @@ pub(super) enum ExportReturnStrategy {
     ResultTaskReturn,
     /// Async export a synchronous function provides, returning any other
     /// value: the binding delivers it with a `task return`, which
-    /// `deliver_task_returns_in_func` turns into the call it makes of an
+    /// `deliver_task_returns` turns into the call it makes of an
     /// `export async fn`'s.
     ValueTaskReturn {
         /// Under `wado test --coverage` or `--pgo`: calls

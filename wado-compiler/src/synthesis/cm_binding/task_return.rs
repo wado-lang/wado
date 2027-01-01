@@ -5,9 +5,9 @@
 //!
 //! Each `task return value;` of an `export async fn` calls it in a copy of the
 //! function, the one the export binding calls. Where the function writes a
-//! `contract` clause, its `unchecked` twin holds the body, and is copied too. The user's own function keeps a
-//! lowering that binds the value and returns it, so a Wado caller receives what
-//! `task return` named.
+//! `contract` clause, its `unchecked` twin holds the body, and is copied too.
+//! The user's own function keeps a lowering that binds the value and returns it,
+//! so a Wado caller receives what `task return` named.
 
 use std::cell::RefCell;
 use std::rc::Rc;
