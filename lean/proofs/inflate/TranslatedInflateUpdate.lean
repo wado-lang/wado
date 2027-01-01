@@ -55,7 +55,7 @@ theorem Live.mono {base' T' : Nat} (h : Live fmt data c Q o base s mx w T pre E 
   rcases h with ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ |
     ⟨pos, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
   · exact .inl ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12.1, h12.2.1.mono hb hT hT', h12.2.2⟩
-  · exact .inr ⟨pos, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15.mono hb hT hT'⟩
+  · exact .inr ⟨pos, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15.1.mono hb hT hT', h15.2⟩
 
 theorem extract_tail (data : ByteArray) {d c : Nat} (h : d ≤ c) :
     (data.extract d data.size).extract (c - d) (data.extract d data.size).size = data.extract c data.size := by
@@ -73,7 +73,8 @@ theorem Live.shift (h : Live fmt data c Q o base s mx w T pre E run0 X t out z m
     · obtain ⟨run1, hr, hS⟩ := Stop.shift (a - 1) h11 (by omega)
       refine ⟨a - 1, run1, by omega, hr, .inl ⟨a - (a - 1), bytes, by omega, by simp; omega,
         by rw [h3]; congr 1; omega, by rw [extract_tail data (by omega)]; exact h4, h5, h6, h7, h8, h9, h10, hS,
-        by have := h12.1; simp; omega, h12.2.1, fun st h => h12.2.2 _ (by rw [hr, h]; rfl)⟩⟩
+        by have := h12.1; simp; omega, h12.2.1, fun st h => h12.2.2.1 _ (by rw [hr, h]; rfl),
+        h12.2.2.2.imp id fun ⟨hd, hr⟩ => ⟨ByteArray.extract_eq_empty_iff.mpr (by simp [hd]), hr⟩⟩⟩
     · have he : data.extract 0 0 = .empty := ByteArray.extract_eq_empty_iff.mpr (by omega)
       refine ⟨0, run0, Nat.zero_le _, fun more => ?_, ?_⟩
       · rw [he]
@@ -116,8 +117,8 @@ theorem Live.keep {F : Nat} (h : Live fmt data c Q o base 0 mx w T .empty E run0
   have he : «core:deflate/core:deflate/Output::keep_window» z.output mem F =
       .ok (((), outWith o bytes (TranslatedInflateWindow.keptOf w out.size)), mem') := by
     rw [hout, Nat.zero_add]; exact e
-  rcases h with ⟨a, _, h1, h2, h3, h4, h5, h6, -, h8, h9, h10, h11, hN, -, hsh⟩ |
-    ⟨pos, _, h1, h2, h3, h4, h5, h6, h7, h8, -, h10, h11, h12, h13, h14, -⟩
+  rcases h with ⟨a, _, h1, h2, h3, h4, h5, h6, -, h8, h9, h10, h11, hN, -, hsh, hfr⟩ |
+    ⟨pos, _, h1, h2, h3, h4, h5, h6, h7, h8, -, h10, h11, h12, h13, h14, -, hst⟩
   · rw [hsplit] at h11
     obtain ⟨run1, hr, hS⟩ := Stop.drop h11 (by
       rcases hk3 with hk | hk
@@ -125,10 +126,10 @@ theorem Live.keep {F : Nat} (h : Live fmt data c Q o base 0 mx w T .empty E run0
       · exact .inr (by rw [hxs, hk]; exact Nat.le_refl w))
     exact ⟨bytes, mem', run1, he, hr, .inl ⟨a, bytes, h1, h2, h3, h4, h5, h6, by rw [hxs, Nat.zero_add], h8, h9,
       by rw [hxs]; omega, Supported.tabs (Stop.supported (List.mem_singleton_self _)) hS hsz (hQ _ (tabs_held Q Sp C)),
-      hN, hO', fun st h => hsh _ (by rw [hr, h]; rfl)⟩⟩
+      hN, hO', fun st h => hsh _ (by rw [hr, h]; rfl), hfr⟩⟩
   · refine ⟨bytes, mem', fun _ => .ok () ⟨pos, out.extract (out.size - TranslatedInflateWindow.keptOf w out.size)
       out.size⟩, he, fun more => ?_, .inr ⟨pos, bytes, h1, fun _ => rfl, h3, h4, h5, h6, h7, h8,
-        by rw [hxs, Nat.zero_add], h10, h11, by rw [hxs]; omega, h13, h14, hO'⟩⟩
+        by rw [hxs, Nat.zero_add], h10, h11, by rw [hxs]; omega, h13, h14, hO', hst⟩⟩
     rw [h2 more]
     simp only [Zlib.Window.Result.prepend]
     rw [← hsplit]
@@ -186,7 +187,7 @@ def passRes (n k : Nat) (ret : Ret) : RI × IS → Step (IS × Int32 × Ret)
 
 /-- A pass of `update`'s loop goes where `passRes` says. -/
 theorem pass_eq {input : ByteArray} {z z' : IS} {ri : RI} {ret : Ret} {mem mem' : Mem} {F : Nat}
-    (r : Array UInt8) (a0 k : Nat) (hb : a0 + input.size < 2 ^ 30) (hk : k < input.size)
+    (r : Array UInt8) (a0 k : Nat) (hb : a0 + input.size < 2 ^ 30) (hk : k ≤ input.size)
     (e : «core:deflate/core:deflate/InflateStream::decode_piece» z
       { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (Int32.ofNat k)
       (Int32.ofNat (pieceLen k input.size)) mem F = .ok ((ri, z'), mem')) :
@@ -196,7 +197,7 @@ theorem pass_eq {input : ByteArray} {z z' : IS} {ri : RI} {ret : Ret} {mem mem' 
   simp only [«core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»,
     «core:deflate/FIRST_PIECE», «core:deflate/LAST_PIECE», pure_bind,
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len»,
-    i32_sub _ _ (Nat.le_add_right a0 input.size), Nat.add_sub_cancel_left, i32_sub _ _ (Nat.le_of_lt hk),
+    i32_sub _ _ (Nat.le_add_right a0 input.size), Nat.add_sub_cancel_left, i32_sub _ _ hk,
     show (1024 : Int32) = Int32.ofNat 1024 from rfl, TranslatedStep.i32_max k 1024 (by omega) (by decide),
     show (65536 : Int32) = Int32.ofNat 65536 from rfl,
     TranslatedStep.i32_min (max k 1024) 65536 (by omega) (by decide),
@@ -214,7 +215,7 @@ theorem pass_eq {input : ByteArray} {z z' : IS} {ri : RI} {ret : Ret} {mem mem' 
 theorem pass_of_piece {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q : Nat} {o : Output}
     {base s mx w T F : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
     {out : ByteArray} {ret : Ret} {z z' : IS} {ri : RI} {mem mem' : Mem} (r : Array UInt8) (a0 k : Nat)
-    (hb : a0 + input.size < 2 ^ 30) (hk : k < input.size)
+    (hb : a0 + input.size < 2 ^ 30) (hk : k ≤ input.size)
     (e : «core:deflate/core:deflate/InflateStream::decode_piece» z
       { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (Int32.ofNat k)
       (Int32.ofNat (pieceLen k input.size)) mem F = .ok ((ri, z'), mem'))
@@ -225,7 +226,8 @@ theorem pass_of_piece {fmt : «core:deflate/Format»} {data input : ByteArray} {
         .ok (res, mem') ∧
       PassOut fmt data (input.extract k (k + pieceLen k input.size)) k input.size Q o base s mx w T pre E run0 X t out
         ret res mem' := by
-  have hL : 0 < pieceLen k input.size ∧ k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
+  have hL : k < input.size → 0 < pieceLen k input.size := by unfold pieceLen; omega
+  have hL2 : k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
   have hps : (input.extract k (k + pieceLen k input.size)).size = pieceLen k input.size := by simp; omega
   refine ⟨_, pass_eq r a0 k hb hk e, ?_⟩
   cases ri with
@@ -275,7 +277,7 @@ theorem room_mem {b T M : Nat} (h : 2 * (b + 4 * T + 1024) + M + 1024 < 2 ^ 32) 
 theorem pass_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q : Nat} {o : Output}
     {base s mx L w T T' F : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
     {out : ByteArray} {ret : Ret} (r : Array UInt8) (a0 k : Nat) (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!)
-    (hb0 : a0 + input.size < 2 ^ 30) (hr : a0 + input.size ≤ r.size) (hk : k < input.size)
+    (hb0 : a0 + input.size < 2 ^ 30) (hr : a0 + input.size ≤ r.size) (hk : k ≤ input.size)
     (hn : (data ++ input.extract k (k + pieceLen k input.size)).size - c ≤ T') (hT : T ≤ T') (hT' : T' < 2 ^ 30)
     (hpre : pre.size ≤ s) (oq : Outq o pre s mx w)
     (hrest : (Zlib.Result.state (run0 (input.extract k input.size))).out.size ≤ L)
@@ -287,13 +289,13 @@ theorem pass_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q : 
       (PassOut fmt data (input.extract k (k + pieceLen k input.size)) k input.size Q o base s mx w T' pre E run0 X t out
         ret) := by
   intro mem hm
-  have hL : 0 < pieceLen k input.size ∧ k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
+  have hL2 : k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
   have hps : (input.extract k (k + pieceLen k input.size)).size = pieceLen k input.size := by simp; omega
   have hmx : s + out.size ≤ mx := hm.bound
   have hcap : CapOk (run0 (input.extract k (k + pieceLen k input.size))) s (s + L) := by
     obtain ⟨y, hy⟩ := hm.prefix
       (input.extract k (k + pieceLen k input.size)) (input.extract (k + pieceLen k input.size) input.size)
-    rw [ByteArray.extract_append_extract, Nat.min_eq_left (by omega), Nat.max_eq_right hL.2] at hy
+    rw [ByteArray.extract_append_extract, Nat.min_eq_left (by omega), Nat.max_eq_right hL2] at hy
     have := congrArg ByteArray.size hy
     rw [ByteArray.size_append] at this
     unfold CapOk; omega
@@ -304,7 +306,7 @@ theorem pass_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q : 
       have hj' := hj
       rw [hps] at hj'
       rw [Nat.add_assoc, hd (k + j) (by omega), extract_get! _ _ _ _ hj])
-    (by omega) (by omega) (by rw [hps]; omega) hr (by rw [hps]; exact hL.1) hn hT hT' hpre oq
+    (by omega) (by omega) (by rw [hps]; omega) hr hn hT hT' hpre oq
     (room_mono hmin hroom) (room_mem hroom) hFd hFo hcap mem hm
   rw [hps] at e
   obtain ⟨res, e', hpo'⟩ := pass_of_piece r a0 k hb0 hk e hpo
@@ -362,7 +364,7 @@ theorem Mid.of_live {fmt : «core:deflate/Format»} {data input : ByteArray} {k 
 theorem pass_step {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : Nat} {o : Output}
     {base s mx w T : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
     {out : ByteArray} {ret : Ret} {k : Nat} {y : ByteArray} {res : Step (IS × Int32 × Ret)} {mem : Mem}
-    (hk : k < input.size)
+    (hk : k ≤ input.size)
     (hpo : PassOut fmt (data ++ input.extract 0 k) (input.extract k (k + pieceLen k input.size)) k input.size Q o base
       s mx w T pre E (fun more => run0 (input.extract 0 k ++ more)) (X ++ y) (t + UInt32.ofNat y.size) (out ++ y) ret
       res mem) :
@@ -370,7 +372,8 @@ theorem pass_step {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : 
     | .next st => ∃ k', k < k' ∧ k' < input.size ∧ st.2.1 = Int32.ofNat k' ∧ st.2.2 = ret ∧
         Mid fmt data input k' Q o base s mx w T pre E run0 X t out st.1 mem
     | .done e st => LoopOut fmt data input Q o base s mx w T pre E run0 X t out ret (e, st) mem := by
-  have hL : 0 < pieceLen k input.size ∧ k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
+  have hL : k < input.size → 0 < pieceLen k input.size := by unfold pieceLen; omega
+  have hL2 : k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
   have hps : (input.extract k (k + pieceLen k input.size)).size = pieceLen k input.size := by simp; omega
   have hj : input.extract 0 k ++ input.extract k (k + pieceLen k input.size) =
       input.extract 0 (k + pieceLen k input.size) := extract_join input (by omega)
@@ -395,7 +398,7 @@ theorem pass_step {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : 
         rw [ByteArray.append_assoc (a := out)] at hsmx hout hO
         rw [ByteArray.append_assoc, hj, ByteArray.append_assoc, UInt32.add_assoc, ← UInt32.ofNat_add,
           ← ByteArray.size_append] at hdone
-        exact ⟨hr', .inr ⟨_, pos, y ++ y', bytes, hL.2, hrun, hsmx, hdone, hout, hO⟩⟩
+        exact ⟨hr', .inr ⟨_, pos, y ++ y', bytes, hL2, hrun, hsmx, hdone, hout, hO⟩⟩
     | succ n =>
       cases n with
       | succ => exact hpo.elim
@@ -404,7 +407,7 @@ theorem pass_step {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : 
       dsimp only at hE
       rw [hj, ByteArray.append_assoc, hj] at hE
       rw [ByteArray.append_assoc (a := out)] at hout hO
-      exact ⟨_, er, y ++ y', bytes, hL.2, hr', hE.cat, hf, hout, hO⟩
+      exact ⟨_, er, y ++ y', bytes, hL2, hr', hE.cat, hf, hout, hO⟩
 
 /-- `update`'s loop, with fuel `G` left, decodes the rest of its input piece by
 piece from the `k0`-th byte, as the spec goes on through it. -/
@@ -412,7 +415,7 @@ theorem loopN_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : N
     {base s mx L w T F : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
     {out : ByteArray} {ret : Ret} {z : IS} (r : Array UInt8) (a0 k0 G : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hk0 : k0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hk0 : k0 < input.size ∨ k0 = 0 ∧ input.size = 0) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (hpre : pre.size ≤ s) (oq : Outq o pre s mx w) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
     (hroom : 2 * (base + 4 * T + 1024) + 8 * (min mx (s + L) + 273) + 1024 < 2 ^ 32)
     (hFd : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hG : input.size - k0 < G) :
@@ -422,14 +425,15 @@ theorem loopN_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : N
       (Mid fmt data input k0 Q o base s mx w T pre E run0 X t out z)
       (LoopOut fmt data input Q o base s mx w T pre E run0 X t out ret) := by
   have hsz : (data ++ input).size = data.size + input.size := ByteArray.size_append
-  refine fun mem hm => loopN_measure _ (fun m st mem => ∃ k, m = input.size - k ∧ k < input.size ∧
+  refine fun mem hm => loopN_measure _ (fun m st mem => ∃ k, m = input.size - k ∧ (k < input.size ∨ k = 0 ∧ input.size = 0) ∧
       st.2.1 = Int32.ofNat k ∧ st.2.2 = ret ∧ Mid fmt data input k Q o base s mx w T pre E run0 X t out st.1 mem) _ F
     (fun m st => ?_) G (input.size - k0) _ hG mem ⟨k0, rfl, hk0, rfl, rfl, hm⟩
   obtain ⟨z, kk, ret'⟩ := st
   rintro mem ⟨k, rfl, hk, hkk, hret, c, y, hP⟩
   dsimp only at hkk hret
   subst hkk hret
-  have hL : 0 < pieceLen k input.size ∧ k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
+  have hkle : k ≤ input.size := by omega
+  have hL : k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
   have hD : (data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size ≤ (data ++ input).size := by
     simp only [ByteArray.size_append, ByteArray.size_extract]; omega
   have hn : (data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size - c ≤ T := by
@@ -439,17 +443,17 @@ theorem loopN_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : N
     rw [hs]
     exact Nat.le_trans (by omega) (stage_le hP.unread (pieceLen_le k input.size) hT)
   have hrest' : (Zlib.Result.state (run0 (input.extract 0 k ++ input.extract k input.size))).out.size ≤ L := by
-    rw [extract_join input (Nat.le_of_lt hk), ByteArray.extract_zero_size]; exact hrest
+    rw [extract_join input hkle, ByteArray.extract_zero_size]; exact hrest
   have hFd' : 2 * ((data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size * 8 + 2 ^ 16) < F :=
     Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (Nat.mul_le_mul_right 8 hD) _)) hFd
   obtain ⟨res, mem', e, hpo⟩ := pass_ok (data := data ++ input.extract 0 k) (z := z) (ret := ret') r a0 k hd hb0
-    hr hk hn (Nat.le_refl T) hT' hpre oq hrest' hroom hFd' hFo mem hP
+    hr hkle hn (Nat.le_refl T) hT' hpre oq hrest' hroom hFd' hFo mem hP
   refine ⟨res, mem', e, ?_⟩
-  have hs := pass_step hk hpo
+  have hs := pass_step hkle hpo
   cases res with
   | next st' =>
     obtain ⟨k', hkk', hlt, hk', hr', hM⟩ := hs
-    exact ⟨input.size - k', by omega, k', rfl, hlt, hk', hr', hM⟩
+    exact ⟨input.size - k', by omega, k', rfl, .inl hlt, hk', hr', hM⟩
   | done ex st' => exact hs
 
 /-- `update`'s loop decodes all of its input, piece by piece, from a stream
@@ -458,8 +462,8 @@ theorem loop_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : Na
     {base s mx L w T F : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
     {out : ByteArray} {ret : Ret} {z : IS} (r : Array UInt8) (a0 : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
-    (hpre : pre.size ≤ s) (oq : Outq o pre s mx w) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
+    (hr : a0 + input.size ≤ r.size) (hT : stageMax ≤ T)
+    (hT' : T < 2 ^ 30) (hpre : pre.size ≤ s) (oq : Outq o pre s mx w) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
     (hroom : 2 * (base + 4 * T + 1024) + 8 * (min mx (s + L) + 273) + 1024 < 2 ^ 32)
     (hFd : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hFn : input.size < F) :
     Reaches F (Wado.loop (z, Int32.ofNat 0, ret)
@@ -467,7 +471,8 @@ theorem loop_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : Na
           { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) }))
       (Mid fmt data input 0 Q o base s mx w T pre E run0 X t out z)
       (LoopOut fmt data input Q o base s mx w T pre E run0 X t out ret) :=
-  fun mem hm => loopN_ok r a0 0 F hd hb0 hr hn0 hT hT' hpre oq hrest hroom hFd hFo (by omega) mem hm
+  fun mem hm => loopN_ok r a0 0 F hd hb0 hr
+    (if h0 : input.size = 0 then .inr ⟨rfl, h0⟩ else .inl (by omega)) hT hT' hpre oq hrest hroom hFd hFo (by omega) mem hm
 
 /-- A live stream is `Mid` before its loop consumes anything. -/
 theorem Mid.start {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q : Nat} {o : Output}
@@ -622,15 +627,15 @@ theorem update_of_loop {fmt : «core:deflate/Format»} {data input : ByteArray} 
       subst hr'
       exact ⟨_, _, rfl, j, hj, hE, hf⟩
 
-/-- One call of `update` on a nonempty `input`, from a stream paused on `data`
+/-- One call of `update` on `input`, from a stream paused on `data`
 whose output starts at 0, lets the output grow by `more` and leaves as
 `CallOut` says. -/
 theorem update_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q : Nat} {o : Output}
     {base mx L w T more F : Nat} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
     {out : ByteArray} {z : IS} {mem : Mem} (r : Array UInt8) (a0 : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
-    (hP : Live fmt data c Q o base 0 mx w T .empty E run0 X t out z mem) (oq : Outq o .empty 0 mx w)
+    (hr : a0 + input.size ≤ r.size) (hT : stageMax ≤ T)
+    (hT' : T < 2 ^ 30) (hP : Live fmt data c Q o base 0 mx w T .empty E run0 X t out z mem) (oq : Outq o .empty 0 mx w)
     (hw15 : w ≤ 2 ^ 15) (hmore : more < 2 ^ 31) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
     (hroom : 2 * (base + 4 * T + 1024) + 8 * (min (allowed out.size more) L + 273) + 1024 < 2 ^ 32)
     (hb : 8 * (min (allowed out.size more) L + 273) ≤ base)
@@ -647,7 +652,7 @@ theorem update_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q 
     (by unfold allowed; have := oq.hmx; omega)
   refine update_of_loop r a0 (by rw [hout]; rfl) hmx oq hw15 hmore hrest hP.prefix hroom hb hFo ?_
   exact loop_ok (ret := default)
-    (z := { z with output := { z.output with max := Int32.ofNat (allowed out.size more) } }) r a0 hd hb0 hr hn0 hT hT'
+    (z := { z with output := { z.output with max := Int32.ofNat (allowed out.size more) } }) r a0 hd hb0 hr hT hT'
     (Nat.zero_le _) (Outq.allow oq out.size more (by have := oq.hmx; omega)) hrest
     (by rw [Nat.zero_add]; exact hroom) hFd hFo hFn mem (Mid.start hP')
 

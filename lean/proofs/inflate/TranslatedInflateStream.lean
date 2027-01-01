@@ -457,6 +457,46 @@ theorem decode_whole_of {input : Input} {data : ByteArray} {F t : Nat} {z : IS} 
                | exact (he rfl).elim
                | exact ⟨_, _, rfl, hq _ fun h => (h rfl).elim⟩)
 
+/-- `decode_parts` on no input, from a stream in its body between two blocks,
+pauses reading the next block's header, the memory as it was. -/
+theorem decode_parts_body_empty (input : Input) (z : IS) {F : Nat} (hpi : input.block.ptr = Int32.ofNat 0)
+    (hf : z.format = .Raw) (hp : z.part = .Body) (hblk : z.block = .None) (hh : z.state.hold = 0)
+    (hb : z.state.bits = 0) (he : z.state.«end» = Int32.ofNat 0) (hF : 2 ^ 16 < F) {P : Mem → Prop} :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_parts» (startAt z 0 0) input) P
+      (fun r mem => P mem ∧ r = (.Err .TruncatedDeflateData, startAt z 0 0)) := by
+  have hst : { z.state with next := Int32.ofNat 0, «end» := Int32.ofNat 0 } = seek z.state .empty 0 0 :=
+    seek_start z.state .empty 0 hh hb he
+  have hz : startAt z 0 0 = withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block := by
+    simp only [startAt, withB, ← hst]
+    cases z
+    simp only at hblk ⊢
+    rw [hblk]
+  refine decode_parts_of (loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim))
+  rw [parts_body input (startAt z 0 0) default hp]
+  simp only [«core:deflate/core:deflate/InflateStream::decode_body»,
+    «core:deflate/core:deflate/InflateStream::decode_blocks», bind_assoc]
+  rw [hz]
+  have hloop : Reaches F (Wado.loop (withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block,
+      (default : RU)) (body input)) P (fun r m => P m ∧
+        r = (1, (withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block,
+          .Err .TruncatedDeflateData))) := by
+    refine reaches_loop (loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim))
+    rw [body_none]
+    simp only [«core:deflate/open_block», bind_assoc]
+    refine Reaches.bind_returns (need_bits_checked_returns z.state .empty input 0 0 0 3 F hpi
+      ⟨by decide, rfl, Nat.le_refl _, by decide⟩ he (by decide) (by omega))
+      (fun _ _ => ⟨Nat.zero_le _, by decide, fun k _ hk => absurd hk (Nat.not_lt_zero _)⟩) ?_
+    simp only [show ¬ (0 + 3 ≤ ByteArray.empty.size * 8) by decide, ↓reduceIte, pure_bind, openedN]
+    refine reaches_pure fun m hm => ⟨hm, ?_⟩
+    simp only [withB, seek]
+  refine Reaches.bind hloop ?_
+  rintro ⟨e, y, ret⟩ m ⟨hm, hr⟩
+  simp only [Prod.mk.injEq] at hr
+  obtain ⟨rfl, rfl, rfl⟩ := hr
+  simp only [show ((1 : Nat) == 1) = true from rfl, ↓reduceIte, pure_bind, withB, startAt, hf]
+  refine ⟨_, m, rfl, rfl, hm, ?_⟩
+  rw [Int32.sub_self, show (Wado.cast (0 : Int32) : UInt32) = 0 from rfl, UInt32.add_zero]
+
 /-! ## A member's fixed fields -/
 
 /-- The `n` bytes at `t`, least significant first. -/

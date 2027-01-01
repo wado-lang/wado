@@ -10,8 +10,6 @@
 
 ## `core:deflate`
 
-- [ ] A run of `update` calls is proved only where every call's input is
-  nonempty: an empty call is not shown to keep the stream as it was.
 - [ ] A gzip member streamed under a `window_bits` below 15 is not shown to
   end with no call failing, even where no distance in it reaches past that
   window.

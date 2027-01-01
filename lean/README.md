@@ -474,9 +474,12 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflatePiece.decode_piece_body` and `decode_piece_trailer`: the
   translated `InflateStream::decode_piece`, on a raw or zlib stream paused with
   the bytes from its stop kept unread, in its body (`Paused`) or in its trailer
-  (`PausedT`), copies those bytes and the next piece, a nonempty one, into the
-  stream's staging array, grown only where its block is too small, and decodes
-  on from the stop. It pauses again on all the input so far, ends where
+  (`PausedT`), copies those bytes and the next piece into the stream's staging
+  array, grown only where its block is too small, and decodes on from the
+  stop. A raw stream that has staged nothing yet, given an empty piece, pauses
+  as it was (`decode_piece_fresh`).
+  The predicates record, beside the stream, that it staged bytes or has been
+  fed none, so no piece needs to be nonempty. It pauses again on all the input so far, ends where
   the spec's blocks through the piece end and the trailer reads whole (`Tail`),
   or fails with an error that run allows or on a trailer whose check fails
   (`Bad`, `PieceOut`). Each way, the stream keeps the staging array beside the
@@ -497,7 +500,7 @@ toolchain that the libraries the task builds import, those included.
   dropped put back (`Result.prepend`). `Live.shift`: likewise past the input
   the stream has consumed (`Result.unshift`).
 - `TranslatedInflateUpdate.update_ok`: one call of the translated
-  `InflateStream::update` on a nonempty input, from a raw or zlib stream paused
+  `InflateStream::update` on any input, from a raw or zlib stream paused
   with its output at 0, lets the output grow by `max_output`, decodes the input
   in pieces (`loop_ok`, `pass_ok`), returns what they wrote, and keeps the
   window (`CallOut`). It pauses on all the input, ends where the spec's blocks
@@ -509,15 +512,15 @@ toolchain that the libraries the task builds import, those included.
   the input. The frontier's base, at least those eight
   bytes per byte, stays where the stream opened it, since `keep_window` keeps
   the output's block.
-- `TranslatedInflateHeader.update_header_ok`: one call of `update` on a
-  nonempty input, from a zlib stream paused before its header, reads the header
+- `TranslatedInflateHeader.update_header_ok`: one call of `update` on any
+  input, from a zlib stream paused before its header, reads the header
   in its first pass, then goes as `update_ok` does under the window the header
   sets (`CallOutH`). The first pass holds the header's two bytes whenever the
   stream and the input hold them together, since a piece from byte 0 is 1024
   bytes or the whole input. Short of them, the call returns nothing and pauses
   again.
-- `TranslatedInflateGzipLoop.update_gzip_ok`: one call of `update` on a
-  nonempty input, from a gzip member paused in its header (`PausedG`), reads
+- `TranslatedInflateGzipLoop.update_gzip_ok`: one call of `update` on any
+  input, from a gzip member paused in its header (`PausedG`), reads
   on in the header as the scan of all the input so far goes on (`gloop`), over
   as many of its passes as the header takes. The call pauses again where the
   scan pauses, fails where it fails, and past the header it goes on into the
@@ -538,7 +541,7 @@ toolchain that the libraries the task builds import, those included.
   allows, and never with `TruncatedDeflateData` (`Fails`). Where the spec ends
   a stream within all the pieces, and each call's `max_output` allows all it
   writes, no call fails and the calls end the stream. It needs every piece
-  nonempty and under 2^30 bytes, `T` at least `stageMax` and below 2^30, and
+  under 2^30 bytes, empty ones included, `T` at least `stageMax` and below 2^30, and
   each call to fit
   under 4 GiB past one frontier base `fb` (`Room`, for every call: `Fits`).
   `Room` counts the staging array, sized by `T`, and eight bytes for each byte

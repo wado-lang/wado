@@ -60,12 +60,12 @@ def LoopOutH (data input : ByteArray) (Q : Nat) (o : Output) (base mx W T : Nat)
         (fun more => Zlib.Resume.rest ⟨data ++ more, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩) .empty 0 .empty default
         (ex, (z', k', ret')) mem)
 
-/-- `update`'s loop on a nonempty `input`, from a zlib stream paused before
+/-- `update`'s loop on `input`, from a zlib stream paused before
 its header, leaves as `LoopOutH` says. -/
 theorem loop_header {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W T F : Nat}
     {E : List (Nat × Nat)} {z : IS} (r : Array UInt8) (a0 : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (oq : Outq o .empty 0 mx W)
     (hrest : (Zlib.Result.state (Zlib.Resume.rest ⟨data ++ input, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩)).out.size ≤
       L)
@@ -76,14 +76,18 @@ theorem loop_header {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W
           { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) }))
       (PausedH data Q o base T W E z) (LoopOutH data input Q o base mx W T E) := by
   have hsz : (data ++ input).size = data.size + input.size := ByteArray.size_append
-  have hL : 0 < pieceLen 0 input.size ∧ 0 + pieceLen 0 input.size ≤ input.size := by unfold pieceLen; omega
+  have hL2 : 0 + pieceLen 0 input.size ≤ input.size := by unfold pieceLen; omega
   have hps : (input.extract 0 (0 + pieceLen 0 input.size)).size = pieceLen 0 input.size := by simp; omega
   have hsz1 : (data ++ input.extract 0 (0 + pieceLen 0 input.size)).size = data.size + pieceLen 0 input.size := by
     rw [ByteArray.size_append, hps]
   have hjoin : data ++ input.extract 0 (0 + pieceLen 0 input.size) ++
       input.extract (0 + pieceLen 0 input.size) input.size = data ++ input := by
-    rw [ByteArray.append_assoc, extract_join input hL.2, ByteArray.extract_zero_size]
-  have hw1 := hdrWin_prefix data input (0 + pieceLen 0 input.size) W (by omega)
+    rw [ByteArray.append_assoc, extract_join input hL2, ByteArray.extract_zero_size]
+  have hw1 : hdrWin (data ++ input.extract 0 (0 + pieceLen 0 input.size)) W = hdrWin (data ++ input) W := by
+    by_cases h : 0 < (data ++ input.extract 0 (0 + pieceLen 0 input.size)).size
+    · exact hdrWin_prefix data input _ W h
+    · have : 0 + pieceLen 0 input.size = input.size := by rw [hsz1] at h; unfold pieceLen at h ⊢; omega
+      rw [this, ByteArray.extract_zero_size]
   have hsz2 : (data ++ input.extract 0 (0 + pieceLen 0 input.size)).size ≤ (data ++ input).size := by omega
   have h00 : input.extract 0 0 = .empty := ByteArray.extract_eq_empty_iff.mpr (by omega)
   rw [show (0 : Int32) = Int32.ofNat 0 from rfl]
@@ -113,7 +117,7 @@ theorem loop_header {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W
       (fun j hj => by
         rw [hps] at hj
         rw [Nat.add_zero, hd j (by omega), extract_get! _ _ _ _ (by rw [hps]; exact hj), Nat.zero_add])
-      (by omega) (by omega) (by rw [hps]; omega) hr (by rw [hps]; exact hL.1)
+      (by omega) (by omega) (by rw [hps]; omega) hr
       (by
         obtain ⟨_, h2, -⟩ := hP
         rw [hsz1]
@@ -122,7 +126,7 @@ theorem loop_header {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W
     rw [hps] at e
     rcases hpo with ⟨hsh, hri, hPa⟩ | ⟨h2, hbad, ⟨er, hri, hne⟩, hf, -⟩ | ⟨h2, hh, hpo⟩
     · subst hri
-      refine ⟨_, mem', pass_eq r a0 0 hb0 hn0 e, ?_⟩
+      refine ⟨_, mem', pass_eq r a0 0 hb0 (Nat.zero_le _) e, ?_⟩
       have hp1 : 0 + pieceLen 0 input.size = input.size := by
         have : pieceLen 0 input.size = min (min (max 0 1024) 65536) (input.size - 0) := rfl
         omega
@@ -133,14 +137,14 @@ theorem loop_header {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W
       rw [hp1, ByteArray.extract_zero_size] at hPa
       exact .inl ⟨by omega, rfl, by rw [hp1], rfl, hPa⟩
     · subst hri
-      refine ⟨_, mem', pass_eq r a0 0 hb0 hn0 e, ?_⟩
+      refine ⟨_, mem', pass_eq r a0 0 hb0 (Nat.zero_le _) e, ?_⟩
       exact .inr (.inl ⟨by omega, fun h => hbad ((hdrOk_prefix _ _ _ h2).mpr h), rfl, ⟨er, rfl, hne⟩, hf⟩)
     · rw [hw1] at hpo
       have hh' := (hdrOk_prefix _ _ _ h2).mp hh
-      obtain ⟨res, e', hpo'⟩ := pass_of_piece (ret := default) r a0 0 hb0 hn0 e hpo
+      obtain ⟨res, e', hpo'⟩ := pass_of_piece (ret := default) r a0 0 hb0 (Nat.zero_le _) e hpo
       refine ⟨res, mem', e', ?_⟩
       have hs := pass_step (data := data) (y := .empty) (X := .empty) (t := 0) (out := .empty) (base := base)
-        (run0 := fun more => Zlib.Resume.rest ⟨data ++ more, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩) hn0 (by
+        (run0 := fun more => Zlib.Resume.rest ⟨data ++ more, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩) (Nat.zero_le _) (by
           rw [h00]
           simp only [ByteArray.append_empty, ByteArray.empty_append, ByteArray.size_empty,
             show (0 : UInt32) + UInt32.ofNat 0 = 0 from rfl]
@@ -154,7 +158,7 @@ theorem loop_header {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W
     rintro mem ⟨h2, hh, k', hk0, hk, hkk, hret, hM⟩
     dsimp only at hkk hret
     subst hkk hret
-    obtain ⟨res, mem', e, hlo⟩ := loopN_ok r a0 k' (F - 1) hd hb0 hr hk hT hT' (Nat.le_refl 0)
+    obtain ⟨res, mem', e, hlo⟩ := loopN_ok r a0 k' (F - 1) hd hb0 hr (.inl hk) hT hT' (Nat.le_refl 0)
       (oq.withWin (Nat.min_le_right _ _)) hrest (by rw [Nat.zero_add]; exact hroom) hFd hFo (by omega) mem hM
     exact ⟨res, mem', e, .inr (.inr ⟨h2, hh, hlo⟩)⟩
 
@@ -176,13 +180,13 @@ def CallOutH (data input : ByteArray) (Q : Nat) (o : Output) (base mx W T : Nat)
         (fun more => Zlib.Resume.rest ⟨data ++ more, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩) .empty 0 .empty (res, z')
         mem)
 
-/-- One call of `update` on a nonempty `input`, from a zlib stream paused
+/-- One call of `update` on `input`, from a zlib stream paused
 before its header, lets the output grow by `more` and leaves as `CallOutH`
 says. -/
 theorem update_header_ok {data input : ByteArray} {Q : Nat} {o : Output} {base mx L W T more F : Nat}
     {E : List (Nat × Nat)} {z : IS} {mem : Mem} (r : Array UInt8) (a0 : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (hP : PausedH data Q o base T W E z mem) (oq : Outq o .empty 0 mx W) (hmore : more < 2 ^ 31)
     (hrest : (Zlib.Result.state (Zlib.Resume.rest ⟨data ++ input, hdrWin (data ++ input) W⟩ ⟨16, .empty⟩)).out.size ≤
       L)
@@ -198,12 +202,12 @@ theorem update_header_ok {data input : ByteArray} {Q : Nat} {o : Output} {base m
   have h30F : 2 ^ 30 < F := Nat.lt_trans (by decide) hFo
   have hw' : hdrWin (data ++ input) W ≤ W := Nat.min_le_right _ _
   have oq' := Outq.allow oq 0 more (by have := oq.hmx; omega)
-  obtain ⟨⟨ex, z', k', ret'⟩, mem', e, hlo⟩ := loop_header (L := L) r a0 hd hb0 hr hn0 hT hT' oq' hrest hroom hFd
+  obtain ⟨⟨ex, z', k', ret'⟩, mem', e, hlo⟩ := loop_header (L := L) r a0 hd hb0 hr hT hT' oq' hrest hroom hFd
     hFo mem (PausedH.allow hP _)
   rcases hlo with ⟨hsh, rfl, rfl, rfl, hPa⟩ | ⟨h2, hbad, rfl, ⟨er, rfl, hne⟩, hf⟩ | ⟨h2, hh, hL⟩
   · rw [update_eq r a0 hl (by have := oq.hmx; omega) hmore e]
     simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, Sp, C, kc, hSt, hSQ, hO⟩ := hPa
+    obtain ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, ⟨Sp, C, kc, hSt, hSQ, hO⟩, hfr⟩ := hPa
     have hO' : OutG (base + 2 * C + 32 * kc) 0 .empty (held Q Sp C) E (fun _ => True) bytes
         (ByteArray.empty ++ ByteArray.empty) mem' := by rwa [ByteArray.append_empty]
     have hlist := to_list_of_out (o := { o with max := Int32.ofNat (allowed 0 more) }) hO' (by decide) hFo
@@ -221,7 +225,7 @@ theorem update_header_ok {data input : ByteArray} {Q : Nat} {o : Output} {base m
       outWith { o with max := Int32.ofNat (allowed 0 more) } bytes ByteArray.empty.size from rfl,
       bind_ok _ _ _ _ _ _ ek]
     exact ⟨_, _, rfl, .inl ⟨hsh, rfl, bytes, h1, h2, h3, h4, h5, h6, rfl, h8, h9, h10, h11, h12, h13, h14,
-      Sp, C, kc, hSt, hSQ, hO2⟩⟩
+      ⟨Sp, C, kc, hSt, hSQ, hO2⟩, hfr⟩⟩
   · rw [update_eq r a0 hl (by have := oq.hmx; omega) hmore e]
     exact ⟨_, _, rfl, .inr (.inl ⟨h2, hbad, ⟨er, rfl, hne⟩, hf⟩)⟩
   · obtain ⟨res, mem'', e', hc⟩ := update_of_loop (o := withWin o (Int32.ofNat (hdrWin (data ++ input) W)))

@@ -641,41 +641,12 @@ theorem raw_empty (input : Input) (z : IS) (F : Nat) (hpi : input.block.ptr = In
       (fun r m => m = mem ∧ (∃ e, r.1 = .Err e) ∧ r.2.state.codes = z.state.codes ∧
         r.2.state.«$moved» = z.state.«$moved» ∧ r.2.output = z.output ∧ r.2.«$moved» = z.«$moved» ∧
         r.2.staging = z.staging) := by
-  have hst : { z.state with next := Int32.ofNat 0, «end» := Int32.ofNat 0 } = seek z.state .empty 0 0 :=
-    seek_start z.state .empty 0 hh hb he
-  have hz : startAt z 0 ByteArray.empty.size =
-      withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block := by
-    simp only [startAt, withB, ByteArray.size_empty, ← hst]
-    cases z
-    simp only at hblk ⊢
-    rw [hblk]
-  refine decode_whole_of (data := .empty) hil (by rw [hf]; simp [least]) (by decide) (decode_parts_of ?_)
-  refine loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim)
-  rw [parts_body input (startAt z 0 ByteArray.empty.size) default hp]
-  simp only [«core:deflate/core:deflate/InflateStream::decode_body»,
-    «core:deflate/core:deflate/InflateStream::decode_blocks», bind_assoc]
-  rw [hz]
-  have hloop : Reaches F (Wado.loop (withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block,
-      (default : RU)) (body input)) (· = mem) (fun r m => m = mem ∧
-        r = (1, (withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block,
-          .Err .TruncatedDeflateData))) := by
-    refine reaches_loop (loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim))
-    rw [body_none]
-    simp only [«core:deflate/open_block», bind_assoc]
-    refine Reaches.bind_returns (need_bits_checked_returns z.state .empty input 0 0 0 3 F hpi
-      ⟨by decide, rfl, Nat.le_refl _, by decide⟩ he (by decide) (by omega))
-      (fun _ _ => ⟨Nat.zero_le _, by decide, fun k _ hk => absurd hk (Nat.not_lt_zero _)⟩) ?_
-    simp only [show ¬ (0 + 3 ≤ ByteArray.empty.size * 8) by decide, ↓reduceIte, pure_bind, openedN]
-    refine reaches_pure fun m hm => ⟨hm, ?_⟩
-    simp only [withB, seek]
-  refine Reaches.bind hloop ?_
-  rintro ⟨e, y, ret⟩ m ⟨rfl, hr⟩
+  refine decode_whole_of (data := .empty) hil (by rw [hf]; simp [least]) (by decide)
+    ((decode_parts_body_empty input z hpi hf hp hblk hh hb he (by omega)).mono (fun _ h => h) ?_)
+  rintro ⟨r, z'⟩ m ⟨rfl, hr⟩
   simp only [Prod.mk.injEq] at hr
-  obtain ⟨rfl, rfl, rfl⟩ := hr
-  simp only [show ((1 : Nat) == 1) = true from rfl, ↓reduceIte, pure_bind, withB, startAt, hf]
-  refine ⟨_, m, rfl, rfl, ?_⟩
-  dsimp only
-  exact ⟨fun _ => ⟨by simp [hp], by simp [hp]⟩, fun e' _ => ⟨rfl, ⟨e', rfl⟩, rfl, rfl, rfl, rfl, rfl⟩⟩
+  obtain ⟨rfl, rfl⟩ := hr
+  exact ⟨fun _ => ⟨by simp [startAt, hp], by simp [startAt, hp]⟩, fun e' _ => ⟨rfl, ⟨e', rfl⟩, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-! ## `decompress`'s loop over the gzip members after the first -/
 
