@@ -896,8 +896,9 @@ pub(crate) struct LiteralFromCall {
 pub(crate) struct LiteralConversion {
     /// The type the literal has without the conversion.
     pub(crate) literal_type: tir::TypeId,
+    /// The type it has with the conversion.
+    pub(crate) target: tir::TypeId,
     pub(crate) call: Option<LiteralFromCall>,
-    pub(crate) newtype_cast_to: Option<tir::TypeId>,
 }
 
 /// The `From<Array<E>>` a `[e0, e1, …]` literal coerces through (WEP

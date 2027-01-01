@@ -13,6 +13,7 @@ use crate::tir::TypeId;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
+use super::sem::types::LiteralConversion;
 use super::types::LoopJump;
 use crate::ast::AstId;
 use crate::divergence::{AstTreeProbe, ExprTypes, Step, any_in_tree};
@@ -26,6 +27,7 @@ use crate::tir::agree_branch_types;
 #[derive(Clone, Copy)]
 pub(super) struct CtrlFlowCtx<'a> {
     pub(super) expression_types: &'a IndexMap<AstId, TypeId>,
+    pub(super) literal_conversions: &'a IndexMap<AstId, LiteralConversion>,
     pub(super) type_table: &'a RefCell<TypeTable>,
 }
 
@@ -34,8 +36,13 @@ impl CtrlFlowCtx<'_> {
         self.type_of_id(expr.id())
     }
 
-    fn type_of_id(&self, id: AstId) -> Option<TypeId> {
-        self.expression_types.get(&id).copied()
+    /// The type of the value `id` hands on. A literal converted through `From`
+    /// records its own type, and hands on the conversion's.
+    pub(super) fn type_of_id(&self, id: AstId) -> Option<TypeId> {
+        self.literal_conversions
+            .get(&id)
+            .map(|conversion| conversion.target)
+            .or_else(|| self.expression_types.get(&id).copied())
     }
 
     /// `type_of`, but an indefinite recorded type counts as "no definite type"

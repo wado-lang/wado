@@ -911,6 +911,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     fn ctrl_flow_ctx(&self) -> control_flow::CtrlFlowCtx<'_> {
         control_flow::CtrlFlowCtx {
             expression_types: &self.sem.types.expression_types,
+            literal_conversions: &self.sem.types.literal_conversions,
             type_table: &self.tysys.type_table,
         }
     }
@@ -945,7 +946,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// Recorded type of one AST expression, the single-expression counterpart
     /// of [`Self::ast_block_result_type`]. `None` until the body walk reaches it.
     pub(super) fn ast_expr_type(&self, expr: &Expr) -> Option<TypeId> {
-        self.sem.types.expression_types.get(&expr.id()).copied()
+        self.ctrl_flow_ctx().type_of_id(expr.id())
     }
 
     /// Emit when a body cannot produce the result its signature promises. A

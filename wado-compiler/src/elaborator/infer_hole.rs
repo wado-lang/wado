@@ -1942,11 +1942,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             sub_key_value_coercion(tt, kv, subst);
         }
         for conversion in facts.literal_conversions.values_mut() {
+            conversion.target = sub(tt, conversion.target, subst);
             if let Some(call) = &mut conversion.call {
                 sub_literal_from_call(tt, call, subst);
-            }
-            if let Some(cast) = &mut conversion.newtype_cast_to {
-                *cast = sub(tt, *cast, subst);
             }
         }
         for site in facts.default_sites.values_mut() {
