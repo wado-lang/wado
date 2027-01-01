@@ -166,7 +166,7 @@ fn mentioned_locals(body: &Body) -> IndexSet<u32> {
 /// safe-to-remove. The receiver position (index 0 for methods) gets no special
 /// pin: `apply_dae` drops a dead `self` as it drops any other argument.
 fn find_dead_params(func: &NirFunction) -> Vec<bool> {
-    if func.params.is_empty() {
+    if func.params().is_empty() {
         return Vec::new();
     }
 
@@ -176,7 +176,7 @@ fn find_dead_params(func: &NirFunction) -> Vec<bool> {
     // parameter, or a reference to it, takes a read of it. Both are carried
     // through rewrites that can delete that read, such as a specialization
     // substituting every field read.
-    func.params
+    func.params()
         .iter()
         .map(|p| !reads.contains(&p.local_index))
         .collect()
@@ -452,7 +452,7 @@ fn shrink_params_and_renumber(func: &mut NirFunction, dead: &[bool]) {
     // Compute the set of dead local_indices (one per dead param).
     let mut dead_local_indices: IndexSet<u32> = IndexSet::default();
     for (i, &d) in dead.iter().enumerate() {
-        if d && let Some(p) = func.params.get(i) {
+        if d && let Some(p) = func.params().get(i) {
             dead_local_indices.insert(p.local_index);
         }
     }
@@ -483,7 +483,7 @@ fn shrink_params_and_renumber(func: &mut NirFunction, dead: &[bool]) {
     // Drop dead params and renumber surviving ones to point at the new
     // local positions.
     let mut i = 0;
-    func.params.retain_mut(|p| {
+    func.params_mut().retain_mut(|p| {
         let alive = !dead.get(i).copied().unwrap_or(false);
         i += 1;
         if alive {

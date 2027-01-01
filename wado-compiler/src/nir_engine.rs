@@ -486,13 +486,13 @@ pub fn visit_every_body(
         EngineBuffers::default,
         |buffers, func| {
             let mut func = func.borrow_mut();
-            let FuncParts {
+            let Some(FuncParts {
                 body,
                 locals,
                 params,
                 ..
-            } = func.parts();
-            let Some(body) = body else {
+            }) = func.parts()
+            else {
                 return false;
             };
             visit(&mut Engine::new(body, buffers, locals, params, type_table))

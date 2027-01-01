@@ -538,10 +538,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // other link is rewritten either way (`spec-types`, "Method Signature
         // Substitution").
         let owner_key = &owner.receiver.key;
-        let newtype = (owner_key != query.receiver.key())
-            .then(|| query.receiver.key().decl())
-            .flatten();
-        let at_owner = |ty: TypeId| match newtype {
+        let at_owner = |ty: TypeId| match query.receiver.key().decl() {
             Some(def) => (self.tysys).represent_newtype_in_type(ty, def, owner_key.decl()),
             None => ty,
         };

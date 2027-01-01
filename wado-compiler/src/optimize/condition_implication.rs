@@ -86,18 +86,20 @@ pub(super) fn eliminate_post_promote(project: &mut NirPackage, gate: &mut Functi
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::CondImplPostPromote, len, |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        if !func.body.as_ref().is_some_and(may_hold_checks) {
-            return false;
-        }
         let id = func.id;
-        let FuncParts {
+        let Some(FuncParts {
             body,
             locals,
             params,
             address_taken_locals,
             ..
-        } = func.parts();
-        let body = body.expect("checked above");
+        }) = func.parts()
+        else {
+            return false;
+        };
+        if !may_hold_checks(body) {
+            return false;
+        }
         let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
         eliminate_at_root(&mut engine)
     })

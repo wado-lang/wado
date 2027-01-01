@@ -54,7 +54,7 @@ impl Ctx {
         let mut push_char_id: Option<FuncId> = None;
         let type_table = project.type_table.borrow();
         let appends_a_string = |f: &NirFunction| {
-            let [_receiver, text] = f.params.as_slice() else {
+            let [_receiver, text] = f.params() else {
                 return false;
             };
             type_table.is_string(text.type_id)

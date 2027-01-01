@@ -1415,7 +1415,7 @@ impl Interpreter<'_> {
             return None;
         }
         let callee = callee_rc.func.borrow();
-        if args.len() != callee.params.len() {
+        if args.len() != callee.params().len() {
             return None;
         }
         if !may_write && callee_rc.writes_any_param() {
@@ -1425,20 +1425,20 @@ impl Interpreter<'_> {
         if self.step_budget == 0 {
             return self.decline(&key, "step budget exhausted");
         }
-        let returns_unit = callee.return_type == TypeTable::UNIT;
+        let returns_unit = callee.result() == TypeTable::UNIT;
         // A callee returning a reference yields an alias into the caller's
         // storage, not a value. Binding what it points at would snapshot the
         // referent, and a later write through the place — or through the
         // reference — would leave the snapshot standing for a value the program
         // no longer holds. The writes it performs are still applied; only its
         // result is refused.
-        let returns_reference = self.type_table.is_reference(callee.return_type);
+        let returns_reference = self.type_table.is_reference(callee.result());
 
         let mut bound: Vec<(u32, Value)> = Vec::with_capacity(args.len());
         let mut targets: Vec<(u32, u32, Vec<u32>)> = Vec::new();
         let mut places: Vec<(u32, Vec<u32>)> = Vec::new();
         let mut retains_unsettled_storage = false;
-        for (arg, param) in args.iter().zip(&callee.params) {
+        for (arg, param) in args.iter().zip(callee.params()) {
             let place = self.frame_place_of(body, *arg);
             retains_unsettled_storage |= callee.retains.contains(&param.name)
                 && self.type_table.is_reference(param.type_id)
@@ -1482,9 +1482,9 @@ impl Interpreter<'_> {
         // A result whose type reaches no `&mut` parameter's object cannot
         // hold one: `advance(&mut cursor)` returning a `Result<i32, String>`.
         let may_embed_caller_storage = retains_unsettled_storage
-            || callee.params.iter().filter(|p| p.is_mut_ref).any(|p| {
+            || callee.params().iter().filter(|p| p.is_mut_ref).any(|p| {
                 self.type_table
-                    .reaches_object(callee.return_type, self.type_table.object_kind(p.type_id))
+                    .reaches_object(callee.result(), self.type_table.object_kind(p.type_id))
             });
 
         // Below here is the expensive half: a whole-body copy and a
@@ -1502,7 +1502,7 @@ impl Interpreter<'_> {
             self.facts,
             &arena,
             self.type_table,
-            &callee.params,
+            callee.params(),
         );
         let run = self.attempt(FrameState::for_call(track, bound), |engine| {
             engine.exec_frame(&mut scratch, targets, returns_unit)

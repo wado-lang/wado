@@ -77,7 +77,7 @@ pub(super) struct CalleeEntry {
     pub hot: ByHeat<Option<usize>>,
     /// What holding one copy costs, where the round priced it.
     pub size: Option<usize>,
-    pub params: usize,
+    pub params: Option<usize>,
     pub sites: usize,
     pub basis: ByHeat<Basis>,
     /// Admitted, and then turned down by the growth budget.
@@ -123,13 +123,10 @@ impl Round {
             if let Some(size) = c.size {
                 let _ = write!(out, " size {size},");
             }
-            let _ = write!(
-                out,
-                " {} params, {} sites -> {}",
-                c.params,
-                c.sites,
-                basis_text(c.basis.plain)
-            );
+            if let Some(params) = c.params {
+                let _ = write!(out, " {params} params,");
+            }
+            let _ = write!(out, " {} sites -> {}", c.sites, basis_text(c.basis.plain));
             for (heat, name) in [(Heat::Hot, "hot"), (Heat::Cold, "cold")] {
                 let (hot, basis) = (*c.hot.at(heat), *c.basis.at(heat));
                 if (hot, basis) != (c.hot.plain, c.basis.plain) {
