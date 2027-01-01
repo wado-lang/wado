@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798770617609,
+  "lastUpdate": 1798771704075,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108825,6 +108825,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c3e15d88bf6549667ee70d67100ead31626eed5d"
         },
         "date": 1798770616553,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4f819fb656f1930f5ec4583710e7efc614f583bd",
+          "message": "Merge pull request #3457 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove a valid raw stream decodes in any split with no call failing",
+          "timestamp": "2027-01-01T01:35:48Z",
+          "tree_id": "e3f39a38d24c17dc448fdf693ed3e2040718bfcc",
+          "url": "https://github.com/wado-lang/wado/commit/4f819fb656f1930f5ec4583710e7efc614f583bd"
+        },
+        "date": 1798771703045,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
