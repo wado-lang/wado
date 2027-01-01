@@ -130,15 +130,13 @@ impl Widener<'_> {
         } else if let Some((from_elem, to_elem)) = lists {
             // Only the first `used` slots hold elements; the spare capacity
             // past them holds no value to rebuild.
-            let (from_array, from_array_ref, to_array, to_name) = {
+            let (from_array, from_array_ref, to_array) = {
                 let mut tt = self.tt.borrow_mut();
                 let from_array = tt.make_builtin_array(from_elem);
                 (
                     from_array,
                     tt.make_ref(from_array),
                     tt.make_builtin_array(to_elem),
-                    tt.struct_list_name(to)
-                        .expect("a list instance is listed as a struct"),
                 )
             };
             let seq_field = |field: SeqField, ty| {
@@ -154,11 +152,7 @@ impl Widener<'_> {
             let used = || seq_field(SeqField::Len, TypeTable::I32);
             let (mut stmts, out) =
                 self.rebuild_slots(slots, used(), to_array, from_elem, to_elem, &mut locals);
-            stmts.push(return_stmt(Some(struct_literal(
-                to,
-                to_name,
-                [out, used()],
-            ))));
+            stmts.push(return_stmt(Some(struct_literal(to, [out, used()]))));
             stmts
         } else if let Some(cases) = self.variant_cases(from_head, to_head) {
             let span = synth_span();
@@ -205,15 +199,15 @@ impl Widener<'_> {
             };
             vec![return_stmt(Some(case_chain(tag, arms, to)))]
         } else {
-            let (to_name, fields) = self.struct_fields(from_head, to_head);
-            let fields: Vec<_> = fields
+            let fields: Vec<_> = self
+                .struct_fields(from_head, to_head)
                 .into_iter()
                 .map(|(index, f, t)| {
                     let read = field_access(v(), index, f, synth_span(), &self.tt.borrow());
                     self.rebuilt(read, t)
                 })
                 .collect();
-            vec![return_stmt(Some(struct_literal(to, to_name, fields)))]
+            vec![return_stmt(Some(struct_literal(to, fields)))]
         };
         make_synthetic_free_function(
             name,
@@ -306,21 +300,13 @@ impl Widener<'_> {
         )
     }
 
-    /// The name of `to`'s struct, and the fields of two instances of one
-    /// struct: index, and the type at each.
-    fn struct_fields(&self, from: TypeId, to: TypeId) -> (String, Vec<(u32, TypeId, TypeId)>) {
-        let to_name = self
-            .tt
-            .borrow()
-            .struct_list_name(to)
-            .expect("only a value holding an `Option<!>` widens");
-        let fields = self
-            .fields_of(from)
+    /// The fields of two instances of one struct: index, and the type at each.
+    fn struct_fields(&self, from: TypeId, to: TypeId) -> Vec<(u32, TypeId, TypeId)> {
+        self.fields_of(from)
             .into_iter()
             .zip(self.fields_of(to))
             .map(|((index, f), (_, t))| (index, f, t))
-            .collect();
-        (to_name, fields)
+            .collect()
     }
 
     /// The listed struct instance's fields.

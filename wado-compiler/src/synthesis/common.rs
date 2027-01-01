@@ -671,17 +671,12 @@ fn cm_target_call(target: CmCallTarget, args: Vec<TirExpr>, return_type: TypeId)
     )
 }
 
-/// A literal of the struct `name`, the value of each field given in
-/// declaration order.
-pub fn struct_literal(
-    struct_type: TypeId,
-    name: impl Into<String>,
-    values: impl IntoIterator<Item = TirExpr>,
-) -> TirExpr {
+/// A literal of `struct_type`, the value of each field given in declaration
+/// order.
+pub fn struct_literal(struct_type: TypeId, values: impl IntoIterator<Item = TirExpr>) -> TirExpr {
     TirExpr::new(
         TirExprKind::StructLiteral {
             struct_type,
-            struct_name: name.into(),
             fields: positional_fields(values),
         },
         struct_type,

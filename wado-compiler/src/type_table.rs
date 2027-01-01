@@ -25,8 +25,8 @@ use crate::name::{
     TUPLE_TYPE_NAME, TypeHead, TypeNameInfo, UNIT_TYPE_NAME, anonymous_struct_name,
     assoc_type_projection_name, display_assoc_type_projection, display_generic_name,
     display_tuple_type, format_type_name, mangle_declared, mangle_generic_name,
-    mangle_local_item_name, mangle_tuple_type, minted_name, pack_element_key, pack_element_name,
-    ref_type_name, template_shape_name, type_pack_name, written_param_name,
+    mangle_local_item_name, minted_name, pack_element_key, pack_element_name, ref_type_name,
+    template_shape_name, type_pack_name, written_param_name,
 };
 use crate::param_roles::ParamRoles;
 use crate::primitive::PrimitiveType;
@@ -6808,27 +6808,6 @@ impl TypeTable {
             ResolvedType::Struct { def, .. } => self.struct_head_mangled_name(*def),
             ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => self.base_type_name(*inner),
             _ => self.mangle_type_name(id),
-        }
-    }
-
-    /// The name a struct is *stored* under in the package's struct list: the
-    /// head left bare, with module disambiguation carried alongside as a
-    /// `ModuleSource` rather than folded in — unlike every mangler, because that
-    /// is how the list is keyed. It holds one entry per instantiation, so an
-    /// instantiation is spelled with its arguments. `None` if not struct-shaped.
-    #[must_use]
-    pub fn struct_list_name(&self, id: TypeId) -> Option<String> {
-        match self.get(id) {
-            ResolvedType::Struct { def, type_args } => {
-                Some(self.struct_mangled_name(*def, type_args))
-            }
-            ResolvedType::Tuple(elems) => Some(mangle_tuple_type(
-                &elems
-                    .iter()
-                    .map(|t| self.mangle_type_arg_solved(*t))
-                    .collect::<Vec<_>>(),
-            )),
-            _ => None,
         }
     }
 

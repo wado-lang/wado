@@ -8,7 +8,7 @@ use crate::ast::{self, AstId, Condition, Expr, IfExpr, LabeledBlockExpr, Literal
 use crate::compiler_host::CompilerHost;
 use crate::cut_memo::CutWalk;
 use crate::module_source::ModuleSource;
-use crate::name::{RefKind, mangle_generic_name, split_local_method};
+use crate::name::{RefKind, split_local_method};
 use crate::tir::{
     EffectRef, InstancePattern, REFLECT_NEWTYPE_BASE, ResolvedType, RowClosing, TirLiteralPattern,
     TirStruct, TypeArgMap, TypeId,
@@ -1825,7 +1825,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             GenericInstantiation {
                 type_args: type_args.to_vec(),
                 instance_type,
-                mangled_name: None,
                 is_union: false,
             },
         );
@@ -4376,27 +4375,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     None => TypeTable::UNKNOWN,
                 }
             };
-            let arg_names: Vec<String> = type_args
-                .iter()
-                .map(|&t| {
-                    self.tysys
-                        .type_table
-                        .borrow()
-                        .mangle_type_arg_for_generic(t)
-                })
-                .collect();
-            let mangled_name = mangle_generic_name(&struct_name, &arg_names);
-            // WEP 2026-05-26: record the inferred
-            // type_args + the resulting instance + the mangled
-            // name so reify can emit `TirExprKind::StructLiteral { struct_type,
-            // struct_name, … }` without re-running `infer_struct_type_args`
-            // or `mangle_generic_name`.
-            self.record_generic_instantiation_with_mangle(
-                struct_lit.id,
-                type_args,
-                struct_type,
-                Some(mangled_name),
-            );
+            // WEP 2026-05-26: record the inferred type_args + the resulting
+            // instance so reify can emit the literal without re-running
+            // `infer_struct_type_args`.
+            self.record_generic_instantiation(struct_lit.id, type_args, struct_type);
             struct_type
         } else {
             self.walk_field_defaults(
@@ -4421,9 +4403,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
 
         // Reify rebuilds the `StructLiteral` (`reify_struct_literal`)
-        // from the AST + the recorded `generic_instantiations` mangled name /
-        // instance type; the body walk resolved the fields for their
-        // fact-recording side effects. Project only the struct type.
+        // from the AST + the recorded `generic_instantiations`; the body walk
+        // resolved the fields for their fact-recording side effects. Project
+        // only the struct type.
         struct_type
     }
 
@@ -4634,13 +4616,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let existing_type = self.tysys.type_table.borrow().find_struct_type(head);
         if let Some(existing_type) = existing_type {
-            self.record_generic_instantiation_with_mangle(
-                struct_lit.id,
-                vec![],
-                existing_type,
-                Some(anon_name),
-            );
-            self.mark_generic_instantiation_union(struct_lit.id, compose_union);
+            self.record_anonymous_instantiation(struct_lit.id, existing_type, compose_union);
             // Reify rebuilds the anonymous `StructLiteral`
             // (`reify_anonymous_struct_literal`); project only the type.
             return existing_type;
@@ -4654,13 +4630,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             struct_lit.span,
         );
 
-        self.record_generic_instantiation_with_mangle(
-            struct_lit.id,
-            vec![],
-            struct_type,
-            Some(anon_name),
-        );
-        self.mark_generic_instantiation_union(struct_lit.id, compose_union);
+        self.record_anonymous_instantiation(struct_lit.id, struct_type, compose_union);
 
         // Reify rebuilds the anonymous `StructLiteral`; the body walk
         // registered the struct type, field info, and pending TirStruct above
@@ -4716,12 +4686,22 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         struct_type
     }
 
-    /// Flag the anonymous instantiation at `ast_id` as a union composition so
-    /// reify projects union fields from the spread bases.
-    fn mark_generic_instantiation_union(&mut self, ast_id: AstId, is_union: bool) {
-        if is_union && let Some(gi) = self.sem.types.generic_instantiations.get_mut(&ast_id) {
-            gi.is_union = true;
-        }
+    /// Record the type of the anonymous struct literal at `ast_id`, and whether
+    /// reify projects its fields from the spread bases.
+    fn record_anonymous_instantiation(
+        &mut self,
+        ast_id: AstId,
+        instance_type: TypeId,
+        is_union: bool,
+    ) {
+        self.sem.types.generic_instantiations.insert(
+            ast_id,
+            GenericInstantiation {
+                type_args: Vec::new(),
+                instance_type,
+                is_union,
+            },
+        );
     }
 
     /// Record the defaults of the fields a literal left out, against the type
@@ -5796,26 +5776,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
 
-        let (struct_name, struct_type) = self.tysys.range_type(range.kind, element_type);
+        let struct_type = self.tysys.range_type(range.kind, element_type);
 
-        // Mangled name for the resulting `TirExprKind::StructLiteral`.
-        // The monomorphizer keys instantiation lookup on this form
-        // (`RangeExclusive<i32>`), so there is one spelling of it: the body
-        // walk mangles it here and records it, and reify reads it back instead
-        // of running its own `mangle_generic_name`.
-        let arg_names = vec![
-            self.tysys
-                .type_table
-                .borrow()
-                .mangle_type_arg_for_generic(element_type),
-        ];
-        let mangled_name = mangle_generic_name(&struct_name, &arg_names);
-        self.record_generic_instantiation_with_mangle(
-            range.id,
-            vec![element_type],
-            struct_type,
-            Some(mangled_name),
-        );
+        self.record_generic_instantiation(range.id, vec![element_type], struct_type);
 
         struct_type
     }

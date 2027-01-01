@@ -1593,7 +1593,6 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
         let struct_lit = TirExpr::new(
             TirExprKind::StructLiteral {
                 struct_type: plan.struct_type_id,
-                struct_name: dispatch_struct_name(&label),
                 fields: struct_fields,
             },
             plan.struct_type_id,

@@ -2413,7 +2413,6 @@ impl FunctionTranslator<'_, '_> {
             },
             TirExprKind::StructLiteral {
                 struct_type,
-                struct_name: _,
                 fields,
             } => ExprKind::StructLiteral {
                 struct_type: *struct_type,

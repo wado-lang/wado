@@ -317,7 +317,6 @@ fn result_buffer(type_table: &RefCell<TypeTable>, ptr: TirExpr, size: u32, align
     }
     let buffer = struct_literal(
         buffer_type,
-        "ResultBuffer",
         [ptr, i32_const(size as i32), i32_const(align as i32)],
     );
     option_some(buffer, option_type, tt.compiler_items())
@@ -332,7 +331,7 @@ fn arg_buffer(type_table: &RefCell<TypeTable>, record: Option<(TirExpr, TirExpr)
     let Some((ptr, release)) = record else {
         return option_none(option_type, tt.compiler_items());
     };
-    let buffer = struct_literal(buffer_type, "ArgBuffer", [ptr, release]);
+    let buffer = struct_literal(buffer_type, [ptr, release]);
     option_some(buffer, option_type, tt.compiler_items())
 }
 
@@ -359,11 +358,7 @@ fn make_async_call_literal(
     args: TirExpr,
     promise: TirExpr,
 ) -> TirExpr {
-    struct_literal(
-        async_call_type,
-        "AsyncCall",
-        [subtask, set, buffer, lift, args, promise],
-    )
+    struct_literal(async_call_type, [subtask, set, buffer, lift, args, promise])
 }
 
 /// What the raw call of an `async` import answers, for its `AsyncCall` to hold.
