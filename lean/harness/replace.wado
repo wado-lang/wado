@@ -1,0 +1,27 @@
+//! `builtin::replace` on a lent place. `wado lean --tests` translates the
+//! tests, and `lake build Translated` runs their guards.
+
+struct Holder {
+    held: List<i32>,
+    count: i32,
+}
+
+/// What `h` held, with `[]` held in its place.
+fn take_held(h: &mut Holder) -> List<i32> {
+    return builtin::replace(&mut h.held, []);
+}
+
+test "replace hands back what a field held, and the field holds the new value" {
+    let mut h = Holder { held: [1, 2], count: 3 };
+    let old = take_held(&mut h);
+    assert old.len() == 2 && old[1] == 2;
+    assert h.held.len() == 0;
+    assert h.count == 3;
+}
+
+test "replace on a local computes the new value before it writes" {
+    let mut n = 1;
+    let old = builtin::replace(&mut n, n + 10);
+    assert old == 1;
+    assert n == 11;
+}
