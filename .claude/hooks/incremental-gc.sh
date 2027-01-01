@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # PreToolUse hook for the Bash tool: nothing else bounds target/, so once free
-# space falls below the floor, spend rebuildable output, what the next build
-# misses least first: debris, units no build reads any more, incremental state,
-# then stale test and binary executables. Each kind goes oldest first.
+# space falls below the floor, delete rebuildable output, starting with what the
+# next build is least likely to need: debris, units no build reads any more,
+# incremental state, then stale test and binary executables. Each kind goes
+# oldest first.
 #
 # Cargo keeps each unit in build/<package>/<hash>/: its outputs in out/, its
 # fingerprint in fingerprint/, named for what the unit is (lib-*, test-*,

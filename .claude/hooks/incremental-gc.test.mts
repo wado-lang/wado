@@ -121,7 +121,7 @@ test("below the floor, the hook spends what a build can make again and nothing i
   );
 });
 
-test("a unit goes once no build has read it for two days of use", () => {
+test("a unit last read over two days before the newest read goes", () => {
   collect(
     {
       // The target directory itself has lain untouched for ten days.
