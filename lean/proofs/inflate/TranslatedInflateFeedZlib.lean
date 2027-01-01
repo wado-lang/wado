@@ -95,10 +95,11 @@ theorem zrun_ext (W : Nat) (x : ByteArray) (st : Zlib.State) (h : zrun W x = .ok
   exact Zlib.Resume.rest_ext.ok h
 
 /-- Where `zrun` ends on `x` with its trailer read as `Done` says, the spec's
-zlib stream at byte 0 writes what it wrote and ends past the trailer, if the
-window the header declares is one `W` allows. -/
+zlib stream at byte 0 writes what it wrote and ends past the trailer: a run
+under the window `W` allows succeeds the same under the one the header
+declares. -/
 theorem zrun_zlibAt {W : Nat} {x : ByteArray} {st : Zlib.State} {z : IS} (h : zrun W x = .ok () st)
-    (hD : Done .Zlib x ((st.pos + 7) / 8) st.out (UInt32.ofNat st.out.size) z) (hw : 2 ^ (x[0]!.toNat / 16 + 8) ≤ W) :
+    (hD : Done .Zlib x ((st.pos + 7) / 8) st.out (UInt32.ofNat st.out.size) z) :
     zlibAt x 0 = .ok (st.out, (st.pos + 7) / 8 + 4) := by
   obtain ⟨hr, hx, h⟩ := zrun_ok h
   have hh : HdrOk x[0]!.toNat x[0 + 1]!.toNat := Classical.not_not.mp fun h' => hr ⟨by omega, h'⟩
@@ -110,9 +111,9 @@ theorem zrun_zlibAt {W : Nat} {x : ByteArray} {st : Zlib.State} {z : IS} (h : zr
     by_cases hne : chkOf .Zlib st.out = UInt32.ofNat (u32v x ((st.pos + 7) / 8))
     · exact hne
     · simp [hne] at hck
-  rw [zlibAt_run x 0 (by omega) hh, Zlib.Resume.inflateRun_rest]
-  rw [zrest, hdrWin, Nat.min_eq_left hw] at h
-  simp only [Nat.zero_add, h, u32be_ok x _ hq, chkOf] at hck ⊢
+  rw [zrest, show 16 = (0 + 2) * 8 from rfl, ← Zlib.Resume.inflateRun_rest] at h
+  rw [zlibAt_run x 0 (by omega) hh, Zlib.Window.inflateRun_widens (Nat.min_le_left _ _) h]
+  simp only [u32be_ok x _ hq, chkOf] at hck ⊢
   simp [← hck, bind, Except.bind, pure, Except.pure]
 
 /-- A run of `zrun` that fails within `x` for a reason other than running out
@@ -276,8 +277,7 @@ theorem update_split_zlib (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
         .ok (z, mem1) ∧ feedAll z ps mem1 F = .ok ((rs, z'), mem2) ∧
       FeedOut .Zlib (zrun (2 ^ wb)) (FedZ (2 ^ wb) E Q) (nextFb (2 ^ wb) (zrun (2 ^ wb))) (fr + wide 5800) .empty
         .empty ps (rs, z') mem2 ∧
-      (z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) → (joined ps)[0]!.toNat / 16 + 8 ≤ wb →
-        ∃ n, zlibAt (joined ps) 0 = .ok (returned rs, n)) ∧
+      (z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) → ∃ n, zlibAt (joined ps) 0 = .ok (returned rs, n)) ∧
       (∀ out n, zlibAt (joined ps) 0 = .ok (out, n) → (joined ps)[0]!.toNat / 16 + 8 ≤ wb →
         (∀ q ∈ ps, out.size ≤ q.2) → z'.part = .End ∧ ∀ r ∈ rs, ∃ o, r = .Ok o) := by
   obtain ⟨mem1, Q, fr', hfr, e, hP⟩ := new_zlib_ok wb h8 h15 mem F h hF (by omega) hroom hall
@@ -286,13 +286,13 @@ theorem update_split_zlib (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
       mem1 := .inl ⟨rfl, winOut wb, 0, winOut_outq h15, hP.base_le hfr⟩
   obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok (fun hz hr => FedZ.update hW hFo hz hr) (fun hz => hz.going) ps
     h0 hfits
-  refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok hwb => ?_, fun out n hz hwb hbound => ?_⟩
+  refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok => ?_, fun out n hz hwb hbound => ?_⟩
   rotate_left
   · obtain ⟨st, hrun, hout, htr⟩ := zlibAt_zrun hz (Nat.pow_le_pow_right (by decide) hwb)
     subst hout
     exact FeedOut.whole (zrun_ext _) (zrun_settled _) (zrun_pre _) (fun hz h => hz.short h) hfo hrun htr hbound
   obtain ⟨st, hrun, hst, hD⟩ := FeedOut.ends (zrun_ext _) (fun hz => hz.going) ps hfo hend hok
   rw [ByteArray.empty_append] at hrun hst hD
-  exact ⟨_, by rw [zrun_zlibAt hrun hD (Nat.pow_le_pow_right (by decide) hwb), hst]⟩
+  exact ⟨_, by rw [zrun_zlibAt hrun hD, hst]⟩
 
 end TranslatedInflateFeedZlib

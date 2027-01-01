@@ -38,5 +38,9 @@ on the definitions and proofs here, and what gets past it.
   says of it, so a transcription the RFC disagrees with fails to build. The
   theorem names the definition the decoder reads, not a copy, and pins every
   entry: coverage alone let two rows trade ranges.
+- A proof opens the body of a translated function only where it states that
+  function's contract; a proof about a caller uses the callee's contract. So a
+  change inside a function breaks its own theorems and no others. A body of
+  one expression is exempt, since its contract would restate it.
 - A proof uses no `sorry`, `native_decide` or `bv_decide`: each adds an axiom
   beyond Lean's standard three, which `check-axioms` refuses.

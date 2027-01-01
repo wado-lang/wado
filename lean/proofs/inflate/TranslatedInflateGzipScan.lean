@@ -745,8 +745,10 @@ theorem grun_ext (W : Nat) (x : ByteArray) (st : Zlib.State) (h : grun W x = .ok
   · cases h
 
 /-- Where `grun` ends on `x` with its trailer read as `Done` says, the spec's
-gzip member at byte 0 writes what it wrote and ends past the trailer. -/
-theorem grun_gzipAt {x : ByteArray} {st : Zlib.State} {z : TranslatedInflateBlocks.IS} (h : grun 32768 x = .ok () st)
+gzip member at byte 0 writes what it wrote and ends past the trailer, under
+any window `W` within the 32 KiB the spec reads it under. -/
+theorem grun_gzipAt {W : Nat} {x : ByteArray} {st : Zlib.State} {z : TranslatedInflateBlocks.IS}
+    (h : grun W x = .ok () st) (hW : W ≤ 32768)
     (hD : Done .Gzip x ((st.pos + 7) / 8) st.out (UInt32.ofNat st.out.size) z) :
     gzipAt x 0 = .ok (st.out, (st.pos + 7) / 8 + 8) := by
   unfold grun at h
@@ -756,7 +758,8 @@ theorem grun_gzipAt {x : ByteArray} {st : Zlib.State} {z : TranslatedInflateBloc
     obtain ⟨-, hD | ⟨-, hq, hck⟩⟩ := hD
     · cases hD
     simp only [trLen] at hq
-    rw [gzipAt_run x 0 hH hi, Zlib.Resume.inflateRun_rest, h]
+    rw [← Zlib.Resume.inflateRun_rest] at h
+    rw [gzipAt_run x 0 hH hi, Zlib.Window.inflateRun_widens hW h]
     simp only [trRes, chkOf] at hck
     by_cases h1 : crc32 st.out = UInt32.ofNat (lev x ((st.pos + 7) / 8) 4)
     · by_cases h2 : UInt32.ofNat st.out.size = UInt32.ofNat (lev x ((st.pos + 7) / 8 + 4) 4)

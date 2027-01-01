@@ -267,8 +267,7 @@ theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
         .ok (z, mem1) ∧ feedAll z ps mem1 F = .ok ((rs, z'), mem2) ∧
       FeedOut .Gzip (grun (2 ^ wb)) (FedG (2 ^ wb) E Q) (nextFb (2 ^ wb) (grun (2 ^ wb))) (fr + wide 5800) .empty
         .empty ps (rs, z') mem2 ∧
-      (wb = 15 → z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) →
-        ∃ n, gzipAt (joined ps) 0 = .ok (returned rs, n)) ∧
+      (z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) → ∃ n, gzipAt (joined ps) 0 = .ok (returned rs, n)) ∧
       (wb = 15 → ∀ out n, gzipAt (joined ps) 0 = .ok (out, n) → (∀ q ∈ ps, out.size ≤ q.2) →
         z'.part = .End ∧ ∀ r ∈ rs, ∃ o, r = .Ok o) := by
   obtain ⟨mem1, Q, fr', hfr, e, hP⟩ := new_gzip_ok wb h8 h15 mem F h hF (by omega) hroom hall
@@ -277,7 +276,7 @@ theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
     .inl ⟨rfl, winOut wb, 0, .head, 0, winOut_outq h15, hP.base_le hfr⟩
   obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok (fun hz hr => FedG.update hW hFo hz hr) (fun hz => hz.going) ps
     h0 hfits
-  refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hwb hend hok => ?_, fun hwb out n hz hbound => ?_⟩
+  refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok => ?_, fun hwb out n hz hbound => ?_⟩
   rotate_left
   · subst hwb
     obtain ⟨st, hrun, hout, htr⟩ := gzipAt_grun hz
@@ -285,7 +284,6 @@ theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
     exact FeedOut.whole (grun_ext _) (grun_settled _) (grun_pre _) (fun hz h => hz.short h) hfo hrun htr hbound
   obtain ⟨st, hrun, hst, hD⟩ := FeedOut.ends (grun_ext _) (fun hz => hz.going) ps hfo hend hok
   rw [ByteArray.empty_append] at hrun hst hD
-  subst hwb
-  exact ⟨_, by rw [grun_gzipAt hrun hD, hst]⟩
+  exact ⟨_, by rw [grun_gzipAt hrun hW hD, hst]⟩
 
 end TranslatedInflateFeedGzip
