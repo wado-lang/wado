@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798800716625,
+  "lastUpdate": 1798801897747,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109397,6 +109397,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2b66bb5e0c90b7dcbd7a7a57822a47a04b812270"
         },
         "date": 1798800715557,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa1af7f524e9b982dc695fcdbd83087d15154989",
+          "message": "Merge pull request #3466 from wado-lang/gfx/intelligent-albattani-trldge\n\nrefactor(compiler): asking a builtin for its signature fails at once instead of answering \"no parameters, returns unit\"",
+          "timestamp": "2027-01-01T09:41:57Z",
+          "tree_id": "fe2188635d7d6057991b249058a23a95dbbb5947",
+          "url": "https://github.com/wado-lang/wado/commit/aa1af7f524e9b982dc695fcdbd83087d15154989"
+        },
+        "date": 1798801896752,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
