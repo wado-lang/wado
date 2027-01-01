@@ -82,7 +82,11 @@ pub fn expand_projections(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Res
         }
         let mut projection = projection.borrow_mut();
         split::return_at_yields(&mut projection);
-        if flat.type_table.borrow().ref_is_copy(projection.return_type) {
+        if flat
+            .type_table
+            .borrow()
+            .ref_holds_value(projection.return_type)
+        {
             by_value.insert(id.clone());
         }
     }

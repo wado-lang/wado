@@ -601,8 +601,7 @@ pub fn borrowed_value(referent: &TirExpr) -> &TirExpr {
 }
 
 /// The value a shared borrow `&value` takes when the reference refers to a
-/// value of its own: `value` names no storage, or the `&` copies it
-/// ([`TypeTable::ref_is_copy`]).
+/// value of its own: `value` names no storage.
 #[must_use]
 pub fn borrowed_own_value<'e>(expr: &'e TirExpr, type_table: &TypeTable) -> Option<&'e TirExpr> {
     let TirExprKind::Unary {
@@ -613,16 +612,16 @@ pub fn borrowed_own_value<'e>(expr: &'e TirExpr, type_table: &TypeTable) -> Opti
         return None;
     };
     let value = borrowed_value(referent);
-    (type_table.ref_is_copy(expr.type_id) || !names_storage(value, type_table)).then_some(value)
+    (!names_storage(value, type_table)).then_some(value)
 }
 
 /// Whether `value` is storage a reference to it reaches: a source place,
-/// what a reference reads, or a projection of either. A field of a call's
-/// result is none of them, so `&value` there refers to a value of its own,
-/// unless that result is a reference the projection reads through.
+/// what a reference reads, what a projection lends, or a part of any. A field
+/// of a call's result is none of them, so `&value` there refers to a value of
+/// its own, unless that result is a reference the field is read through.
 #[must_use]
 pub fn names_storage(value: &TirExpr, type_table: &TypeTable) -> bool {
-    if is_source_place(value, type_table) {
+    if value.marks().element || is_source_place(value, type_table) {
         return true;
     }
     match &value.kind {

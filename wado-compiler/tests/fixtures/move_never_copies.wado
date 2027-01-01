@@ -1,0 +1,97 @@
+// `move` hands a value over without a copy, whatever else names its storage:
+// a field, a value a function returns, one a cell takes, one a slice still
+// views, and a part a pattern binds.
+struct Page { lines: List<i32>, title: String }
+struct Pair { left: Page, right: Page }
+
+fn make(n: i32) -> Page {
+    return Page { lines: [n, n + 1], title: "t" };
+}
+
+fn pair(n: i32) -> Pair {
+    return Pair { left: make(n), right: make(n + 1) };
+}
+
+fn field_as_argument(out: &mut List<Page>) {
+    let pages = pair(1);
+    out.push(move pages.right);
+    out.push(move pages.left);
+}
+
+fn field_of_parameter(page: Page, out: &mut List<List<i32>>) {
+    out.push(move page.lines);
+}
+
+fn destructured() -> Page {
+    let { left, .. } = pair(3);
+    return move left;
+}
+
+fn returned(out: &mut List<Page>) {
+    let page = destructured();
+    out.push(move page);
+}
+
+fn into_cell(page: Page) -> Shared<Page> {
+    return Shared::new(move page);
+}
+
+fn beside_a_slice() -> [Slice<i32>, Page] {
+    let page = make(7);
+    let view = page.lines.slice(0, 1);
+    return [view, move page];
+}
+
+fn taken(slot: &mut Option<Page>, out: &mut List<Page>) {
+    if let Some(page) = slot.take() {
+        out.push(move page);
+    }
+}
+
+fn matched(out: &mut List<Page>) {
+    let slot: Option<Page> = Some(make(4));
+    match move slot {
+        Some(page) => out.push(move page),
+        null => {},
+    }
+}
+
+fn after_a_closure(out: &mut List<Page>) {
+    let mut page = make(5);
+    let mut grow = || page.lines.push(0);
+    grow();
+    out.push(move page);
+}
+
+export fn run() {
+    let mut pages: List<Page> = [];
+    field_as_argument(&mut pages);
+    returned(&mut pages);
+    matched(&mut pages);
+    after_a_closure(&mut pages);
+    let mut slot: Option<Page> = Some(make(9));
+    taken(&mut slot, &mut pages);
+    let mut sum = 0;
+    for let page of &pages {
+        sum = sum * 10 + page.lines[0];
+    }
+    if sum != 213459 {
+        unreachable();
+    }
+    let mut lists: List<List<i32>> = [];
+    field_of_parameter(make(6), &mut lists);
+    let cell = into_cell(make(8));
+    let [view, page] = beside_a_slice();
+    if lists[0][0] != 6 || cell.value.lines[0] != 8 || view[0] + page.lines[1] != 15 {
+        unreachable();
+    }
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_contrast": {"O0": [
+        {"    return [view, move page];": "    return [view, page];"}
+    ]},
+    "wir_not_expect:O0": ["$value_copy$"]
+}

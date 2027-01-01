@@ -1,8 +1,8 @@
 //! Hands out a read of a type replaced on assignment by value.
 //!
-//! A `&` of such a type is a copy of the value in a box of its own, so a
-//! projection lending one returns the value, and only a call whose `&` is
-//! kept pays for the box.
+//! A `&` of such a type is a box of its own holding the value, so a projection
+//! lending one returns the value, and only a call whose `&` is kept pays for
+//! the box.
 
 use crate::hashmap::IndexSet;
 use crate::intrinsic::Intrinsic;
@@ -94,6 +94,7 @@ impl TirMutVisitor for Calls<'_> {
         if self.returns_value(expr) {
             let (lent, span) = (expr.type_id, expr.span);
             expr.type_id = (self.table.referent(lent)).expect("a projection's call lends");
+            expr.mark(|marks| marks.element = true);
             *expr = ref_expr(expr.take(), lent, span);
         }
     }

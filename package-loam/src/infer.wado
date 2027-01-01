@@ -272,6 +272,12 @@ impl Checked {
         return self.shapes.contains_key(name) || self.known.contains_key(name) || self.holders.contains_key(name);
     }
 
+    /// The shape of each operand of `operation`, `None` for one that has none,
+    /// such as a holder.
+    fn operand_shapes(&self, operation: &CoreNode<CoreOp>) -> List<Option<Shape>> {
+        return operation.operands.into_iter().map(|x| self.shapes.get(x)).collect();
+    }
+
     /// ONNX's name for the element `tensor` holds, where the build knows it.
     pub fn dtype(&self, tensor: &String) -> Option<String> {
         if self.texts.contains(tensor) {
@@ -1061,10 +1067,9 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
                 Convert(to) => to matches { _::I64 | _::I32 },
                 _ => false,
             };
-            let is_integer = |x: &String| scope.elements.get(x) matches { Some(_::I64 | _::I32) };
             if keeps_numbers
                 && scope.shapes[output].rank() <= 1
-                && operation.operands.into_iter().all(&|x| is_integer(&x)) {
+                && operation.operands.into_iter().all(&|x| scope.elements.get(x) matches { Some(_::I64 | _::I32) }) {
                 scope.joined[output] = operation.operands;
             }
         },
@@ -1280,15 +1285,13 @@ fn typed_results(
     scope: &mut Checked,
 ) -> Result<[List<Shape>, Option<ElementKind>], InferError> {
     let origin = operation.origin;
-    let operand = |index: i32| scope.shapes[operation.operands[index]];
-    let element = |index: i32| scope.elements.get(operation.operands[index]);
-    let computed_from = |operands: List<String>| shared_element(
-        &origin,
-        &operands,
-        &scope.elements,
-        op.facts().computes.unwrap(),
-    );
-    let computed = || computed_from(operation.operands);
+    let shapes = scope.operand_shapes(&operation);
+    let elements: List<Option<ElementKind>> = operation.operands.into_iter().map(|x| scope.elements.get(x)).collect();
+    let operand = |index: i32| shapes[index].unwrap();
+    let element = |index: i32| elements[index];
+    let computes = op.facts().computes;
+    let shared = computes.map(&|c| shared_element(&origin, &operation.operands, &scope.elements, c));
+    let computed = || shared.unwrap();
     let broadcast = |a: &Shape, b: &Shape, scope: &mut Checked| at_node(
         &origin,
         a.elementwise(&b, origin.op.name(), &mut scope.owed, &mut scope.axes),
@@ -1442,7 +1445,8 @@ fn typed_results(
             for let [i, axis] of written.into_iter().enumerate() {
                 agree_at(&origin, &axis, &updates.axes[i], &mut scope.owed, &mut scope.axes)?;
             }
-            Result::Ok([data, computed_from([operation.operands[0], operation.operands[2]])?]);
+            let stored: List<String> = [operation.operands[0], operation.operands[2]];
+            Result::Ok([data, shared_element(&origin, &stored, &scope.elements, computes.unwrap())?]);
         },
         Running(_) => Result::Ok([
             operand(0),
@@ -2464,7 +2468,8 @@ fn packed_gather_shape(operation: &CoreNode<CoreOp>, q: &Quantization, scope: &m
 /// operands' extents and the packing say.
 fn mixture(operation: &CoreNode<CoreOp>, m: &ExpertMixture, scope: &mut Checked) -> Result<Shape, InferError> {
     let [options, q] = [m.options, m.q];
-    let shape = |index: i32| scope.shapes[operation.operands[index]];
+    let shapes = scope.operand_shapes(&operation);
+    let shape = |index: i32| shapes[index].unwrap();
     let x = shape(0);
     if !(x.rank() == 2 || x.rank() == 3) {
         return Result::Err(operand_rank(&operation, 0, x.rank(), 2));
