@@ -7,12 +7,31 @@ kind of file goes.
 - [`docs/design.md`](./docs/design.md) — the design and the threat model.
 - [`TODO.md`](./TODO.md) — open work.
 
-The rules come from the text of FIPS 186-5, SP 800-186, RFC 6979, RFC 7518 and
-SEC 1. The algorithms come from the _Handbook of Applied Cryptography_, chapter
-14, and from Renes, Costello and Batina, "Complete addition formulas for prime
-order elliptic curves". A rule in the code cites its section. No other
-implementation is read. OpenSSL may be run as a black box: a random key signs on
-each side, and the other verifies.
+The rules come from the specifications in `ref/`, and a rule in the code cites
+its section.
+
+- `fips186-5.txt` — Digital Signature Standard, which defines ECDSA
+  (<https://doi.org/10.6028/NIST.FIPS.186-5>).
+- `sp800-186.txt` — Elliptic Curve Domain Parameters, which defines P-256
+  (<https://doi.org/10.6028/NIST.SP.800-186>).
+- `rfc6979.txt` — Deterministic Usage of DSA and ECDSA, an unchanged copy from
+  <https://www.rfc-editor.org/rfc/rfc6979.txt>.
+
+The two NIST documents are `pdftotext -layout` of the published PDFs, which
+garbles some formulas. Read the PDF where one matters.
+
+The signature's 64 bytes are RFC 7518 §3.4's, in
+[`package-jwt/ref/`](../package-jwt/ref/rfc7518.txt). Two algorithms come from
+publications whose terms allow no copy here:
+
+- Montgomery multiplication: Algorithm 14.36 of the _Handbook of Applied
+  Cryptography_ (<https://cacr.uwaterloo.ca/hac/about/chap14.pdf>).
+- Point addition and doubling: Algorithms 4 and 6 of Renes, Costello and Batina,
+  "Complete addition formulas for prime order elliptic curves"
+  (<https://eprint.iacr.org/2015/1060>).
+
+No other implementation is read. OpenSSL may be run as a black box: a random key
+signs on each side, and the other verifies.
 
 `tests/wycheproof/` holds a vector file unchanged, under its license, from
 <https://github.com/C2SP/wycheproof/tree/main/testvectors_v1>.
