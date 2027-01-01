@@ -536,7 +536,7 @@ impl ClosureLowerer {
     /// zero-capture `Closure` nodes. This enables named functions to be passed as function-type
     /// arguments (e.g., `apply(double, 21)` or `apply(&double, 21)`).
     fn convert_func_refs_to_closures(&self, flat: &mut FlatPackage) {
-        let mut type_table = flat.type_table.borrow_mut();
+        let type_table = flat.type_table.borrow();
         let mut param_names: FuncKeyMap<Vec<String>> = FuncKeyMap::default();
         for func_rc in &flat.functions {
             let func = func_rc.borrow();
@@ -549,7 +549,7 @@ impl ClosureLowerer {
 
         let mut rewriter = FuncRefToClosureRewriter {
             param_names: &param_names,
-            type_table: &mut type_table,
+            type_table: &type_table,
         };
         flat.visit_bodies_mut(&mut rewriter);
     }
@@ -1314,7 +1314,7 @@ struct FuncRefToClosureRewriter<'a> {
     /// The parameters each function of the package declares, the handler context
     /// among them where it takes one.
     param_names: &'a FuncKeyMap<Vec<String>>,
-    type_table: &'a mut TypeTable,
+    type_table: &'a TypeTable,
 }
 
 impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
@@ -1336,41 +1336,31 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
             };
             let return_type = *return_type;
             let span = expr.span;
-            let mut closure_params: Vec<TirLocal> = params
+            let declared = self.param_names.get(func_module, name);
+            assert!(
+                declared.is_some() || func_module.is_builtin(),
+                "`{name}` is read as a value, and the package does not hold it"
+            );
+            let written = self.type_table.written_params(params, |&ty| ty).len();
+            let closure_params: Vec<TirLocal> = params
                 .iter()
                 .enumerate()
                 .map(|(i, &type_id)| TirLocal {
-                    name: discarded_param_name(i),
+                    // `${f:#?}` shows the declared names. A bare `_` cannot be
+                    // an argument, so it takes a minted one.
+                    name: match declared.and_then(|names| names.get(i)) {
+                        Some(declared) if declared != WILDCARD => declared.clone(),
+                        _ if i == written => CONTEXT_LOCAL.to_string(),
+                        _ => discarded_param_name(i),
+                    },
                     type_id,
                     is_mut: false,
                     span,
                 })
                 .collect();
-            let written = self
-                .type_table
-                .written_params(&closure_params, |p| p.type_id)
-                .len();
-            if let Some(context) = closure_params.get_mut(written) {
-                context.name = CONTEXT_LOCAL.to_string();
-            }
             // Every function value takes the handler context, also where the
             // function it calls needs none.
-            let passed = if let Some(names) = self.param_names.get(func_module, name) {
-                // `${f:#?}` shows the declared names. A bare `_` cannot be an
-                // argument, so it keeps the minted one.
-                for (param, declared) in closure_params.iter_mut().zip(names) {
-                    if declared != WILDCARD {
-                        param.name.clone_from(declared);
-                    }
-                }
-                names.len()
-            } else {
-                assert!(
-                    func_module.is_builtin(),
-                    "`{name}` is read as a value, and the package does not hold it"
-                );
-                written
-            };
+            let passed = declared.map_or(written, Vec::len);
             let call_args: Vec<CallArg> = closure_params[..passed]
                 .iter()
                 .enumerate()
@@ -1398,6 +1388,8 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
                         monomorph_info: None,
                         method_info: None,
                     }),
+                    // Left only on a generic with no body, which has no
+                    // instance: its call carries them.
                     type_args: type_args.clone(),
                     args: CallArgs::free(call_args),
                 },
