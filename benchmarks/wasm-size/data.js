@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798780802608,
+  "lastUpdate": 1798782312959,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109089,6 +109089,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/1a4f53905565e781c2bf9f4da674d6f51b4ab233"
         },
         "date": 1798780801549,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f19987dcb7c1b41fa34f4d8dcded8d9eace3da2e",
+          "message": "Merge pull request #3460 from wado-lang/gfx/eager-cannon-1s2wvb\n\nrefactor(compiler): state the value-copy storage rules once for both analyses that decide copies",
+          "timestamp": "2027-01-01T04:41:18Z",
+          "tree_id": "b28c2dee8cbd9085f51fce3b1225fffa69487f2e",
+          "url": "https://github.com/wado-lang/wado/commit/f19987dcb7c1b41fa34f4d8dcded8d9eace3da2e"
+        },
+        "date": 1798782312265,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
