@@ -563,8 +563,9 @@ pub(super) fn range_endpoint_order(
 impl<H: CompilerHost> Elaborator<'_, H> {
     /// Coerce a numeric literal (or negated numeric literal) to the
     /// expected integer / float / i128 / u128 type, or to `NumberLiteral`, its
-    /// own. On success records the coercion *and* the resolved expression types at every visited
-    /// AST id (the outer literal, plus the inner literal for the
+    /// own. On success records the coercion *and* the resolved expression
+    /// types at every visited AST id (the outer literal, plus the inner
+    /// literal for the
     /// `-NUM` shape) so callers that bypass [`Self::resolve_expr`]
     /// (e.g. [`Self::recoerce_literal_args`] after post-inference
     /// type-arg substitution, or [`Self::try_coerce`]) still leave a
