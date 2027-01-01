@@ -1,15 +1,13 @@
+#![internal("./lib.wado")]
 //! The 320-bit state, the permutation over it (SP 800-232 §3), and the blocks
 //! that go in and out of it.
-
-#![internal("./lib.wado")]
 
 /// The bytes the state takes in between two permutations (§4.1.1).
 internal global RATE: i32 = 16;
 
 /// Table 5.
 global ROUND_CONSTANTS: List<u64> = [
-    0x3c, 0x2d, 0x1e, 0x0f, 0xf0, 0xe1, 0xd2, 0xc3,
-    0xb4, 0xa5, 0x96, 0x87, 0x78, 0x69, 0x5a, 0x4b,
+    0x3c, 0x2d, 0x1e, 0x0f, 0xf0, 0xe1, 0xd2, 0xc3, 0xb4, 0xa5, 0x96, 0x87, 0x78, 0x69, 0x5a, 0x4b,
 ];
 
 /// Two words of the state. The first byte is the least significant one of `low`
@@ -107,11 +105,11 @@ impl State {
 
             // Equation 7, with its terms gathered: no table, which an index
             // would read by a secret.
-            let y0 = x3 ^ x2 ^ x0 ^ (x1 & ~(x4 ^ x2 ^ x0));
-            let y1 = x4 ^ x0 ^ (x3 & ~(x2 ^ x1)) ^ (x2 | x1);
-            let y2 = ~(x2 ^ x1 ^ (x4 & ~x3));
-            let y3 = x2 ^ x1 ^ x0 ^ ((x4 ^ x3) & ~x0);
-            let y4 = x3 ^ (x4 & ~x1) ^ (x1 & ~x0);
+            let y0 = x3 ^ x2 ^ x0 ^ x1 & ~(x4 ^ x2 ^ x0);
+            let y1 = x4 ^ x0 ^ x3 & ~(x2 ^ x1) ^ (x2 | x1);
+            let y2 = ~(x2 ^ x1 ^ x4 & ~x3);
+            let y3 = x2 ^ x1 ^ x0 ^ (x4 ^ x3) & ~x0;
+            let y4 = x3 ^ x4 & ~x1 ^ x1 & ~x0;
 
             // Equations 8 to 12.
             x0 = y0 ^ rotate_right(y0, 19) ^ rotate_right(y0, 28);
@@ -129,5 +127,5 @@ impl State {
 }
 
 fn rotate_right(x: u64, n: u64) -> u64 {
-    return x >> n | x << (64 - n);
+    return x >> n | x << 64 - n;
 }

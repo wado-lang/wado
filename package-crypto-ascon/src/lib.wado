@@ -110,8 +110,8 @@ impl AsconAead128Key {
     /// The plaintext, and the tag that the ciphertext must carry for the
     /// plaintext to be released (Algorithm 4).
     ///
-    /// The state takes in the ciphertext, which is what it holds once the
-    /// plaintext is added to it.
+    /// Adding the recovered plaintext to the state leaves the ciphertext there,
+    /// as encrypting does.
     internal fn decrypt<N: AsByteSlice, C: AsByteSlice, A: AsByteSlice>(
         &self,
         nonce: &N,

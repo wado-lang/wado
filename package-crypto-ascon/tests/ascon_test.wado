@@ -15,6 +15,7 @@ fn key() -> AsconAead128Key {
 
 // The expected digest comes from a transcription of Algorithms 1 to 4 that
 // works on bits, and agrees with all 240 of NIST's vectors.
+
 test "every pair of lengths up to two blocks and over encrypts as specified" {
     let nonce = counting(16, 16);
     let mut all: ByteList = [];
@@ -74,7 +75,7 @@ test "shortened or extended, it does not open" {
 test "a key is 16 bytes" {
     for let len of 0..<40 {
         let made = AsconAead128Key::from_bytes(&counting(0, len));
-        assert (made matches { Some(_) }) == (len == 16);
+        assert made matches { Some(_) } == (len == 16);
     }
     assert key().to_bytes() == counting(0, 16);
     assert AsconAead128Key::generate().to_bytes() != AsconAead128Key::generate().to_bytes();
