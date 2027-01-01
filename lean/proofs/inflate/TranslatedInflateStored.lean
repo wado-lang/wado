@@ -181,7 +181,9 @@ theorem stored_in_reaches {st : TranslatedInflateBits.State} {input : Input} {o 
     (by omega) c.hPi (by omega)) ?_
   rw [hpiece]
   refine Reaches.of_runs (Runs.pure _ _ _) fun mem ⟨mem0, hm0, ht, hx⟩ => ⟨bytes', ?_, P, B, cap, hb', hc,
-    by rw [ByteArray.size_append]; omega, hcB, hB31, by rw [ByteArray.size_append, hsz]; omega, hmv,
+    by rw [ByteArray.size_append]; omega, hcB, hB31,
+    by rw [ByteArray.size_append, hsz]; exact hB4.elim (fun h => .grown (by omega)) (·.mono (Nat.le_refl _) (by omega)),
+    hmv,
     Outs.append (BlkFramed.mono (Around.framed rm.hFr (Nat.le_of_eq hcB)) hpre) hm0 (by rw [hsz]; exact ht) (by omega)
       (by rw [hsz]; exact hx)⟩
   simp only [seekIn, seek, lsb, Nat.add_assoc, Nat.add_zero, show (p + L * 8) / 8 - a = p / 8 - a + L by omega]

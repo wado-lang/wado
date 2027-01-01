@@ -943,19 +943,15 @@ impl Output {
         self.max = self.len + i32::min(more, i32::MAX - SYMBOL_ROOM - self.len);
     }
 
-    // Forgets the output but for its last window, once it holds two, and gives
-    // back the room a large output took. What is left takes one more window
-    // without growing.
+    // Forgets the output but for its last window, once it holds two. The room
+    // stays, so a stream holds the most its largest call took: were it given
+    // back and taken again each call, what the stream holds would be bounded
+    // only through the allocator's reuse of the blocks given back.
 
     fn keep_window(&mut self) {
         let kept = if self.len >= 2 * self.window { self.window } else { self.len };
         let from = self.len - kept;
-        let idle = 3 * self.window + SYMBOL_ROOM;
-        if self.bytes.len() > idle {
-            let mut bytes = LinearArray::<u8>::unwritten(idle);
-            bytes.copy_from(0, &self.bytes, from, kept);
-            self.bytes = move bytes;
-        } else if from > 0 {
+        if from > 0 {
             self.bytes.copy_within(0, from, kept);
         }
         self.len = kept;
@@ -3161,6 +3157,9 @@ pub affine struct InflateStream {
     output: Output,
     /// The input from the start of the field, block header or symbol cut short.
     unread: ByteList,
+    /// Where `update` copies `unread` and a piece of its input to decode them,
+    /// kept from call to call.
+    staging: LinearArray<u8>,
     part: Part,
     /// Whether the open block, or the last one closed, is the final one.
     last_block: bool,
@@ -3179,6 +3178,11 @@ pub affine struct InflateStream {
 // of a stream however short, and all of most messages.
 
 global FIRST_PIECE: i32 = 1024;
+
+// The most input `InflateStream::update` copies at once, so the block it copies
+// into holds no more than this and the input kept unread.
+
+global LAST_PIECE: i32 = 65536;
 
 // What an `InflateStream` reads next.
 
@@ -3205,9 +3209,12 @@ variant OpenBlock {
 }
 
 impl InflateStream {
-    /// A match that reaches further back than 2^`window_bits` bytes is refused,
-    /// and the memory the stream holds between calls scales with that. So is one
-    /// past the window a zlib header declares, where that is the smaller.
+    /// A match that reaches further back than 2^`window_bits` bytes is refused.
+    /// So is one past the window a zlib header declares, where that is the
+    /// smaller. Between calls, and past `reset`, the stream keeps the blocks its
+    /// largest call took: one for what the call wrote and the window, which
+    /// `max_output` bounds, and one for the input it copied, at most 64 KiB
+    /// past the bytes it kept unread.
     pub fn new(format: Format, window_bits: i32 = MAX_WINDOW_BITS) -> InflateStream
         contract 8 <= window_bits <= MAX_WINDOW_BITS
     {
@@ -3231,6 +3238,7 @@ impl InflateStream {
             state: InflateState::new(0, 0),
             output: move output,
             unread: [],
+            staging: LinearArray::<u8>::filled(0, 0),
             part: first_part(format),
             last_block: false,
             block: OpenBlock::None,
@@ -3309,7 +3317,8 @@ impl InflateStream {
         // call copies in proportion to what the stream takes.
         let mut consumed = 0;
         loop {
-            let len = i32::min(i32::max(consumed, FIRST_PIECE), bytes.len() - consumed);
+            let piece = i32::min(i32::max(consumed, FIRST_PIECE), LAST_PIECE);
+            let len = i32::min(piece, bytes.len() - consumed);
             consumed += self.decode_piece(bytes, consumed, len)?;
             if self.is_finished() || consumed == bytes.len() {
                 break;
@@ -3325,12 +3334,17 @@ impl InflateStream {
 
     fn decode_piece(&mut self, bytes: ByteSlice, at: i32, len: i32) -> Result<i32, DeflateError> {
         let kept = self.unread.len();
-        let mut linear = LinearArray::<u8>::unwritten(kept + len);
+        self.staging.truncate(0);
+        self.staging.lengthen(kept + len);
+        // Out of `self` while `decode_parts` reads it, as `self` is lent too.
+        let mut linear = builtin::replace(&mut self.staging, LinearArray::<u8>::filled(0, 0));
         linear.write_bytes(0, self.unread.as_byte_slice(), 0, kept);
         linear.write_bytes(kept, bytes, at, len);
         self.state.next = 0;
-        self.state.end = linear.len();
-        match self.decode_parts(&linear) {
+        self.state.end = kept + len;
+        let decoded = self.decode_parts(&linear);
+        self.staging = move linear;
+        match decoded {
             Ok(_) => {
                 // What was kept was short of a whole field, header or symbol,
                 // so the stream ends past it.
@@ -3338,7 +3352,7 @@ impl InflateStream {
                 return Ok(self.state.next - kept);
             },
             Err(_::TruncatedDeflateData) => {
-                self.unread = linear.to_list_of::<u8>(self.state.next, self.state.end) as ByteList;
+                self.unread = self.staging.to_list_of::<u8>(self.state.next, self.state.end) as ByteList;
                 return Ok(len);
             },
             Err(e) => {
