@@ -3340,6 +3340,13 @@ impl Function {
         self.walks || self.lends().is_some()
     }
 
+    /// The result a signature prints. `-> ()` says what no result does, while
+    /// `-> yield ()` is a walk's.
+    #[must_use]
+    pub fn printed_result(&self) -> Option<&Type> {
+        (self.return_type.as_ref()).filter(|ret| self.walks || !ret.is_unit())
+    }
+
     /// Whether this is the default method a trait declares, hidden, to hold
     /// the `contract` clauses of one of its methods.
     pub fn is_contract_holder(&self) -> bool {

@@ -572,6 +572,7 @@ fn test_format_walk_result_roundtrips() {
         "trait Walk {\n",
         "    fn walk(&self) -> yield &Self::Item with _;\n",
         "    fn walk_move(self) -> yield Self::Item;\n",
+        "    fn beats(&self) -> yield ();\n",
         "}\n"
     );
     assert_format_preserves_ast(source);
