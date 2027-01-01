@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798805254995,
+  "lastUpdate": 1798806807518,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109500,6 +109500,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "zlib",
             "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "972f6015b3dd6e95b7dc66246cd1aad817e3accb",
+          "message": "Merge pull request #3473 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(deflate): an InflateStream takes no memory once its calls are no larger, and the proofs cover any number of calls",
+          "timestamp": "2027-01-01T10:17:08Z",
+          "tree_id": "b190c1f8ed472f152da2dd123f56e72f9bec0821",
+          "url": "https://github.com/wado-lang/wado/commit/972f6015b3dd6e95b7dc66246cd1aad817e3accb"
+        },
+        "date": 1798806806750,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30359,
             "unit": "bytes"
           },
           {
