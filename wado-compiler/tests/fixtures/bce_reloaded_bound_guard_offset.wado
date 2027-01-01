@@ -27,7 +27,8 @@ fn probe(sink: &mut Holder, h: &Holder, out: &mut List<i32>) {
 export fn run() with Stdout {
     let hh = Shared::new(Holder { data: [1, 2, 3] });
     let mut out: List<i32> = [];
-    probe(&mut hh.value, &hh.value, &mut out);
+    let alias = hh;
+    probe(&mut hh.value, &alias.value, &mut out);
     println(`${out:?}`);
 }
 

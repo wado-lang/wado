@@ -31,13 +31,15 @@ fn g(a: &M, b: &mut M) -> i32 {
 
 export fn run() with Stdout {
     let s = Shared::new(S { m: M { value: 1 } });
-    let sibling = f(&s.value.m, &mut s.value);
+    let s_alias = s;
+    let sibling = f(&s.value.m, &mut s_alias.value);
     if sibling != 101 {
         panic(`sibling alias: expected 101, got {sibling}`);
     }
 
     let m = Shared::new(M { value: 5 });
-    let same = g(&m.value, &mut m.value);
+    let m_alias = m;
+    let same = g(&m.value, &mut m_alias.value);
     if same != 15 {
         panic(`same-type alias: expected 15, got {same}`);
     }

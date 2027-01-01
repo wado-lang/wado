@@ -22,7 +22,8 @@ fn count(r: &List<i32>, m: &mut List<i32>) -> i32 {
 
 export fn run() with Stdout {
     let l = Shared::<List<i32>>::new([1, 2]);
-    println(`${count(&l.value, &mut l.value)}`);
+    let alias = l;
+    println(`${count(&l.value, &mut alias.value)}`);
 }
 
 __DATA__

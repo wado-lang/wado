@@ -1,0 +1,90 @@
+// A write to a cell or a `global` is no error where it does not certainly reach
+// what is lent: another cell, another field, a branch, or an argument evaluated
+// before the lend starts.
+
+struct Point { x: i32, y: i32 }
+
+global mut ORIGIN: Point = Point { x: 1, y: 2 };
+global mut ITEMS: List<i32> = [1, 2];
+
+fn add(p: &i32, c: Shared<Point>) -> i32 {
+    c.value.x += 100;
+    return p;
+}
+
+fn bump() -> i32 {
+    ORIGIN.x += 1;
+    return ORIGIN.x;
+}
+
+fn sum(p: &Point, n: i32) -> i32 { return p.x + n; }
+
+fn maybe(p: &Point, write: bool) -> i32 {
+    if !write { return p.x; }
+    ORIGIN.x = 7;
+    return 0;
+}
+
+fn branch(p: &Point, write: bool) -> i32 {
+    if write { ORIGIN.x = 7; }
+    return p.x;
+}
+
+fn swap(a: &mut i32, b: &mut i32) { [a, b] = [b, a]; }
+
+fn both(a: &mut List<i32>, b: &List<i32>) { a.push(b[0]); }
+
+test "a field apart" {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    assert add(&c.value.y, c) == 2;
+    assert c.value.x == 101;
+}
+
+test "another cell" {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    let d = Shared::new(Point { x: 3, y: 4 });
+    assert add(&c.value.x, d) == 1;
+}
+
+test "an argument evaluated before the lend" {
+    ORIGIN = Point { x: 1, y: 2 };
+    assert sum(&ORIGIN, bump()) == 4;
+}
+
+test "a write some path leaves out" {
+    ORIGIN = Point { x: 1, y: 2 };
+    assert maybe(&ORIGIN, false) == 1 && branch(&ORIGIN, false) == 1;
+}
+
+test "a cell's holder is assigned" {
+    let mut c = Shared::new([1, 2] as List<i32>);
+    let mut n = 0;
+    for let x of &c.value {
+        if n == 0 { c = Shared::new([9] as List<i32>); }
+        c.value.push(x);
+        n += x;
+    }
+    assert n == 3 && c.value.len() == 3;
+}
+
+test "elements of two cells, and two elements of one" {
+    let cells = [Shared::new([1] as List<i32>), Shared::new([2] as List<i32>)] as List<Shared<List<i32>>>;
+    both(&mut cells[0].value, &cells[1].value);
+    assert cells[0].value.len() == 2;
+    let c = Shared::new([1, 2] as List<i32>);
+    swap(&mut c.value[0], &mut c.value[1]);
+    assert c.value[0] == 2;
+}
+
+test "a closure that is called later" {
+    let c = Shared::new([1, 2] as List<i32>);
+    let mut later: List<fn()> = [];
+    for let x of &c.value {
+        later.push(|| c.value.push(x));
+    }
+    for let x of &ITEMS {
+        later.push(|| ITEMS.push(x));
+    }
+    for let f of later { f(); }
+    assert c.value.len() == 4 && ITEMS.len() == 4;
+}

@@ -266,10 +266,32 @@ assert x == 2;
 ```
 
 A [shared cell](#shared-cells) and a `global` are reached from anywhere, so a
-write may come by a route the source does not show. What happens then is
-unspecified: a read through the lend sees the value from before or after the
-write, a write through it may be lost or may win, and a projection may trap as
-it finishes. No value is ever malformed.
+write may come by a route the source does not show. A write that certainly
+reaches what is lent is an error, one that a called function makes on every path
+included:
+
+<!-- {"fixture":"spec_memory_lend_elsewhere_rejected.wado"} -->
+
+```wado
+fn add(p: &Point, c: Shared<Point>) -> i32 {
+    c.value.x += 100;
+    return p.x;
+}
+
+test {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    add(&c.value, c);                // Error: `add` writes what it is lent
+    if let Point { x, .. } = &mut c.value {
+        c.value.x = 5;               // Error: `c.value` is lent until the arm ends
+        x = 1;
+    }
+}
+```
+
+What any other write to what is lent does is unspecified: a read through the
+lend sees the value from before or after the write, a write through it may be
+lost or may win, and a projection may trap as it finishes. No value is ever
+malformed.
 
 Rationale: [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md).
 

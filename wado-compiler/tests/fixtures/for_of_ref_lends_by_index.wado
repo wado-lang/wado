@@ -114,10 +114,11 @@ test "a pattern binds through the lent element" {
 
 test "a body that shrinks a cell's list ends the walk at its new end" {
     let xs = Shared::<List<i32>>::new([1, 2, 3, 4]);
+    let alias = xs;
     let mut seen: List<i32> = [];
     for let x of &xs.value {
         seen.push(x);
-        xs.value.truncate(2);
+        alias.value.truncate(2);
     }
     assert seen == [1, 2];
 }

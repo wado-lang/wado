@@ -917,6 +917,35 @@ impl Semantics {
         self.types.implemented_method(func.method_info.as_ref()?)
     }
 
+    /// The function `call` runs, where it is one whatever the instance. A trait's
+    /// own declaration is not: an impl may write another body.
+    pub(crate) fn callee_body_at(&self, call: &Expr) -> Option<&ast::Function> {
+        let method = |defs: Vec<Option<DefId>>| {
+            let (&first, rest) = defs.split_first()?;
+            let def = first.filter(|_| rest.iter().all(|&def| def == first))?;
+            Some(self.state.as_ref()?.tysys.resolutions.defs().ast_id(def))
+        };
+        let declaration = match call {
+            Expr::Call(call) => match &call.callee {
+                Expr::Ident(ident) => self.referenced_symbol(ident.name_id()),
+                _ => None,
+            },
+            Expr::MethodCall(call) => method(
+                self.method_dispatches_at(call.id)
+                    .map(|dispatch| dispatch.method_def)
+                    .collect(),
+            ),
+            Expr::StaticMethodCall(call) => method(
+                self.facts_at(ModuleSemantics::STATIC_METHOD_DISPATCH, call.id)
+                    .map(|dispatch| dispatch.method_def)
+                    .collect(),
+            ),
+            _ => None,
+        }?;
+        let (function, item) = self.function_and_item_at(declaration)?;
+        item.as_trait().is_none().then_some(function)
+    }
+
     /// Whether the method call at `id` takes its receiver as `&mut self`, in
     /// any of its recorded dispatches.
     pub(crate) fn method_call_takes_mut_receiver(&self, id: AstId) -> bool {

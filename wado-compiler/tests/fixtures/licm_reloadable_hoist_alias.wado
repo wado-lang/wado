@@ -1,6 +1,6 @@
 // Reloadable field-load hoisting — aliasing soundness. `probe` takes `sink:
-// &mut Holder` and `h: &Holder`; `run` passes the *same* object as both (Wado
-// has no borrow checker, so this is legal). The loop reads `h.data[i]` each
+// &mut Holder` and `h: &Holder`; `run` passes the *same* object as both,
+// through two names of one cell. The loop reads `h.data[i]` each
 // iteration and, at `i == 0`, calls a `&mut Holder` method that REPLACES `data`
 // with a different-content list. LICM hoists `h.data` but
 // must reload it after the clobber, so the aliased replacement is observed:
@@ -33,7 +33,8 @@ fn probe(sink: &mut Holder, h: &Holder, out: &mut List<i32>) {
 export fn run() with Stdout {
     let hh = Shared::new(Holder { data: [1, 2, 3] });
     let mut out: List<i32> = [];
-    probe(&mut hh.value, &hh.value, &mut out);
+    let alias = hh;
+    probe(&mut hh.value, &alias.value, &mut out);
     let mut s: String = "";
     for let x of &out {
         s.push_str(`${x} `);

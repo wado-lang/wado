@@ -490,8 +490,8 @@ examples there quote fixtures that compile.
   reference to a reference, reborrowing, and the affinity of `&mut`.
 - [x] The specification says that `&`, `&mut` and `move` never copy, and the
   compiler holds to it at every optimization level.
-- [ ] A write that certainly reaches what is lent of a cell or a `global` is an
-  error, one a called function makes included.
+- [x] A write that certainly reaches what is lent of a cell or a `global` is an
+  error, one a called function makes on every path included.
 - [ ] A build that checks contracts traps at a write to a cell or a `global`
   that is lent.
 - [ ] A write that may reach what is lent of a cell or a `global` warns.

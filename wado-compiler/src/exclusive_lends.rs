@@ -2,32 +2,37 @@
 //! nothing, so while one by `&mut` lasts, nothing else uses the place, a part
 //! of it or what holds it, and while one by `&` lasts, nothing writes one of
 //! them. A variable is reached by its name alone, so the source decides.
-//! What a `Shared` holds is reached from anywhere, and is not judged here. See
+//! What a `Shared` or a `global` holds is reached from anywhere, and only a
+//! write that certainly reaches what is lent is judged. See
 //! `docs/wep-2026-12-22-second-class-references.md`.
 
+mod certain_writes;
+mod place;
+
+use self::certain_writes::CertainWrites;
+use self::place::{Named, Place, Storage, named};
 use crate::ast::{
-    AstId, AstVisitor, Block, ClosureExpr, Condition, ConditionElement, Expr, IfExpr, IndexExpr,
-    Literal, LiteralExpr, MatchExpr, Pattern, SelfKind, Stmt, UnaryOp, walk_expr, walk_pattern,
-    walk_stmt,
+    AstId, AstVisitor, Block, ClosureExpr, Condition, ConditionElement, Expr, IfExpr, MatchExpr,
+    Pattern, SelfKind, Stmt, UnaryOp, walk_expr, walk_pattern, walk_stmt,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
-use crate::elaborator::util::literal_subscript;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::source_place;
-use crate::symbol::SymbolKind;
 use crate::token::Span;
 use crate::unparse::unparse_expr_source;
 
 pub(crate) fn exclusive_lend_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    let mut writes = CertainWrites::new(sem);
     for (src, module) in sem.judged_modules() {
         let mut checker = Checker {
             sem,
             src,
+            writes: &mut writes,
             lasting: Vec::new(),
             guarded: Vec::new(),
             closures: Vec::new(),
@@ -40,38 +45,6 @@ pub(crate) fn exclusive_lend_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
         }
     }
     out
-}
-
-/// A place the syntax names: a variable and the fields under it. A subscript
-/// ends it, since a projection is lent the whole collection.
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct Place {
-    root: AstId,
-    fields: Vec<String>,
-}
-
-impl Place {
-    /// Whether one of the two is the other or holds it.
-    fn overlaps(&self, other: &Self) -> bool {
-        self.root == other.root && self.fields.iter().zip(&other.fields).all(|(a, b)| a == b)
-    }
-}
-
-/// What the syntax finds walking an expression to its variable.
-struct Reached {
-    place: Place,
-    end: End,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum End {
-    /// The place is the expression's own, so a field of the expression is one
-    /// of the place.
-    Exact,
-    /// The expression names an element, and the place its collection.
-    Element,
-    /// The expression names what a cell holds, and the place the cell.
-    Cell,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -105,7 +78,11 @@ struct Use<'a> {
 
 impl Use<'_> {
     fn conflicts(&self, other: &Self) -> bool {
-        self.access.conflicts(other.access) && self.place.overlaps(&other.place)
+        self.access.conflicts(other.access)
+            && match self.place.storage {
+                Storage::Variable => self.place.overlaps(&other.place),
+                Storage::Cell => self.place.certainly_overlaps(&other.place),
+            }
     }
 
     fn spelled(&self) -> String {
@@ -129,6 +106,14 @@ impl Until {
             Until::HandlerLeaves => "while the handler is installed",
         }
     }
+}
+
+/// A lend that lasts past the expression that writes it.
+struct Lasting<'a> {
+    lent: Use<'a>,
+    until: Until,
+    /// How many closure bodies enclose what wrote it.
+    depth: usize,
 }
 
 /// How an operand of a call comes to use a place while the call runs.
@@ -182,10 +167,11 @@ struct Frame<'a> {
     outer: Vec<Use<'a>>,
 }
 
-struct Checker<'a> {
+struct Checker<'w, 'a> {
     sem: &'a Semantics,
     src: &'a ModuleSource,
-    lasting: Vec<(Use<'a>, Until)>,
+    writes: &'w mut CertainWrites<'a>,
+    lasting: Vec<Lasting<'a>>,
     /// The variables bound by each arm whose guard encloses the walk, where
     /// the arm is lent what it matches by `&mut`.
     guarded: Vec<AstId>,
@@ -194,10 +180,10 @@ struct Checker<'a> {
     lent_to_closures: IndexMap<AstId, Vec<Use<'a>>>,
     /// The literal each variable holding a closure was bound to.
     bound_closures: IndexMap<AstId, AstId>,
-    out: &'a mut Vec<Diagnostic>,
+    out: &'w mut Vec<Diagnostic>,
 }
 
-impl<'a> Checker<'a> {
+impl<'a> Checker<'_, 'a> {
     fn error(&mut self, message: String, span: Span) {
         self.out.push(Diagnostic {
             severity: Severity::Error,
@@ -210,69 +196,22 @@ impl<'a> Checker<'a> {
         });
     }
 
-    /// The place in a variable `expr` names or is a part of.
-    fn reach(&self, expr: &Expr) -> Option<Reached> {
-        let (base, field) = match expr {
-            Expr::Ident(ident) => {
-                return Some(Reached {
-                    place: Place {
-                        root: self.sem.referenced_symbol(ident.name_id())?,
-                        fields: Vec::new(),
-                    },
-                    end: End::Exact,
-                });
-            }
-            Expr::FieldAccess(access) => (&access.expr, Some(access.field.clone())),
-            Expr::Index(index) => (&index.expr, self.tuple_field(index)),
-            _ => return None,
-        };
-        let mut reached = self.reach(base)?;
-        if reached.end == End::Cell {
-            return Some(reached);
-        }
-        let base = self.sem.expression_type(base.id());
-        if base.is_some_and(|ty| self.sem.types.is_cell(self.sem.types.peel_refs(ty))) {
-            reached.end = End::Cell;
-        } else if reached.end == End::Exact {
-            match field {
-                Some(field) => reached.place.fields.push(field),
-                None => reached.end = End::Element,
-            }
-        }
-        Some(reached)
-    }
-
-    /// The field `t[1]` names of a tuple, which is `t.1`.
-    fn tuple_field(&self, index: &IndexExpr) -> Option<String> {
-        let Expr::Literal(LiteralExpr {
-            value: Literal::Number(repr),
-            ..
-        }) = index.index.past_casts()
-        else {
-            return None;
-        };
-        let ty = self.sem.expression_type(index.expr.id())?;
-        let types = &self.sem.types;
-        types
-            .is_tuple(types.peel_refs(ty))
-            .then(|| literal_subscript(repr))?
-            .map(|n| n.to_string())
-    }
-
-    /// The variables `named` is lent from: its own, or those lent to the
-    /// projection it is a part of.
-    fn lent(&self, named: &'a Expr, access: Access) -> Vec<Use<'a>> {
-        if let Some(Reached { place, end }) = self.reach(named) {
-            return match end {
-                End::Exact | End::Element => vec![Use {
-                    place,
-                    access,
-                    named,
-                }],
-                End::Cell => Vec::new(),
+    /// The places `expr` is lent from: its own, or those lent to the projection
+    /// it is a part of.
+    fn lent(&self, expr: &'a Expr, access: Access) -> Vec<Use<'a>> {
+        if let Some(named) = named(self.sem, expr) {
+            let place = match named {
+                Named::Variable(place) => Some(place),
+                Named::Held { held, .. } => held,
             };
+            let lent = place.map(|place| Use {
+                place,
+                access,
+                named: expr,
+            });
+            return lent.into_iter().collect();
         }
-        let call = source_place::innermost(named);
+        let call = source_place::innermost(expr);
         if self.sem.lends(call).is_none() {
             return Vec::new();
         }
@@ -318,16 +257,14 @@ impl<'a> Checker<'a> {
                 held: Held::Lent,
                 uses: self.lent(named, access),
             });
-        } else if let Some(named) = moved(arg)
-            && let Some(Reached {
-                place,
-                end: End::Exact,
-            }) = self.reach(named)
+        } else if let Some(given) = moved(arg)
+            && let Some(Named::Variable(place)) = named(self.sem, given)
+            && !place.element
         {
             let used = Use {
                 place,
                 access: Access::Write,
-                named,
+                named: given,
             };
             out.push(Operand {
                 held: Held::Moved,
@@ -372,25 +309,31 @@ impl<'a> Checker<'a> {
             .then_some(Access::Read)
     }
 
-    /// `named`, a place, used by `access`, and what evaluating it reads.
-    fn use_place(&mut self, named: &'a Expr, access: Access) {
+    /// `expr`, a place, used by `access`, and what evaluating it reads.
+    fn use_place(&mut self, expr: &'a Expr, access: Access) {
         if (!self.lasting.is_empty() || !self.closures.is_empty() || !self.guarded.is_empty())
-            && let Some(Reached { place, end }) = self.reach(named)
+            && let Some(named) = named(self.sem, expr)
         {
-            // A write into a cell reads the variable that names it.
-            let access = if end == End::Cell {
-                Access::Read
-            } else {
-                access
+            let mut used = |place, access| {
+                let used = Use {
+                    place,
+                    access,
+                    named: expr,
+                };
+                self.used(&used, expr.span());
             };
-            let used = Use {
-                place,
-                access,
-                named,
-            };
-            self.used(&used, named.span());
+            match named {
+                Named::Variable(place) => used(place, access),
+                Named::Held { holder, held } => {
+                    // A write into a cell reads the variable that names it.
+                    used(holder, Access::Read);
+                    if let Some(held) = held {
+                        used(held, access);
+                    }
+                }
+            }
         }
-        self.evaluate(named);
+        self.evaluate(expr);
     }
 
     /// What `named` evaluates on the way to the place it names.
@@ -406,15 +349,11 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Whether `root` is a `global`, which a closure names for itself rather
-    /// than being lent it.
-    fn is_global(&self, root: AstId) -> bool {
-        let symbol = self.sem.symbol_at(root);
-        symbol.is_some_and(|symbol| matches!(symbol.kind, SymbolKind::Global(_)))
-    }
-
     fn used(&mut self, used: &Use<'a>, span: Span) {
-        if !self.is_global(used.place.root) {
+        // A closure is lent neither a `global` nor what a cell holds. It names
+        // the one for itself, and copies the cell.
+        let anywhere = used.place.is_reached_anywhere(self.sem);
+        if !anywhere {
             for closure in self.closures.iter_mut().rev() {
                 if closure.own.contains(&used.place.root) {
                     break;
@@ -430,8 +369,11 @@ impl<'a> Checker<'a> {
             self.error(message, span);
             return;
         }
-        let found = (self.lasting.iter().rev()).find(|(lent, _)| lent.conflicts(used));
-        if let Some((lent, until)) = found {
+        // A closure that may be kept may run once the lend has ended.
+        let depth = self.closures.len();
+        let found = (self.lasting.iter().rev())
+            .find(|lasting| (!anywhere || lasting.depth == depth) && lasting.lent.conflicts(used));
+        if let Some(Lasting { lent, until, .. }) = found {
             let done = match used.access {
                 Access::Read => "used",
                 Access::Write => "written",
@@ -479,6 +421,42 @@ impl<'a> Checker<'a> {
                 return;
             }
         }
+        self.callee(expr, &operands);
+    }
+
+    /// What the call `expr` of `operands` writes by a route of the callee's own
+    /// is not lent to it, nor by what encloses it.
+    fn callee(&mut self, expr: &'a Expr, operands: &[Operand<'a>]) {
+        let depth = self.closures.len();
+        let to_call = (operands.iter())
+            .filter(|operand| operand.held == Held::Lent)
+            .flat_map(|operand| &operand.uses)
+            .map(|lent| (lent, None));
+        let around = (self.lasting.iter())
+            .filter(|lasting| lasting.depth == depth)
+            .map(|lasting| (&lasting.lent, Some(lasting.until)));
+        let mut lends = (to_call.chain(around))
+            .filter(|(lent, _)| lent.place.is_reached_anywhere(self.sem))
+            .peekable();
+        if lends.peek().is_none() {
+            return;
+        }
+        let written = self.writes.elsewhere(expr);
+        let found = lends.find(|(lent, _)| {
+            (written.iter()).any(|written| written.certainly_overlaps(&lent.place))
+        });
+        let Some((lent, until)) = found else {
+            return;
+        };
+        let lend = format!("{}{}", lent.access.lend(), lent.spelled());
+        let message = match until {
+            None => format!("this call is lent `{lend}`, and writes there by another route"),
+            Some(until) => format!(
+                "this call writes what `{lend}` lends, {}",
+                until.described()
+            ),
+        };
+        self.error(message, expr.span());
     }
 
     fn argument(&mut self, arg: &'a Expr) {
@@ -493,9 +471,14 @@ impl<'a> Checker<'a> {
     fn hold(&mut self, lent: &'a Expr, until: Until) {
         if let Some((access, named)) = lend(lent) {
             let uses = self.lent(named, access);
-            self.lasting
-                .extend(uses.into_iter().map(|used| (used, until)));
+            self.hold_uses(uses, until);
         }
+    }
+
+    fn hold_uses(&mut self, uses: Vec<Use<'a>>, until: Until) {
+        let depth = self.closures.len();
+        self.lasting
+            .extend((uses.into_iter()).map(|lent| Lasting { lent, until, depth }));
     }
 
     /// Hold what `call`, of a walk, is lent, a closure's variables among it: the
@@ -503,11 +486,7 @@ impl<'a> Checker<'a> {
     fn hold_walk(&mut self, call: &'a Expr) {
         for operand in self.operands(call) {
             match operand.held {
-                Held::Lent | Held::Closure => {
-                    let uses = operand.uses.into_iter();
-                    self.lasting
-                        .extend(uses.map(|used| (used, Until::LoopEnds)));
-                }
+                Held::Lent | Held::Closure => self.hold_uses(operand.uses, Until::LoopEnds),
                 // The walk has the value, and the variable is free.
                 Held::Moved => {}
             }
@@ -651,7 +630,7 @@ fn bindings(pattern: &Pattern) -> Vec<AstId> {
     found.0
 }
 
-impl<'a> AstVisitor<'a> for Checker<'a> {
+impl<'a> AstVisitor<'a> for Checker<'_, 'a> {
     fn visit_pattern(&mut self, pattern: &'a Pattern) {
         if let Some(closure) = self.closures.last_mut() {
             closure.own.extend(bindings(pattern));

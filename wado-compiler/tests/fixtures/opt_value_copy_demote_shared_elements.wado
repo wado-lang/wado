@@ -23,7 +23,7 @@ fn through_param(y: &List<S>, m: &mut List<S>) -> i32 {
 fn through_global(y: &List<S>) -> i32 {
     let mut x = y;
     x.truncate(1);
-    G[0].v = 99;
+    if builtin::black_box(true) { G[0].v = 99; }
     return x[0].v;
 }
 
@@ -63,7 +63,8 @@ fn fresh() -> List<S> {
 
 export fn run() with Stdout {
     let a = Shared::new(fresh());
-    println(`${through_param(&a.value, &mut a.value)}`);
+    let a_alias = a;
+    println(`${through_param(&a.value, &mut a_alias.value)}`);
 
     G = fresh();
     println(`${through_global(&G)}`);
@@ -73,7 +74,8 @@ export fn run() with Stdout {
     println(`${k}`);
 
     let d = Shared::new(fresh());
-    println(`${through_call(&d.value, &mut d.value)}`);
+    let d_alias = d;
+    println(`${through_call(&d.value, &mut d_alias.value)}`);
 
     let mut e = fresh();
     let view = escape(&e);

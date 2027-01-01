@@ -41,7 +41,8 @@ export fn run() with Stdout {
     let hh = Shared::new(Holder { data: [1, 2, 3] });
     let mut out: List<i32> = [];
     let mut count = 0;
-    probe(&mut hh.value, &hh.value, &mut out, &mut count);
+    let alias = hh;
+    probe(&mut hh.value, &alias.value, &mut out, &mut count);
     println(`${out:?} ${count}`);
 }
 
