@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798775862249,
+  "lastUpdate": 1798777640216,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108957,6 +108957,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/bc58d359174244f5f4d02e48735188bed41fe371"
         },
         "date": 1798775861568,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "341649b5420ad07aa1b49f1184f094047fb7d74e",
+          "message": "Merge pull request #3438 from wado-lang/gfx/walk-iteration\n\nfeat(compiler): write an iteration as a function that yields each element",
+          "timestamp": "2027-01-01T02:28:07Z",
+          "tree_id": "cf2f4a62c6eeddf0ae0a9b793506c33f4f6fe34f",
+          "url": "https://github.com/wado-lang/wado/commit/341649b5420ad07aa1b49f1184f094047fb7d74e"
+        },
+        "date": 1798777639506,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
