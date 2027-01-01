@@ -330,12 +330,12 @@ theorem fb_31 {fb T M : Nat} (h : 2 * (fb + 4 * T + 1024) + M + 1024 < 2 ^ 32) :
   omega
 
 /-- What `update` needs of a call on `p`, allowed `m`, from a stream fed `P`
-under the run `S`: all the input so far within `T`, under 1 GiB, and room under
-4 GiB for the stream's heap past `fb`, which holds eight bytes for each byte the
-stream's output may hold once the call returns. `fb` is itself at least those
+under the run `S`: `p` under 1 GiB, and room under 4 GiB for the stream's heap
+past `fb`, which holds eight bytes for each byte the stream's output may hold
+once the call returns. `fb` is itself at least those
 eight bytes per byte, the room `keep_window` asks of the output's base. -/
 def Room (w F : Nat) (S : Run) (fb T : Nat) (P p : ByteArray) (m : Nat) : Prop :=
-  0 < p.size ∧ (P ++ p).size ≤ T ∧ m < 2 ^ 31 ∧
+  0 < p.size ∧ p.size < 2 ^ 30 ∧ m < 2 ^ 31 ∧
     2 * (fb + 4 * T + 1024) + 8 * (peak w S P p m + 273) + 1024 < 2 ^ 32 ∧ 8 * (peak w S P p m + 273) ≤ fb ∧
     2 * ((P ++ p).size * 8 + 2 ^ 16) < F
 
@@ -351,14 +351,14 @@ says, where `Room` holds of it. -/
 theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List (Nat × Nat)} {Q fb T : Nat}
     {P Y input : ByteArray} {z : IS} {mem : Mem} {more F : Nat}
     (hpx : ∀ x y, ∃ v, (Result.state (S (x ++ y))).out = (Result.state (S x)).out ++ v)
-    (h : Fed fmt S w E Q fb T P Y z mem) (hw15 : w ≤ 2 ^ 15) (hT' : T < 2 ^ 30)
+    (h : Fed fmt S w E Q fb T P Y z mem) (hw15 : w ≤ 2 ^ 15) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (r : Array UInt8) (a0 : Nat) (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
     (hr : a0 + input.size ≤ r.size) (hroom : Room w F S fb T P input more) (hFo : 2 ^ 31 < F) :
     ∃ res mem', «core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>» z
         { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (Int32.ofNat more) mem F =
         .ok (res, mem') ∧
       FedOut fmt S (Fed fmt S w E Q fb T) P Y input more res mem' := by
-  obtain ⟨hn0, hT, hmore, hrm, hpk, hFd⟩ := hroom
+  obtain ⟨hn0, -, hmore, hrm, hpk, hFd⟩ := hroom
   obtain ⟨data, c, o, mx, D, O, run, kept, hPD, hYO, hk2, oq, hrun, hPa⟩ := h
   have hsz : (data ++ input).size ≤ (P ++ input).size := by
     simp only [hPD, ByteArray.size_append]; omega
@@ -369,7 +369,7 @@ theorem Fed.update {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List
   have hal : min (allowed kept.size more) (specOut S (P ++ input) - O.size) ≤ peak w S P input more := by
     unfold allowed peak; omega
   obtain ⟨res, mem', e, hco⟩ := update_ok (L := specOut S (P ++ input) - O.size) r a0 hd hb0 hr hn0
-    (Nat.le_trans hsz hT) hT' hPa oq hw15 hmore (by omega) (room_mono hal hrm) (keep_base hpk hal) hFd' hFo
+    hT hT' hPa oq hw15 hmore (by omega) (room_mono hal hrm) (keep_base hpk hal) hFd' hFo
     (by omega)
   exact ⟨res, mem', e, CallOut.fed hpx hPD hYO hk2 hw15 (Outq.allow oq kept.size more (by omega)) (fun j _ _ => hrun _)
     (fun m => by rw [ByteArray.append_assoc]; exact hrun _) hpk (fb_31 hrm) hco⟩
@@ -604,11 +604,12 @@ GiB, a heap past `fb` of eight bytes for each byte the output may hold after
 any call: the window it kept, and the fewer of what the call's `max_output`
 allows and what the spec writes from all the input so far. `fb` is at least
 those eight bytes per byte too. It admits any `max_output`, `update`'s default
-of `i32::MAX` among them. All the input is within `T`, under 1 GiB. -/
+of `i32::MAX` among them. Each piece is under 1 GiB, and `T`, the most a call
+stages, is at least `stageMax` and under 1 GiB. -/
 theorem update_split (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat}
     {fr fb T : Nat} (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFo : 2 ^ 31 < F)
-    (hroom : fr + wide 5800 < 2 ^ 32) (hfb : fr + wide 5800 ≤ fb) (hT : T < 2 ^ 30) {E : List (Nat × Nat)}
-    (hall : ∀ x ∈ mem.blocks, x ∈ E) (ps : List (ByteArray × Nat))
+    (hroom : fr + wide 5800 < 2 ^ 32) (hfb : fr + wide 5800 ≤ fb) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
+    {E : List (Nat × Nat)} (hall : ∀ x ∈ mem.blocks, x ∈ E) (ps : List (ByteArray × Nat))
     (hfits : Fits (Room (2 ^ wb) F (fun x => inflateRun x 0 (2 ^ wb)) fb T) .empty ps) :
     ∃ Q z mem1 rs z' mem2, «core:deflate/core:deflate/InflateStream::new» .Raw (Int32.ofNat wb) mem F =
         .ok (z, mem1) ∧ feedAll z ps mem1 F = .ok ((rs, z'), mem2) ∧
@@ -618,19 +619,18 @@ theorem update_split (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk
         ∃ n, inflateAt (joined ps) 0 (2 ^ wb) = .ok (returned rs, n)) ∧
       (∀ st, inflateRun (joined ps) 0 (2 ^ wb) = .ok () st → (∀ q ∈ ps, st.out.size ≤ q.2) →
         z'.part = .End ∧ ∀ r ∈ rs, ∃ o, r = .Ok o) := by
-  obtain ⟨mem1, Q, e, hFed⟩ := new_fed wb h8 h15 mem F h hF (by omega) hroom hT hall
+  obtain ⟨mem1, Q, e, hFed⟩ := new_fed wb h8 h15 mem F h hF (by omega) hroom hT' hall
   have hw15 : 2 ^ wb ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) h15
   have hpx : ∀ x y, ∃ v, (Result.state (inflateRun (x ++ y) 0 (2 ^ wb))).out =
       (Result.state (inflateRun x 0 (2 ^ wb))).out ++ v := fun x y => Zlib.Prefix.inflateRun_prefix x y 0 _
   obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok
     (fun {P Y z mem p m} hz hrm => by
-      have hsz : p.size ≤ (P ++ p).size := by simp only [ByteArray.size_append]; omega
-      obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) hpx hz hw15 hT p.data
+      obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) hpx hz hw15 hT hT' p.data
         (fun j hj => by rw [Nat.zero_add]; simp [getElem!_pos, hj]; rfl) (by have := hrm.2.1; omega) (by simp) hrm
         hFo
       rw [Nat.zero_add] at e
       exact ⟨res, mem', e, hfo⟩)
-    (fun hz => hz.going) ps (hFed.mono hfb (Nat.le_refl _) hT) hfits
+    (fun hz => hz.going) ps (hFed.mono hfb (Nat.le_refl _) hT') hfits
   refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok => ?_, fun st hrun hbound => ?_⟩
   rotate_left
   · exact FeedOut.whole (fun x st h y => Zlib.Extend.inflateRun_append x y 0 _ st h)

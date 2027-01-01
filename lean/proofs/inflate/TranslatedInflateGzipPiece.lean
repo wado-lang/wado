@@ -68,7 +68,7 @@ theorem decode_piece_gzip {data piece : ByteArray} {gp : GP} {c Q : Nat} {o : Ou
     {E : List (Nat × Nat)} {z : IS} (r : Array UInt8) (a0 b0 «at» : Nat)
     (hd : ∀ k, k < piece.size → r[a0 + «at» + k]! = piece[k]!) (hab : a0 ≤ b0) (hb0 : b0 < 2 ^ 30)
     (hs : «at» + piece.size ≤ b0 - a0) (hr : b0 ≤ r.size) (hn0 : 0 < piece.size)
-    (hn : (data ++ piece).size ≤ T') (hT : T ≤ T') (hT' : T' < 2 ^ 30) (oq : Outq o .empty 0 mx W)
+    (hn : (data ++ piece).size - c ≤ T') (hT : T ≤ T') (hT' : T' < 2 ^ 30) (oq : Outq o .empty 0 mx W)
     (hroom : 2 * (base + 4 * T' + 1024) + 8 * 273 + 1024 < 2 ^ 32)
     (hmem : base + 4 * T' + 1024 + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32)
     (hFd : 2 * ((data ++ piece).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F)

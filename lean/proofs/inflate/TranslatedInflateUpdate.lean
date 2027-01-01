@@ -139,6 +139,18 @@ end Live
 consumed: as many as it consumed, at least `FIRST_PIECE`, at most what is left. -/
 def pieceLen (k n : Nat) : Nat := min (min (max k 1024) 65536) (n - k)
 
+/-- The most bytes a call of `update` stages: those a live stream keeps
+unread, and the piece after them. -/
+def stageMax : Nat := unreadBits / 8 + 65536
+
+theorem pieceLen_le (k n : Nat) : pieceLen k n ≤ 65536 := by unfold pieceLen; omega
+
+/-- What a live stream keeps unread, and a piece after it, fit in `stageMax`. -/
+theorem stage_le {u p T : Nat} (hu : u ≤ unreadBits / 8) (hp : p ≤ 65536) (hT : stageMax ≤ T) : u + p ≤ T := by
+  unfold stageMax at hT
+  generalize unreadBits / 8 = x at hu hT
+  omega
+
 abbrev Ret := «core:prelude/option.wado/Result<core:deflate/Inflated,core:deflate/DeflateError>»
 
 /-- How a pass of `update`'s loop leaves a stream `Live` on `data` from `c`,
@@ -400,7 +412,7 @@ theorem loopN_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : N
     {base s mx L w T F : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
     {out : ByteArray} {ret : Ret} {z : IS} (r : Array UInt8) (a0 k0 G : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hk0 : k0 < input.size) (hT : (data ++ input).size ≤ T) (hT' : T < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hk0 : k0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (hpre : pre.size ≤ s) (oq : Outq o pre s mx w) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
     (hroom : 2 * (base + 4 * T + 1024) + 8 * (min mx (s + L) + 273) + 1024 < 2 ^ 32)
     (hFd : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hG : input.size - k0 < G) :
@@ -420,12 +432,18 @@ theorem loopN_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : N
   have hL : 0 < pieceLen k input.size ∧ k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
   have hD : (data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size ≤ (data ++ input).size := by
     simp only [ByteArray.size_append, ByteArray.size_extract]; omega
+  have hn : (data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size - c ≤ T := by
+    have hs : (data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size =
+        (data ++ input.extract 0 k).size + pieceLen k input.size := by
+      simp only [ByteArray.size_append, ByteArray.size_extract]; omega
+    rw [hs]
+    exact Nat.le_trans (by omega) (stage_le hP.unread (pieceLen_le k input.size) hT)
   have hrest' : (Zlib.Result.state (run0 (input.extract 0 k ++ input.extract k input.size))).out.size ≤ L := by
     rw [extract_join input (Nat.le_of_lt hk), ByteArray.extract_zero_size]; exact hrest
   have hFd' : 2 * ((data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size * 8 + 2 ^ 16) < F :=
     Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (Nat.mul_le_mul_right 8 hD) _)) hFd
   obtain ⟨res, mem', e, hpo⟩ := pass_ok (data := data ++ input.extract 0 k) (z := z) (ret := ret') r a0 k hd hb0
-    hr hk (by omega) (Nat.le_refl T) hT' hpre oq hrest' hroom hFd' hFo mem hP
+    hr hk hn (Nat.le_refl T) hT' hpre oq hrest' hroom hFd' hFo mem hP
   refine ⟨res, mem', e, ?_⟩
   have hs := pass_step hk hpo
   cases res with
@@ -440,7 +458,7 @@ theorem loop_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : Na
     {base s mx L w T F : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
     {out : ByteArray} {ret : Ret} {z : IS} (r : Array UInt8) (a0 : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size ≤ T) (hT' : T < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (hpre : pre.size ≤ s) (oq : Outq o pre s mx w) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
     (hroom : 2 * (base + 4 * T + 1024) + 8 * (min mx (s + L) + 273) + 1024 < 2 ^ 32)
     (hFd : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hFn : input.size < F) :
@@ -611,7 +629,7 @@ theorem update_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q 
     {base mx L w T more F : Nat} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
     {out : ByteArray} {z : IS} {mem : Mem} (r : Array UInt8) (a0 : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size ≤ T) (hT' : T < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (hP : Live fmt data c Q o base 0 mx w T .empty E run0 X t out z mem) (oq : Outq o .empty 0 mx w)
     (hw15 : w ≤ 2 ^ 15) (hmore : more < 2 ^ 31) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
     (hroom : 2 * (base + 4 * T + 1024) + 8 * (min (allowed out.size more) L + 273) + 1024 < 2 ^ 32)

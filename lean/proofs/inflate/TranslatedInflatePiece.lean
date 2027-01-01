@@ -918,6 +918,14 @@ theorem decode_piece_live {piece : ByteArray} {Lc T' F : Nat} (r : Array UInt8) 
 theorem Live.bound (h : Live fmt data c Q o base s mx w T pre E run0 X t out z mem) : s + out.size ≤ mx := by
   rcases h with ⟨_, _, _, _, _, _, _, _, _, _, _, h, -⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, h, -⟩ <;> exact h
 
+/-- A live stream keeps at most `unreadBits / 8` bytes unread. -/
+theorem Live.unread (h : Live fmt data c Q o base s mx w T pre E run0 X t out z mem) :
+    data.size - c ≤ unreadBits / 8 := by
+  rcases h with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, h, -⟩ | ⟨_, _, _, _, _, h, -⟩
+  · exact h
+  · have : trLen fmt ≤ 8 := by cases fmt <;> decide
+    simp only [unreadBits]; omega
+
 theorem Live.outS (h : Live fmt data c Q o base s mx w T pre E run0 X t out z mem) :
     ∃ bytes, z.output = outWith o bytes (s + out.size) ∧ OutS base T Q z.staging s pre E bytes out mem := by
   rcases h with ⟨_, bytes, _, _, _, _, _, _, h1, _, _, _, _, _, h2, -⟩ |
