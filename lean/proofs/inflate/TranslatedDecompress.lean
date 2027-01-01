@@ -711,8 +711,9 @@ theorem OutG.unshift {base s : Nat} {pre : ByteArray} {S E : List (Nat × Nat)} 
     OutG base 0 .empty S E Fr bytes pre mem := by
   obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨b1, b2, b3, hF0, hpr, hA⟩, -⟩ := h
   have hz : ByteArray.empty.size = 0 := ByteArray.size_empty
-  rw [hz, Nat.add_zero] at e3 e6
-  exact ⟨P, B, cap, e1, e2, by rw [Nat.zero_add, hpre]; exact e3, e4, e5, by rw [Nat.zero_add, hpre]; exact e6, e7,
+  rw [hz, Nat.add_zero] at e3
+  exact ⟨P, B, cap, e1, e2, by rw [Nat.zero_add, hpre]; exact e3, e4, e5,
+    by unfold Capped at e6 ⊢; rw [hz, Nat.add_zero] at e6; rw [Nat.zero_add, hpre]; exact e6, e7,
     ⟨b1, b2, b3, hF0, ⟨by rw [hz]; omega, by rw [hz]; omega, fun k _ hk => absurd hk (by rw [hz]; exact Nat.not_lt_zero _)⟩,
       hA⟩, by rw [Nat.add_zero]; exact hpr⟩
 

@@ -134,9 +134,6 @@ theorem Live.keep {F : Nat} (h : Live fmt data c Q o base 0 mx w .empty E run0 X
 
 end Live
 
-theorem wide_mono {m n : Nat} (h : m ≤ n) : wide m ≤ wide n := by
-  unfold wide; omega
-
 /-- The length of the piece the loop decodes once `k` of `n` bytes are
 consumed: as many as it consumed, at least `FIRST_PIECE`, at most what is left. -/
 def pieceLen (k n : Nat) : Nat := min (max k 1024) (n - k)

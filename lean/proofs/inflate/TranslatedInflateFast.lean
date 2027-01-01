@@ -649,7 +649,7 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         · obtain ⟨c', m', hb', rfl, hO'⟩ := hq.1 hmx
           exact ⟨_, by omega, pos', c', m', out', bytes', rfl, hb', by omega, hmx,
             ⟨P, B, cap, hb, hc, by omega, hcB, hB31,
-              Nat.le_trans hB4 (Nat.mul_le_mul_left 4 (Nat.add_le_add_right (Nat.add_le_add_left hmv.1 s) 273)), hmvb, hO'⟩, hR.next hsym, rfl⟩
+              hB4.mono (Nat.le_refl _) hmv.1, hmvb, hO'⟩, hR.next hsym, rfl⟩
         · obtain ⟨x, rfl, hx, hx1, hO'⟩ := hq.2 (by omega)
           exact ⟨_, bytes', out, hx, nofun, (hR.next hsym).full (by simp only; omega), hR.2.2, hx1, P, B, cap, hb,
             hc, by omega, hcB, hB31, hB4, hmvb, hO'⟩
