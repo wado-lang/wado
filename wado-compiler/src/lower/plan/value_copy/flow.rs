@@ -25,9 +25,9 @@
 
 use super::analyze::collect_pattern_bindings;
 use super::funcset::FuncIndex;
-use super::last_use::collect_child_exprs;
 use super::ownership::owned_lets;
-use super::points_to::{Args, Graph, Handle, HoldsHandle, Site, Slot, Target, retains_storage};
+use super::points_to::{Args, Graph, Handle, HoldsHandle, Site, Slot, Target};
+use super::stored_values::{Operand, StoredValues, declared_slot};
 use crate::compiler_trace;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
@@ -36,8 +36,8 @@ use crate::name::is_host_call_global;
 use crate::parallel::Executor;
 use crate::tir::{
     BuiltinDeclaration, BuiltinDeclarations, CaptureSource, ClosureFunctor, FunctionKind,
-    ResolvedType, RetainInto, ReturnConvention, StructFields, TirBlock, TirExpr, TirExprKind,
-    TirFunction, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    ResolvedType, ReturnConvention, StructFields, TirExpr, TirExprKind, TirFunction, TirPattern,
+    TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
@@ -654,43 +654,6 @@ impl<'p, 'a> Body<'p, 'a> {
         }
     }
 
-    fn naming(&mut self, loc: u32) -> u32 {
-        let node = self.g.node();
-        self.g.add(node, loc);
-        node
-    }
-
-    /// Store what `from` names into what `into` names, as the body does.
-    fn write(&mut self, into: u32, from: u32) {
-        self.writes.push((into, from));
-        self.g.store(into, from);
-    }
-
-    fn held_by(&mut self, reference: u32) -> u32 {
-        let node = self.g.node();
-        self.g.load(reference, node);
-        node
-    }
-
-    fn deref(&mut self, reference: Option<u32>) -> Option<u32> {
-        reference.map(|r| self.held_by(r))
-    }
-
-    fn join(&mut self, values: impl IntoIterator<Item = Option<u32>>) -> Option<u32> {
-        let values: Vec<u32> = values.into_iter().flatten().collect();
-        match values.as_slice() {
-            [] => None,
-            [one] => Some(*one),
-            _ => {
-                let node = self.g.node();
-                for v in values {
-                    self.g.copy(v, node);
-                }
-                Some(node)
-            }
-        }
-    }
-
     /// Instantiate `callee`'s summary over `args`, the value each position
     /// hands it and its own storage where the position takes a place, into
     /// `result`. The storage the call creates is one location of this site.
@@ -850,67 +813,6 @@ impl<'p, 'a> Body<'p, 'a> {
         loc
     }
 
-    fn place(&mut self, expr: &TirExpr) -> Option<u32> {
-        match &expr.kind {
-            TirExprKind::Local { index, .. } => {
-                let loc = self.local(*index);
-                Some(self.naming(loc))
-            }
-            TirExprKind::GlobalVarGet {
-                module_source,
-                name,
-            } => Some(self.global(module_source, name)),
-            TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr: inner,
-            } => Some(self.referent(inner)),
-            TirExprKind::FieldAccess { expr: inner, .. }
-            | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Convert { expr: inner, .. }
-            | TirExprKind::Reinterpret { expr: inner } => self.projected(inner),
-            TirExprKind::Index { expr: inner, index } => {
-                let place = self.projected(inner)?;
-                self.eval(index);
-                Some(place)
-            }
-            _ => None,
-        }
-    }
-
-    fn projected(&mut self, base: &TirExpr) -> Option<u32> {
-        if self.package.type_table.is_reference(base.type_id) {
-            Some(self.referent(base))
-        } else {
-            self.place(base)
-        }
-    }
-
-    fn referent(&mut self, reference: &TirExpr) -> u32 {
-        self.eval(reference).unwrap_or_else(|| self.g.node())
-    }
-
-    fn referenced(&mut self, expr: &TirExpr) -> u32 {
-        self.place(expr).unwrap_or_else(|| {
-            let temp = self.g.node();
-            if let Some(value) = self.eval(expr) {
-                self.g.copy(value, temp);
-            }
-            self.naming(temp)
-        })
-    }
-
-    fn operand(&mut self, expr: &TirExpr) -> (Option<u32>, Option<u32>) {
-        let Some(place) = self.place(expr) else {
-            return (self.eval(expr), None);
-        };
-        let value = if matches!(expr.kind, TirExprKind::Local { .. }) {
-            self.eval(expr)
-        } else {
-            self.names.of(expr.type_id).then(|| self.held_by(place))
-        };
-        (value, Some(place))
-    }
-
     /// What `arg` hands a position taking it as `slot`: the value, and its own
     /// storage where the argument is a place. A by-reference position over a
     /// value-typed place takes the place itself as what it names.
@@ -991,76 +893,28 @@ impl<'p, 'a> Body<'p, 'a> {
         let handed: Vec<Option<u32>> = args
             .iter()
             .enumerate()
-            .map(|(i, arg)| {
-                self.hand(
-                    arg,
-                    Slot {
-                        by_ref: decl.reference_params.contains(&i),
-                        writes: decl.mut_params.contains(&i),
-                    },
-                )
-                .0
-            })
+            .map(|(i, arg)| self.hand(arg, declared_slot(decl, i)).0)
             .collect();
-        let result = self.g.node();
-        if let Some(ReturnConvention::PartOf(params)) = &decl.returns {
+        // A value handed back is the argument's own storage, or part of what a
+        // reference names.
+        if !decl.returns_reference
+            && let Some(ReturnConvention::PartOf(params)) = &decl.returns
+        {
+            let tt = self.package.type_table;
             for &p in params {
-                let through_reference = self.package.type_table.is_reference(args[p].type_id)
-                    || decl.reference_params.contains(&p);
-                // A value handed back is the argument's own storage, or part of
-                // what a reference names.
-                if !decl.returns_reference {
-                    let part = if through_reference {
-                        handed[p]
-                    } else {
-                        self.storage_of(args[p])
-                    };
-                    if let Some(part) = part {
-                        self.g.copy(part, storage);
-                    }
-                }
-                let Some(h) = handed[p] else { continue };
-                if decl.reads_out_of(p) {
-                    self.g.load(h, result);
+                let through_reference =
+                    tt.is_reference(args[p].type_id) || decl.reference_params.contains(&p);
+                let part = if through_reference {
+                    handed[p]
                 } else {
-                    self.g.copy(h, result);
+                    self.storage_of(args[p])
+                };
+                if let Some(part) = part {
+                    self.g.copy(part, storage);
                 }
             }
         }
-        for spec in &decl.retains {
-            let Some(source) = handed[spec.source] else {
-                continue;
-            };
-            if !retains_storage(
-                spec,
-                args[spec.source].type_id,
-                self.package.type_table,
-                self.names,
-            ) {
-                continue;
-            }
-            let kept = if spec.elements {
-                self.held_by(source)
-            } else {
-                source
-            };
-            let into: Vec<usize> = match spec.into {
-                RetainInto::Result => {
-                    self.g.copy(kept, result);
-                    Vec::new()
-                }
-                RetainInto::Param(p) => vec![p],
-                RetainInto::Anywhere => {
-                    self.g.copy(kept, result);
-                    self.g.copy(kept, self.escape);
-                    decl.mut_params.iter().copied().collect()
-                }
-            };
-            for dst in into.into_iter().filter_map(|p| handed[p]) {
-                self.write(dst, kept);
-            }
-        }
-        Some(result)
+        Some(self.declared_result(decl, args, &handed))
     }
 
     fn indirect_call(&mut self, callee: &TirExpr, args: &[TirExpr], storage: u32) -> Option<u32> {
@@ -1245,19 +1099,228 @@ impl<'p, 'a> Body<'p, 'a> {
                 self.g.copy(v, node);
             }
         } else {
-            let place = self.referenced(target);
+            let place = self.place_or_temporary(target);
             if let Some(v) = value {
                 self.write(place, v);
             }
         }
     }
 
-    fn bind_pattern(
-        &mut self,
-        pattern: &TirPattern,
-        scrutinee: &TirExpr,
-        (value, own): (Option<u32>, Option<u32>),
-    ) {
+    fn part_of(&mut self, whole: &TirExpr) -> Option<u32> {
+        let v = self.eval(whole);
+        if self.package.type_table.is_reference(whole.type_id) {
+            self.deref(v)
+        } else {
+            v
+        }
+    }
+
+    fn eval_kind(&mut self, expr: &TirExpr) -> Option<u32> {
+        let tt = self.package.type_table;
+        match &expr.kind {
+            TirExprKind::Local { index, .. } => Some(self.local(*index)),
+            TirExprKind::GlobalVarGet {
+                module_source,
+                name,
+            } => Some(self.global(module_source, name)),
+            TirExprKind::GlobalVarSet {
+                module_source,
+                name,
+                value,
+            } => {
+                if let Some(v) = self.eval(value) {
+                    let global = self.global(module_source, name);
+                    self.g.copy(v, global);
+                }
+                None
+            }
+            TirExprKind::Unary {
+                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+                expr: place,
+            } => Some(self.place_or_temporary(place)),
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: inner,
+            } => {
+                let v = self.eval(inner);
+                self.deref(v)
+            }
+            TirExprKind::FieldAccess { expr: inner, .. }
+            | TirExprKind::VariantPayload { expr: inner, .. } => self.part_of(inner),
+            TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
+                let v = self.eval(inner);
+                if tt.is_reference(inner.type_id) && !tt.is_reference(expr.type_id) {
+                    self.deref(v)
+                } else {
+                    v
+                }
+            }
+            TirExprKind::Index { expr: inner, index } => {
+                self.eval(index);
+                self.part_of(inner)
+            }
+            TirExprKind::Assign { target, value } => {
+                let v = self.eval(value);
+                self.assign(target, v);
+                if let TirExprKind::Local { index, .. } = &target.kind {
+                    self.share(*index, value);
+                }
+                None
+            }
+            TirExprKind::Call { func, args, .. } => {
+                let storage = self.g.node();
+                self.call_storage.insert(key(expr), storage);
+                let args: Vec<&TirExpr> = args.iter().map(|a| &a.expr).collect();
+                if let Some(decl) = self.package.builtins.get(&**func) {
+                    return self.builtin_call(decl, &args, storage);
+                }
+                match self.package.functions.id(&func.module_source, &func.name) {
+                    Some(id) => self.call(id, &args, storage),
+                    None => self.opaque_call(&args, storage),
+                }
+            }
+            TirExprKind::IndirectCall { callee, args } => {
+                let storage = self.g.node();
+                self.call_storage.insert(key(expr), storage);
+                self.indirect_call(callee, args, storage)
+            }
+            TirExprKind::FuncRef {
+                module_source,
+                name,
+                ..
+            } => {
+                let loc = if let Some(id) = self.package.functions.id(module_source, name) {
+                    self.function_location(id)
+                } else {
+                    let loc = self.g.node();
+                    self.g.targets.insert(
+                        loc,
+                        Target {
+                            this: None,
+                            params: Vec::new(),
+                            sink: Some(self.escape),
+                            ret: self.escape,
+                        },
+                    );
+                    loc
+                };
+                Some(self.naming(loc))
+            }
+            TirExprKind::Block(block) => self.block_value(block),
+            TirExprKind::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => self.if_value(condition, then_branch, else_branch.as_deref()),
+            TirExprKind::Match { expr: scrut, arms } => self.match_value(scrut, arms),
+            TirExprKind::LabeledBlock { label, block, .. } => {
+                let node = self.g.node();
+                let storage = self.g.node();
+                self.label_storage.insert(key(expr), storage);
+                self.labels.push((label.clone(), node, storage));
+                let tail = self.block_value(block);
+                self.labels.pop();
+                if let Some(t) = tail {
+                    self.g.copy(t, node);
+                }
+                Some(node)
+            }
+            TirExprKind::WithHandler { .. } => {
+                unreachable!("effect dispatch synthesis desugars every `with`")
+            }
+            TirExprKind::Closure {
+                captures,
+                functor_id,
+                ..
+            } => {
+                let functor = functor_id.expect("closure planning numbers every closure");
+                let call = self.package.closure_calls[functor as usize];
+                let object = self.g.node();
+                for capture in captures {
+                    match capture.source {
+                        CaptureSource::Local(index) => {
+                            let node = self.local(index);
+                            if tt.is_reference(capture.type_id) {
+                                let named = self.naming(node);
+                                self.g.copy(named, object);
+                            }
+                            self.g.copy(node, object);
+                        }
+                        CaptureSource::Capture(_) => {
+                            let this = self.this.expect("a capture of a capture is in a `$call`");
+                            let held = self.held_by(this);
+                            self.g.copy(held, object);
+                        }
+                    }
+                }
+                self.bind_closure_value(object, call);
+                Some(self.naming(object))
+            }
+            TirExprKind::Capture { .. } => {
+                unreachable!("closure planning rewrites a capture into a read of `self`")
+            }
+            TirExprKind::VariadicTupleComprehension {
+                iterable,
+                destructure,
+                body,
+                ..
+            } => {
+                self.eval(iterable);
+                for stmt in destructure {
+                    self.stmt(stmt);
+                }
+                self.eval(body)
+            }
+            _ => self.children_value(expr),
+        }
+    }
+}
+
+impl StoredValues for Body<'_, '_> {
+    fn graph(&mut self) -> &mut Graph {
+        &mut self.g
+    }
+
+    fn type_table(&self) -> &TypeTable {
+        self.package.type_table
+    }
+
+    fn holds_handle(&self, ty: TypeId) -> bool {
+        self.names.of(ty)
+    }
+
+    fn escape(&self) -> u32 {
+        self.escape
+    }
+
+    fn local_place(&mut self, index: u32) -> u32 {
+        let loc = self.local(index);
+        self.naming(loc)
+    }
+
+    /// A global's node is both its storage and its value.
+    fn global_place(&mut self, module: &ModuleSource, name: &str) -> u32 {
+        self.global(module, name)
+    }
+
+    fn naming(&mut self, loc: u32) -> u32 {
+        let node = self.g.node();
+        self.g.add(node, loc);
+        node
+    }
+
+    fn held_by(&mut self, reference: u32) -> u32 {
+        let node = self.g.node();
+        self.g.load(reference, node);
+        node
+    }
+
+    fn write(&mut self, into: u32, from: u32) {
+        self.writes.push((into, from));
+        self.g.store(into, from);
+    }
+
+    fn bind_pattern(&mut self, pattern: &TirPattern, scrutinee: &TirExpr, (value, own): Operand) {
         let mut binds: IndexSet<u32> = IndexSet::default();
         collect_pattern_bindings(pattern, &mut binds);
         if binds.is_empty() {
@@ -1286,18 +1349,6 @@ impl<'p, 'a> Body<'p, 'a> {
                 self.g.copy(storage, shared);
             }
         }
-    }
-
-    fn block_value(&mut self, block: &TirBlock) -> Option<u32> {
-        let mut tail = None;
-        let last = block.stmts.len().saturating_sub(1);
-        for (i, stmt) in block.stmts.iter().enumerate() {
-            let value = self.stmt(stmt);
-            if i == last {
-                tail = value;
-            }
-        }
-        tail
     }
 
     fn stmt(&mut self, stmt: &TirStmt) -> Option<u32> {
@@ -1380,195 +1431,5 @@ impl<'p, 'a> Body<'p, 'a> {
         let value = self.eval_kind(expr).filter(|_| self.names.of(expr.type_id));
         self.values.insert(key(expr), value);
         value
-    }
-
-    fn part_of(&mut self, whole: &TirExpr) -> Option<u32> {
-        let v = self.eval(whole);
-        if self.package.type_table.is_reference(whole.type_id) {
-            self.deref(v)
-        } else {
-            v
-        }
-    }
-
-    fn eval_kind(&mut self, expr: &TirExpr) -> Option<u32> {
-        let tt = self.package.type_table;
-        match &expr.kind {
-            TirExprKind::Local { index, .. } => Some(self.local(*index)),
-            TirExprKind::GlobalVarGet {
-                module_source,
-                name,
-            } => Some(self.global(module_source, name)),
-            TirExprKind::GlobalVarSet {
-                module_source,
-                name,
-                value,
-            } => {
-                if let Some(v) = self.eval(value) {
-                    let global = self.global(module_source, name);
-                    self.g.copy(v, global);
-                }
-                None
-            }
-            TirExprKind::Unary {
-                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                expr: place,
-            } => Some(self.referenced(place)),
-            TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr: inner,
-            } => {
-                let v = self.eval(inner);
-                self.deref(v)
-            }
-            TirExprKind::FieldAccess { expr: inner, .. }
-            | TirExprKind::VariantPayload { expr: inner, .. } => self.part_of(inner),
-            TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
-                let v = self.eval(inner);
-                if tt.is_reference(inner.type_id) && !tt.is_reference(expr.type_id) {
-                    self.deref(v)
-                } else {
-                    v
-                }
-            }
-            TirExprKind::Index { expr: inner, index } => {
-                self.eval(index);
-                self.part_of(inner)
-            }
-            TirExprKind::Assign { target, value } => {
-                let v = self.eval(value);
-                self.assign(target, v);
-                if let TirExprKind::Local { index, .. } = &target.kind {
-                    self.share(*index, value);
-                }
-                None
-            }
-            TirExprKind::Call { func, args, .. } => {
-                let storage = self.g.node();
-                self.call_storage.insert(key(expr), storage);
-                let args: Vec<&TirExpr> = args.iter().map(|a| &a.expr).collect();
-                if let Some(decl) = self.package.builtins.get(&**func) {
-                    return self.builtin_call(decl, &args, storage);
-                }
-                match self.package.functions.id(&func.module_source, &func.name) {
-                    Some(id) => self.call(id, &args, storage),
-                    None => self.opaque_call(&args, storage),
-                }
-            }
-            TirExprKind::IndirectCall { callee, args } => {
-                let storage = self.g.node();
-                self.call_storage.insert(key(expr), storage);
-                self.indirect_call(callee, args, storage)
-            }
-            TirExprKind::FuncRef {
-                module_source,
-                name,
-                ..
-            } => {
-                let loc = if let Some(id) = self.package.functions.id(module_source, name) {
-                    self.function_location(id)
-                } else {
-                    let loc = self.g.node();
-                    self.g.targets.insert(
-                        loc,
-                        Target {
-                            this: None,
-                            params: Vec::new(),
-                            sink: Some(self.escape),
-                            ret: self.escape,
-                        },
-                    );
-                    loc
-                };
-                Some(self.naming(loc))
-            }
-            TirExprKind::Block(block) => self.block_value(block),
-            TirExprKind::If {
-                condition,
-                then_branch,
-                else_branch,
-            } => {
-                self.eval(condition);
-                let t = self.block_value(then_branch);
-                let e = else_branch.as_ref().and_then(|b| self.block_value(b));
-                self.join([t, e])
-            }
-            TirExprKind::Match { expr: scrut, arms } => {
-                let scrutinee = self.operand(scrut);
-                let mut results = Vec::new();
-                for arm in arms {
-                    self.bind_pattern(&arm.pattern, scrut, scrutinee);
-                    if let Some(guard) = &arm.guard {
-                        self.eval(guard);
-                    }
-                    results.push(self.eval(&arm.body));
-                }
-                self.join(results)
-            }
-            TirExprKind::LabeledBlock { label, block, .. } => {
-                let node = self.g.node();
-                let storage = self.g.node();
-                self.label_storage.insert(key(expr), storage);
-                self.labels.push((label.clone(), node, storage));
-                let tail = self.block_value(block);
-                self.labels.pop();
-                if let Some(t) = tail {
-                    self.g.copy(t, node);
-                }
-                Some(node)
-            }
-            TirExprKind::WithHandler { .. } => {
-                unreachable!("effect dispatch synthesis desugars every `with`")
-            }
-            TirExprKind::Closure {
-                captures,
-                functor_id,
-                ..
-            } => {
-                let functor = functor_id.expect("closure planning numbers every closure");
-                let call = self.package.closure_calls[functor as usize];
-                let object = self.g.node();
-                for capture in captures {
-                    match capture.source {
-                        CaptureSource::Local(index) => {
-                            let node = self.local(index);
-                            if tt.is_reference(capture.type_id) {
-                                let named = self.naming(node);
-                                self.g.copy(named, object);
-                            }
-                            self.g.copy(node, object);
-                        }
-                        CaptureSource::Capture(_) => {
-                            let this = self.this.expect("a capture of a capture is in a `$call`");
-                            let held = self.held_by(this);
-                            self.g.copy(held, object);
-                        }
-                    }
-                }
-                self.bind_closure_value(object, call);
-                Some(self.naming(object))
-            }
-            TirExprKind::Capture { .. } => {
-                unreachable!("closure planning rewrites a capture into a read of `self`")
-            }
-            TirExprKind::VariadicTupleComprehension {
-                iterable,
-                destructure,
-                body,
-                ..
-            } => {
-                self.eval(iterable);
-                for stmt in destructure {
-                    self.stmt(stmt);
-                }
-                self.eval(body)
-            }
-            _ => {
-                let mut children = Vec::new();
-                collect_child_exprs(expr, &mut children);
-                let values: Vec<Option<u32>> = children.into_iter().map(|c| self.eval(c)).collect();
-                self.join(values)
-            }
-        }
     }
 }
