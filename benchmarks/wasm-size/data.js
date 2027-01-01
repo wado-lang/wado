@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798783546947,
+  "lastUpdate": 1798788346440,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109177,6 +109177,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7d34ac3b7e4eea51c939cf741dc6d9a8a8514780"
         },
         "date": 1798783546353,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a13795f47ff904603f583e0ee1e96e60eeb592ef",
+          "message": "Merge pull request #3462 from wado-lang/loam-gemma4\n\nfeat(loam)!: run Gemma 4 E2B, its weights packed in 2, 4 and 8 bits",
+          "timestamp": "2027-01-01T06:32:01Z",
+          "tree_id": "d70e477c987291328163ea3e7a4987ebb661b2f2",
+          "url": "https://github.com/wado-lang/wado/commit/a13795f47ff904603f583e0ee1e96e60eeb592ef"
+        },
+        "date": 1798788345690,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
