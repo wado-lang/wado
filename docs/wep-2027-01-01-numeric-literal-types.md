@@ -164,9 +164,10 @@ could not choose among the floats that widen to `f64`.
 
 ### A number is converted at compile time
 
-A literal converted to a built-in number type, or to a newtype over one, is a
-constant of that type at every optimization level. A literal out of the type's
-range is a compile error. This is part of the language, not an optimization.
+A literal that a built-in number type's own `from` converts, for that type or
+for a newtype that inherits it, is a constant at every optimization level. A
+literal out of the type's range is a compile error. This is part of the
+language, not an optimization.
 
 The compiler does not run the `from` to get there. It converts the text with
 logic of its own, the one it types literals with today, so the rule adds no
@@ -177,7 +178,8 @@ compile time:
 - Where the target is a type parameter, lowering converts it once the parameter
   is settled, by the same function.
 
-A conversion to any other type is an ordinary call of its `from`. The optimizer
+Any other conversion, a newtype's own `impl From<IntLiteral>` included, is an
+ordinary call of its `from`. The optimizer
 may fold it. Nothing promises that it does, so at `-O0` the text is read at run
 time, and a literal the type refuses traps.
 
@@ -193,7 +195,9 @@ never calls a `from` that the program wrote.
 The compiler's conversion and the standard library's `from` must agree. They are
 two implementations of one rule, which is accepted for the compile time it
 saves. The library's reads the text with `from_str`, which the specification
-already requires to round as a literal does.
+already requires to round as a literal does. An integer's `from` reads `"-0"` as
+zero at every width, since `let x: u32 = -0` holds and `u32::from_str("-0")` is an
+`Err`.
 
 A test gives one text to both and compares the results. The library's side takes
 its text through `builtin::black_box`, so the optimizer cannot fold it and the
@@ -202,6 +206,7 @@ test means the same at every level. It covers:
 - every value of `i8` and `u8`
 - the smallest and the largest value of each other integer type, and the values
   beside them
+- `-0` at every type
 - for each float type, halfway cases, subnormals, and the values around the
   largest finite one
 - texts out of range, which one side refuses to compile and the other traps on
@@ -237,7 +242,8 @@ Each step writes its rules into the specification in the same change.
 - [ ] The prelude has `IntLiteral` and `FloatLiteral`, and every built-in number
   type implements `From` for them. The agreement test passes.
 - [ ] `from_str` and `from_str_lenient` on a float type are an `Err` past the
-  type's range.
+  type's range. Each caller that reads an infinity from them builds it itself,
+  as Jade's `Number` does for a number past `f64`.
 - [ ] `T::from(lit)` and `let x: T = lit` take one path, and the literal's own
   type comes first. The table in [Context](#tfromlit-and-let-x-t--lit-disagree)
   has one column.
