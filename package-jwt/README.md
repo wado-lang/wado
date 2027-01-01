@@ -44,8 +44,15 @@ time you pass.
 
 ## Algorithms
 
-The key decides the algorithm, never the token. `Hs256Key` signs and verifies
-with HMAC-SHA256 (`HS256`), under a secret of at least 32 bytes.
+The key decides the algorithm, never the token.
+
+| `alg`   | Signs            | Verifies        |
+| ------- | ---------------- | --------------- |
+| `HS256` | `Hs256Key`       | `Hs256Key`      |
+| `ES256` | `P256PrivateKey` | `P256PublicKey` |
+
+An `HS256` secret is at least 32 bytes. The `ES256` keys come from
+[`wado-lang:crypto-ecdsa`](../package-crypto-ecdsa/README.md).
 
 Another algorithm is a key type of your own. It implements `JwsAlgorithm`, which
 names the `alg`, and `JwsVerifier`, `JwsSigner` or both. `sign` and `verify` take

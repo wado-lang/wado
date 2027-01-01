@@ -14,6 +14,12 @@ read and must match the key's. A `crit` header is rejected outright (RFC 7515
 So a new algorithm arrives as a new key type, and a key type can only ever
 verify with itself.
 
+An asymmetric algorithm has two key types, and each implements one half.
+`P256PrivateKey` signs and `P256PublicKey` verifies, so a verifier cannot be
+handed the key that signs. `crypto-ecdsa`'s keys are `ES256`'s key types as they
+are: a P-256 key there signs with SHA-256 and nothing else, which is what
+RFC 7518 §3.4 calls `ES256`.
+
 ## Algorithms Are a Trait, Not an Enum
 
 A closed `variant Alg { HS256, RS256, … }` would make every algorithm a change
@@ -43,7 +49,8 @@ verifying a token adds no effect to a program.
 
 ## Primitives Belong to the Layer Below
 
-Nothing general lives here. The MAC is `core:digest`'s, canonical base64url
+Nothing general lives here. The MAC is `core:digest`'s, ECDSA
+`wado-lang:crypto-ecdsa`'s, canonical base64url
 `core:base64`'s `decode_url_strict`, constant-time comparison the prelude's
 `eq_constant_time`. `core:serde`'s `IgnoredAny` lets the header refuse a member
 for being present, whatever it holds. Each has callers beyond tokens.
@@ -104,4 +111,4 @@ cannot feed the parser without the key.
   deterministic nonce (RFC 6979): a repeated nonce discloses the key, and
   randomness is an effect a signer may not have.
 - Bring published vectors, malformed inputs among them. `HS256` has RFC 7515
-  A.1's.
+  A.1's, and `ES256` A.3's.

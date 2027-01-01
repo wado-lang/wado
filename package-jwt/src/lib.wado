@@ -1,5 +1,6 @@
 //! JSON Web Tokens (RFC 7519) in the JWS Compact Serialization (RFC 7515),
-//! with HMAC-SHA256 (`HS256`, RFC 7518 §3.2) built in.
+//! with HMAC-SHA256 (`HS256`, RFC 7518 §3.2) and ECDSA over P-256 (`ES256`,
+//! RFC 7518 §3.4) built in.
 //!
 //! The key decides the algorithm, never the token. [`verify`] takes a key that
 //! implements [`JwsVerifier`] and checks the signature with *that* algorithm,
@@ -7,14 +8,15 @@
 //! algorithm-confusion class. `alg` is still read, and a token whose header
 //! disagrees with the key is rejected.
 //!
-//! An RSA or ECDSA key type defined elsewhere implements the same traits and
-//! works with the same entry points, with no change here to admit it.
+//! A key type defined elsewhere, for RSA for instance, implements the same
+//! traits and works with the same entry points, with no change here to admit it.
 //!
 //! Claims stay bytes: [`verify`] returns the payload for the caller to
 //! deserialize with `core:json`, into its own struct or into
 //! [`RegisteredClaims`]. [`RegisteredClaims::validate_time`] checks `exp` and
 //! `nbf` against a time it is passed, so verifying needs no clock effect.
 
+use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
 use { hmac_sha256 } from "core:digest";
 use { decode_url_strict, encode_url } from "core:base64";
 use { from_bytes, write_escaped_string } from "core:json";
@@ -203,6 +205,7 @@ pub fn verify<K: JwsVerifier, S: AsStrSlice>(token: S, key: &K) -> Result<ByteLi
 
 /// A shared secret for `HS256`, signing and verifying with HMAC-SHA256.
 pub struct Hs256Key {
+    #[secret]
     secret: ByteList,
 }
 
@@ -231,6 +234,33 @@ impl JwsSigner for Hs256Key {
 impl JwsVerifier for Hs256Key {
     fn verify(&self, signing_input: &ByteList, signature: &ByteList) -> bool {
         return eq_constant_time(&hmac_sha256(&self.secret, &signing_input), &signature);
+    }
+}
+
+// `ES256` is ECDSA over P-256 with SHA-256 and a 64-byte signature, which is all
+// these keys do, so the keys themselves are its key types (RFC 7518 §3.4).
+
+impl JwsAlgorithm for P256PrivateKey {
+    fn alg(&self) -> String {
+        return "ES256";
+    }
+}
+
+impl JwsSigner for P256PrivateKey {
+    fn sign(&self, signing_input: &ByteList) -> ByteList {
+        return P256PrivateKey::sign(&self, &signing_input);
+    }
+}
+
+impl JwsAlgorithm for P256PublicKey {
+    fn alg(&self) -> String {
+        return "ES256";
+    }
+}
+
+impl JwsVerifier for P256PublicKey {
+    fn verify(&self, signing_input: &ByteList, signature: &ByteList) -> bool {
+        return P256PublicKey::verify(&self, &signing_input, &signature);
     }
 }
 

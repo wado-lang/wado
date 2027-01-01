@@ -1,4 +1,5 @@
 use { Hs256Key, JwsAlgorithm, JwsSigner, JwsVerifier, JwtError, RegisteredClaims, sign, verify } from "../src/lib.wado";
+use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
 use { decode_url_strict, encode_url } from "core:base64";
 use { hmac_sha256 } from "core:digest";
 use { from_bytes } from "core:json";
@@ -143,6 +144,31 @@ test "registered claims deserialize from a verified payload" {
 #[expect_trap]
 test "a short HS256 secret is refused" {
     let _ = Hs256Key::new(&"too short");
+}
+
+// RFC 7515 A.3: the ES256 example, over the payload of A.1.
+
+global RFC7515_ES256_TOKEN: String = `eyJhbGciOiJFUzI1NiJ9.${RFC7515_PAYLOAD}.DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q`;
+global RFC7515_ES256_X: String = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU";
+global RFC7515_ES256_Y: String = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0";
+global RFC7515_ES256_D: String = "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI";
+
+test "verifies the RFC 7515 A.3 token" {
+    let x = decode_url_strict(&RFC7515_ES256_X).unwrap();
+    let y = decode_url_strict(&RFC7515_ES256_Y).unwrap();
+    let key = P256PublicKey::from_coordinates(&x, &y).unwrap();
+    assert verify(RFC7515_ES256_TOKEN, &key) matches { Ok(_) };
+}
+
+test "an ES256 token verifies under the signer's public key alone" {
+    let private_key = P256PrivateKey::from_bytes(&decode_url_strict(&RFC7515_ES256_D).unwrap()).unwrap();
+    let token = sign(&`{"sub":"joe"}`, &private_key);
+    assert verify(token, &private_key.public_key()) matches { Ok(_) };
+    assert verify(token, &P256PrivateKey::generate().public_key()) matches { Err(JwtError::InvalidSignature) };
+}
+
+test "a secret key is left out of debug output" {
+    assert `${shared_key():?}` == "Hs256Key { .. }";
 }
 
 // An algorithm this module does not carry, added from outside it: the key type
