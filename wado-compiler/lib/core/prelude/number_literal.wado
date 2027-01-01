@@ -1,0 +1,224 @@
+#![no_prelude]
+#![stdlib("core:prelude/number_literal.wado")]
+//! `NumberLiteral`, the type of a numeric literal, and the built-in numbers it
+//! converts to.
+//!
+//! The compiler converts a literal to a built-in number with logic of its own
+//! and never runs the impls here to do it. The two must agree, which
+//! `number_literal_test.wado` and the `number_literal_*` fixtures hold them to.
+
+use { i128, u128 } from "core:prelude/int128.wado";
+use { AsStrSlice, String, StrSlice } from "core:prelude/string.wado";
+use { Option, Result } from "core:prelude/option.wado";
+use { From, FromStr } from "core:prelude/traits.wado";
+use { BFLOAT16, BINARY16, BINARY32, BINARY64, BinaryFormat } from "core:prelude/fpfmt.wado";
+use { parse_float_bits } from "core:prelude/numparse.wado";
+use { panic } from "core:rt";
+
+/// A numeric literal, as its text.
+///
+/// The text is a leading `-` where the literal is negated, then its digits
+/// without `_`. A literal written with no `.` and no exponent is its value in
+/// decimal, whatever radix spelled it: `0xFF` is `255`. Any other keeps its
+/// spelling, so `1.50` and `1.5` stay apart.
+///
+/// A type takes a literal by implementing `From<NumberLiteral>`.
+#[compiler_item("number_literal")]
+pub struct NumberLiteral {
+    text: String,
+}
+
+impl NumberLiteral {
+    /// The text.
+    pub fn as_str_slice(&self) -> StrSlice {
+        return self.text.as_str_slice();
+    }
+
+    /// The value as its sign and its magnitude. Traps where it is no whole
+    /// number, or is past `u128`, naming the type `target` that cannot hold it.
+    fn whole(&self, target: String) -> [bool, u128] {
+        let text = self.text.as_str_slice();
+        let len = text.len();
+        let negative = text.byte_at(0) == b'-';
+        let mut magnitude: u128 = 0;
+        // Zeros not yet multiplied in, since the last ones may be after the point.
+        let mut zeros: i64 = 0;
+        let mut exponent: i64 = 0;
+        let mut in_fraction = false;
+        for let mut i = if negative { 1 } else { 0 }; i < len; i += 1 {
+            let b = text.byte_at(i);
+            if b == b'.' {
+                in_fraction = true;
+                continue;
+            }
+            if b == b'e' {
+                exponent += exponent_of(&text.slice(i + 1, len));
+                break;
+            }
+            if in_fraction {
+                exponent -= 1;
+            }
+            if b == b'0' {
+                zeros += 1;
+                continue;
+            }
+            magnitude = self.scaled(magnitude, zeros + 1, target);
+            let digit = (b - b'0') as u128;
+            if magnitude > u128::MAX - digit {
+                self.refuse(target);
+            }
+            magnitude += digit;
+            zeros = 0;
+        }
+        if magnitude == 0 {
+            return [negative, magnitude];
+        }
+        exponent += zeros;
+        if exponent < 0 {
+            panic(`\`${self.text}\` is not a whole number`);
+        }
+        return [negative, self.scaled(magnitude, exponent, target)];
+    }
+
+    /// `value * 10^power`.
+    fn scaled(&self, value: u128, power: i64, target: String) -> u128 {
+        let mut scaled = value;
+        if value == 0 {
+            return scaled;
+        }
+        // A nonzero value is past `u128` within 39 steps.
+        for let mut i: i64 = 0; i < power; i += 1 {
+            if scaled > u128::MAX / 10 {
+                self.refuse(target);
+            }
+            scaled *= 10;
+        }
+        return scaled;
+    }
+
+    fn unsigned(&self, max: u128, target: String) -> u128 {
+        let [negative, magnitude] = self.whole(target);
+        if magnitude > max || negative && magnitude != 0 {
+            self.refuse(target);
+        }
+        return magnitude;
+    }
+
+    fn signed(&self, max: u128, target: String) -> i128 {
+        let [negative, magnitude] = self.whole(target);
+        if magnitude > if negative { max + 1 } else { max } {
+            self.refuse(target);
+        }
+        let value = i128::from_u128(magnitude);
+        return if negative { -value } else { value };
+    }
+
+    /// The bits of the nearest value of `format`.
+    fn float_bits(&self, format: &BinaryFormat, target: String) -> u64 {
+        let bits = parse_float_bits(&self.text.as_str_slice(), &format).unwrap();
+        // A magnitude past the largest finite one rounds to the infinity.
+        let infinity = (1 as u64 << format.exponent_bits as u64) - 1 << (format.precision - 1) as u64;
+        if bits & infinity == infinity {
+            self.refuse(target);
+        }
+        return bits;
+    }
+
+    fn refuse(&self, target: String) -> ! {
+        builtin::cold_path();
+        panic(`literal out of range for \`${target}\`: ${self.text}`);
+    }
+}
+
+/// The exponent `text` spells. One past `i32` is as good as its limit: no number
+/// but zero has a value there.
+fn exponent_of(text: &StrSlice) -> i64 {
+    return match i32::from_str(text) {
+        Ok(exponent) => exponent as i64,
+        Err(_) => if text.byte_at(0) == b'-' { i32::MIN as i64 } else { i32::MAX as i64 },
+    };
+}
+
+impl From<NumberLiteral> for i8 {
+    fn from(literal: NumberLiteral) -> i8 {
+        return literal.signed(i8::MAX as u128, "i8").low() as i8;
+    }
+}
+
+impl From<NumberLiteral> for i16 {
+    fn from(literal: NumberLiteral) -> i16 {
+        return literal.signed(i16::MAX as u128, "i16").low() as i16;
+    }
+}
+
+impl From<NumberLiteral> for i32 {
+    fn from(literal: NumberLiteral) -> i32 {
+        return literal.signed(i32::MAX as u128, "i32").low() as i32;
+    }
+}
+
+impl From<NumberLiteral> for i64 {
+    fn from(literal: NumberLiteral) -> i64 {
+        return literal.signed(i64::MAX as u128, "i64").low() as i64;
+    }
+}
+
+impl From<NumberLiteral> for i128 {
+    fn from(literal: NumberLiteral) -> i128 {
+        return literal.signed(u128::from_i128(i128::MAX), "i128");
+    }
+}
+
+impl From<NumberLiteral> for u8 {
+    fn from(literal: NumberLiteral) -> u8 {
+        return literal.unsigned(u8::MAX as u128, "u8").low() as u8;
+    }
+}
+
+impl From<NumberLiteral> for u16 {
+    fn from(literal: NumberLiteral) -> u16 {
+        return literal.unsigned(u16::MAX as u128, "u16").low() as u16;
+    }
+}
+
+impl From<NumberLiteral> for u32 {
+    fn from(literal: NumberLiteral) -> u32 {
+        return literal.unsigned(u32::MAX as u128, "u32").low() as u32;
+    }
+}
+
+impl From<NumberLiteral> for u64 {
+    fn from(literal: NumberLiteral) -> u64 {
+        return literal.unsigned(u64::MAX as u128, "u64").low() as u64;
+    }
+}
+
+impl From<NumberLiteral> for u128 {
+    fn from(literal: NumberLiteral) -> u128 {
+        return literal.unsigned(u128::MAX, "u128");
+    }
+}
+
+impl From<NumberLiteral> for f16 {
+    fn from(literal: NumberLiteral) -> f16 {
+        return f16::from_bits(literal.float_bits(&BINARY16, "f16") as u16);
+    }
+}
+
+impl From<NumberLiteral> for bf16 {
+    fn from(literal: NumberLiteral) -> bf16 {
+        return bf16::from_bits(literal.float_bits(&BFLOAT16, "bf16") as u16);
+    }
+}
+
+impl From<NumberLiteral> for f32 {
+    fn from(literal: NumberLiteral) -> f32 {
+        return f32::from_bits(literal.float_bits(&BINARY32, "f32") as u32);
+    }
+}
+
+impl From<NumberLiteral> for f64 {
+    fn from(literal: NumberLiteral) -> f64 {
+        return f64::from_bits(literal.float_bits(&BINARY64, "f64"));
+    }
+}

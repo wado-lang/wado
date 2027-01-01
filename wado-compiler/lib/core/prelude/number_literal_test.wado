@@ -1,0 +1,106 @@
+// Tests for `NumberLiteral`, and for what only running many literals shows of its
+// conversions. `number_literal_conversion.wado` among the e2e fixtures holds each
+// conversion to the compiler's at the edges of its type.
+
+use { eval } from "core:eval";
+
+/// A program that gives each of `literals` to the library's conversion to `target`
+/// and to the compiler's, and fails where the two differ.
+fn agreement(target: String, literals: List<String>) -> String {
+    let mut source = `fn at(literal: NumberLiteral, value: ${target}) {
+    assert ${target}::from(builtin::black_box(literal)) == value, literal.as_str_slice().to_string();
+}
+export fn run() {
+`;
+    for let literal of literals {
+        source.push_str(`    at(${literal}, ${literal});\n`);
+    }
+    source.push_str("}\n");
+    return source;
+}
+
+// Compiling the two programs is what takes the time.
+
+#[timeout(seconds = 60)]
+test "every i8 and u8 is what the compiler makes of its literal" {
+    let signed = (-128..=127).into_iter().map(|n| `${n}`).collect();
+    let unsigned = (0..=255).into_iter().map(|n| `${n}`).collect();
+    for let source of [
+        agreement("i8", signed),
+        agreement("u8", unsigned),
+    ] as List<String> {
+        let output = eval(source).unwrap();
+        assert output.status matches { Exited(0) }, output.stderr;
+    }
+}
+
+test "a whole number is an integer however it is written" {
+    let ten: NumberLiteral = 1.0e1;
+    assert i32::from(ten) == 10;
+    let one: NumberLiteral = 1.000;
+    assert u8::from(one) == 1 && i128::from(one) == 1;
+    let negative: NumberLiteral = -12.50e1;
+    assert i8::from(negative) == -125;
+    let zero: NumberLiteral = 0.0e99999999999;
+    assert u64::from(zero) == 0;
+}
+
+#[expect_trap]
+test "a fraction is no integer" {
+    let literal: NumberLiteral = 1.5;
+    i32::from(literal);
+}
+
+#[expect_trap]
+test "a fraction past the whole digits is no integer" {
+    let literal: NumberLiteral = 15e-1;
+    i32::from(literal);
+}
+
+#[expect_trap]
+test "an exponent past i32 is out of range" {
+    let literal: NumberLiteral = 1e99999999999;
+    u128::from(literal);
+}
+
+#[expect_trap]
+test "one past i8 is out of range" {
+    let literal: NumberLiteral = 128;
+    i8::from(literal);
+}
+
+#[expect_trap]
+test "one below i8 is out of range" {
+    let literal: NumberLiteral = -129;
+    i8::from(literal);
+}
+
+#[expect_trap]
+test "a negative number is out of range for u8" {
+    let literal: NumberLiteral = -1;
+    u8::from(literal);
+}
+
+#[expect_trap]
+test "one past i128 is out of range" {
+    let literal: NumberLiteral = 0x8000_0000_0000_0000_0000_0000_0000_0000;
+    i128::from(literal);
+}
+
+#[expect_trap]
+test "one past u128 is out of range" {
+    let literal: NumberLiteral = 0x1_0000_0000_0000_0000_0000_0000_0000_0000;
+    u128::from(literal);
+}
+
+#[expect_trap]
+test "a float that rounds past f16 is out of range" {
+    let literal: NumberLiteral = 65520.0;
+    f16::from(literal);
+}
+
+#[expect_trap]
+test "a float that rounds past f64 is out of range" {
+    let literal: NumberLiteral = -1e309;
+    f64::from(literal);
+}

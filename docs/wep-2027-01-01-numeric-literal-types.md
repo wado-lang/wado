@@ -1,6 +1,6 @@
 # WEP: The Type of a Numeric Literal
 
-Status: not implemented yet.
+Status: in progress. The [roadmap](#roadmap) says what is built.
 
 ## Context
 
@@ -242,6 +242,8 @@ overflow. `from_str_lenient` follows the same rule.
 - `let w: W = 42` holds for a type with `From<i64>` alone, and is an error for
   one with both `From<i32>` and `From<i64>`, where it took the `i32` one.
 - `let x: i32 = 1.0` holds, where the decimal point alone made it an error.
+- A literal beside an `i32` is read as an `i32`, so `i / 2.0` is an integer
+  division, as it is in Go. An error there would be an exception to the one rule.
 - An integer type a program defines cannot refuse `1.5` by its type. Its `from`
   refuses it at run time.
 - `core:value::Value` implements `From<NumberLiteral>`, so
@@ -255,14 +257,16 @@ overflow. `from_str_lenient` follows the same rule.
 
 Each step writes its rules into the specification in the same change.
 
-- [ ] The prelude has `NumberLiteral`, and every built-in number type implements
-  `From` for it. The agreement test passes.
+- [x] The prelude has `NumberLiteral`, which a literal is where one is expected,
+  and every built-in number type implements `From` for it. The agreement test
+  passes.
 - [ ] `from_str` and `from_str_lenient` on a float type are an `Err` past the
   type's range. Each caller that reads an infinity from them builds it itself,
   as Jade's `Number` does for a number past `f64`.
 - [ ] `T::from(lit)` and `let x: T = lit` take one path, and the literal's own
   type comes first. The table in [Context](#tfromlit-and-let-x-t--lit-disagree)
-  has one column.
+  has one column. The compiler's conversion takes `1.0` at an integer, as the
+  library's does.
 - [ ] `core:value::Value` converts from `NumberLiteral`.
 - [ ] A literal at a type parameter converts through its bound, in lowering where
   the target is a number.

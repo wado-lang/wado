@@ -458,6 +458,37 @@ test {
 }
 ```
 
+### `NumberLiteral`
+
+A numeric literal is a `NumberLiteral` where one is expected. It holds the
+literal's text, so a type of any width or precision can read it:
+
+- An integer written with no exponent is its value in decimal, whatever radix
+  spelled it.
+- Any other literal is its own spelling, without `_` and with a lowercase `e`.
+  So `1`, `1.0` and `1.50` are three texts.
+- A leading `-` is part of the text.
+
+<!-- {"fixture":"number_literal_conversion.wado"} -->
+
+```wado
+assert text(0xFF) == "255" && text(0b101) == "5" && text(0o17) == "15";
+```
+
+<!-- {"fixture":"number_literal_conversion.wado"} -->
+
+```wado
+assert text(1.50) == "1.50" && text(1_000.5) == "1000.5" && text(-0.0) == "-0.0";
+```
+
+Every built-in number type implements `From<NumberLiteral>`, and the result is
+what the type makes of the literal itself. An integer type takes any whole
+number, `1.0` included. The conversion traps on a value the type cannot hold: a
+fraction at an integer, an integer out of range, or a float that rounds past the
+largest finite value.
+
+Rationale: [WEP: The Type of a Numeric Literal](./wep-2027-01-01-numeric-literal-types.md).
+
 ## String Literals
 
 A string literal is written in double quotes and has the type `String`:

@@ -138,6 +138,7 @@ stdlib_table! {
     "core:prelude/int128.wado" => "core/prelude/int128.wado",
     "core:prelude/numparse.wado" => "core/prelude/numparse.wado",
     "core:prelude/half.wado" => "core/prelude/half.wado",
+    "core:prelude/number_literal.wado" => "core/prelude/number_literal.wado",
     "core:prelude/primitive.wado" => "core/prelude/primitive.wado",
     "core:prelude/numeric.wado" => "core/prelude/numeric.wado",
     "core:prelude/range.wado" => "core/prelude/range.wado",

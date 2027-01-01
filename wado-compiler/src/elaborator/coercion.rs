@@ -546,7 +546,8 @@ pub(super) fn range_endpoint_order(
 
 impl<H: CompilerHost> Elaborator<'_, H> {
     /// Coerce a numeric literal (or negated numeric literal) to the
-    /// expected integer / float / i128 / u128 type. On success records
+    /// expected integer / float / i128 / u128 type, or to `NumberLiteral`, its
+    /// own. On success records
     /// the coercion *and* the resolved expression types at every visited
     /// AST id (the outer literal, plus the inner literal for the
     /// `-NUM` shape) so callers that bypass [`Self::resolve_expr`]
@@ -580,6 +581,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         target_type: TypeId,
     ) -> Option<TypeId> {
         let NumericLiteral { kind, lit, neg } = literal;
+        // Its own type, which any literal has whatever its value.
+        if (self.tysys.type_table.borrow())
+            .is_compiler_item_type(target_type, CompilerItem::NumberLiteral)
+        {
+            return Some(target_type);
+        }
         // The same set of targets the three dispatches below cover, named once
         // so the ordering walks can ask the question without running this.
         if !is_numeric_literal_target(&self.tysys.type_table.borrow(), target_type) {

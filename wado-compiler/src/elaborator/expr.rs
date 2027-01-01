@@ -1056,7 +1056,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
     /// The type a cast to `target` gives its operand where the operand is a
     /// numeric literal, bare or negated, that can take one: an integer literal
-    /// any numeric type, a float literal any float type. A newtype target
+    /// any numeric type, a float literal any float type, and either
+    /// `NumberLiteral`. A newtype target
     /// gives its representation, and `char` gives `u8`. A byte literal is a
     /// `u8` of its own, so `None`.
     fn cast_literal_type(&self, operand: &Expr, target: TypeId) -> Option<TypeId> {
@@ -1073,6 +1074,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let head = tt.representation_head(target);
         if head == TypeTable::CHAR {
             return integer.then_some(TypeTable::U8);
+        }
+        if tt.is_compiler_item_type(head, CompilerItem::NumberLiteral) {
+            return Some(head);
         }
         let float_target = tt.is_float(head) || tt.is_half(head);
         (is_numeric_literal_target(&tt, head) && (integer || float_target)).then_some(head)
