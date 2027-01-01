@@ -3167,6 +3167,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 span: func.span,
             });
         }
+        if crosses_cm_boundary && func.walks {
+            let _ = scope.emit(TypeError::WalkAtCmBoundary {
+                function: func.name.clone(),
+                span: func.span,
+            });
+        }
 
         scope.walk_fn_body(func, return_type, &mut ctx);
 

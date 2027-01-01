@@ -51,6 +51,10 @@ impl ExprTypes for CtrlFlowCtx<'_> {
             .peekable();
         elements.peek().is_some() && elements.all(|&type_id| table.is_never(type_id))
     }
+
+    fn loops_over_walk(&self, for_of: &ast::ForOfStmt) -> bool {
+        self.types.loops_over_walk(for_of.id)
+    }
 }
 
 /// Result type of `block` — its trailing expression's type, or `Unit`, or

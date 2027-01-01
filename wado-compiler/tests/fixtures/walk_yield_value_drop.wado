@@ -149,3 +149,15 @@ test "a walk hands on what another gave it" {
     for let g of above(1) { LOG.push_str(`[${g.n}]`); }
     assert LOG == "d1|[3]d3d2";
 }
+
+fn none() -> yield ! {}
+
+test "a walk of `!` ends, and what the scope owns drops" {
+    LOG = "";
+    after: {
+        let _g = Guard { n: 7 };
+        for let _ of none() {}
+        LOG.push_str(".");
+    }
+    assert LOG == ".d7";
+}

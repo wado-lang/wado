@@ -1626,6 +1626,12 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// A walk another component would call.
+    WalkAtCmBoundary {
+        function: String,
+        span: Span,
+    },
+
     /// A named type an `export fn` reaches whose package does not publish it,
     /// by `export` or `export use`, and no `#[cm(…)]` binds.
     UnpublishedAtCmBoundary {
@@ -3461,6 +3467,13 @@ impl TypeError {
                 Code::CmBoundaryType,
                 format!(
                     "`{reference}` in {position} of `{function}` is not allowed: a reference or a view points into storage it does not own and has no Component Model representation; pass an owned value such as a `List<T>` or a `String`"
+                ),
+                *span,
+            ),
+            TypeError::WalkAtCmBoundary { function, span } => (
+                Code::CmBoundaryType,
+                format!(
+                    "`{function}` cannot be a walk: only a `for` calls one, and no `for` reaches across the Component Model boundary; return an owned value such as a `List<T>`"
                 ),
                 *span,
             ),

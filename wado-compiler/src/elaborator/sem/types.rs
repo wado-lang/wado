@@ -616,6 +616,12 @@ impl TypeAnnotations {
         self.walks().filter_map(move |facts| map(facts).get(&id))
     }
 
+    /// Whether the `for` at `id` runs its body where a walk yields, in any of
+    /// the walks over it.
+    pub(crate) fn loops_over_walk(&self, id: AstId) -> bool {
+        (self.all(|facts| &facts.desugars, id)).any(|kind| *kind == DesugarKind::ForOfWalk)
+    }
+
     /// Every dispatch recorded for the call at `id`, one per walk that reached
     /// it. A checker must satisfy all of them: a tuple `for-of` body dispatches
     /// once per element, and one element's callee is not the others'.
