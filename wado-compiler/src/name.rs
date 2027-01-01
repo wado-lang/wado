@@ -1152,8 +1152,9 @@ pub fn functor_specialization_suffix(functors: impl IntoIterator<Item = String>)
 #[must_use]
 pub fn synthesized_module_path(dir: &str, stem: &str) -> String {
     let file = format!("{INTERNAL_PREFIX}{stem}.wado");
-    if dir.is_empty() {
-        file
+    // A root ends in its `/` already.
+    if dir.is_empty() || dir.ends_with('/') {
+        format!("{dir}{file}")
     } else {
         format!("{dir}/{file}")
     }
@@ -1596,6 +1597,18 @@ mod tests {
             "Box::map::{closure}::{closure}"
         );
         assert_eq!(profile_function_name("Box::map"), "Box::map");
+    }
+
+    #[test]
+    fn a_synthesized_module_lies_in_its_directory() {
+        for (dir, path) in [
+            ("", "$package.wado"),
+            ("./a", "./a/$package.wado"),
+            ("/", "/$package.wado"),
+            ("D:/", "D:/$package.wado"),
+        ] {
+            assert_eq!(synthesized_module_path(dir, "package"), path);
+        }
     }
 
     #[test]

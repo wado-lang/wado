@@ -14,7 +14,8 @@ embed="$(tools/build-exe-runtime.sh "${target_dir}/exe-runtime" "${target_dir}" 
 WADO_EMBED_RUNTIME_DIR="${embed}" cargo build --locked --bin wado
 wado="${target_dir}/debug/wado"
 
-# Link `$1` as `$2` and check that it prints `$3`.
+# Link `$1` as `$2` and check that it prints `$3`. A directory is a package,
+# linked from inside it with no file named.
 link_and_run() {
 	local exe="${target_dir}/exe-test/$2"
 	case "$(uname -s)" in
@@ -23,7 +24,11 @@ link_and_run() {
 	mkdir -p "$(dirname "${exe}")"
 
 	# The embedded runtime, not one the environment names, is what links.
-	env -u WADO_RUNTIME_DIR "${wado}" exe "$1" -o "${exe}"
+	if [[ -d "$1" ]]; then
+		(cd "$1" && env -u WADO_RUNTIME_DIR "${wado}" exe -o "${exe}")
+	else
+		env -u WADO_RUNTIME_DIR "${wado}" exe "$1" -o "${exe}"
+	fi
 
 	# An empty environment shows the executable needs nothing from the build
 	# machine's. Windows' own libraries read `SystemRoot`, so it keeps the
@@ -40,3 +45,6 @@ link_and_run example/hello.wado hello "Hello, world!"
 # A Kiln generator's output reaches the compile by the path the host canonicalized,
 # which on Windows carries the verbatim `\\?\` prefix.
 link_and_run example/hello-kiln/src/main.wado hello-kiln "Hello, Kiln!"
+# The manifest names the entry by an absolute path, which on Windows starts with
+# a drive and is separated by `\`.
+link_and_run example/hello-kiln hello-kiln-package "Hello, Kiln!"

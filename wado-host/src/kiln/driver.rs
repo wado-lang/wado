@@ -44,7 +44,7 @@ use wado_compiler::kiln::{
     located_apart_message, parse_header, validate_options,
 };
 use wado_compiler::remote::{Integrity, is_remote};
-use wado_compiler::{Code, CompilerOptions, Diagnostic, Lints, OptLevel, Severity};
+use wado_compiler::{Code, CompilerOptions, Diagnostic, EntryName, Lints, OptLevel, Severity};
 use wado_lsp::host::discovery::absolute;
 use wado_path_pattern::WadoPath;
 
@@ -1172,15 +1172,15 @@ pub fn unrun(
 /// dependencies' in `dependencies`, and the outputs `redirects` says earlier
 /// runs generated.
 ///
-/// `entry_identity` must be byte-identical to the name the compile that follows
-/// gives its entry, since that is what the loader interns the redirect under.
+/// `entry_identity` must be the name the compile that follows gives its entry,
+/// since that is what the loader interns the redirect under.
 /// `entry_key` spells the entry from the package root `manifest_root`, so an
 /// invocation keeps one identity whether the entry is compiled on its own
 /// behalf or as a generator. `own` is the entry's package.
 pub async fn harvest_invocations(
     entry_file: &Path,
     entry_source: &str,
-    entry_identity: &str,
+    entry_identity: &EntryName,
     entry_key: &str,
     manifest_root: &Path,
     own: &ClausePackage,
@@ -1296,6 +1296,15 @@ pub fn merge_across_packages(
     } else {
         Err(diagnostics)
     }
+}
+
+/// What the compile of the generator at `file` calls its entry: its file name
+/// alone.
+pub fn generator_entry_name(file: &Path) -> Result<EntryName, ProviderError> {
+    let name = file.file_name().expect("a generator names a file");
+    EntryName::of_host(Path::new(name)).map_err(|reason| ProviderError::Internal {
+        message: format!("kiln: generator `{}`: {reason}", file.display()),
+    })
 }
 
 /// How every host compiles a generator, with `invocations` redirecting the
