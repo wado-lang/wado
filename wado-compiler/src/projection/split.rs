@@ -154,7 +154,7 @@ impl TirMutVisitor for StoreBack<'_> {
         let table = self.table.borrow();
         for stmt in std::mem::take(&mut block.stmts) {
             match stmt.kind {
-                TirStmtKind::Yield { value } if stores_back(&value, &table) => {
+                TirStmtKind::Yield { value, .. } if stores_back(&value, &table) => {
                     self.store_back(value, &table, &mut block.stmts);
                 }
                 _ => block.stmts.push(stmt),
@@ -207,7 +207,11 @@ impl StoreBack<'_> {
         // The place is written before anything reads it again.
         let held = place.read(held_type);
         out.push(bind_local(local, name, held, true, LetStorage::Taken));
-        out.push(TirStmt::new(TirStmtKind::Yield { value: lent }, span));
+        let leave = Box::new(TirBlock::empty(span));
+        out.push(TirStmt::new(
+            TirStmtKind::Yield { value: lent, leave },
+            span,
+        ));
         out.push(expr_stmt(place.write(copy)));
     }
 }
@@ -305,7 +309,7 @@ impl YieldWalk {
 
     fn end_stmt(&mut self, stmt: &mut TirStmt, resume: Resume<'_>) {
         match &mut stmt.kind {
-            TirStmtKind::Yield { value } => {
+            TirStmtKind::Yield { value, .. } => {
                 let value = value.take();
                 SetLocals::of(&mut self.set).visit_expr(&value);
                 let mut rest = resume(Vec::new());
@@ -358,6 +362,9 @@ impl YieldWalk {
             | TirStmtKind::Break { .. }
             | TirStmtKind::Continue
             | TirStmtKind::VariadicForOf { .. } => {}
+            TirStmtKind::WalkLoop { .. } | TirStmtKind::LeaveWalk { .. } => {
+                unreachable!("`walk` runs before this phase")
+            }
         }
     }
 

@@ -240,6 +240,9 @@ hold, and there is no place to lend before it does.
 
 ### Iterators and slices are values
 
+> Superseded in part by [WEP: Walks](./wep-2026-12-31-walks.md): no value iterates,
+> and a `for` calls a walk. What this section says of slices stands.
+
 An iterator holds the collection it walks, and yields values:
 
 ```wado
@@ -501,6 +504,8 @@ examples there quote fixtures that compile.
 - Nothing judges a write to a cell or a `global` while it is lent. One that
   certainly reaches what is lent is no error, one that may does not warn, and a
   build that checks contracts traps at neither.
+- A closure lent to a projection is not judged past the projection's call. In
+  `for let _ of &noting(&xs, &mut |x| n += x)`, the body may use `n`.
 - A build that checks contracts does not trap at a `Borrow` whose handle number
   was given to another resource.
 - A projection that hands on a scalar or a `variant` it was lent, as

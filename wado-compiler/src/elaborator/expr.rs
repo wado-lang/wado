@@ -709,6 +709,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 | Expr::StaticMethodCall(_)
         ) {
             self.solve_call_rows(expr);
+            if self.annotate_ctx.iterable != Some(ast_id) && self.walk_lends(expr).is_some() {
+                let span = expr.span();
+                let _ = self.emit(TypeError::WalkOutsideFor { span });
+            }
         }
         type_id
     }

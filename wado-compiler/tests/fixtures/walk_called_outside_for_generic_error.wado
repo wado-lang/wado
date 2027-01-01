@@ -1,0 +1,15 @@
+// A walk called outside a `for` is refused where it is written, though nothing
+// instantiates the function or walks the walk it stands in.
+
+fn numbers() -> yield &i32 { yield &1; }
+
+pub fn uninstantiated<T: Display>(t: T) -> String {
+    let n = numbers();
+    return `${t}${n}`;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":7:13: analysis error: a walk is called where a `for` walks it, and nowhere else"
+}

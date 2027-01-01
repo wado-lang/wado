@@ -1,0 +1,50 @@
+// A walk is a function like another: generic, a trait's method, with effects or
+// a default argument.
+
+fn each<T>(xs: &List<T>) -> yield &T {
+    for let x of xs { yield &x; }
+}
+
+trait Walk with _ {
+    type Item;
+    fn walk(&self) -> yield &Self::Item;
+    fn count(&self) -> i32 with _ {
+        let mut n = 0;
+        for let _ of self.walk() { n += 1; }
+        return n;
+    }
+}
+
+struct Bag<T> { items: List<T> }
+
+impl<T> Walk for Bag<T> {
+    type Item = T;
+    fn walk(&self) -> yield &T {
+        for let x of each(&self.items) { yield &x; }
+    }
+}
+
+fn total<W: Walk<Item = i32>>(walked: &W) -> i32 with _ {
+    let mut sum = 0;
+    for let v of walked.walk() { sum += v; }
+    return sum;
+}
+
+fn stepped(n: i32, step: i32 = 1) -> yield &i32 {
+    for let mut i = 0; i < n; i += step { yield &i; }
+}
+
+test {
+    let numbers = Bag::<i32> { items: [1, 2, 3] };
+    assert numbers.count() == 3 && total(&numbers) == 6;
+    let mut joined = "";
+    for let word of each(&(["a", "bc"] as List<String>)) { joined.push_str(word); }
+    assert joined == "abc";
+}
+
+test {
+    let mut sum = 0;
+    for let i of stepped(4) { sum += i; }
+    for let i of stepped(5, 2) { sum += i; }
+    assert sum == 12;
+}

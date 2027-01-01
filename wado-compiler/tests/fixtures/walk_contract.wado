@@ -1,0 +1,51 @@
+// A `contract` clause on a walk is checked once, before the first element, and
+// `vouched` on the call vouches for it.
+
+fn from(xs: &List<i32>, start: i32) -> yield &i32
+    contract start <= xs.len()
+{
+    for let mut i = start; i < xs.len(); i += 1 { yield &xs[i]; }
+}
+
+trait Tail with () {
+    fn tail(&self, start: i32) -> yield &i32
+        contract start >= 0;
+}
+
+struct Row { cells: List<i32> }
+
+impl Tail for Row {
+    fn tail(&self, start: i32) -> yield &i32 {
+        if start < 0 { return; }    // only the clause refuses one
+        for let x of from(&self.cells, start) { yield &x; }
+    }
+}
+
+test "a checked walk yields every element" {
+    let xs: List<i32> = [1, 2, 3];
+    let mut sum = 0;
+    for let x of from(&xs, 1) { sum += x; }
+    assert sum == 5;
+    for let x of (Row { cells: xs }).tail(2) { sum += x; }
+    assert sum == 8;
+}
+
+test "a vouched walk yields every element" {
+    let xs: List<i32> = [1, 2, 3];
+    let mut sum = 0;
+    for let x of vouched from(&xs, 1) { sum += x; }
+    assert sum == 5;
+    for let x of vouched (Row { cells: xs }).tail(2) { sum += x; }
+    assert sum == 8;
+}
+
+#[expect_trap]
+test "the clause is checked" {
+    let xs: List<i32> = [1];
+    for let _ of from(&xs, 2) {}
+}
+
+#[expect_trap]
+test "the trait's clause is checked" {
+    for let _ of (Row { cells: [1] }).tail(-1) {}
+}

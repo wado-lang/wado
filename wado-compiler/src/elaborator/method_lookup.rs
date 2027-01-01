@@ -51,7 +51,7 @@ use crate::elaborator::scope;
 use crate::elaborator::scope::param_decl;
 use crate::elaborator::solver_bridge::{Commitment, Ordered};
 use crate::elaborator::types::{OverloadedCallForm, RequiredTrait, TraitLookup, TraitMethodMatch};
-use crate::elaborator::tysys::operator_compiler_item;
+use crate::elaborator::tysys::{called_by, operator_compiler_item};
 use crate::name::{FqTraitName, FqTypeName, UNIT_TYPE_NAME};
 use crate::resolve::Resolution;
 use crate::synthesis::template::blanket_settled_slots;
@@ -2360,6 +2360,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // ends at one.
         self.tysys.refuses_writes(inner_type)
             || (!self.crosses_cell(inner_type) && self.place_roots_at_immutable_ref(inner))
+    }
+
+    /// How `expr`, already resolved, lends each element where it calls a walk.
+    pub(super) fn walk_lends(&self, expr: &ast::Expr) -> Option<RefKind> {
+        let types = &self.sem.types;
+        let callee = called_by(
+            expr.past_vouched(),
+            |id| types.method_dispatch.get(&id)?.method_def,
+            |id| types.static_method_dispatch.get(&id)?.method_def,
+        )?;
+        self.tysys
+            .callee_walks(callee)
+            .then(|| self.tysys.callee_lends(callee))
+            .flatten()
     }
 
     /// How `expr`, already resolved, lends the place it names.

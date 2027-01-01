@@ -795,6 +795,13 @@ impl Semantics {
         )
     }
 
+    /// Whether the `for` at `id` runs its body where a walk yields, in any of
+    /// the walks over it.
+    pub(crate) fn loops_over_walk(&self, id: AstId) -> bool {
+        self.facts_at(ModuleSemantics::DESUGARS, id)
+            .any(|kind| *kind == DesugarKind::ForOfWalk)
+    }
+
     /// Whether a value of `type_id` is move-only in a body whose `affine` type
     /// parameters are `affine_params`.
     pub(crate) fn is_affine(&self, type_id: TypeId, affine_params: &[TypeId]) -> bool {
@@ -973,6 +980,7 @@ impl Semantics {
             DesugarKind::ForOfVariadic => "for_of_variadic",
             DesugarKind::ForOfIterator => "for_of_iterator",
             DesugarKind::ForOfNever => "for_of_never",
+            DesugarKind::ForOfWalk => "for_of_walk",
             DesugarKind::CStyleFor => "c_style_for",
             DesugarKind::While => "while",
             DesugarKind::WhileLetChain => "while_let_chain",

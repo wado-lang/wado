@@ -1,0 +1,115 @@
+// A spread operand is evaluated exactly once, in its turn among the elements,
+// whether its length is known where it is written or a pack settles it.
+
+global mut LOG: String = "";
+
+fn logged() -> String {
+    let log = LOG;
+    LOG = "";
+    return log;
+}
+
+fn one(n: i32) -> i32 {
+    LOG.push_str(`${n}`);
+    return n;
+}
+
+fn pair(n: i32) -> [i32, i32] {
+    LOG.push_str(`${n}`);
+    return [n, n];
+}
+
+test "a tuple" {
+    let t = [one(1), ..pair(2), one(3), ..pair(4), one(5)];
+    assert t == [1, 2, 2, 3, 4, 4, 5];
+    assert logged() == "12345";
+}
+
+test "a variable an operand after it writes" {
+    let mut a = [1, 2];
+    let mut n = 3;
+    let t = [n, ..a, ..found: {
+        a = [7, 8];
+        n = 9;
+        [n, 10]
+    }];
+    assert t == [3, 1, 2, 9, 10];
+}
+
+fn around<..T>(make: fn() -> [..T]) -> [i32, ..T, i32, ..T] {
+    return [one(1), ..make(), one(3), ..make()];
+}
+
+test "a pack" {
+    assert around(|| pair(2)) == [1, 2, 2, 3, 2, 2];
+    assert logged() == "1232";
+}
+
+test "an empty pack" {
+    let t = around(|| {
+        LOG.push_str("e");
+        return [];
+    });
+    assert t == [1, 3];
+    assert logged() == "1e3e";
+}
+
+trait Made with () {
+    fn made() -> Self;
+}
+
+impl Made for i32 {
+    fn made() -> i32 { return one(6); }
+}
+
+fn after_expansion<..T: Made>(like: [..T]) -> [..T, i32, i32] {
+    let _ = like;
+    return [..T::made(), ..pair(7)];
+}
+
+test "a pack expansion ahead of a spread" {
+    assert after_expansion([0, 0]) == [6, 6, 7, 7];
+    assert logged() == "667";
+}
+
+fn kept<..T>(rest: [..T]) -> [..T, i32, ..T] {
+    return [..rest, one(8), ..rest];
+}
+
+test "a pack read twice" {
+    assert kept([1, "two"]) == [1, "two", 8, 1, "two"];
+    assert logged() == "8";
+}
+
+affine struct Token { n: i32 }
+
+impl Drop for Token {
+    fn drop(self) { LOG.push_str(`d${self.n}`); }
+}
+
+fn token(n: i32) -> Token {
+    LOG.push_str(`${n}`);
+    return Token { n };
+}
+
+fn extended<affine ..T>(rest: [..T]) -> [..T, i32] {
+    return [..move rest, one(3)];
+}
+
+test "a pack of affine values" {
+    let t = extended([token(1), 0, token(2)]);
+    LOG.push_str(",");
+    assert t.0.n + t.2.n + t.3 == 6;
+    builtin::drop(move t);
+    assert logged() == "123,d1d2";
+}
+
+fn affine_ahead() -> [Token, i32, i32, Token] {
+    return [token(1), ..pair(2), token(3)];
+}
+
+test "an affine element ahead of a spread" {
+    let t = affine_ahead();
+    builtin::drop(move t);
+    assert logged() == "123d1d3";
+}
