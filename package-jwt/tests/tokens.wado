@@ -1,6 +1,6 @@
 //! Tokens `sign` would not write, and what `verify` says of them.
 
-use { Hs256Key, JwsSigner, JwtError, verify } from "../src/lib.wado";
+use { Expect, Hs256Key, JwsSigner, JwtError, verify } from "../src/lib.wado";
 use { decode_url_strict, encode_url } from "core:base64";
 
 internal fn shared_key() -> Hs256Key {
@@ -18,19 +18,19 @@ internal struct NoClaims {
 }
 
 /// What `token` is refused for at `now`, if it is.
-internal fn refusal(token: String, now: i64 = 0, leeway: i64 = 0) -> Option<JwtError> {
-    return match verify::<NoClaims>(token, &shared_key(), now, leeway) {
+internal fn refusal(token: String, now: i64 = 0, expect: Expect = Expect {}) -> Option<JwtError> {
+    return match verify::<NoClaims>(token, &shared_key(), now, expect) {
         Ok(_) => null,
         Err(e) => Option::Some(e),
     };
 }
 
-internal fn header_refusal<H: AsByteSlice>(header: H) -> Option<JwtError> {
-    return refusal(signed(&header, &"{}", &shared_key()));
+internal fn header_refusal<H: AsByteSlice>(header: H, expect: Expect = Expect {}) -> Option<JwtError> {
+    return refusal(signed(&header, &"{}", &shared_key()), 0, expect);
 }
 
-internal fn payload_refusal<P: AsByteSlice>(payload: P, now: i64 = 0, leeway: i64 = 0) -> Option<JwtError> {
-    return refusal(signed(&`{"alg":"HS256"}`, &payload, &shared_key()), now, leeway);
+internal fn payload_refusal<P: AsByteSlice>(payload: P, now: i64 = 0, expect: Expect = Expect {}) -> Option<JwtError> {
+    return refusal(signed(&`{"alg":"HS256"}`, &payload, &shared_key()), now, expect);
 }
 
 internal fn header_of(token: String) -> String {

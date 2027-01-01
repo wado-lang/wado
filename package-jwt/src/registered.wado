@@ -1,0 +1,142 @@
+//! The registered claims that decide whether a token is valid for its reader.
+
+use { Deserialize, DeserializeError, Deserializer, Visitor } from "core:serde";
+
+/// A null is not an absent claim: each of these has its own type where it is
+/// present (RFC 7519 §4.1.3 to §4.1.6).
+internal struct Registered {
+    internal exp: NumericDate = NumericDate { seconds: f64::INFINITY },
+    internal nbf: NumericDate = NumericDate { seconds: -f64::INFINITY },
+    /// Bounds nothing, and is read to hold it to its type.
+    internal iat: NumericDate = NumericDate { seconds: 0.0 },
+    internal aud: Audience = Audience { names: null },
+}
+
+/// Seconds since the Unix epoch, with a fraction or without (RFC 7519 §2).
+///
+/// It reads a JSON number and nothing else. An `f64` would take a string that
+/// spells one too.
+internal struct NumericDate {
+    internal seconds: f64,
+}
+
+impl Deserialize for NumericDate {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<NumericDate, DeserializeError> {
+        let mut visitor = NumberVisitor {};
+        return d.deserialize_any(&mut visitor);
+    }
+}
+
+struct NumberVisitor {
+}
+
+fn not_a_number() -> Result<NumericDate, DeserializeError> {
+    return Result::Err(DeserializeError::unexpected_type("a date is a number"));
+}
+
+impl Visitor for NumberVisitor {
+    type Value = NumericDate;
+
+    fn visit_f64(&mut self, v: f64) -> Result<NumericDate, DeserializeError> {
+        return Result::Ok(NumericDate { seconds: v });
+    }
+
+    fn visit_null(&mut self) -> Result<NumericDate, DeserializeError> {
+        return not_a_number();
+    }
+
+    fn visit_bool(&mut self, _v: bool) -> Result<NumericDate, DeserializeError> {
+        return not_a_number();
+    }
+
+    fn visit_string<S: AsStrSlice>(&mut self, _v: S) -> Result<NumericDate, DeserializeError> {
+        return not_a_number();
+    }
+
+    fn visit_seq<affine D: Deserializer>(
+        &mut self,
+        _d: &mut D,
+        _seq: D::SeqAccess,
+    ) -> Result<NumericDate, DeserializeError> {
+        return not_a_number();
+    }
+
+    fn visit_map<affine D: Deserializer>(
+        &mut self,
+        _d: &mut D,
+        _map: D::MapAccess,
+    ) -> Result<NumericDate, DeserializeError> {
+        return not_a_number();
+    }
+}
+
+/// Who a token is for. Without the claim it is for anyone, and with an empty one
+/// for no one.
+internal struct Audience {
+    internal names: Option<List<String>>,
+}
+
+impl Audience {
+    /// Whether `reader`, who may go by no name, may take the token.
+    internal fn admits(&self, reader: &Option<String>) -> bool {
+        if let Some(names) = &self.names {
+            return reader matches { Some(name) && names.contains(&name) };
+        }
+        return reader matches { null };
+    }
+}
+
+impl Deserialize for Audience {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Audience, DeserializeError> {
+        let mut visitor = AudienceVisitor {};
+        return d.deserialize_any(&mut visitor);
+    }
+}
+
+struct AudienceVisitor {
+}
+
+fn not_an_audience() -> Result<Audience, DeserializeError> {
+    return Result::Err(DeserializeError::unexpected_type("an audience is a string or an array of them"));
+}
+
+impl Visitor for AudienceVisitor {
+    type Value = Audience;
+
+    fn visit_string<S: AsStrSlice>(&mut self, v: S) -> Result<Audience, DeserializeError> {
+        return Result::Ok(Audience { names: Some([v.as_str_slice().to_string()]) });
+    }
+
+    fn visit_seq<affine D: Deserializer>(
+        &mut self,
+        d: &mut D,
+        mut seq: D::SeqAccess,
+    ) -> Result<Audience, DeserializeError> {
+        let mut names: List<String> = [];
+        while let Some(name) = seq.next_element::<String>(&mut d)? {
+            names.push(name);
+        }
+        seq.end(&mut d)?;
+        return Result::Ok(Audience { names: Some(names) });
+    }
+
+    fn visit_null(&mut self) -> Result<Audience, DeserializeError> {
+        return not_an_audience();
+    }
+
+    fn visit_bool(&mut self, _v: bool) -> Result<Audience, DeserializeError> {
+        return not_an_audience();
+    }
+
+    fn visit_f64(&mut self, _v: f64) -> Result<Audience, DeserializeError> {
+        return not_an_audience();
+    }
+
+    fn visit_map<affine D: Deserializer>(
+        &mut self,
+        _d: &mut D,
+        _map: D::MapAccess,
+    ) -> Result<Audience, DeserializeError> {
+        return not_an_audience();
+    }
+}

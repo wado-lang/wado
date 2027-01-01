@@ -1,4 +1,15 @@
-use { Header, Hs256Key, Jwk, JwsAlgorithm, JwsSigner, JwsVerifier, JwtError, sign, verify } from "../src/lib.wado";
+use {
+    Expect,
+    Header,
+    Hs256Key,
+    Jwk,
+    JwsAlgorithm,
+    JwsSigner,
+    JwsVerifier,
+    JwtError,
+    sign,
+    verify,
+} from "../src/lib.wado";
 use { NoClaims, header_of, payload_refusal, shared_key } from "./tokens.wado";
 use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
 use { decode_url_strict, encode_url } from "core:base64";
@@ -72,19 +83,19 @@ test "a malformed token is rejected before any hashing" {
 
 test "leeway widens the window at both ends" {
     let payload = `{"exp":1000,"nbf":100}`;
-    assert payload_refusal(payload, 1000, 1) matches { null };
-    assert payload_refusal(payload, 1001, 1) matches { Some(JwtError::Expired) };
-    assert payload_refusal(payload, 99, 1) matches { null };
-    assert payload_refusal(payload, 98, 1) matches { Some(JwtError::NotYetValid) };
+    assert payload_refusal(payload, 1000, Expect { leeway: 1 }) matches { null };
+    assert payload_refusal(payload, 1001, Expect { leeway: 1 }) matches { Some(JwtError::Expired) };
+    assert payload_refusal(payload, 99, Expect { leeway: 1 }) matches { null };
+    assert payload_refusal(payload, 98, Expect { leeway: 1 }) matches { Some(JwtError::NotYetValid) };
 }
 
 test "a token without dates is valid at any time" {
-    assert payload_refusal(`{}`, i64::MIN, i64::MAX) matches { null };
+    assert payload_refusal(`{}`, i64::MIN, Expect { leeway: i64::MAX }) matches { null };
 }
 
 #[expect_trap]
 test "a negative leeway is refused" {
-    let _ = payload_refusal(`{}`, 500, -60);
+    let _ = payload_refusal(`{}`, 500, Expect { leeway: -60 });
 }
 
 test "claims of another shape are told apart from a bad token" {
@@ -100,6 +111,24 @@ test "claims with a date that is not a number are not signed" {
     }
 
     let _ = sign(&Lapsing { exp: null }, &shared_key());
+}
+
+test "a type expected is the type signed with" {
+    let key = shared_key();
+    let token = sign(&JOE, &key, Header { typ: "dpop+jwt" });
+    assert verify::<Subject>(token, &key, 0, Expect { typ: "dpop+jwt" }) matches { Ok(_) };
+    assert verify::<Subject>(token, &key, 0) matches { Err(JwtError::TypMismatch) };
+}
+
+test "a token without a type is a JWT" {
+    assert payload_refusal(`{}`, 0, Expect { typ: "JWT" }) matches { null };
+    assert payload_refusal(`{}`, 0, Expect { typ: "at+jwt" }) matches { Some(JwtError::TypMismatch) };
+}
+
+test "an aud that is not a string or strings is malformed" {
+    for let aud of [`null`, `1`, `[1]`, `["a",null]`, `{}`, `[["a"]]`] as List<String> {
+        assert payload_refusal(`{"aud":${aud}}`, 0, Expect { aud: Some("a") }) matches { Some(JwtError::Malformed) };
+    }
 }
 
 #[expect_trap]
@@ -215,6 +244,8 @@ test "JwtError renders its reason" {
     assert `${JwtError::AlgMismatch}` == "algorithm does not match the key";
     assert `${JwtError::CriticalHeader}` == "unsupported critical header";
     assert `${JwtError::NotYetValid}` == "token is not yet valid";
+    assert `${JwtError::TypMismatch}` == "token is of another type";
+    assert `${JwtError::AudMismatch}` == "token is for another audience";
     let key = shared_key();
     let Err(e) = verify::<Subject>(sign(&NoClaims {}, &key), &key, 0) else {
         panic("the claims have no `sub`");

@@ -1,6 +1,6 @@
 //! RFC 7519, JSON Web Token, one test for each thing it requires.
 
-use { Hs256Key, JwtError, authenticate, sign, verify } from "../../src/lib.wado";
+use { Expect, Hs256Key, JwtError, authenticate, sign, verify } from "../../src/lib.wado";
 use { header_refusal, payload_of, payload_refusal, refusal, shared_key, signed } from "../tokens.wado";
 use { Exempt, discrepancies } from "./requirements.wado";
 use { decode_url_strict } from "core:base64";
@@ -63,9 +63,18 @@ test "4 a claim that is not understood is ignored" {
 // > If the principal processing the claim does not identify itself with a value in
 // > the "aud" claim when this claim is present, then the JWT MUST be rejected.
 
-#[TODO]
-test "4.1.3 a token for an audience nobody claims to be is rejected" {
-    assert payload_refusal(`{"aud":"https://other.example"}`) matches { Some(_) };
+test "4.1.3 a token for another audience is rejected" {
+    let me = Expect { aud: Some("https://me.example") };
+    assert payload_refusal(`{"aud":"https://me.example"}`, 0, me) matches { null };
+    assert payload_refusal(`{"aud":["https://other.example","https://me.example"]}`, 0, me) matches { null };
+    assert payload_refusal(`{"aud":"https://other.example"}`, 0, me) matches { Some(JwtError::AudMismatch) };
+    assert payload_refusal(`{"aud":["https://other.example"]}`, 0, me) matches { Some(JwtError::AudMismatch) };
+    assert payload_refusal(`{"aud":[]}`, 0, me) matches { Some(JwtError::AudMismatch) };
+    // "case-sensitive strings"
+    assert payload_refusal(`{"aud":"https://ME.example"}`, 0, me) matches { Some(JwtError::AudMismatch) };
+    // A reader that names no audience of its own is not in any.
+    assert payload_refusal(`{"aud":"https://me.example"}`) matches { Some(JwtError::AudMismatch) };
+    assert payload_refusal(`{"aud":[]}`) matches { Some(JwtError::AudMismatch) };
 }
 
 // > identifies the expiration time on or after which the JWT MUST NOT be accepted
@@ -131,7 +140,7 @@ test "4.1.6 iat is a number" {
 test "7.1 a token is a JWS whose payload is the claims" {
     let key = shared_key();
     let token = sign(&Subject { sub: "joe" }, &key);
-    assert String::try_from_utf8(authenticate(token, &key).unwrap()).unwrap() == `{"sub":"joe"}`;
+    assert String::try_from_utf8(authenticate(token, &key).unwrap().payload).unwrap() == `{"sub":"joe"}`;
     assert payload_of(token) == `{"sub":"joe"}`;
 }
 

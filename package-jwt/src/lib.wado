@@ -15,7 +15,7 @@
 //! traits and works with the same entry points, with no change here to admit it.
 
 pub use { Hs256Key, Jwk, KeyError, PrivateJwk } from "./key.wado";
-use { Times } from "./times.wado";
+use { Registered } from "./registered.wado";
 use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
 use { hmac_sha256 } from "core:digest";
 use { decode_url_strict, encode_url } from "core:base64";
@@ -63,7 +63,7 @@ pub trait JwsSigner: JwsAlgorithm with () {
 pub variant JwtError {
     /// Not three `.`-separated segments, a segment that is not canonical
     /// base64url, a header or a payload that is not a JSON object, or an `exp`,
-    /// `nbf` or `iat` that is not a number.
+    /// `nbf`, `iat` or `aud` of another type than its own.
     Malformed,
     /// The header's `alg` is not the one the key verifies.
     AlgMismatch,
@@ -77,6 +77,10 @@ pub variant JwtError {
     Expired,
     /// `nbf` has not arrived.
     NotYetValid,
+    /// The header's `typ` is not the one expected.
+    TypMismatch,
+    /// The `aud` does not name the reader.
+    AudMismatch,
     /// The token is authentic and current, but its claims are not those of the
     /// type asked for.
     Claims(DeserializeError),
@@ -91,6 +95,8 @@ impl Display for JwtError {
             _::InvalidSignature => "invalid signature",
             _::Expired => "token has expired",
             _::NotYetValid => "token is not yet valid",
+            _::TypMismatch => "token is of another type",
+            _::AudMismatch => "token is for another audience",
             Claims(e) => `unexpected claims: ${e}`,
         };
         f.write_str(message);
@@ -114,11 +120,11 @@ pub struct Header {
 /// Sign `claims` into a compact JWS: `base64url(header).base64url(payload).base64url(signature)`.
 ///
 /// The claims serialize to a JSON object (RFC 7519 §3), whose `exp`, `nbf` and
-/// `iat` are numbers where it has them. Claims that do not, one holding a NaN or a null
+/// `iat` are numbers and whose `aud` is a string or strings, where it has them. Claims that do not, one holding a NaN or a null
 /// `exp` among them, trap.
 pub fn sign<C: Serialize, K: JwsSigner>(claims: &C, key: &K, header: Header = Header {}) -> String {
     let payload = to_string(&claims).expect("the claims serialize to JSON");
-    assert from_string::<Times>(payload).is_ok(), "the claims are an object whose dates are numbers";
+    assert from_string::<Registered>(payload).is_ok(), "the claims are an object whose registered ones have their types";
 
     let signing_input = `${encode_url(&header_json(key.alg(), &header))}.${encode_url(&payload)}`;
     let bytes: ByteList = signing_input.bytes().collect();
@@ -141,42 +147,82 @@ fn header_json(alg: String, header: &Header) -> String {
     return json;
 }
 
-/// The claims of `token`, once `key` verifies it and it is valid at `now`.
+/// What a token must be for [`verify`] to take it, beside being signed by the key.
+pub struct Expect {
+    /// Who is reading the token, as its `aud` would name it. A token that does not
+    /// name this reader is refused. Where this is `null`, a token that has an `aud`
+    /// is refused, for it is meant for somebody (RFC 7519 §4.1.3).
+    pub aud: Option<String> = null,
+    /// The kind of token, as its `typ` would name it. A token without a `typ` is a
+    /// `JWT`, since the parameter is optional (RFC 7519 §5.1).
+    pub typ: String = "JWT",
+    /// How many seconds of clock skew to tolerate on either side.
+    pub leeway: i64 = 0,
+}
+
+/// The claims of `token`, once `key` verifies it, it is valid at `now`, and it is
+/// what `expect` says.
 ///
 /// Checks, in order: three canonical base64url segments, the key's signature
 /// over `header.payload`, the header's `alg` against the key's, that no
-/// extension is marked critical, and `exp` and `nbf` where the token has them.
-/// What any other claim means, `iss` and `aud` among them, is the caller's to
+/// extension is marked critical, `typ`, `exp` and `nbf` where the token has them,
+/// and `aud`. What any other claim means, `iss` among them, is the caller's to
 /// check.
 ///
-/// `now` is in seconds since the Unix epoch, and `leeway` is how many seconds of
-/// clock skew to tolerate on either side. The time is an argument rather than a
+/// `now` is in seconds since the Unix epoch. The time is an argument rather than a
 /// clock read, so verifying a token needs no `SystemClock` effect. Pass
 /// `SystemClock::now().seconds` where you do have one.
 pub fn verify<C: Deserialize, K: JwsVerifier, S: AsStrSlice>(
     token: S,
     key: &K,
     now: i64,
-    leeway: i64 = 0,
+    expect: Expect = Expect {},
 ) -> Result<C, JwtError>
-    contract leeway >= 0, "leeway must widen the window, never narrow it"
+    contract expect.leeway >= 0, "leeway must widen the window, never narrow it"
 {
-    let payload = authenticate(token, &key)?;
-    let Ok(times) = from_bytes::<Times>(payload) else {
+    let { typ, payload } = authenticate(token, &key)?;
+    if media_type(typ) != media_type(expect.typ) {
+        return Result::Err(JwtError::TypMismatch);
+    }
+    let Ok(claims) = from_bytes::<Registered>(payload) else {
         return Result::Err(JwtError::Malformed);
     };
-    if now as f64 - leeway as f64 >= times.exp.seconds {
+    if now as f64 - expect.leeway as f64 >= claims.exp.seconds {
         return Result::Err(JwtError::Expired);
     }
-    if (now as f64 + leeway as f64) < times.nbf.seconds {
+    if (now as f64 + expect.leeway as f64) < claims.nbf.seconds {
         return Result::Err(JwtError::NotYetValid);
+    }
+    if !claims.aud.admits(&expect.aud) {
+        return Result::Err(JwtError::AudMismatch);
     }
     return from_bytes::<C>(payload).map_err(&|e| JwtError::Claims(e));
 }
 
-/// The payload of `token`, when the signature is the key's and the header allows
-/// it: what RFC 7515 says of a JWS, before RFC 7519 makes it a JWT.
-internal fn authenticate<K: JwsVerifier, S: AsStrSlice>(token: S, key: &K) -> Result<ByteList, JwtError> {
+/// The one spelling of the media type `typ` names (RFC 7515 §4.1.9). All but the
+/// value of a parameter is case-insensitive.
+fn media_type(typ: String) -> String {
+    let mut spelled = if typ.contains("/") { "" } else { "application/" };
+    let mut separator = "";
+    for let part of typ.split(";") {
+        spelled.push_str(separator);
+        separator = ";";
+        match part.split_once("=") {
+            Some([name, value]) => spelled.push_str(`${name.to_ascii_lowercase()}=${value}`),
+            null => spelled.push_str(part.to_ascii_lowercase()),
+        }
+    }
+    return spelled;
+}
+
+/// A JWS that holds: what RFC 7515 says of a token, before RFC 7519 makes it a JWT.
+internal struct Jws {
+    internal typ: String,
+    internal payload: ByteList,
+}
+
+/// Reads `token`, when the signature is the key's and the header allows it.
+internal fn authenticate<K: JwsVerifier, S: AsStrSlice>(token: S, key: &K) -> Result<Jws, JwtError> {
     let parts: List<String> = token.split(".").collect();
     if parts.len() != 3 {
         return Result::Err(JwtError::Malformed);
@@ -199,12 +245,13 @@ internal fn authenticate<K: JwsVerifier, S: AsStrSlice>(token: S, key: &K) -> Re
     if header.crit == Crit::Present {
         return Result::Err(JwtError::CriticalHeader);
     }
-    return Result::Ok(payload);
+    return Result::Ok(Jws { typ: header.typ, payload });
 }
 
 /// The header members [`verify`] reads back. Others are ignored, as JWS allows.
 struct ReceivedHeader {
     alg: String,
+    typ: String = "JWT",
     crit: Crit = Crit::Absent,
 }
 

@@ -1,6 +1,6 @@
 //! RFC 7515, JSON Web Signature, one test for each thing it requires.
 
-use { Header, JwtError, sign, verify } from "../../src/lib.wado";
+use { Expect, Header, JwtError, sign, verify } from "../../src/lib.wado";
 use { NoClaims, header_of, header_refusal, payload_refusal, refusal, shared_key, signed } from "../tokens.wado";
 use { Exempt, discrepancies } from "./requirements.wado";
 use { encode_url } from "core:base64";
@@ -16,7 +16,6 @@ global EXEMPT: List<Exempt> = [
     { section: "4.1.2", reason: "jku is not read, and no key is fetched" },
     { section: "4.1.5", reason: "x5u is not read, and no certificate is fetched" },
     { section: "4.1.6", reason: "x5c is not read" },
-    { section: "4.1.9", reason: "verify does not use typ" },
     { section: "4.1.10", reason: "verify does not use cty" },
     {
         section: "5.2",
@@ -56,7 +55,7 @@ test "4 the parameters that must be understood are" {
 
 test "4 a registered parameter that is not understood is ignored" {
     assert header_refusal(
-        `{"alg":"HS256","jku":1,"jwk":2,"kid":3,"x5u":4,"x5c":5,"x5t":6,"x5t#S256":7,"typ":8,"cty":9}`,
+        `{"alg":"HS256","jku":1,"jwk":2,"kid":3,"x5u":4,"x5c":5,"x5t":6,"x5t#S256":7,"cty":8}`,
     ) matches { null };
 }
 
@@ -83,6 +82,22 @@ test "4.1.1 alg is required" {
 test "4.1.4 kid is written as the string it is" {
     let token = sign(&NoClaims {}, &shared_key(), Header { kid: Some("Key \"1\"") });
     assert header_of(token) == `{"alg":"HS256","typ":"JWT","kid":"Key \\"1\\""}`;
+}
+
+// > A recipient using the media type value MUST treat it as if "application/" were
+// > prepended to any "typ" value not containing a '/'.
+
+test "4.1.9 typ is compared as a media type" {
+    let expected = Expect { typ: "at+jwt" };
+    assert header_refusal(`{"alg":"HS256","typ":"at+jwt"}`, expected) matches { null };
+    assert header_refusal(`{"alg":"HS256","typ":"application/at+jwt"}`, expected) matches { null };
+    assert header_refusal(`{"alg":"HS256","typ":"at+jwt"}`, Expect { typ: "application/at+jwt" }) matches { null };
+    assert header_refusal(`{"alg":"HS256","typ":"example/at+jwt"}`, expected) matches { Some(JwtError::TypMismatch) };
+    // "all media type values, subtype values, and parameter names are case
+    // insensitive. However, parameter values are case sensitive"
+    assert header_refusal(`{"alg":"HS256","typ":"Application/AT+JWT"}`, expected) matches { null };
+    assert header_refusal(`{"alg":"HS256","typ":"a/b;C=d"}`, Expect { typ: "A/B;c=d" }) matches { null };
+    assert header_refusal(`{"alg":"HS256","typ":"a/b;c=D"}`, Expect { typ: "a/b;c=d" }) matches { Some(JwtError::TypMismatch) };
 }
 
 // > indicates that extensions to this specification and/or [JWA] are being used

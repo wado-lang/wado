@@ -6,8 +6,8 @@ Signs and verifies JSON Web Tokens (RFC 7519) in the JWS Compact Serialization
 <!-- {"source": "./tests/readme_test.wado"} -->
 
 ```wado
-use { Header, Hs256Key, Jwk, JwtError, sign, verify } from "wado-lang:jwt";
-use { P256PrivateKey } from "wado-lang:crypto-ecdsa";
+use { Expect, Header, Hs256Key, Jwk, JwtError, sign, verify } from "wado-lang:jwt";
+use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
 
 /// The claims this program issues.
 struct Session {
@@ -22,15 +22,22 @@ fn issue(session: &Session, key: &Hs256Key) -> String {
 
 /// The session `token` carries, unless it is forged, malformed or expired.
 fn admit(token: String, now: i64, key: &Hs256Key) -> Result<Session, JwtError> {
-    return verify(token, &key, now, 30);
+    return verify(token, &key, now, Expect { leeway: 30 });
 }
 ```
 
 `verify` returns the claims as the type you ask for, `verify::<Session>(…)` where
 nothing else says which. It checks the signature, the header, and `exp` and `nbf`
 where the token has them, against the time you pass in seconds since the Unix
-epoch. The last argument is the clock skew to tolerate. What other claims mean,
-`iss` and `aud` among them, is yours to check.
+epoch. The last argument says what else the token must be:
+
+| Field    | Default | A token is refused when                                             |
+| -------- | ------- | ------------------------------------------------------------------- |
+| `aud`    | `null`  | its `aud` does not name this reader, or it has one and this has not |
+| `typ`    | `"JWT"` | its `typ` is another. One without a `typ` is a `JWT`                |
+| `leeway` | `0`     | it is out of date by more than this many seconds                    |
+
+What other claims mean, `iss` among them, is yours to check.
 
 ## Algorithms
 
@@ -66,6 +73,11 @@ struct Proof {
 
 fn prove(proof: &Proof, key: &P256PrivateKey) -> String {
     return sign(&proof, &key, Header { typ: "dpop+jwt", jwk: Some(Jwk::from(key.public_key())) });
+}
+
+/// The proof `token` is, unless it is another kind of token.
+fn accept(token: String, now: i64, key: &P256PublicKey) -> Result<Proof, JwtError> {
+    return verify(token, &key, now, Expect { typ: "dpop+jwt" });
 }
 ```
 

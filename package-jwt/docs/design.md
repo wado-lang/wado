@@ -42,8 +42,12 @@ would admit an expired token wherever that call was forgotten.
 
 Claims are an application's schema, not a token format: every deployment reads
 different ones. So the package has no claims type of its own, and `verify` reads
-the payload into the one it is asked for. It reads `exp` and `nbf` by itself, so
-a claims type that leaves them out does not turn their check off.
+the payload into the one it is asked for. It reads `exp`, `nbf` and `aud` by
+itself, so a claims type that leaves them out does not turn their check off.
+
+What a caller forgets to expect is refused, not let through. A token with an
+`aud` fails where the caller names no reader, and one of an explicit `typ` fails
+where the caller names none.
 
 Two things are given up. A payload that is not a JSON object is refused, which
 RFC 7519 §7.2 requires of a JWT. The claims of an expired token are not to be
@@ -86,7 +90,8 @@ for being present, whatever it holds. Each has callers beyond tokens.
 The attacker writes the whole token, header, payload and signature alike, and
 sends as many as it likes. It does not hold the key. `verify` promises one
 thing: it returns claims only for a token whose signature is this key's over
-these exact bytes, and which is valid at the time given.
+these exact bytes, which is valid at the time given, and which is of the type and
+for the audience expected.
 
 ### What the Design Refuses
 
@@ -101,6 +106,7 @@ Each of these has a test that fails if the decision is undone.
 - A brute-forcible secret. RFC 7518 §3.2 asks for a key at least as long as the
   hash, and `Hs256Key::new` refuses a shorter one.
 - A token outside `exp` and `nbf`, whatever claims type is asked for.
+- A token for another audience, or of another kind, as above.
 - A `crit` header in any spelling. An explicit `null` is refused too, which an
   optional field would have read as the absent member it is not.
 - A header member injected through `alg`. `sign` escapes the key's `alg`, so no
@@ -118,9 +124,7 @@ cannot feed the parser without the key.
 - Key management: storage, rotation, revocation, and fetching a key set.
 - Replay. A valid token stays valid until `exp`; there is no `jti` ledger and no
   nonce.
-- Claims semantics. `iss`, `aud` and scopes mean what the application says.
-- The `typ` of a token received. Where one key signs several kinds of token, a
-  claim has to tell them apart.
+- Claims semantics. `iss` and scopes mean what the application says.
 - Resource bounds. A token is decoded before its MAC is checked, so refuse an
   oversized request before it reaches `verify`.
 - Side channels beyond that one comparison. Neither the optimizer nor Wasm
