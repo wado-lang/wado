@@ -47,6 +47,13 @@ is stated.
 
 ### An assignment to a referenced place writes in place
 
+> Superseded by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md):
+> a lend ends with the syntax that wrote it, and nothing assigns a lent place
+> until then. An assignment writes in place through a `&mut`, and to a variable
+> a closure is lent, which the closure reads at its next call. Every other one
+> repoints.
+
 The semantics are the spec's: a reference names a place, and an assignment to
 the place reaches every reference to it. Nothing in the spec changes.
 
@@ -239,11 +246,8 @@ Its answer separates a value of its own from a place the walk cannot follow, so
 a shape no arm covers costs an elision rather than becoming a write nobody
 records.
 
-The clients are:
-
-- Move and share in value-copy elision
-  ([WEP: Resource Ownership](./wep-2026-05-21-resource-ownership.md#value-copy-elision-the-second-client)).
-- An assignment to a referenced place, above.
+The client is move and share in value-copy elision
+([WEP: Resource Ownership](./wep-2026-05-21-resource-ownership.md#value-copy-elision-the-second-client)).
 
 ## Roadmap
 
@@ -269,24 +273,6 @@ The clients are:
   call site reads the fields after every argument, as the callee would have.
 
 ## Known gaps
-
-### An unanalyzed function writes in place on any reference
-
-A function the ownership walk does not analyze (`has_unsupported_form`, or no
-local that needs a copy) reads no liveness. It writes in place through every
-referenced or captured local, even where the holder is already dead. That costs
-a leaf-by-leaf store where a repoint would do.
-
-### An in-place write writes every leaf
-
-A reference is recorded by the first field it takes, or by none, so what it
-reaches below that is not known. An assignment that writes in place writes every
-leaf of the value, where the leaves under the referenced part would do. A
-reference naming no field (a whole-root `&h` among them) counts as one to every
-field, and a reference to the whole list as one to every element. An element of
-a `List` reached through a reference writes in place wherever some body's
-reference through the field holding the list is observed (`observed.rs`), and
-always where the reference is to the list itself.
 
 ### A destructured field's path is assumed to hold a reference
 

@@ -213,7 +213,7 @@ pub fn compute(
         .filter_map(|func| {
             let func = func.borrow();
             let receiver = func.params.first().filter(|_| func.is_closure_call())?;
-            Some((type_table.peel_spelled_refs(receiver.type_id), id_of(&func)))
+            Some((type_table.peel_refs(receiver.type_id), id_of(&func)))
         })
         .collect();
     let mut package = Package {
@@ -300,7 +300,7 @@ fn shape(type_id: TypeId, type_table: &TypeTable) -> Shape {
         params,
         return_type,
         ..
-    } = type_table.get(type_table.peel_spelled_refs(type_id))
+    } = type_table.get(type_table.peel_refs(type_id))
     else {
         unreachable!("only a function value has a shape");
     };
@@ -392,14 +392,14 @@ fn summarize<'a>(
                 own,
                 arg,
                 deep,
-                by_value: !package.type_table.is_spelled_reference(p.type_id),
+                by_value: !package.type_table.is_reference(p.type_id),
             }
         })
         .collect();
     for (p, locs) in func.params.iter().zip(&params) {
         if let Some(&call) = package
             .calls_by_receiver
-            .get(&package.type_table.peel_spelled_refs(p.type_id))
+            .get(&package.type_table.peel_refs(p.type_id))
         {
             b.bind_closure_value(locs.arg, call);
         }
@@ -813,11 +813,137 @@ impl<'p, 'a> Body<'p, 'a> {
         loc
     }
 
+<<<<<<< HEAD
+||||||| f216053bd
+    fn place(&mut self, expr: &TirExpr) -> Option<u32> {
+        match &expr.kind {
+            TirExprKind::Local { index, .. } => {
+                let loc = self.local(*index);
+                Some(self.naming(loc))
+            }
+            TirExprKind::GlobalVarGet {
+                module_source,
+                name,
+            } => Some(self.global(module_source, name)),
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: inner,
+            } => Some(self.referent(inner)),
+            TirExprKind::FieldAccess { expr: inner, .. }
+            | TirExprKind::VariantPayload { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner } => self.projected(inner),
+            TirExprKind::Index { expr: inner, index } => {
+                let place = self.projected(inner)?;
+                self.eval(index);
+                Some(place)
+            }
+            _ => None,
+        }
+    }
+
+    fn projected(&mut self, base: &TirExpr) -> Option<u32> {
+        if self.package.type_table.is_spelled_reference(base.type_id) {
+            Some(self.referent(base))
+        } else {
+            self.place(base)
+        }
+    }
+
+    fn referent(&mut self, reference: &TirExpr) -> u32 {
+        self.eval(reference).unwrap_or_else(|| self.g.node())
+    }
+
+    fn referenced(&mut self, expr: &TirExpr) -> u32 {
+        self.place(expr).unwrap_or_else(|| {
+            let temp = self.g.node();
+            if let Some(value) = self.eval(expr) {
+                self.g.copy(value, temp);
+            }
+            self.naming(temp)
+        })
+    }
+
+    fn operand(&mut self, expr: &TirExpr) -> (Option<u32>, Option<u32>) {
+        let Some(place) = self.place(expr) else {
+            return (self.eval(expr), None);
+        };
+        let value = if matches!(expr.kind, TirExprKind::Local { .. }) {
+            self.eval(expr)
+        } else {
+            self.names.of(expr.type_id).then(|| self.held_by(place))
+        };
+        (value, Some(place))
+    }
+
+=======
+    fn place(&mut self, expr: &TirExpr) -> Option<u32> {
+        match &expr.kind {
+            TirExprKind::Local { index, .. } => {
+                let loc = self.local(*index);
+                Some(self.naming(loc))
+            }
+            TirExprKind::GlobalVarGet {
+                module_source,
+                name,
+            } => Some(self.global(module_source, name)),
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: inner,
+            } => Some(self.referent(inner)),
+            TirExprKind::FieldAccess { expr: inner, .. }
+            | TirExprKind::VariantPayload { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner } => self.projected(inner),
+            TirExprKind::Index { expr: inner, index } => {
+                let place = self.projected(inner)?;
+                self.eval(index);
+                Some(place)
+            }
+            _ => None,
+        }
+    }
+
+    fn projected(&mut self, base: &TirExpr) -> Option<u32> {
+        if self.package.type_table.is_reference(base.type_id) {
+            Some(self.referent(base))
+        } else {
+            self.place(base)
+        }
+    }
+
+    fn referent(&mut self, reference: &TirExpr) -> u32 {
+        self.eval(reference).unwrap_or_else(|| self.g.node())
+    }
+
+    fn referenced(&mut self, expr: &TirExpr) -> u32 {
+        self.place(expr).unwrap_or_else(|| {
+            let temp = self.g.node();
+            if let Some(value) = self.eval(expr) {
+                self.g.copy(value, temp);
+            }
+            self.naming(temp)
+        })
+    }
+
+    fn operand(&mut self, expr: &TirExpr) -> (Option<u32>, Option<u32>) {
+        let Some(place) = self.place(expr) else {
+            return (self.eval(expr), None);
+        };
+        let value = if matches!(expr.kind, TirExprKind::Local { .. }) {
+            self.eval(expr)
+        } else {
+            self.names.of(expr.type_id).then(|| self.held_by(place))
+        };
+        (value, Some(place))
+    }
+
+>>>>>>> origin/main
     /// What `arg` hands a position taking it as `slot`: the value, and its own
     /// storage where the argument is a place. A by-reference position over a
     /// value-typed place takes the place itself as what it names.
     fn hand(&mut self, arg: &TirExpr, slot: Slot) -> (Option<u32>, Option<u32>) {
-        if slot.by_ref && !self.package.type_table.is_spelled_reference(arg.type_id) {
+        if slot.by_ref && !self.package.type_table.is_reference(arg.type_id) {
             let (value, own) = self.operand(arg);
             return (own.or(value), own);
         }
@@ -902,10 +1028,51 @@ impl<'p, 'a> Body<'p, 'a> {
         {
             let tt = self.package.type_table;
             for &p in params {
+<<<<<<< HEAD
                 let through_reference =
                     tt.is_spelled_reference(args[p].type_id) || decl.reference_params.contains(&p);
                 let part = if through_reference {
                     handed[p]
+||||||| f216053bd
+                let through_reference = self
+                    .package
+                    .type_table
+                    .is_spelled_reference(args[p].type_id)
+                    || decl.reference_params.contains(&p);
+                // A value handed back is the argument's own storage, or part of
+                // what a reference names.
+                if !decl.returns_reference {
+                    let part = if through_reference {
+                        handed[p]
+                    } else {
+                        self.storage_of(args[p])
+                    };
+                    if let Some(part) = part {
+                        self.g.copy(part, storage);
+                    }
+                }
+                let Some(h) = handed[p] else { continue };
+                if decl.reads_out_of(p) {
+                    self.g.load(h, result);
+=======
+                let through_reference = self.package.type_table.is_reference(args[p].type_id)
+                    || decl.reference_params.contains(&p);
+                // A value handed back is the argument's own storage, or part of
+                // what a reference names.
+                if !decl.returns_reference {
+                    let part = if through_reference {
+                        handed[p]
+                    } else {
+                        self.storage_of(args[p])
+                    };
+                    if let Some(part) = part {
+                        self.g.copy(part, storage);
+                    }
+                }
+                let Some(h) = handed[p] else { continue };
+                if decl.reads_out_of(p) {
+                    self.g.load(h, result);
+>>>>>>> origin/main
                 } else {
                     self.storage_of(args[p])
                 };
@@ -925,11 +1092,7 @@ impl<'p, 'a> Body<'p, 'a> {
         }
         .unwrap_or(callee.type_id);
         let value = self.eval(callee).unwrap_or_else(|| self.g.node());
-        if let Some(&call) = self
-            .package
-            .calls_by_receiver
-            .get(&tt.peel_spelled_refs(declared))
-        {
+        if let Some(&call) = self.package.calls_by_receiver.get(&tt.peel_refs(declared)) {
             let slots = self.package.callees[call as usize].slots.clone();
             let mut handed = vec![(Some(value), None)];
             handed.extend(
@@ -941,15 +1104,14 @@ impl<'p, 'a> Body<'p, 'a> {
             self.apply(call, &handed, result, Some(storage));
             return Some(result);
         }
-        let ResolvedType::Function { params, .. } = tt.get(tt.peel_spelled_refs(callee.type_id))
-        else {
+        let ResolvedType::Function { params, .. } = tt.get(tt.peel_refs(callee.type_id)) else {
             unreachable!("an indirect call's callee is a function value");
         };
         let slots: Vec<Slot> = params
             .iter()
             .map(|&p| Slot {
-                by_ref: tt.is_spelled_reference(p),
-                writes: tt.is_spelled_mut_ref(p),
+                by_ref: tt.is_reference(p),
+                writes: tt.is_mut_ref(p),
             })
             .collect();
         let handed: Vec<Option<u32>> = args
@@ -1030,7 +1192,7 @@ impl<'p, 'a> Body<'p, 'a> {
             | TirExprKind::Index { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
             | TirExprKind::Reinterpret { expr: inner } => {
-                if tt.is_spelled_reference(inner.type_id) {
+                if tt.is_reference(inner.type_id) {
                     value_of(self, inner)
                 } else {
                     self.storage_of(inner)
@@ -1332,10 +1494,7 @@ impl StoredValues for Body<'_, '_> {
         if binds.is_empty() {
             return;
         }
-        let through_reference = self
-            .package
-            .type_table
-            .is_spelled_reference(scrutinee.type_id);
+        let through_reference = self.package.type_table.is_reference(scrutinee.type_id);
         let referent = if through_reference {
             self.deref(value)
         } else {
@@ -1438,4 +1597,389 @@ impl StoredValues for Body<'_, '_> {
         self.values.insert(key(expr), value);
         value
     }
+<<<<<<< HEAD
+||||||| f216053bd
+
+    fn part_of(&mut self, whole: &TirExpr) -> Option<u32> {
+        let v = self.eval(whole);
+        if self.package.type_table.is_spelled_reference(whole.type_id) {
+            self.deref(v)
+        } else {
+            v
+        }
+    }
+
+    fn eval_kind(&mut self, expr: &TirExpr) -> Option<u32> {
+        let tt = self.package.type_table;
+        match &expr.kind {
+            TirExprKind::Local { index, .. } => Some(self.local(*index)),
+            TirExprKind::GlobalVarGet {
+                module_source,
+                name,
+            } => Some(self.global(module_source, name)),
+            TirExprKind::GlobalVarSet {
+                module_source,
+                name,
+                value,
+            } => {
+                if let Some(v) = self.eval(value) {
+                    let global = self.global(module_source, name);
+                    self.g.copy(v, global);
+                }
+                None
+            }
+            TirExprKind::Unary {
+                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+                expr: place,
+            } => Some(self.referenced(place)),
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: inner,
+            } => {
+                let v = self.eval(inner);
+                self.deref(v)
+            }
+            TirExprKind::FieldAccess { expr: inner, .. }
+            | TirExprKind::VariantPayload { expr: inner, .. } => self.part_of(inner),
+            TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
+                let v = self.eval(inner);
+                if tt.is_spelled_reference(inner.type_id) && !tt.is_spelled_reference(expr.type_id)
+                {
+                    self.deref(v)
+                } else {
+                    v
+                }
+            }
+            TirExprKind::Index { expr: inner, index } => {
+                self.eval(index);
+                self.part_of(inner)
+            }
+            TirExprKind::Assign { target, value } => {
+                let v = self.eval(value);
+                self.assign(target, v);
+                if let TirExprKind::Local { index, .. } = &target.kind {
+                    self.share(*index, value);
+                }
+                None
+            }
+            TirExprKind::Call { func, args, .. } => {
+                let storage = self.g.node();
+                self.call_storage.insert(key(expr), storage);
+                let args: Vec<&TirExpr> = args.iter().map(|a| &a.expr).collect();
+                if let Some(decl) = self.package.builtins.get(&**func) {
+                    return self.builtin_call(decl, &args, storage);
+                }
+                match self.package.functions.id(&func.module_source, &func.name) {
+                    Some(id) => self.call(id, &args, storage),
+                    None => self.opaque_call(&args, storage),
+                }
+            }
+            TirExprKind::IndirectCall { callee, args } => {
+                let storage = self.g.node();
+                self.call_storage.insert(key(expr), storage);
+                self.indirect_call(callee, args, storage)
+            }
+            TirExprKind::FuncRef {
+                module_source,
+                name,
+                ..
+            } => {
+                let loc = if let Some(id) = self.package.functions.id(module_source, name) {
+                    self.function_location(id)
+                } else {
+                    let loc = self.g.node();
+                    self.g.targets.insert(
+                        loc,
+                        Target {
+                            this: None,
+                            params: Vec::new(),
+                            sink: Some(self.escape),
+                            ret: self.escape,
+                        },
+                    );
+                    loc
+                };
+                Some(self.naming(loc))
+            }
+            TirExprKind::Block(block) => self.block_value(block),
+            TirExprKind::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                self.eval(condition);
+                let t = self.block_value(then_branch);
+                let e = else_branch.as_ref().and_then(|b| self.block_value(b));
+                self.join([t, e])
+            }
+            TirExprKind::Match { expr: scrut, arms } => {
+                let scrutinee = self.operand(scrut);
+                let mut results = Vec::new();
+                for arm in arms {
+                    self.bind_pattern(&arm.pattern, scrut, scrutinee);
+                    if let Some(guard) = &arm.guard {
+                        self.eval(guard);
+                    }
+                    results.push(self.eval(&arm.body));
+                }
+                self.join(results)
+            }
+            TirExprKind::LabeledBlock { label, block, .. } => {
+                let node = self.g.node();
+                let storage = self.g.node();
+                self.label_storage.insert(key(expr), storage);
+                self.labels.push((label.clone(), node, storage));
+                let tail = self.block_value(block);
+                self.labels.pop();
+                if let Some(t) = tail {
+                    self.g.copy(t, node);
+                }
+                Some(node)
+            }
+            TirExprKind::WithHandler { .. } => {
+                unreachable!("effect dispatch synthesis desugars every `with`")
+            }
+            TirExprKind::Closure {
+                captures,
+                functor_id,
+                ..
+            } => {
+                let functor = functor_id.expect("closure planning numbers every closure");
+                let call = self.package.closure_calls[functor as usize];
+                let object = self.g.node();
+                for capture in captures {
+                    match capture.source {
+                        CaptureSource::Local(index) => {
+                            let node = self.local(index);
+                            if tt.is_spelled_reference(capture.type_id) {
+                                let named = self.naming(node);
+                                self.g.copy(named, object);
+                            }
+                            self.g.copy(node, object);
+                        }
+                        CaptureSource::Capture(_) => {
+                            let this = self.this.expect("a capture of a capture is in a `$call`");
+                            let held = self.held_by(this);
+                            self.g.copy(held, object);
+                        }
+                    }
+                }
+                self.bind_closure_value(object, call);
+                Some(self.naming(object))
+            }
+            TirExprKind::Capture { .. } => {
+                unreachable!("closure planning rewrites a capture into a read of `self`")
+            }
+            TirExprKind::VariadicTupleComprehension {
+                iterable,
+                destructure,
+                body,
+                ..
+            } => {
+                self.eval(iterable);
+                for stmt in destructure {
+                    self.stmt(stmt);
+                }
+                self.eval(body)
+            }
+            _ => {
+                let mut children = Vec::new();
+                collect_child_exprs(expr, &mut children);
+                let values: Vec<Option<u32>> = children.into_iter().map(|c| self.eval(c)).collect();
+                self.join(values)
+            }
+        }
+    }
+=======
+
+    fn part_of(&mut self, whole: &TirExpr) -> Option<u32> {
+        let v = self.eval(whole);
+        if self.package.type_table.is_reference(whole.type_id) {
+            self.deref(v)
+        } else {
+            v
+        }
+    }
+
+    fn eval_kind(&mut self, expr: &TirExpr) -> Option<u32> {
+        let tt = self.package.type_table;
+        match &expr.kind {
+            TirExprKind::Local { index, .. } => Some(self.local(*index)),
+            TirExprKind::GlobalVarGet {
+                module_source,
+                name,
+            } => Some(self.global(module_source, name)),
+            TirExprKind::GlobalVarSet {
+                module_source,
+                name,
+                value,
+            } => {
+                if let Some(v) = self.eval(value) {
+                    let global = self.global(module_source, name);
+                    self.g.copy(v, global);
+                }
+                None
+            }
+            TirExprKind::Unary {
+                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+                expr: place,
+            } => Some(self.referenced(place)),
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: inner,
+            } => {
+                let v = self.eval(inner);
+                self.deref(v)
+            }
+            TirExprKind::FieldAccess { expr: inner, .. }
+            | TirExprKind::VariantPayload { expr: inner, .. } => self.part_of(inner),
+            TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
+                let v = self.eval(inner);
+                if tt.is_reference(inner.type_id) && !tt.is_reference(expr.type_id) {
+                    self.deref(v)
+                } else {
+                    v
+                }
+            }
+            TirExprKind::Index { expr: inner, index } => {
+                self.eval(index);
+                self.part_of(inner)
+            }
+            TirExprKind::Assign { target, value } => {
+                let v = self.eval(value);
+                self.assign(target, v);
+                if let TirExprKind::Local { index, .. } = &target.kind {
+                    self.share(*index, value);
+                }
+                None
+            }
+            TirExprKind::Call { func, args, .. } => {
+                let storage = self.g.node();
+                self.call_storage.insert(key(expr), storage);
+                let args: Vec<&TirExpr> = args.iter().map(|a| &a.expr).collect();
+                if let Some(decl) = self.package.builtins.get(&**func) {
+                    return self.builtin_call(decl, &args, storage);
+                }
+                match self.package.functions.id(&func.module_source, &func.name) {
+                    Some(id) => self.call(id, &args, storage),
+                    None => self.opaque_call(&args, storage),
+                }
+            }
+            TirExprKind::IndirectCall { callee, args } => {
+                let storage = self.g.node();
+                self.call_storage.insert(key(expr), storage);
+                self.indirect_call(callee, args, storage)
+            }
+            TirExprKind::FuncRef {
+                module_source,
+                name,
+                ..
+            } => {
+                let loc = if let Some(id) = self.package.functions.id(module_source, name) {
+                    self.function_location(id)
+                } else {
+                    let loc = self.g.node();
+                    self.g.targets.insert(
+                        loc,
+                        Target {
+                            this: None,
+                            params: Vec::new(),
+                            sink: Some(self.escape),
+                            ret: self.escape,
+                        },
+                    );
+                    loc
+                };
+                Some(self.naming(loc))
+            }
+            TirExprKind::Block(block) => self.block_value(block),
+            TirExprKind::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                self.eval(condition);
+                let t = self.block_value(then_branch);
+                let e = else_branch.as_ref().and_then(|b| self.block_value(b));
+                self.join([t, e])
+            }
+            TirExprKind::Match { expr: scrut, arms } => {
+                let scrutinee = self.operand(scrut);
+                let mut results = Vec::new();
+                for arm in arms {
+                    self.bind_pattern(&arm.pattern, scrut, scrutinee);
+                    if let Some(guard) = &arm.guard {
+                        self.eval(guard);
+                    }
+                    results.push(self.eval(&arm.body));
+                }
+                self.join(results)
+            }
+            TirExprKind::LabeledBlock { label, block, .. } => {
+                let node = self.g.node();
+                let storage = self.g.node();
+                self.label_storage.insert(key(expr), storage);
+                self.labels.push((label.clone(), node, storage));
+                let tail = self.block_value(block);
+                self.labels.pop();
+                if let Some(t) = tail {
+                    self.g.copy(t, node);
+                }
+                Some(node)
+            }
+            TirExprKind::WithHandler { .. } => {
+                unreachable!("effect dispatch synthesis desugars every `with`")
+            }
+            TirExprKind::Closure {
+                captures,
+                functor_id,
+                ..
+            } => {
+                let functor = functor_id.expect("closure planning numbers every closure");
+                let call = self.package.closure_calls[functor as usize];
+                let object = self.g.node();
+                for capture in captures {
+                    match capture.source {
+                        CaptureSource::Local(index) => {
+                            let node = self.local(index);
+                            if tt.is_reference(capture.type_id) {
+                                let named = self.naming(node);
+                                self.g.copy(named, object);
+                            }
+                            self.g.copy(node, object);
+                        }
+                        CaptureSource::Capture(_) => {
+                            let this = self.this.expect("a capture of a capture is in a `$call`");
+                            let held = self.held_by(this);
+                            self.g.copy(held, object);
+                        }
+                    }
+                }
+                self.bind_closure_value(object, call);
+                Some(self.naming(object))
+            }
+            TirExprKind::Capture { .. } => {
+                unreachable!("closure planning rewrites a capture into a read of `self`")
+            }
+            TirExprKind::VariadicTupleComprehension {
+                iterable,
+                destructure,
+                body,
+                ..
+            } => {
+                self.eval(iterable);
+                for stmt in destructure {
+                    self.stmt(stmt);
+                }
+                self.eval(body)
+            }
+            _ => {
+                let mut children = Vec::new();
+                collect_child_exprs(expr, &mut children);
+                let values: Vec<Option<u32>> = children.into_iter().map(|c| self.eval(c)).collect();
+                self.join(values)
+            }
+        }
+    }
+>>>>>>> origin/main
 }

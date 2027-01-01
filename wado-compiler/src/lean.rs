@@ -1205,8 +1205,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 ..
             } => self.bind(*local_index, *type_id, value)?,
             TirPattern::Tuple(elements, false) => {
-                let ResolvedType::Tuple(types) =
-                    self.tr.tt.get(self.tr.tt.peel_spelled_refs(ty)).clone()
+                let ResolvedType::Tuple(types) = self.tr.tt.get(self.tr.tt.peel_refs(ty)).clone()
                 else {
                     return Err(self.refuse("a tuple pattern over a value that is no tuple"));
                 };
@@ -1456,7 +1455,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 };
                 // The translation writes a `&mut` back to the place it was
                 // given, so it cannot follow one pointed elsewhere.
-                if self.tr.tt.is_spelled_mut_ref(target.type_id) {
+                if self.tr.tt.is_mut_ref(target.type_id) {
                     return Err(self.refuse(format!(
                         "`{}`, a `&mut`, is given another place",
                         place.read()
@@ -1698,7 +1697,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         arm: &TirMatchArm,
         patterns: &[String],
     ) -> Result<Option<String>, LeanError> {
-        if !self.tr.tt.is_spelled_mut_ref(scrutinee.type_id) {
+        if !self.tr.tt.is_mut_ref(scrutinee.type_id) {
             return Ok(None);
         }
         let written = writes_in(&arm.body, self.tr);
@@ -1759,7 +1758,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         arms: &[TirMatchArm],
         type_id: TypeId,
     ) -> Result<String, LeanError> {
-        let ty = self.tr.tt.peel_spelled_refs(scrutinee.type_id);
+        let ty = self.tr.tt.peel_refs(scrutinee.type_id);
         let value = self.expr(scrutinee)?;
         let bound = self.fresh("scrutinee");
         self.line(&format!("let {bound} := {value}"));
@@ -1995,7 +1994,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
 
     /// The Lean name of case `index` of the variant or enum `ty`.
     fn case(&mut self, ty: TypeId, index: u32) -> Result<String, LeanError> {
-        let ty = self.tr.tt.peel_spelled_refs(ty);
+        let ty = self.tr.tt.peel_refs(ty);
         let lean = self.ty(ty)?;
         let name = match self.tr.tt.get(ty) {
             ResolvedType::Variant { def, .. } => self
@@ -2039,7 +2038,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             } => self.place(expr),
             TirExprKind::FieldAccess { expr, field_index } => {
                 let mut place = self.place(expr)?;
-                match self.tr.tt.get(self.tr.tt.peel_spelled_refs(expr.type_id)) {
+                match self.tr.tt.get(self.tr.tt.peel_refs(expr.type_id)) {
                     ResolvedType::Tuple(elems) => place
                         .fields
                         .extend(tuple_path(*field_index as usize, elems.len())),
@@ -2342,7 +2341,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 field_index,
             } => {
                 let target = self.expr(inner)?;
-                let object = self.tr.tt.peel_spelled_refs(inner.type_id);
+                let object = self.tr.tt.peel_refs(inner.type_id);
                 if let ResolvedType::Tuple(elems) = self.tr.tt.get(object) {
                     tuple_field(&target, *field_index as usize, elems.len())
                 } else {
@@ -3136,7 +3135,7 @@ impl Events<'_, '_> {
                 }
                 // A binding under a `&mut` scrutinee refers into it, so a write
                 // to the binding is one to the scrutinee.
-                if self.tr.tt.is_spelled_mut_ref(scrutinee.type_id)
+                if self.tr.tt.is_mut_ref(scrutinee.type_id)
                     && let Some(path) = place_path(scrutinee)
                     && self.writes[first_write..]
                         .iter()

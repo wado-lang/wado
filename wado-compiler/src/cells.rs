@@ -70,7 +70,7 @@ impl TirMutVisitor for Rewriter<'_> {
             TirExprKind::Call { func, args, .. } if func.is_intrinsic(Intrinsic::RefEq) => {
                 for arg in args.iter_mut() {
                     self.visit_expr(&mut arg.expr);
-                    if let Some(cell) = self.table.spelled_ref_pointee(arg.expr.type_id)
+                    if let Some(cell) = self.table.referent(arg.expr.type_id)
                         && self.table.is_cell(cell)
                     {
                         let span = arg.expr.span;

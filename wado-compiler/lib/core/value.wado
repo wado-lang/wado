@@ -638,7 +638,7 @@ fn integer_of(value: &Value, type_name: String) -> Result<i128, DeserializeError
 
 /// The integer a string spells, as `core:json` writes one past 53 bits.
 fn integer_string<T: FromStr>(s: &String) -> Result<T, DeserializeError> {
-    return match T::from_str(&s) {
+    return match T::from_str(s.as_str_slice()) {
         Ok(n) => Result::Ok(n),
         Err(e) => Result::Err(DeserializeError::invalid_value(`invalid integer string: ${e}`)),
     };

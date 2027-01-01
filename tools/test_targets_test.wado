@@ -36,13 +36,24 @@ test "anything else reaches every target" {
 }
 
 test "a shard runs where any of its targets does, under the name and cache of the whole" {
-    let runs = runs_of(&["corpus", "O3", "packages"]);
-    assert runs.into_iter().map(|run| run.name).collect() == ["2/10", "5/10", "7/10"];
-    assert runs[0].targets == ["corpus"];
-    assert runs[0].cache == "pjrt-corpus";
-    assert runs[0].levels.is_empty();
-    assert runs[2].levels == ["O3"];
-    assert runs[2].cache == "O0-O3";
+    for let shard of runs_of(&every_target()) {
+        assert shard.cache == shard.targets.join("-");
+        for let target of &shard.targets {
+            let runs = runs_of(&[target]);
+            assert runs.len() == 1;
+            assert runs[0].name == shard.name;
+            assert runs[0].cache == shard.cache;
+            assert runs[0].targets == [target];
+        }
+    }
+}
+
+test "a shard names the levels among its targets" {
+    let runs = runs_of(&["corpus", "O3"]);
+    assert runs.into_iter().map(|run| run.levels).collect() == [
+        [],
+        ["O3"],
+    ];
 }
 
 test "every target runs in one shard" {

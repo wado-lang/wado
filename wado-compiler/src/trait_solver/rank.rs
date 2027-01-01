@@ -9,11 +9,9 @@ use super::program::{ImplId, TraitDeclId, WrittenArgs};
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Generality {
     /// Written for the type itself: `impl Tr for Point`, `impl Tag for
-    /// Box<i32>`, `impl Tr for &Point`. Names the exact function the call
-    /// wants.
+    /// Box<i32>`. Names the exact function the call wants.
     Exact,
-    /// Written for the type's head, or for a reference to a bounded parameter:
-    /// `impl<T> Tag for Box<T>`, `impl<T: Bound> Tr for &T`.
+    /// Written for the type's head: `impl<T> Tag for Box<T>`.
     Head,
     /// A value blanket, `impl<T: Bound> Tr for T`: every type the bound holds
     /// of.

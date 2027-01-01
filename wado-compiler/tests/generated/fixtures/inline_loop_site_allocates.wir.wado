@@ -104,7 +104,7 @@ type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // Ty
 
 type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(38)
 
-type "functype//core:rt/core:rt/inspect_slot_value<&core:prelude/list.wado/List<u8>>" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(39)
+type "functype//core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<u8>>" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(39)
 
 type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(40)
 
@@ -282,7 +282,7 @@ fn "./inline_loop_site_allocates.wado/$cm_export__run"() {
         "core:rt/panic"(local.tee $mv_arg_9("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./inline_loop_site_allocates.wado:50
 condition: widths(&builtin::black_box(literal)) == 10
 literal: [65, 195, 226, 240]
-&builtin::black_box(literal): "), used: 177 }, "core:rt/core:rt/inspect_slot_value<&core:prelude/list.wado/List<u8>>"($array_clone_dst_3, $v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+&builtin::black_box(literal): "), used: 177 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<u8>>"($array_clone_dst_3, $v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 widths(&builtin::black_box(literal)): "), used: 39 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_12), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_9.used);
         unreachable;
     }
@@ -575,7 +575,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     };
 }
 
-fn "core:rt/core:rt/inspect_slot_value<&core:prelude/list.wado/List<u8>>"($mv$value$repr, $mv$value$used) {
+fn "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<u8>>"($mv$value$repr, $mv$value$used) {
     let f: ref "core:prelude/format.wado//Formatter";
     "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Inspect::inspect"($mv$value$repr, $mv$value$used, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
     return f.buf;

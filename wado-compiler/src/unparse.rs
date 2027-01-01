@@ -4356,7 +4356,7 @@ pub fn unparse_assoc_const_signature(c: &AssociatedConst) -> String {
     out
 }
 
-/// An `impl` block's head, up to its body: `impl<T: Eq> Eq for &T`.
+/// An `impl` block's head, up to its body: `impl<T: Eq> Eq for List<T>`.
 pub fn unparse_impl_head(b: &ImplBlock) -> String {
     let mut out = String::from("impl");
     unparse_generic_params_into(&b.type_params, &mut out);

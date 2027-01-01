@@ -138,7 +138,7 @@ type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // Ty
 
 type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(49)
 
-type "functype//core:rt/core:rt/inspect_slot_value<&core:prelude/list.wado/List<i64>>" = fn(ref Array<i64>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(50)
+type "functype//core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i64>>" = fn(ref Array<i64>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(50)
 
 type "functype//core:rt/core:rt/inspect_slot_value<i64>" = fn(i64) -> ref "core:prelude/string.wado//String";  // TypeId(51)
 
@@ -423,7 +423,7 @@ fn "./opt_sroa_variant_local.wado/$cm_export__run"() {
         "core:rt/panic"(local.tee $mv_arg_8("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./opt_sroa_variant_local.wado:92
 condition: last_even(&builtin::black_box(xs)) == 6
 xs: [3, 8, 5, 6, 7]
-&builtin::black_box(xs): "), used: 156 }, "core:rt/core:rt/inspect_slot_value<&core:prelude/list.wado/List<i64>>"($array_clone_dst_2, $v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+&builtin::black_box(xs): "), used: 156 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i64>>"($array_clone_dst_2, $v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 last_even(&builtin::black_box(xs)): "), used: 37 }), "core:rt/core:rt/inspect_slot_value<i64>"($v_6), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_8.used);
         unreachable;
     }
@@ -435,7 +435,7 @@ last_even(&builtin::black_box(xs)): "), used: 37 }), "core:rt/core:rt/inspect_sl
         "core:rt/panic"(local.tee $mv_arg_8("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./opt_sroa_variant_local.wado:94
 condition: last_even(&builtin::black_box(odd)) == -1
 odd: [1, 3]
-&builtin::black_box(odd): "), used: 151 }, "core:rt/core:rt/inspect_slot_value<&core:prelude/list.wado/List<i64>>"($array_clone_dst_2, $v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+&builtin::black_box(odd): "), used: 151 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i64>>"($array_clone_dst_2, $v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 last_even(&builtin::black_box(odd)): "), used: 38 }), "core:rt/core:rt/inspect_slot_value<i64>"($v_6), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_8.used);
         unreachable;
     }
@@ -786,7 +786,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     };
 }
 
-fn "core:rt/core:rt/inspect_slot_value<&core:prelude/list.wado/List<i64>>"($mv$value$repr, $mv$value$used) {
+fn "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i64>>"($mv$value$repr, $mv$value$used) {
     let f: ref "core:prelude/format.wado//Formatter";
     "core:prelude/list.wado/core:prelude/list.wado/List<i64>^core:prelude/traits.wado/Inspect::inspect"($mv$value$repr, $mv$value$used, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
     return f.buf;

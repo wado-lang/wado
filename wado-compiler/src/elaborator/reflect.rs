@@ -720,7 +720,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             )
         };
         let info = self.struct_fields_of_type(self_ty)?;
-        let declared: Vec<TypeId> = info.fields.iter().map(|(_, ty, _)| *ty).collect();
+        let declared: Vec<TypeId> = {
+            let tt = self.tysys.type_table.borrow();
+            let fields = info.fields.iter();
+            fields.map(|(_, ty, _)| tt.field_value(*ty)).collect()
+        };
         let param_ids = info.type_param_type_ids.clone();
         Some(ReflectSubject {
             member_types: self

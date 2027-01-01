@@ -389,6 +389,6 @@ test {
     let read = || t.id;
     assert read() == 7;
     builtin::drop(move t);
-    assert read() == 7;   // ERROR: `read` refers into `t`, which moved
+    assert read() == 7;   // ERROR: `read` is lent `t`, which moved
 }
 ```

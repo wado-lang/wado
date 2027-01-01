@@ -414,8 +414,7 @@ impl Interpreter<'_> {
                 // Past the aliases, the binding copies what it reads. A reference
                 // the frame cannot name a place for would copy its referent, which
                 // a later write leaves stale, unless nothing writes the referent.
-                if self.type_table.is_spelled_reference(type_id)
-                    && !self.frame.const_views.contains(index)
+                if self.type_table.is_reference(type_id) && !self.frame.const_views.contains(index)
                 {
                     return Flow::Bail;
                 }
@@ -1147,7 +1146,7 @@ impl Interpreter<'_> {
         // `place_of` drops a deref, so `*h.f` names the place field `h.f` does;
         // only the reference itself rebinds.
         let type_id = body.exprs[value.as_expr()?].type_id;
-        if !self.type_table.is_spelled_reference(type_id) {
+        if !self.type_table.is_reference(type_id) {
             return None;
         }
         if index.is_some() {
@@ -1433,7 +1432,7 @@ impl Interpreter<'_> {
         // reference — would leave the snapshot standing for a value the program
         // no longer holds. The writes it performs are still applied; only its
         // result is refused.
-        let returns_reference = self.type_table.is_spelled_reference(callee.return_type);
+        let returns_reference = self.type_table.is_reference(callee.return_type);
 
         let mut bound: Vec<(u32, Value)> = Vec::with_capacity(args.len());
         let mut targets: Vec<(u32, u32, Vec<u32>)> = Vec::new();
@@ -1442,7 +1441,7 @@ impl Interpreter<'_> {
         for (arg, param) in args.iter().zip(&callee.params) {
             let place = self.frame_place_of(body, *arg);
             retains_unsettled_storage |= callee.retains.contains(&param.name)
-                && self.type_table.is_spelled_reference(param.type_id)
+                && self.type_table.is_reference(param.type_id)
                 && !place
                     .as_ref()
                     .is_some_and(|(root, _)| self.frame.place_is_settled(*root));
@@ -1579,7 +1578,7 @@ impl Interpreter<'_> {
         if let Some(value) = self.frame.scratch_folds.get(&e) {
             return Some(value.clone());
         }
-        if self.type_table.is_spelled_reference(body.exprs[e].type_id) {
+        if self.type_table.is_reference(body.exprs[e].type_id) {
             compiler_trace!("region_seed", "region {e:?}: reference-shaped, refused");
             return None;
         }
@@ -1602,7 +1601,7 @@ impl Interpreter<'_> {
     /// outside it may read one of those locals.
     pub(super) fn try_entry_region_fold(&mut self, body: &Body, e: ExprId) -> Option<Value> {
         let (block, label) = region_shape(body, e, self.type_table)?;
-        if self.type_table.is_spelled_reference(body.exprs[e].type_id) {
+        if self.type_table.is_reference(body.exprs[e].type_id) {
             return None;
         }
         let needs = region_needs(body, block, self.facts, self.type_table);

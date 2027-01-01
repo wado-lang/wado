@@ -1,0 +1,21 @@
+// A template lends a hole of a composite type, so its derived `Eq` and `Ord`
+// read the place each hole names.
+
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+fn id<T: ReflectTemplate>(t: T) -> T {
+    return t;
+}
+
+test "holes are compared by value" {
+    let a = Point { x: 1, y: 2 };
+    let b = Point { x: 1, y: 2 };
+    let c = Point { x: 1, y: 3 };
+    let s = "s";
+    assert id`${a:?} ${s}` == id`${b:?} ${s}`;
+    assert id`${a:?} ${s}` != id`${c:?} ${s}`;
+    assert id`${a:?} ${s}` < id`${c:?} ${s}`;
+}

@@ -77,7 +77,7 @@ impl MarkedTypes {
     fn holds(&self, sem: &Semantics, ty: TypeId) -> bool {
         let mut at = Some(ty);
         while let Some(ty) = at {
-            if sem.types.peel_spelled_refs(ty) != ty {
+            if sem.types.peel_refs(ty) != ty {
                 return false;
             }
             if sem
