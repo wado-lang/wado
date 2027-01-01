@@ -53,6 +53,13 @@ Prebuilt binaries are published on
 - macOS (`arm64`) — `tar.gz`
 - Windows (`x86_64`, `aarch64`) — `zip`
 
+HTTPS and TLS need a CPU with these features, in `wado` and in what `wado exe`
+links; without them, the first connection stops the program:
+
+- `x86_64` — AES, PCLMULQDQ, AVX, AVX2, BMI1, BMI2 and ADX, as most CPUs since
+  about 2014 have
+- `aarch64` — NEON, AES, PMULL and SHA-2, which a Raspberry Pi 4 lacks
+
 Each archive contains the `wado` binary plus `LICENSE` and `README.md`.
 
 On macOS and Linux, choose one of the following methods. Make sure `~/bin` is in your `PATH` before running `wado`. We provide explicit commands instead of an installer script so you can review each step before running it.
