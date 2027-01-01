@@ -479,8 +479,9 @@ def Stop (data : ByteArray) (a w : Nat) (run0 : Run) (Q : Nat) (st : St) (blk : 
     FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧ Cont st Q mem pos b blk lb k ∧
     ∀ more, run0 more = k ⟨data ++ more, w⟩ ⟨pos, out⟩
 
-/-- The most bits of `data` a stop leaves after it: a dynamic block's header,
-the longest stretch the spec reads before it can stop again. -/
+/-- The most bits of `data` a stop leaves after it: a block's header and the
+dynamic tables after it, the longest stretch the spec reads before it can stop
+again, 7203 bits rounded up to whole bytes. -/
 def unreadBits : Nat := 7208
 
 /-- A stop fewer than `unreadBits` bits short of the end of `data`. -/

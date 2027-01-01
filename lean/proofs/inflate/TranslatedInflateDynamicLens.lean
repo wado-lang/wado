@@ -311,7 +311,8 @@ def nb (b L : Nat) : Nat := b + 8 * ((L - b + 7) / 8) - L
 
 /-- What the length loop needs of its surroundings: the piece of the input from
 byte `a`, and a decoder of the code length code that `decode` follows, `E`
-giving each symbol's entry. -/
+giving each symbol's entry. The decoder reads at most 15 bits, and fails only
+for want of input. -/
 structure LensCtx (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (a P total R : Nat) (dec : Dec Nat)
     (E : Nat → Nat) (F : Nat) (H : Mem → Prop) : Prop where
   hp : input.block.ptr = Int32.ofNat P
@@ -333,7 +334,8 @@ structure LensCtx (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (a 
     Returns F («core:deflate/code_val» (Int32.ofNat (E s))) (Int32.ofNat s) H
 
 /-- Where a pass of the loop starts: `acc` read so far, as the first lengths,
-and the spec's answer `Rs` that of reading on from `pos` with fuel to spare. -/
+the spec's answer `Rs` that of reading on from `pos` with fuel to spare, and
+22 bits for each length still to read before bit `B`. -/
 def LInv (st0 : State) (data : ByteArray) (a w total : Nat) (out : ByteArray) (dec : Dec Nat)
     (Rs : Zlib.Result (Array Nat)) (B n : Nat) : State × Int32 × Unit' → Prop
   | (state, hv, _) => ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat) (f : Nat), n = data.size * 8 - pos ∧
@@ -343,8 +345,9 @@ def LInv (st0 : State) (data : ByteArray) (a w total : Nat) (out : ByteArray) (d
     Rs = readLens dec total f acc ⟨data, w⟩ ⟨pos, out⟩ ∧ pos + 22 * (total - acc.size) ≤ B
 
 /-- Where the loop leaves: with an error where the spec fails too, short input
-where the spec runs out of it; or with the `total` lengths the spec reads.
-Short input leaves the array the lengths are read into at its size. -/
+where the spec runs out of it, the input ending before bit `B`; or with the
+`total` lengths the spec reads. Short input leaves the array the lengths are
+read into at its size. -/
 def LOut (st0 : State) (data : ByteArray) (a total : Nat) (out : ByteArray)
     (Rs : Zlib.Result (Array Nat)) (B : Nat) : Nat × (State × Int32 × Unit') → Prop
   | (e, (state, _, ret)) => (e = 1 ∧ state.codes = st0.codes ∧ state.«$moved» = st0.«$moved» ∧

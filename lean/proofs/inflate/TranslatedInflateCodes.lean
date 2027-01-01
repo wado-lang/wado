@@ -158,7 +158,8 @@ def Kept (st : TranslatedInflateBits.State) (o : Output) (x : TranslatedInflateB
   x.1 = { st with next := x.1.next, hold := x.1.hold, bits := x.1.bits } ∧ x.2 = o
 
 /-- What `inflate_symbol` leaves, by what the spec's `symbol` does, on the
-piece from byte `a`. -/
+piece from byte `a`. It fails with `TruncatedDeflateData` exactly where the
+spec runs out of input. -/
 def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o : Output) (s mx P cap : Nat)
     (Fr : Mem → Prop) (out : ByteArray) : Zlib.Result Bool →
     «core:prelude/option.wado/Result<bool,core:deflate/DeflateError>» × TranslatedInflateBits.State × Output →

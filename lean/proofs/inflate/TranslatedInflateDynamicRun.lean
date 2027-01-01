@@ -69,8 +69,8 @@ structure Short (st st' : State) : Prop where
   ha : Arrs st'
 
 /-- What `read_dynamic_tables` leaves, by the spec's answer `Rs`: an error
-where the spec reports one, short input where the spec runs out of it;
-otherwise the spec's two codes, the
+where the spec reports one, short input where the spec runs out of it, the
+input ending before bit `B`; otherwise the spec's two codes, the
 literal/length table complete at 0 and the distance table after it, under the
 frame `Fr`; on the piece of the input from byte `a`. -/
 def DynPost (st : State) (data : ByteArray) (a : Nat) (out : ByteArray) (Q : Nat) (Fr : Mem → Prop) (B : Nat)
