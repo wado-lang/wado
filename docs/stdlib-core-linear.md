@@ -198,6 +198,13 @@ writes each before reading it. The block at least doubles where it
 grows, so growing a byte at a time copies each byte a bounded number of
 times.
 
+#### `pub fn truncate(&mut self, len: i32)`
+
+- `contract 0 <= len <= self.len()`
+
+Shortens the array to `len` bytes and keeps its block, so lengthening
+it again within the block takes no memory.
+
 #### `pub fn read_stream(stream: &Stream<u8>, expected: i32 = 0) -> LinearArray<u8> with Stream`
 
 - `contract expected >= 0`
