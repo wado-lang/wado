@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798825990929,
+  "lastUpdate": 1798828334541,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109837,6 +109837,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/16b2564247fbfc5b63fd1e85c652e3ea3e3055d6"
         },
         "date": 1798825990257,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "855a537c43162bf09c32f8ce1f5f05fa07e646a1",
+          "message": "Merge pull request #3484 from wado-lang/gfx/optimistic-meitner-fwd993\n\nfix(xml): name the right line of an error where lines end in a lone CR",
+          "timestamp": "2027-01-01T17:28:35Z",
+          "tree_id": "72590153f6149c21f62da659ec9587ddafa73678",
+          "url": "https://github.com/wado-lang/wado/commit/855a537c43162bf09c32f8ce1f5f05fa07e646a1"
+        },
+        "date": 1798828333489,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
