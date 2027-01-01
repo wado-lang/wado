@@ -1193,7 +1193,7 @@ fn lift_struct_from_flat_params(
         fields.push(lifted);
         offset += consumed;
     }
-    let struct_expr = struct_literal(struct_type_id, struct_decl.name.as_str(), fields);
+    let struct_expr = struct_literal(struct_type_id, fields);
     let result_local = alloc_local(next_local, locals, struct_type_id);
     stmts.push(let_stmt(
         "$struct_lift",

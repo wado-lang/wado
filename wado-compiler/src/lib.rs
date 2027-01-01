@@ -2824,6 +2824,10 @@ fn build_after_load<H: CompilerHost>(
     prelower_reach::before_check(&mut flat, judged_whole);
     lower::check(&mut flat, logger, logger)?;
     lower::bare_asserts::lower(&flat);
+    if options.opt_level != OptLevel::O0 {
+        let _span = logger.span("merge_instances");
+        lower::merge_instances::merge_instances(&mut flat);
+    }
     let prelower_reached = prelower_reach::before_lower(&mut flat);
     synthesis::handler_context::pass_handlers(&mut flat);
     let marked_calls = std::mem::take(&mut flat.marked_calls);

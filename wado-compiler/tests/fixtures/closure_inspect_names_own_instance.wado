@@ -1,0 +1,35 @@
+// `Inspect` shows the instance a closure calls, so two instances of `shown`
+// keep their closures apart though `U` is a type no value holds.
+
+use { println, Stdout } from "core:cli";
+
+struct Meter {}
+struct Foot {}
+struct Tagged<E, U> { data: List<E> }
+
+#[inline(never)]
+fn total<U>(t: &Tagged<i32, U>) -> i32 {
+    let mut n = 0;
+    for let x of &t.data { n += x; }
+    return n;
+}
+
+#[inline(never)]
+fn shown<U>(t: Tagged<i32, U>) -> String {
+    let add = |n: i32| total(&t) + n;
+    return `${add:#?} ${add(1)}`;
+}
+
+export fn run() with Stdout {
+    let meters: Tagged<i32, Meter> = { data: [1, 2] };
+    let feet: Tagged<i32, Foot> = { data: [3, 4] };
+    let m = shown(meters);
+    let f = shown(feet);
+    println(`${m.contains("/Meter>")} ${m.contains("/Foot>")} ${m.ends_with(" 4")}`);
+    println(`${f.contains("/Meter>")} ${f.contains("/Foot>")} ${f.ends_with(" 8")}`);
+}
+
+__DATA__
+{
+    "stdout": "true false true\nfalse true true\n"
+}
