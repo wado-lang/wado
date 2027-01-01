@@ -4,7 +4,6 @@
 //! string template fold to a literal. Asked before the run, since the run copies
 //! the whole enclosing body while this only walks the block.
 
-use crate::name::RefKind;
 use crate::nir::{FuncId, NirUnaryOp};
 use crate::nir_arena::{
     BlockId, Body, ExprId, ExprKind, LocalSet, NodeRef, Operand, StmtId, StmtKind,
@@ -316,7 +315,7 @@ pub(super) fn region_needs(
             index,
             // A pool leaf without a recorded type counts as writable: the
             // frame cannot check its shape.
-            writable_reference: ty.is_none_or(|ty| writable_reference(ty, type_table)),
+            writable_reference: ty.is_none_or(|ty| type_table.is_mut_ref(ty)),
         });
     }
     RegionNeeds {
@@ -352,13 +351,4 @@ pub(super) struct FreeRead {
 pub(super) struct OuterWrite {
     pub(super) index: u32,
     pub(super) names_elsewhere: bool,
-}
-
-/// Whether `ty` is a reference something can write through: `&mut`. A `&` only
-/// reads.
-fn writable_reference(ty: TypeId, type_table: &TypeTable) -> bool {
-    matches!(
-        RefKind::from_resolved(type_table.get(ty)),
-        Some(RefKind::Mut)
-    )
 }

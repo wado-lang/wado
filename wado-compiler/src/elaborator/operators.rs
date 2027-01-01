@@ -6,7 +6,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::synth::{ArgProbe, ArgSource};
 use crate::hashmap::IndexMap;
-use crate::name::{FqTypeName, LocalMethodName, Receiver, RefKind, minted_name};
+use crate::name::{FqTypeName, LocalMethodName, RefKind, minted_name};
 use crate::primitive::PrimitiveType;
 use crate::tir::{FunctionRef, MonomorphInfo, ResolvedType, TemplateId, TypeId};
 use crate::token::Span;
@@ -35,14 +35,10 @@ use crate::elaborator::sem::types::{
     DestructuringFallback, DesugarKind, FallbackSite, OperatorDispatch,
 };
 use crate::elaborator::synth::ArgClass;
-use crate::elaborator::trait_env::{ImplHeader, ImplTargetKey};
 use crate::elaborator::types::{IndexingTraitInfo, KeyCandidate, RequiredTrait};
 use crate::elaborator::tysys::operator_compiler_item;
 use crate::name::FqTraitName;
 use crate::source_place::{self, Write, landing_subscripts, reachable_subscripts};
-
-/// The indexing traits that write an element `xs[i] = v` assigns.
-const ELEMENT_WRITES: &[CompilerItem] = &[CompilerItem::IndexAssign, CompilerItem::IndexMut];
 
 /// An operand whose operators come from its bounds.
 struct BoundedOperand {
@@ -457,8 +453,7 @@ impl TypeSystem {
             // lowering for BuiltinArray"). Its comparison dispatches through the
             // element-wise `Eq` / `Ord` impls in `core:prelude/array.wado`.
             ResolvedType::BuiltinArray(_) => true,
-            // A reference has only the operators an impl for references
-            // writes, as `Eq for &T` does; the value behind it is not read.
+            // A reference has no operator; the place it names has.
             ResolvedType::Ref(_) | ResolvedType::MutRef(_) => true,
             // No Wasm instruction: `i32.eq` on a `v128` is invalid, and a half's
             // `u16` would add bit patterns. Their `core:prelude` impls answer.
@@ -566,20 +561,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         origin: Option<ast::AstId>,
     ) -> TypeId {
-        // A newtype over a reference with no comparison impl of its own
-        // compares as that reference, whose operators are the impls written
-        // for references.
-        let own_impl = operator_compiler_item(&op)
-            .and_then(|item| self.tysys.compiler_trait_def(item))
-            .and_then(|trait_| self.tysys.own_impl_link(left, trait_));
-        let (left, right) = if op.is_comparison() && own_impl.is_none() {
-            (
-                self.tysys.wrapped_ref_type(left),
-                self.tysys.wrapped_ref_type(right),
-            )
-        } else {
-            (left, right)
-        };
         // Check if this is a comparison operation on a non-primitive type
         // Non-primitives use Eq/Ord traits instead of direct Wasm instructions
         let left_type = self.tysys.type_table.borrow().get(left).clone();
@@ -591,26 +572,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let is_comparison = op.is_comparison();
 
-        if let Some(item) = operator_compiler_item(&op)
-            && let Some((resolved, receiver)) = self.resolve_ref_operator(left, item, Some(right))
-        {
-            let call = self.dispatch_trait_op_method(
-                receiver,
-                vec![(right, right_span)],
-                &resolved,
-                origin,
-                span,
-            );
-            // Reify rebuilds `!=` and an ordering from `eq` / `cmp`.
-            return if call == TypeTable::ERROR || !is_comparison {
-                call
-            } else {
-                TypeTable::BOOL
-            };
-        }
-
-        // A pair of references has only the operators the prelude's impls for
-        // references write. A mixed pair (`&i32 == i32`) falls through.
         let both_refs = matches!(
             (&left_type, self.tysys.type_table.borrow().get(right)),
             (
@@ -1226,15 +1187,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return Some(call);
         }
-        if let Some((resolved, receiver)) = self.resolve_ref_operator(expr_type, item, None) {
-            return Some(self.dispatch_trait_op_method(
-                receiver,
-                vec![],
-                &resolved,
-                Some(id),
-                span,
-            ));
-        }
         if let Some(struct_name) = self.tysys.operator_receiver_name(expr_type) {
             let Some(trait_) = self.tysys.compiler_trait_def(item) else {
                 return Some(TypeTable::ERROR);
@@ -1330,7 +1282,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             Reading::OtherContainers => Some(DestructuringFallback::OtherContainer),
             Reading::UnplainIndex => Some(DestructuringFallback::UnplainIndex),
             Reading::Permutation if targets.iter().all(|t| self.is_owned_place(t, ctx)) => {
-                Some(DestructuringFallback::ReferenceReadable)
+                Some(DestructuringFallback::LentToClosure)
             }
             Reading::Permutation => Some(DestructuringFallback::NotOwned),
         };
@@ -1422,12 +1374,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ) {
             return Err(Some(DestructuringFallback::Rebindable));
         }
-        let base_type_id = self
-            .tysys
-            .index_subject(container_type, &[CompilerItem::IndexSwap]);
-        if self
-            .tysys
-            .reaches_through_shared_ref(container_type, base_type_id)
+        let base_type_id = self.tysys.through_ref(container_type);
+        if self.tysys.type_table.borrow().ref_kind(container_type)
+            == Some(RefKind::ImmutableReference)
             || self.place_roots_at_immutable_ref(container)
             || self
                 .place_roots_at_immutable_binding(container, ctx)
@@ -1686,7 +1635,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         target: &ast::Expr,
         ctx: &mut FunctionContext,
     ) -> Option<Result<WritePlace, ()>> {
-        let base = self.tysys.index_subject(indexed, ELEMENT_WRITES);
+        let base = self.tysys.through_ref(indexed);
         if self.bounded_operand(base).is_some() {
             return self.index_assign_through_bounds(index, base, ctx);
         }
@@ -2084,60 +2033,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.selection_undecided(left, &self.tysys.trait_method_name(item), Some(&required))
     }
 
-    /// An operator on a reference, answered by an impl written for the
-    /// reference itself and chosen by the right operand, as a generic body
-    /// instantiated at `&T` dispatches. A pair of references reaches the
-    /// prelude's blanket impls, which answer what the pointees answer.
-    /// Answers the method and the receiver it is dispatched on. `None` leaves
-    /// the operands to the rules for values: nothing here dereferences the
-    /// left operand.
-    fn resolve_ref_operator(
-        &mut self,
-        left: TypeId,
-        item: CompilerItem,
-        right: Option<TypeId>,
-    ) -> Option<(ResolvedTraitMethod, TypeId)> {
-        let kind = RefKind::from_resolved(self.tysys.type_table.borrow().get(left))?;
-        // `&mut X` coerces to `&X`, so a block for `&X` answers where none
-        // for `&mut X` does. A `&` right operand never coerces to `&mut`, so
-        // there the `&X` block goes first: `&mut a == &b` compares as `&a == &b`.
-        let right_is_shared = right.is_some_and(|right| {
-            matches!(
-                self.tysys.type_table.borrow().get(right),
-                ResolvedType::Ref(_)
-            )
-        });
-        let rhs = right.map(ArgClass::Exact);
-        let kinds: &[RefKind] = match kind {
-            RefKind::ImmutableReference => &[RefKind::ImmutableReference],
-            RefKind::Mut if right_is_shared => &[RefKind::ImmutableReference, RefKind::Mut],
-            RefKind::Mut => &[RefKind::Mut, RefKind::ImmutableReference],
-        };
-        let pointee = self.tysys.pointee_of(left).expect("`left` is a reference");
-        let (kind, receiver, info) = kinds.iter().find_map(|&kind| {
-            // The block's `Self` is the reference it is written for, which a
-            // coerced `&mut` left operand is not.
-            let receiver = (self.tysys.type_table.borrow_mut()).make_ref_of(kind, pointee);
-            let info = self.find_operator_impl_on(
-                &ImplTargetKey::Ref(kind),
-                receiver,
-                item,
-                rhs.as_ref(),
-            )?;
-            Some((kind, receiver, info))
-        })?;
-        let found = OperatorImpl {
-            info,
-            impl_name: kind.prefix().to_string(),
-            impl_type_id: receiver,
-        };
-        let mut resolved = ResolvedTraitMethod::of_operator_impl(found, item);
-        if matches!(item, CompilerItem::Eq | CompilerItem::Ord) {
-            resolved.return_type = self.tysys.auto_derive_return_type(item);
-        }
-        Some((resolved, receiver))
-    }
-
     /// An operator on a bounded operand, dispatched through its bounds. `None`
     /// where `receiver` is not one; a missing trait is reported as `ERROR`.
     fn dispatch_operator_through_bounds(
@@ -2361,7 +2256,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let required = self.tysys.required_compiler_trait(item);
         let (found_trait, info) = self.find_method_in_trait_bounds(
             None,
-            false,
             &method_name,
             container,
             span,
@@ -2412,7 +2306,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
         self.find_method_in_trait_bounds(
             None,
-            false,
             &method_name,
             receiver,
             span,
@@ -2454,11 +2347,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return TypeTable::ERROR;
         }
 
-        // A block written for a reference has that reference as its `Self`.
-        let receiver_head = match self.ref_impl_of(resolved) {
-            Some(_) => receiver,
-            None => self.tysys.get_base_type(receiver),
-        };
+        let receiver_head = self.tysys.get_base_type(receiver);
         if let Some(block) = resolved.impl_def {
             self.require_selected_impl_bounds(block, receiver_head, span);
         }
@@ -2506,11 +2395,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         for ((&(arg, arg_span), &param_ty), &referent) in
             args.iter().zip(resolved.param_types.iter()).zip(&referents)
         {
-            let wrap = self
-                .tysys
-                .type_table
-                .borrow()
-                .is_spelled_reference(param_ty);
+            let wrap = self.tysys.type_table.borrow().is_reference(param_ty);
             // For a `&Self` parameter the "value-level" expected type is the
             // receiver's type, preserving newtype identity when an impl on the
             // base is dispatched through a newtype receiver. A parameterized
@@ -2534,10 +2419,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             wrap_flags.push(wrap);
         }
 
-        let mut function_ref = match self.ref_impl_of(resolved) {
-            Some((kind, header)) => self.ref_impl_function(kind, header, resolved, receiver),
-            None => self.operator_impl_function(resolved, receiver),
-        };
+        let mut function_ref = self.operator_impl_function(resolved, receiver);
         if let Some(impl_type_args) = instance_args {
             function_ref.monomorph_info = Some(MonomorphInfo {
                 generic_name: function_ref.name.clone(),
@@ -2571,74 +2453,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         return_type
     }
 
-    /// The block `resolved` dispatches to, where it is written for a `&X` /
-    /// `&mut X` target, with that reference's kind.
-    fn ref_impl_of(&self, resolved: &ResolvedTraitMethod) -> Option<(RefKind, &ImplHeader)> {
-        let header = self.tysys.trait_env.impl_headers.get(&resolved.impl_def?)?;
-        Some((header.target.ref_kind()?, header))
-    }
-
-    /// The function a `&X` / `&mut X` block's method is at `receiver`: the
-    /// block's own for a concrete one, else the instance of its template.
-    fn ref_impl_function(
-        &self,
-        kind: RefKind,
-        header: &ImplHeader,
-        resolved: &ResolvedTraitMethod,
-        receiver: TypeId,
-    ) -> FunctionRef {
-        let template = LocalMethodName::of(
-            Receiver::of_ref_impl(kind, &header.target_id),
-            Some(resolved.trait_name.clone()),
-            self.tysys.trait_method_name(resolved.item),
-        );
-        let template_id = resolved
-            .method_def
-            .zip(resolved.impl_def)
-            .map(|(def, block)| TemplateId::in_block(def, block));
-        if header.is_concrete() {
-            let function = template.at_owner(&header.target_id);
-            return FunctionRef {
-                module_source: header.module.clone(),
-                name: function.to_mangled_name(),
-                template: template_id,
-                monomorph_info: None,
-                method_info: Some(function),
-            };
-        }
-        let pointee = self
-            .tysys
-            .pointee_of(receiver)
-            .expect("a reference block answers a reference receiver");
-        // `&T` binds `T` to the pointee; `&Holder<T>` to the pointee's arguments.
-        let is_blanket = matches!(template.receiver(), Receiver::Ref(_));
-        let impl_type_args = if is_blanket {
-            vec![pointee]
-        } else {
-            self.tysys
-                .type_table
-                .borrow()
-                .nominal_type_args(pointee)
-                .unwrap_or_default()
-        };
-        let arg_names: Vec<FqTypeName> = impl_type_args
-            .iter()
-            .map(|&arg| self.tysys.type_table.borrow().fq_type_name(arg))
-            .collect();
-        let instance = template.with_struct_type_args(&arg_names);
-        FunctionRef {
-            module_source: header.module.clone(),
-            name: instance.to_mangled_name(),
-            template: template_id,
-            monomorph_info: Some(MonomorphInfo {
-                generic_name: template.to_mangled_name(),
-                impl_type_args,
-                method_type_args: vec![],
-            }),
-            method_info: Some(instance),
-        }
-    }
-
     /// The function an operator method is when a value type's impl, or a type
     /// parameter's bound, answers it.
     fn operator_impl_function(
@@ -2656,11 +2470,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let trait_args = self.apply_infer_holes_each(&resolved.bound_trait_args);
         if resolved.is_type_param_receiver {
             let table = self.tysys.type_table.borrow();
-            table.mark_receiver(
-                &mut method_info,
-                table.peel_spelled_refs(receiver),
-                &trait_args,
-            );
+            table.mark_receiver(&mut method_info, table.peel_refs(receiver), &trait_args);
         } else {
             method_info.trait_type_args = trait_args;
         }
