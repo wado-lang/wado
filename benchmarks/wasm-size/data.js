@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798763833143,
+  "lastUpdate": 1798765418740,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108757,6 +108757,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 341433,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "58ae8c4f4fc9b410b4140d7a6d4271594c78a07c",
+          "message": "Merge pull request #3453 from wado-lang/gfx/kind-ride-243e4a\n\nrefactor(compiler)!: drop 6,300 lines that followed stored references",
+          "timestamp": "2026-12-31T23:59:12Z",
+          "tree_id": "34ec3178f52eb7bdc97c837e90303b28800ce85a",
+          "url": "https://github.com/wado-lang/wado/commit/58ae8c4f4fc9b410b4140d7a6d4271594c78a07c"
+        },
+        "date": 1798765417764,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
             "unit": "bytes"
           }
         ]
