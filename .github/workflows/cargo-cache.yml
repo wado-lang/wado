@@ -89,7 +89,7 @@ jobs:
           sudo chmod o+x /root
 
       # mise.toml's Node, which runs tools/prebuilt.ts as TypeScript.
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
 
@@ -133,7 +133,7 @@ jobs:
 
       # `gzip: false`: the archives are compressed already.
       - name: Upload registry cache
-        uses: google-github-actions/upload-cloud-storage@v3
+        uses: google-github-actions/upload-cloud-storage@v4
         with:
           path: /home/user/wado/out/registry/linux-x86_64.tar.zst
           destination: ${{ vars.GCP_CACHE_BUCKET }}/cargo/registry
@@ -143,7 +143,7 @@ jobs:
       # The tarball goes up before the manifest: the hook reads the manifest
       # first, so a half-published pair must never look complete.
       - name: Upload target-deps cache
-        uses: google-github-actions/upload-cloud-storage@v3
+        uses: google-github-actions/upload-cloud-storage@v4
         with:
           path: /home/user/wado/out/target-deps/linux-x86_64.tar.zst
           destination: ${{ vars.GCP_CACHE_BUCKET }}/cargo/target-deps
@@ -151,7 +151,7 @@ jobs:
           gzip: false
 
       - name: Upload target-deps manifest
-        uses: google-github-actions/upload-cloud-storage@v3
+        uses: google-github-actions/upload-cloud-storage@v4
         with:
           path: /home/user/wado/out/target-deps/linux-x86_64.manifest.json
           destination: ${{ vars.GCP_CACHE_BUCKET }}/cargo/target-deps
@@ -180,7 +180,7 @@ jobs:
         with:
           shared-key: ci-${{ hashFiles('.github/workflows/cargo-cache.yml', 'tools/prebuilt.ts') }}
       # mise.toml's Node, which runs tools/prebuilt.ts as TypeScript.
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
 
