@@ -23,17 +23,21 @@ struct Oracle {
 /// The prompts `json` records, and the logits onnxruntime picks each one's
 /// first token from, which `mise run loam-oracle-generate` writes into `logits`.
 pub fn recorded(json: String, logits: String) -> Option<[List<Generated>, LinearArray<f32>]> with (Stderr, Preopens) {
-    let [Ok(text), Ok(bytes)] = [
-        fs::read_to_string(json),
-        fs::read_linear(logits),
-    ] else {
-        eprintln(`${json} or ${logits} is missing; run mise run loam-oracle-generate`);
+    let generate = prompts(json)?;
+    let Ok(bytes) = fs::read_linear(logits) else {
+        eprintln(`${logits} is missing; run mise run loam-oracle-generate`);
         return null;
     };
-    return Option::Some([
-        from_string::<Oracle>(text).unwrap().generate,
-        (move bytes).cast::<f32>(),
-    ]);
+    return Option::Some([generate, (move bytes).cast::<f32>()]);
+}
+
+/// The prompts `json` records.
+pub fn prompts(json: String) -> Option<List<Generated>> with (Stderr, Preopens) {
+    let Ok(text) = fs::read_to_string(json) else {
+        eprintln(`${json} is missing; run mise run loam-oracle-generate`);
+        return null;
+    };
+    return Option::Some(from_string::<Oracle>(text).unwrap().generate);
 }
 
 /// How far `logits` sit from prompt `p`'s in `onnxruntime`'s.
@@ -46,14 +50,20 @@ pub fn deviation<E: Element>(logits: &List<E>, onnxruntime: &LinearArray<f32>, p
     return largest;
 }
 
-/// Says whether `generated` are the tokens onnxruntime picks first after `g`,
-/// and how far, `apart`, the logits it picked the first from are from
-/// onnxruntime's.
+/// Says what `picked` does, and how far, `apart`, the logits it picked the
+/// first from are from onnxruntime's.
 pub fn reported(g: &Generated, generated: &List<i32>, apart: f32) with Stdout
     contract generated.len() <= g.generated.len()
 {
-    let picked = g.generated[0..<generated.len()].to_list();
-    let verdict = if generated == picked { "matches onnxruntime" } else { `onnxruntime picks ${picked:?}` };
-    println(`${g.prompt:?} -> ${generated:?}: ${verdict}`);
+    picked(&g, &generated);
     println(`  the first token's logits are within ${apart} of onnxruntime's`);
+}
+
+/// Says whether `generated` are the tokens onnxruntime picks first after `g`.
+pub fn picked(g: &Generated, generated: &List<i32>) with Stdout
+    contract generated.len() <= g.generated.len()
+{
+    let expected = g.generated[0..<generated.len()].to_list();
+    let verdict = if generated == expected { "matches onnxruntime" } else { `onnxruntime picks ${expected:?}` };
+    println(`${g.prompt:?} -> ${generated:?}: ${verdict}`);
 }

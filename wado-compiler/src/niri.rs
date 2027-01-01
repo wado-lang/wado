@@ -227,6 +227,9 @@ pub trait EditSink {
     /// read for the value it computes and then dropped, so what is written over
     /// it is never run and no rewrite there can be observed.
     fn edits_the_program(&self) -> bool;
+    /// Whether something outside `e` may name one of `locals`: `false` only
+    /// where nothing does. It spares a long body a walk at each fold.
+    fn may_name_outside(&self, e: ExprId, locals: &IndexSet<u32>) -> bool;
     /// Replace `e`'s kind. The new kind's children must already be parented to
     /// `e` (literals have none); use [`EditSink::become_expr`] to move an
     /// existing node's content into `e`.
@@ -266,6 +269,9 @@ impl EditSink for BodySink<'_> {
     }
     fn edits_the_program(&self) -> bool {
         false
+    }
+    fn may_name_outside(&self, _e: ExprId, _locals: &IndexSet<u32>) -> bool {
+        true
     }
     fn replace_kind(&mut self, e: ExprId, kind: ExprKind) {
         self.body.exprs[e].kind = kind;

@@ -1,20 +1,10 @@
 use { Binary, DotDims, Fold, Graph, Quantized, QuantizedWeight, Unary } from "../../src/runtime/hlo.wado";
 use { Kernel, Plan, planned, replanned, splats_of } from "../../src/runtime/fusion.wado";
-use { Any, Recorded, Recorder, Untyped, Value, constants, typed } from "../../src/runtime/recorded.wado";
-use {
-    BinaryOp,
-    CpuBackend,
-    ElementKind,
-    Float,
-    HalfFloat,
-    Holds,
-    Tensor,
-    UnaryOp,
-    operand,
-} from "../../src/runtime/tensor.wado";
+use { Any, Recorded, Recorder, Untyped, Value, typed } from "../../src/runtime/recorded.wado";
+use { BinaryOp, ElementKind, Float, HalfFloat, Holds, Tensor, UnaryOp, operand } from "../../src/runtime/tensor.wado";
 
 fn plan_of(recorded: &Recorded) -> Plan {
-    return planned(&recorded, &splats_of(&constants(&mut CpuBackend {}, &recorded)));
+    return planned(&recorded, &splats_of(&recorded));
 }
 
 /// The launches of `plan` as `node 3`, `kernel 7` and `kernel 9 from 8` say
@@ -24,7 +14,7 @@ fn spelled(plan: &Plan) -> List<String> {
         Some(p) => ` from ${p.root}`,
         null => "",
     };
-    return plan.launches.into_iter().map(|l| match l {
+    return plan.launches.to_list().into_iter().map(|l| match l {
         Node(id) => `node ${id}`,
         Kernel(k) => `kernel ${k.root}${from(&k)}`,
         Joined(ks) => `joined ${ks.into_iter().map(|k| `${k.root}`).collect().join(" ")}${from(&ks[0])}`,
@@ -78,12 +68,7 @@ fn centered(rows: i32, width: i32) -> Recorded {
 }
 
 fn replanned_from(was: &Recorded, now: &Recorded) -> Option<Plan> {
-    return replanned(&was, &plan_of(&was), &splats_of(&constants(&mut CpuBackend {}, &was)), &now, &splats_of(
-        &constants(
-            &mut CpuBackend {},
-            &now,
-        ),
-    ));
+    return replanned(&was, &plan_of(&was), &splats_of(&was), &now, &splats_of(&now));
 }
 
 test "a plan reused at other extents is the one planning them gives" {
@@ -91,10 +76,11 @@ test "a plan reused at other extents is the one planning them gives" {
     assert replanned_from(&centered(3, 4), &now) == Option::Some(plan_of(&now));
 }
 
-test "extents one recording tells apart and another does not plan apart" {
-    // 4 rows of 4 meet where 5 rows of 4 do not, and a row of 1 is no row.
+test "a plan that took two extents for one, or an extent for 1, is not reused where they differ" {
     assert replanned_from(&centered(4, 4), &centered(5, 4)) matches { null };
     assert replanned_from(&centered(1, 4), &centered(3, 4)) matches { null };
+    assert replanned_from(&centered(3, 4), &centered(1, 4)) matches { null };
+    assert replanned_from(&centered(5, 4), &centered(4, 4)) matches { Some(_) };
 }
 
 test "a normalization is one row kernel, its constants folded in and its weight's broadcast a view" {
@@ -120,7 +106,7 @@ test "a value read outside the kernel is written by a kernel of its own" {
         let gate = r.unary(Unary::Logistic, &x);
         let y = r.binary(Binary::Multiply, &x, &gate);
         let recorded = r.finished(if returned { [y.id, gate.id] } else { [y.id] });
-        let kernels = plan_of(&recorded).launches.into_iter().filter(|l| l matches { Kernel(_) }).count();
+        let kernels = plan_of(&recorded).launches.to_list().into_iter().filter(|l| l matches { Kernel(_) }).count();
         assert kernels == if returned { 2 } else { 1 };
     }
 }
@@ -259,7 +245,7 @@ test "a normalization only a launch's products read is their prologue" {
     let normal = rms_norm(&mut r, &x, &w);
     let q = r.dot_general::<f32, Untyped, Untyped, Untyped>(&normal, &q_w, &last_axis_by_rows());
     let k = r.dot_general::<f32, Untyped, Untyped, Untyped>(&normal, &k_w, &last_axis_by_rows());
-    let other = rms_norm(&mut r, &x, &w);
+    let other = rms_norm(&mut r, &r.parameter::<f32, Untyped>([1, 4, 2]), &w);
     let [gate, _, y] = gated(&mut r, &other, null);
     let recorded = r.finished([q.id, k.id, y.id]);
     let plan = plan_of(&recorded);
@@ -267,7 +253,7 @@ test "a normalization only a launch's products read is their prologue" {
     assert launches.contains(&`joined ${q.id} ${k.id} from ${normal.id}`);
     assert launches.contains(&`paired ${gate.id} ${y.id} from ${other.id}`);
     assert !launches.contains(&`kernel ${normal.id}`) && !launches.contains(&`kernel ${other.id}`);
-    let Some(at) = plan.launches.position(&|l| l matches { Joined(_) }) else {
+    let Some(at) = plan.launches.to_list().position(&|l| l matches { Joined(_) }) else {
         unreachable();
     };
     let Joined(ks) = plan.launches[at] else {
@@ -412,7 +398,7 @@ test "only a node that computes from an argument is launched" {
         unreachable();
     };
     assert k.operands.len() == 1;
-    assert splats_of(&constants(&mut CpuBackend {}, &recorded))[three.id] == Option::Some(3.0);
+    assert splats_of(&recorded)[three.id] == Option::Some(3.0);
     // The kernel writes the splat in, so no launch reads it.
     assert plan.reads(&recorded) == [y.id, x.id] as List<i32>;
 }

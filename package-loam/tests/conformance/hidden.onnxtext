@@ -1,0 +1,11 @@
+# Scores hidden by a mask the host compares in integers, which every head reads.
+<ir_version: 10, opset_import: ["" : 21]>
+hidden (float[N, H, T] X, int64[N, T] M) => (float[N, H, T] Y, float[N, H, T] Z)
+<int64 None = {0}, int64[1] Heads = {1}, float Least = {-100.0}>
+{
+    Seen = Greater(M, None)
+    Rows = Unsqueeze(Seen, Heads)
+    Y = Where(Rows, X, Least)
+    E = Exp(X)
+    Z = Where(Rows, E, Least)
+}

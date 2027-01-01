@@ -331,6 +331,21 @@ impl Eq for Elements {
     }
 }
 
+impl Hash for Elements {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        match &self {
+            Floats(values) => {
+                for let v of values {
+                    v.to_bits().hash(&mut h);
+                }
+            },
+            Ints(values) => values.hash(&mut h),
+            Symbolic(values) => values.hash(&mut h),
+            Bools(values) => values.hash(&mut h),
+        }
+    }
+}
+
 impl Elements {
     /// `values` as the one case that holds them.
     pub fn integers(values: List<Poly>) -> Elements {

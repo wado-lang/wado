@@ -5,7 +5,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { AttentionOperands, AttentionOptions, ComputedOp, CoreNode, RightMatrix, RunOp } from "./core.wado";
-use { Applied, Graph } from "./graph.wado";
+use { Applied, Graph, Known } from "./graph.wado";
 use { Splice, Uses } from "./rewrite.wado";
 use { Checked, owed_presumed } from "./infer.wado";
 use { Condition, Poly } from "./poly.wado";
@@ -77,6 +77,75 @@ pub fn read_weights_as_stored(graph: &mut Graph<CoreNode>, checked: &Checked) ->
     }
     edits.apply(&mut graph);
     return true;
+}
+
+/// Each `Reshape` in `graph`, in its regions too, of what another regrouping
+/// makes, made to read what that one reads, since both keep the elements'
+/// order: whether there was one. The device then views a tensor it would copy
+/// to regroup midway. `checked` is `graph`'s scope, which the change leaves
+/// stale.
+pub fn merge_regroupings(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
+    let changed = in_regions(&mut graph, &checked, merge_regroupings);
+    let uses = Uses::of(&graph);
+    let mut edits = Splice::new();
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+        if !reshapes(&operation) {
+            continue;
+        }
+        let mut merged = operation;
+        while let Some(before) = uses.maker(&merged.operands[0])
+            && let inner = graph.nodes[before]
+            && inner.op matches { Computed(Reshape(_) | Carry(_)) } {
+            merged.operands[0] = inner.operands[0];
+            merged.owed.extend(&inner.owed);
+        }
+        if merged.operands[0] != operation.operands[0] {
+            edits.replace(at, merged);
+        }
+    }
+    if edits.is_empty() {
+        return changed;
+    }
+    edits.apply(&mut graph);
+    return true;
+}
+
+/// Each operation in `graph`, in its regions too, reading what an operation
+/// before it computed already, by the same operation of the same operands, made
+/// to read that one's results: whether there was one. What nothing reads then is
+/// `drop_unread`'s to drop. `checked` is `graph`'s scope, which the change
+/// leaves stale.
+pub fn share_repeated(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
+    let mut changed = in_regions(&mut graph, &checked, share_repeated);
+    // The first constant of each value, by the name of each one alike.
+    let mut alike = HashMap::<String, String>::new();
+    let mut held = HashMap::<Known, String>::new();
+    for let [name, known] of graph.constants.entries() {
+        alike[name] = held.get_or_insert(known, name);
+    }
+    let mut computed = HashMap::<[ComputedOp, List<String>, List<bool>], List<String>>::new();
+    let mut first = HashMap::<String, String>::new();
+    for let operation of &mut graph.nodes {
+        for let operand of &mut operation.operands {
+            if let Some(same) = first.get(operand) {
+                operand = same;
+                changed = true;
+            }
+        }
+        let Computed(op) = operation.op else {
+            continue;
+        };
+        let read: List<String> = operation.operands.into_iter().map(|t| alike.get(t).unwrap_or(t)).collect();
+        // One that leaves out a result the other gives does not stand for it.
+        let given: List<bool> = operation.results.into_iter().map(|t| t != "").collect();
+        let results = computed.get_or_insert([op, read, given], operation.results);
+        for let [i, result] of operation.results.into_iter().enumerate() {
+            if results[i] != result {
+                first[result] = results[i];
+            }
+        }
+    }
+    return changed;
 }
 
 /// Each attention `graph` spells in parts, in its regions too, made one

@@ -1,0 +1,11 @@
+use { SharedList } from "../../src/runtime/shared_list.wado";
+
+test "a list shares the elements that equal the other's in the same place" {
+    let first = SharedList::of(["a", "b", "c"] as List<String>);
+    let mut second = SharedList::of(["a", "x", "c", "d"] as List<String>);
+    second.share(&first);
+    assert second.to_list() == ["a", "x", "c", "d"] as List<String>;
+    assert ref_eq(&second.cells[0], &first.cells[0]);
+    assert !ref_eq(&second.cells[1], &first.cells[1]);
+    assert ref_eq(&second.cells[2], &first.cells[2]);
+}

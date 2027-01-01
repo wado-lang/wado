@@ -19,7 +19,8 @@ pub enum Why {
     MergedBehind,
     /// A regrouping lines its axes up with the length's at no point.
     Unaligned,
-    /// A `Split` cuts along the length, so padding lands inside a part.
+    /// A `Split` cuts along the length, or a part of it is as long, so padding
+    /// lands inside a part.
     SplitAlong,
     /// A window reads padding beside the valid elements.
     Window,
@@ -364,7 +365,12 @@ fn refused_by(operation: &CoreNode, checked: &Checked) -> Option<[List<String>, 
         _::Apart => {
             return null;
         },
-        Cut(axis) => [axes(0)[axis..=axis].to_list(), Why::SplitAlong],
+        Cut(axis) => {
+            // A part's padding would lie where the next part starts.
+            let mut along = axes(0)[axis..=axis].to_list();
+            along.extend(&operation.results.into_iter().map(|t| checked.shapes[t].axes[axis]).collect());
+            [along, Why::SplitAlong];
+        },
         Scanned(operand) => [axes(operand)[0..<1].to_list(), Why::ScansAlong],
         _::Written => [axes(1), Why::Scatters],
         // A window runs over each row of the batch, axis 0, on its own.

@@ -29,7 +29,18 @@ use {
 use { HashMap } from "core:collections";
 use { LinearArray } from "core:linear";
 use { RunError, failed } from "./host_node.wado";
-use { Any, Recorded, Recorder, Run, Untyped, assert_carries, constants, kept_any } from "./recorded.wado";
+use {
+    Any,
+    Recorded,
+    Recorder,
+    Run,
+    Untyped,
+    assert_carries,
+    constants,
+    kept_any,
+    marked,
+    reading_none,
+} from "./recorded.wado";
 use { HostWeight, stored_bytes } from "./weight.wado";
 use { ExpertsOnHost, HostLayer } from "./cpu_experts.wado";
 use { PackedRows } from "./packed_rows.wado";
@@ -1386,13 +1397,21 @@ pub fn capacity_of(length: i32) -> i32
 /// The longest length `capacity_of` pads.
 global LONGEST_PADDED: i32 = 1 << 30;
 
-/// `capacity_of` a length the caller of the model chose, refused where no
-/// capacity holds it.
-pub fn capacity_within(length: i64) -> Result<i64, RunError> {
+/// `capacity_of` a length the caller of the model chose, or the least of
+/// `bounds` that holds it where that is less, refused where no capacity holds
+/// it. `bounds` is the same for every length of a graph, so equal lengths have
+/// equal capacities.
+pub fn capacity_within(length: i64, bounds: List<i64> = []) -> Result<i64, RunError> {
     if !(0 <= length <= LONGEST_PADDED as i64) {
         return Result::Err(RunError::Length(`a length of ${length} is past the ${LONGEST_PADDED} a pass holds`));
     }
-    return Result::Ok(capacity_of(length as i32) as i64);
+    let mut capacity = capacity_of(length as i32) as i64;
+    for let bound of bounds {
+        if length <= bound {
+            capacity = i64::min(capacity, bound);
+        }
+    }
+    return Result::Ok(capacity);
 }
 
 /// `x` with `axis` grown to `extent`, zeros past its own extent.
@@ -1754,7 +1773,7 @@ fn attention_mask<affine G: Graph, B, N, S, T>(
 /// `Graph` computes it, and the nodes that read no argument, computed once.
 pub struct CpuProgram {
     recorded: Recorded,
-    constants: Shared<HashMap<i32, Any<CpuBackend>>>,
+    constants: Shared<HashMap<i32, Shared<Any<CpuBackend>>>>,
 }
 
 /// `CpuBackend` runs the pass it recorded node by node: the reference a device's
@@ -1764,11 +1783,15 @@ impl Backend for CpuBackend {
 
     fn compiled(
         &mut self,
-        recorded: Recorded,
+        mut recorded: Recorded,
         weights: &List<Any<CpuBackend>>,
         earlier: &List<CpuProgram>,
     ) -> CpuProgram {
-        return CpuProgram { constants: Shared::new(constants(&mut self, &recorded)), recorded };
+        if !earlier.is_empty() {
+            recorded.nodes.share(&earlier[earlier.len() - 1].recorded.nodes);
+        }
+        let folded = marked(&reading_none(&recorded));
+        return CpuProgram { constants: Shared::new(constants(&mut self, &recorded, &folded)), recorded };
     }
 
     fn executed(
@@ -1952,7 +1975,13 @@ impl Graph for CpuBackend {
         dims: List<i32>,
     ) -> CpuTensor<E, Out> {
         let walk = broadcasting(&self.extents_of(&x), extents, &dims);
-        return CpuTensor::Value(Tensor { data: walked(&self.held(&x).data, &walk), extents: walk.extents });
+        let own = self.held(&x).data;
+        let data = if own.len() == 1 {
+            List::<E>::filled(element_count(&walk.extents), own[0]);
+        } else {
+            walked(&own, &walk);
+        };
+        return CpuTensor::Value(Tensor { data, extents: walk.extents });
     }
 
     fn reshape<E: Element, In, Out>(&mut self, x: &CpuTensor<E, In>, extents: List<i32>) -> CpuTensor<E, Out> {

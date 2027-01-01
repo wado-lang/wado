@@ -62,7 +62,7 @@ fn outputs(example: &str) -> Vec<Generate<'_>> {
             &[1, 106, 50],
             None,
             "generate.json",
-            Some("build/logits.bin"),
+            None,
             true,
         )],
         // Its weights outgrow an 8 GB device, so onnxruntime runs it on the CPU alone.

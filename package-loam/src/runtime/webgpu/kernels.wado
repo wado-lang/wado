@@ -880,7 +880,7 @@ impl WebGpuBackend {
         }
         // Recorded where a later call can do it again: over the cache it
         // appends to in place.
-        let key = if appending matches { Some(_) } { self.attention_key(stored) } else { null };
+        let key = if appending matches { Some(_) } { self.attention_key() } else { null };
         if let Some(cache) = appending
             && let Some(replay) = key
             && let Some(result) = self.replayed_as(replay, &views, &heads_of, &grids) {

@@ -31,13 +31,14 @@ use {
     Room,
     at_each_past,
     cache_from_results,
+    capacity_call,
     entry_lines,
     moves_a_step,
     prepared_entry,
 } from "./entry.wado";
-use { Crossing, Prepared, reads_seed } from "./prepared.wado";
+use { Prepared, reads_seed } from "./prepared.wado";
 use { emit_recorded } from "./recorded.wado";
-use { EmitError, GrownLength, Names, Symbols, axis_list, symbol_key } from "./symbols.wado";
+use { Carrier, EmitError, Names, Symbols, axis_list, symbol_key } from "./symbols.wado";
 use {
     BACKEND_BOUND,
     GRAPH_BOUND,
@@ -220,7 +221,7 @@ token's among them, and the cache the ones before it.";
     w.blank();
     let [rows_axis, ids_axis] = [checked.shapes[axes.ids].axes[0], checked.shapes[axes.ids].axes[1]];
     let held_rows = if rows_axis.extent.lone_symbol() matches { Some(r) && padded.contains(&r) } {
-        "capacity_of(rows)";
+        `to_extent(${context.caller.value_of(capacity_call("rows as i64", &checked, &padded, &mut symbols)?)})`;
     } else {
         "rows";
     };
@@ -247,9 +248,19 @@ token's among them, and the cache the ones before it.";
 }
 
 /// The extents of each past in a cache of `slots` rows, spelled, and the index of
-/// the axis it grows along. Null where one does not grow, or has an open axis
-/// besides its rows and its length.
-fn slotted(crossing: &Crossing, grown: &List<GrownLength>, checked: &Checked) -> Option<[List<String>, List<String>]> {
+/// the axis it grows along. Each padded length is at the capacity `DECODE_ROWS`
+/// pads it to. Null where one does not grow, or has an open axis besides its
+/// rows and its length, or where an input's length bounds a capacity: no input
+/// is at hand where the cache is made.
+fn slotted(prepared: &Prepared, checked: &Checked) -> Option<[List<String>, List<String>]> {
+    let Prepared { names, crossing, grown, padded, .. } = prepared;
+    let held = |length: String| -> Option<String> {
+        let mut unbound = Symbols::of(&([] as List<Carrier>), &names, checked.counts, |_, _| unreachable());
+        let Ok(capacity) = capacity_call(`${length} as i64`, &checked, &padded, &mut unbound) else {
+            return null;
+        };
+        return Option::Some(`to_extent(${capacity}?)`);
+    };
     let mut empties: List<String> = [];
     let mut grown_indices: List<String> = [];
     for let [past, _] of crossing.pairs {
@@ -261,9 +272,13 @@ fn slotted(crossing: &Crossing, grown: &List<GrownLength>, checked: &Checked) ->
                 if axis.extent matches { Static(_) } {
                     return null;
                 }
-                "slots";
+                if axis.extent.lone_symbol() matches { Some(r) && padded.contains(&r) } {
+                    held("slots")?;
+                } else {
+                    "slots";
+                }
             } else if i == g.axis {
-                "capacity";
+                held("capacity")?;
             } else if let Static(n) = axis.extent {
                 `${n}`;
             } else {
@@ -280,13 +295,13 @@ fn slotted(crossing: &Crossing, grown: &List<GrownLength>, checked: &Checked) ->
 /// `Requests`: the requests that decode side by side, one in each row of a
 /// cache of fixed capacity, over `DECODE_ROWS`. `place` runs a request's prompt
 /// alone through `compute` and writes its cache into its row; `decode` runs
-/// every row's steps in one call. Nothing is emitted where a past does not
-/// grow, or its extent has an open axis besides its rows and its length.
+/// every row's steps in one call. Nothing is emitted where `slotted` gives
+/// nothing.
 internal fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes) {
     let EntryContext { graph, checked, prepared, .. } = context;
-    let Prepared { names, crossing, grown, .. } = prepared;
+    let Prepared { names, crossing, .. } = prepared;
     let bk = BACKEND_PARAM;
-    let Some([empties, grown_indices]) = slotted(&crossing, &grown, &checked) else {
+    let Some([empties, grown_indices]) = slotted(&prepared, &checked) else {
         return;
     };
     let mut place_params: List<ParamSpec> = [];
@@ -324,18 +339,18 @@ which `slots` keeps the rest of. The cache is kept through these calls.",
             &mut w,
             &mut |w| {
                 FnSpec::new("new", Vis::Pub)
-                    .set_doc("`slots` empty slots of `capacity` positions, each a capacity of its own.")
+                    .set_doc("`slots` empty slots of `capacity` positions.")
                     .add_param({ name: "backend", type: `&mut ${bk}` })
                     .add_param({ name: "slots", type: "i32" })
                     .add_param({ name: "capacity", type: "i32" })
-                    .set_return_type(`${REQUESTS}<${bk}>`)
+                    .set_return_type(run_result(&`${REQUESTS}<${bk}>`))
                     .add_effect("_")
                     .emit(
                         &mut w,
                         &mut |w| {
-                            w.line("let held = RequestSlots::new(slots, capacity);");
+                            w.line(`let cache = zeroed_fields(&mut backend, &[${empties.join(", ")}]);`);
                             w.line(
-                                `return ${REQUESTS} { cache: zeroed_fields(&mut backend, &[${empties.join(", ")}]), slots: held };`,
+                                `return Result::Ok(${REQUESTS} { cache, slots: RequestSlots::new(slots, capacity) });`,
                             );
                         },
                     );
