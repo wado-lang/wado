@@ -80,7 +80,7 @@ pub fn decoded_tokens<affine Bk: Backend>(
 }
 
 /// `count` tokens after each of `prompts`, the requests decoding side by side in
-/// `slots` slots of 12 positions, `steps` at a call. A request waits for a slot
+/// `slots` slots of 11 positions, `steps` at a call. A request waits for a slot
 /// to come free, so each is placed at a time of its own, beside requests at
 /// pasts of their own.
 pub fn requested_tokens<affine Bk: Backend>(
@@ -93,7 +93,7 @@ pub fn requested_tokens<affine Bk: Backend>(
 ) -> List<List<i64>> with _ {
     assert count > 1 && (count - 1) % steps == 0, "a request ends at the end of a call";
     let mut model = Model::new(Params::embedded(&mut g));
-    let mut requests = Requests::new(&mut g, slots, 12).unwrap();
+    let mut requests = Requests::new(&mut g, slots, 11).unwrap();
     let mut tokens: List<List<i64>> = [];
     let mut held = List::<i32>::filled(slots, -1);
     let mut placed = 0;

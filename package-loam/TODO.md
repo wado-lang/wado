@@ -404,9 +404,8 @@ Work no roadmap item holds yet. It is unordered.
 - `CpuBackend` fast enough for production, for a machine that has only a CPU. It
   comes after the devices' speed. Finished when a token of
   `example/gemma4-e2b/cpu.wado` takes no longer than onnxruntime takes on the
-  CPU, by the table in its `README.md`. It computes each length's padding, up to
-  as many positions again as the length, although it compiles nothing a shape
-  class would spare.
+  CPU, by the table in its `README.md`. It computes each length's padding,
+  although it compiles nothing a shape class would spare.
 - The speed at which a weight reaches the device. `wado run-webgpu` moves
   a checkpoint's bytes from a file into a device buffer through
   `wasi:filesystem` and `write-buffer-with-copy`, and that speed sets what a

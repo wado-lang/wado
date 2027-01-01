@@ -499,9 +499,8 @@ test "compute hands keys that grow by each pass's positions to the next pass" {
     ).unwrap();
     assert step.Y.data == [4.0, 16.0];
     let held = cpu.download(&step.cache.past_key);
-    // Three positions, at the capacity that holds them.
-    assert held.extents == [1, 4, 2];
-    assert held.data == [-1.0, 2.0, 3.0, -4.0, 5.0, 6.0, 0.0, 0.0];
+    assert held.extents == [1, 3, 2];
+    assert held.data == [-1.0, 2.0, 3.0, -4.0, 5.0, 6.0];
 }
 
 // The `last` option: `compute` computes the last position alone, and returns
@@ -761,11 +760,11 @@ test "decode picks the same tokens however its steps are split" {
 }
 
 test "decode reaches the last position the graph's tables hold" {
-    assert steps_taken(&mut CpuBackend {}, 10).unwrap() == 10;
+    assert steps_taken(&mut CpuBackend {}, 9).unwrap() == 9;
 }
 
 test "decode refuses steps past what the graph's tables reach" {
-    assert steps_taken(&mut CpuBackend {}, 11) matches { Err(Length(_)) };
+    assert steps_taken(&mut CpuBackend {}, 10) matches { Err(Length(_)) };
 }
 
 test "a row that picks an end token keeps returning the first of the ends" {
@@ -809,14 +808,14 @@ test "a first token that ends a row ends it for the program" {
 
 test "requests in slots each pick the tokens they pick alone" {
     for let sampling of samplers() {
-        for let slots of [1, 3, 12] {
+        for let slots of [1, 5, 11] {
             assert requests_apart(&mut CpuBackend {}, slots, &sampling) == 0.0;
         }
     }
 }
 
 test "a request decodes into the last position of its slot" {
-    let prompt = List::<i64>::filled(11, 3);
+    let prompt = List::<i64>::filled(10, 3);
     let requested = requested_tokens(&mut CpuBackend {}, [prompt], 1, 2, 1, &Sampling {});
     assert requested == [stepped_tokens(&mut CpuBackend {}, prompt, 2, &Sampling {})] as List<List<i64>>;
 }

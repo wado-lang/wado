@@ -603,8 +603,8 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         println(`attending rows ${name} ${apart(&mut gpu, &row_got, &row_want)}`);
     }
 
-    // `compute` compiles one program per shape class and replays it: 3 and 4
-    // positions share a capacity, 5 takes the next. A program's second call
+    // `compute` compiles one program per shape class and replays it: 5 and 6
+    // positions share a capacity, 7 takes the next. A program's second call
     // does again what its first recorded of each kernel, and so does a call
     // after passes of another program. A later call binds the buffers the
     // first made, so it makes a bind group only for the dispatches reading the
@@ -619,11 +619,11 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     assert gpu.kept_bytes() - kept == 48, "a weight only products read is kept in bf16";
     let mut on_cpu = gated::Model::new(gated::Params::embedded(&mut cpu));
     for let [positions, programs, replays, groups] of [
-        [3, 1, 0, 2],
-        [4, 1, 2, 2],
-        [5, 2, 0, 2],
+        [5, 1, 0, 2],
+        [6, 1, 2, 2],
+        [7, 2, 0, 2],
+        [7, 2, 2, 2],
         [5, 2, 2, 2],
-        [3, 2, 2, 2],
         [9, 3, 0, 4],
     ] as List<[i32, i32, i32, i32]> {
         let input = rows_of::<[gated::N, gated::S, gated::X2]>(1, positions);
@@ -745,9 +745,9 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     let mut cache_gpu = attended::Cache::empty(&mut gpu);
     let mut cache_cpu = attended::Cache::empty(&mut cpu);
     // A decode step appending to the cache in place replays the attention the
-    // step before recorded at that capacity: the steps to 6, 7 and 8
-    // positions. The steps to 4, 5 and 9 are the first at their capacities. The
-    // other replay slices the key and the value.
+    // step before recorded at that capacity: the steps to 6 and 8 positions,
+    // each the second at its capacity. The steps to 4, 5, 7 and 9 are the
+    // first at theirs. The other replay slices the key and the value.
     // Every decode step appends in place, so each dispatches as many kernels:
     // past the prompt's padding, and across a capacity it outgrows too.
     let mut total = 0;
@@ -757,7 +757,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         [1, 0],
         [1, 1],
         [1, 2],
-        [1, 2],
+        [1, 1],
         [1, 2],
         [1, 1],
     ] as List<[i32, i32]> {

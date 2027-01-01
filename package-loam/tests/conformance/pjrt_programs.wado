@@ -233,16 +233,16 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
     let first = device.executed(&arg_max, &[Any::F32(untyped(&device, &device.upload(&ranked)))], &[]);
     note("arg max", apart(&mut device, &first[0], &cpu.arg_max(&cpu.upload(&ranked), 1)));
 
-    // `compute` compiles one program per shape class: 3 and 4 positions share a
-    // capacity, 5 takes the next.
+    // `compute` compiles one program per shape class: 5 and 6 positions share a
+    // capacity, 7 takes the next.
     let mut gated_device = gated::Model::new(gated::Params::embedded(&mut device));
     let mut gated_cpu = gated::Model::new(gated::Params::embedded(&mut cpu));
     for let [positions, compiled] of [
-        [3, 1],
-        [4, 1],
+        [5, 1],
+        [6, 1],
+        [7, 2],
+        [7, 2],
         [5, 2],
-        [5, 2],
-        [3, 2],
     ] as List<[i32, i32]> {
         let input = rows_of::<[gated::N, gated::S, gated::X2]>(positions);
         let on_device = gated::compute(&mut device, &input, &mut gated_device).unwrap();

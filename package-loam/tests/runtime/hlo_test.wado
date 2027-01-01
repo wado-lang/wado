@@ -352,20 +352,20 @@ test "a strided gather takes each row's window from that row's own start" {
     assert windows.value().data == [2, 3, 10, 11, 102, 103, 110, 111] as List<i64>;
 }
 
-test "a capacity is the next power of two, or one and a half of one from 64, and 0 its own" {
-    let lengths: List<i32> = [0, 1, 2, 3, 5, 16, 17, 33, 64, 65, 96, 97, 129, 193, 1 << 30];
+test "a capacity is the next power of two or one and a half of it, and 0 its own" {
+    let lengths: List<i32> = [0, 1, 2, 3, 4, 5, 6, 7, 9, 13, 16, 17, 25, 1 << 30];
     assert lengths.into_iter().map(|n| capacity_of(n)).collect() == [
-        0, 1, 2, 4, 8, 16, 32, 64, 64, 96, 96, 128, 192, 256, 1 << 30,
+        0, 1, 2, 3, 4, 6, 6, 8, 12, 16, 16, 24, 32, 1 << 30,
     ] as List<i32>;
 }
 
 test "a bound that holds a length is its capacity where none is less" {
     let lengths: List<i64> = [3, 5, 6, 7, 11, 13];
-    assert lengths.into_iter().map(|n| capacity_within(n, [12, 6]).unwrap()).collect() == [4, 6, 6, 8, 12, 16] as List<i64>;
+    assert lengths.into_iter().map(|n| capacity_within(n, [11, 5]).unwrap()).collect() == [3, 5, 6, 8, 11, 16] as List<i64>;
 }
 
 test "a length past what a capacity holds is refused" {
-    assert capacity_within(5) matches { Ok(8) };
+    assert capacity_within(5) matches { Ok(6) };
     for let length of [-1, (1 << 30) + 1, i32::MAX as i64 * 2] as List<i64> {
         assert capacity_within(length) matches { Err(Length(_)) }, `${length}`;
     }
