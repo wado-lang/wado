@@ -44,7 +44,7 @@ fn crypto_provider() -> CryptoProvider {
     ring::default_provider()
 }
 
-/// Install [`crypto_provider`] as the rustls process-level one exactly once.
+/// Install ring as the rustls process-level `CryptoProvider` exactly once.
 ///
 /// reqwest and oci-client build without a provider of their own, so a client
 /// they build panics unless one is installed first.
@@ -57,8 +57,8 @@ pub fn install_default_crypto_provider() {
     });
 }
 
-/// A `ClientConfig` trusting [`build_root_cert_store`], with no client
-/// certificate.
+/// A `ClientConfig` trusting `webpki-roots` plus [`extra_ca_certs`], with no
+/// client certificate.
 pub fn client_config() -> ClientConfig {
     ClientConfig::builder_with_provider(Arc::new(crypto_provider()))
         .with_safe_default_protocol_versions()
