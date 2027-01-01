@@ -62,3 +62,18 @@ test "a static call's argument" {
     assert u16::from(3) == 3;
     assert i16::from(1.0) == 1;
 }
+
+struct Decimal { text: String }
+
+impl From<NumberLiteral> for Decimal {
+    fn from(value: NumberLiteral) -> Self { return Decimal { text: `literal ${text(value)}` }; }
+}
+
+impl<S: AsStrSlice> From<S> for Decimal {
+    fn from(value: S) -> Self { return Decimal { text: `string ${value.as_str_slice()}` }; }
+}
+
+test "beside an impl for a type parameter" {
+    assert Decimal::from(1.50).text == "literal 1.50";
+    assert Decimal::from("1.50").text == "string 1.50";
+}
