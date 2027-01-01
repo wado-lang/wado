@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798799203710,
+  "lastUpdate": 1798800716625,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109353,6 +109353,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3e1b7240bfee93f86d528d8891abe285e254e273"
         },
         "date": 1798799202614,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2b66bb5e0c90b7dcbd7a7a57822a47a04b812270",
+          "message": "Merge pull request #3471 from wado-lang/gfx/vigilant-carson-452gqg\n\nchore: windrow 0.1.6 reads the 227 source files /distill was skipping",
+          "timestamp": "2027-01-01T09:41:50Z",
+          "tree_id": "dfc6e9e198c54b32d4570da52b1309d2a1a756ba",
+          "url": "https://github.com/wado-lang/wado/commit/2b66bb5e0c90b7dcbd7a7a57822a47a04b812270"
+        },
+        "date": 1798800715557,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
