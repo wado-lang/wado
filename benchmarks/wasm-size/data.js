@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798801897747,
+  "lastUpdate": 1798805254995,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109441,6 +109441,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/aa1af7f524e9b982dc695fcdbd83087d15154989"
         },
         "date": 1798801896752,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "47c7650bf8769ecbd7b02129c3e9a474409f7266",
+          "message": "Merge pull request #3468 from wado-lang/dependabot/github_actions/github-actions-41679866c9\n\nchore(deps): Bump the github-actions group across 3 directories with 5 updates",
+          "timestamp": "2027-01-01T09:49:23Z",
+          "tree_id": "cbf3e927a850b04dae6b98db7b89d255c5d29849",
+          "url": "https://github.com/wado-lang/wado/commit/47c7650bf8769ecbd7b02129c3e9a474409f7266"
+        },
+        "date": 1798805253932,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
