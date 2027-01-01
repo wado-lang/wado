@@ -1,0 +1,133 @@
+//! The 320-bit state, the permutation over it (SP 800-232 §3), and the blocks
+//! that go in and out of it.
+
+#![internal("./lib.wado")]
+
+/// The bytes the state takes in between two permutations (§4.1.1).
+internal global RATE: i32 = 16;
+
+/// Table 5.
+global ROUND_CONSTANTS: List<u64> = [
+    0x3c, 0x2d, 0x1e, 0x0f, 0xf0, 0xe1, 0xd2, 0xc3,
+    0xb4, 0xa5, 0x96, 0x87, 0x78, 0x69, 0x5a, 0x4b,
+];
+
+/// Two words of the state. The first byte is the least significant one of `low`
+/// (Appendix A.1).
+internal struct Block {
+    internal low: u64,
+    internal high: u64,
+}
+
+impl Block {
+    /// `bytes`, followed by zeros.
+    internal fn read(bytes: ByteSlice) -> Block
+        contract bytes.len() <= RATE
+    {
+        let mut block = Block { low: 0, high: 0 };
+        for let i of 0..<bytes.len() {
+            block.set(i, vouched bytes[i]);
+        }
+        return block;
+    }
+
+    /// `bytes` as `pad` completes them: a 1 bit, and then zeros (Algorithm 2).
+    internal fn padded(bytes: ByteSlice) -> Block
+        contract bytes.len() < RATE
+    {
+        let mut block = Block::read(bytes);
+        block.set(bytes.len(), 1);
+        return block;
+    }
+
+    /// Write `byte` at `i`, where a zero is.
+    fn set(&mut self, i: i32, byte: u8) {
+        if i < 8 {
+            self.low |= byte as u64 << (i * 8) as u64;
+        } else {
+            self.high |= byte as u64 << ((i - 8) * 8) as u64;
+        }
+    }
+
+    /// Append the first `len` bytes to `out`.
+    internal fn write(&self, out: &mut ByteList, len: i32)
+        contract len <= RATE
+    {
+        for let i of 0..<len {
+            let word = if i < 8 { self.low } else { self.high };
+            out.push((word >> (i % 8 * 8) as u64) as u8);
+        }
+    }
+
+    internal fn to_bytes(&self) -> ByteList {
+        let mut out = ByteList::with_capacity(RATE);
+        self.write(&mut out, RATE);
+        return out;
+    }
+}
+
+impl BitXor for Block {
+    type Output = Block;
+
+    fn bitxor(&self, rhs: &Block) -> Block {
+        return Block { low: self.low ^ rhs.low, high: self.high ^ rhs.high };
+    }
+}
+
+internal struct State {
+    internal s0: u64,
+    internal s1: u64,
+    internal s2: u64,
+    internal s3: u64,
+    internal s4: u64,
+}
+
+impl State {
+    /// The part of the state that blocks go in and out of.
+    internal fn rate(&self) -> Block {
+        return Block { low: self.s0, high: self.s1 };
+    }
+
+    internal fn absorb(&mut self, block: Block) {
+        self.s0 ^= block.low;
+        self.s1 ^= block.high;
+    }
+
+    /// Ascon-p[rounds] (§3).
+    internal fn permute(&mut self, rounds: i32)
+        contract rounds <= 16
+    {
+        let mut x0 = self.s0;
+        let mut x1 = self.s1;
+        let mut x2 = self.s2;
+        let mut x3 = self.s3;
+        let mut x4 = self.s4;
+        for let i of 16 - rounds..<16 {
+            x2 ^= ROUND_CONSTANTS[i];
+
+            // Equation 7, with its terms gathered: no table, which an index
+            // would read by a secret.
+            let y0 = x3 ^ x2 ^ x0 ^ (x1 & ~(x4 ^ x2 ^ x0));
+            let y1 = x4 ^ x0 ^ (x3 & ~(x2 ^ x1)) ^ (x2 | x1);
+            let y2 = ~(x2 ^ x1 ^ (x4 & ~x3));
+            let y3 = x2 ^ x1 ^ x0 ^ ((x4 ^ x3) & ~x0);
+            let y4 = x3 ^ (x4 & ~x1) ^ (x1 & ~x0);
+
+            // Equations 8 to 12.
+            x0 = y0 ^ rotate_right(y0, 19) ^ rotate_right(y0, 28);
+            x1 = y1 ^ rotate_right(y1, 61) ^ rotate_right(y1, 39);
+            x2 = y2 ^ rotate_right(y2, 1) ^ rotate_right(y2, 6);
+            x3 = y3 ^ rotate_right(y3, 10) ^ rotate_right(y3, 17);
+            x4 = y4 ^ rotate_right(y4, 7) ^ rotate_right(y4, 41);
+        }
+        self.s0 = x0;
+        self.s1 = x1;
+        self.s2 = x2;
+        self.s3 = x3;
+        self.s4 = x4;
+    }
+}
+
+fn rotate_right(x: u64, n: u64) -> u64 {
+    return x >> n | x << (64 - n);
+}

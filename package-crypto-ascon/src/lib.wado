@@ -1,3 +1,177 @@
-pub fn add(a: i32, b: i32) -> i32 {
-    return a + b;
+//! Authenticated encryption with Ascon-AEAD128 (NIST SP 800-232 §4).
+//!
+//! `seal` encrypts a message and `open` gives it back, if nobody altered it.
+//! Each message is sealed under a fresh random nonce, which travels with it.
+//!
+//! A sealed message is the nonce (16 bytes), the ciphertext, as long as the
+//! message, and the tag (16 bytes).
+
+use { bytes as random_bytes } from "core:secure_random";
+use { Random } from "wasi:random";
+use { Block, RATE, State } from "./state.wado";
+
+#[synopsis]
+test {
+    let key = AsconAead128Key::generate();
+    let sealed = key.seal(&"a secret", &"session/42");
+
+    assert key.open(&sealed, &"session/42") == Option::Some(b"a secret");
+    assert key.open(&sealed, &"session/43") matches { null };
+}
+
+/// The bytes of a key, of a nonce and of a tag.
+global BYTES: i32 = 16;
+
+/// The initial value (§4.1.1).
+global IV: u64 = 0x00001000808c0001;
+
+/// A key that seals messages and opens them. It is for nothing else (§4.3, R1).
+pub struct AsconAead128Key {
+    #[secret]
+    key: Block,
+}
+
+impl AsconAead128Key {
+    pub fn generate() -> AsconAead128Key with Random {
+        return AsconAead128Key::from_bytes(&random_bytes(BYTES)).unwrap();
+    }
+
+    /// The key these 16 bytes are, or `null` for any other number of them. They
+    /// come from a cryptographic random source, never from a password.
+    pub fn from_bytes<K: AsByteSlice>(key: &K) -> Option<AsconAead128Key> {
+        let key = key.as_byte_slice();
+        if key.len() != BYTES {
+            return null;
+        }
+        return Option::Some(AsconAead128Key { key: Block::read(key) });
+    }
+
+    /// The key as 16 bytes. They are the secret itself.
+    pub fn to_bytes(&self) -> ByteList {
+        return self.key.to_bytes();
+    }
+
+    /// `message` encrypted, with a tag over it and `associated_data`.
+    ///
+    /// `associated_data` is not encrypted and is not in the result. `open` must
+    /// be given the same bytes, so it says what the message is for: a message
+    /// sealed for one purpose does not open for another.
+    pub fn seal<M: AsByteSlice, A: AsByteSlice>(&self, message: &M, associated_data: &A) -> ByteList with Random {
+        let nonce = random_bytes(BYTES);
+        let [ciphertext, tag] = self.encrypt(&nonce, &message, &associated_data);
+        let mut sealed = nonce;
+        sealed.extend(&ciphertext);
+        sealed.extend(&tag);
+        return sealed;
+    }
+
+    /// The message `sealed` holds, or `null` where this key did not seal it with
+    /// this `associated_data`, or where it was altered since.
+    pub fn open<S: AsByteSlice, A: AsByteSlice>(&self, sealed: &S, associated_data: &A) -> Option<ByteList> {
+        let sealed = sealed.as_byte_slice();
+        let tag_at = sealed.len() - BYTES;
+        if tag_at < BYTES {
+            return null;
+        }
+        let [message, tag] = self.decrypt(
+            &sealed.slice(0, BYTES),
+            &sealed.slice(BYTES, tag_at),
+            &associated_data,
+        );
+        if !eq_constant_time(&tag, &sealed.slice(tag_at, sealed.len())) {
+            return null;
+        }
+        return Option::Some(message);
+    }
+
+    /// The ciphertext and the tag (Algorithm 3).
+    internal fn encrypt<N: AsByteSlice, M: AsByteSlice, A: AsByteSlice>(
+        &self,
+        nonce: &N,
+        message: &M,
+        associated_data: &A,
+    ) -> [ByteList, ByteList] {
+        let message = message.as_byte_slice();
+        let mut state = self.start(nonce.as_byte_slice(), associated_data.as_byte_slice());
+        let mut ciphertext = ByteList::with_capacity(message.len());
+
+        let tail = message.len() - message.len() % RATE;
+        for let mut at = 0; at < tail; at += RATE {
+            state.absorb(Block::read(message.slice(at, at + RATE)));
+            state.rate().write(&mut ciphertext, RATE);
+            state.permute(8);
+        }
+        state.absorb(Block::padded(message.slice(tail, message.len())));
+        state.rate().write(&mut ciphertext, message.len() - tail);
+
+        return [ciphertext, self.finish(&mut state)];
+    }
+
+    /// The plaintext, and the tag that the ciphertext must carry for the
+    /// plaintext to be released (Algorithm 4).
+    ///
+    /// The state takes in the ciphertext, which is what it holds once the
+    /// plaintext is added to it.
+    internal fn decrypt<N: AsByteSlice, C: AsByteSlice, A: AsByteSlice>(
+        &self,
+        nonce: &N,
+        ciphertext: &C,
+        associated_data: &A,
+    ) -> [ByteList, ByteList] {
+        let ciphertext = ciphertext.as_byte_slice();
+        let mut state = self.start(nonce.as_byte_slice(), associated_data.as_byte_slice());
+        let mut message = ByteList::with_capacity(ciphertext.len());
+
+        let tail = ciphertext.len() - ciphertext.len() % RATE;
+        for let mut at = 0; at < tail; at += RATE {
+            let block = state.rate() ^ Block::read(ciphertext.slice(at, at + RATE));
+            block.write(&mut message, RATE);
+            state.absorb(block);
+            state.permute(8);
+        }
+        let last = state.rate() ^ Block::read(ciphertext.slice(tail, ciphertext.len()));
+        last.write(&mut message, ciphertext.len() - tail);
+        state.absorb(Block::padded(message.slice(tail, message.len()) as ByteSlice));
+
+        return [message, self.finish(&mut state)];
+    }
+
+    /// Initialization, and the associated data.
+    fn start(&self, nonce: ByteSlice, associated_data: ByteSlice) -> State
+        contract nonce.len() == BYTES
+    {
+        let nonce = Block::read(nonce);
+        let mut state = State {
+            s0: IV,
+            s1: self.key.low,
+            s2: self.key.high,
+            s3: nonce.low,
+            s4: nonce.high,
+        };
+        state.permute(12);
+        state.s3 ^= self.key.low;
+        state.s4 ^= self.key.high;
+
+        if !associated_data.is_empty() {
+            let tail = associated_data.len() - associated_data.len() % RATE;
+            for let mut at = 0; at < tail; at += RATE {
+                state.absorb(Block::read(associated_data.slice(at, at + RATE)));
+                state.permute(8);
+            }
+            state.absorb(Block::padded(associated_data.slice(tail, associated_data.len())));
+            state.permute(8);
+        }
+        // The last bit of the state, which is the most significant of its word.
+        state.s4 ^= 1 as u64 << 63;
+        return state;
+    }
+
+    /// Finalization, which gives the tag.
+    fn finish(&self, state: &mut State) -> ByteList {
+        state.s2 ^= self.key.low;
+        state.s3 ^= self.key.high;
+        state.permute(12);
+        let tag = Block { low: state.s3, high: state.s4 } ^ self.key;
+        return tag.to_bytes();
+    }
 }

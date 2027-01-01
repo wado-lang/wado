@@ -41,7 +41,7 @@ value is public.
 
 ## Architecture
 
-- The modular layer does arithmetic modulo a 256-bit prime. A type parameter
+- The modular layer does arithmetic modulo a 384-bit prime. A type parameter
   names the prime, so a coordinate and a scalar do not mix.
 - The curve layer adds and multiplies points.
 - The keys are the public surface. They hold the signature scheme, the nonce and

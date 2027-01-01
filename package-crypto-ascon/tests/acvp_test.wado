@@ -1,0 +1,77 @@
+// NIST's own vectors, those whose lengths are whole bytes.
+
+use { AsconAead128Key } from "../src/lib.wado";
+use { from_hex } from "./hex.wado";
+use { from_string } from "core:json";
+
+#[wire(name_policy = "camelCase")]
+struct Vectors {
+    test_groups: List<Group>,
+}
+
+#[wire(name_policy = "camelCase")]
+struct Group {
+    supports_nonce_masking: bool,
+    tests: List<Case>,
+}
+
+#[wire(name_policy = "camelCase")]
+struct Case {
+    tc_id: i32,
+    /// Absent where the case encrypts, which always succeeds.
+    test_passed: bool = true,
+    key: String,
+    nonce: String,
+    /// The key that masks the nonce (§4.2.2).
+    second_key: String = "",
+    ad: String,
+    pt: String,
+    ct: String,
+    tag: String,
+    /// In bits, and not always whole bytes.
+    tag_len: i32,
+}
+
+test "every vector is judged as NIST judges it" {
+    let vectors = from_string::<Vectors>(#include_str("./acvp/ascon_aead128.json")).unwrap();
+    let mut accepted = 0;
+    let mut refused = 0;
+    for let group of &vectors.test_groups {
+        for let case of &group.tests {
+            let key = AsconAead128Key::from_bytes(&from_hex(case.key)).unwrap();
+            let mut nonce = from_hex(case.nonce);
+            if group.supports_nonce_masking {
+                let mask = from_hex(case.second_key);
+                for let i of 0..<nonce.len() {
+                    nonce[i] ^= mask[i];
+                }
+            }
+            let ad = from_hex(case.ad);
+            let ct = from_hex(case.ct);
+
+            let [plaintext, tag] = key.decrypt(&nonce, &ct, &ad);
+            let same = same_bits(&tag, &from_hex(case.tag), case.tag_len);
+            assert same == case.test_passed, `${case.tc_id}`;
+            if !same {
+                refused += 1;
+                continue;
+            }
+            assert plaintext == from_hex(case.pt), `${case.tc_id}`;
+            assert key.encrypt(&nonce, &plaintext, &ad) == [ct, tag], `${case.tc_id}`;
+            accepted += 1;
+        }
+    }
+    assert [accepted, refused] == [11, 3];
+}
+
+/// Whether the first `bits` bits are the same. A byte's first bit is its least
+/// significant one (Appendix A.1).
+fn same_bits(a: &ByteList, b: &ByteList, bits: i32) -> bool {
+    for let i of 0..<bits {
+        let shift = (i % 8) as u8;
+        if (a[i / 8] ^ b[i / 8]) >> shift & 1 != 0 {
+            return false;
+        }
+    }
+    return true;
+}

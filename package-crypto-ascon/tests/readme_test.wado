@@ -1,0 +1,12 @@
+use { AsconAead128Key } from "wado-lang:crypto-ascon";
+
+test "seals a message and opens it" {
+    let key = AsconAead128Key::generate();
+
+    // The second argument is not encrypted, only held to what sealed it.
+    let sealed = key.seal(&"a secret", &"session/42");
+
+    let opened = key.open(&sealed, &"session/42").unwrap();
+    assert String::from_utf8(opened) == "a secret";
+    assert key.open(&sealed, &"session/43") matches { null };
+}
