@@ -585,18 +585,10 @@ impl Uses<'_, '_> {
             // A desugaring's temporary, here and above, stands for the borrow
             // in the statements after it.
             TirStmtKind::Let {
-<<<<<<< HEAD
                 value: Some(value),
                 local_index,
                 ..
-            } if stmt.source.is_none() => {
-||||||| f216053bd991
-                value: Some(value), ..
-            } if stmt.source.is_none() => {
-=======
-                value: Some(value), ..
             } if !stmt.written => {
->>>>>>> origin/main
                 self.value(value);
                 self.declared.insert(*local_index);
                 if self.open.len() > outer {

@@ -1767,7 +1767,7 @@ fn elab_operands<'e>(
     for (at, operand) in operands.iter_mut().enumerate() {
         elab_expr(operand, consuming, cx);
         if last_leaving.is_some_and(|last| at < last) && held(operand, cx) {
-            holders.push(spill_temporary(operand, Lifetime::Owner, cx));
+            holders.push(spill_temporary(operand, cx));
         } else if last_leaving == Some(at) {
             let handed_on = holders.drain(..).map(empty_place).collect();
             append_expr_drops(operand, handed_on, cx);

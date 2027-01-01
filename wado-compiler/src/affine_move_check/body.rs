@@ -1133,7 +1133,7 @@ impl<'t, 's> Walker<'t, 's> {
             }
             TirStmtKind::Expr(value)
             | TirStmtKind::TaskReturn { value }
-            | TirStmtKind::Yield { value } => {
+            | TirStmtKind::Yield { value, .. } => {
                 self.walk(value);
                 false
             }
@@ -1147,28 +1147,11 @@ impl<'t, 's> Walker<'t, 's> {
                 }
                 true
             }
-<<<<<<< HEAD
-            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value, .. } => {
-                self.walk_value(value);
-                false
-            }
             TirStmtKind::WalkLoop { call, lent, body } => {
-                self.walk_value(call);
-                let owners = self.owners_of(call);
-                let binding = Var::Local {
-                    frame: self.frame,
-                    index: *lent,
-                };
-                self.visit_loop(body, Some((binding, owners)))
+                self.walk(call);
+                self.visit_loop(body, Some(self.own_var(*lent)))
             }
             TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
-||||||| f216053bd991
-            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
-                self.walk_value(value);
-                false
-            }
-=======
->>>>>>> origin/main
             TirStmtKind::If {
                 condition,
                 then_block,

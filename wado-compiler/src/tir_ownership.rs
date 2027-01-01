@@ -208,69 +208,15 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                     self.expr(value, Mode::Consume);
                 }
             }
-<<<<<<< HEAD
-            TirStmtKind::LetDestructure { value, .. } => {
-                let mode = self.expected(value);
-                self.expr(value, mode);
-            }
-            // `let _ = value` discards what a statement would take.
-            TirStmtKind::Expr(value) => {
-                let mode = if value.marks().kept {
-                    self.expected(value)
-                } else {
-                    Mode::Discard
-                };
-                self.expr(value, mode);
-            }
-            TirStmtKind::Return { value } => {
-                if let Some(value) = value {
-                    let mode = self.expected(value);
-                    self.expr(value, mode);
-                }
-            }
-            TirStmtKind::Yield { value, leave } => {
-                assert!(leave.stmts.is_empty(), "drops are elaborated after this");
-                let mode = self.expected(value);
-                self.expr(value, mode);
-            }
+            TirStmtKind::LetDestructure { value, .. }
+            | TirStmtKind::Yield { value, .. }
+            | TirStmtKind::TaskReturn { value } => self.expr(value, Mode::Consume),
+            TirStmtKind::Expr(value) => self.expr(value, Mode::Discard),
             TirStmtKind::WalkLoop { call, body, .. } => {
-                let mode = self.expected(call);
-                self.expr(call, mode);
+                self.expr(call, Mode::Consume);
                 self.valued_block(body, Mode::Discard);
             }
             TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
-            TirStmtKind::TaskReturn { value } => self.expr(value, Mode::Consume),
-||||||| f216053bd991
-            TirStmtKind::LetDestructure { value, .. } => {
-                let mode = self.expected(value);
-                self.expr(value, mode);
-            }
-            // `let _ = value` discards what a statement would take.
-            TirStmtKind::Expr(value) => {
-                let mode = if value.marks().kept {
-                    self.expected(value)
-                } else {
-                    Mode::Discard
-                };
-                self.expr(value, mode);
-            }
-            TirStmtKind::Return { value } => {
-                if let Some(value) = value {
-                    let mode = self.expected(value);
-                    self.expr(value, mode);
-                }
-            }
-            TirStmtKind::Yield { value } => {
-                let mode = self.expected(value);
-                self.expr(value, mode);
-            }
-            TirStmtKind::TaskReturn { value } => self.expr(value, Mode::Consume),
-=======
-            TirStmtKind::LetDestructure { value, .. }
-            | TirStmtKind::Yield { value }
-            | TirStmtKind::TaskReturn { value } => self.expr(value, Mode::Consume),
-            TirStmtKind::Expr(value) => self.expr(value, Mode::Discard),
->>>>>>> origin/main
             TirStmtKind::Break { label, value } => {
                 if let Some(value) = value {
                     let target = self

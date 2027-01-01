@@ -3724,29 +3724,9 @@ impl<'a> Reify<'a> {
         let iter_var = minted_name("iter", unique_id);
         let label = minted_name("for_of", unique_id);
 
-<<<<<<< HEAD
-        let mut operand = self.reify_expr(&for_of.iterable, ctx, None);
+        let operand = self.reify_expr(&for_of.iterable, ctx, None);
         let mut frame = ctx.enter_loop();
         let ctx = &mut *frame;
-        if operand.type_id != info.operand_type {
-            operand = self.unwrapped_reference(operand);
-            assert_eq!(
-                operand.type_id, info.operand_type,
-                "only a newtype over a reference walks as another type"
-            );
-        }
-||||||| f216053bd991
-        let mut operand = self.reify_expr(&for_of.iterable, ctx, None);
-        if operand.type_id != info.operand_type {
-            operand = self.unwrapped_reference(operand);
-            assert_eq!(
-                operand.type_id, info.operand_type,
-                "only a newtype over a reference walks as another type"
-            );
-        }
-=======
-        let operand = self.reify_expr(&for_of.iterable, ctx, None);
->>>>>>> origin/main
         let iter_type = info.iter_type;
         let mut prefix = Vec::new();
         let walked = if let Some(walk) = info.in_place {
