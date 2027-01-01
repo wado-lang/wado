@@ -30,6 +30,23 @@ fn main() {
                 "<start_of_turn>user\nWhat is the capital of France?<end_of_turn>\n<start_of_turn>model\n",
             ],
         ),
+        // It adds no `<bos>`, which the text spells.
+        "gemma4-e2b" => (
+            dir.join("build/tokenizer.json"),
+            true,
+            &[
+                "<bos>Hello, my name is",
+                "  two leading spaces, and three   inside",
+                "trailing spaces   ",
+                "tab\there\nnewline\n\nblank line",
+                "digits 12345 and 3.14 and x2",
+                "punctuation!!! ...?? (braces) [brackets] {curly} <angle> #hash @at",
+                "日本語のテキスト",
+                "emoji 😀👍🏽 done",
+                "rare 𝔘𝔫𝔦𝔠𝔬𝔡𝔢 and \u{1} control",
+                "<bos><|turn>user\nWhat is the capital of France?<turn|>\n<|turn>model\n",
+            ],
+        ),
         "gpt-oss-20b" => (
             dir.join("build/tokenizer.json"),
             false,

@@ -349,6 +349,11 @@ test "an extent grows with a symbol it reads only through terms that rise with i
     assert m.grows_with(&name);
     assert Poly::min_of(&n, &c(8), &ORIGIN).grows_with(&name);
     assert Poly::ceil_div(&n, &c(2), &ORIGIN).grows_with(&name);
+    let last = |count: Poly| minus(n, Poly::max_of(&minus(n, count), &c(0), &ORIGIN));
+    assert last(c(2)).grows_with(&name);
+    assert last(m).grows_with(&name);
+    assert last(m).grows_with(&"M");
+    assert !minus(c(8), Poly::max_of(&n, &c(2), &ORIGIN)).grows_with(&name);
     assert !minus(c(8), n).grows_with(&name);
     assert !Poly::ceil_div(&c(8), &n, &ORIGIN).grows_with(&name);
     assert !Poly::wrapped32(&times(n, c(3_000_000_000)), &ORIGIN).grows_with(&name);

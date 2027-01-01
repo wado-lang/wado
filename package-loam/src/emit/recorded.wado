@@ -8,7 +8,7 @@ use { Checked } from "../infer.wado";
 use { Poly } from "../poly.wado";
 use { Crossed, ProgramArguments } from "./arguments.wado";
 use { Caller } from "./checks.wado";
-use { EntryLengths, at_capacities } from "./entry.wado";
+use { EntryLengths, at_capacities, fitted_axes } from "./entry.wado";
 use { Crossing, scopes_owed } from "./prepared.wado";
 use { Carrier, EmitError, GrownLength, Names, Symbols } from "./symbols.wado";
 
@@ -106,7 +106,11 @@ internal fn emit_least_extents(
                 "[]";
             }
         } else {
-            capacities.spell_shape(&checked.shapes[a.tensor])?;
+            let mut polys = checked.shapes[a.tensor].polys();
+            for let [axis, present] of fitted_axes(&a.tensor, &grown, &padded) {
+                polys[axis] = present;
+            }
+            capacities.spell_polys(&polys)?;
         });
     }
     symbols.use_what(&capacities);

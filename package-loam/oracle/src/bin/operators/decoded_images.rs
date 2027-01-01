@@ -5,6 +5,9 @@ use loam_oracle::model::{FLOAT, INT64, Node, UINT8, node};
 
 use super::{Spec, floats, int64, ints, s, to};
 
+/// The nodes that read the image of the name given.
+type Step<'a> = &'a dyn Fn(&str) -> Vec<Node>;
+
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     let file: Vec<i64> = b"P6 2 1 255\n\x00\x33\x66\x99\xcc\xff"
         .iter()
@@ -49,11 +52,10 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
         ]
     };
     let sizes = ("SIZES", int64(&[3], &[2, 3, 3]));
-    let steps: [(&str, _, &dyn Fn(&str) -> Vec<Node>); 2] = [
-        ("ImageDecoderPrepared", most, &prepared),
+    for (name, init, step) in [
+        ("ImageDecoderPrepared", most, &prepared as Step),
         ("ImageDecoderResized", sizes, &resized),
-    ];
-    for (name, init, step) in steps {
+    ] {
         let mut nodes = read_by(None);
         nodes.extend(step("image"));
         add(

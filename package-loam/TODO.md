@@ -123,10 +123,9 @@ beside the roadmap and holds no item up.
      right; a mask with a zero before a one is held to nothing.
    - `MatMulNBits`, without `g_idx` or a prepacked weight.
    - `MatMulNBitsMlp`, `MatMulNBitsQkv` and their forms with adapters, only
-     through `silu`, and without a flattened list of scales. The
-     documentation states no default for the `epsilon` of `MatMulNBitsQkv`,
-     `MatMulNBitsQLoRAMlp` or `MatMulNBitsQLoRAQkv`, so a node of theirs that
-     normalizes gives it. Nor does it for the `block_size` and the
+     through `silu`. The documentation states no default for the `epsilon` of
+     `MatMulNBitsQkv`, `MatMulNBitsQLoRAMlp` or `MatMulNBitsQLoRAQkv`, so a
+     node of theirs that normalizes gives it. Nor does it for the `block_size` and the
      `lora_block_size` of the forms with adapters, `MatMulNBitsQLoRA` among
      them, which a node gives too.
    - `MultiHeadLatentAttention`, without a `scale` of 0.
@@ -402,9 +401,9 @@ Work no roadmap item holds yet. It is unordered.
   chooses, and a pass reads only the rows it gathers. Finished when Gemma 4
   E2B's per-layer embedding, which has more elements than a `List` holds,
   serves its rows with the host holding none of the rest.
-- Gemma 4 E2B. Finished when `example/gemma4-e2b/` continues a prompt
-  with the tokens onnxruntime picks, under `wado run-webgpu` from
-  onnx-community's `q4` export, with no line that names a layer.
+- Gemma 4 E2B's speed on a device. Finished when a token of
+  `example/gemma4-e2b/webgpu.wado` takes no longer than onnxruntime's WebGPU
+  backend takes, by the table in its `README.md`.
 - The speed at which a weight reaches the device. `wado run-webgpu` moves
   a checkpoint's bytes from a file into a device buffer through
   `wasi:filesystem` and `write-buffer-with-copy`, and that speed sets what a

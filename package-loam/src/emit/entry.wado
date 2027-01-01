@@ -4,6 +4,7 @@
 use { HashSet } from "core:collections";
 use { FnSpec, wado } from "wado-lang:wadopoet";
 use { CoreNode } from "../core.wado";
+use { least_length, measures } from "../given_length.wado";
 use { Graph } from "../graph.wado";
 use { BACKEND_PARAM, CACHE, CHOSEN, LENGTHS } from "../idents.wado";
 use { Checked } from "../infer.wado";
@@ -86,7 +87,9 @@ internal fn prepared_entry(
     // may hold no length the arithmetic gives.
     for let vi of &taken {
         let ident = names.get(&vi.name);
-        if !caller.gives_seed(&vi.name) {
+        if let Some(number) = measures(&vi.name) {
+            spec.add_param({ name: names.get(&number), type: "&Tensor<i64, []>" });
+        } else if !caller.gives_seed(&vi.name) {
             spec.add_param({ name: ident, type: `&${tensor_type(&checked, &vi.name)}` });
         }
         for let [i, axis] of shapes[vi.name].axes.into_iter().enumerate() {
@@ -242,7 +245,8 @@ fn uploaded_lengths(
 }
 
 /// An entry's body: the line `seed` that holds the seed, where it takes one,
-/// then the checks, as a binding reads an extent they check is there.
+/// and a tensor as long as each input whose number is a length, then the
+/// checks, as a binding reads an extent they check is there.
 internal fn entry_lines(
     context: &EntryContext,
     symbols: &Symbols,
@@ -253,6 +257,14 @@ internal fn entry_lines(
     let mut all: List<String> = [];
     if let Some(line) = seed {
         all.push(line);
+    }
+    for let vi of &context.graph.inputs {
+        if let Some(number) = measures(&vi.name) {
+            let least = least_length(&context.checked.shapes[vi.name].axes[0].extent);
+            all.push(
+                wado`let ${names.get(&vi.name)} = given_length("${number}", ${names.get(&number)}.data[0], ${least})?;`,
+            );
+        }
     }
     all.extend(
         &input_checks(
@@ -363,8 +375,18 @@ fn weight_names(graph: &Graph<CoreNode>, kept: &List<String>, experts: &ExpertPl
     return weights;
 }
 
-/// The fits `fitted_fields` takes for the cache: each grown axis whose length
-/// is padded, to its present's capacity.
+/// The axes the past `past` is fitted along before a program takes it, each
+/// grown and padded, and the present's extent each reaches.
+internal fn fitted_axes(past: &String, grown: &List<GrownLength>, padded: &List<String>) -> List<[i32, Poly]> {
+    return grown
+        .into_iter()
+        .filter(|g| g.grown.past == past && padded.contains(&g.grown.symbol))
+        .map(|g| [g.grown.axis, g.grown.present])
+        .collect();
+}
+
+/// The fits `fitted_fields` takes for the cache: each of [`fitted_axes`], to
+/// its present's capacity.
 fn fits_at_capacities(
     crossing: &Crossing,
     grown: &List<GrownLength>,
@@ -374,10 +396,8 @@ fn fits_at_capacities(
     let mut fields: List<String> = [];
     for let [past, _] of crossing.pairs {
         let mut fits: List<String> = [];
-        for let { grown: g, .. } of grown {
-            if g.past == past && padded.contains(&g.symbol) {
-                fits.push(`[${g.axis}, ${capacities.spell_extent(&g.present)?}]`);
-            }
+        for let [axis, present] of fitted_axes(&past, &grown, &padded) {
+            fits.push(`[${axis}, ${capacities.spell_extent(&present)?}]`);
         }
         fields.push(`[${fits.join(", ")}]`);
     }
