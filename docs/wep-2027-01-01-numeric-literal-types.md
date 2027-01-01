@@ -1,6 +1,6 @@
 # WEP: The Type of a Numeric Literal
 
-Status: open. This states the problem. No answer is chosen yet.
+Status: not implemented yet.
 
 ## Context
 
@@ -58,18 +58,6 @@ test {
 }
 ```
 
-### What an answer must keep
-
-- `let x: T = lit` and `T::from(lit)` mean one conversion, and agree.
-- Adding an impl never silently changes which one an existing call means, and
-  nothing ranks one argument list above another
-  ([Argument Selection](./wep-2026-12-26-argument-selection.md)). So a default
-  type may complete a call but not choose an impl.
-- No expression but a literal converts implicitly.
-- A literal's range is checked at compile time, and a float literal is rounded
-  once, from its decimal text.
-- `{ n: 1 } as Value` builds a `Value`.
-
 ### How other languages answer
 
 - Rust gives a literal a type variable, and the default type completes it last.
@@ -77,9 +65,168 @@ test {
   `From<i32>` and is an error.
 - Swift gives each type a say, through `ExpressibleByIntegerLiteral`. Haskell
   does through `fromInteger`.
+- Swift turns a float literal into a binary float before the type sees it, so
+  Foundation's `Decimal` reads `3.133` as `3.132999999999999488`. For integers it
+  later added `StaticBigInt`
+  ([SE-0368](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0368-staticbigint.md)),
+  since a type wider than the standard library's could not take its own
+  literals.
 - Go and Zig give the literal a type of its own with arbitrary precision, an
   untyped constant and `comptime_int`.
 
+## Decision
+
+### A numeric literal is its text
+
+The prelude declares a type for each kind of numeric literal:
+
+```wado
+pub type IntLiteral = String;
+pub type FloatLiteral = String;
+```
+
+The value is the text, so no type is too wide or too precise to read it. An
+`f128` or a decimal type added later needs nothing from the literal.
+
+| Written   | Type           | Text       |
+| --------- | -------------- | ---------- |
+| `1_000`   | `IntLiteral`   | `"1000"`   |
+| `0xFF`    | `IntLiteral`   | `"255"`    |
+| `-5`      | `IntLiteral`   | `"-5"`     |
+| `1.50`    | `FloatLiteral` | `"1.50"`   |
+| `1_000.5` | `FloatLiteral` | `"1000.5"` |
+
+- An integer's text is decimal, and matches `-?(0|[1-9][0-9]*)`. `-0` keeps its
+  sign, which a float target reads.
+- A float's text is what was written, without its `_`. `1.50` and `1.5` stay
+  apart, since a decimal type may tell them apart.
+- A leading `-` is part of the literal.
+
+A newtype holds no invariant, so `"abc" as IntLiteral` is admitted, and the
+`from` that reads it traps. The form above is the clause the types carry once
+they become [refined types](./wep-2026-10-25-refined-types.md).
+
+### One conversion
+
+> A numeric literal converts to the type `T` as `T::from(lit)`, whether or not
+> the `from` is written.
+
+`String`, `Array` and `null` literals follow this rule already. It replaces the
+two rules numbers have, literal typing and the default type taken on the way to
+`From`.
+
+Every built-in number type converts from the literals it reads:
+
+- Each integer type implements `From<IntLiteral>`.
+- Each float type implements `From<IntLiteral>` and `From<FloatLiteral>`.
+
+Where nothing is expected, an integer literal is an `i32` and a float literal an
+`f64`. So `let x = 42` is an `i32`, and no type parameter is ever solved to a
+literal type.
+
+### The literal's own type comes first
+
+A literal argument is passed at its own type where an impl takes that type.
+Only where none does is it read as one of the types it converts to, and then
+[Argument Selection](./wep-2026-12-26-argument-selection.md) decides as it does
+for any argument.
+
+| Call                                 | Impl                                  |
+| ------------------------------------ | ------------------------------------- |
+| `f64::from(1.5)`                     | `From<FloatLiteral>`, not `From<f32>` |
+| `u64::from(3)`                       | `From<IntLiteral>`                    |
+| `W::from(42)`, `W` with `From<i64>`  | `From<i64>`                           |
+| the same, with `From<i32>` beside it | error: ambiguous                      |
+| `let w: W = 42`                      | as `W::from(42)`, in both cases       |
+
+This comes before the nearest link of a newtype chain is asked for. With
+`type Meters = f64` and an `impl From<i64> for Meters`, `Meters::from(3)` is the
+`From<IntLiteral>` inherited from `f64`, as `let m: Meters = 3` is. An author who
+wants another reading writes `impl From<IntLiteral> for Meters`.
+
+Where no impl takes the literal's own type, a tie is an error at a newtype as it
+is at its base. `Pouch::pick(1)` above is as ambiguous as `Bag::pick(1)`.
+
+The order has a price. Adding `From<IntLiteral>` to a type that has `From<i64>`
+moves `T::from(3)` to the new impl with no diagnostic, which argument selection
+promises never happens. Literals are the one exception. Without it `f64::from(1.5)`
+could not choose among the floats that widen to `f64`.
+
+### A number is converted at compile time
+
+A literal converted to a built-in number type, or to a newtype over one, is a
+constant of that type at every optimization level. A literal out of the type's
+range is a compile error. This is part of the language, not an optimization.
+
+The compiler does not run the `from` to get there. It converts the text with
+logic of its own, the one it types literals with today, so the rule adds no
+compile time:
+
+- Where the target is known at the literal, type checking converts it, and
+  reports the range error there.
+- Where the target is a type parameter, lowering converts it once the parameter
+  is settled, by the same function.
+
+A conversion to any other type is an ordinary call of its `from`. The optimizer
+may fold it. Nothing promises that it does, so at `-O0` the text is read at run
+time, and a literal the type refuses traps.
+
+### Two implementations, held together by a test
+
+The compiler's conversion and the standard library's `from` must agree. They are
+two implementations of one rule, which is accepted for the compile time it
+saves. The library's reads the text with `from_str`, which the specification
+already requires to round as a literal does.
+
+`from_str` answers an infinity for a float past the type's range, where a literal
+is an error. The library's `from` traps there.
+
+A test gives one text to both and compares the results. The library's side takes
+its text through `builtin::black_box`, so the optimizer cannot fold it and the
+test means the same at every level. It covers:
+
+- every value of `i8` and `u8`
+- the smallest and the largest value of each other integer type, and the values
+  beside them
+- for each float type, halfway cases, subnormals, and the values around the
+  largest finite one
+- texts out of range, which one side refuses to compile and the other traps on
+
+## Consequences
+
+- `f64::from(1.5)`, `i64::from(3)`, `u8::from(3)` and `u16::from(300)` hold.
+- `let w: W = 42` holds for a type with `From<i64>` alone, and is an error for
+  one with both `From<i32>` and `From<i64>`, where it took the `i32` one.
+- `core:value::Value` implements `From<IntLiteral>` and `From<FloatLiteral>`, so
+  `let v: Value = 5_000_000_000` holds.
+- A `T: From<IntLiteral>` bound lets a generic body write `let x: T = 0`.
+
+## Roadmap
+
+Each step writes its rules into the specification in the same change.
+
+- [ ] The prelude has `IntLiteral` and `FloatLiteral`, and every built-in number
+  type implements `From` for them. The agreement test passes.
+- [ ] `T::from(lit)` and `let x: T = lit` take one path, and the literal's own
+  type comes first. The table in [Context](#tfromlit-and-let-x-t--lit-disagree)
+  has one column.
+- [ ] `core:value::Value` converts from the two literal types.
+- [ ] A literal at a type parameter converts through its bound, in lowering where
+  the target is a number.
+
+## Supersedes
+
+Once the roadmap lands:
+
+- [Literal Type Conversion Rules](./wep-2026-01-12-literal-type-conversion.md):
+  how a literal reaches its type. Its defaults, its range check and its refusal
+  of suffixes stay.
+- [Literal Coercion](./wep-2026-08-24-literal-from-array.md): that a number is
+  typed before `From` is asked, and takes its default type on the way.
+
 ## Known gaps
 
-- Which type a numeric literal has, and how that type reaches the others.
+- Which case of `Value` an integer literal past `i64` builds.
+- What a literal is at a blanket `impl<T: Display> From<T> for W`. `T` is never a
+  literal type, and nothing says whether it takes the default.
+- How a literal behaves in a pattern, where no `from` is written.
