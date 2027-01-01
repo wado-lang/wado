@@ -1673,13 +1673,13 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// `yield` outside the body of a projection.
+    /// `yield` outside the body of a projection or a walk.
     YieldOutsideProjection {
         span: Span,
     },
 
-    /// `return` or `?` in a handler method or a projection, which hands its
-    /// result over with `delivers`.
+    /// `return` or `?` in a handler method, a projection or a walk, which hands
+    /// its result over with `delivers`.
     ReturnsInstead {
         written: &'static str,
         delivers: ReturnKeyword,
@@ -4038,7 +4038,7 @@ pub(super) struct FunctionContext {
     /// Current function name for `#function` compile-time literal
     pub(super) function_name: String,
     /// The keyword the body hands its result over with: `resume` in a method of
-    /// an `impl Effect for Type` block, `yield` in a projection.
+    /// an `impl Effect for Type` block, `yield` in a projection or a walk.
     pub(super) delivers: ReturnKeyword,
     /// Whether the body is a walk's, which a bare `return` ends.
     pub(super) walks: bool,

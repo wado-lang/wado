@@ -280,6 +280,19 @@ pub(crate) fn call_type(
         .or(written)
 }
 
+/// The type of what a callee hands over, where a call of it has the type `call`
+/// and it lends as `lends` says: what [`call_type`] was given.
+pub(crate) fn handed_over_type(
+    call: TypeId,
+    lends: Option<RefKind>,
+    table: &RefCell<TypeTable>,
+) -> TypeId {
+    match lends {
+        Some(kind) => table.borrow_mut().make_ref_of(kind, call),
+        None => call,
+    }
+}
+
 /// The effect parameters `params` declare, `_` among them.
 pub(crate) fn own_effect_params(params: &[ast::GenericParam]) -> Vec<EffectParam> {
     params
@@ -803,11 +816,8 @@ impl DeclSig {
 
     /// The return type as the declaration writes it, `()` where it writes none.
     pub(crate) fn written_return(&self, type_table: &RefCell<TypeTable>) -> TypeId {
-        let ty = self.return_type.unwrap_or(TypeTable::UNIT);
-        match self.lends {
-            Some(kind) => type_table.borrow_mut().make_ref_of(kind, ty),
-            None => ty,
-        }
+        let call = self.return_type.unwrap_or(TypeTable::UNIT);
+        handed_over_type(call, self.lends, type_table)
     }
 
     /// Fill the signature's slots with `type_args`, positionally.

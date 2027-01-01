@@ -597,12 +597,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 &projections,
                 &renamed,
             );
-            let expected_return = match declared.sig.decl.lends {
-                Some(kind) => {
-                    (self.tysys.type_table.borrow_mut()).make_ref_of(kind, expected.return_type)
-                }
-                None => expected.return_type,
-            };
+            let expected_return = sig::handed_over_type(
+                expected.return_type,
+                declared.sig.decl.lends,
+                &self.tysys.type_table,
+            );
             // A closure bound is part of the signature: a caller through the
             // trait passes what the trait's bound admits.
             let closure_bounds: Vec<(SigPosition, TypeId, TypeId)> = declared

@@ -9,7 +9,7 @@ use crate::ast::{
     TaskReturnStmt, Type, WhileStmt, for_each_pattern_name,
 };
 use crate::compiler_host::CompilerHost;
-use crate::elaborator::sig::AssocConstSig;
+use crate::elaborator::sig::{AssocConstSig, handed_over_type};
 use crate::name::RefKind;
 use crate::tir::{InstancePattern, PackStep, PackWalk, ResolvedType, TirPattern, TypeId};
 use crate::tir_visitor::remap_local_reads;
@@ -2631,12 +2631,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         );
         if !is_enumerate && let Some(walk) = self.called_walk(actual_iterable) {
             self.record_desugar(for_of.id, DesugarKind::ForOfWalk);
-            let element = match self.tysys.callee_lends(walk) {
-                Some(kind) => {
-                    (self.tysys.type_table.borrow_mut()).make_ref_of(kind, iterable_type_id)
-                }
-                None => iterable_type_id,
-            };
+            let lends = self.tysys.callee_lends(walk);
+            let element = handed_over_type(iterable_type_id, lends, &self.tysys.type_table);
             self.resolve_turn_of(for_of, element, ctx);
             return;
         }

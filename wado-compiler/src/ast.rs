@@ -3530,7 +3530,7 @@ pub struct ExprStmt {
 }
 
 /// `return value;`, `resume value;` in an effect handler method, or `yield
-/// value;` in a projection. Each hands its value to the caller.
+/// value;` in a projection or a walk. Each hands its value to the caller.
 #[derive(Debug, Clone)]
 pub struct ReturnStmt {
     pub id: AstId,

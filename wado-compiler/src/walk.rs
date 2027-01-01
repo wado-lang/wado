@@ -1,11 +1,11 @@
 //! Puts the body of a walk where a loop calls it.
 //!
 //! A `for` over a walk reaches here as a [`TirStmtKind::WalkLoop`]. The loop
-//! becomes the walk's own body, with `{ let v = place; body }` where it yields
-//! `place`:
+//! becomes the walk's own body, with `{ let v = value; body }` where it yields
+//! `value`, a place it lends included:
 //!
 //! ```text
-//! $walk: { let params = args; …; $turn: { let v = place; body }; … }
+//! $walk: { let params = args; …; $turn: { let v = value; body }; … }
 //! ```
 //!
 //! A `break` of the loop breaks `$walk`, a `continue` breaks `$turn`, and a
@@ -268,7 +268,7 @@ impl Expand<'_, '_> {
 /// Runs the loop's `turn` where the walk's body yields.
 struct Splice<'e, 'a, 'l> {
     expand: &'e mut Expand<'a, 'l>,
-    /// The local `turn` reads the place lent from.
+    /// The local `turn` reads the element from.
     lent: u32,
     turn: TirBlock,
     /// How many times `turn` is written out already.
@@ -289,18 +289,18 @@ impl Splice<'_, '_, '_> {
         self.labels.pop();
     }
 
-    /// The loop's body, run on `place`, with `leave` ahead of each jump out of
-    /// the loop.
-    fn turn(&mut self, place: TirExpr, leave: TirBlock) -> TirStmtKind {
+    /// The loop's body, run on `yielded`, with `leave` ahead of each jump out
+    /// of the loop.
+    fn turn(&mut self, yielded: TirExpr, leave: TirBlock) -> TirStmtKind {
         let (name, type_id) = (self.expand.frame.local(self.lent)).expect("the loop binds it");
-        let span = place.span;
+        let span = yielded.span;
         let bound = TirStmt::new(
             TirStmtKind::Let {
                 name: name.to_string(),
                 local_index: self.lent,
                 is_mut: self.expand.frame.is_mut(self.lent),
                 type_id,
-                value: Some(place),
+                value: Some(yielded),
                 storage: LetStorage::Planned,
             },
             span,
@@ -320,7 +320,7 @@ impl Splice<'_, '_, '_> {
             copies: 0,
         }
         .visit_block(&mut turn);
-        // A jump in `place` is the walk's own, so the binding joins the turn
+        // A jump in `yielded` is the walk's own, so the binding joins the turn
         // once the loop's jumps are rewritten.
         turn.stmts.insert(0, bound);
         if self.copies > 0 {
