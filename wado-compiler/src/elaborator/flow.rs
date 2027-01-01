@@ -12,7 +12,7 @@
 
 use crate::ast::{
     AssignTarget, BinaryOp, Block, ClosureExpr, Condition, ConditionElement, Expr, ForStmt,
-    IdentExpr, IfExpr, LetStmt, MatchExpr, ReturnKeyword, Stmt, UnaryOp,
+    IdentExpr, IfExpr, LetStmt, LiteralMember, MatchExpr, ReturnKeyword, Stmt, UnaryOp,
 };
 use crate::token::Span;
 
@@ -450,8 +450,10 @@ impl<'a, T: ExprTypes, C: Check> Flow<'a, '_, T, C> {
                 self.exprs(chain.comparisons.iter().map(|c| &c.right));
             }
             Expr::StructLiteral(literal) => {
-                self.exprs(literal.fields.iter().map(|f| &f.value));
-                self.exprs(literal.spreads.iter().map(|s| &*s.expr));
+                self.exprs(literal.members().into_iter().map(|member| match member {
+                    LiteralMember::Field(_, field) => &field.value,
+                    LiteralMember::Spread(_, spread) => &*spread.expr,
+                }));
             }
             Expr::TupleLiteral(tuple) => self.exprs(&tuple.elements),
             Expr::TemplateString(template) => self.exprs(template.interpolations()),
