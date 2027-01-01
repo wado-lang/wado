@@ -183,7 +183,7 @@ impl P256PublicKey {
         let Some([x, _]) = sum.to_affine() else {
             return false;
         };
-        return (Scalar::reduce(x.to_bytes().as_byte_slice()) - r).is_zero();
+        return Scalar::reduce(x.to_bytes().as_byte_slice()) == r;
     }
 }
 
