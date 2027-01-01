@@ -27,8 +27,8 @@ use crate::tir::{
     capture_source_locals, for_each_binding,
 };
 use crate::tir_place::{
-    Step, base_through, borrowed, field_root, local_index, past_deref, root, root_local, step,
-    strip_casts,
+    Step, base_through, borrowed, field_root, is_given, local_index, past_deref, root, root_local,
+    step, strip_casts,
 };
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result, mentioned_locals};
 use crate::type_table::TypeTable;
@@ -2197,7 +2197,8 @@ impl<'a> Analyzer<'a> {
     ) {
         if record {
             self.hand_on(value, kept);
-            if is_call(value) || (!place_base && is_aggregate_literal(value)) {
+            let made = block_value(value);
+            if is_call(made) || (!place_base && is_aggregate_literal(made)) {
                 self.result_kept = Some(kept.clone());
             }
         }
@@ -2260,7 +2261,9 @@ impl<'a> Analyzer<'a> {
             }
             _ if root_local(stripped).is_some() => self.walk_expr(value, live, record),
             // A closure holds its captures as a call's result holds what it keeps.
-            _ if is_call(value) || matches!(stripped.kind, TirExprKind::Closure { .. }) => {
+            _ if is_call(block_value(value))
+                || matches!(block_value(stripped).kind, TirExprKind::Closure { .. }) =>
+            {
                 let kept = self.held_in(local);
                 self.walk_kept(value, &kept, false, live, record);
             }
@@ -3088,6 +3091,9 @@ impl<'a> Analyzer<'a> {
                 }
             }
         }
+        if record {
+            self.note_given(scrut, live);
+        }
         self.walk_scrutinee(scrut, &binds, live, record);
     }
 
@@ -3264,15 +3270,20 @@ impl<'a> Analyzer<'a> {
         self.taken_unreturned.insert(root);
     }
 
-    fn walk_expr(&mut self, expr: &'a TirExpr, live: &mut IndexSet<u32>, record: bool) {
-        // A place the source moves is taken whatever else reads its storage, so
-        // what reads it after this holds a copy.
-        if record
-            && expr.marks().moves
+    /// A place the source moves is taken whatever else reads its storage, so
+    /// what reads it after this, as `live` says, holds a copy.
+    fn note_given(&mut self, expr: &TirExpr, live: &IndexSet<u32>) {
+        if is_given(expr)
             && let Some(root) = root_local(expr)
         {
             self.give(root, live);
             self.given.insert(root);
+        }
+    }
+
+    fn walk_expr(&mut self, expr: &'a TirExpr, live: &mut IndexSet<u32>, record: bool) {
+        if record {
+            self.note_given(expr, live);
         }
         match &expr.kind {
             TirExprKind::Local { index, .. } => self.read(*index, expr, live, record),
@@ -3728,6 +3739,15 @@ fn as_materialize(expr: &TirExpr) -> Option<(u32, Option<u32>)> {
     }
 }
 
+/// The expression making what `expr` yields, past the blocks it ends. A backward
+/// walk of `expr` comes to it first.
+fn block_value(expr: &TirExpr) -> &TirExpr {
+    match &expr.kind {
+        TirExprKind::Block(block) => block.tail_expr().map_or(expr, block_value),
+        _ => expr,
+    }
+}
+
 /// Whether `expr` is a call, past the casts that hand its result on unchanged.
 fn is_call(expr: &TirExpr) -> bool {
     matches!(
@@ -3846,7 +3866,7 @@ impl MoveEligible {
     /// over the same storage, so it does not hide the read underneath it.
     pub fn is_move(&self, value: &TirExpr) -> bool {
         let value = strip_casts(value);
-        if value.marks().moves {
+        if is_given(value) {
             return true;
         }
         matches!(&value.kind, TirExprKind::Local { index, .. } if self.locals.contains(index))

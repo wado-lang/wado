@@ -516,6 +516,9 @@ examples there quote fixtures that compile.
   assignment, such as an `i32`, is an error.
 - `for let v of &mut t`, where `t` is a tuple, lends each element by `&`, so a
   write through `v` is an error.
+- A closure written as `&|…| …` is lent what a lent name it reads names, rather
+  than copying it. A write the same call makes to that place is then seen by
+  the closure, as in `self.index.find(&mut self.rows, &|i| self.same(i))`.
 - A function generic over `T` may copy what a `&T` lends it, so
   `fn keep<T>(x: &T) -> T { return x; }` hands back a closure that was only
   lent.

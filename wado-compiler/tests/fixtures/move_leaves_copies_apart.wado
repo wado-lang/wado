@@ -222,3 +222,51 @@ test "a parameter whose part the callee moves" {
     out[0].lines.push(2);
     assert slot matches { Some(page) && page.lines.len() == 1 };
 }
+
+test "a variable destructured as it moves" {
+    let book = Book { page: make(1), extra: make(2) };
+    let kept = book;
+    let { page, extra: _ } = move book;
+    let mut taken = page;
+    taken.lines.push(2);
+    assert kept.page.lines.len() == 1;
+
+    let pages = [make(1), make(2)];
+    let kept_pages = pages;
+    let [first_page, _] = move pages;
+    let mut taken_page = first_page;
+    taken_page.lines.push(2);
+    assert kept_pages.0.lines.len() == 1;
+
+    let slot: Option<Page> = Some(make(1));
+    let kept_slot = slot;
+    let Some(held) = move slot else { return; };
+    let mut taken_slot = held;
+    taken_slot.lines.push(2);
+    assert kept_slot matches { Some(p) && p.lines.len() == 1 };
+}
+
+trait Roll {
+    fn start(&self) -> i32;
+
+    fn roll(&self) -> [Page, Page] {
+        let mut page = make(self.start());
+        let mut add = || page.lines.push(2);
+        add();
+        let before = move page;
+        page = make(7);
+        return [before, page];
+    }
+}
+
+struct From3 {}
+impl Roll for From3 {
+    fn start(&self) -> i32 {
+        return 3;
+    }
+}
+
+test "a variable a trait's default assigns after its move" {
+    let rolled = From3 {}.roll();
+    assert rolled.0.lines[0] == 3 && rolled.1.lines[0] == 7;
+}

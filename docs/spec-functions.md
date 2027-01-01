@@ -1026,6 +1026,23 @@ rate = 10;
 assert scale(3) == 6;
 ```
 
+It copies what a lent name names too, so it may outlast the lend:
+
+<!-- {"fixture":"closure_reads_lent_name.wado"} -->
+
+```wado
+fn struct_kept(page: &Page) -> fn() -> i32 {
+    return || page.lines.len();
+}
+
+test "a struct" {
+    let mut page = make(1);
+    let count = struct_kept(&page);
+    page.lines.push(2);
+    assert count() == 1;
+}
+```
+
 It is lent each variable its body writes, one it also reads included:
 
 <!-- {"fixture":"spec_functions_capture.wado"} -->
