@@ -136,7 +136,9 @@ pub fn share_repeated(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
             continue;
         };
         let read: List<String> = operation.operands.into_iter().map(|t| alike.get(t).unwrap_or(t)).collect();
-        let results = computed.get_or_insert(`${op:?} ${read:?}`, operation.results);
+        // One that leaves out a result the other gives does not stand for it.
+        let given: List<bool> = operation.results.into_iter().map(|t| t != "").collect();
+        let results = computed.get_or_insert(`${op:?} ${read:?} ${given:?}`, operation.results);
         for let [i, result] of operation.results.into_iter().enumerate() {
             if results[i] != result {
                 first[result] = results[i];
