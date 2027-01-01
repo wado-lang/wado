@@ -6,10 +6,15 @@ skill says where each kind of file goes.
 - [`README.md`](./README.md) — the user manual.
 - [`docs/design.md`](./docs/design.md) — the design, the threat model, and what
   a new algorithm owes.
+- [`docs/conformance.md`](./docs/conformance.md) — every MUST of the
+  specifications and the test that holds it. A change to what `sign`, `verify` or
+  a JWK does changes its row.
 - [`TODO.md`](./TODO.md) — open work.
 
 The rules come from the specifications in `ref/`, and a rule in the code cites
-its section. No other implementation is read.
+its section. No other implementation is read. PyJWT may be run as a black box:
+each side signs for the other, and a token the two judge apart is settled by the
+specification.
 
 - `rfc7515.txt` — JSON Web Signature (JWS).
 - `rfc7517.txt` — JSON Web Key (JWK).
@@ -20,6 +25,9 @@ its section. No other implementation is read.
   is a JWT.
 
 Each is an unchanged copy from <https://www.rfc-editor.org/>.
+
+`tests/wycheproof/` holds two vector files unchanged, under their license, from
+<https://github.com/C2SP/wycheproof/tree/main/testvectors_v1>.
 
 ## Architecture
 

@@ -142,7 +142,6 @@ test "a date may have a fraction" {
 
 test "a token without dates is valid at any time" {
     assert refusal(`{}`, i64::MIN, i64::MAX) matches { null };
-    assert refusal(`{"exp":null,"nbf":null}`, i64::MAX) matches { null };
 }
 
 #[expect_trap]
@@ -153,13 +152,39 @@ test "a negative leeway is refused" {
 test "a payload that is not a claims set is malformed" {
     assert refusal(`not JSON`, 0) matches { Some(JwtError::Malformed) };
     assert refusal(`"joe"`, 0) matches { Some(JwtError::Malformed) };
-    assert refusal(`{"exp":"tomorrow"}`, 0) matches { Some(JwtError::Malformed) };
+    assert refusal(`[]`, 0) matches { Some(JwtError::Malformed) };
+    assert refusal(``, 0) matches { Some(JwtError::Malformed) };
+}
+
+test "a date that is not a number is malformed" {
+    for let date of [`"1000"`, `null`, `true`, `[1000]`, `{}`] {
+        assert refusal(`{"exp":${date}}`, 0) matches { Some(JwtError::Malformed) };
+        assert refusal(`{"nbf":${date}}`, 0) matches { Some(JwtError::Malformed) };
+    }
+}
+
+test "a claim the type does not have is ignored" {
+    assert refusal(`{"scope":{"read":[1,null]}}`, 0) matches { null };
+}
+
+test "a repeated date is malformed" {
+    assert refusal(`{"exp":1000,"exp":9000}`, 5000) matches { Some(JwtError::Malformed) };
+    assert refusal(`{"exp":9000,"\\u0065xp":1000}`, 5000) matches { Some(JwtError::Malformed) };
 }
 
 test "claims of another shape are told apart from a bad token" {
     let key = shared_key();
     let token = sign(&NoClaims {}, &key);
     assert verify::<Subject>(token, &key, 0) matches { Err(JwtError::Claims(e)) && e.kind matches { DeserializeErrorKind::MissingField } };
+}
+
+#[expect_trap]
+test "claims with a date that is not a number are not signed" {
+    struct Lapsing {
+        exp: Option<i64>,
+    }
+
+    let _ = sign(&Lapsing { exp: null }, &shared_key());
 }
 
 #[expect_trap]
@@ -293,8 +318,58 @@ test "a header or payload segment that is not base64url is malformed" {
     assert verify::<Subject>(`${RFC7515_HEADER}.!.${RFC7515_SIGNATURE}`, &key, 0) matches { Err(JwtError::Malformed) };
 }
 
-test "a signed header that is not a JSON object is malformed" {
+/// Why a token with this header is refused, if it is.
+fn header_refusal(header: String) -> Option<JwtError> {
     let key = shared_key();
-    assert verify::<Subject>(token_with_header(`{"alg":"HS256","crit":}`, `{}`, &key), &key, 0) matches { Err(JwtError::Malformed) };
-    assert verify::<Subject>(token_with_header(`[]`, `{}`, &key), &key, 0) matches { Err(JwtError::Malformed) };
+    return match verify::<NoClaims>(token_with_header(header, `{}`, &key), &key, 0) {
+        Ok(_) => null,
+        Err(e) => Option::Some(e),
+    };
+}
+
+test "a header that is not one JSON object is malformed" {
+    assert header_refusal(`{"alg":"HS256","x":}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"HS256"}ABCD`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"HS256"`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`[]`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(``) matches { Some(JwtError::Malformed) };
+}
+
+test "a header that is not UTF-8 is malformed" {
+    let key = shared_key();
+    let mut utf16: ByteList = [];
+    for let byte of `{"alg":"HS256"}`.bytes() {
+        utf16.push_le(byte as u16);
+    }
+    for let header of [b"{\"alg\":\"HS256\",\"x\":\"\xff\"}", utf16] as List<ByteList> {
+        let signing_input = `${encode_url(&header)}.${encode_url(&`{}`)}`;
+        let bytes: ByteList = signing_input.bytes().collect();
+        let token = `${signing_input}.${encode_url(&key.sign(&bytes))}`;
+        assert verify::<NoClaims>(token, &key, 0) matches { Err(JwtError::Malformed) };
+    }
+}
+
+test "a header with a repeated parameter is malformed" {
+    assert header_refusal(`{"alg":"HS256","alg":"HS256"}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"HS256","\\u0061lg":"none"}`) matches { Some(JwtError::Malformed) };
+}
+
+test "alg is required, and compared as a case-sensitive string" {
+    assert header_refusal(`{"typ":"JWT"}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":256}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":null}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"hs256"}`) matches { Some(JwtError::AlgMismatch) };
+    assert header_refusal(`{"alg":"none"}`) matches { Some(JwtError::AlgMismatch) };
+    // Escapes are undone before the comparison.
+    assert header_refusal(`{"\\u0061lg":"\\u0048S256"}`) matches { null };
+}
+
+test "a parameter that is not understood is ignored" {
+    assert header_refusal(`{"alg":"HS256","typ":"at+jwt","kid":7,"x5u":"http://example.com","b64":false}`) matches { null };
+}
+
+test "a nested token is malformed, for it is not a claims set" {
+    let key = shared_key();
+    let nested = token_with_header(`{"alg":"HS256","cty":"JWT"}`, sign(&JOE, &key), &key);
+    assert verify::<Subject>(nested, &key, 0) matches { Err(JwtError::Malformed) };
 }

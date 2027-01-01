@@ -41,6 +41,15 @@ test "writes the signatures of RFC 6979" {
     assert key.sign(&"test").to_hex() == TEST;
 }
 
+// "The octet sequence representations MUST NOT be shortened to omit any leading
+// zero octets" (RFC 7518 §3.4). OpenSSL wrote these, with RFC 6979's nonces.
+
+test "keeps the leading zeros of r and s" {
+    let key = private_key(D).unwrap();
+    assert key.sign(&"281").to_hex() == "00b90dab5b04415f83c172342c846e03cbda843b2d074e4783a1c9761c7c71e12e6f4e00016c725df0c8ae84b36230aaceb69afa625442551852d8cdfad65467";
+    assert key.sign(&"192").to_hex() == "e9ad937bdbe95ea89251bc94492eb0c0c4294b535767e4b11461b5a3aa31927b0006c67bed7318cdc11cfdd1154d763f35298856c65f796c807efe7fbace64c2";
+}
+
 test "verifies a signature over its own message alone" {
     let key = public_key(X, Y).unwrap();
     assert key.verify(&"sample", &from_hex(SAMPLE));

@@ -14,11 +14,12 @@
 //! A key type defined elsewhere, for RSA for instance, implements the same
 //! traits and works with the same entry points, with no change here to admit it.
 
-pub use { EcJwk, EcPrivateJwk, Hs256Key, Jwk, KeyError, PrivateJwk } from "./key.wado";
+pub use { Hs256Key, Jwk, KeyError, PrivateJwk } from "./key.wado";
+use { Times } from "./times.wado";
 use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
 use { hmac_sha256 } from "core:digest";
 use { decode_url_strict, encode_url } from "core:base64";
-use { from_bytes, to_string, write_escaped_string } from "core:json";
+use { from_bytes, from_string, to_string, write_escaped_string } from "core:json";
 use { Deserialize, DeserializeError, Deserializer, IgnoredAny, Serialize } from "core:serde";
 
 #[synopsis]
@@ -112,11 +113,12 @@ pub struct Header {
 
 /// Sign `claims` into a compact JWS: `base64url(header).base64url(payload).base64url(signature)`.
 ///
-/// The claims serialize to a JSON object (RFC 7519 §3). Claims that do not, one
-/// holding a NaN among them, trap.
+/// The claims serialize to a JSON object (RFC 7519 §3), whose `exp` and `nbf` are
+/// numbers where it has them. Claims that do not, one holding a NaN or a null
+/// `exp` among them, trap.
 pub fn sign<C: Serialize, K: JwsSigner>(claims: &C, key: &K, header: Header = Header {}) -> String {
     let payload = to_string(&claims).expect("the claims serialize to JSON");
-    assert payload.starts_with("{"), "the claims serialize to a JSON object";
+    assert from_string::<Times>(payload).is_ok(), "the claims are an object whose dates are numbers";
 
     let signing_input = `${encode_url(&header_json(key.alg(), &header))}.${encode_url(&payload)}`;
     let bytes: ByteList = signing_input.bytes().collect();
@@ -163,13 +165,18 @@ pub fn verify<C: Deserialize, K: JwsVerifier, S: AsStrSlice>(
     let Ok(times) = from_bytes::<Times>(payload) else {
         return Result::Err(JwtError::Malformed);
     };
-    times.check(now as f64, leeway as f64)?;
+    if now as f64 - leeway as f64 >= times.exp.seconds {
+        return Result::Err(JwtError::Expired);
+    }
+    if (now as f64 + leeway as f64) < times.nbf.seconds {
+        return Result::Err(JwtError::NotYetValid);
+    }
     return from_bytes::<C>(payload).map_err(&|e| JwtError::Claims(e));
 }
 
 /// The payload of `token`, when the signature is the key's and the header allows
-/// it.
-fn authenticate<K: JwsVerifier, S: AsStrSlice>(token: S, key: &K) -> Result<ByteList, JwtError> {
+/// it: what RFC 7515 says of a JWS, before RFC 7519 makes it a JWT.
+internal fn authenticate<K: JwsVerifier, S: AsStrSlice>(token: S, key: &K) -> Result<ByteList, JwtError> {
     let parts: List<String> = token.split(".").collect();
     if parts.len() != 3 {
         return Result::Err(JwtError::Malformed);
@@ -213,26 +220,6 @@ impl Deserialize for Crit {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Crit, DeserializeError> {
         let _ = IgnoredAny::deserialize(&mut d)?;
         return Result::Ok(Crit::Present);
-    }
-}
-
-/// The claims that bound when a token is valid. Each is a NumericDate, which may
-/// have a fraction (RFC 7519 §2).
-struct Times {
-    exp: Option<f64> = null,
-    nbf: Option<f64> = null,
-}
-
-impl Times {
-    /// RFC 7519 §4.1.4 and §4.1.5.
-    fn check(&self, now: f64, leeway: f64) -> Result<(), JwtError> {
-        if let Some(exp) = self.exp && now - leeway >= exp {
-            return Result::Err(JwtError::Expired);
-        }
-        if let Some(nbf) = self.nbf && now + leeway < nbf {
-            return Result::Err(JwtError::NotYetValid);
-        }
-        return Result::Ok(());
     }
 }
 

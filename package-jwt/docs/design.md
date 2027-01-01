@@ -68,6 +68,9 @@ A secret, a scalar or a JWK comes from a file or an environment variable, so a
 bad one is reported rather than trapped on. A key that exists is valid. A private
 JWK holds its public key too, and one whose two halves disagree is refused.
 
+A JWK says what it is for, and becomes a key only for that: one marked for
+encryption, or for another algorithm, verifies nothing.
+
 ## Primitives Belong to the Layer Below
 
 Nothing general lives here. The MAC is `core:digest`'s, ECDSA
