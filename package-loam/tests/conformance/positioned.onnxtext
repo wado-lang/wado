@@ -1,0 +1,12 @@
+# Learned positions added to a sequence, five of them: fewer than the capacity
+# a sequence of five would pad to.
+<ir_version: 8, opset_import: [ "" : 13 ]>
+positioned (float[N, 2] X) => (float[N, 2] Y)
+<float[5, 2] P = {10, 20, 30, 40, 50, 60, 70, 80, 90, 100}>
+{
+    shape = Shape(X)
+    zero = Constant<value_ints = [0]>()
+    n = Gather<axis = 0>(shape, zero)
+    held = Slice(P, zero, n, zero)
+    Y = Add(X, held)
+}

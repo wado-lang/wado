@@ -284,10 +284,12 @@ already exist.
 An extent that varies between calls is padded to a capacity, and its length
 within the capacity is a value: a scalar input of the program. The runtime
 picks the capacity from a list the caller gives, or by default the next power
-of two or one and a half of one (1, 2, 3, 4, 6, 8, 12, …). The half steps
-bound the padding to a third of what a pass computes, for twice the shape
-classes. A capacity of 0 is its own class, so a prompt with no past compiles
-apart from a step with one.
+of two, or one and a half of one from 64 (…, 32, 64, 96, 128, 192, …). The half
+steps bound the padding to a third of what a pass computes, for twice the shape
+classes. Below 64, compiling one more class costs more than it saves. A bound
+the graph sets on a length, such as the positions a table holds, is a capacity
+of its own, so no length pads past it. A capacity of 0 is its own class, so a
+prompt with no past compiles apart from a step with one.
 
 Padding must not change any value the caller reads. The generator decides for
 each symbolic axis whether it can promise that, at build time:

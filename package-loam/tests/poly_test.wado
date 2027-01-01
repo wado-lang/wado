@@ -27,6 +27,20 @@ test "a length taken from itself is zero, as a causal mask's offset is" {
     assert minus(seq, seq).as_constant() == Option::Some(0 as i64);
 }
 
+test "a difference bounds the sum of the symbols it takes away" {
+    let [p, n, m] = [
+        s("p"),
+        s("n"),
+        s("m"),
+    ];
+    let names: List<String> = ["p", "n"];
+    assert minus(minus(c(16), p), n).bound_of(&names) == Option::Some(c(16));
+    assert minus(m, n).bound_of(&names) == Option::Some(m);
+    assert minus(n, c(1)).bound_of(&names) matches { null };
+    assert minus(p, n).bound_of(&names) matches { null };
+    assert minus(c(16), times(c(2), n)).bound_of(&names) matches { null };
+}
+
 test "a polynomial linear in a symbol splits into its coefficient and the rest" {
     let [n, m] = [
         s("n"),

@@ -1378,15 +1378,16 @@ pub fn strided_gather<affine G: Graph, E: Element, In, Out>(
     return g.transpose(&gathered, perm);
 }
 
-/// The capacity a length pads to: the next power of two or one and a half of
-/// one, and 0 its own. The half steps bound what a padded pass computes for
-/// nothing to a third of it, for twice the shape classes of powers alone.
+/// The capacity a length pads to: the next power of two, or one and a half of
+/// one from `HALF_STEPS_FROM`, and 0 its own. The half steps bound what a
+/// padded pass computes for nothing to a third of it, for twice the shape
+/// classes of powers alone, each of which costs a compile.
 pub fn capacity_of(length: i32) -> i32
     contract 0 <= length <= LONGEST_PADDED, "a capacity is one an i32 holds"
 {
     let mut capacity = if length == 0 { 0 } else { 1 };
     while capacity < length {
-        if capacity + capacity / 2 >= length {
+        if capacity >= HALF_STEPS_FROM && capacity + capacity / 2 >= length {
             return capacity + capacity / 2;
         }
         capacity *= 2;
@@ -1394,16 +1395,28 @@ pub fn capacity_of(length: i32) -> i32
     return capacity;
 }
 
+/// The power of two `capacity_of` takes half steps from. Below it, a pass
+/// saves less by a closer capacity than compiling one more shape class costs.
+global HALF_STEPS_FROM: i32 = 64;
+
 /// The longest length `capacity_of` pads.
 global LONGEST_PADDED: i32 = 1 << 30;
 
-/// `capacity_of` a length the caller of the model chose, refused where no
-/// capacity holds it.
-pub fn capacity_within(length: i64) -> Result<i64, RunError> {
+/// `capacity_of` a length the caller of the model chose, or the least of
+/// `bounds` that holds it where that is less, refused where no capacity holds
+/// it. `bounds` is the same for every length of a graph, so equal lengths have
+/// equal capacities.
+pub fn capacity_within(length: i64, bounds: List<i64> = []) -> Result<i64, RunError> {
     if !(0 <= length <= LONGEST_PADDED as i64) {
         return Result::Err(RunError::Length(`a length of ${length} is past the ${LONGEST_PADDED} a pass holds`));
     }
-    return Result::Ok(capacity_of(length as i32) as i64);
+    let mut capacity = capacity_of(length as i32) as i64;
+    for let bound of bounds {
+        if length <= bound {
+            capacity = i64::min(capacity, bound);
+        }
+    }
+    return Result::Ok(capacity);
 }
 
 /// `x` with `axis` grown to `extent`, zeros past its own extent.

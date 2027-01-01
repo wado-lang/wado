@@ -196,6 +196,18 @@ test "a split along a length refuses it, and one along another axis keeps it" {
     assert judged(across) == ["S: padded"] as List<String>;
 }
 
+test "a split into parts of the lengths refuses them" {
+    let source = `g (float[5] X, float[A] P, float[B] Q) => (float[A] Y, float[B] Z) {
+        SP = Shape(P)
+        SQ = Shape(Q)
+        Parts = Concat<axis = 0>(SP, SQ)
+        Y, Z = Split<axis = 0>(X, Parts)
+    }`;
+    assert judged(source) == [
+        "A: refused at Y = Split: it splits along it", "B: refused at Z = Split: it splits along it",
+    ] as List<String>;
+}
+
 test "a window over a length refuses it, and the batch it runs over stays padded" {
     let source = `g (float[N, 1, L] X) => (float[N, 1, ?] Y) <float[1, 1, 3] W> {
         Y = Conv(X, W)

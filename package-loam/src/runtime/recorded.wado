@@ -1600,7 +1600,11 @@ fn cut(
     arguments: i32,
     weights: i32,
 ) -> Recorded {
-    let mut copy = Cut { recorded: recorded, nodes: SharedList::of([]), at: HashMap::new() };
+    let mut copy = Cut {
+        recorded: recorded,
+        nodes: SharedList::of([]),
+        at: HashMap::new(),
+    };
     let mut body: List<i32> = [];
     let mut originals = List::<i32>::filled(recorded.parameters, -1);
     for let id of 0..<recorded.nodes.len() {
@@ -1993,11 +1997,7 @@ pub fn reading_none(recorded: &Recorded) -> List<bool> {
 
 /// The values of the nodes `ids` of `recorded`, each `reading_none`, computed
 /// on `cpu`.
-pub fn constants(
-    cpu: &mut CpuBackend,
-    recorded: &Recorded,
-    ids: &List<i32>,
-) -> HashMap<i32, Shared<Any<CpuBackend>>> {
+pub fn constants(cpu: &mut CpuBackend, recorded: &Recorded, ids: &List<i32>) -> HashMap<i32, Shared<Any<CpuBackend>>> {
     let mut needed = List::<bool>::filled(recorded.nodes.len(), false);
     for let id of ids {
         needed[id] = true;

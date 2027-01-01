@@ -1836,7 +1836,13 @@ fn unchanged(was: &Recorded, now: &Recorded, of_weights: &List<bool>) -> List<i3
 /// Adds how each launch of kernels of `plan`, a plan of the program `serial`,
 /// or of a branch within it, replays to `replays`, by the root `launched`
 /// starts it by.
-fn keyed(g: &mut WebGpuBackend, recorded: &Recorded, serial: i32, plan: &Plan, replays: &mut HashMap<i32, Shared<Replay>>) {
+fn keyed(
+    g: &mut WebGpuBackend,
+    recorded: &Recorded,
+    serial: i32,
+    plan: &Plan,
+    replays: &mut HashMap<i32, Shared<Replay>>,
+) {
     for let launch of &plan.launches.cells {
         match &launch.value {
             Node(id) => {

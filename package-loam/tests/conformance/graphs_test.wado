@@ -111,6 +111,11 @@ use last from "./last.onnxtext"
             },
         },
     };
+use positioned from "./positioned.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use ranked from "./ranked.onnxtext"
     with {
         type: "onnxtext",
@@ -494,8 +499,9 @@ test "compute hands keys that grow by each pass's positions to the next pass" {
     ).unwrap();
     assert step.Y.data == [4.0, 16.0];
     let held = cpu.download(&step.cache.past_key);
-    assert held.extents == [1, 3, 2];
-    assert held.data == [-1.0, 2.0, 3.0, -4.0, 5.0, 6.0];
+    // Three positions, at the capacity that holds them.
+    assert held.extents == [1, 4, 2];
+    assert held.data == [-1.0, 2.0, 3.0, -4.0, 5.0, 6.0, 0.0, 0.0];
 }
 
 // The `last` option: `compute` computes the last position alone, and returns
@@ -538,6 +544,26 @@ fn last_rows(batch: i32, seq: i32) -> List<f32> {
         }
     }
     return rows;
+}
+
+fn positioned_run(length: i32) -> Result<List<f32>, RunError> {
+    let mut cpu = CpuBackend {};
+    let mut model = positioned::Model::new(positioned::Params::embedded(&mut cpu));
+    let y = positioned::compute(
+        &mut cpu,
+        &Tensor::<f32, [positioned::N, positioned::X1]> {
+            data: List::<f32>::filled(length * 2, 1.0),
+            extents: [length, 2],
+        },
+        &mut model,
+    )?;
+    return Result::Ok(y.data);
+}
+
+test "a length a table bounds pads to no more than the table holds" {
+    assert positioned_run(3).unwrap() == [11, 21, 31, 41, 51, 61] as List<f32>;
+    assert positioned_run(5).unwrap() == [11, 21, 31, 41, 51, 61, 71, 81, 91, 101] as List<f32>;
+    assert positioned_run(6) matches { Err(Length(_)) };
 }
 
 fn last_run(batch: i32, seq: i32) -> Result<Tensor<f32, [last::N, last::S, last::W1]>, RunError> {

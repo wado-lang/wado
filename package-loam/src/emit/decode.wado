@@ -31,6 +31,7 @@ use {
     Room,
     at_each_past,
     cache_from_results,
+    capacity_call,
     entry_lines,
     moves_a_step,
     prepared_entry,
@@ -220,7 +221,7 @@ token's among them, and the cache the ones before it.";
     w.blank();
     let [rows_axis, ids_axis] = [checked.shapes[axes.ids].axes[0], checked.shapes[axes.ids].axes[1]];
     let held_rows = if rows_axis.extent.lone_symbol() matches { Some(r) && padded.contains(&r) } {
-        "capacity_of(rows)";
+        `to_extent(${context.caller.value_of(capacity_call("rows as i64", &checked, &padded, &mut symbols)?)})`;
     } else {
         "rows";
     };
