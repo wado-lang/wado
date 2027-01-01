@@ -3946,16 +3946,23 @@ impl MethodInfo {
     }
 }
 
-/// Labeled block expression target for tracking break types
+/// A resolved jump that leaves a body with a value: a `break label`, or a
+/// closure's `return`. One resolved more than once, as one in a tuple for-of
+/// is, records more than once, and one in a body left unresolved records none.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Exit {
+    /// The value, `None` where none is written.
+    pub(super) value: Option<AstId>,
+    pub(super) type_id: TypeId,
+    pub(super) span: Span,
+}
+
+/// Labeled block expression target for tracking its `break`s
 #[derive(Debug, Clone)]
 pub(super) struct LabeledBlockTarget {
     /// The label, which declares the block's name.
     pub(super) label: ast::Ident,
-    /// The branch each `break label` resolved yields, keyed by the id of its
-    /// value (none for a valueless one). A break resolved more than once, as
-    /// one in a tuple for-of is, records more than once, and one in a body
-    /// left unresolved records none.
-    pub(super) break_types: Vec<(Option<AstId>, TypeId)>,
+    pub(super) breaks: Vec<Exit>,
     /// Expected type propagated from the labeled block's use site, if any.
     /// `break label: expr` values are resolved against this so a literal
     /// (e.g. `break label: 10` with `let x: i64 = ...`) coerces correctly.
@@ -3987,6 +3994,8 @@ pub(super) struct FunctionContext {
     next_local: u32,
     /// Return type of the function (unit for async fns, since they don't Wasm-return a value)
     pub(super) return_type: TypeId,
+    /// Each `return` resolved so far.
+    pub(super) returns: Vec<Exit>,
     /// Whether this is an async function (`export async fn`).
     /// In async fns, `return expr` is forbidden; use `task return expr` instead.
     pub(super) is_async: bool,
@@ -4311,7 +4320,7 @@ impl FunctionContext {
     ) -> LabeledBlockFrame<'_> {
         self.labeled_block_targets.push(LabeledBlockTarget {
             label: label.clone(),
-            break_types: Vec::new(),
+            breaks: Vec::new(),
             expected_type,
         });
         self.active_labels.push(label.name.clone());
@@ -4332,6 +4341,7 @@ impl FunctionContext {
             scopes: vec![IndexMap::default()], // Start with one scope for function parameters
             next_local: 0,
             return_type,
+            returns: Vec::new(),
             is_async: false,
             task_return_type: None,
             locals: Vec::new(),
@@ -4376,6 +4386,7 @@ impl FunctionContext {
             scopes: vec![IndexMap::default()],
             next_local: 0,
             return_type,
+            returns: Vec::new(),
             is_async: false, // Closures are never async
             task_return_type: None,
             locals: Vec::new(),

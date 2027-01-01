@@ -39,6 +39,7 @@ use super::{AbstractSelections, Elaborator};
 use crate::ast::{AssociatedTypeDecl, AstId, AstVisitor, Attribute, walk_expr, walk_stmt};
 use crate::compiler_item::TraitAssocType;
 use crate::defs::{DefId, DefKind};
+use crate::elaborator::flow::Body;
 use crate::elaborator::method_lookup::{ImplParamSlots, impl_target_args, impl_target_head_args};
 use crate::elaborator::sem::decls::FunctionSig;
 use crate::elaborator::sem::types::{DefaultHolderSig, MethodNames, site_params};
@@ -1421,7 +1422,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 ctx.add_local_at(name.to_string(), type_id, false, None, span);
             }
         }
-        self.resolve_expr(default_ast, ctx, Some(expected))
+        let type_id = self.resolve_expr(default_ast, ctx, Some(expected));
+        self.check_initialization(Body::Expr(default_ast));
+        type_id
     }
 
     /// The earlier parameters `default_ast` names, in declaration order, each
@@ -1647,9 +1650,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
         if let Some(b) = func.body.as_ref() {
             self.settling_selections(Undecided::Report, |this| this.resolve_block(b, ctx, None));
+            self.check_initialization(Body::Block(b));
+            self.check_loop_jumps(Body::Block(b));
         }
         self.validate_missing_return_ast(return_type, func, ctx.delivers);
-        self.validate_loop_jumps_ast(func.body.as_ref());
     }
 
     /// Resolve one parameter's type. A receiver's comes from the frame's
@@ -2916,6 +2920,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         );
 
         let initializer_type = self.resolve_expr(&global_decl.initializer, &mut ctx, Some(ty));
+        self.check_initialization(Body::Expr(&global_decl.initializer));
 
         self.typecheck_value(&global_decl.initializer, initializer_type, ty);
         self.record_param_attr(global_decl);
@@ -3212,6 +3217,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.settling_selections(Undecided::Report, |this| {
             this.resolve_block(&test_decl.body, &mut ctx, None);
         });
+        self.check_initialization(Body::Block(&test_decl.body));
+        self.check_loop_jumps(Body::Block(&test_decl.body));
     }
 
     /// Resolve a method. Under `impl_is_concrete` the surrounding impl is a fully

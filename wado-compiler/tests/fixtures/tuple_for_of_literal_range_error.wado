@@ -1,0 +1,38 @@
+// Each element types the body for itself, so a literal is range-checked as
+// `i32` for the element whose sibling branch is one, whatever a later element
+// makes of it.
+
+struct Narrow {}
+struct Wide {}
+
+impl Narrow {
+    fn value(&self) -> i32 { return 1; }
+}
+
+impl Wide {
+    fn value(&self) -> i64 { return 1; }
+}
+
+test {
+    let c = builtin::black_box(true);
+    for let x of [Narrow {}, Wide {}] {
+        let _n = if c { 5_000_000_000 } else { x.value() };
+    }
+    for let x of [Wide {}, Narrow {}] {
+        let _n = if c { -5_000_000_000 } else { x.value() };
+    }
+    for let x of [Wide {}, Wide {}] {
+        let _n = if c { 6_000_000_000 } else { x.value() };
+    }
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "literal out of range for `i32`: ",
+    "compile_error_count": 2,
+    "compile_errors_contains": [
+        ":19:25: analysis error: literal out of range for `i32`: 5_000_000_000",
+        ":22:25: analysis error: literal out of range for `i32`: -5_000_000_000"
+    ]
+}
