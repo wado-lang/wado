@@ -70,28 +70,28 @@ fn is_encoding_name(name: StrSlice) -> bool {
 /// `text` as the grammar reads it: without a byte order mark, its line breaks
 /// made `\n`, or the first character XML does not allow.
 internal fn normalize(text: StrSlice) -> Result<StrSlice, XmlError> {
-    let text = text.trim_prefix("\u{FEFF}");
-    let mut has_return = false;
+    let text = break_lines(text.trim_prefix("\u{FEFF}"));
     for let at of 0..<text.len() {
         let b = text.byte_at(at);
-        if b == b'\r' {
-            has_return = true;
-        }
         // U+FFFE and U+FFFF are EF BF BE and EF BF BF. A string holds no
         // surrogate.
-        let refused = b < b' ' && b != b'\n' && b != b'\t' && b != b'\r'
+        let refused = b < b' ' && b != b'\n' && b != b'\t'
             || b >= 0xBE && at >= 2 && text.byte_at(at - 1) == 0xBF && text.byte_at(at - 2) == 0xEF;
         if refused {
             builtin::cold_path();
             return Result::Err(XmlError::at(text, at, "XML does not allow this character"));
         }
     }
-    if !has_return {
-        return Result::Ok(text);
+    return Result::Ok(text);
+}
+
+/// "Translating both the two-character sequence #xD #xA and any #xD that is not
+/// followed by #xA to a single #xA character."
+fn break_lines(text: StrSlice) -> StrSlice {
+    if !text.contains("\r") {
+        return text;
     }
-    // "Translating both the two-character sequence #xD #xA and any #xD that is
-    // not followed by #xA to a single #xA character."
-    return Result::Ok(text.replace("\r\n", "\n").replace("\r", "\n").as_str_slice());
+    return text.replace("\r\n", "\n").replace("\r", "\n").as_str_slice();
 }
 
 /// The text of the document `bytes` holds, in the encoding its first bytes and
@@ -122,8 +122,8 @@ internal fn decode(bytes: ByteSlice) -> Result<String, XmlError> {
     }
     let utf8_mark = starts_with(bytes, [0xEF, 0xBB, 0xBF]);
     // "The encoding declaration itself may be read reliably", being ASCII.
-    let head = latin1(bytes.slice(if utf8_mark { 3 } else { 0 }, declaration_end(bytes)));
-    let Some(name) = declared_encoding(head.as_str_slice()) else {
+    let declaration = latin1(declaration_of(bytes.slice(if utf8_mark { 3 } else { 0 }, bytes.len())));
+    let Some(name) = declared_encoding(declaration.as_str_slice()) else {
         return decode_utf8(bytes);
     };
     if name.eq_ignore_ascii_case("UTF-8") {
@@ -161,14 +161,16 @@ fn declared_encoding(text: StrSlice) -> Option<StrSlice> {
     };
 }
 
-/// Past the first `?>`, or the end.
-fn declaration_end(bytes: ByteSlice) -> i32 {
-    for let i of 1..<bytes.len() {
-        if bytes[i] == b'>' && bytes[i - 1] == b'?' {
-            return i + 1;
+/// The XML declaration `bytes` begin with, or nothing.
+fn declaration_of(bytes: ByteSlice) -> ByteSlice {
+    if starts_with(bytes, b"<?xml") {
+        for let i of 6..<bytes.len() {
+            if bytes[i] == b'>' && bytes[i - 1] == b'?' {
+                return bytes.slice(0, i + 1);
+            }
         }
     }
-    return bytes.len();
+    return bytes.slice(0, 0);
 }
 
 fn latin1(bytes: ByteSlice) -> String {
