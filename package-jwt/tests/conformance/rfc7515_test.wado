@@ -98,6 +98,12 @@ test "4.1.9 typ is compared as a media type" {
     assert header_refusal(`{"alg":"HS256","typ":"Application/AT+JWT"}`, expected) matches { null };
     assert header_refusal(`{"alg":"HS256","typ":"a/b;C=d"}`, Expect { typ: "A/B;c=d" }) matches { null };
     assert header_refusal(`{"alg":"HS256","typ":"a/b;c=D"}`, Expect { typ: "a/b;c=d" }) matches { Some(JwtError::TypMismatch) };
+    // A quoted value may hold a semicolon, and an escaped quote does not end it.
+    for let typ of [#"a/b;c="x;A""#, #"a/b;c="\";A""#] as List<String> {
+        let token = sign(&NoClaims {}, &shared_key(), Header { typ });
+        assert refusal(token, 0, Expect { typ: typ.replace("c=", "C=") }) matches { null };
+        assert refusal(token, 0, Expect { typ: typ.replace("A", "a") }) matches { Some(JwtError::TypMismatch) };
+    }
 }
 
 // > indicates that extensions to this specification and/or [JWA] are being used

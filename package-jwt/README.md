@@ -6,8 +6,7 @@ Signs and verifies JSON Web Tokens (RFC 7519) in the JWS Compact Serialization
 <!-- {"source": "./tests/readme_test.wado"} -->
 
 ```wado
-use { Expect, Header, Hs256Key, Jwk, JwtError, sign, verify } from "wado-lang:jwt";
-use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { Expect, Hs256Key, JwtError, sign, verify } from "wado-lang:jwt";
 
 /// The claims this program issues.
 struct Session {
@@ -51,6 +50,9 @@ The key decides the algorithm, never the token.
 An `HS256` secret is at least 32 bytes. The `ES256` keys come from
 [`wado-lang:crypto-ecdsa`](../package-crypto-ecdsa/README.md).
 
+`ES256` is deprecated, and NIST disallows new signatures with it after December
+31, 2027. Use it only with a service that accepts nothing newer.
+
 Another algorithm is a key type of your own. It implements `JwsAlgorithm`, which
 names the `alg`, and `JwsVerifier`, `JwsSigner` or both. `sign` and `verify` take
 it as they take `Hs256Key`.
@@ -60,9 +62,12 @@ it as they take `Hs256Key`.
 `sign` takes a `Header` where a token needs more than its `alg`: a `typ`, a `kid`
 or a `jwk`.
 
-<!-- {"source": "./tests/readme_test.wado"} -->
+<!-- {"source": "./tests/readme_proof_test.wado"} -->
 
 ```wado
+use { Expect, Header, Jwk, JwtError, sign, verify } from "wado-lang:jwt";
+use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+
 /// A DPoP proof, which carries the public key that verifies it (RFC 9449 §4.2).
 struct Proof {
     jti: String,

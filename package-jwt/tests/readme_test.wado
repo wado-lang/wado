@@ -1,5 +1,4 @@
-use { Expect, Header, Hs256Key, Jwk, JwtError, sign, verify } from "wado-lang:jwt";
-use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { Expect, Hs256Key, JwtError, sign, verify } from "wado-lang:jwt";
 
 /// The claims this program issues.
 struct Session {
@@ -22,27 +21,4 @@ test "a session is admitted until it expires" {
     let token = issue(&Session { sub: "joe", exp: 1000 }, &key);
     assert admit(token, 500, &key).unwrap().sub == "joe";
     assert admit(token, 1030, &key) matches { Err(JwtError::Expired) };
-}
-
-/// A DPoP proof, which carries the public key that verifies it (RFC 9449 §4.2).
-struct Proof {
-    jti: String,
-    htm: String,
-    htu: String,
-    iat: i64,
-}
-
-fn prove(proof: &Proof, key: &P256PrivateKey) -> String {
-    return sign(&proof, &key, Header { typ: "dpop+jwt", jwk: Some(Jwk::from(key.public_key())) });
-}
-
-/// The proof `token` is, unless it is another kind of token.
-fn accept(token: String, now: i64, key: &P256PublicKey) -> Result<Proof, JwtError> {
-    return verify(token, &key, now, Expect { typ: "dpop+jwt" });
-}
-
-test "a proof verifies under its key" {
-    let key = P256PrivateKey::generate();
-    let proof = Proof { jti: "1", htm: "POST", htu: "https://server.example.com/token", iat: 0 };
-    assert accept(prove(&proof, &key), 0, &key.public_key()).unwrap() == proof;
 }

@@ -3,6 +3,11 @@
 Signs and verifies with ECDSA (FIPS 186-5) over the curve P-256 with SHA-256,
 the algorithm JOSE calls `ES256`.
 
+**P-256 is deprecated.** NIST disallows new signatures with it after December 31,
+2027 ([timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines)).
+Use this package only to talk to a service that accepts nothing newer. It is
+removed once Bluesky's OAuth, which requires `ES256`, accepts ML-DSA.
+
 <!-- {"source": "./tests/readme_test.wado"} -->
 
 ```wado

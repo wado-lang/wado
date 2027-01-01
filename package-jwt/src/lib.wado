@@ -205,13 +205,22 @@ pub fn verify<C: Deserialize, K: JwsVerifier, S: AsStrSlice>(
 /// value of a parameter is case-insensitive.
 fn media_type(typ: String) -> String {
     let mut spelled = if typ.contains("/") { "" } else { "application/" };
-    let mut separator = "";
-    for let part of typ.split(";") {
-        spelled.push_str(separator);
-        separator = ";";
-        match part.split_once("=") {
-            Some([name, value]) => spelled.push_str(`${name.to_ascii_lowercase()}=${value}`),
-            null => spelled.push_str(part.to_ascii_lowercase()),
+    let mut in_value = false;
+    let mut quoted = false;
+    let mut escaped = false;
+    for let c of typ.chars() {
+        spelled.push(if in_value { c } else { c.to_ascii_lowercase() });
+        if escaped {
+            escaped = false;
+        } else if quoted {
+            escaped = c == '\\';
+            quoted = c != '"';
+        } else if c == ';' {
+            in_value = false;
+        } else if c == '=' {
+            in_value = true;
+        } else if c == '"' {
+            quoted = true;
         }
     }
     return spelled;
