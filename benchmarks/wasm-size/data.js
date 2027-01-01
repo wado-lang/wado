@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798791714536,
+  "lastUpdate": 1798795223301,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109265,6 +109265,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b6b3d6e2426bd6b7058f25f6de93179558bfc066"
         },
         "date": 1798791713748,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "036be5f6ea87df9c86051fcceea1a185b5fd45a0",
+          "message": "Merge pull request #3465 from wado-lang/gfx/numeric-literal-types\n\nfix(compiler): a rejected static argument is named by its own type, not its newtype's base",
+          "timestamp": "2027-01-01T06:53:07Z",
+          "tree_id": "0c6f7b0c801ad3f42b063abbc598f3a0aa3d94af",
+          "url": "https://github.com/wado-lang/wado/commit/036be5f6ea87df9c86051fcceea1a185b5fd45a0"
+        },
+        "date": 1798795222180,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
