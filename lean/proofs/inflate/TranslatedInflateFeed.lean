@@ -157,17 +157,35 @@ theorem Fed.going {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List 
   let ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hL⟩ := h
   Live.going hL
 
-/-- A raw stream fed `P` and not ended is one the spec has not ended on `P`. -/
-theorem Fed.short {S : Run} {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArray} {z : IS} {mem : Mem}
-    (h : Fed .Raw S w E Q fb P Y z mem) (st : Zlib.State) : S P ≠ .ok () st := by
-  obtain ⟨_, _, _, _, D, O, run, _, _, _, _, _, hS, hL⟩ := h
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hsh⟩ := hL.raw
-  intro hst
+/-- A stream fed `P` and not ended holds no whole stream: where the spec ends
+the blocks on `P`, the format has a trailer and `P` holds only part of it. -/
+theorem Fed.short {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat}
+    {P Y : ByteArray} {z : IS} {mem : Mem} {st : Zlib.State} (h : Fed fmt S w E Q fb P Y z mem)
+    (hst : S P = .ok () st) : fmt ≠ .Raw ∧ P.size < (st.pos + 7) / 8 + trLen fmt := by
+  obtain ⟨data, _, _, _, D, O, run, _, hP, _, _, _, hS, hL⟩ := h
   have := hS .empty
   rw [ByteArray.append_empty, hst] at this
-  cases hr : run .empty with
-  | ok _ st' => exact hsh st' hr
-  | error _ _ => rw [hr] at this; cases this
+  rcases hL with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hsh⟩ | ⟨pos, _, hc, hrun, _, hlt, _, hnr, -⟩
+  · cases hr : run .empty with
+    | ok _ st' => exact absurd hr (hsh st')
+    | error _ _ => rw [hr] at this; cases this
+  · rw [hrun] at this
+    cases this
+    refine ⟨hnr, ?_⟩
+    rw [hP, ByteArray.size_append]
+    dsimp only
+    omega
+
+/-- The trailer past the end `st` of the blocks on `T` is whole and checks. -/
+def TrOk (fmt : «core:deflate/Format») (T : ByteArray) (st : Zlib.State) : Prop :=
+  fmt = .Raw ∨ (st.pos + 7) / 8 + trLen fmt ≤ T.size ∧
+    trRes fmt T ((st.pos + 7) / 8) (chkOf fmt st.out) (UInt32.ofNat st.out.size) = .Ok
+
+theorem TrOk.append {fmt : «core:deflate/Format»} {T : ByteArray} {st : Zlib.State} (h : TrOk fmt T st)
+    (M : ByteArray) : TrOk fmt (T ++ M) st := by
+  rcases h with h | ⟨hq, h⟩
+  · exact .inl h
+  · exact .inr ⟨by rw [ByteArray.size_append]; omega, by rw [trRes_append _ _ _ hq]; exact h⟩
 
 /-- `InflateStream::new` opens a raw stream fed nothing. -/
 theorem new_fed (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat} {fr : Nat}
@@ -474,28 +492,28 @@ theorem FeedOut.ends {fmt : «core:deflate/Format»} {S : Run} {I : Nat → Byte
       · rw [← hj']; exact hD.append _
     | .Err e, _ => obtain ⟨o, ho⟩ := hok _ List.mem_cons_self; cases ho
 
-/-- Where `S` ends on all the pieces, writing `st`, and each call's `max` allows
-all of it, `feedAll` has no call fail, given `S` settles as the spec does and no
-trailer of the format is whole and fails to check. -/
+/-- Where `S` ends on all the pieces, writing `st`, the trailer past it checks
+(`TrOk`), and each call's `max` allows all of `st`'s output, `feedAll` has no
+call fail. It needs a run of `S` that ends, or fails for a reason other than
+running out of input, to do the same on more input. -/
 theorem FeedOut.no_err {fmt : «core:deflate/Format»} {S : Run} {I : Nat → ByteArray → ByteArray → IS → Mem → Prop}
     {nx : Nat → ByteArray → ByteArray → Nat → Nat} {st : Zlib.State}
-    (hset : ∀ x y, Zlib.Extend.Settled (S x) → S (x ++ y) = S x)
-    (hpx : ∀ x y, ∃ v, (Result.state (S (x ++ y))).out = (Result.state (S x)).out ++ v)
-    (hfuel : ∀ x s, S x ≠ .error .outOfFuel s)
-    (hmis : ∀ {D q X t e}, ¬ Mismatch fmt D q X t e) :
+    (hext : ∀ x st, S x = .ok () st → ∀ y, S (x ++ y) = .ok () st)
+    (hset : ∀ x y e s, S x = .error e s → e ≠ .truncated → ∀ s', S (x ++ y) ≠ .ok () s')
+    (hpx : ∀ x y, ∃ v, (Result.state (S (x ++ y))).out = (Result.state (S x)).out ++ v) :
     ∀ (ps : List (ByteArray × Nat)) {fb : Nat} {P Y : ByteArray} {rs : List Ret} {z : IS} {mem : Mem},
       FeedOut fmt S I nx fb P Y ps (rs, z) mem → S (P ++ joined ps) = .ok () st →
-      (∀ q ∈ ps, st.out.size ≤ q.2) → ∀ r ∈ rs, ∃ o, r = .Ok o
-  | [], _, _, _, _, _, _, ⟨hrs, _⟩, _, _ => by subst hrs; simp
-  | (p, m) :: ps, fb, P, Y, rs, z, mem, ⟨r, rs', hrs, hr⟩, hwhole, hbound => by
+      TrOk fmt (P ++ joined ps) st → (∀ q ∈ ps, st.out.size ≤ q.2) → ∀ r ∈ rs, ∃ o, r = .Ok o
+  | [], _, _, _, _, _, _, ⟨hrs, _⟩, _, _, _ => by subst hrs; simp
+  | (p, m) :: ps, fb, P, Y, rs, z, mem, ⟨r, rs', hrs, hr⟩, hwhole, htr, hbound => by
     subst hrs
     intro r' hr'
     match r, hr with
     | .Ok o, ⟨_, _, .inl ⟨_, hfo⟩⟩ =>
       rcases List.mem_cons.mp hr' with rfl | hr'
       · exact ⟨o, rfl⟩
-      · refine FeedOut.no_err hset hpx hfuel hmis ps hfo ?_ (fun q hq => hbound q (List.mem_cons_of_mem _ hq)) r' hr'
-        rw [ByteArray.append_assoc]; exact hwhole
+      · rw [joined, ← ByteArray.append_assoc] at hwhole htr
+        exact FeedOut.no_err hext hset hpx ps hfo hwhole htr (fun q hq => hbound q (List.mem_cons_of_mem _ hq)) r' hr'
     | .Ok o, ⟨_, _, .inr ⟨hnil, _⟩⟩ =>
       subst hnil
       rcases List.mem_cons.mp hr' with rfl | hr'
@@ -506,15 +524,15 @@ theorem FeedOut.no_err {fmt : «core:deflate/Format»} {S : Run} {I : Nat → By
       have hm := hbound _ List.mem_cons_self
       have hj' : P ++ p.extract 0 j ++ (p.extract j p.size ++ joined ps) = P ++ joined ((p, m) :: ps) := by
         rw [joined, ByteArray.append_assoc, ← ByteArray.append_assoc (a := p.extract 0 j), extract_split _ hj]
-      rw [← hj'] at hwhole
-      generalize P ++ p.extract 0 j = D at hwhole hE
-      generalize p.extract j p.size ++ joined ps = rest at hwhole
-      rcases hE with ⟨hne, hE⟩ | ⟨_, _, _, _, hM⟩
+      rw [← hj'] at hwhole htr
+      generalize P ++ p.extract 0 j = D at hwhole htr hE
+      generalize p.extract j p.size ++ joined ps = rest at hwhole htr
+      rcases hE with ⟨hne, hE⟩ | ⟨pos, y, hR, _, hM⟩
       · cases hR : S D with
         | ok _ st' =>
           rw [hR] at hE
-          have := hset D rest (by rw [hR]; trivial)
-          rw [hR, hwhole] at this
+          have := hext D _ hR rest
+          rw [hwhole] at this
           cases this
           simp only [ErrOk] at hE
           dsimp only at hm
@@ -530,10 +548,16 @@ theorem FeedOut.no_err {fmt : «core:deflate/Format»} {S : Run} {I : Nat → By
               simp only [Result.state, ByteArray.size_append] at this
               dsimp only at hm
               omega
-          · have := hset D rest (by rw [hR]; exact ⟨ht, fun h => hfuel D st' (by rw [hR, h])⟩)
-            rw [hR, hwhole] at this
-            cases this
-      · exact hmis hM
+          · exact hset D rest err st' hR ht st hwhole
+      · have := hext D _ hR rest
+        rw [hwhole] at this
+        cases this
+        obtain ⟨hnr, hq, hc⟩ := hM
+        rcases htr with h | ⟨-, htr⟩
+        · exact hnr h
+        rw [trRes_append _ _ _ hq, ByteArray.size_append, UInt32.ofNat_add] at htr
+        rw [htr] at hc
+        cases hc
 
 /-- Where the stream over all the pieces is whole, as `W` says, `feedAll` with
 no call failing ends it, given a stream `I` holds of is not whole and input
@@ -595,12 +619,14 @@ theorem update_split (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk
   refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok => ?_, fun st hrun hbound => ?_⟩
   rotate_left
   · rw [← ByteArray.empty_append (b := joined ps)] at hrun
-    have hok := FeedOut.no_err (fun x y h => Zlib.Extend.inflateRun_extends x y 0 _ h) hpx
-      (fun x s h => (Zlib.Fuel.inflateAt_fuel x 0 (2 ^ wb)).1 (by simp [inflateAt, h])) (fun h => h.1 rfl) ps hfo
-      hrun hbound
+    have hok := FeedOut.no_err (fun x st h y => Zlib.Extend.inflateRun_append x y 0 _ st h)
+      (fun x y e s h ht s' h' => by
+        have hf : e ≠ .outOfFuel := fun hf => (Zlib.Fuel.inflateAt_fuel x 0 (2 ^ wb)).1 (by simp [inflateAt, h, hf])
+        rw [Zlib.Extend.inflateRun_extends x y 0 _ (by rw [h]; exact ⟨ht, hf⟩), h] at h'
+        cases h') hpx ps hfo hrun (.inl rfl) hbound
     refine ⟨FeedOut.ended (W := fun x => ∃ st, inflateRun x 0 (2 ^ wb) = .ok () st)
-      (fun x y ⟨st, h⟩ => ⟨st, Zlib.Extend.inflateRun_append x y 0 _ st h⟩) (fun hz ⟨st, h⟩ => hz.short st h) ps hfo
-      ⟨st, hrun⟩ hok, hok⟩
+      (fun x y ⟨st, h⟩ => ⟨st, Zlib.Extend.inflateRun_append x y 0 _ st h⟩) (fun hz ⟨_, h⟩ => (hz.short h).1 rfl) ps
+      hfo ⟨st, hrun⟩ hok, hok⟩
   obtain ⟨st, hrun, hst, -⟩ := FeedOut.ends (fun x st h y => Zlib.Extend.inflateRun_append x y 0 _ st h)
     (fun hz => hz.going) ps hfo hend hok
   rw [ByteArray.empty_append] at hrun

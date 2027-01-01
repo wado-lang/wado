@@ -12,9 +12,6 @@
 
 - [ ] A run of `update` calls is proved only where every call's input is
   nonempty: an empty call is not shown to keep the stream as it was.
-- [ ] A run of `update` calls over a whole valid zlib stream or gzip member is
-  not shown to end it with no call failing. So its agreement with `zlibAt` or
-  `gzipAt` covers only a run that does.
 - [ ] A gzip member streamed under a `window_bits` below 15 is not shown to
   decode what `gzipAt` writes. Its calls are proved to follow the spec's blocks
   under that window, but no proof relates a run under a smaller window to one
