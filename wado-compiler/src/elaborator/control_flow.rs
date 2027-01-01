@@ -12,13 +12,8 @@ use crate::tir::TypeId;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-<<<<<<< HEAD
-use super::sem::types::LiteralConversion;
-||||||| b6b3d6e24
-=======
 use super::flow::{Body, ExprTypes, block_always_exits};
 use super::sem::types::TypeAnnotations;
->>>>>>> origin/main
 use super::types::LoopJump;
 use crate::ast::AstId;
 use crate::tir::agree_branch_types;
@@ -28,14 +23,7 @@ use crate::tir::agree_branch_types;
 /// qualifier is needed.
 #[derive(Clone, Copy)]
 pub(super) struct CtrlFlowCtx<'a> {
-<<<<<<< HEAD
-    pub(super) expression_types: &'a IndexMap<AstId, TypeId>,
-    pub(super) literal_conversions: &'a IndexMap<AstId, LiteralConversion>,
-||||||| b6b3d6e24
-    pub(super) expression_types: &'a IndexMap<AstId, TypeId>,
-=======
     pub(super) types: &'a TypeAnnotations,
->>>>>>> origin/main
     pub(super) type_table: &'a RefCell<TypeTable>,
 }
 
@@ -44,37 +32,12 @@ impl CtrlFlowCtx<'_> {
         self.type_of_id(expr.id())
     }
 
-<<<<<<< HEAD
     /// The type of the value `id` hands on. A literal converted through `From`
     /// records its own type, and hands on the conversion's.
     pub(super) fn type_of_id(&self, id: AstId) -> Option<TypeId> {
-        self.literal_conversions
-            .get(&id)
+        (self.types.literal_conversions.get(&id))
             .map(|conversion| conversion.target)
-            .or_else(|| self.expression_types.get(&id).copied())
-    }
-
-    /// `type_of`, but an indefinite recorded type counts as "no definite type"
-    /// (`None`), so an unresolved-`null` return value does not masquerade as a
-    /// concrete return type in the missing-return walk.
-    fn definite_type_of(&self, expr: &ast::Expr) -> Option<TypeId> {
-        self.type_of(expr)
-            .filter(|t| !self.type_table.borrow().is_indefinite(*t))
-||||||| b6b3d6e24
-    fn type_of_id(&self, id: AstId) -> Option<TypeId> {
-        self.expression_types.get(&id).copied()
-    }
-
-    /// `type_of`, but an indefinite recorded type counts as "no definite type"
-    /// (`None`), so an unresolved-`null` return value does not masquerade as a
-    /// concrete return type in the missing-return walk.
-    fn definite_type_of(&self, expr: &ast::Expr) -> Option<TypeId> {
-        self.type_of(expr)
-            .filter(|t| !self.type_table.borrow().is_indefinite(*t))
-=======
-    fn type_of_id(&self, id: AstId) -> Option<TypeId> {
-        self.types.expression_types.get(&id).copied()
->>>>>>> origin/main
+            .or_else(|| self.types.expression_types.get(&id).copied())
     }
 }
 

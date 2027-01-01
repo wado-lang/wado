@@ -913,14 +913,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// types rather than from a `TirBlock`.
     fn ctrl_flow_ctx(&self) -> control_flow::CtrlFlowCtx<'_> {
         control_flow::CtrlFlowCtx {
-<<<<<<< HEAD
-            expression_types: &self.sem.types.expression_types,
-            literal_conversions: &self.sem.types.literal_conversions,
-||||||| b6b3d6e24
-            expression_types: &self.sem.types.expression_types,
-=======
             types: &self.sem.types,
->>>>>>> origin/main
             type_table: &self.tysys.type_table,
         }
     }
