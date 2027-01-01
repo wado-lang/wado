@@ -138,14 +138,14 @@ pub struct WebGpuProgram {
     plan: Plan,
     /// What `plan` folds of the nodes that read no argument.
     splats: HashMap<i32, Option<f32>>,
-    constants: Shared<HashMap<i32, Any<WebGpuBackend>>>,
+    constants: Shared<HashMap<i32, Shared<Any<WebGpuBackend>>>>,
     /// What the backend keys this program's launches by: one serial for every
     /// program of one structure, each shape class of a graph, so a launch of a
     /// new class binds the buffers and parameters another class's made.
     serial: i32,
     /// How each launch of kernels replays, by the root `launched` starts it
     /// by.
-    replays: HashMap<i32, Replay>,
+    replays: HashMap<i32, Shared<Replay>>,
     /// The nodes whose values only its kernels read, which go to the device
     /// where the host computes them.
     read_by_kernels: HashSet<i32>,
@@ -182,14 +182,21 @@ impl Backend for WebGpuBackend {
                 last = at;
             }
         }
-        let mut same: List<i32> = [];
-        if last >= 0 {
-            same = same_constants(&earlier[last].recorded, &recorded);
-            recorded.nodes.share(&earlier[last].recorded.nodes);
-        }
         let mut known = HashMap::<i32, Option<f32>>::new();
-        for let id of &same {
-            known[id] = earlier[last].splats[id];
+        let mut kept = HashMap::<i32, Shared<Any<WebGpuBackend>>>::new();
+        let mut settled = List::<bool>::filled(recorded.nodes.len(), false);
+        if last >= 0 {
+            let of_weights = weights_only(&recorded, recorded.parameters - weights.len());
+            for let id of unchanged(&earlier[last].recorded, &recorded, &of_weights) {
+                if let Some(splat) = earlier[last].splats.get(id) {
+                    known[id] = splat;
+                }
+                if let Some(value) = earlier[last].constants.value.get(id) {
+                    kept[id] = value;
+                }
+                settled[id] = earlier[last].settled[id];
+            }
+            recorded.nodes.share(&earlier[last].recorded.nodes);
         }
         let splats = splats_of(&recorded, known);
         let mut reused: Option<Plan> = null;
@@ -205,12 +212,6 @@ impl Backend for WebGpuBackend {
             Some(p) => p,
             null => planned(&recorded, &splats),
         };
-        let mut kept = HashMap::<i32, Any<WebGpuBackend>>::new();
-        for let id of &same {
-            if let Some(value) = earlier[last].constants.value.get(id) {
-                kept[id] = value;
-            }
-        }
         let mut read: List<i32> = [];
         for let id of plan.reads(&recorded) {
             if splats.contains_key(id) && !kept.contains_key(id) && !read.contains(&id) {
@@ -219,16 +220,23 @@ impl Backend for WebGpuBackend {
         }
         let folded = constants(&mut self.cpu, &recorded, &read);
         for let id of read {
-            kept[id] = match splats[id] {
-                Some(splat) => kept_splat(&mut self, splat, &folded[id]),
-                null => kept_any(&mut self, &folded[id]),
-            };
+            kept[id] = Shared::new(match splats[id] {
+                Some(splat) => kept_splat(&mut self, splat, &folded[id].value),
+                null => kept_any(&mut self, &folded[id].value),
+            });
         }
         let held = Shared::new(kept);
         let of_kernels = read_by_kernels(&recorded, &plan);
-        let settled = weights_settled(&mut self, &recorded, &plan, &of_kernels, &weights, held);
-        let mut replays = HashMap::<i32, Replay>::new();
+        weights_settled(&mut self, &recorded, &plan, &of_kernels, &weights, held, &mut settled);
+        let mut replays = HashMap::<i32, Shared<Replay>>::new();
         keyed(&mut self, &recorded, serial, &plan, &mut replays);
+        if last >= 0 {
+            for let root of replays.keys() {
+                if let Some(was) = earlier[last].replays.get(root) && was.value == replays[root].value {
+                    replays[root] = was;
+                }
+            }
+        }
         return WebGpuProgram {
             recorded,
             plan,
@@ -1598,21 +1606,22 @@ fn dotted(
 
 /// Computes each node `plan` launches on its own that reads the weights and
 /// constants alone into `held`, where its value is the host's or a view of
-/// a weight, and answers which nodes those are. One whose value takes a buffer
-/// of its own is left for each call to compute: kept, it would hold device
-/// memory. So are a host's one that kernels alone read, `of_kernels`, and every
-/// node of a pass with host steps, which may set a weight.
+/// a weight, and marks it in `settled`, which marks those held already. One
+/// whose value takes a buffer of its own is left for each call to compute:
+/// kept, it would hold device memory. So are a host's one that kernels alone
+/// read, `of_kernels`, and every node of a pass with host steps, which may set
+/// a weight.
 fn weights_settled(
     g: &mut WebGpuBackend,
     recorded: &Recorded,
     plan: &Plan,
     of_kernels: &HashSet<i32>,
     weights: &List<Any<WebGpuBackend>>,
-    held: Shared<HashMap<i32, Any<WebGpuBackend>>>,
-) -> List<bool> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-    let mut settled = List::<bool>::filled(recorded.nodes.len(), false);
+    held: Shared<HashMap<i32, Shared<Any<WebGpuBackend>>>>,
+    settled: &mut List<bool>,
+) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
     if recorded.stepped {
-        return settled;
+        return;
     }
     let of_weights = weights_only(&recorded, recorded.parameters - weights.len());
     let mut state = Run::<WebGpuBackend>::new(&recorded, &[], &weights, held);
@@ -1620,7 +1629,7 @@ fn weights_settled(
         let Node(id) = launch.value else {
             continue;
         };
-        let mut known = of_weights[id];
+        let mut known = of_weights[id] && !settled[id];
         let regroups = recorded.nodes[id].op.regroups();
         for let o of &recorded.nodes[id].operands {
             if !known {
@@ -1635,11 +1644,10 @@ fn weights_settled(
         state.ran(&mut g, id, &recorded.nodes[id]);
         let value = state.values[id];
         if if is_on_device(&value) { device_view(&value).slot < 0 } else { !of_kernels.contains(id) } {
-            held.value[id] = value;
+            held.value[id] = Shared::new(value);
             settled[id] = true;
         }
     }
-    return settled;
 }
 
 /// What `plan` yields, each of its launches run in turn into `state`.
@@ -1663,7 +1671,7 @@ fn launched(
                 &mut g,
                 &mut state.values,
                 root,
-                &program.replays[root],
+                &program.replays[root].value,
                 program.recorded.nodes[root].kind,
             ) {
             continue;
@@ -1694,9 +1702,9 @@ fn run_launch(
     match &launch {
         Node(id) => {
             if program.replays.contains_key(id) {
-                let reads = recording(&mut g, &state.values, &program.replays[id]);
+                let reads = recording(&mut g, &state.values, &program.replays[id].value);
                 state.ran(&mut g, id, &program.recorded.nodes[id]);
-                recorded_as(&mut g, &program.replays[id], &reads, &state.values[id]);
+                recorded_as(&mut g, &program.replays[id].value, &reads, &state.values[id]);
             } else {
                 state.ran(&mut g, id, &program.recorded.nodes[id]);
             }
@@ -1709,7 +1717,7 @@ fn run_launch(
             &mut g,
             &mut state.values,
             &program.recorded,
-            &program.replays[root],
+            &program.replays[root].value,
             &k,
         ),
         Joined(ks) => {
@@ -1725,7 +1733,7 @@ fn run_launch(
             &mut g,
             &mut state.values,
             &program.recorded,
-            &program.replays[root],
+            &program.replays[root].value,
             &p,
         ),
         Case([id, first, second]) => case_launched(&mut g, &mut state, &program, id, &first, &second),
@@ -1808,13 +1816,12 @@ fn structure_of(recorded: &Recorded) -> List<i32> {
     return structure;
 }
 
-/// The nodes reading no argument that hold in `now` what they hold in `was`,
-/// another recording of one structure.
-fn same_constants(was: &Recorded, now: &Recorded) -> List<i32> {
-    let none = reading_none(&now);
+/// The nodes `of_weights` marks, each reading weights and constants alone, that
+/// hold in `now` what they hold in `was`, another recording of one structure.
+fn unchanged(was: &Recorded, now: &Recorded, of_weights: &List<bool>) -> List<i32> {
     let mut same: List<bool> = [];
-    for let id of 0..<none.len() {
-        let mut alike = none[id]
+    for let id of 0..<of_weights.len() {
+        let mut alike = of_weights[id]
             && was.nodes[id].kind == now.nodes[id].kind
             && was.nodes[id].extents == now.nodes[id].extents
             && was.nodes[id].op == now.nodes[id].op;
@@ -1829,29 +1836,29 @@ fn same_constants(was: &Recorded, now: &Recorded) -> List<i32> {
 /// Adds how each launch of kernels of `plan`, a plan of the program `serial`,
 /// or of a branch within it, replays to `replays`, by the root `launched`
 /// starts it by.
-fn keyed(g: &mut WebGpuBackend, recorded: &Recorded, serial: i32, plan: &Plan, replays: &mut HashMap<i32, Replay>) {
+fn keyed(g: &mut WebGpuBackend, recorded: &Recorded, serial: i32, plan: &Plan, replays: &mut HashMap<i32, Shared<Replay>>) {
     for let launch of &plan.launches.cells {
         match &launch.value {
             Node(id) => {
                 if let Some(s) = node_signature(&recorded.nodes[id]) {
-                    replays[id] = Replay {
+                    replays[id] = Shared::new(Replay {
                         key: g.replay_key([serial, id, g.signature(s)]),
                         reads: recorded.nodes[id].operands,
-                    };
+                    });
                 }
             },
             Kernel(k) => {
-                replays[k.root] = kernel_replay(&mut g, &recorded, serial, &k);
+                replays[k.root] = Shared::new(kernel_replay(&mut g, &recorded, serial, &k));
             },
             Joined(ks) => {
                 let mut key: List<i32> = [serial];
                 for let k of &ks {
                     sign(&mut g, &recorded, &k, &mut key);
                 }
-                replays[ks[0].root] = Replay {
+                replays[ks[0].root] = Shared::new(Replay {
                     key: g.replay_key(key),
                     reads: left_reads(&recorded, &ks[0]),
-                };
+                });
             },
             Paired(p) => {
                 let mut reads = left_reads(&recorded, &p.first);
@@ -1864,7 +1871,7 @@ fn keyed(g: &mut WebGpuBackend, recorded: &Recorded, serial: i32, plan: &Plan, r
                 let mut key: List<i32> = [serial];
                 sign(&mut g, &recorded, &p.first, &mut key);
                 sign(&mut g, &recorded, &p.second, &mut key);
-                replays[p.second.root] = Replay { key: g.replay_key(key), reads };
+                replays[p.second.root] = Shared::new(Replay { key: g.replay_key(key), reads });
             },
             Case([_, first, second]) => {
                 keyed(&mut g, &recorded, serial, &first, &mut replays);
@@ -2171,7 +2178,7 @@ fn joined_replayed(
         }
     }
     let joined = if rights.len() == ks.len() { side_by_side(&rights, free) } else { null };
-    let replay = program.replays[head.root];
+    let replay = program.replays[head.root].value;
     let [Some(left), Some(r)] = [device_reads(&values, &replay.reads), joined] else {
         return null;
     };
@@ -2230,7 +2237,7 @@ fn joined_quantized(
         }
         weights.push(side_by_side(&parts, 0)?);
     }
-    let replay = program.replays[head.root];
+    let replay = program.replays[head.root].value;
     let left = device_reads(&values, &replay.reads)?;
     let mut views = left;
     views.extend(&weights);

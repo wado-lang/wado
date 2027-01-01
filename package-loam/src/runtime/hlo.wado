@@ -1765,7 +1765,7 @@ fn attention_mask<affine G: Graph, B, N, S, T>(
 /// `Graph` computes it, and the nodes that read no argument, computed once.
 pub struct CpuProgram {
     recorded: Recorded,
-    constants: Shared<HashMap<i32, Any<CpuBackend>>>,
+    constants: Shared<HashMap<i32, Shared<Any<CpuBackend>>>>,
 }
 
 /// `CpuBackend` runs the pass it recorded node by node: the reference a device's

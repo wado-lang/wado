@@ -238,7 +238,7 @@ pub fn splats_of(
         splats[id] = if spreads(&recorded.nodes[id]) {
             splats[recorded.nodes[id].operands[0]];
         } else {
-            match &values[id] {
+            match &values[id].value {
                 F32(t) => splat(&t.value().data),
                 F16(t) => splat(&t.value().converted::<f32>().data),
                 BF16(t) => splat(&t.value().converted::<f32>().data),

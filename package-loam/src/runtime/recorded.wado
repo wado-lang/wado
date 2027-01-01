@@ -1993,7 +1993,11 @@ pub fn reading_none(recorded: &Recorded) -> List<bool> {
 
 /// The values of the nodes `ids` of `recorded`, each `reading_none`, computed
 /// on `cpu`.
-pub fn constants(cpu: &mut CpuBackend, recorded: &Recorded, ids: &List<i32>) -> HashMap<i32, Any<CpuBackend>> {
+pub fn constants(
+    cpu: &mut CpuBackend,
+    recorded: &Recorded,
+    ids: &List<i32>,
+) -> HashMap<i32, Shared<Any<CpuBackend>>> {
     let mut needed = List::<bool>::filled(recorded.nodes.len(), false);
     for let id of ids {
         needed[id] = true;
@@ -2012,9 +2016,9 @@ pub fn constants(cpu: &mut CpuBackend, recorded: &Recorded, ids: &List<i32>) -> 
             state.values[id] = state.computed(&mut cpu, id, &recorded.nodes[id]);
         }
     }
-    let mut folded = HashMap::<i32, Any<CpuBackend>>::new();
+    let mut folded = HashMap::<i32, Shared<Any<CpuBackend>>>::new();
     for let id of ids {
-        folded[id] = state.values[id];
+        folded[id] = Shared::new(state.values[id]);
     }
     return folded;
 }
@@ -2039,7 +2043,7 @@ internal struct Values<affine G: Graph> {
     given: i32,
     arguments: Slice<Any<G>>,
     weights: Slice<Any<G>>,
-    constants: Shared<HashMap<i32, Any<G>>>,
+    constants: Shared<HashMap<i32, Shared<Any<G>>>>,
 }
 
 impl<affine G: Graph> Index<i32> for Values<G> {
@@ -2058,7 +2062,7 @@ impl<affine G: Graph> Index<i32> for Values<G> {
             if !self.constants.value.contains_key(id) {
                 panic("loam: a node is read before it is computed");
             }
-            yield &self.constants.value[id];
+            yield &self.constants.value[id].value;
         }
     }
 }
@@ -2081,7 +2085,7 @@ impl<affine G: Graph> Run<G> {
         recorded: &Recorded,
         arguments: &List<Any<G>>,
         weights: &List<Any<G>>,
-        computed: Shared<HashMap<i32, Any<G>>>,
+        computed: Shared<HashMap<i32, Shared<Any<G>>>>,
     ) -> Run<G> {
         return Run {
             values: Values {
