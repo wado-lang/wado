@@ -311,6 +311,14 @@ pub fn root_local(expr: &TirExpr) -> Option<u32> {
     local_index(root(expr))
 }
 
+/// Whether a `move` hands the storage of `expr` over: one of `expr` itself, or
+/// of a place it is a part of.
+#[must_use]
+pub fn is_given(expr: &TirExpr) -> bool {
+    expr.marks().moves
+        || step(expr).is_some_and(|(step, base)| step != Step::Deref && is_given(base))
+}
+
 /// What `expr` is rooted at past its fields alone: the slot a move out of the
 /// field chain empties a part of. A deref of its own, a subscript, a cast or a
 /// payload leaves the chain where it is taken.

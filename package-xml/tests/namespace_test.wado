@@ -1,0 +1,63 @@
+//! Namespaces in XML 1.0.
+
+use { Document, Name, Options } from "../src/lib.wado";
+
+fn refusal(text: String, options: Options = {}) -> String {
+    let Err(e) = Document::parse(text, options) else {
+        return "accepted";
+    };
+    return e.message;
+}
+
+test "a prefix and the default namespace reach as far as their element" {
+    let doc = Document::parse("<a xmlns='u:a' xmlns:p='u:p'><p:b c='1' p:c='2'><d xmlns=''/></p:b><e/></a>").unwrap();
+    let a = doc.root();
+    assert a.name().is("u:a", "a");
+    let b = a.element("u:p", "b").unwrap();
+    assert b.name().prefix == "p";
+    assert b.attribute("c").unwrap() == "1";
+    assert b.attribute_in("u:p", "c").unwrap() == "2";
+    assert b.element("", "d") matches { Some(_) };
+    assert a.element("u:a", "e") matches { Some(_) };
+}
+
+test "names are equal by namespace and local part" {
+    let doc = Document::parse("<r xmlns:p='u' xmlns:q='u'><p:a/><q:a/><a/></r>").unwrap();
+    let names: List<Name> = doc.root().elements().map(|e| e.name()).collect();
+    assert names[0] == names[1];
+    assert names[0] != names[2];
+    assert `${names[1]}` == "q:a";
+}
+
+test "the prefix xml needs no declaration" {
+    let doc = Document::parse("<r xml:lang='en'/>").unwrap();
+    assert doc.root().attribute_in("http://www.w3.org/XML/1998/namespace", "lang").unwrap() == "en";
+}
+
+test "a declaration is an attribute too, and may come from a default" {
+    let doc = Document::parse("<!DOCTYPE p:r [<!ATTLIST p:r xmlns:p CDATA 'u'>]><p:r/>").unwrap();
+    assert doc.root().name().is("u", "r");
+    assert doc.root().attribute_in("http://www.w3.org/2000/xmlns/", "p").unwrap() == "u";
+}
+
+test "what Namespaces in XML refuses" {
+    assert refusal("<p:a/>") == "the prefix `p` is not declared";
+    assert refusal("<a p:b=''/>") == "the prefix `p` is not declared";
+    assert refusal("<r><a xmlns:p='u'/><p:b/></r>") == "the prefix `p` is not declared";
+    assert refusal("<a xmlns:p=''/>") == "the prefix `p` is bound to no namespace";
+    assert refusal("<a:b:c/>") == "`a:b:c` is no prefix and local name";
+    assert refusal("<a:1/>") == "`a:1` is no prefix and local name";
+    assert refusal("<r><?a:b?></r>") == "`a:b` holds a colon";
+    assert refusal("<a xmlns:xmlns='u'/>") == "the prefix `xmlns` cannot be declared";
+    assert refusal("<a xmlns:xml='u'/>").contains("bound to each other alone");
+    assert refusal("<a xmlns='http://www.w3.org/XML/1998/namespace'/>").contains("bound to each other alone");
+    assert refusal("<a xmlns='http://www.w3.org/2000/xmlns/'/>").contains("nothing can be bound");
+    assert refusal("<a xmlns:p='u' xmlns:q='u' p:b='' q:b=''/>") == "the attribute `q:b` is given twice, under two prefixes";
+}
+
+test "without namespaces a colon is a name's" {
+    let options: Options = { namespaces: false };
+    let doc = Document::parse("<a:b:c xmlns:p='' :='1'/>", options).unwrap();
+    assert doc.root().name().is("", "a:b:c");
+    assert doc.root().attribute(":").unwrap() == "1";
+}

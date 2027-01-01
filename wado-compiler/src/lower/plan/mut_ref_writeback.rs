@@ -172,7 +172,7 @@ fn lent_only_to_scopes(
                     op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                     expr: place,
                 } if let TirExprKind::Local { index, .. } = place.kind => {
-                    if !self.type_table.ref_is_copy(expr.type_id) {
+                    if !self.type_table.ref_holds_value(expr.type_id) {
                         self.referenced.insert(index);
                     }
                 }

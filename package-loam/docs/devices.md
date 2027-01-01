@@ -284,10 +284,11 @@ already exist.
 An extent that varies between calls is padded to a capacity, and its length
 within the capacity is a value: a scalar input of the program. The runtime
 picks the capacity from a list the caller gives, or by default the next power
-of two or one and a half of one (1, 2, 3, 4, 6, 8, 12, …). The half steps
-bound the padding to a third of what a pass computes, for twice the shape
-classes. A capacity of 0 is its own class, so a prompt with no past compiles
-apart from a step with one.
+of two or one and a half of one (1, 2, 3, 4, 6, 8, 12, …). The half steps bound
+the padding to a third of what a pass computes, for twice the shape classes. A
+bound the graph sets on a length, such as the positions a table holds, is a capacity
+of its own, so no length pads past it. A capacity of 0 is its own class, so a
+prompt with no past compiles apart from a step with one.
 
 Padding must not change any value the caller reads. The generator decides for
 each symbolic axis whether it can promise that, at build time:
@@ -384,8 +385,8 @@ one value already.
 The past's length is what the graph owes it to be given the other inputs'
 lengths: Gemma's attention owes the total to be the past and the sequence, so
 the past is the mask's length less the ids'. `compute` fits the cache to the
-present's capacity, `capacity_of(past + sequence)`, before the pass and after
-it. A graph that owes its past's length no such equality gets no `compute`.
+present's capacity, that of the past and the sequence together, before the pass
+and after it. A graph that owes its past's length no such equality gets no `compute`.
 
 ### Requests share a pass through slots
 

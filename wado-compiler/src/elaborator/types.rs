@@ -107,6 +107,7 @@ pub enum CallableKind {
     Operation,
     StaticFunction,
     Projection,
+    Walk,
 }
 
 /// Each slot whose default names its own or a later parameter, with the name.
@@ -1625,6 +1626,12 @@ pub enum TypeError {
         span: Span,
     },
 
+    /// A walk another component would call.
+    WalkAtCmBoundary {
+        function: String,
+        span: Span,
+    },
+
     /// A named type an `export fn` reaches whose package does not publish it,
     /// by `export` or `export use`, and no `#[cm(…)]` binds.
     UnpublishedAtCmBoundary {
@@ -1672,13 +1679,13 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// `yield` outside the body of a projection.
+    /// `yield` outside the body of a projection or a walk.
     YieldOutsideProjection {
         span: Span,
     },
 
-    /// `return` or `?` in a handler method or a projection, which hands its
-    /// result over with `delivers`.
+    /// `return` or `?` in a handler method, a projection or a walk, which hands
+    /// its result over with `delivers`.
     ReturnsInstead {
         written: &'static str,
         delivers: ReturnKeyword,
@@ -2235,6 +2242,7 @@ impl TypeError {
                     CallableKind::Operation => "an operation",
                     CallableKind::StaticFunction => "a static function",
                     CallableKind::Projection => "a projection",
+                    CallableKind::Walk => "a walk",
                 };
                 (
                     Code::UndefinedVariable,
@@ -3462,6 +3470,13 @@ impl TypeError {
                 ),
                 *span,
             ),
+            TypeError::WalkAtCmBoundary { function, span } => (
+                Code::CmBoundaryType,
+                format!(
+                    "`{function}` cannot be a walk: only a `for` calls one, and no `for` reaches across the Component Model boundary; return an owned value such as a `List<T>`"
+                ),
+                *span,
+            ),
             TypeError::UnpublishedAtCmBoundary {
                 function,
                 position,
@@ -3516,8 +3531,8 @@ impl TypeError {
             ),
             TypeError::YieldOutsideProjection { span } => (
                 Code::ProjectionInvalid,
-                "`yield` is only valid in a function whose return type is written as a `&` or \
-                 `&mut`"
+                "`yield` is only valid in a function whose result is written as a `&`, a `&mut` \
+                 or a `yield T`"
                     .to_string(),
                 *span,
             ),
@@ -3539,8 +3554,8 @@ impl TypeError {
                     ),
                     ReturnKeyword::Yield => (
                         Code::ProjectionInvalid,
-                        "a function whose result is a `&` or `&mut`",
-                        "lend the place with `yield` instead",
+                        "a function that yields its result",
+                        "hand it over with `yield` instead",
                     ),
                     ReturnKeyword::Return => {
                         unreachable!("a body that delivers with `return` takes it and `?`")
@@ -4036,7 +4051,7 @@ pub(super) struct FunctionContext {
     /// Current function name for `#function` compile-time literal
     pub(super) function_name: String,
     /// The keyword the body hands its result over with: `resume` in a method of
-    /// an `impl Effect for Type` block, `yield` in a projection.
+    /// an `impl Effect for Type` block, `yield` in a projection or a walk.
     pub(super) delivers: ReturnKeyword,
     /// Whether the body is a walk's, which a bare `return` ends.
     pub(super) walks: bool,

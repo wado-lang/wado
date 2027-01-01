@@ -124,13 +124,13 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::set_by
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(45)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./pattern_bound_mut_ref_payload_mutation.wado/Point,[i32]>$sroa[v.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(46)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>$./pattern_bound_mut_ref_payload_mutation.wado/Shape$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>", i32) -> ref "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>";  // TypeId(46)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(47)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./pattern_bound_mut_ref_payload_mutation.wado/Point,[i32]>$sroa[v.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(47)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[payload.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(48)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(48)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>$./pattern_bound_mut_ref_payload_mutation.wado/Shape$sroa[v.value]$lend" = fn(ref "core:prelude/option.wado//Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>", i32) -> ref "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>";  // TypeId(49)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[payload.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(49)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(50)
 
@@ -589,6 +589,17 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>$./pattern_bound_mut_ref_payload_mutation.wado/Shape$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>" {
+        struct.new "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>" { value: ref.cast "core:prelude/option.wado//Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>::Some"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./pattern_bound_mut_ref_payload_mutation.wado/Point,[i32]>$sroa[v.x]"(v, f) {
     let $sroa_field_field_name_52: ref "core:prelude/string.wado//String";
     $sroa_field_field_name_52 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 };
@@ -620,17 +631,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
     "core:prelude/traits.wado/./pattern_bound_mut_ref_payload_mutation.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]"(payload, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-}
-
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>$./pattern_bound_mut_ref_payload_mutation.wado/Shape$sroa[v.value]$lend"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>" {
-        struct.new "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>" { value: ref.cast "core:prelude/option.wado//Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>::Some"(v).payload_0 };
-    } else {
-        unreachable;
-    });
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {
@@ -876,7 +876,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<./pattern_bound_mut
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Option"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_57_case_name_62);
-        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./pattern_bound_mut_ref_payload_mutation.wado/Shape>"(struct.new "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>" { value: "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>$./pattern_bound_mut_ref_payload_mutation.wado/Shape$sroa[v.value]$lend"(self, 1).value }, f);
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./pattern_bound_mut_ref_payload_mutation.wado/Shape>"(struct.new "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>" { value: "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>$./pattern_bound_mut_ref_payload_mutation.wado/Shape$sroa[v.value]"(self, 1).value }, f);
     }
 }
 

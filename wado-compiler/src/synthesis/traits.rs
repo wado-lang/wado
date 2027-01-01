@@ -682,9 +682,6 @@ pub(crate) const REFLECT_HOLES_ASSOC: &str = "Holes";
 /// module.
 struct ReflectSynthEnv {
     root: ReflectRootEnv,
-    member_struct_name: String,
-    /// The declaration `member_struct_name` spells; the name is only rendered
-    /// into the synthesised bodies.
     member_struct_def: DefId,
     members_method: String,
     from_fields_method: String,
@@ -692,28 +689,13 @@ struct ReflectSynthEnv {
     empty_slots_method: String,
 }
 
-/// The member-handle struct a reflect kind's synthesised bodies construct
-/// (`StructField` / `VariantCase` / `EnumCase` / `FlagsBit`): its declaration
-/// and the name those bodies spell it by.
-fn resolve_member_struct(tt: &TypeTable, item: CompilerItem) -> (String, DefId) {
-    let (_, name) = tt.compiler_items().require_struct(item);
-    let name = name.to_string();
-    let def = tt
-        .compiler_item_def(item)
-        .expect("a reflect kind's member-handle struct is declared");
-    (name, def)
-}
-
 impl ReflectSynthEnv {
     fn resolve(tt: &mut TypeTable) -> Self {
         let root = ReflectRootEnv::resolve(tt);
-        let (member_struct_name, member_struct_def) =
-            resolve_member_struct(tt, CompilerItem::ReflectStructField);
         let items = tt.compiler_items();
         Self {
             root,
-            member_struct_name,
-            member_struct_def,
+            member_struct_def: tt.require_compiler_item_def(CompilerItem::ReflectStructField),
             members_method: items
                 .method_name(CompilerItem::ReflectStructMembers)
                 .to_string(),
@@ -749,11 +731,10 @@ fn synthesize_reflect_kind(
     run_reflect_synthesis(project, &trait_name, &requested, generate_impls);
 }
 
-/// `members()` for any reflected kind: a `member_struct_name` literal per row,
-/// each of its own type, packed into the trait's `Members` tuple.
+/// `members()` for any reflected kind: a member-handle literal per row, each of
+/// its own type, packed into the trait's `Members` tuple.
 fn generate_reflect_member_tuple_fn(
     method_info: LocalMethodName,
-    member_struct_name: &str,
     member_types: &[TypeId],
     members_tuple_type: TypeId,
     rows: Vec<Vec<TirStructField>>,
@@ -767,7 +748,6 @@ fn generate_reflect_member_tuple_fn(
             TirExpr::new(
                 TirExprKind::StructLiteral {
                     struct_type: member_type,
-                    struct_name: member_struct_name.to_string(),
                     fields,
                 },
                 member_type,
@@ -855,7 +835,6 @@ fn generate_struct_members_fn(
         .collect();
     generate_reflect_member_tuple_fn(
         trait_method_info(receiver, reflect_trait_name, &env.members_method),
-        &env.member_struct_name,
         member_types,
         members_tuple_type,
         rows,
@@ -1045,7 +1024,6 @@ fn generate_struct_from_fields_fn(
     let literal = TirExpr::new(
         TirExprKind::StructLiteral {
             struct_type,
-            struct_name: receiver.head().name().to_string(),
             fields: literal_fields,
         },
         struct_type,
@@ -1454,10 +1432,10 @@ fn generate_template_reflect_impls(
     }
 
     let env = ReflectSynthEnv::resolve(&mut module.type_table.borrow_mut());
-    let (hole_struct_name, hole_struct_def) = resolve_member_struct(
-        &module.type_table.borrow(),
-        CompilerItem::ReflectTemplateHole,
-    );
+    let hole_struct_def = module
+        .type_table
+        .borrow()
+        .require_compiler_item_def(CompilerItem::ReflectTemplateHole);
     let tail_view = {
         let mut tt = module.type_table.borrow_mut();
         let string_type = tt.make_compiler_struct(CompilerItem::String);
@@ -1524,7 +1502,6 @@ fn generate_template_reflect_impls(
             &target.shape,
             &member_types,
             members_tuple_type,
-            &hole_struct_name,
             trait_method_info(receiver, template_trait_name, &members_method),
             span,
         );
@@ -1613,7 +1590,6 @@ fn generate_template_members_fn(
     shape: &TemplateShape,
     member_types: &[TypeId],
     members_tuple_type: TypeId,
-    hole_struct_name: &str,
     method_info: LocalMethodName,
     span: Span,
 ) -> TirFunction {
@@ -1628,14 +1604,7 @@ fn generate_template_members_fn(
             ])
         })
         .collect();
-    generate_reflect_member_tuple_fn(
-        method_info,
-        hole_struct_name,
-        member_types,
-        members_tuple_type,
-        rows,
-        span,
-    )
+    generate_reflect_member_tuple_fn(method_info, member_types, members_tuple_type, rows, span)
 }
 
 /// Generate the `ReflectVariant` members for each requested variant
@@ -1724,9 +1693,6 @@ fn collect_reflect_variant_targets(module: &TirModule) -> Vec<ReflectVariantTarg
 /// registry and reused across every variant's `ReflectVariant` synthesis.
 struct ReflectVariantSynthEnv {
     root: ReflectRootEnv,
-    member_struct_name: String,
-    /// The declaration `member_struct_name` spells; the name is only rendered
-    /// into the synthesised bodies.
     member_struct_def: DefId,
     discriminant_method: String,
     cases_method: String,
@@ -1736,13 +1702,10 @@ struct ReflectVariantSynthEnv {
 impl ReflectVariantSynthEnv {
     fn resolve(tt: &mut TypeTable) -> Self {
         let root = ReflectRootEnv::resolve(tt);
-        let (member_struct_name, member_struct_def) =
-            resolve_member_struct(tt, CompilerItem::ReflectVariantCase);
         let items = tt.compiler_items();
         Self {
             root,
-            member_struct_name,
-            member_struct_def,
+            member_struct_def: tt.require_compiler_item_def(CompilerItem::ReflectVariantCase),
             discriminant_method: items
                 .method_name(CompilerItem::ReflectVariantDiscriminant)
                 .to_string(),
@@ -1884,7 +1847,6 @@ fn generate_variant_cases_fn(
         .collect();
     generate_reflect_member_tuple_fn(
         trait_method_info(&target.receiver, variant_trait_name, &env.cases_method),
-        &env.member_struct_name,
         member_types,
         members_tuple_type,
         rows,
@@ -2321,9 +2283,6 @@ const REFLECT_FLAGS_ITEMS: ScalarReflectItems = ScalarReflectItems {
 struct ScalarReflectSynthEnv {
     kind: ScalarKind,
     root: ReflectRootEnv,
-    member_struct_name: String,
-    /// The declaration `member_struct_name` spells; the name is only rendered
-    /// into the synthesised bodies.
     member_struct_def: DefId,
     /// `discriminant(&self)` on an enum, `bits(&self)` on a flags type.
     value_method: String,
@@ -2335,13 +2294,11 @@ struct ScalarReflectSynthEnv {
 impl ScalarReflectSynthEnv {
     fn resolve(tt: &mut TypeTable, kind: &ScalarReflectItems) -> Self {
         let root = ReflectRootEnv::resolve(tt);
-        let (member_struct_name, member_struct_def) = resolve_member_struct(tt, kind.member_struct);
         let items = tt.compiler_items();
         Self {
             kind: kind.kind,
             root,
-            member_struct_name,
-            member_struct_def,
+            member_struct_def: tt.require_compiler_item_def(kind.member_struct),
             value_method: items.method_name(kind.value).to_string(),
             from_value_method: items.method_name(kind.from_value).to_string(),
             members_method: items.method_name(kind.members).to_string(),
@@ -2457,7 +2414,6 @@ fn generate_enum_members_fn(
 
     generate_reflect_member_tuple_fn(
         method_info,
-        &env.member_struct_name,
         &vec![member_type; target.cases.len()],
         members_tuple_type,
         rows,
@@ -2824,7 +2780,6 @@ fn generate_flags_members_fn(
 
     generate_reflect_member_tuple_fn(
         method_info,
-        &env.member_struct_name,
         &vec![member_type; target.members.len()],
         members_tuple_type,
         rows,
@@ -3655,7 +3610,6 @@ fn generate_struct_default_fn(
     let literal = TirExpr::new(
         TirExprKind::StructLiteral {
             struct_type,
-            struct_name: receiver.head().name().to_string(),
             fields,
         },
         struct_type,

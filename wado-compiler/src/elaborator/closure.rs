@@ -169,7 +169,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.check_missing_return(return_type, block, closure.span);
         }
 
-        let (captures, lent) = self.settle_captures(&closure_ctx, ctx);
+        // `&|…| …` lasts no longer than what it is written in.
+        let only_lent = ctx.lend_site.is_some_and(|site| {
+            site.expr == closure.id && matches!(site.taken, LendTaken::Ref | LendTaken::MutRef)
+        });
+        let (captures, lent) = self.settle_captures(&closure_ctx, ctx, only_lent);
         if let Some(lend) = &lent {
             self.check_lent(closure.id, closure.span, lend, ctx);
         }
@@ -298,10 +302,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// How the closure whose body `closure_ctx` walked holds each variable it
     /// captures, and what it is lent. `ctx`, the frame that makes the closure,
     /// captures and writes what it only reaches from a frame of its own.
+    ///
+    /// A closure that may outlast a lend copies what the lent name names. One
+    /// that is itself `only_lent` cannot, and holds the lend.
     fn settle_captures(
         &self,
         closure_ctx: &FunctionContext,
         ctx: &mut FunctionContext,
+        only_lent: bool,
     ) -> (Vec<CaptureEntry>, Option<ClosureLend>) {
         let affine_params = self.annotate_ctx.trait_ctx.affine_params();
         let mut lent: Option<ClosureLend> = None;
@@ -310,6 +318,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .map(|(name, binding)| {
                 let type_id = self.apply_infer_holes(binding.type_id);
                 let is_affine = self.tysys.is_affine(type_id, &affine_params);
+                let referent = self.tysys.type_table.borrow().referent(type_id);
+                let names_copyable =
+                    referent.is_some_and(|lent| !self.tysys.is_affine(lent, &affine_params));
                 let mut table = self.tysys.type_table.borrow_mut();
                 let reason = if closure_ctx.written_captures.contains(name) {
                     ctx.record_written(name);
@@ -331,7 +342,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         reason,
                     });
                 }
-                let mode = if !binding.is_mut {
+                let mode = if reason.is_none() && names_copyable && !only_lent {
+                    CaptureMode::CopiedLend
+                } else if !binding.is_mut {
                     CaptureMode::Unchanging
                 } else if reason == Some(LendReason::Written) || is_affine {
                     CaptureMode::Lent(table.make_mut_ref(type_id))

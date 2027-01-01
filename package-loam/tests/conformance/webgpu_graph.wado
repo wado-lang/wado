@@ -87,6 +87,11 @@ use shared from "./shared.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use hidden from "./hidden.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use merged from "wado-lang:loam/tests/models/tiny-gpt2/merged/model.onnx"
     with {
         type: "onnx",
@@ -716,6 +721,24 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     println(`compiled shared Q ${deviation(&on_device.Q.data, &reference.Q.data)}`);
     println(`compiled shared R ${deviation(&on_device.R.data, &reference.R.data)}`);
     println(`compiled shared T ${deviation(&on_device.T.data, &reference.T.data)}`);
+
+    // The host compares the mask's integers, and two kernels read what it
+    // finds, each over every head: the device holds it, so both replay.
+    let mut hidden_gpu = hidden::Model::new(hidden::Params::embedded(&mut gpu));
+    let mut hidden_cpu = hidden::Model::new(hidden::Params::embedded(&mut cpu));
+    for let replays of [0, 2] as List<i32> {
+        let scores = rows_of::<[hidden::N, hidden::H, hidden::T]>(1, 3);
+        let seen = Tensor::<i64, [hidden::N, hidden::T]> {
+            data: [1, 0],
+            extents: [1, 2],
+        };
+        let replayed = gpu.replays();
+        let on_device = hidden::compute(&mut gpu, &scores, &seen, &mut hidden_gpu).unwrap();
+        assert gpu.replays() - replayed == replays, "a kernel replays over a mask the host computes";
+        let reference = hidden::compute(&mut cpu, &scores, &seen, &mut hidden_cpu).unwrap();
+        println(`compiled hidden Y ${deviation(&on_device.Y.data, &reference.Y.data)}`);
+        println(`compiled hidden Z ${deviation(&on_device.Z.data, &reference.Z.data)}`);
+    }
 
     let mut attended_gpu = attended::Model::new(attended::Params::embedded(&mut gpu));
     let mut attended_cpu = attended::Model::new(attended::Params::embedded(&mut cpu));

@@ -994,7 +994,7 @@ pub fn range_item(kind: RangeKind) -> CompilerItem {
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(size_of::<TirExpr>() <= 144 && size_of::<TirStmt>() <= 240);
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirExpr {
     pub kind: TirExprKind,
     pub type_id: TypeId,
@@ -1025,6 +1025,7 @@ impl MarkCell {
     const SUBSCRIPT: u16 = 1024;
     const UNWRITTEN: u16 = 2048;
     const GUARD: u16 = 4096;
+    const REFILLS: u16 = 8192;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1041,6 +1042,7 @@ impl MarkCell {
             subscript: bits & Self::SUBSCRIPT != 0,
             unwritten: bits & Self::UNWRITTEN != 0,
             guard: bits & Self::GUARD != 0,
+            refills: bits & Self::REFILLS != 0,
         }
     }
 
@@ -1059,6 +1061,7 @@ impl MarkCell {
             (marks.subscript, Self::SUBSCRIPT),
             (marks.unwritten, Self::UNWRITTEN),
             (marks.guard, Self::GUARD),
+            (marks.refills, Self::REFILLS),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1093,6 +1096,12 @@ impl Clone for MarkCell {
     }
 }
 
+impl PartialEq for MarkCell {
+    fn eq(&self, other: &Self) -> bool {
+        self.get() == other.get()
+    }
+}
+
 impl std::fmt::Debug for MarkCell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.get().fmt(f)
@@ -1120,8 +1129,8 @@ pub struct ExprMarks {
     /// its receiver may lend it, and a read of a binding reify made that hands
     /// its value on.
     pub taken: bool,
-    /// An element a subscript reads, which its container keeps: a place in
-    /// what it reads, never a temporary.
+    /// What a projection lends, an element a subscript reads among it: a place
+    /// in what it reads, never a temporary.
     pub element: bool,
     /// The `&mut` of a binding a closure captures mutably, which the closure
     /// holds and reads the binding through: the binding itself to the move
@@ -1149,6 +1158,9 @@ pub struct ExprMarks {
     /// The guard of a `matches`, which stands as its arm's body. The move check
     /// lends it what the pattern binds, as it does an arm's `guard`.
     pub guard: bool,
+    /// An assignment to a variable some path here moved a value out of. The
+    /// storage the variable held is another's, so it is never written in place.
+    pub refills: bool,
 }
 
 impl TirExpr {
@@ -1214,7 +1226,7 @@ impl TirExpr {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FunctionRef {
     pub module_source: ModuleSource,
     pub name: String,
@@ -1309,7 +1321,7 @@ impl FunctionRef {
 /// `is_mut` reflects whether the callee declares this parameter as `mut`.
 /// It controls value-copy semantics at the call site in the WIR translation phase.
 /// An empty `args` list or missing metadata defaults to conservative (copy).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CallArg {
     pub expr: TirExpr,
     /// Whether the callee declares this parameter as `mut`.
@@ -1411,7 +1423,7 @@ impl TirExprKind {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TirExprKind {
     IntLiteral {
         value: u64,
@@ -1542,7 +1554,6 @@ pub enum TirExprKind {
 
     StructLiteral {
         struct_type: TypeId,
-        struct_name: String,
         fields: Vec<TirStructField>,
     },
     TupleLiteral {
@@ -1764,7 +1775,7 @@ pub enum TirExprKind {
 
 /// What a [`TirExprKind::WithContext`] puts in one slot. The context around the
 /// node is the current one of `record`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ContextInstall {
     pub slot: u32,
     /// An `Option<&$Dispatch_E>`, as the slot holds it. Runs nothing a program
@@ -1773,7 +1784,7 @@ pub struct ContextInstall {
 }
 
 /// One `Effect => handler` binding inside a `with ... do` block.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirHandlerBinding {
     /// The effect (or resource) being handled. The bundled `with &mut h do`
     /// form is expanded to one binding per implemented effect.
@@ -1847,7 +1858,7 @@ pub enum TirUnaryOp {
     Deref,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirMatchArm {
     pub pattern: TirPattern,
     /// The condition after `&&`. Where it fails control goes on to the arms
@@ -1862,7 +1873,7 @@ pub struct TirMatchArm {
     pub consumes: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TirPattern {
     Wildcard,
     Binding {
@@ -1933,7 +1944,7 @@ pub enum TirPattern {
 }
 
 /// What a [`TirPattern::PerInstance`] matches.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum InstancePattern {
     Literal(PatternLiteral),
     /// The one float a decimal literal or a float type's limit names.
@@ -1949,14 +1960,14 @@ pub enum InstancePattern {
 /// What a range-pattern bound names: an integer or `char` literal, which a
 /// float reads by value, or a float, whose value turns on the float type that
 /// reads it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum RangeBound {
     Discrete(PatternLiteral),
     Float(FloatBound),
 }
 
 /// A float pattern or range bound, before a float type rounds it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FloatBound {
     /// What the bound is written as.
     pub kind: FloatBoundKind,
@@ -1966,7 +1977,7 @@ pub struct FloatBound {
 
 /// A float pattern or range bound as written: a literal or a float type's
 /// limit.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum FloatBoundKind {
     /// The unsigned literal `digits`, negated where `negated`.
     Literal { digits: String, negated: bool },
@@ -1976,7 +1987,7 @@ pub enum FloatBoundKind {
 
 /// The value a literal pattern or range bound names, before a scrutinee type
 /// reads it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PatternLiteral {
     /// `shown` is how a diagnostic writes it: `-5`, `b'a'`, `i32::MAX`. A
     /// limit such as `i32::MAX` keeps its `owner` type; a literal has none and
@@ -2085,13 +2096,13 @@ impl TirPattern {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirStructPatternField {
     pub field_index: u32,
     pub pattern: TirPattern,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TirLiteralPattern {
     /// Signed integer literal (covers i8, i16, i32, i64, i128)
     I128(i128),
@@ -2103,7 +2114,7 @@ pub enum TirLiteralPattern {
     Null,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirStructField {
     pub value: TirExpr,
     pub field_index: u32,
@@ -2139,7 +2150,7 @@ impl CaptureSource {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirCapture {
     pub name: String,
     pub source: CaptureSource,
@@ -2165,7 +2176,7 @@ pub fn capture_at(captures: &[TirCapture], slot: u32, span: Span) -> &TirCapture
     capture
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirBlock {
     pub stmts: Vec<TirStmt>,
     pub span: Span,
@@ -2449,7 +2460,7 @@ impl LetStorage {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirStmt {
     pub kind: TirStmtKind,
     pub span: Span,
@@ -2477,7 +2488,7 @@ impl TirStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TirStmtKind {
     Let {
         name: String,
@@ -2496,9 +2507,9 @@ pub enum TirStmtKind {
         value: Option<TirExpr>,
     },
     /// `yield &place;` — lends the place to the projection's caller, which
-    /// runs the statements past it once its use of the place ends.
-    /// Eliminated by [`crate::projection`] before lowering, and a walk's by
-    /// [`crate::walk`].
+    /// runs the statements past it once its use of the place ends. A walk may
+    /// give a value instead: `yield value;`. Eliminated by
+    /// [`crate::projection`] before lowering, and a walk's by [`crate::walk`].
     Yield {
         value: TirExpr,
         /// What a walk's caller runs where its loop leaves the walk here: the
@@ -2507,7 +2518,8 @@ pub enum TirStmtKind {
         leave: Box<TirBlock>,
     },
     /// `for let v of walk(args) { body }`: `call`, whose arguments are evaluated
-    /// once, then `body` with the local `lent` bound to each place it yields.
+    /// once, then `body` with the local `lent` bound to what each `yield` hands
+    /// over: a place lent for the turn, or a value the turn owns.
     /// Eliminated by [`crate::walk`], as is [`Self::LeaveWalk`].
     WalkLoop {
         call: TirExpr,
@@ -2594,7 +2606,7 @@ pub enum TirStmtKind {
 /// A type parameter taking a slot, which an instance takes one argument for.
 /// An effect parameter and one written `<F: fn(...)>` take none, so the TIR
 /// carries neither.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirTypeParam {
     pub name: String,
     /// Whether this is a type pack parameter (`..T`)
@@ -2757,7 +2769,7 @@ pub fn impl_slot_end(impl_type_params: &[TirTypeParam]) -> u32 {
 }
 
 /// Information about monomorphization origin for instantiated items
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MonomorphInfo {
     /// Original generic name: `"Box"` for `"Box<i32>"`, or
     /// `"BTreeNode<K,V>::insert"` for methods.
@@ -3102,7 +3114,7 @@ pub struct TirFunction {
     pub params: Vec<TirParam>,
     pub return_type: TypeId,
     /// Whether this is a walk, which yields any number of times. `return_type`
-    /// is what one `yield` lends.
+    /// is what one `yield` hands over.
     pub walks: bool,
     /// The result an `async fn` delivers through `task return`. `None` for a
     /// non-async fn and for a synthesized wrapper. The effect checker reads it
@@ -3131,8 +3143,8 @@ pub struct TirFunction {
     pub address_taken_locals: IndexSet<u32>,
 
     /// Whether this function is a synthesized CM binding (generated by `synthesis::cm_binding`).
-    /// The inliner and effect checker both skip CM bindings because they are ABI bridges
-    /// between Wado GC types and CM linear memory with special effect semantics.
+    /// The inliner, drop elaboration and the effect checker skip CM bindings because they are
+    /// ABI bridges between Wado GC types and CM linear memory with special effect semantics.
     pub is_cm_binding: bool,
 
     /// Whether this function is a synthesized CM *export* binding (world export wrapper).
@@ -4016,7 +4028,7 @@ impl TirFunction {
 /// `let`, destructure binding and elaborator temporary — and is projected onto
 /// `TirFunction::locals` (keyed by Wasm local index) and onto
 /// `Closure { params, body_locals }`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirLocal {
     /// Source-level name of the binding (or a synthesised `$name` for
     /// elaborator-generated temporaries that have no surface syntax).
@@ -4153,7 +4165,7 @@ impl FrameLocals<'_> {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TirParam {
     pub name: String,
     pub type_id: TypeId,

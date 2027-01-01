@@ -4,13 +4,13 @@
 // range read. Both must be seen through for the check to go.
 
 #[inline(never)]
-fn doubled(xs: &List<i32>) -> List<i32> {
+fn doubled(xs: List<i32>) -> List<i32> {
     return (0..<xs.len()).into_iter().map(|i| xs[i] * 2).collect();
 }
 
 export fn run() {
     let xs: List<i32> = [1, 2, 3];
-    let out = doubled(&builtin::black_box(xs));
+    let out = doubled(builtin::black_box(xs));
     assert out.len() == 3;
     assert out[2] == 6;
 }

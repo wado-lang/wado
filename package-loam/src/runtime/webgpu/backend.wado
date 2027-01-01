@@ -120,6 +120,9 @@ affine struct Slot {
     /// The launch that made its buffer in this last, where one did, which
     /// takes it again before any other spare, so its bind groups stay made.
     maker: Option<Maker>,
+    /// The places in `groups` of the bind groups made of it, which drop with
+    /// it.
+    groups: List<i32>,
 }
 
 /// A launch's `made`th buffer of its size, as `occurrence` counts them.
@@ -147,9 +150,88 @@ internal("./kernels.wado") struct Filled {
 /// takes the buffer only once they went.
 struct Spare {
     at: i32,
-    words: i32,
     freed: i32,
     submit: i32,
+}
+
+/// The spares, by their words, the oldest of each size first.
+struct Spares {
+    sized: HashMap<i32, List<Spare>>,
+    /// The bytes all of them hold.
+    bytes: i64,
+}
+
+impl Spares {
+    fn new() -> Spares {
+        return Spares { sized: HashMap::new(), bytes: 0 };
+    }
+
+    /// Adds a spare of `words`, newer than every one before it.
+    fn put(&mut self, words: i32, spare: Spare) {
+        if !self.sized.contains_key(words) {
+            self.sized[words] = [];
+        }
+        self.sized[words].push(spare);
+        self.bytes += 4 * words as i64;
+    }
+
+    /// Takes the first spare of `words` that `preferred` accepts, or else the
+    /// first one `usable` does, out of the spares.
+    fn take(&mut self, words: i32, usable: &fn(&Spare) -> bool, preferred: &fn(&Spare) -> bool) -> Option<i32> {
+        if !self.sized.contains_key(words) {
+            return null;
+        }
+        let fit = place_of(&self.sized[words], &usable, &preferred);
+        if fit < 0 {
+            return null;
+        }
+        self.bytes -= 4 * words as i64;
+        return Option::Some(self.sized[words].remove(fit).at);
+    }
+
+    /// Takes out the spares freed by the pass `oldest` or before, and then the
+    /// oldest, a pass's largest first, until the rest hold `most` bytes, and
+    /// answers their places.
+    fn dropped(&mut self, oldest: i32, most: i64) -> List<i32> {
+        let mut dropped: List<i32> = [];
+        let mut by_age: List<[i32, i32]> = [];
+        for let [words, spares] of self.sized.entries() {
+            for let s of spares {
+                by_age.push([s.freed, -words]);
+            }
+        }
+        by_age.sort();
+        for let [freed, negated] of by_age {
+            let words = -negated;
+            if freed > oldest && self.bytes <= most {
+                break;
+            }
+            dropped.push(self.sized[words].remove(0).at);
+            self.bytes -= 4 * words as i64;
+            if self.sized[words].is_empty() {
+                self.sized.remove(words);
+            }
+        }
+        return dropped;
+    }
+}
+
+/// The place in `spares` of the first that `preferred` accepts of those
+/// `usable` does, or else of the first of those, or `-1`.
+fn place_of(spares: &List<Spare>, usable: &fn(&Spare) -> bool, preferred: &fn(&Spare) -> bool) -> i32 {
+    let mut fit = -1;
+    for let i of 0..<spares.len() {
+        if !usable(&spares[i]) {
+            continue;
+        }
+        if preferred(&spares[i]) {
+            return i;
+        }
+        if fit < 0 {
+            fit = i;
+        }
+    }
+    return fit;
 }
 
 /// What first writes a buffer of the pass: a recorded command, which the
@@ -230,6 +312,10 @@ impl<affine T> Places<T> {
 affine struct CachedGroup {
     group: GpuBindGroup,
     key: List<i32>,
+    /// The places in `buffers` of the buffers it binds, each once, but for its
+    /// parameters'. Thousands of groups share that one, so dropping it leaves
+    /// them, and the device frees it once they are idle too.
+    buffers: List<i32>,
     /// The last pass a dispatch bound it in.
     used: i32,
 }
@@ -313,12 +399,12 @@ struct Parameters {
     written: i32,
 }
 
-/// What a launch did to the device, in order, which a replay does again
-/// without working it out.
-variant Command {
-    /// A buffer of that many words, made at that slot.
-    Allocated([i32, i32]),
-    Dispatched(Dispatch),
+/// What a launch did to the device, which a replay does again without working
+/// it out: every buffer first, since making one moves nothing on the device.
+struct Tape {
+    /// The words and the slot of each buffer made, in order.
+    buffers: List<[i32, i32]>,
+    dispatches: List<Dispatch>,
 }
 
 /// A dispatch as `dispatched` takes it, its spans but the parameters', and
@@ -333,9 +419,9 @@ struct Dispatch {
 
 /// The commands of a launch over `reads`, which a later launch reading views
 /// laid out as those replays.
-struct Encoded {
+internal struct Encoded {
     reads: List<DeviceTensor>,
-    commands: List<Command>,
+    tape: Tape,
     result: DeviceTensor,
     /// How many leading parameters of each dispatch a replay sets anew: none,
     /// or one count for each dispatch.
@@ -391,24 +477,15 @@ struct Running {
     launch: i64,
     made: List<i32>,
     dispatched: List<i32>,
+    /// What its dispatches read their parameters from, once one does.
+    parameters: Option<Shared<LaunchParameters>>,
 }
 
 /// The slots a recorded launch named, and those its replay names in their
 /// place.
-struct Renamed {
+internal struct Renamed {
     from: List<i32>,
     to: List<i32>,
-}
-
-/// Whether the bind group cached under `key`, as `group_key` spells one, binds
-/// a buffer whose `id` is among `ids`.
-fn binds_any(key: &List<i32>, ids: &HashSet<i32>) -> bool {
-    for let at of (1..<key.len()).into_iter().step_by(3) {
-        if ids.contains(key[at]) {
-            return true;
-        }
-    }
-    return false;
 }
 
 /// The launch whose root is the node `root` of the programs `serial`.
@@ -438,24 +515,6 @@ fn occurrence(seen: &mut List<i32>, value: i32) -> i32 {
     }
     seen.push(value);
     return n;
-}
-
-/// The slots `now` names in place of those `was` named, where each of `now` is
-/// laid out as the one of `was` at its place: at the same place in its buffer,
-/// and two in one buffer exactly where those were.
-fn renamed_over(was: &List<DeviceTensor>, now: &List<DeviceTensor>) -> Option<Renamed>
-    contract was.len() == now.len(), "a launch reads as many views on every call"
-{
-    let mut slots = Renamed::new();
-    for let i of 0..<now.len() {
-        let a = was[i];
-        let b = now[i];
-        let laid_out = a.extents == b.extents && reads_as(&b, a.offset, &a.strides) && a.packed == b.packed;
-        if !laid_out || !slots.bound(a.slot, b.slot) {
-            return null;
-        }
-    }
-    return Option::Some(slots);
 }
 
 impl LaunchParameters {
@@ -504,17 +563,6 @@ impl Carved {
     }
 }
 
-/// How many of `commands` are dispatches.
-fn dispatches_in(commands: &List<Command>) -> i32 {
-    let mut n = 0;
-    for let c of &commands {
-        if c matches { Dispatched(_) } {
-            n += 1;
-        }
-    }
-    return n;
-}
-
 /// `d`'s spans, each slot as `slots` renames it.
 fn renamed_spans(d: &Dispatch, slots: &Renamed) -> List<Span> {
     let mut spans: List<Span> = [];
@@ -525,8 +573,18 @@ fn renamed_spans(d: &Dispatch, slots: &Renamed) -> List<Span> {
 }
 
 impl Renamed {
-    fn new() -> Renamed {
+    internal fn new() -> Renamed {
         return Renamed { from: [], to: [] };
+    }
+
+    /// Whether `now` may stand where a recorded launch read `was`: laid out
+    /// alike at the same place in its buffer, and in one buffer with another
+    /// exactly where that one was. Names its slot in place of that one's.
+    internal fn over(&mut self, was: &DeviceTensor, now: &DeviceTensor) -> bool {
+        return was.extents == now.extents
+            && reads_as(&now, was.offset, &was.strides)
+            && was.packed == now.packed
+            && self.bound(was.slot, now.slot);
     }
 
     /// Whether `from` is named `to`, taking that name where neither is named
@@ -569,11 +627,11 @@ pub affine struct WebGpuBackend {
     /// Every buffer: held, of the current pass, carried into it, or spare.
     buffers: Places<Slot>,
     /// The places in `buffers` of the earlier passes' buffers that nothing
-    /// retained, oldest first, for this pass to make its own of. A pass makes
-    /// the buffers a pass like it made, so its dispatches bind the same
-    /// buffers, and find their bind groups made. `begin` drops a spare no
-    /// pass took in `SPARE_PASSES`.
-    spare: List<Spare>,
+    /// retained, for this pass to make its own of. A pass makes the buffers a
+    /// pass like it made, so its dispatches bind the same buffers, and find
+    /// their bind groups made. `begin` drops a spare no pass took in
+    /// `SPARE_PASSES`.
+    spares: Spares,
     /// The places in `buffers` of the current pass's buffers, which `begin`
     /// releases.
     pass: List<i32>,
@@ -604,9 +662,9 @@ pub affine struct WebGpuBackend {
     group_at: HashMap<List<i32>, i32>,
     /// The commands of the launch being recorded: none where no launch is, or
     /// where it wrote a host value or read one back, which a replay would not.
-    taping: Option<List<Command>>,
-    /// Each launch recorded, by its `replay_key`.
-    encoded: HashMap<i32, List<Encoded>>,
+    taping: Option<Tape>,
+    /// The recordings of each launch, at its `replay_key`.
+    encoded: List<List<Shared<Encoded>>>,
     replay_keys: HashMap<List<i32>, i32>,
     /// The serial of the programs of each structure `compiled` met.
     programs: HashMap<List<i32>, i32>,
@@ -622,8 +680,11 @@ pub affine struct WebGpuBackend {
     made_once: HashMap<i64, List<List<i32>>>,
     /// The slots of those a launch still makes its next ones in.
     remade_slots: HashSet<i32>,
+    /// The loops of the program running that are around its launch, which is
+    /// what runs a launch again within a call.
+    loops: i32,
     /// The parameters of each launch of a program, by the same key.
-    launch_parameters: HashMap<i64, LaunchParameters>,
+    launch_parameters: HashMap<i64, Shared<LaunchParameters>>,
     /// The buffers launches' parameters are carved from, the last the one
     /// carved from now.
     carved: List<Carved>,
@@ -660,7 +721,7 @@ pub affine struct WebGpuBackend {
     /// The constants of one value in every element a program keeps, by that
     /// value, its element and its extents: one held for every program reading
     /// it, since a program of each layer and shape class keeps its own.
-    internal kept_splats: HashMap<String, Any<WebGpuBackend>>,
+    internal kept_splats: HashMap<[ElementKind, u32, List<i32>], Any<WebGpuBackend>>,
     /// What `Backend::experts_on_host` answers for every run of shared layers,
     /// each layer's weights by its host step.
     internal experts_on_host: ExpertsOnHost,
@@ -775,7 +836,7 @@ impl WebGpuBackend {
             held: HashMap::new(),
             held_slots: 0,
             buffers: Places::new(),
-            spare: [],
+            spares: Spares::new(),
             pass: [],
             pass_start: 0,
             retaining: HashSet::new(),
@@ -788,13 +849,14 @@ impl WebGpuBackend {
             groups: Places::new(),
             group_at: HashMap::new(),
             taping: null,
-            encoded: HashMap::new(),
+            encoded: [],
             replay_keys: HashMap::new(),
             programs: HashMap::new(),
             signatures: HashMap::new(),
             owned: HashMap::new(),
             made_once: HashMap::new(),
             remade_slots: HashSet::new(),
+            loops: 0,
             launch_parameters: HashMap::new(),
             carved: [],
             running: null,
@@ -848,7 +910,7 @@ impl WebGpuBackend {
     /// Binds at most `words` 32-bit words to one shader, as a device with a
     /// smaller limit would: a kernel past it splits, or runs on the CPU.
     pub fn limit_binding(&mut self, words: i32)
-        contract words >= self.alignment()
+        contract words >= self.alignment
     {
         self.max_binding = i32::min(self.max_binding, words);
     }
@@ -1007,8 +1069,8 @@ impl WebGpuBackend {
         return self.bind_groups;
     }
 
-    /// How many launches of a program did again what an earlier call of it
-    /// recorded, rather than working out their dispatches.
+    /// How many launches of a program made again the dispatches an earlier call
+    /// of it recorded, rather than working them out.
     pub fn replays(&self) -> i32 {
         return self.replays;
     }
@@ -1048,16 +1110,17 @@ impl WebGpuBackend {
             return self.held_buffer(count);
         }
         let maker = self.maker_of(count);
+        // A call runs a launch again in a loop alone.
         let owned = match maker {
-            Some(m) => self.owned_buffer(m, count),
-            null => null,
+            Some(m) && self.loops > 0 => self.owned_buffer(m, count),
+            _ => null,
         };
         let slot = match owned {
             Some(s) => s,
             null => self.pass_buffer(count, Writer::Command, maker),
         };
-        if let Some(commands) = &mut self.taping {
-            commands.push(Command::Allocated([count, slot]));
+        if let Some(tape) = &mut self.taping {
+            tape.buffers.push([count, slot]);
         }
         return slot;
     }
@@ -1125,44 +1188,78 @@ impl WebGpuBackend {
         return slot;
     }
 
-    /// Drops the held buffer at `slot`, adding its `id` to `dropped`.
-    fn dropped_held(&mut self, slot: i32, dropped: &mut HashSet<i32>) {
-        self.dropped_buffer(self.held[slot], &mut dropped);
+    /// Drops the held buffer at `slot`.
+    fn dropped_held(&mut self, slot: i32) {
+        self.dropped_buffer(self.held[slot]);
         self.held.remove(slot);
     }
 
-    /// Drops the buffer at `at` in `buffers`, adding its `id` to `dropped`.
-    fn dropped_buffer(&mut self, at: i32, dropped: &mut HashSet<i32>) {
-        dropped.insert(self.buffers.get(at).id);
+    /// Drops the buffer at `at` in `buffers`, and every bind group of it.
+    fn dropped_buffer(&mut self, at: i32) {
+        for let group of self.buffers.get(at).groups {
+            self.dropped_group(group);
+        }
         self.buffers.remove(at);
+    }
+
+    /// Drops the bind group at `at` in `groups`.
+    fn dropped_group(&mut self, at: i32) {
+        for let buffer of self.groups.get(at).buffers {
+            let others = self.buffers.get(buffer).groups.into_iter().filter(|g| g != at).collect();
+            self.buffers.get_mut(buffer).groups = others;
+        }
+        self.group_at.remove(self.groups.get(at).key);
+        self.groups.remove(at);
     }
 
     /// Starts the launch whose root is the node `root` of the program
     /// `serial`, which makes its buffers in those its calls own and binds the
-    /// parameters they bound, so a call finds its bind groups made. A call
-    /// whose last one's dispatches are still recorded submits them first:
-    /// queued after the submit, its write to the parameters reaches the device
-    /// once they ran.
-    internal fn launching(
-        &mut self,
-        serial: i32,
-        root: i32,
-    ) with (GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBindGroup, GpuBuffer, GpuComputePassEncoder) {
+    /// parameters they bound, so a call finds its bind groups made.
+    internal fn launching(&mut self, serial: i32, root: i32) {
         let launch = launch_key(serial, root);
-        if !self.launch_parameters.contains_key(launch) {
-            self.launch_parameters[launch] = LaunchParameters { spans: [], pipelines: [], pass: -1, staged_at: -1 };
-        }
-        if self.launch_parameters[launch].staged_at == self.submits {
-            self.flush();
-        }
-        self.launch_parameters[launch].pass = self.passes;
         if let Some(r) = &mut self.running {
             r.launch = launch;
             r.made.clear();
             r.dispatched.clear();
+            r.parameters = null;
             return;
         }
-        self.running = Option::Some(Running { launch, made: [], dispatched: [] });
+        self.running = Option::Some(Running { launch, made: [], dispatched: [], parameters: null });
+    }
+
+    /// Enters a loop of the program running, whose launches run once a step.
+    internal fn loop_entered(&mut self) {
+        self.loops += 1;
+    }
+
+    internal fn loop_left(&mut self) {
+        self.loops -= 1;
+    }
+
+    /// The parameters of the launch running, which its first dispatch enters.
+    /// Where the dispatches of the run before are still recorded, it submits
+    /// them first: queued after the submit, this run's write to the parameters
+    /// reaches the device once they ran.
+    fn running_parameters(
+        &mut self,
+        launch: i64,
+    ) -> Shared<LaunchParameters> with (GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBindGroup, GpuBuffer, GpuComputePassEncoder) {
+        let parameters = match self.launch_parameters.get(launch) {
+            Some(held) => held,
+            null => {
+                let made = Shared::new(LaunchParameters { spans: [], pipelines: [], pass: -1, staged_at: -1 });
+                self.launch_parameters[launch] = made;
+                made;
+            },
+        };
+        if parameters.value.staged_at == self.submits {
+            self.flush();
+        }
+        parameters.value.pass = self.passes;
+        if let Some(r) = &mut self.running {
+            r.parameters = Option::Some(parameters);
+        }
+        return parameters;
     }
 
     /// Ends a call of the program `serial`, which returned the values at the
@@ -1206,15 +1303,23 @@ impl WebGpuBackend {
     /// The span of `params` a dispatch of the shader at `pipeline` binds: the
     /// running launch's own, carved where its calls have not dispatched the
     /// shader that often yet, and the pass's where no launch runs.
-    fn parameters_for(&mut self, pipeline: i32, params: &List<u32>) -> Span with (GpuDevice, GpuQueue, GpuBuffer) {
-        let [launch, nth] = match &mut self.running {
-            Some(r) => [r.launch, occurrence(&mut r.dispatched, pipeline)],
+    fn parameters_for(
+        &mut self,
+        pipeline: i32,
+        params: &List<u32>,
+    ) -> Span with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBindGroup, GpuBuffer, GpuComputePassEncoder) {
+        let [launch, entered, nth] = match &mut self.running {
+            Some(r) => [r.launch, r.parameters, occurrence(&mut r.dispatched, pipeline)],
             null => {
                 return self.parameter_span(&params);
             },
         };
-        self.launch_parameters[launch].staged_at = self.submits;
-        if let Some(span) = self.launch_parameters[launch].span_of(pipeline, nth) {
+        let parameters = match entered {
+            Some(held) => held,
+            null => self.running_parameters(launch),
+        };
+        parameters.value.staged_at = self.submits;
+        if let Some(span) = parameters.value.span_of(pipeline, nth) {
             if span.count != params.len() {
                 return self.parameter_span(&params);
             }
@@ -1222,8 +1327,8 @@ impl WebGpuBackend {
             return span;
         }
         let span = self.carved_span(params.len());
-        self.launch_parameters[launch].spans.push(span);
-        self.launch_parameters[launch].pipelines.push(pipeline);
+        parameters.value.spans.push(span);
+        parameters.value.pipelines.push(pipeline);
         self.staged(&span, &params);
         return span;
     }
@@ -1266,14 +1371,14 @@ impl WebGpuBackend {
     }
 
     /// Gives back a span `carved_span` carved from the buffer at `slot`,
-    /// which drops once it holds no span, adding its `id` to `dropped`.
-    fn uncarved(&mut self, slot: i32, dropped: &mut HashSet<i32>) {
+    /// which drops once it holds no span.
+    fn uncarved(&mut self, slot: i32) {
         for let i of 0..<self.carved.len() {
             if self.carved[i].slot == slot {
                 self.carved[i].spans -= 1;
                 if self.carved[i].spans == 0 {
                     self.carved.remove(i);
-                    self.dropped_held(slot, &mut dropped);
+                    self.dropped_held(slot);
                 }
                 return;
             }
@@ -1282,17 +1387,17 @@ impl WebGpuBackend {
     }
 
     /// Drops the parameters of each launch the last `IDLE_PASSES` passes did
-    /// not run. Each buffer dropped adds its `id` to `dropped`.
-    fn dropped_idle_launches(&mut self, oldest: i32, dropped: &mut HashSet<i32>) {
+    /// not run.
+    fn dropped_idle_launches(&mut self, oldest: i32) {
         let mut idle: List<i64> = [];
         for let [key, parameters] of self.launch_parameters.entries() {
-            if parameters.pass < oldest {
+            if parameters.value.pass < oldest {
                 idle.push(key);
             }
         }
         for let key of idle {
-            for let s of self.launch_parameters[key].spans {
-                self.uncarved(s.slot, &mut dropped);
+            for let s of self.launch_parameters[key].value.spans {
+                self.uncarved(s.slot);
             }
             self.launch_parameters.remove(key);
         }
@@ -1315,21 +1420,15 @@ impl WebGpuBackend {
     /// the one `maker` made last where it is one, taken from the spares, or of
     /// a new buffer.
     fn spare_or_created(&mut self, count: i32, first: Writer, maker: Option<Maker>) -> i32 with (GpuDevice, GpuBuffer) {
-        let mut fit = -1;
-        for let i of 0..<self.spare.len() {
-            let s = self.spare[i];
-            if s.words != count || first matches { _::Queue } && s.submit >= self.submits {
-                continue;
-            }
-            if fit < 0 {
-                fit = i;
-            }
-            if maker matches { Some(_) } && self.buffers.get(s.at).maker == maker {
-                fit = i;
-                break;
-            }
-        }
-        let at = if fit >= 0 { self.spare.remove(fit).at } else { self.buffers.put(self.created(count)) };
+        let spare = self.spares.take(
+            count,
+            &|s| first matches { _::Command } || s.submit < self.submits,
+            &|s| self.buffers.get(s.at).maker == maker,
+        );
+        let at = match spare {
+            Some(at) => at,
+            null => self.buffers.put(self.created(count)),
+        };
         self.buffers.get_mut(at).maker = maker;
         return at;
     }
@@ -1377,7 +1476,7 @@ impl WebGpuBackend {
             label: null,
         });
         self.next_id += 1;
-        return Slot { buffer: move buffer, words: count, id: self.next_id, maker: null };
+        return Slot { buffer: move buffer, words: count, id: self.next_id, maker: null, groups: [] };
     }
 
     /// The slot the pass's next buffer takes.
@@ -1416,7 +1515,7 @@ impl WebGpuBackend {
     /// Makes the buffer at `at` in `buffers` a spare.
     fn release(&mut self, at: i32) {
         let submit = if self.recording.is_empty() { self.submits - 1 } else { self.submits };
-        self.spare.push(Spare { at, words: self.buffers.get(at).words, freed: self.passes, submit });
+        self.spares.put(self.buffers.get(at).words, Spare { at, freed: self.passes, submit });
     }
 
     /// A new buffer of `count` 32-bit words, `word(i)` the `i`th, and its
@@ -2053,41 +2152,30 @@ impl WebGpuBackend {
         let mut all = spans;
         all.push(self.parameters_for(found, &params));
         let at = self.group_of(found, &all);
-        if let Some(commands) = &mut self.taping {
+        if let Some(tape) = &mut self.taping {
             all.pop();
-            commands.push(Command::Dispatched(Dispatch { pipeline: found, spans: all, params, groups, group: at }));
+            tape.dispatches.push(Dispatch { pipeline: found, spans: all, params, groups, group: at });
         }
         self.enqueued(found, at, groups);
     }
 
-    /// Records `d` again with `params` in `groups` workgroups, over the
-    /// buffers `slots` names in place of those it bound: on the bind group it
-    /// bound, where that binds them.
+    /// Records `d` again over the buffers `slots` names in place of those it
+    /// bound: on the bind group it bound last, where that binds them.
     fn redispatched(
         &mut self,
-        d: &Dispatch,
+        d: &mut Dispatch,
         slots: &Renamed,
-        params: &List<u32>,
-        groups: [i32, i32, i32],
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuComputePassEncoder) {
-        let span = self.parameters_for(d.pipeline, &params);
-        let at = if self.binds_renamed(&d, &slots, &span) {
-            d.group;
-        } else {
+        let span = self.parameters_for(d.pipeline, &d.params);
+        if !self.binds_renamed(&d, &slots, &span) {
             let mut all = renamed_spans(&d, &slots);
             all.push(span);
-            self.group_of(d.pipeline, &all);
-        };
-        if let Some(commands) = &mut self.taping {
-            commands.push(Command::Dispatched(Dispatch {
-                pipeline: d.pipeline,
-                spans: renamed_spans(&d, &slots),
-                params: params,
-                groups,
-                group: at,
-            }));
+            d.group = self.group_of(d.pipeline, &all);
         }
-        self.enqueued(d.pipeline, at, groups);
+        if let Some(tape) = &mut self.taping {
+            tape.dispatches.push(Dispatch { ..d, spans: renamed_spans(&d, &slots) });
+        }
+        self.enqueued(d.pipeline, d.group, d.groups);
     }
 
     /// Whether the bind group `d` bound binds its spans as `slots` renames
@@ -2228,7 +2316,17 @@ impl WebGpuBackend {
             entries,
             label: null,
         });
-        let at = self.groups.put(CachedGroup { group: move group, key, used: self.passes });
+        let mut buffers: List<i32> = [];
+        for let i of 0..<spans.len() - 1 {
+            let place = self.place(spans[i].slot);
+            if !buffers.contains(&place) {
+                buffers.push(place);
+            }
+        }
+        let at = self.groups.put(CachedGroup { group: move group, key, buffers, used: self.passes });
+        for let place of buffers {
+            self.buffers.get_mut(place).groups.push(at);
+        }
         self.group_at[key] = at;
         return at;
     }
@@ -2445,7 +2543,7 @@ impl WebGpuBackend {
 
     /// Starts recording the commands of a launch.
     internal fn tape(&mut self) {
-        self.taping = Option::Some([]);
+        self.taping = Option::Some(Tape { buffers: [], dispatches: [] });
     }
 
     /// The number a launch's commands are recorded under, for `key`: the
@@ -2454,25 +2552,18 @@ impl WebGpuBackend {
         return numbered(&mut self.replay_keys, key);
     }
 
-    /// The replay key of the attention of the running launch, where one runs,
-    /// writing its result as `stored` says. Programs whose graphs differ in
-    /// their element kinds alone share a serial, so the format is in the key.
+    /// The replay key of the attention of the running launch, where one runs.
     /// `None` within another recording, which holds the attention's commands.
-    internal("./kernels.wado") fn attention_key(&mut self, stored: Option<HalfFloat>) -> Option<i32> {
+    internal("./kernels.wado") fn attention_key(&mut self) -> Option<i32> {
         if self.taping matches { Some(_) } {
             return null;
         }
         let Some(r) = self.running else {
             return null;
         };
-        let format = match stored {
-            null => 0,
-            Some(_::F16) => 1,
-            Some(_::BF16) => 2,
-        };
         // A kernel's key starts with its program's serial, which is never
         // negative.
-        return Option::Some(self.replay_key([-1, (r.launch >> 32) as i32, r.launch as i32, format]));
+        return Option::Some(self.replay_key([-1, (r.launch >> 32) as i32, r.launch as i32]));
     }
 
     /// Ends the recording `tape` started, keeping it under `key` as the
@@ -2483,7 +2574,7 @@ impl WebGpuBackend {
     internal fn taped(&mut self, key: i32, views: &List<DeviceTensor>, result: Option<DeviceTensor>, heads: List<i32>) {
         let taping = self.taping;
         self.taping = null;
-        let Some(commands) = taping else {
+        let Some(tape) = taping else {
             return;
         };
         let Some(yielded) = result else {
@@ -2491,26 +2582,59 @@ impl WebGpuBackend {
         };
         // Operands packed to bind add dispatches of their own, which no
         // count names.
-        if !heads.is_empty() && dispatches_in(&commands) != heads.len() {
+        if !heads.is_empty() && tape.dispatches.len() != heads.len() {
             return;
         }
-        let mut layouts = self.encoded.get(key).unwrap_or([]);
+        while self.encoded.len() <= key {
+            self.encoded.push([]);
+        }
+        let mut layouts = self.encoded[key];
         if layouts.len() >= LAYOUTS {
             let mut oldest = 0;
             for let i of 1..<layouts.len() {
-                if layouts[i].used < layouts[oldest].used {
+                if layouts[i].value.used < layouts[oldest].value.used {
                     oldest = i;
                 }
             }
             layouts.remove(oldest);
         }
-        layouts.push(Encoded { reads: views, commands, result: yielded, heads, used: self.passes });
+        layouts.push(Shared::new(Encoded { reads: views, tape, result: yielded, heads, used: self.passes }));
         self.encoded[key] = layouts;
+    }
+
+    /// The recording under `key` that replays over views laid out as the ones
+    /// it read, which `fits` tells, one view after another by its place, naming
+    /// the buffer each is of in `slots`.
+    internal fn recalled(
+        &self,
+        key: i32,
+        fits: &fn(i32, &DeviceTensor, &mut Renamed) -> bool,
+        slots: &mut Renamed,
+    ) -> Option<Shared<Encoded>> {
+        if key >= self.encoded.len() {
+            return null;
+        }
+        for let at of 0..<self.encoded[key].len() {
+            let encoded = self.encoded[key][at];
+            slots.from.clear();
+            slots.to.clear();
+            let mut fitting = true;
+            for let i of 0..<encoded.value.reads.len() {
+                if !fits(i, &encoded.value.reads[i], &mut slots) {
+                    fitting = false;
+                    break;
+                }
+            }
+            if fitting {
+                return Option::Some(encoded);
+            }
+        }
+        return null;
     }
 
     /// What the launch recorded under `key` yields, its commands done again
     /// over `reads`, or `None` where none is recorded over reads laid out as
-    /// `renamed_over` says.
+    /// `Renamed::over` says.
     internal fn replayed(
         &mut self,
         key: i32,
@@ -2519,9 +2643,7 @@ impl WebGpuBackend {
         return self.replayed_as(key, &reads, &[], &[]);
     }
 
-    /// What `replayed` yields, the `k`th dispatch done with `heads[k]` in
-    /// place of the leading parameters its recording counts, in `grids[k]`
-    /// workgroups, where `heads` holds any.
+    /// What `replayed` yields, its dispatches done as `replay` does them.
     internal("./kernels.wado") fn replayed_as(
         &mut self,
         key: i32,
@@ -2529,48 +2651,42 @@ impl WebGpuBackend {
         heads: &List<List<u32>>,
         grids: &List<[i32, i32, i32]>,
     ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuComputePassEncoder) {
-        if !self.encoded.contains_key(key) {
-            return null;
+        let mut slots = Renamed::new();
+        let found = self.recalled(key, &|i, was, slots| slots.over(&was, &reads[i]), &mut slots)?;
+        return Option::Some(self.replay(found, &mut slots, &heads, &grids));
+    }
+
+    /// Does the commands of `e` again over the buffers `slots` names in place of
+    /// those it read, as `recalled` gives both, and gives what they yield: the
+    /// `k`th dispatch with `heads[k]` in place of the leading parameters its
+    /// recording counts, in `grids[k]` workgroups, where `heads` holds any.
+    internal fn replay(
+        &mut self,
+        e: Shared<Encoded>,
+        slots: &mut Renamed,
+        heads: &List<List<u32>>,
+        grids: &List<[i32, i32, i32]>,
+    ) -> DeviceTensor with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuComputePassEncoder) {
+        assert e.value.heads.len() == heads.len(), "a launch replays with the parameters it recorded it would set";
+        e.value.used = self.passes;
+        if !e.value.tape.dispatches.is_empty() {
+            self.replays += 1;
         }
-        let mut found: Option<[i32, Renamed]> = null;
-        for let at of 0..<self.encoded[key].len() {
-            if let Some(slots) = renamed_over(&self.encoded[key][at].reads, &reads) {
-                found = Option::Some([at, slots]);
-                break;
+        for let i of 0..<e.value.tape.buffers.len() {
+            let [count, slot] = e.value.tape.buffers[i];
+            let named = slots.bound(slot, self.allocated(count, false));
+            assert named, "a buffer a launch makes is no buffer it reads";
+        }
+        for let k of 0..<e.value.tape.dispatches.len() {
+            if !heads.is_empty() {
+                for let i of 0..<e.value.heads[k] {
+                    e.value.tape.dispatches[k].params[i] = heads[k][i];
+                }
+                e.value.tape.dispatches[k].groups = grids[k];
             }
+            self.redispatched(&mut e.value.tape.dispatches[k], &slots);
         }
-        let Some([at, mut slots]) = found else {
-            return null;
-        };
-        // Taken out while its commands run again, which write `self`.
-        let mut e = self.encoded[key].remove(at);
-        assert e.heads.len() == heads.len(), "a launch replays with the parameters it recorded it would set";
-        e.used = self.passes;
-        self.replays += 1;
-        let mut k = 0;
-        for let c of &e.commands {
-            match &c {
-                Allocated([count, slot]) => {
-                    let named = slots.bound(slot, self.allocated(count, false));
-                    assert named, "a buffer a launch makes is no buffer it reads";
-                },
-                Dispatched(d) => {
-                    if heads.is_empty() {
-                        self.redispatched(&d, &slots, &d.params, d.groups);
-                    } else {
-                        let mut params = heads[k];
-                        for let i of e.heads[k]..<d.params.len() {
-                            params.push(d.params[i]);
-                        }
-                        self.redispatched(&d, &slots, &params, grids[k]);
-                    }
-                    k += 1;
-                },
-            }
-        }
-        let result = DeviceTensor { ..e.result, slot: slots.of(e.result.slot) };
-        self.encoded[key].push(e);
-        return Option::Some(result);
+        return DeviceTensor { ..e.value.result, slot: slots.of(e.value.result.slot) };
     }
 
     /// Whether a launch makes its next run's buffer at `slot` where it made
@@ -2621,17 +2737,16 @@ impl Holds for WebGpuBackend {
 
     /// Submits what the pass before recorded and releases its buffers, so a
     /// tensor of that pass is no longer one to read, but for those it
-    /// retained, which live through this pass. A spare no pass took in
-    /// `SPARE_PASSES`, or past the newest `SPARE_BYTES`, is dropped, and so is
-    /// a bind group of a dropped buffer. A bind group that the last
-    /// `IDLE_PASSES` passes did not use is dropped too, and so are a launch's
-    /// layouts and parameters, every `SWEEP_PASSES`th pass, since finding
-    /// those walks every launch.
+    /// retained, which live through this pass. The spares past the newest
+    /// `SPARE_BYTES` are dropped, and so is a bind group of a dropped buffer.
+    /// Every `SWEEP_PASSES`th pass also drops what none of the last passes
+    /// used, since finding it walks them all: a spare after `SPARE_PASSES`,
+    /// and a bind group and a launch's layouts and parameters after
+    /// `IDLE_PASSES`.
     fn begin(&mut self) with (GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBindGroup, GpuBuffer) {
         self.flush();
         self.read = [];
         self.parameters = null;
-        let mut dropped = HashSet::<i32>::new();
         let mut carried: List<Carried> = [];
         let start = self.pass_start;
         self.pass_start += self.pass.len();
@@ -2662,34 +2777,20 @@ impl Holds for WebGpuBackend {
         self.filled = filled;
         self.carried = carried;
         self.retaining = HashSet::new();
-        // The newest spares first, so a pass finds those the one before left.
-        let mut kept = List::<bool>::filled(self.spare.len(), false);
-        let mut kept_bytes: i64 = 0;
-        for let mut i = self.spare.len() - 1; i >= 0; i -= 1 {
-            let s = self.spare[i];
-            let bytes = 4 * s.words as i64;
-            if s.freed > self.passes - SPARE_PASSES && kept_bytes + bytes <= SPARE_BYTES {
-                kept[i] = true;
-                kept_bytes += bytes;
-            } else {
-                self.dropped_buffer(s.at, &mut dropped);
+        let oldest = self.passes - IDLE_PASSES;
+        let sweeps = self.passes % SWEEP_PASSES == 0;
+        if sweeps || self.spares.bytes > SPARE_BYTES {
+            for let at of self.spares.dropped(self.passes - SPARE_PASSES, SPARE_BYTES) {
+                self.dropped_buffer(at);
             }
         }
-        let spares = self.spare;
-        self.spare = (0..<spares.len()).into_iter().filter(|i| kept[i]).map(|i| spares[i]).collect();
-        let oldest = self.passes - IDLE_PASSES;
-        if self.passes % SWEEP_PASSES == 0 {
-            self.dropped_idle_launches(oldest, &mut dropped);
+        if sweeps {
+            self.dropped_idle_launches(oldest);
             self.dropped_idle_layouts(oldest);
-        }
-        for let at of 0..<self.groups.held.len() {
-            let stale = match &self.groups.held[at] {
-                Some(g) && g.used < oldest || !dropped.is_empty() && binds_any(&g.key, &dropped) => Option::Some(g.key),
-                _ => null,
-            };
-            if let Some(key) = stale {
-                self.group_at.remove(key);
-                self.groups.remove(at);
+            for let at of 0..<self.groups.held.len() {
+                if self.groups.held[at] matches { Some(g) && g.used < oldest } {
+                    self.dropped_group(at);
+                }
             }
         }
         self.passes += 1;
@@ -2697,21 +2798,9 @@ impl Holds for WebGpuBackend {
 
     /// Drops each launch's layout the passes since `oldest` did not use.
     fn dropped_idle_layouts(&mut self, oldest: i32) {
-        let mut stale: List<i32> = [];
-        for let [key, layouts] of self.encoded.entries() {
-            for let e of layouts {
-                if e.used < oldest {
-                    stale.push(key);
-                    break;
-                }
-            }
-        }
-        for let key of stale {
-            let kept: List<Encoded> = self.encoded[key].into_iter().filter(|e| e.used >= oldest).collect();
-            if kept.is_empty() {
-                self.encoded.remove(key);
-            } else {
-                self.encoded[key] = kept;
+        for let layouts of &mut self.encoded {
+            if layouts.into_iter().any(&|e| e.value.used < oldest) {
+                layouts = layouts.into_iter().filter(|e| e.value.used >= oldest).collect();
             }
         }
     }

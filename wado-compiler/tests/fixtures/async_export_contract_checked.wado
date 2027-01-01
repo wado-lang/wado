@@ -1,0 +1,15 @@
+// A call of an `export async fn` its `contract` clause refuses fails at the
+// call, as one of any other function does.
+
+export async fn twice(n: i32) -> i32
+    contract n > 0, "n is positive"
+{
+    task return n * 2;
+}
+
+export fn run() {
+    twice(0);
+}
+
+__DATA__
+{"trapped": true, "stderr_contains": ["async_export_contract_checked.wado:11", "n is positive"]}

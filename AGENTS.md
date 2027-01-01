@@ -12,17 +12,6 @@ This document describes how to develop the Wado compiler toolchain.
 - A settled question is not asked — what a rule here already decides is done, not put to the user.
 - The long-term ideal is always an option. The options put to the user include the one that is ideal in the long run, however large the change. Every rule of the specification is provisional, so the ideal may change any of them. Recommend it in the words "The long-term ideal is X."
 
-## In Progress: References Are Being Redesigned
-
-Do not touch how `&`, `&mut`, `Shared` and closure capture work.
-[WEP: Second-Class References](./docs/wep-2026-12-22-second-class-references.md)
-replaces them, and their bugs go with them. Only work on that WEP's roadmap
-changes their behaviour or their implementation. Code may use them as before.
-
-A bug already in them is not fixed, whatever the rules below say of compiler bugs
-and pre-existing issues. Where one blocks your task, tell the user and name the
-WEP. A bug your own change introduces is still yours to fix.
-
 ## Development
 
 This project uses [mise](https://mise.jdx.dev/) to manage dev tools. Project tasks are defined in `mise.toml`. Run `mise tasks` to discover available tasks.
@@ -227,6 +216,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-web/` — `wado-lang:web`: the web platform bindings, their browser glue, and `SurfaceDom`, a DOM without a browser engine that serves them under `wado test`, `wado run` and `wado serve`.
 - `package-websocket/` — a WebSocket server for `ws://` on a `wasi:sockets` TCP listener.
 - `package-unidiff/` — reads a unified diff, such as `git diff` prints: what each line is, the files it touches, and the lines it adds or replaces.
+- `package-xml/` — reads XML 1.0 with namespaces, as a tree or as events.
 - `package-cm-catalog/` — a catalog of Wasm Component Model modules for demo and testing purposes.
 - `lean/` — Lean 4 models of what parts of Wado must do, and proofs about them; first `core:deflate`, judged by a decoder written from the RFCs.
 - `rules/` — rules of the language as Wado functions, which the specification quotes or a WEP proposes, and what holds the compiler to them: generated e2e fixtures and tests. `wado test rules` runs them, and `docs/AGENTS.md` § Rules as Functions says how to write one.

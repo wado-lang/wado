@@ -114,7 +114,7 @@ impl Interpreter<'_> {
     /// that writes outer locals: [`Self::reduce_local`] runs after the walk of
     /// `e`, which no longer knows what those locals held.
     pub fn reduce_entered_region<S: EditSink>(&mut self, sink: &mut S, e: ExprId) -> bool {
-        self.try_entry_region_fold(sink.body(), e)
+        self.try_entry_region_fold(sink, e)
             .is_some_and(|value| self.commit_fold(sink, e, value))
     }
 
@@ -124,9 +124,7 @@ impl Interpreter<'_> {
     /// a fresh literal where the program yields an alias, which `ref.eq` can tell
     /// apart — and so is a leaf under it.
     fn commit_fold<S: EditSink>(&mut self, sink: &mut S, e: ExprId, value: Value) -> bool {
-        if self.holds_rarity_marker(sink.body(), e)
-            || binds_local_read_outside(sink.body(), e, &value)
-        {
+        if self.holds_rarity_marker(sink.body(), e) || binds_local_read_outside(sink, e, &value) {
             return false;
         }
         let node_type = sink.body().exprs[e].type_id;
@@ -1430,7 +1428,8 @@ fn existing_fields(
 /// Whether `e` declares a local that something outside `e` reads. Folding `e`
 /// drops the declaration, and drop elaboration reads a block's locals after
 /// the block it binds ahead.
-fn binds_local_read_outside(body: &Body, e: ExprId, value: &Value) -> bool {
+fn binds_local_read_outside<S: EditSink>(sink: &S, e: ExprId, value: &Value) -> bool {
+    let body = sink.body();
     let mut declared = LocalIndexSet::default();
     body.for_each_node_under(NodeRef::Expr(e), |node| {
         declared.extend(body.bound_local(node));
@@ -1438,7 +1437,7 @@ fn binds_local_read_outside(body: &Body, e: ExprId, value: &Value) -> bool {
     if declared.is_empty() {
         return false;
     }
-    read_outside(body, e, Some(value), &declared, Dropped::Declarations)
+    read_outside(sink, e, Some(value), &declared, Dropped::Declarations)
 }
 
 /// What folding a node takes away from the locals something outside it names.
@@ -1467,13 +1466,17 @@ fn assigned_local(body: &Body, e: ExprId) -> Option<(u32, ExprId)> {
 ///
 /// A match guard folding to `false` makes its arm body dead, so the body's
 /// reads do not count.
-pub(super) fn read_outside(
-    body: &Body,
+pub(super) fn read_outside<S: EditSink>(
+    sink: &S,
     e: ExprId,
     value: Option<&Value>,
     locals: &LocalIndexSet,
     dropped: Dropped,
 ) -> bool {
+    if !sink.may_name_outside(e, locals) {
+        return false;
+    }
+    let body = sink.body();
     let mut path = Vec::new();
     let root = NodeRef::Block(body.root());
     // An edit earlier in the walk may have detached `e`, and nothing the body

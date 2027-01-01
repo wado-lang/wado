@@ -19,7 +19,7 @@ use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::FunctionId;
 use crate::param_roles::ParamRoles;
 use crate::pgo::HeatMap;
-use crate::synthesis::effect_dispatch::{HandlerSlot, ResourceWrapperIndex};
+use crate::synthesis::effect_dispatch::{HandlerSlot, WrapperIndex};
 use crate::tir::{
     BuiltinDeclarations, StructDef, TirEnum, TirFlags, TirFunction, TirGlobal, TirStruct, TirTest,
     TirVariantDecl, TypeId,
@@ -47,9 +47,8 @@ pub struct FlatPackage {
     /// post-monomorphize synthesis can name a module the way the frontend did.
     pub interner: Rc<RefCell<ModuleSourceInterner>>,
 
-    /// The effect-dispatch wrappers a resource `#[cm]` call routes through,
-    /// for the calls that were still generic when the early pass ran.
-    pub resource_wrappers: ResourceWrapperIndex,
+    /// See [`Package`](crate::package::Package).
+    pub dispatch_wrappers: WrapperIndex,
 
     /// The slots of the handler context, which `synthesis::handler_context`
     /// lays out.

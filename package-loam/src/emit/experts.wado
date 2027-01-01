@@ -7,6 +7,8 @@ use { CoreNode, Quantization, expert_operands } from "../core.wado";
 use { Graph } from "../graph.wado";
 use { Checked } from "../infer.wado";
 use { regions_of } from "../lowering.wado";
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
 
 /// The layers of one layout: each layer's expert weights in pool order, the
@@ -61,7 +63,7 @@ impl ExpertPlan {
             placed: HashMap::new(),
             pooled: HashSet::new(),
         };
-        let mut layouts: List<String> = [];
+        let mut layouts: List<Layout> = [];
         for let operation of &graph.nodes {
             let Computed(Experts(m)) = operation.op else {
                 continue;
@@ -75,11 +77,11 @@ impl ExpertPlan {
                 continue;
             }
             let quantized = m.q;
-            let layout = `${layout_of(&operation, &checked)} ${quantized.bits}/${quantized.block}`;
+            let layout = Layout::of(&operation, quantized, &checked);
             let at = match layouts.into_iter().position(&|l| l == layout) {
                 Some(at) => at,
                 null => {
-                    let slots = taken.fresh("ExpertSlots", layout);
+                    let slots = taken.fresh("ExpertSlots", operation.results[0]);
                     layouts.push(layout);
                     plan.groups.push(ExpertGroup { layers: [], steps: [], slots, quantized });
                     plan.groups.len() - 1;
@@ -132,17 +134,24 @@ impl ExpertPlan {
     }
 }
 
-/// What makes two `QMoE`s share pools: each expert weight's element and
-/// extents, in pool order.
-fn layout_of(operation: &CoreNode, checked: &Checked) -> String {
-    let mut parts: List<String> = [];
-    for let i of expert_operands() {
-        if operation.has_operand(i) {
-            let t = operation.operands[i];
-            parts.push(`${i}:${checked.elements[t]}:${checked.shapes[t].polys():?}`);
+/// What makes two `QMoE`s share pools.
+struct Layout {
+    /// Each expert weight's operand index, element and extents, in pool order.
+    weights: List<[i32, ElementKind, List<Poly>]>,
+    quantized: Quantization,
+}
+
+impl Layout {
+    fn of(operation: &CoreNode, quantized: Quantization, checked: &Checked) -> Layout {
+        let mut weights: List<[i32, ElementKind, List<Poly>]> = [];
+        for let i of expert_operands() {
+            if operation.has_operand(i) {
+                let t = operation.operands[i];
+                weights.push([i, checked.elements[t], checked.shapes[t].polys()]);
+            }
         }
+        return Layout { weights, quantized };
     }
-    return parts.join(" ");
 }
 
 /// The tensors read but once by one operand of `graph`'s own nodes: those two

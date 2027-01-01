@@ -616,6 +616,12 @@ impl TypeAnnotations {
         self.walks().filter_map(move |facts| map(facts).get(&id))
     }
 
+    /// Whether the `for` at `id` runs its body where a walk yields, in any of
+    /// the walks over it.
+    pub(crate) fn loops_over_walk(&self, id: AstId) -> bool {
+        (self.all(|facts| &facts.desugars, id)).any(|kind| *kind == DesugarKind::ForOfWalk)
+    }
+
     /// Every dispatch recorded for the call at `id`, one per walk that reached
     /// it. A checker must satisfy all of them: a tuple `for-of` body dispatches
     /// once per element, and one element's callee is not the others'.
@@ -896,8 +902,9 @@ pub(crate) struct LiteralFromCall {
 pub(crate) struct LiteralConversion {
     /// The type the literal has without the conversion.
     pub(crate) literal_type: tir::TypeId,
+    /// The type it has with the conversion.
+    pub(crate) target: tir::TypeId,
     pub(crate) call: Option<LiteralFromCall>,
-    pub(crate) newtype_cast_to: Option<tir::TypeId>,
 }
 
 /// The `From<Array<E>>` a `[e0, e1, …]` literal coerces through (WEP
@@ -1051,16 +1058,6 @@ impl StaticMethodDispatch {
 pub(crate) struct GenericInstantiation {
     pub(crate) type_args: Vec<TypeId>,
     pub(crate) instance_type: TypeId,
-    /// Mangled name the body walk computed, which reify writes onto the TIR
-    /// node (`StructLiteral::struct_name`, `Call::FuncRef::name`, ...).
-    /// `None` for sites that don't carry a mangled name (e.g. when the
-    /// instantiation is recorded purely for type-arg replay).
-    ///
-    /// Recording it here lets reify drop its own `mangle_generic_name`
-    /// reconstruction at struct-literal / call sites — the parity-bug
-    /// class WEP 2026-05-26 §"Reify — mechanical" calls out (`type_name(t)`
-    /// drift between annotate and reify) goes away by construction.
-    pub(crate) mangled_name: Option<String>,
     /// True for an anonymous composition (`{ ..a, ..b }`): reify projects the
     /// union fields from the spread bases instead of the explicit fields alone.
     pub(crate) is_union: bool,
@@ -1073,6 +1070,9 @@ pub(crate) enum CaptureMode {
     Unchanging,
     /// As a copy of the `mut` variable, taken where the closure is made.
     Copied,
+    /// As a reference to a copy of what the lent variable names, taken where
+    /// the closure is made, since the closure may outlast the lend.
+    CopiedLend,
     /// As a `&mut` of the `mut` variable, whose type this is.
     Lent(TypeId),
 }

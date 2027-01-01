@@ -270,15 +270,15 @@ type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Resu
 
 type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./match_uninhabited_case_needs_no_arm.wado/Loop>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,./match_uninhabited_case_needs_no_arm.wado/Loop>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(91)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(92)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>$./match_uninhabited_case_needs_no_arm.wado/Gone$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>", i32) -> ref "core:prelude//$Cell<./match_uninhabited_case_needs_no_arm.wado/Gone>";  // TypeId(92)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./match_uninhabited_case_needs_no_arm.wado/Loop>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(93)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(93)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,!>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,!>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(94)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./match_uninhabited_case_needs_no_arm.wado/Loop>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(94)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(95)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,!>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,!>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(95)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>$./match_uninhabited_case_needs_no_arm.wado/Gone$sroa[v.value]$lend" = fn(ref "core:prelude/option.wado//Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>", i32) -> ref "core:prelude//$Cell<./match_uninhabited_case_needs_no_arm.wado/Gone>";  // TypeId(96)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(96)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(97)
 
@@ -1078,6 +1078,17 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./mat
     });
 }
 
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>$./match_uninhabited_case_needs_no_arm.wado/Gone$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<./match_uninhabited_case_needs_no_arm.wado/Gone>" {
+        struct.new "core:prelude//$Cell<./match_uninhabited_case_needs_no_arm.wado/Gone>" { value: ref.cast "core:prelude/option.wado//Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>::Err"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>$i32$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
@@ -1117,17 +1128,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i3
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(payload, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-}
-
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>$./match_uninhabited_case_needs_no_arm.wado/Gone$sroa[v.value]$lend"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<./match_uninhabited_case_needs_no_arm.wado/Gone>" {
-        struct.new "core:prelude//$Cell<./match_uninhabited_case_needs_no_arm.wado/Gone>" { value: ref.cast "core:prelude/option.wado//Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>::Err"(v).payload_0 };
-    } else {
-        unreachable;
-    });
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {
@@ -1622,7 +1622,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Result<i32,./match_uninhab
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Result"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_57_case_name_62);
-        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./match_uninhabited_case_needs_no_arm.wado/Gone>"(struct.new "core:prelude//$Cell<./match_uninhabited_case_needs_no_arm.wado/Gone>" { value: "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>$./match_uninhabited_case_needs_no_arm.wado/Gone$sroa[v.value]$lend"(self, 1).value }, f);
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./match_uninhabited_case_needs_no_arm.wado/Gone>"(struct.new "core:prelude//$Cell<./match_uninhabited_case_needs_no_arm.wado/Gone>" { value: "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./match_uninhabited_case_needs_no_arm.wado/Gone>$./match_uninhabited_case_needs_no_arm.wado/Gone$sroa[v.value]"(self, 1).value }, f);
     }
 }
 

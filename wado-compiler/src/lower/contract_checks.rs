@@ -593,6 +593,16 @@ fn report_function(
     report
 }
 
+/// Whether `expr` is a closure literal, past what binds the variables it
+/// copies or is lent.
+fn is_closure_literal(expr: &TirExpr) -> bool {
+    match &expr.kind {
+        TirExprKind::Closure { .. } => true,
+        TirExprKind::Block(block) => block.tail_expr().is_some_and(is_closure_literal),
+        _ => false,
+    }
+}
+
 fn holds_closure(stmt: &TirStmt) -> bool {
     struct Find(bool);
     impl TirRefVisitor for Find {
@@ -746,11 +756,14 @@ impl Expander<'_> {
             .map(|(i, (arg, &param_type))| {
                 // A closure literal no clause reads stays the argument: bound,
                 // it would reach the callee as a local, which is not
-                // specialized to. Building it reads nothing a clause or a
-                // later argument can change, since a capture is a reference.
-                if matches!(arg.expr.kind, TirExprKind::Closure { .. })
-                    && !read_by_clauses.contains(&(i as u32))
-                {
+                // specialized to. What it copies and is lent is bound in the
+                // argument's turn.
+                if is_closure_literal(&arg.expr) && !read_by_clauses.contains(&(i as u32)) {
+                    if !in_last_arg && let TirExprKind::Block(block) = &mut arg.expr.kind {
+                        let literal = block.stmts.pop();
+                        stmts.append(&mut block.stmts);
+                        block.stmts.extend(literal);
+                    }
                     return TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
                 }
                 if !in_last_arg {

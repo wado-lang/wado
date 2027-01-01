@@ -401,9 +401,11 @@ Work no roadmap item holds yet. It is unordered.
   chooses, and a pass reads only the rows it gathers. Finished when Gemma 4
   E2B's per-layer embedding, which has more elements than a `List` holds,
   serves its rows with the host holding none of the rest.
-- Gemma 4 E2B's speed on a device. Finished when a token of
-  `example/gemma4-e2b/webgpu.wado` takes no longer than onnxruntime's WebGPU
-  backend takes, by the table in its `README.md`.
+- `CpuBackend` fast enough for production, for a machine that has only a CPU. It
+  comes after the devices' speed. Finished when a token of
+  `example/gemma4-e2b/cpu.wado` takes no longer than onnxruntime takes on the
+  CPU, by the table in its `README.md`. It computes each length's padding,
+  although it compiles nothing a shape class would spare.
 - The speed at which a weight reaches the device. `wado run-webgpu` moves
   a checkpoint's bytes from a file into a device buffer through
   `wasi:filesystem` and `write-buffer-with-copy`, and that speed sets what a

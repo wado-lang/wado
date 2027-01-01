@@ -36,9 +36,9 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./stream_cm_stdin_pipe.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//core:prelude/async.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>" = fn(i32) -> ref null "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>";  // TypeId(11)
+type "functype//wasi:cli/stdin.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream" = fn() -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>]";  // TypeId(11)
 
-type "functype//wasi:cli/stdin.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream" = fn() -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>]";  // TypeId(12)
+type "functype//core:prelude/async.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>" = fn(i32) -> ref null "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>";  // TypeId(12)
 
 type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(13)
 
@@ -86,6 +86,24 @@ fn "./stream_cm_stdin_pipe.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
+fn "wasi:cli/stdin.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream"() with Stdin {
+    let $outptr: i32;
+    let $lifted_result_1: ref null "core:prelude//$Resource";
+    let $lifted_result_2: ref null "core:prelude//$Resource";
+    "wasi/$wasi:cli/stdin@0.3.0#read-via-stream"(local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
+    $lifted_result_1 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
+    $lifted_result_2 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return struct.new "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>]" { 0: $lifted_result_1, 1: $lifted_result_2 };
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    let $cm_handle_2: i32;
+    return if @unlikely(ref.is_null(data.backing) == 0) {
+        unreachable;
+    }, $cm_handle_2 = data.value, data.value = 0; data.backing = ref.null eq, "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"($cm_handle_2);
+}
+
 fn "core:prelude/async.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"(handle) {
     let packed_9: i32;
     let ptr: i32;
@@ -124,24 +142,6 @@ fn "core:prelude/async.wado/$cm_future_read_core:prelude/option.wado/Result<(),w
     drop("mem/realloc"(ptr, 2, 1, 0));
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(handle);
     return result;
-}
-
-fn "wasi:cli/stdin.wado/$cm_binding__wasi:cli/stdin@0.3.0#read-via-stream"() with Stdin {
-    let $outptr: i32;
-    let $lifted_result_1: ref null "core:prelude//$Resource";
-    let $lifted_result_2: ref null "core:prelude//$Resource";
-    "wasi/$wasi:cli/stdin@0.3.0#read-via-stream"(local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
-    $lifted_result_1 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr), backing: ref.null eq };
-    $lifted_result_2 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq };
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return struct.new "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>]" { 0: $lifted_result_1, 1: $lifted_result_2 };
-}
-
-fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    let $cm_handle_2: i32;
-    return if @unlikely(ref.is_null(data.backing) == 0) {
-        unreachable;
-    }, $cm_handle_2 = data.value, data.value = 0; data.backing = ref.null eq, "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"($cm_handle_2);
 }
 
 export fn "./stream_cm_stdin_pipe.wado/$cm_export__run" as "run"

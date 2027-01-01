@@ -8,6 +8,7 @@ pub mod bare_asserts;
 pub(crate) mod cast;
 mod cold_paths;
 pub mod contract_checks;
+pub mod merge_instances;
 pub mod plan;
 pub mod translate;
 pub mod wide_arith;

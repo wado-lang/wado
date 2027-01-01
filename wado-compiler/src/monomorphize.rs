@@ -548,9 +548,7 @@ impl Monomorphization {
         );
         self.scanned_functions = temp_module.functions.len();
         write_back(flat, temp_module);
-        // A generic body's drops are elaborated once its types are known
-        // (WEP: Affine Types).
-        affine_drop::elaborate_instance_drops(flat, self.elaborated_functions, &self.generics);
+        affine_drop::elaborate_affine_drops(flat, self.elaborated_functions, &self.generics);
         self.elaborated_functions = flat.functions.len();
     }
 }

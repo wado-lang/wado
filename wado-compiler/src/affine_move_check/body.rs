@@ -28,8 +28,14 @@ use super::{AffineMoveError, Drops, MoveError};
 /// or not.
 pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveError> {
     let mut out = Vec::new();
-    judged_bodies(sem, |module, function, twin, judged| {
-        check_function(sem, drops, module, function, twin, judged, &mut out);
+    for_each_body(sem, |module, function, twin, standing| {
+        let errors = check_function(sem, drops, module, function, twin, standing.declaration());
+        match standing {
+            Standing::Judged(_) => out.extend(errors),
+            // Walked for the marks lowering reads off it: the trait's default
+            // reports its errors.
+            Standing::Replay(_) => {}
+        }
     });
     note_fallbacks(sem, &mut out);
     let mut seen = IndexSet::default();
@@ -42,7 +48,18 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveErro
 /// states a `contract`.
 pub(crate) fn judged_bodies(
     sem: &Semantics,
-    mut judge: impl FnMut(&TirModule, &TirFunction, Option<&TirFunction>, Judged),
+    mut judge: impl FnMut(&TirModule, &TirFunction, Option<&TirFunction>),
+) {
+    for_each_body(sem, |module, function, twin, standing| match standing {
+        Standing::Judged(_) => judge(module, function, twin),
+        Standing::Replay(_) => {}
+    });
+}
+
+/// [`judged_bodies`], and the replays of the trait defaults among them.
+fn for_each_body(
+    sem: &Semantics,
+    mut visit: impl FnMut(&TirModule, &TirFunction, Option<&TirFunction>, Standing),
 ) {
     let trait_defaults: IndexSet<DefId> = sem
         .tir_modules
@@ -70,11 +87,11 @@ pub(crate) fn judged_bodies(
             .collect();
         for function in sem.reified_functions(source, module) {
             let function = function.borrow();
-            if let Some(judged) = judged(&function, module, &trait_defaults) {
+            if let Some(standing) = standing(&function, module, &trait_defaults) {
                 let twin = twins
                     .get(&unchecked_twin_name(&function.name))
                     .map(|twin| twin.borrow());
-                judge(module, &function, twin.as_deref(), judged);
+                visit(module, &function, twin.as_deref(), standing);
             }
         }
     }
@@ -107,29 +124,43 @@ fn note_fallbacks(sem: &Semantics, out: &mut [AffineMoveError]) {
     }
 }
 
-/// A body the check judges, of the declaration it names: a function's, a
-/// trait's default, a default's holder, or a test's or a global initializer's
-/// (`None`).
+/// A body the check walks, by the declaration it names.
 #[derive(Clone, Copy)]
-pub(crate) struct Judged(Option<DefId>);
+enum Standing {
+    /// A function's, a trait's default, a default's holder, or a test's or a
+    /// global initializer's (`None`).
+    Judged(Option<DefId>),
+    /// An impl's replay of the trait's default body, a copy of one judged.
+    Replay(DefId),
+}
 
-/// How the check judges `function`, if it does: an impl's replay of a
-/// trait's default body, an `unchecked` twin and what the compiler made are
-/// copies of what it judges elsewhere.
-fn judged(
+impl Standing {
+    fn declaration(self) -> Option<DefId> {
+        match self {
+            Standing::Judged(declaration) => declaration,
+            Standing::Replay(def) => Some(def),
+        }
+    }
+}
+
+/// How `function` stands to the check, if it walks it: an `unchecked` twin is
+/// walked with the function it serves, and what the compiler made has no source
+/// to judge.
+fn standing(
     function: &TirFunction,
     module: &TirModule,
     trait_defaults: &IndexSet<DefId>,
-) -> Option<Judged> {
+) -> Option<Standing> {
     match function.kind {
         FunctionKind::Regular => match function.def_id {
-            Some(def) => (!trait_defaults.contains(&def)).then_some(Judged(Some(def))),
+            Some(def) if trait_defaults.contains(&def) => Some(Standing::Replay(def)),
+            Some(def) => Some(Standing::Judged(Some(def))),
             None => (global_init_target(&function.name).is_some()
                 || (module.tests.iter()).any(|test| test.function_name == function.name))
-            .then_some(Judged(None)),
+            .then_some(Standing::Judged(None)),
         },
         FunctionKind::TraitDefault { of } | FunctionKind::DefaultHolder { of, .. } => {
-            Some(Judged(Some(of)))
+            Some(Standing::Judged(Some(of)))
         }
         FunctionKind::ValueCopy { .. }
         | FunctionKind::UncheckedTwin { .. }
@@ -145,13 +176,11 @@ fn check_function(
     module: &TirModule,
     function: &TirFunction,
     twin: Option<&TirFunction>,
-    judged: Judged,
-    out: &mut Vec<AffineMoveError>,
-) {
+    declaration: Option<DefId>,
+) -> Vec<AffineMoveError> {
     let Some(body) = &function.body else {
-        return;
+        return Vec::new();
     };
-    let Judged(declaration) = judged;
     let affine_params = match declaration {
         Some(def) => {
             let Some(params) = sem.affine_params(sem.types.defs().ast_id(def)) else {
@@ -159,7 +188,7 @@ fn check_function(
                     !sem.is_complete(),
                     "complete semantics walk every declaration reify reaches"
                 );
-                return;
+                return Vec::new();
             };
             params
         }
@@ -196,7 +225,7 @@ fn check_function(
         None => body.stmts.iter().collect(),
     };
     walker.visit_stmts(&stmts);
-    out.append(&mut shared.out);
+    shared.out
 }
 
 /// The `self` of a `Drop::drop` body, taken by value.
@@ -276,8 +305,9 @@ struct Shared<'t> {
     boxes: IndexMap<Var, Var>,
     /// The value each binding reify made for an operand holds.
     operands: IndexMap<Var, &'t TirExpr>,
-    /// The affine bindings each closure a `let` binds is lent, itself or
-    /// through a closure it names, by the binding holding it.
+    /// The bindings each closure a `let` binds is lent, the affine ones it
+    /// names and the others it writes, itself or through a closure it names, by
+    /// the binding holding it.
     closures: IndexMap<Var, IndexSet<Var>>,
 }
 
@@ -289,8 +319,8 @@ type Moves = IndexMap<(Var, Vec<u32>), Vec<Span>>;
 #[derive(Clone, Default, PartialEq)]
 struct Flow {
     moved: Moves,
-    /// Each binding of a closure lent an affine value that moved since the
-    /// closure was made, with one such move.
+    /// Each binding of a closure lent a value that moved since the closure was
+    /// made, with one such move.
     spent: IndexMap<Var, SpentLend>,
 }
 
@@ -555,8 +585,8 @@ impl<'t, 's> Walker<'t, 's> {
         true
     }
 
-    /// Refuse a use at `span` of the closure `var` binds once an affine value
-    /// it is lent moved.
+    /// Refuse a use at `span` of the closure `var` binds once a value it is
+    /// lent moved.
     fn refuse_spent(&mut self, var: Var, span: Span) {
         if let Some(&SpentLend { lent, moved_at }) = self.flow.spent.get(&var) {
             let closure = self.var_name(var);
@@ -848,7 +878,14 @@ impl<'t, 's> Walker<'t, 's> {
             TirExprKind::Assign { target, value } => {
                 self.walk(value);
                 match self.place_of(target) {
-                    Some(place) => self.assign_place(&place),
+                    Some(place) => {
+                        if let Root::Var(var) = place.root
+                            && self.moved_overlap(var, &place.fields).is_some()
+                        {
+                            expr.mark(|marks| marks.refills = true);
+                        }
+                        self.assign_place(&place);
+                    }
                     None => self.walk(target),
                 }
             }
@@ -1001,8 +1038,9 @@ impl<'t, 's> Walker<'t, 's> {
         self.sub_walker(frame).walk(body);
     }
 
-    /// The affine bindings lent to the closure `value` is, past the block that
-    /// boxes what it writes, or names. None where it is no closure.
+    /// The bindings lent to the closure `value` is, past the block that boxes
+    /// what it writes, or names: those it writes, and each affine one. None
+    /// where it is no closure.
     fn lent_to(&self, value: &TirExpr) -> IndexSet<Var> {
         let mut value = value;
         while let TirExprKind::Block(block) = &value.kind
@@ -1010,8 +1048,8 @@ impl<'t, 's> Walker<'t, 's> {
         {
             value = tail;
         }
-        let named = match &value.kind {
-            TirExprKind::Closure { captures, .. } => self.captured(captures),
+        let captures = match &value.kind {
+            TirExprKind::Closure { captures, .. } => captures,
             TirExprKind::Local { index, .. } => {
                 let named = self.shared.closures.get(&self.local_var(*index));
                 return named.cloned().unwrap_or_default();
@@ -1019,8 +1057,12 @@ impl<'t, 's> Walker<'t, 's> {
             _ => return IndexSet::default(),
         };
         let mut lent = IndexSet::default();
-        for var in named {
-            if self.holds_affine(var) {
+        for (capture, var) in captures.iter().zip(self.captured(captures)) {
+            let written = capture
+                .source
+                .local()
+                .is_some_and(|index| self.shared.boxes.contains_key(&self.own_var(index)));
+            if written || self.holds_affine(var) {
                 lent.insert(var);
             }
             lent.extend(self.shared.closures.get(&var).into_iter().flatten());
@@ -1101,13 +1143,15 @@ impl<'t, 's> Walker<'t, 's> {
                     if value.marks().capture_box
                         && let Some(place) = borrowed(value)
                     {
-                        let Some(Place {
-                            root: Root::Var(boxed),
-                            ..
-                        }) = self.place_of(place)
-                        else {
+                        let Some(place) = self.place_of(place) else {
                             unreachable!("a capture box borrows a binding")
                         };
+                        let Root::Var(boxed) = place.root else {
+                            unreachable!("a capture box borrows a binding")
+                        };
+                        // The closure is lent the binding, which a moved one
+                        // cannot be.
+                        self.read(&place);
                         self.shared.boxes.insert(var, boxed);
                         return false;
                     }

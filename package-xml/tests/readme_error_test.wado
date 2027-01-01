@@ -1,0 +1,8 @@
+use { Document } from "wado-lang:xml";
+
+test {
+    let Err(e) = Document::parse("<a>\n  <b></a>") else {
+        panic("accepted");
+    };
+    assert `${e}` == "2:8: expected `</b>`, not `</a>`";
+}

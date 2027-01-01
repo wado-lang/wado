@@ -72,11 +72,13 @@ use {
 use {
     Kernel,
     KernelOperand,
+    Launch,
     Pair,
     Plan,
     binary_op,
     compared_op,
     planned,
+    read_by_kernels,
     replanned,
     splats_of,
     unary_of,
@@ -99,8 +101,11 @@ use {
     extents_of_any,
     kept_any,
     kind_of,
+    marked,
+    reading_none,
+    weights_only,
 } from "../recorded.wado";
-use { Placed, PlacedRead, WebGpuBackend } from "./backend.wado";
+use { Placed, PlacedRead, Renamed, WebGpuBackend } from "./backend.wado";
 use { AttentionReads, ExpertPool, ExpertRows, HeldPast } from "./kernels.wado";
 use { DeviceTensor, permuted, reads_as, sliced, slot_layout } from "./view.wado";
 use {
@@ -133,14 +138,20 @@ pub struct WebGpuProgram {
     plan: Plan,
     /// What `plan` folds of the nodes that read no argument.
     splats: HashMap<i32, Option<f32>>,
-    constants: Shared<HashMap<i32, Any<WebGpuBackend>>>,
+    constants: Shared<HashMap<i32, Shared<Any<WebGpuBackend>>>>,
     /// What the backend keys this program's launches by: one serial for every
     /// program of one structure, each shape class of a graph, so a launch of a
     /// new class binds the buffers and parameters another class's made.
     serial: i32,
     /// How each launch of kernels replays, by the root `launched` starts it
     /// by.
-    replays: HashMap<i32, Replay>,
+    replays: HashMap<i32, Shared<Replay>>,
+    /// The nodes whose values only its kernels read, which go to the device
+    /// where the host computes them.
+    read_by_kernels: HashSet<i32>,
+    /// Whether `constants` holds each node, by its id, as a value of the
+    /// weights alone, which no launch then computes.
+    settled: List<bool>,
 }
 
 /// What a launch's commands are recorded under, and the nodes whose views
@@ -160,15 +171,36 @@ impl Backend for WebGpuBackend {
     /// neither one only other constants read nor one a kernel writes in.
     fn compiled(
         &mut self,
-        recorded: Recorded,
+        mut recorded: Recorded,
         weights: &List<Any<WebGpuBackend>>,
         earlier: &List<WebGpuProgram>,
     ) -> WebGpuProgram with (_, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let folded = constants(&mut self.cpu, &recorded);
-        let splats = splats_of(&folded);
         let serial = self.program_serial(structure_of(&recorded));
+        let mut last = -1;
+        for let at of 0..<earlier.len() {
+            if earlier[at].serial == serial {
+                last = at;
+            }
+        }
+        let mut known = HashMap::<i32, Option<f32>>::new();
+        let mut kept = HashMap::<i32, Shared<Any<WebGpuBackend>>>::new();
+        let mut settled = List::<bool>::filled(recorded.nodes.len(), false);
+        if last >= 0 {
+            let of_weights = weights_only(&recorded, recorded.parameters - weights.len());
+            for let id of unchanged(&earlier[last].recorded, &recorded, &of_weights) {
+                if let Some(splat) = earlier[last].splats.get(id) {
+                    known[id] = splat;
+                }
+                if let Some(value) = earlier[last].constants.value.get(id) {
+                    kept[id] = value;
+                }
+                settled[id] = earlier[last].settled[id];
+            }
+            recorded.nodes.share(&earlier[last].recorded.nodes);
+        }
+        let splats = splats_of(&recorded, known);
         let mut reused: Option<Plan> = null;
-        for let p of earlier {
+        for let p of &earlier {
             if p.serial == serial {
                 reused = replanned(&p.recorded, &p.plan, &p.splats, &recorded, &splats);
                 if reused matches { Some(_) } {
@@ -180,18 +212,41 @@ impl Backend for WebGpuBackend {
             Some(p) => p,
             null => planned(&recorded, &splats),
         };
-        let mut kept = HashMap::<i32, Any<WebGpuBackend>>::new();
+        let mut read: List<i32> = [];
         for let id of plan.reads(&recorded) {
-            if let Some(value) = folded.get(id) && !kept.contains_key(id) {
-                kept[id] = match splats[id] {
-                    Some(splat) => kept_splat(&mut self, splat, &value),
-                    null => kept_any(&mut self, &value),
-                };
+            if splats.contains_key(id) && !kept.contains_key(id) && !read.contains(&id) {
+                read.push(id);
             }
         }
-        let mut replays = HashMap::<i32, Replay>::new();
+        let folded = constants(&mut self.cpu, &recorded, &read);
+        for let id of read {
+            kept[id] = Shared::new(match splats[id] {
+                Some(splat) => kept_splat(&mut self, splat, &folded[id].value),
+                null => kept_any(&mut self, &folded[id].value),
+            });
+        }
+        let held = Shared::new(kept);
+        let of_kernels = read_by_kernels(&recorded, &plan);
+        weights_settled(&mut self, &recorded, &plan, &of_kernels, &weights, held, &mut settled);
+        let mut replays = HashMap::<i32, Shared<Replay>>::new();
         keyed(&mut self, &recorded, serial, &plan, &mut replays);
-        return WebGpuProgram { recorded, plan, splats, constants: Shared::new(kept), serial, replays };
+        if last >= 0 {
+            for let root of replays.keys() {
+                if let Some(was) = earlier[last].replays.get(root) && was.value == replays[root].value {
+                    replays[root] = was;
+                }
+            }
+        }
+        return WebGpuProgram {
+            recorded,
+            plan,
+            splats,
+            constants: held,
+            serial,
+            replays,
+            read_by_kernels: of_kernels,
+            settled,
+        };
     }
 
     /// A weight read only as products' right matrix, or as a gather's rows, is
@@ -1209,8 +1264,8 @@ fn row_lengths(
 /// its rows, and the pass returns none of them.
 internal fn contracted_axes(recorded: &Recorded, first: i32, count: i32) -> List<Option<i32>> {
     let mut axes = List::<Option<i32>>::filled(count, null);
-    for let [id, node] of recorded.nodes.into_iter().enumerate() {
-        if let Parameter(p) = node.op && first <= p < first + count {
+    for let id of 0..<recorded.nodes.len() {
+        if let Parameter(p) = &recorded.nodes[id].op && first <= p < first + count {
             axes[p - first] = contracted_axis(&recorded, id);
         }
     }
@@ -1223,7 +1278,7 @@ internal fn contracted_axes(recorded: &Recorded, first: i32, count: i32) -> List
 /// kernels read.
 fn gathered_on_host(recorded: &Recorded, first: i32, count: i32) -> List<bool> {
     let mut from_arguments: List<bool> = [];
-    for let node of &recorded.nodes {
+    for let node of recorded.nodes.to_list() {
         from_arguments.push(match node.op {
             Parameter(p) => p < first,
             Constant(_) => true,
@@ -1234,13 +1289,17 @@ fn gathered_on_host(recorded: &Recorded, first: i32, count: i32) -> List<bool> {
         });
     }
     let mut gathered = List::<bool>::filled(count, false);
-    for let [id, node] of recorded.nodes.into_iter().enumerate() {
-        if let Parameter(p) = node.op && first <= p < first + count && !recorded.body.results.contains(&id) {
-            gathered[p - first] = recorded.nodes
+    for let id of 0..<recorded.nodes.len() {
+        if let Parameter(p) = &recorded.nodes[id].op
+            && first <= p < first + count
+            && !recorded.body.results.contains(&id) {
+            gathered[p - first] = recorded.nodes.cells
                 .into_iter()
                 .all(
-                    &|n| !n.operands.contains(&id)
-                        || n.op matches { Gather(_) } && n.operands[0] == id && from_arguments[n.operands[1]],
+                    &|n| !n.value.operands.contains(&id)
+                        || n.value.op matches { Gather(_) }
+                            && n.value.operands[0] == id
+                            && from_arguments[n.value.operands[1]],
                 );
         }
     }
@@ -1275,7 +1334,7 @@ fn hosted<E: Element, Axes>(t: CpuTensor<E, Axes>) -> Placed<E, Axes> {
 /// a product at a time.
 internal fn joined_products(recorded: &Recorded, words: i32) -> List<[List<Kernel>, bool]> {
     let mut joined: List<[List<Kernel>, bool]> = [];
-    for let launch of planned(&recorded, &splats_of(&constants(&mut CpuBackend {}, &recorded))).flattened() {
+    for let launch of planned(&recorded, &splats_of(&recorded)).flattened() {
         let [ks, paired] = match launch {
             Joined(ks) => [ks, false],
             Paired(p) => [[p.first, p.second] as List<Kernel>, true],
@@ -1401,7 +1460,11 @@ fn kept_splat(
     splat: f32,
     value: &Any<CpuBackend>,
 ) -> Any<WebGpuBackend> with (_, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-    let key = `${kind_of(&value)} ${splat.to_bits()} ${extents_of_any(&g.cpu, &value):?}`;
+    let key = [
+        kind_of(&value),
+        splat.to_bits(),
+        extents_of_any(&g.cpu, &value),
+    ];
     if let Some(kept) = g.kept_splats.get(key) {
         return kept;
     }
@@ -1467,10 +1530,11 @@ fn contracted_axis(recorded: &Recorded, weight: i32) -> Option<i32> {
         return null;
     }
     let mut axis: Option<i32> = null;
-    for let node of &recorded.nodes {
-        if !node.operands.contains(&weight) {
+    for let cell of &recorded.nodes.cells {
+        if !cell.value.operands.contains(&weight) {
             continue;
         }
+        let node = cell.value;
         let read = match node.op {
             DotGeneral(dims) && node.operands[0] != weight
                 && dims.rhs_contracting.len() == 1
@@ -1544,6 +1608,52 @@ fn dotted(
     };
 }
 
+/// Computes each node `plan` launches on its own that reads the weights and
+/// constants alone into `held`, where its value is the host's or a view of
+/// a weight, and marks it in `settled`, which marks those held already. One
+/// whose value takes a buffer of its own is left for each call to compute:
+/// kept, it would hold device memory. So are a host's one that kernels alone
+/// read, `of_kernels`, and every node of a pass with host steps, which may set
+/// a weight.
+fn weights_settled(
+    g: &mut WebGpuBackend,
+    recorded: &Recorded,
+    plan: &Plan,
+    of_kernels: &HashSet<i32>,
+    weights: &List<Any<WebGpuBackend>>,
+    held: Shared<HashMap<i32, Shared<Any<WebGpuBackend>>>>,
+    settled: &mut List<bool>,
+) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    if recorded.stepped {
+        return;
+    }
+    let of_weights = weights_only(&recorded, recorded.parameters - weights.len());
+    let mut state = Run::<WebGpuBackend>::new(&recorded, &[], &weights, held);
+    for let launch of &plan.launches.cells {
+        let Node(id) = launch.value else {
+            continue;
+        };
+        let mut known = of_weights[id] && !settled[id];
+        let regroups = recorded.nodes[id].op.regroups();
+        for let o of &recorded.nodes[id].operands {
+            if !known {
+                break;
+            }
+            known = (held.value.contains_key(o) || recorded.nodes[o].op matches { Parameter(_) })
+                && (regroups || !is_on_device(&state.values[o]));
+        }
+        if !known {
+            continue;
+        }
+        state.ran(&mut g, id, &recorded.nodes[id]);
+        let value = state.values[id];
+        if if is_on_device(&value) { device_view(&value).slot < 0 } else { !of_kernels.contains(id) } {
+            held.value[id] = Shared::new(value);
+            settled[id] = true;
+        }
+    }
+}
+
 /// What `plan` yields, each of its launches run in turn into `state`.
 fn launched(
     g: &mut WebGpuBackend,
@@ -1551,60 +1661,111 @@ fn launched(
     program: &WebGpuProgram,
     plan: &Plan,
 ) -> List<Any<WebGpuBackend>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-    for let launch of &plan.launches {
-        let root = match &launch {
-            Node(id) | Case([id, _, _]) | Repeat([id, _]) => id,
-            Kernel(k) => k.root,
-            Joined(ks) => ks[0].root,
-            Paired(p) => p.second.root,
-        };
-        g.launching(program.serial, root);
-        match &launch {
-            Node(id) => state.ran(&mut g, id, &program.recorded.nodes[id]),
-            Kernel(k) => rooted(
-                &mut g,
-                &mut state.values,
-                root,
-                &program.replays[root],
-                program.recorded.nodes[root].kind,
-                &|g, values| kernel_result(&mut g, &values, &program.recorded, &k),
-            ),
-            Joined(ks) => {
-                let values = match joined_replayed(&mut g, &state.values, &program, &ks) {
-                    Some(vs) => vs,
-                    null => apart(&mut g, &mut state.values, &program, &ks),
-                };
-                for let [at, k] of ks.into_iter().enumerate() {
-                    state.values[k.root] = values[at];
-                }
-            },
-            Paired(p) => rooted(
-                &mut g,
-                &mut state.values,
-                root,
-                &program.replays[root],
-                program.recorded.nodes[root].kind,
-                &|g, values| paired_result(&mut g, &values, &program.recorded, &p),
-            ),
-            Case([id, first, second]) => {
-                let pred = bools(&state.values[program.recorded.nodes[id].operands[0]]);
-                let yielded = g.conditional::<Untyped, List<Any<WebGpuBackend>>>(
-                    &pred,
-                    &mut |g, taken| {
-                        if taken {
-                            return launched(&mut g, &mut state, &program, &first);
-                        }
-                        return launched(&mut g, &mut state, &program, &second);
-                    },
-                );
-                for let [k, result] of first.results.into_iter().enumerate() {
-                    state.values[result] = yielded[k];
-                }
-            },
-            Repeat([id, body]) => repeated_launch(&mut g, &mut state, &program, id, &body),
+    for let at of 0..<plan.launches.len() {
+        let root = root_of(&plan.launches[at]);
+        if program.settled[root] {
+            continue;
         }
+        g.launching(program.serial, root);
+        // Almost every launch of a step is done again, which reads nothing of
+        // the launch itself.
+        if !plan.launches[at] matches { Joined(_) }
+            && program.replays.contains_key(root)
+            && redone(
+                &mut g,
+                &mut state.values,
+                root,
+                &program.replays[root].value,
+                program.recorded.nodes[root].kind,
+            ) {
+            continue;
+        }
+        run_launch(&mut g, &mut state, &program, root, &plan.launches[at]);
     }
     return state.values_of(&plan.results);
+}
+
+/// The node `launch` is known by.
+fn root_of(launch: &Launch) -> i32 {
+    return match &launch {
+        Node(id) | Case([id, _, _]) | Repeat([id, _]) => id,
+        Kernel(k) => k.root,
+        Joined(ks) => ks[0].root,
+        Paired(p) => p.second.root,
+    };
+}
+
+/// Runs `launch`, whose root is `root`, into `state`.
+fn run_launch(
+    g: &mut WebGpuBackend,
+    state: &mut Run<WebGpuBackend>,
+    program: &WebGpuProgram,
+    root: i32,
+    launch: &Launch,
+) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    match &launch {
+        Node(id) => {
+            if program.replays.contains_key(id) {
+                let reads = recording(&mut g, &state.values, &program.replays[id].value);
+                state.ran(&mut g, id, &program.recorded.nodes[id]);
+                recorded_as(&mut g, &program.replays[id].value, &reads, &state.values[id]);
+            } else {
+                state.ran(&mut g, id, &program.recorded.nodes[id]);
+            }
+            if program.read_by_kernels.contains(id) && !is_on_device(&state.values[id]) {
+                let value = state.values[id];
+                state.values[id] = viewing(&value, any_view(&mut g, &value));
+            }
+        },
+        Kernel(k) => kernel_launched(
+            &mut g,
+            &mut state.values,
+            &program.recorded,
+            &program.replays[root].value,
+            &k,
+        ),
+        Joined(ks) => {
+            let values = match joined_replayed(&mut g, &state.values, &program, &ks) {
+                Some(vs) => vs,
+                null => apart(&mut g, &mut state.values, &program, &ks),
+            };
+            for let at of 0..<ks.len() {
+                state.values[ks[at].root] = values[at];
+            }
+        },
+        Paired(p) => pair_launched(
+            &mut g,
+            &mut state.values,
+            &program.recorded,
+            &program.replays[root].value,
+            &p,
+        ),
+        Case([id, first, second]) => case_launched(&mut g, &mut state, &program, id, &first, &second),
+        Repeat([id, body]) => repeated_launch(&mut g, &mut state, &program, id, &body),
+    }
+}
+
+/// Runs the branch the `Case` node `id` takes, `first` where its predicate
+/// holds.
+fn case_launched(
+    g: &mut WebGpuBackend,
+    state: &mut Run<WebGpuBackend>,
+    program: &WebGpuProgram,
+    id: i32,
+    first: &Plan,
+    second: &Plan,
+) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    let pred = bools(&state.values[program.recorded.nodes[id].operands[0]]);
+    let condition = g.host(&pred);
+    assert condition.data.len() == 1, "a condition is one element";
+    let yielded = if condition.data[0] {
+        launched(&mut g, &mut state, &program, &first);
+    } else {
+        launched(&mut g, &mut state, &program, &second);
+    };
+    for let [k, result] of first.results.into_iter().enumerate() {
+        state.values[result] = yielded[k];
+    }
 }
 
 /// Runs the `Repeat` node `id`'s `body` its count of times, each run's commands
@@ -1626,6 +1787,7 @@ fn repeated_launch(
         unreachable();
     };
     let mut carried = state.values_of(&carried_starts(&node));
+    g.loop_entered();
     for let at of 0..<g.host(&count).data[0] {
         state.values[repeat.step] = Any::I64(g.relabeled::<i64, [], Untyped>(&scalar(&mut g, at)));
         for let [k, c] of repeat.carried.into_iter().enumerate() {
@@ -1639,44 +1801,75 @@ fn repeated_launch(
             });
         }
     }
+    g.loop_left();
     for let [k, result] of repeat.body.results.into_iter().enumerate() {
         state.values[result] = carried[k];
     }
 }
 
 /// What every shape class of one graph records alike: each node's operation,
-/// without its attributes, and the nodes it reads, and the body's results.
+/// without its attributes, its element kind and the nodes it reads, and the
+/// body's results.
 fn structure_of(recorded: &Recorded) -> List<i32> {
     let mut structure: List<i32> = [];
-    for let node of &recorded.nodes {
-        structure.push(ReflectVariant::<Operation>::discriminant(&node.op));
-        structure.push(node.operands.len());
-        structure.extend(&node.operands);
+    for let node of &recorded.nodes.cells {
+        structure.push(ReflectVariant::<Operation>::discriminant(&node.value.op));
+        structure.push(ReflectEnum::<ElementKind>::discriminant(&node.value.kind));
+        structure.push(node.value.operands.len());
+        structure.extend(&node.value.operands);
     }
     structure.extend(&recorded.body.results);
     return structure;
 }
 
+/// The nodes `of_weights` marks, each reading weights and constants alone, that
+/// hold in `now` what they hold in `was`, another recording of one structure.
+fn unchanged(was: &Recorded, now: &Recorded, of_weights: &List<bool>) -> List<i32> {
+    let mut same: List<bool> = [];
+    for let id of 0..<of_weights.len() {
+        let mut alike = of_weights[id]
+            && was.nodes[id].extents == now.nodes[id].extents
+            && was.nodes[id].op == now.nodes[id].op;
+        for let o of &now.nodes[id].operands {
+            alike = alike && same[o];
+        }
+        same.push(alike);
+    }
+    return marked(&same);
+}
+
 /// Adds how each launch of kernels of `plan`, a plan of the program `serial`,
 /// or of a branch within it, replays to `replays`, by the root `launched`
 /// starts it by.
-fn keyed(g: &mut WebGpuBackend, recorded: &Recorded, serial: i32, plan: &Plan, replays: &mut HashMap<i32, Replay>) {
-    for let launch of &plan.launches {
-        match &launch {
-            Node(_) => {
+fn keyed(
+    g: &mut WebGpuBackend,
+    recorded: &Recorded,
+    serial: i32,
+    plan: &Plan,
+    replays: &mut HashMap<i32, Shared<Replay>>,
+) {
+    for let launch of &plan.launches.cells {
+        match &launch.value {
+            Node(id) => {
+                if let Some(s) = node_signature(&recorded.nodes[id]) {
+                    replays[id] = Shared::new(Replay {
+                        key: g.replay_key([serial, id, g.signature(s)]),
+                        reads: recorded.nodes[id].operands,
+                    });
+                }
             },
             Kernel(k) => {
-                replays[k.root] = kernel_replay(&mut g, &recorded, serial, &k);
+                replays[k.root] = Shared::new(kernel_replay(&mut g, &recorded, serial, &k));
             },
             Joined(ks) => {
                 let mut key: List<i32> = [serial];
                 for let k of &ks {
                     sign(&mut g, &recorded, &k, &mut key);
                 }
-                replays[ks[0].root] = Replay {
+                replays[ks[0].root] = Shared::new(Replay {
                     key: g.replay_key(key),
                     reads: left_reads(&recorded, &ks[0]),
-                };
+                });
             },
             Paired(p) => {
                 let mut reads = left_reads(&recorded, &p.first);
@@ -1689,7 +1882,7 @@ fn keyed(g: &mut WebGpuBackend, recorded: &Recorded, serial: i32, plan: &Plan, r
                 let mut key: List<i32> = [serial];
                 sign(&mut g, &recorded, &p.first, &mut key);
                 sign(&mut g, &recorded, &p.second, &mut key);
-                replays[p.second.root] = Replay { key: g.replay_key(key), reads };
+                replays[p.second.root] = Shared::new(Replay { key: g.replay_key(key), reads });
             },
             Case([_, first, second]) => {
                 keyed(&mut g, &recorded, serial, &first, &mut replays);
@@ -1717,6 +1910,36 @@ fn sign(g: &mut WebGpuBackend, recorded: &Recorded, k: &Kernel, key: &mut List<i
     key.push(g.signature(kernel_signature(&recorded, &k)));
 }
 
+/// What computing `node` on its own reads of it beside the views of its
+/// operands, as `kernel_signature` spells a kernel's, which no one starts as.
+/// `None` for an operation the backend may compute from more than those: a
+/// host value, or what it holds of a cache.
+fn node_signature(node: &RecordedNode) -> Option<List<i32>> {
+    let mut s = [-1, ReflectVariant::<Operation>::discriminant(&node.op)] as List<i32>;
+    spelled_into(&mut s, &node.extents);
+    match &node.op {
+        _::Convert | _::Reshape => {
+        },
+        BroadcastInDim(axes) | Transpose(axes) | Reverse(axes) => spelled_into(&mut s, &axes),
+        Concatenate(axis) => s.push(axis),
+        Slice([start, limit, strides]) => {
+            spelled_into(&mut s, &start);
+            spelled_into(&mut s, &limit);
+            spelled_into(&mut s, &strides);
+        },
+        _ => {
+            return null;
+        },
+    }
+    return Option::Some(s);
+}
+
+/// Appends `l` to `s`, after its length.
+fn spelled_into(s: &mut List<i32>, l: &List<i32>) {
+    s.push(l.len());
+    s.extend(&l);
+}
+
 /// What `kernel_result` reads of `k` and `recorded` beside the views of the
 /// nodes it reads, each list after its length.
 fn kernel_signature(recorded: &Recorded, k: &Kernel) -> List<i32> {
@@ -1728,25 +1951,19 @@ fn kernel_signature(recorded: &Recorded, k: &Kernel) -> List<i32> {
         s.push(c);
         s.push(d);
     }
-    let list = |into: &mut List<i32>, l: &List<i32>| {
-        into.push(l.len());
-        into.extend(&l);
-    };
     s.push(k.operands.len());
     for let o of &k.operands {
-        list(&mut s, &o.extents);
+        spelled_into(&mut s, &o.extents);
     }
-    list(&mut s, &k.extents);
+    spelled_into(&mut s, &k.extents);
     s.push(if k.reduced { 1 } else { 0 });
-    let root = recorded.nodes[k.root];
-    list(&mut s, &root.extents);
-    s.push(ReflectEnum::<ElementKind>::discriminant(&root.kind));
+    spelled_into(&mut s, &recorded.nodes[k.root].extents);
     if let Some(p) = k.product {
         match recorded.nodes[p].op {
             DotGeneral(dims) => {
                 s.push(1);
                 for let axes of [dims.lhs_batch, dims.rhs_batch, dims.lhs_contracting, dims.rhs_contracting] as List<List<i32>> {
-                    list(&mut s, &axes);
+                    spelled_into(&mut s, &axes);
                 }
             },
             QuantizedProduct(q) => {
@@ -1773,31 +1990,78 @@ fn product_dims(recorded: &Recorded, k: &Kernel) -> DotDims {
     return dims;
 }
 
-/// Gives `root`, a node of `kind`, its value: the commands the backend
-/// recorded as `replay` says replayed where they were recorded over views laid
-/// out as the ones it reads are now, what `computed` yields otherwise,
-/// recorded. A replay's value is fresh, so it moves into `values` without a
-/// copy.
-fn rooted(
+/// Gives `k`'s root its value, computed, and records the commands for
+/// `redone`.
+fn kernel_launched(
+    g: &mut WebGpuBackend,
+    values: &mut Values<WebGpuBackend>,
+    recorded: &Recorded,
+    replay: &Replay,
+    k: &Kernel,
+) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    let reads = recording(&mut g, &values, &replay);
+    let value = kernel_result(&mut g, &values, &recorded, &k);
+    recorded_as(&mut g, &replay, &reads, &value);
+    values[k.root] = value;
+}
+
+/// Gives `p`'s second root its value as `kernel_launched` gives a kernel's.
+fn pair_launched(
+    g: &mut WebGpuBackend,
+    values: &mut Values<WebGpuBackend>,
+    recorded: &Recorded,
+    replay: &Replay,
+    p: &Pair,
+) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    let reads = recording(&mut g, &values, &replay);
+    let value = paired_result(&mut g, &values, &recorded, &p);
+    recorded_as(&mut g, &replay, &reads, &value);
+    values[p.second.root] = value;
+}
+
+/// Whether the commands recorded as `replay` says were recorded over views
+/// laid out as the ones it reads are now: done again then, they give `root`, a
+/// node of `kind`, what they yield.
+fn redone(
     g: &mut WebGpuBackend,
     values: &mut Values<WebGpuBackend>,
     root: i32,
     replay: &Replay,
     kind: ElementKind,
-    computed: &fn(&mut WebGpuBackend, &Values<WebGpuBackend>) -> Any<WebGpuBackend> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder),
-) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-    let Some(views) = device_reads(&values, &replay.reads) else {
-        values[root] = computed(&mut g, &values);
-        return;
+) -> bool with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuComputePassEncoder) {
+    let mut slots = Renamed::new();
+    let Some(found) = g.recalled(
+        replay.key,
+        &|i, was, slots| stands_for(&values[replay.reads[i]], &was, &mut slots),
+        &mut slots,
+    ) else {
+        return false;
     };
-    if let Some(out) = g.replayed(replay.key, &views) {
-        values[root] = of_kind(&mut g, kind, Placed::Device(out));
-        return;
-    }
+    values[root] = viewed_as(kind, g.replay(found, &mut slots, &[], &[]));
+    return true;
+}
+
+/// Whether `value` is a view `Renamed::over` takes in place of `was`.
+fn stands_for(value: &Any<WebGpuBackend>, was: &DeviceTensor, slots: &mut Renamed) -> bool {
+    return is_on_device(&value) && slots.over(&was, &device_view(&value));
+}
+
+/// The views `replay` reads, the backend recording what reads them from here
+/// on, or none where one is on the host.
+fn recording(g: &mut WebGpuBackend, values: &Values<WebGpuBackend>, replay: &Replay) -> List<DeviceTensor> {
+    let Some(reads) = device_reads(&values, &replay.reads) else {
+        return [];
+    };
     g.tape();
-    let value = computed(&mut g, &values);
-    g.taped(replay.key, &views, on_device(&value), []);
-    values[root] = value;
+    return reads;
+}
+
+/// Keeps what the backend recorded since `recording` answered `reads`, which
+/// yielded `value`, for `replay` to find.
+fn recorded_as(g: &mut WebGpuBackend, replay: &Replay, reads: &List<DeviceTensor>, value: &Any<WebGpuBackend>) {
+    if reads.len() == replay.reads.len() {
+        g.taped(replay.key, &reads, on_device(&value), []);
+    }
 }
 
 /// The nodes a product kernel `k` reads for its left matrix: its prologue's,
@@ -1817,14 +2081,12 @@ fn apart(
     program: &WebGpuProgram,
     ks: &List<Kernel>,
 ) -> List<Any<WebGpuBackend>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-    let mut alone = |k: &Kernel| rooted(
-        &mut g,
-        &mut values,
-        k.root,
-        &kernel_replay(&mut g, &program.recorded, program.serial, &k),
-        program.recorded.nodes[k.root].kind,
-        &|g, values| kernel_result(&mut g, &values, &program.recorded, &k),
-    );
+    let mut alone = |k: &Kernel| {
+        let replay = kernel_replay(&mut g, &program.recorded, program.serial, &k);
+        if !redone(&mut g, &mut values, k.root, &replay, program.recorded.nodes[k.root].kind) {
+            kernel_launched(&mut g, &mut values, &program.recorded, &replay, &k);
+        }
+    };
     if let Some(p) = ks[0].prologue {
         alone(&p);
     }
@@ -1846,6 +2108,20 @@ fn on_device(value: &Any<WebGpuBackend>) -> Option<DeviceTensor> {
     };
 }
 
+fn is_on_device(value: &Any<WebGpuBackend>) -> bool {
+    return value matches { F32(Device(_)) | F16(Device(_)) | BF16(Device(_)) | U8(Device(_)) | I8(Device(_)) | U16(Device(_)) | I16(Device(_)) | U32(Device(_)) | I64(Device(_)) | I32(Device(_)) | Bool(Device(_)) };
+}
+
+/// The view `value`, which `is_on_device`, is, in place.
+fn device_view(value: &Any<WebGpuBackend>) -> &DeviceTensor {
+    match &value {
+        F32(Device(d)) | F16(Device(d)) | BF16(Device(d)) | U8(Device(d)) | I8(Device(d)) | U16(Device(d)) | I16(Device(d)) | U32(Device(d)) | I64(Device(d)) | I32(Device(d)) | Bool(Device(d)) => {
+            yield &d;
+        },
+        _ => unreachable(),
+    }
+}
+
 /// The slots of the buffers the values of `values` on the device are in.
 fn device_slots(values: &List<Any<WebGpuBackend>>) -> List<i32> {
     let mut slots: List<i32> = [];
@@ -1863,18 +2139,23 @@ fn at_slot(value: &Any<WebGpuBackend>, slot: i32) -> Any<WebGpuBackend> {
 
 /// `view`, of `value`'s element.
 fn viewing(value: &Any<WebGpuBackend>, view: DeviceTensor) -> Any<WebGpuBackend> {
-    return match value {
-        F32(_) => Any::F32(Placed::Device(view)),
-        F16(_) => Any::F16(Placed::Device(view)),
-        BF16(_) => Any::BF16(Placed::Device(view)),
-        U8(_) => Any::U8(Placed::Device(view)),
-        I8(_) => Any::I8(Placed::Device(view)),
-        U16(_) => Any::U16(Placed::Device(view)),
-        I16(_) => Any::I16(Placed::Device(view)),
-        U32(_) => Any::U32(Placed::Device(view)),
-        I64(_) => Any::I64(Placed::Device(view)),
-        I32(_) => Any::I32(Placed::Device(view)),
-        Bool(_) => Any::Bool(Placed::Device(view)),
+    return viewed_as(kind_of(&value), view);
+}
+
+/// `view`, of `kind`.
+fn viewed_as(kind: ElementKind, view: DeviceTensor) -> Any<WebGpuBackend> {
+    return match kind {
+        _::F32 => Any::F32(Placed::Device(view)),
+        _::F16 => Any::F16(Placed::Device(view)),
+        _::BF16 => Any::BF16(Placed::Device(view)),
+        _::U8 => Any::U8(Placed::Device(view)),
+        _::I8 => Any::I8(Placed::Device(view)),
+        _::U16 => Any::U16(Placed::Device(view)),
+        _::I16 => Any::I16(Placed::Device(view)),
+        _::U32 => Any::U32(Placed::Device(view)),
+        _::I64 => Any::I64(Placed::Device(view)),
+        _::I32 => Any::I32(Placed::Device(view)),
+        _::Bool => Any::Bool(Placed::Device(view)),
     };
 }
 
@@ -1902,7 +2183,7 @@ fn joined_replayed(
         }
     }
     let joined = if rights.len() == ks.len() { side_by_side(&rights, free) } else { null };
-    let replay = program.replays[head.root];
+    let replay = program.replays[head.root].value;
     let [Some(left), Some(r)] = [device_reads(&values, &replay.reads), joined] else {
         return null;
     };
@@ -1961,7 +2242,7 @@ fn joined_quantized(
         }
         weights.push(side_by_side(&parts, 0)?);
     }
-    let replay = program.replays[head.root];
+    let replay = program.replays[head.root].value;
     let left = device_reads(&values, &replay.reads)?;
     let mut views = left;
     views.extend(&weights);

@@ -105,7 +105,7 @@ fn side_by_side<affine Bk: Backend>(
     slots: i32,
 ) -> [List<List<i64>>, u64] with (MonotonicClock, _) {
     let sampling = Sampling {};
-    let mut requests = gpt2::Requests::new(&mut g, slots, CAPACITY);
+    let mut requests = gpt2::Requests::new(&mut g, slots, CAPACITY).unwrap();
     let mut tokens: List<List<i64>> = [];
     for let slot of 0..<slots {
         let p = prompt(slot);

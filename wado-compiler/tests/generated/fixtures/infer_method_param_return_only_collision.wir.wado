@@ -147,9 +147,9 @@ type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Resu
 
 type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(51)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(52)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>", i32) -> ref "core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>";  // TypeId(52)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>$sroa[v.value]$lend" = fn(ref "core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>", i32) -> ref "core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>";  // TypeId(53)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(53)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(54)
 
@@ -733,6 +733,17 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prel
     });
 }
 
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 0) -> ref "core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>" {
+        struct.new "core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>" { value: ref.cast "core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>::Ok"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"(payload, f) {
     if f.alternate {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
@@ -745,17 +756,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i3
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(payload, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-}
-
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>$sroa[v.value]$lend"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 0) -> ref "core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>" {
-        struct.new "core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>" { value: ref.cast "core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>::Ok"(v).payload_0 };
-    } else {
-        unreachable;
-    });
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {
@@ -882,7 +882,7 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Result<core:prelude/option
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Result"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_56_case_name_59);
-        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>"(struct.new "core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>" { value: "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>$sroa[v.value]$lend"(self.value, 0).value }, f);
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>"(struct.new "core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>" { value: "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>$sroa[v.value]"(self.value, 0).value }, f);
     }
     if self.value.discriminant == 1 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Result"), used: 6 });

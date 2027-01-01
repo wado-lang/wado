@@ -1,18 +1,19 @@
-//! Async export `task return` expansion.
+//! Async export `task return` delivery.
 //!
-//! Walks the body of an `export async fn` and replaces each
-//! `task return value;` with the inline CM `task-return` call sequence:
-//! flatten the value to CM ABI flat slots and emit a `task-return` raw call.
+//! The delivery is a CM binding of its own, which takes the value, flattens it
+//! to CM ABI flat slots and emits a `task-return` raw call.
 //!
-//! The delivery lives in a copy the export binding calls. The user's own
-//! function keeps a lowering that binds the value and returns it, so a Wado
-//! caller receives what `task return` named.
+//! Each `task return value;` of an `export async fn` calls it in a copy of the
+//! function, the one the export binding calls. Where the function writes a
+//! `contract` clause, its `unchecked` twin holds the body, and is copied too.
+//! The user's own function keeps a lowering that binds the value and returns it,
+//! so a Wado caller receives what `task return` named.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::canonical::CanonicalIntrinsic;
-use crate::name::{cm_task_entry_func_name, minted_name};
+use crate::name::{minted_name, unchecked_twin_name};
 
 use crate::ast::Type;
 use crate::cm_abi;
@@ -22,33 +23,45 @@ use crate::hashmap::IndexMap;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::package::Package;
 use crate::tir::{
-    ResolvedType, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirModule, TirStmt,
-    TirStmtKind, TypeId,
+    FunctionKind, FunctionRef, InlineHint, ResolvedType, TirBlock, TirExpr, TirExprKind,
+    TirFunction, TirLocal, TirModule, TirStmt, TirStmtKind, TypeId,
 };
-use crate::tir_visitor::{
-    TirOptVisitor, TirRefVisitor, opt_walk_block, opt_walk_expr, opt_walk_stmt,
-};
+use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, bool_lit, case_arm, cm_canonical_call, convert, expr_stmt, i32_const,
-    if_stmt, let_mut_stmt, let_stmt, local_ref, match_stmt, option_none, option_some, panic_call,
-    return_stmt, string_lit, synth_span, unreachable_call,
+    alloc_local, assign, block, bool_lit, case_arm, cm_canonical_call, convert, expr_stmt,
+    i32_const, if_stmt, let_mut_stmt, let_stmt, local_ref, locals_from_params, match_stmt,
+    option_none, option_some, panic_call, return_stmt, string_lit, synth_param, synth_span,
+    synthesized_call, unreachable_call,
 };
 
 use super::cm_free::{FlatSlot, synthesize_free_cm_flat};
 use super::export_adapter::{synthesize_lower_to_flat, synthesize_variant_lower_to_flat};
+use super::import_adapter::make_binding_function;
 use super::types::{
     LiftContext, cm_val_type_to_type_id, cm_zero, flat_types_from_type_id, variant_decl_of,
 };
 
-/// Expand `TaskReturn` stmts in an `export async fn` user function into inline CM calls.
-///
-/// Walks the function body and replaces each `TirStmtKind::TaskReturn { value }` with
-/// the flat lowering + `cm_canonical_call(task_return, flat_args)` sequence.
-/// New locals are appended to the function's `locals` and `local_count` is updated.
-pub(super) fn expand_task_returns_in_func(
-    user_func: &Rc<RefCell<TirFunction>>,
+/// Turn each `task return value;` in `functions` into a call of the binding
+/// `delivery`, which takes the value.
+pub(super) fn deliver_task_returns(
+    functions: &[Rc<RefCell<TirFunction>>],
+    delivery: &str,
+    home: &ModuleSource,
+) {
+    for func in functions {
+        if let Some(body) = &mut func.borrow_mut().body {
+            TaskReturnDeliverer { delivery, home }.visit_block(body);
+        }
+    }
+}
+
+/// The binding `name` that delivers its one argument, of type `value_type`,
+/// through the export's CM `task-return`.
+pub(super) fn synthesize_task_delivery(
+    name: String,
+    value_type: TypeId,
     return_type: Option<&Type>,
     flat_return_types: &[cm_abi::CmValType],
     task_return: &CanonicalIntrinsic,
@@ -56,32 +69,42 @@ pub(super) fn expand_task_returns_in_func(
     type_table: &Rc<RefCell<TypeTable>>,
     cm_interface_registry: &CmInterfaceRegistry,
     interner: &RefCell<ModuleSourceInterner>,
-) {
-    let mut func = user_func.borrow_mut();
-    // Take the body out to avoid simultaneous mutable/immutable borrows of func
-    let Some(mut body) = func.body.take() else {
-        return;
-    };
-    let mut expander = TaskReturnExpander {
+) -> Rc<RefCell<TirFunction>> {
+    let params = vec![synth_param(DELIVERED_PARAM, 0, value_type)];
+    let mut locals = locals_from_params(&params);
+    let mut next_local = 1;
+    let stmts = generate_task_return(
+        local_ref(0, DELIVERED_PARAM, value_type),
         return_type,
         flat_return_types,
         task_return,
-        next_local: func.local_count,
-        extra_locals: Vec::new(),
+        &mut next_local,
+        &mut locals,
         tir_modules,
         type_table,
         cm_interface_registry,
         interner,
-    };
-    expander.visit_block(&mut body);
-    func.local_count = expander.next_local;
-    func.locals.extend(expander.extra_locals);
-    func.body = Some(body);
+    );
+    let delivery = make_binding_function(
+        name,
+        params,
+        TypeTable::UNIT,
+        block(stmts),
+        next_local,
+        locals,
+    );
+    // Most sites name the case they deliver, which folds the others away.
+    delivery.borrow_mut().inline_hint = InlineHint::Always;
+    delivery
 }
+
+/// The parameter a delivery binding takes the result in.
+const DELIVERED_PARAM: &str = "value";
 
 /// Reduce every `task return value` in a function body to a binding the
 /// function returns at the end. The delivery belongs to the task entry; a Wado
-/// caller gets the value the same way it gets any other result.
+/// caller gets the value the same way it gets any other result. A function
+/// holding none stays as it is.
 pub(super) fn reduce_task_returns_in_func(
     user_func: &Rc<RefCell<TirFunction>>,
     type_table: &Rc<RefCell<TypeTable>>,
@@ -95,8 +118,8 @@ pub(super) fn reduce_task_returns_in_func(
     let mut extra: Vec<TirLocal> = Vec::new();
     // A unit result needs no slot; the body already returns nothing, and the
     // operand is all a `task return` leaves behind. Otherwise the result has to
-    // come from somewhere, and a function no `task return` reaches has none —
-    // it says so rather than handing back a zeroed value.
+    // come from somewhere, and a call no `task return` ran in has none: it says
+    // so rather than handing back a zeroed value.
     let result = (declared != TypeTable::UNIT).then(|| {
         let slot_type = type_table.borrow_mut().make_option(declared);
         ResultSlot {
@@ -117,7 +140,10 @@ pub(super) fn reduce_task_returns_in_func(
         string_type,
         type_table,
     };
-    reducer.visit_block(&mut body);
+    if !reducer.visit_block(&mut body) {
+        func.body = Some(body);
+        return;
+    }
 
     body.stmts.insert(
         0,
@@ -159,65 +185,71 @@ const TASK_RESULT_LOCAL: &str = "$task_result";
 /// `task.return` does.
 const TASK_DELIVERED_LOCAL: &str = "$task_delivered";
 
-/// Split that copy off, leaving the user's own function to keep a lowering its
-/// Wado callers can use. A `FunctionRef` resolves by name, so the rename is
-/// what points the binding at the copy.
+/// The task entry `name`, which the export binding calls: a copy of `user_func`,
+/// a function of `module`. Where `user_func` writes a `contract` clause, `twin`
+/// is its `unchecked` twin, and a copy of it, which the entry calls, follows.
+/// The copies return nothing. The user's own function keeps a lowering its Wado
+/// callers can use.
 pub(super) fn split_task_entry(
-    user_func: &Rc<RefCell<TirFunction>>,
-    export_name: &str,
-) -> Rc<RefCell<TirFunction>> {
-    let mut entry = user_func.borrow().clone();
-    entry.name = cm_task_entry_func_name(export_name);
-    entry.return_type = TypeTable::UNIT;
-    entry.is_export = false;
-    entry.def_id = None;
-    Rc::new(RefCell::new(entry))
+    user_func: &TirFunction,
+    twin: Option<&TirFunction>,
+    name: &str,
+    module: &ModuleSource,
+) -> Vec<Rc<RefCell<TirFunction>>> {
+    let mut entry = task_copy(user_func, name.to_string());
+    let Some(twin) = twin else {
+        return vec![Rc::new(RefCell::new(entry))];
+    };
+    let twin = task_copy(twin, unchecked_twin_name(name));
+    let forward = (entry.body.as_mut())
+        .and_then(|body| body.stmts.last_mut())
+        .map(|stmt| &mut stmt.kind);
+    let Some(forward) = forward else {
+        unreachable!("a function with a twin has a body");
+    };
+    let (TirStmtKind::Expr(call) | TirStmtKind::Return { value: Some(call) }) = forward else {
+        unreachable!("a function with a twin ends in the call to it");
+    };
+    let TirExprKind::Call { func, .. } = &mut call.kind else {
+        unreachable!("a function with a twin ends in the call to it");
+    };
+    **func = FunctionRef::from_resolved(&twin, module.clone());
+    call.type_id = TypeTable::UNIT;
+    *forward = TirStmtKind::Expr(call.take());
+    vec![Rc::new(RefCell::new(entry)), Rc::new(RefCell::new(twin))]
 }
 
-/// Rewrites every `task return value;` statement — wherever it is nested —
-/// into the inline CM `task-return` call sequence. `TirOptVisitor`'s walk
-/// reaches every `TirBlock` (it covers the pre-lowering TIR forms too), so
-/// no nesting position is missed; `visit_block` rebuilds each block's
-/// statement list because one `task return` expands to several statements.
-struct TaskReturnExpander<'a> {
-    /// The world-declared result, whose flattening defines the slots. `None`
-    /// for an export declaring no result: it delivers with no slot at all.
-    return_type: Option<&'a Type>,
-    flat_return_types: &'a [cm_abi::CmValType],
-    task_return: &'a CanonicalIntrinsic,
-    next_local: u32,
-    extra_locals: Vec<TirLocal>,
-    tir_modules: &'a IndexMap<ModuleSource, TirModule>,
-    type_table: &'a Rc<RefCell<TypeTable>>,
-    cm_interface_registry: &'a CmInterfaceRegistry,
-    interner: &'a RefCell<ModuleSourceInterner>,
+/// `func` under `name`, as a function no source declares.
+fn task_copy(func: &TirFunction, name: String) -> TirFunction {
+    TirFunction {
+        name,
+        return_type: TypeTable::UNIT,
+        is_export: false,
+        def_id: None,
+        kind: FunctionKind::Regular,
+        ..func.clone()
+    }
 }
 
-impl TirOptVisitor for TaskReturnExpander<'_> {
-    fn visit_block(&mut self, block: &mut TirBlock) -> bool {
-        let stmts = std::mem::take(&mut block.stmts);
-        let mut new_stmts: Vec<TirStmt> = Vec::with_capacity(stmts.len());
-        for mut stmt in stmts {
-            match take_task_return_value(&mut stmt) {
-                Some(value) => new_stmts.extend(generate_inline_task_return(
-                    value,
-                    self.return_type,
-                    self.flat_return_types,
-                    self.task_return,
-                    &mut self.next_local,
-                    &mut self.extra_locals,
-                    self.tir_modules,
-                    self.type_table,
-                    self.cm_interface_registry,
-                    self.interner,
-                )),
-                None => new_stmts.push(stmt),
-            }
-        }
-        block.stmts = new_stmts;
-        // Recurse into nested blocks (match arms, `with` bodies, blocks in
-        // `let` values, …); the generated sequences contain no `task return`.
-        opt_walk_block(self, block)
+/// Rewrites every `task return value;` statement, wherever it is nested, into a
+/// call of the delivery binding.
+struct TaskReturnDeliverer<'a> {
+    delivery: &'a str,
+    home: &'a ModuleSource,
+}
+
+impl TirOptVisitor for TaskReturnDeliverer<'_> {
+    fn visit_stmt(&mut self, stmt: &mut TirStmt) -> bool {
+        let Some(value) = take_task_return_value(stmt) else {
+            return opt_walk_stmt(self, stmt);
+        };
+        stmt.kind = TirStmtKind::Expr(synthesized_call(
+            self.delivery,
+            vec![value],
+            TypeTable::UNIT,
+            self.home.clone(),
+        ));
+        true
     }
 
     fn visit_expr(&mut self, expr: &mut TirExpr) -> bool {
@@ -353,11 +385,9 @@ fn take_task_result(result: &ResultSlot, items: &CompilerItems) -> TirStmt {
             some_index,
             declared,
             Some((TASK_VALUE_LOCAL.to_string(), bound)),
-            vec![return_stmt(Some(local_ref(
-                bound,
-                TASK_VALUE_LOCAL,
-                declared,
-            )))],
+            vec![return_stmt(Some(
+                local_ref(bound, TASK_VALUE_LOCAL, declared).moved(),
+            ))],
         ),
         case_arm(
             slot_type,
@@ -368,7 +398,7 @@ fn take_task_result(result: &ResultSlot, items: &CompilerItems) -> TirStmt {
             vec![expr_stmt(unreachable_call(declared, synth_span()))],
         ),
     ];
-    match_stmt(local_ref(slot, TASK_RESULT_LOCAL, slot_type), arms)
+    match_stmt(local_ref(slot, TASK_RESULT_LOCAL, slot_type).moved(), arms)
 }
 
 /// The local the `Some` arm binds the delivered value to.
@@ -378,12 +408,12 @@ fn declared_result(return_type: Option<&Type>) -> &Type {
     return_type.expect("a flat slot comes from a declared result")
 }
 
-/// Generate the inline task-return sequence for `task return value`: a `Result`
+/// Generate the task-return sequence delivering `value`: a `Result`
 /// becomes a two-arm match, each flattening its payload behind the discriminant;
 /// anything else flattens straight to its CM flat slots; a unit export evaluates
 /// the value for effect and returns nothing. `task.return` lifts eagerly and
 /// `post-return` is illegal under `async`, so the sequence frees its buffers.
-fn generate_inline_task_return(
+fn generate_task_return(
     value: TirExpr,
     return_type: Option<&Type>,
     flat_return_types: &[cm_abi::CmValType],

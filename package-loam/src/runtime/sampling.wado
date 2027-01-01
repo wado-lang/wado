@@ -491,9 +491,8 @@ pub struct RequestSlots {
 }
 
 impl RequestSlots {
-    /// `slots` empty slots of `capacity` positions, each a capacity of its own.
+    /// `slots` empty slots of `capacity` positions.
     pub fn new(slots: i32, capacity: i32) -> RequestSlots {
-        assert capacity_of(slots) == slots && capacity_of(capacity) == capacity, "a slot count and a capacity are each one capacity_of gives";
         return RequestSlots {
             pasts: List::<i64>::filled(slots, 0),
             tokens: List::<i64>::filled(slots, 0),

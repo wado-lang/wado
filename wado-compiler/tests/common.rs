@@ -45,7 +45,6 @@ use wado_host::sync::current_thread_runtime;
 pub use wado_host::test_host::TestReport;
 use wado_host::test_host::add_coverage_to_linker;
 use wado_host::timezone;
-pub use wado_host::tls_trust::install_default_crypto_provider;
 pub use wado_host::{HostStubs, StubHost};
 pub use wado_lsp::test_support::in_memory_host;
 
@@ -788,9 +787,7 @@ impl TlsProvider for MockTlsProvider {
 }
 
 /// Build a `WasiTlsCtx` whose provider is the mock provider seeded with `mocks`.
-/// Always installs the rustls crypto provider first (idempotent).
 pub fn build_tls_ctx(mocks: indexmap::IndexMap<String, TlsMockResponse>) -> WasiTlsCtx {
-    install_default_crypto_provider();
     WasiTlsCtxBuilder::new()
         .provider(Box::new(MockTlsProvider::new(mocks)))
         .build()

@@ -9,7 +9,7 @@ use cranelift_entity::{EntityRef, Keys};
 /// A program holds tens of thousands of these at once, each copied to exactly
 /// its length and then pushed onto a few times, so doubling would leave about
 /// half of what they hold unused.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct NodeMap<K, V> {
     nodes: Vec<V>,
     keys: PhantomData<K>,

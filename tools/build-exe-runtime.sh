@@ -27,7 +27,7 @@ lib=libwado_runtime.a
 runtime_env=WADO_EXE_RUNTIME_BUILD=1
 case "${target}" in
 *-linux-musl)
-    # ring's C code needs no musl toolchain: clang targets musl itself.
+    # wasmtime's C code needs no musl toolchain: clang targets musl itself.
     runtime_env="CC_${target//-/_}=clang"
     self_contained="$(rustc --print sysroot)/lib/rustlib/${target}/lib/self-contained"
     cp "${self_contained}"/{crt1.o,crti.o,crtbegin.o,crtend.o,crtn.o,libc.a,libunwind.a} "${runtime}/"

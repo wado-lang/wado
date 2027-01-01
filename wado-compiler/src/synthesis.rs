@@ -2,8 +2,9 @@
 //! `Ord` for enums, `Inspect` / `Display` fallback impls, a template shape's
 //! per-hole formatting bridge, and Component Model import / export adapters.
 //! What emits a trait call runs pre-monomorphize, so the call resolves to a
-//! concrete implementation there. What needs concrete types, a type's reflect
-//! bridges or a worker's entries, runs after it.
+//! concrete implementation there. What needs concrete types runs after it: a
+//! type's reflect bridges, a worker's entries, the drops of affine values, and
+//! the Component Model's async and resource primitives.
 
 pub mod affine_drop;
 pub mod cm_binding;
@@ -117,20 +118,11 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     // Effect-dispatch wrapper synthesis and call-site rewriting run before
     // cm_binding, so a user resource call is intercepted at its pre-cm_binding
     // `cm_name`-tagged shape and routed to the dispatch wrapper, whose fallback
-    // emits that same shape for cm_binding to rewrite uniformly. `WithHandler`
-    // desugars ahead of drop elaboration, so a handler held by value drops
-    // after the `with` restores the handler it shadowed, on every path out.
+    // emits that same shape for cm_binding to rewrite uniformly.
     let registry = Arc::clone(&project.cm_interface_registry);
     let call_sites = CmCallSites::new(&registry, &project);
-    let project = effect_dispatch::synthesize_pre_cm_binding(project, &call_sites)
+    let mut project = effect_dispatch::synthesize_pre_cm_binding(project, &call_sites)
         .map_err(SynthesisError::from)?;
-
-    // Insert the drop of every affine value that never moves. Runs before
-    // CM-binding synthesis, whose rewrite of resource method calls would
-    // obscure the reference-vs-transfer distinction.
-    let mut project = project;
-    affine_drop::elaborate_affine_drops(&mut project);
-    effect_dispatch::rewrite_resource_drops(&project);
 
     // Before CM bindings, which export `respond`.
     worker_entries::synthesize_worker_export(&mut project);

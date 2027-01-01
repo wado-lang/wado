@@ -1,0 +1,18 @@
+use { Document } from "wado-lang:xml";
+
+global ATOM: String = "http://www.w3.org/2005/Atom";
+
+test {
+    let doc = Document::parse(
+        "<feed xmlns='http://www.w3.org/2005/Atom'>
+           <entry><title>Cats &amp; dogs</title><link href='/1'/></entry>
+           <entry><title>Birds</title></entry>
+         </feed>",
+    ).unwrap();
+
+    let entries = doc.root().elements_named(ATOM, "entry").collect();
+    assert entries.len() == 2;
+    assert entries[0].element(ATOM, "title").unwrap().text() == "Cats & dogs";
+    // An attribute without a prefix has no namespace.
+    assert entries[0].element(ATOM, "link").unwrap().attribute("href").unwrap() == "/1";
+}

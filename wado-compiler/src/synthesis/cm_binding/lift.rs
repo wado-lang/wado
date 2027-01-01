@@ -339,8 +339,7 @@ fn synthesize_lift_inner(
 
 /// The `Borrow<R>` holding `handle`.
 pub(super) fn borrow_of_handle(borrow_type: TypeId, handle: TirExpr) -> TirExpr {
-    let name = CompilerItem::Borrow.attr_name();
-    struct_literal(borrow_type, name, [handle])
+    struct_literal(borrow_type, [handle])
 }
 
 /// The resource `ty` names, lifted from the handle at `addr`. The cast is what
@@ -459,7 +458,7 @@ fn try_lift_wasi_struct(
         tir_fields.push(lifted_field);
     }
 
-    let struct_expr = struct_literal(struct_type_id, named.name.as_str(), tir_fields);
+    let struct_expr = struct_literal(struct_type_id, tir_fields);
 
     // Materialize the struct into a local
     let result_local = alloc_local(next_local, locals, struct_type_id);

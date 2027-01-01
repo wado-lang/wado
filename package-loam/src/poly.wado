@@ -672,6 +672,24 @@ impl Poly {
         ]);
     }
 
+    /// What this leaves of a bound it takes some of `names` from, each once, as
+    /// `5` of `5 - n`, or `None` where it is not such a difference. At least 0,
+    /// this then bounds their sum by the answer.
+    pub fn bound_of(&self, names: &List<String>) -> Option<Poly> {
+        let mut rest = self;
+        let mut taken = false;
+        for let name of names {
+            if let Some([-1, more]) = rest.linear_in(&name) {
+                rest = more;
+                taken = true;
+            }
+        }
+        if !taken || rest.symbols().into_iter().any(&|s| names.contains(&s)) {
+            return null;
+        }
+        return Option::Some(rest);
+    }
+
     /// Whether every input makes this at most `other`.
     fn at_most(&self, other: &Poly) -> bool {
         let mut budget = PROOF_BUDGET;

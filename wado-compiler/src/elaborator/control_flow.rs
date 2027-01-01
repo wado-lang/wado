@@ -32,8 +32,12 @@ impl CtrlFlowCtx<'_> {
         self.type_of_id(expr.id())
     }
 
-    fn type_of_id(&self, id: AstId) -> Option<TypeId> {
-        self.types.expression_types.get(&id).copied()
+    /// The type of the value `id` hands on. A literal converted through `From`
+    /// records its own type, and hands on the conversion's.
+    pub(super) fn type_of_id(&self, id: AstId) -> Option<TypeId> {
+        (self.types.literal_conversions.get(&id))
+            .map(|conversion| conversion.target)
+            .or_else(|| self.types.expression_types.get(&id).copied())
     }
 }
 
@@ -50,6 +54,10 @@ impl ExprTypes for CtrlFlowCtx<'_> {
             .all(|facts| &facts.expression_types, expr.id())
             .peekable();
         elements.peek().is_some() && elements.all(|&type_id| table.is_never(type_id))
+    }
+
+    fn loops_over_walk(&self, for_of: &ast::ForOfStmt) -> bool {
+        self.types.loops_over_walk(for_of.id)
     }
 }
 

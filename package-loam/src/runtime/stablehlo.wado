@@ -69,9 +69,9 @@ fn elements_bytes<E: Element>(values: &List<E>) -> ByteList {
 pub fn in_place(recorded: &Recorded) -> List<[i32, i32]> {
     let mut starts = HashMap::<i32, i32>::new();
     let mut looped = HashSet::<i32>::new();
-    for let node of &recorded.nodes {
-        if let Repeat(repeat) = &node.op {
-            let start_of = carried_starts(&node);
+    for let node of &recorded.nodes.cells {
+        if let Repeat(repeat) = &node.value.op {
+            let start_of = carried_starts(&node.value);
             for let [k, carried] of repeat.carried.into_iter().enumerate() {
                 starts[carried] = start_of[k];
             }

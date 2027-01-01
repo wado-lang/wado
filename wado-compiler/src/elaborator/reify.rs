@@ -374,7 +374,10 @@ fn convert_literal(value: TirExpr, conversion: LiteralConversion, span: Span) ->
         Some(call) => build_literal_from_call(value, call, span),
         None => value,
     };
-    cast_to_newtype(built, conversion.newtype_cast_to, span)
+    if built.type_id == conversion.target {
+        return built;
+    }
+    reinterpret(built, conversion.target, span)
 }
 
 /// `Output::from([[k0, v0], …])` over one run of a key-value literal's explicit
@@ -3887,13 +3890,14 @@ impl<'a> Reify<'a> {
     /// `for let v of walk() { body }` as a [`TirStmtKind::WalkLoop`].
     fn reify_walk_for_of(&mut self, for_of: &ast::ForOfStmt, ctx: &mut FunctionContext) -> TirStmt {
         let span = for_of.span;
-        let place = self.reify_expr(&for_of.iterable, ctx, None);
-        let TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: call,
-        } = place.kind
-        else {
-            unreachable!("a call of a walk is the place it lends")
+        let element = self.reify_expr(&for_of.iterable, ctx, None);
+        // A call that lends is the place it lends; one that gives is the value.
+        let call = match element.kind {
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: call,
+            } => *call,
+            _ => element,
         };
         let type_id = call.type_id;
         let mut frame = ctx.enter_loop();
@@ -3906,10 +3910,10 @@ impl<'a> Reify<'a> {
         } else {
             let name = minted_name("lent", scope.fresh_serial());
             let lent = scope.add_local(name.clone(), type_id, false, None);
-            let read = local_ref(lent, &name, type_id);
+            let read = local_ref(lent, &name, type_id).moved();
             (lent, turn_of(for_of, pattern, read, body))
         };
-        TirStmt::new(walk_loop(*call, lent, Box::new(body)), span)
+        TirStmt::new(walk_loop(call, lent, Box::new(body)), span)
     }
 
     /// `for let v of &mut c` walked by index, as `for let v of &c` is through
@@ -5055,10 +5059,10 @@ impl<'a> Reify<'a> {
         span: Span,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        let (struct_name, shape, open) = {
+        let (shape, open) = {
             let tt = self.tysys.type_table.borrow();
             let ResolvedType::Struct {
-                def: def @ StructDef::Anon(id),
+                def: StructDef::Anon(id),
                 ..
             } = tt.get(template_ty)
             else {
@@ -5068,13 +5072,7 @@ impl<'a> Reify<'a> {
                 .template_shape_of_type(template_ty)
                 .expect("a template type has a shape")
                 .clone();
-            // The name the shape was registered under, not the one a message
-            // shows: both render the shape, and only the mangle is a key.
-            (
-                tt.struct_head_mangled_name(*def),
-                shape,
-                tt.anon_shape_is_open(*id),
-            )
+            (shape, tt.anon_shape_is_open(*id))
         };
         let hole_types = shape.hole_types();
         assert_eq!(values.len(), hole_types.len());
@@ -5154,7 +5152,6 @@ impl<'a> Reify<'a> {
         TirExpr::new(
             TirExprKind::StructLiteral {
                 struct_type: template_ty,
-                struct_name,
                 fields,
             },
             template_ty,
@@ -5195,7 +5192,7 @@ impl<'a> Reify<'a> {
         );
         let element_type = start.type_id;
 
-        let (_, struct_type) = self.tysys.range_type(range.kind, element_type);
+        let struct_type = self.tysys.range_type(range.kind, element_type);
 
         let fields = vec![
             TirStructField {
@@ -5208,17 +5205,9 @@ impl<'a> Reify<'a> {
             },
         ];
 
-        // `resolve_range` recorded the mangled name (`RangeExclusive<i32>`) on
-        // every path that logs no error, and reify walks only clean modules.
-        let mangled_name = self
-            .ann_generic_instantiations(range.id)
-            .and_then(|gi| gi.mangled_name)
-            .expect("resolve_range records a range's instantiation");
-
         TirExpr::new(
             TirExprKind::StructLiteral {
                 struct_type,
-                struct_name: mangled_name,
                 fields,
             },
             struct_type,
@@ -5285,16 +5274,6 @@ impl<'a> Reify<'a> {
         if struct_lit.path.is_none() && !matches!(struct_head, Some(StructDef::Decl(_))) {
             return self.reify_anonymous_struct_literal(struct_lit, ctx, recorded_type);
         }
-        // The storage name the WIR struct registry is keyed by.
-        let written = struct_lit.path.as_ref().map(|path| path.name.clone());
-        let struct_name = written.unwrap_or_else(|| {
-            self.tysys
-                .type_table
-                .borrow()
-                .nominal_head(recorded_type)
-                .map(|(n, _)| n)
-                .unwrap_or_default()
-        });
         // Decl field shape: (name, index, raw_type, default_expr), cloned out
         // of the lookup so the borrow ends before reifying.
         let lookup = self.type_lookup();
@@ -5321,14 +5300,11 @@ impl<'a> Reify<'a> {
             .collect();
 
         // Only generic structs get a `generic_instantiations` record; for a
-        // non-generic one, use the bare struct type from `recorded_type` plus
-        // the source-level struct name as-is.
-        let gi = self.ann_generic_instantiations(struct_lit.id);
-        let (struct_type, generic_args): (TypeId, Vec<TypeId>) = gi
-            .as_ref()
-            .map(|gi| (gi.instance_type, gi.type_args.clone()))
+        // non-generic one, use the bare struct type from `recorded_type`.
+        let (struct_type, generic_args): (TypeId, Vec<TypeId>) = self
+            .ann_generic_instantiations(struct_lit.id)
+            .map(|gi| (gi.instance_type, gi.type_args))
             .unwrap_or((recorded_type, Vec::new()));
-        let mangled_struct_name = gi.and_then(|gi| gi.mangled_name).unwrap_or(struct_name);
 
         // Substitute the decl's `TypeParam`s with the instance's generic
         // args so a field's expected type is concrete (a no-op for
@@ -5472,7 +5448,6 @@ impl<'a> Reify<'a> {
         let literal = TirExpr::new(
             TirExprKind::StructLiteral {
                 struct_type,
-                struct_name: mangled_struct_name,
                 fields,
             },
             struct_type,
@@ -6356,7 +6331,7 @@ impl<'a> Reify<'a> {
         let mut closure_ctx = FunctionContext::new_closure(TypeTable::UNKNOWN, ctx);
         closure_ctx.seed_captures(cap_info.captures.iter().map(|entry| {
             let boxed = match entry.mode {
-                CaptureMode::Unchanging | CaptureMode::Copied => None,
+                CaptureMode::Unchanging | CaptureMode::Copied | CaptureMode::CopiedLend => None,
                 CaptureMode::Lent(ref_type) => Some(ref_type),
             };
             (entry.name.as_str(), boxed)
@@ -6447,8 +6422,9 @@ impl<'a> Reify<'a> {
 
     /// The environment of a closure made in `ctx`, whose slots are `entries`,
     /// and what binds it ahead of the closure: `let $ref_x = &mut x;` for a
-    /// variable it is lent, `let $copy_x = x;` for one it copies. A frame
-    /// holding the variable so already hands its own slot on.
+    /// variable it is lent, `let $copy_x = x;` for one it copies, and both, the
+    /// second of the first's copy, for a lent name it copies. A frame holding
+    /// the variable so already hands its own slot on.
     fn reify_captures(
         &self,
         entries: &[CaptureEntry],
@@ -6461,6 +6437,21 @@ impl<'a> Reify<'a> {
             type_id,
         };
         let mut preamble = Vec::new();
+        let mut bind = |ctx: &mut FunctionContext, name: String, type_id, value| {
+            let local_index = ctx.add_local(name.clone(), type_id, false, None);
+            preamble.push(TirStmt::new(
+                TirStmtKind::Let {
+                    name,
+                    local_index,
+                    is_mut: false,
+                    type_id,
+                    value: Some(value),
+                    storage: LetStorage::Planned,
+                },
+                span,
+            ));
+            local_index
+        };
         let captures = entries
             .iter()
             .map(|entry| {
@@ -6472,7 +6463,9 @@ impl<'a> Reify<'a> {
                     )
                 };
                 let type_id = match entry.mode {
-                    CaptureMode::Unchanging | CaptureMode::Copied => entry.type_id,
+                    CaptureMode::Unchanging | CaptureMode::Copied | CaptureMode::CopiedLend => {
+                        entry.type_id
+                    }
                     CaptureMode::Lent(ref_type) => ref_type,
                 };
                 let (bound, value) = match (entry.mode, held) {
@@ -6488,6 +6481,24 @@ impl<'a> Reify<'a> {
                     }
                     (CaptureMode::Copied, VarRef::Local { .. } | VarRef::DerefCapture { .. }) => {
                         (capture_copy_name(name), var_ref_expr(held, name, span))
+                    }
+                    (CaptureMode::CopiedLend, _) => {
+                        let referent = self.tysys.type_table.borrow().referent(type_id);
+                        let referent = referent.expect("a lent name's type");
+                        let value = deref_expr(var_ref_expr(held, name, span), referent, span);
+                        let copy_name = capture_copy_name(name);
+                        let copy = bind(ctx, copy_name.clone(), referent, value);
+                        ctx.address_taken_locals.insert(copy);
+                        // `&` for a name lent by `&mut` too: the body only
+                        // reads it.
+                        let reference = TirExprKind::Unary {
+                            op: TirUnaryOp::Ref,
+                            expr: Box::new(local_ref(copy, &copy_name, referent)),
+                        };
+                        (
+                            capture_ref_name(name),
+                            TirExpr::new(reference, type_id, span),
+                        )
                     }
                     (CaptureMode::Lent(_), VarRef::Local { index, .. }) => {
                         ctx.address_taken_locals.insert(index);
@@ -6508,19 +6519,8 @@ impl<'a> Reify<'a> {
                         ctx.function_name
                     ),
                 };
-                let local_index = ctx.add_local(bound.clone(), type_id, false, None);
-                preamble.push(TirStmt::new(
-                    TirStmtKind::Let {
-                        name: bound,
-                        local_index,
-                        is_mut: false,
-                        type_id,
-                        value: Some(value),
-                        storage: LetStorage::Planned,
-                    },
-                    span,
-                ));
-                capture(name, CaptureSource::Local(local_index), type_id)
+                let local = bind(ctx, bound, type_id, value);
+                capture(name, CaptureSource::Local(local), type_id)
             })
             .collect();
         (captures, preamble)
@@ -6997,13 +6997,11 @@ impl<'a> Reify<'a> {
         ctx: &mut FunctionContext,
         recorded_type: TypeId,
     ) -> TirExpr {
-        // `resolve_anonymous_struct_literal` records the synthesised `$anon_{…}`
-        // name (and the union flag) on the `GenericInstantiation` slot.
         let struct_type = recorded_type;
-        let (struct_name, is_union) = self
+        let is_union = self
             .ann_generic_instantiations(struct_lit.id)
-            .and_then(|gi| gi.mangled_name.map(|name| (name, gi.is_union)))
-            .expect("every anonymous struct literal records its synthesised name");
+            .expect("every anonymous struct literal records its shape")
+            .is_union;
 
         // Only a composition projects from spread bases; otherwise the explicit
         // fields are the shape.
@@ -7020,7 +7018,6 @@ impl<'a> Reify<'a> {
             return TirExpr::new(
                 TirExprKind::StructLiteral {
                     struct_type,
-                    struct_name,
                     fields,
                 },
                 struct_type,
@@ -7092,7 +7089,6 @@ impl<'a> Reify<'a> {
         let literal = TirExpr::new(
             TirExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields,
             },
             struct_type,
@@ -10751,7 +10747,7 @@ fn yield_each_of(func: &mut TirFunction, mut call: TirExpr) -> TirStmtKind {
     };
     let lent = frame.alloc(name.clone(), type_id, false);
     let read = TirExprKind::Local { index: lent, name };
-    let turn = yield_of(TirExpr::new(read, type_id, span));
+    let turn = yield_of(TirExpr::new(read, type_id, span).moved());
     TirStmtKind::WalkLoop {
         call,
         lent,

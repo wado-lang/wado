@@ -1,0 +1,213 @@
+//! From the bytes of a document to its text, and from either to what the
+//! grammar reads.
+
+use { Cursor } from "./cursor.wado";
+use { Fault, XmlError } from "./error.wado";
+
+/// The XML declaration, as far as anything depends on it.
+internal struct Declaration {
+    internal encoding: Option<StrSlice> = null,
+    internal standalone: bool = false,
+}
+
+/// Reads the XML declaration, where there is one.
+///
+/// XMLDecl ::= '<?xml' VersionInfo EncodingDecl? SDDecl? S? '?>'
+internal fn read_declaration(c: &mut Cursor) -> Result<Declaration, Fault> {
+    let start = c.at;
+    if !c.eat(&"<?xml") || !c.skip_space() {
+        // `<?xml-stylesheet …?>` is a processing instruction.
+        c.at = start;
+        return Result::Ok({});
+    }
+    let mut declaration: Declaration = {};
+    c.expect("version")?;
+    c.equals()?;
+    let at = c.at;
+    let version = c.quoted()?;
+    // VersionNum ::= '1.' [0-9]+
+    let minor = version.trim_prefix("1.");
+    if minor.len() == version.len() || minor.is_empty() || !minor.chars().all(&|d| d.is_ascii_digit()) {
+        c.at = at;
+        return c.fail(`\`${version}\` is no version of XML 1`);
+    }
+    let mut spaced = c.skip_space();
+    if spaced && c.eat(&"encoding") {
+        c.equals()?;
+        let value = c.at;
+        let name = c.quoted()?;
+        if !is_encoding_name(name) {
+            c.at = value;
+            return c.fail(`\`${name}\` is no name of an encoding`);
+        }
+        declaration.encoding = Some(name);
+        spaced = c.skip_space();
+    }
+    if spaced && c.eat(&"standalone") {
+        c.equals()?;
+        let value = c.at;
+        declaration.standalone = match c.quoted()? {
+            "yes" => true,
+            "no" => false,
+            _ => {
+                c.at = value;
+                return c.fail("`standalone` is neither `yes` nor `no`");
+            },
+        };
+        c.skip_space();
+    }
+    c.expect("?>")?;
+    return Result::Ok(declaration);
+}
+
+/// EncName ::= [A-Za-z] ([A-Za-z0-9._] | '-')*
+fn is_encoding_name(name: StrSlice) -> bool {
+    return !name.is_empty()
+        && name.char_at_byte(0).is_ascii_alphabetic()
+        && name.chars().all(&|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-');
+}
+
+/// `text` as the grammar reads it: without a byte order mark, its line breaks
+/// made `\n`, or the first character XML does not allow.
+internal fn normalize(text: StrSlice) -> Result<StrSlice, XmlError> {
+    let text = break_lines(text.trim_prefix("\u{FEFF}"));
+    for let at of 0..<text.len() {
+        let b = text.byte_at(at);
+        // U+FFFE and U+FFFF are EF BF BE and EF BF BF. A string holds no
+        // surrogate.
+        let refused = b < b' ' && b != b'\n' && b != b'\t'
+            || b >= 0xBE && at >= 2 && text.byte_at(at - 1) == 0xBF && text.byte_at(at - 2) == 0xEF;
+        if refused {
+            builtin::cold_path();
+            return Result::Err(XmlError::at(text, at, "XML does not allow this character"));
+        }
+    }
+    return Result::Ok(text);
+}
+
+/// "Translating both the two-character sequence #xD #xA and any #xD that is not
+/// followed by #xA to a single #xA character."
+fn break_lines(text: StrSlice) -> StrSlice {
+    if !text.contains("\r") {
+        return text;
+    }
+    return text.replace("\r\n", "\n").replace("\r", "\n").as_str_slice();
+}
+
+/// The text of the document `bytes` holds, in the encoding its first bytes and
+/// its declaration give.
+internal fn decode(bytes: ByteSlice) -> Result<String, XmlError> {
+    let utf16_mark = starts_with(bytes, [0xFE, 0xFF]) || starts_with(bytes, [0xFF, 0xFE]);
+    if utf16_mark || starts_with(bytes, [0x00, 0x3C]) || starts_with(bytes, [0x3C, 0x00]) {
+        let little = bytes[0] != 0xFE && bytes[0] != 0x00;
+        let text = decode_utf16(bytes, little)?;
+        let declared = declared_encoding(text.as_str_slice().trim_prefix("\u{FEFF}"));
+        let expected = if utf16_mark {
+            "UTF-16";
+        } else if little {
+            "UTF-16LE";
+        } else {
+            "UTF-16BE";
+        };
+        let fits = match declared {
+            Some(name) => name.eq_ignore_ascii_case(expected),
+            // "Entities encoded in UTF-16 MUST … begin with the Byte Order
+            // Mark."
+            null => utf16_mark,
+        };
+        if !fits {
+            return refuse(`the document is in ${expected}, which it does not declare`);
+        }
+        return Result::Ok(text);
+    }
+    let utf8_mark = starts_with(bytes, [0xEF, 0xBB, 0xBF]);
+    // "The encoding declaration itself may be read reliably", being ASCII.
+    let declaration = latin1(declaration_of(bytes.slice(if utf8_mark { 3 } else { 0 }, bytes.len())));
+    let Some(name) = declared_encoding(declaration.as_str_slice()) else {
+        return decode_utf8(bytes);
+    };
+    if name.eq_ignore_ascii_case("UTF-8") {
+        return decode_utf8(bytes);
+    }
+    if utf8_mark {
+        return refuse(`the document is in UTF-8, but declares ${name}`);
+    }
+    if name.eq_ignore_ascii_case("US-ASCII") {
+        if bytes.into_iter().any(&|b| b >= 0x80) {
+            return refuse("the document declares US-ASCII, but holds a byte past it");
+        }
+        return Result::Ok(latin1(bytes));
+    }
+    if name.eq_ignore_ascii_case("ISO-8859-1") {
+        return Result::Ok(latin1(bytes));
+    }
+    return refuse(`the encoding ${name} is not supported`);
+}
+
+fn refuse<T>(message: String) -> Result<T, XmlError> {
+    return Result::Err(XmlError { message, line: 1, column: 1 });
+}
+
+fn starts_with(bytes: ByteSlice, prefix: List<u8>) -> bool {
+    return bytes.len() >= prefix.len() && (0..<prefix.len()).into_iter().all(&|i| bytes[i] == prefix[i]);
+}
+
+/// The encoding the declaration names. A malformed declaration names none
+/// here, and is refused where the document is read.
+fn declared_encoding(text: StrSlice) -> Option<StrSlice> {
+    return match read_declaration(&mut Cursor { text, namespaces: false }) {
+        Ok(declaration) => declaration.encoding,
+        Err(_) => null,
+    };
+}
+
+/// The XML declaration `bytes` begin with, or nothing.
+fn declaration_of(bytes: ByteSlice) -> ByteSlice {
+    if starts_with(bytes, b"<?xml") {
+        for let i of 6..<bytes.len() {
+            if bytes[i] == b'>' && bytes[i - 1] == b'?' {
+                return bytes.slice(0, i + 1);
+            }
+        }
+    }
+    return bytes.slice(0, 0);
+}
+
+fn latin1(bytes: ByteSlice) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    for let b of bytes {
+        out.push(b as char);
+    }
+    return out;
+}
+
+fn decode_utf8(bytes: ByteSlice) -> Result<String, XmlError> {
+    return String::try_from_utf8(bytes).map_err(&|e| XmlError { message: `${e}`, line: 1, column: 1 });
+}
+
+fn decode_utf16(bytes: ByteSlice, little: bool) -> Result<String, XmlError> {
+    if bytes.len() % 2 != 0 {
+        return refuse("the document ends within a UTF-16 code unit");
+    }
+    let unit = |i: i32| {
+        let first = bytes[i] as u32;
+        let second = bytes[i + 1] as u32;
+        return if little { second << 8 | first } else { first << 8 | second };
+    };
+    let mut out = String::with_capacity(bytes.len() / 2);
+    for let mut i = 0; i < bytes.len(); i += 2 {
+        let mut code = unit(i);
+        if 0xD800 <= code && code < 0xDC00 && i + 2 < bytes.len() {
+            let low = unit(i + 2);
+            if 0xDC00 <= low && low < 0xE000 {
+                code = 0x1_0000 + (code - 0xD800 << 10) + (low - 0xDC00);
+                i += 2;
+            }
+        }
+        let Ok(c) = char::try_from(code) else {
+            return refuse("the document holds half a UTF-16 surrogate pair");
+        };
+        out.push(c);
+    }
+    return Result::Ok(out);
+}

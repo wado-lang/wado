@@ -46,6 +46,7 @@ use crate::knobs::{
 use crate::manifest;
 use crate::runtime::{self, Preopens, ProfileMode, WasiState};
 use wado_host::guest::Guest as _;
+use wado_host::http_hooks::WadoHttpHooks;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::ticker::Ticker;
@@ -731,9 +732,7 @@ async fn dispatch_request(
     append_forwarded_for(&mut parts.headers, client);
     let body = body.map_err(HttpError::from);
     let http_req = http::Request::from_parts(parts, body);
-    // The hooks decide header policy only, and the Wado hooks change nothing
-    // but outgoing requests, so the defaults give the same answer here.
-    let (mut wasi_req, io) = WasiRequest::from_http(wasmtime_wasi_http::default_hooks(), http_req);
+    let (mut wasi_req, io) = WasiRequest::from_http(&mut WadoHttpHooks::new(), http_req);
     wasi_req.authority = authority;
     // The listener serves cleartext only.
     wasi_req.scheme.get_or_insert(Scheme::HTTP);
