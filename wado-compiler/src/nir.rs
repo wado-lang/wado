@@ -97,14 +97,14 @@ impl FunctionRef {
         self.intrinsic() == Some(intrinsic)
     }
 
-    /// The `$call` of closure functor `functor_id`, under the mangled name
+    /// The `$call` of the functor struct `struct_name`, under the mangled name
     /// `lower` mints. Spelled a second way it would be a second key.
-    pub fn closure_call(module: &ModuleSource, functor_id: u32) -> Self {
+    pub fn closure_call(module: &ModuleSource, struct_name: &str) -> Self {
         Self {
             module_source: module.clone(),
-            name: closure_call_name(module, functor_id),
+            name: closure_call_name(module, struct_name),
             monomorph_info: None,
-            method_info: Some(closure_call_method_info(module, functor_id)),
+            method_info: Some(closure_call_method_info(module, struct_name)),
         }
     }
 
@@ -284,16 +284,6 @@ pub struct MonomorphInfo {
     pub method_type_args: Vec<TypeId>,
 }
 
-/// A builtin call's type arguments: the call's own, or, where monomorphization
-/// moved them off the call, the instance's.
-#[must_use]
-pub fn builtin_type_args<'a>(call: &'a [TypeId], instance: Option<&'a [TypeId]>) -> &'a [TypeId] {
-    match instance {
-        Some(instance) if call.is_empty() => instance,
-        Some(_) | None => call,
-    }
-}
-
 /// Global variable declaration in NIR
 #[derive(Debug, Clone)]
 pub struct NirGlobal {
@@ -409,8 +399,7 @@ struct Head {
     impl_type_params: Vec<NirTypeParam>,
     monomorph_info: Option<MonomorphInfo>,
     method_info: Option<LocalMethodName>,
-    params: Vec<NirParam>,
-    return_type: TypeId,
+    signature: Option<NirSignature>,
     task_return_type: Option<TypeId>,
     effects: Vec<EffectRef>,
     retains: Vec<String>,
@@ -442,8 +431,7 @@ impl Head {
             impl_type_params,
             monomorph_info,
             method_info,
-            params,
-            return_type,
+            signature,
             task_return_type,
             effects,
             retains,
@@ -474,8 +462,7 @@ impl Head {
             impl_type_params: impl_type_params.clone(),
             monomorph_info: monomorph_info.clone(),
             method_info: method_info.clone(),
-            params: params.clone(),
-            return_type: *return_type,
+            signature: signature.clone(),
             task_return_type: *task_return_type,
             effects: effects.clone(),
             retains: retains.clone(),
@@ -507,8 +494,7 @@ impl Head {
             impl_type_params,
             monomorph_info,
             method_info,
-            params,
-            return_type,
+            signature,
             task_return_type,
             effects,
             retains,
@@ -538,8 +524,7 @@ impl Head {
             && self.impl_type_params == *impl_type_params
             && self.monomorph_info == *monomorph_info
             && self.method_info == *method_info
-            && self.params == *params
-            && self.return_type == *return_type
+            && self.signature == *signature
             && self.task_return_type == *task_return_type
             && self.effects == *effects
             && self.retains == *retains
@@ -561,7 +546,7 @@ impl Head {
 /// The parts of a function a rewrite of its body touches: the body and the
 /// locals mutably, which count their own edits, and the rest to read.
 pub struct FuncParts<'a> {
-    pub body: Option<&'a mut Body>,
+    pub body: &'a mut Body,
     pub locals: &'a mut Tracked<Vec<NirLocal>>,
     pub name: &'a str,
     pub params: &'a [NirParam],
@@ -570,23 +555,24 @@ pub struct FuncParts<'a> {
 
 impl FuncWriteGuard<'_> {
     /// The body and locals to rewrite, without counting a write for taking
-    /// them: the write is counted on drop if either moved.
-    pub fn parts(&mut self) -> FuncParts<'_> {
+    /// them: the write is counted on drop if either moved. `None` for a
+    /// bodyless function.
+    pub fn parts(&mut self) -> Option<FuncParts<'_>> {
         let NirFunction {
             body,
             locals,
             name,
-            params,
+            signature,
             address_taken_locals,
             ..
         } = &mut *self.guard;
-        FuncParts {
-            body: body.as_mut(),
+        Some(FuncParts {
+            body: body.as_mut()?,
             locals,
             name,
-            params,
+            params: &stated(signature.as_ref(), name).params,
             address_taken_locals,
-        }
+        })
     }
 }
 
@@ -625,6 +611,18 @@ impl std::fmt::Debug for FuncCell {
     }
 }
 
+/// What a function's declaration states of its calls.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct NirSignature {
+    pub params: Vec<NirParam>,
+    pub return_type: TypeId,
+}
+
+/// The signature of the function called `name`, which a stub has none of.
+fn stated<S>(signature: Option<S>, name: &str) -> S {
+    signature.unwrap_or_else(|| panic!("[NIR] `{name}` is a stub: only its call states types"))
+}
+
 #[derive(Debug, Clone)]
 pub struct NirFunction {
     /// This function's canonical [`FuncId`], set by
@@ -658,8 +656,10 @@ pub struct NirFunction {
     /// Parsed method info for methods (None for free functions)
     /// Contains `struct_name`, `trait_name`, and `method_name` extracted from the function name.
     pub method_info: Option<LocalMethodName>,
-    pub params: Vec<NirParam>,
-    pub return_type: TypeId,
+    /// `None` for an [`Self::extern_stub`]: one generic builtin serves every type
+    /// it is called at, so only the call states its types. Its parameters are
+    /// `BuiltinDeclarations`' to answer.
+    pub signature: Option<NirSignature>,
     /// The result an `async fn` delivers through `task return`. `None` for a
     /// non-async fn and for a synthesized wrapper. The effect checker reads it
     /// to infer signature resources.
@@ -736,13 +736,13 @@ pub struct NirFunction {
 /// How a function delivers its return value at the Wasm level.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ReturnAbi {
-    /// Single Wasm return value. The function's NIR `return_type` is taken
+    /// Single Wasm return value. The function's NIR result type is taken
     /// as-is; tuple / user-struct types lower to a heap struct ref.
     #[default]
     Single,
     /// Multi-value Wasm return: each tuple element / struct field becomes a
     /// separate Wasm result, in declaration order. The function's NIR
-    /// `return_type` is unchanged (it remains the tuple / struct type) — only
+    /// result type is unchanged (it remains the tuple / struct type) — only
     /// the WIR-level ABI shifts.
     MultiValue { fields: Vec<AggregateField> },
 }
@@ -831,7 +831,43 @@ impl NirFunction {
         self.body.as_ref().is_some_and(|b| b.calls_any(callee))
     }
 
-    /// Bodyless stub for an extern / builtin callee (Phase 5 interning).
+    /// The parameters of a function that is not an [`Self::extern_stub`].
+    pub fn params(&self) -> &[NirParam] {
+        &stated(self.signature.as_ref(), &self.name).params
+    }
+
+    /// The parameter at `position`, where a declaration states one there. An
+    /// [`Self::extern_stub`] states none.
+    pub fn stated_param(&self, position: usize) -> Option<&NirParam> {
+        self.signature.as_ref()?.params.get(position)
+    }
+
+    /// [`Self::params`], to edit.
+    pub fn params_mut(&mut self) -> &mut Vec<NirParam> {
+        &mut stated(self.signature.as_mut(), &self.name).params
+    }
+
+    /// The type a function that is not an [`Self::extern_stub`] returns.
+    pub fn result(&self) -> TypeId {
+        stated(self.signature.as_ref(), &self.name).return_type
+    }
+
+    /// Make the function return `return_type`.
+    pub fn set_result(&mut self, return_type: TypeId) {
+        stated(self.signature.as_mut(), &self.name).return_type = return_type;
+    }
+
+    /// Whether a call of this function never returns. A stub does not say, and
+    /// nothing calls a dead function, whose types `dce` retires.
+    pub fn diverges(&self, type_table: &TypeTable) -> bool {
+        !self.is_dead
+            && (self.signature.as_ref()).is_some_and(|s| type_table.is_never(s.return_type))
+    }
+
+    /// Bodyless stub for an extern / builtin callee (Phase 5 interning). It
+    /// states no signature, since one generic builtin serves every type it is
+    /// called at. The call site states its types, and `BuiltinDeclarations` the
+    /// parameters.
     pub fn extern_stub(func_ref: &FunctionRef) -> Self {
         Self {
             id: None,
@@ -845,8 +881,7 @@ impl NirFunction {
             impl_type_params: Vec::new(),
             monomorph_info: func_ref.monomorph_info.clone(),
             method_info: func_ref.method_info.clone(),
-            params: Vec::new(),
-            return_type: TypeTable::UNIT,
+            signature: None,
             task_return_type: None,
             effects: Vec::new(),
             retains: Vec::new(),
@@ -1082,7 +1117,7 @@ impl NirParam {
             type_id,
             local_index,
             is_mut,
-            is_mut_ref: type_table.is_spelled_mut_ref(type_id),
+            is_mut_ref: type_table.is_mut_ref(type_id),
             span,
             param_abi: ParamAbi::default(),
         }
@@ -1093,7 +1128,7 @@ impl NirParam {
     /// it to a field that still references what the caller passed.
     #[must_use]
     pub fn writes_caller(&self, type_table: &TypeTable) -> bool {
-        self.is_mut_ref || type_table.is_spelled_mut_ref(self.type_id)
+        self.is_mut_ref || type_table.is_mut_ref(self.type_id)
     }
 }
 
@@ -1417,9 +1452,9 @@ pub struct NirTest {
 #[derive(Debug, Clone)]
 pub struct ClosureFunctor {
     pub module_source: ModuleSource,
-    /// Unique closure ID (matches the order closures are visited in the module)
+    /// The closure's index in the package, in the order lowering meets them.
     pub id: u32,
-    /// Name of the generated functor struct (e.g., `$Closure_0`)
+    /// Name of the generated functor struct (e.g., `$Closure_0@run`)
     pub struct_name: String,
     /// Type ID of the generated functor struct (bare struct type for definitions)
     pub struct_type_id: TypeId,
@@ -1471,7 +1506,7 @@ impl ClosureFunctor {
             self.struct_name,
         );
         let call = self.call_method.borrow();
-        call.params
+        call.params()
             .iter()
             .enumerate()
             .map(|(i, p)| {

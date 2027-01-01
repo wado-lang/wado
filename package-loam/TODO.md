@@ -19,18 +19,14 @@ The devices keep in step. An item is finished on `CpuBackend`, `WebGpuBackend` a
 `PjrtBackend` alike, the last under the CPU plugin. A run on a TPU is measured
 beside the roadmap and holds no item up.
 
-1. Several outputs per node. Of the core operations only `Split`, `If`, `Scan`
-   and `GroupQueryAttention` produce more than one; an operator written as a
-   function of them gives each output its definition names. Finished when a node
-   of any operator produces each output its definition gives.
-2. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
+1. Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
    `i8`, `u16`, `i16`, `u32`, `i64`, `i32` or `bool` (see Element types and
    precision), or as strings that the host alone computes over. Any other type stops the build naming it.
    Finished when each operator computes over every type onnxruntime computes it
    over but `double` (see Later): every integer width, the f8 and 4-bit types,
    and strings. Quantization beyond int4 (see Element types and precision) says
    how a block format's type is carried.
-3. The operators of ONNX's default domain. The operator tests list the
+2. The operators of ONNX's default domain. The operator tests list the
    ones Loam lowers. Any other operator stops the build naming itself. Each
    group is finished when the operator tests hold each of its operators to
    onnxruntime at every opset version the operator has, over each attribute
@@ -106,7 +102,7 @@ beside the roadmap and holds no item up.
      prime, in less memory than the square of that length.
    - Linear algebra: a `Det` of matrices whose size only the run knows or whose
      extent is over 64, which Loam refuses.
-4. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
+3. The operators of `ai.onnx.ml`. Finished when the operator tests hold each to
    onnxruntime at every opset version the operator has. These Loam lowers in
    part:
    - The models, without the double tensors an attribute may hold, and only of a
@@ -116,7 +112,7 @@ beside the roadmap and holds no item up.
    - `SVMClassifier` without support vectors, of one `rho` for all its labels,
      and without the probabilities of `prob_a` and `prob_b`.
    - `SVMRegressor`, without a `post_transform` where `one_class` is set.
-5. The operators onnxruntime defines beyond ONNX. The tests in
+4. The operators onnxruntime defines beyond ONNX. The tests in
    `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
    - `GroupQueryAttention`, without a cache of a float 8, one of int4 codes
@@ -127,10 +123,9 @@ beside the roadmap and holds no item up.
      right; a mask with a zero before a one is held to nothing.
    - `MatMulNBits`, without `g_idx` or a prepacked weight.
    - `MatMulNBitsMlp`, `MatMulNBitsQkv` and their forms with adapters, only
-     through `silu`, and without a flattened list of scales. The
-     documentation states no default for the `epsilon` of `MatMulNBitsQkv`,
-     `MatMulNBitsQLoRAMlp` or `MatMulNBitsQLoRAQkv`, so a node of theirs that
-     normalizes gives it. Nor does it for the `block_size` and the
+     through `silu`. The documentation states no default for the `epsilon` of
+     `MatMulNBitsQkv`, `MatMulNBitsQLoRAMlp` or `MatMulNBitsQLoRAQkv`, so a
+     node of theirs that normalizes gives it. Nor does it for the `block_size` and the
      `lora_block_size` of the forms with adapters, `MatMulNBitsQLoRA` among
      them, which a node gives too.
    - `MultiHeadLatentAttention`, without a `scale` of 0.
@@ -286,7 +281,7 @@ beside the roadmap and holds no item up.
    `docs/ContribOperators.md` to onnxruntime in each form it documents, save
    the operators of training and those that hand a graph to one vendor's runtime,
    such as `EPContext` and `Snpe`, which are out of scope.
-6. Shapes the run computes. An output as long as a value the pass computes, as
+5. Shapes the run computes. An output as long as a value the pass computes, as
    `NonZero`'s is, or as a number it is given, as a `Reshape`'s target may be,
    builds ([Lengths the Run Counts](./docs/design.md#lengths-the-run-counts)),
    with these gaps:
@@ -301,7 +296,7 @@ beside the roadmap and holds no item up.
 
    Finished when such a graph builds and runs, its shapes checked where the run
    computes them.
-7. Every model file. Finished when each of these builds:
+6. Every model file. Finished when each of these builds:
    - ONNX local functions. The textual format lets a model carry its own
      function definitions and call them as operators, and the grammar covers
      neither, nor the `@name` attribute reference only a function body can
@@ -406,9 +401,9 @@ Work no roadmap item holds yet. It is unordered.
   chooses, and a pass reads only the rows it gathers. Finished when Gemma 4
   E2B's per-layer embedding, which has more elements than a `List` holds,
   serves its rows with the host holding none of the rest.
-- Gemma 4 E2B. Finished when `example/gemma4-e2b/` continues a prompt
-  with the tokens onnxruntime picks, under `wado run-webgpu` from
-  onnx-community's `q4` export, with no line that names a layer.
+- Gemma 4 E2B's speed on a device. Finished when a token of
+  `example/gemma4-e2b/webgpu.wado` takes no longer than onnxruntime's WebGPU
+  backend takes, by the table in its `README.md`.
 - The speed at which a weight reaches the device. `wado run-webgpu` moves
   a checkpoint's bytes from a file into a device buffer through
   `wasi:filesystem` and `write-buffer-with-copy`, and that speed sets what a

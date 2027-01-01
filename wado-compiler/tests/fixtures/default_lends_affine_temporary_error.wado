@@ -1,6 +1,8 @@
-// A default of a `&` type cannot borrow an affine temporary: the default's
-// value is made in a body of its own, where the temporary drops before the
-// call reads the reference.
+// A default of a `&` parameter cannot lend an affine temporary: the default is
+// evaluated in a body of its own, where the temporary drops before the call
+// reads it.
+
+use { LinearArray, ListView } from "core:linear";
 
 affine struct Tok {
     n: i32,
@@ -22,12 +24,33 @@ fn ahead(a: i32, t: &Tok = &make(2), n: i32 = a) -> i32 {
     return t.n + n;
 }
 
+fn same(t: &Tok) -> &Tok {
+    yield &t;
+}
+
+fn handed_on(t: &Tok = &same(&make(3))) -> i32 {
+    return t.n;
+}
+
+type Token = Tok;
+
+fn cast(t: &Token = &make(4) as &Token) -> i32 {
+    return t.n;
+}
+
+fn view(xs: &ListView<u8>) -> &ListView<u8> {
+    yield &xs;
+}
+
+fn viewed(xs: &ListView<u8> = &view(&LinearArray::<u8>::filled(2, 0))) -> i32 {
+    return xs.len();
+}
+
 export fn run() {
-    let _ = inline() + ahead(7);
+    let _ = inline() + ahead(7) + handed_on() + cast() + viewed();
 }
 
 __DATA__
 {
-  "compile_error": ":17:22: analysis error: cannot return a reference into the temporary at 17:22, which drops as the body returns",
-  "compile_errors_contains": ["cannot return a reference into the temporary at 21:29"]
+  "compile_error": ":19:22: analysis error: a default cannot lend an affine value it makes, which drops before the call; 23:29: a default cannot lend an affine value it makes, which drops before the call; 31:31: a default cannot lend an affine value it makes, which drops before the call; 37:22: a default cannot lend an affine value it makes, which drops before the call; 45:38: a default cannot lend an affine value it makes"
 }

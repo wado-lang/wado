@@ -826,7 +826,7 @@ impl HeapEffectsCache {
                 };
                 let f = functions[n].borrow();
                 let body = f.body.as_ref().expect("a `Callee::Body` has a body");
-                let build = || HeapFrame::unlinked(&effects, body, &FrameParam::of(&f.params));
+                let build = || HeapFrame::unlinked(&effects, body, &FrameParam::of(f.params()));
                 let fresh;
                 let frame = if cached {
                     self.frames[n].get_or_init(build)
@@ -1179,7 +1179,7 @@ impl HeapEffects<'_> {
         match tt.get(payload) {
             ResolvedType::TypeParam { .. } => arg_of(payload),
             ResolvedType::Ref(_) | ResolvedType::MutRef(_) => {
-                let pointee = tt.peel_spelled_refs(payload);
+                let pointee = tt.peel_refs(payload);
                 if !matches!(tt.get(pointee), ResolvedType::TypeParam { .. }) {
                     return None;
                 }

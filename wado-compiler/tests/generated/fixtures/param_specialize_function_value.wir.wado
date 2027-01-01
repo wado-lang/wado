@@ -7,9 +7,9 @@ struct core:prelude/string.wado//String {  // TypeId(0)
     used: i32,
 }
 
-struct ./param_specialize_function_value.wado//$Closure_0 {}  // TypeId(1)
+struct ./param_specialize_function_value.wado//$Closure_0@run {}  // TypeId(1)
 
-struct ./param_specialize_function_value.wado//$Closure_1 {}  // TypeId(2)
+struct ./param_specialize_function_value.wado//$Closure_0@$initialize_module {}  // TypeId(2)
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(3)
 
@@ -52,9 +52,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
 
-type "functype//./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_0::$call$dae[self]" = fn(i32) -> i32;  // TypeId(22)
+type "functype//./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_0@run::$call$dae[self]" = fn(i32) -> i32;  // TypeId(22)
 
-type "functype//./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_1::$call$dae[self]" = fn(i32) -> i32;  // TypeId(23)
+type "functype//./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_0@$initialize_module::$call$dae[self]" = fn(i32) -> i32;  // TypeId(23)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(24)
 
@@ -68,7 +68,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(28)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(29)
 
-type "functype//./param_specialize_function_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(30)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(30)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -83,15 +83,11 @@ import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
-global global:./param_specialize_function_value.wado::HANDLER: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./param_specialize_function_value.wado//$Closure_1" {}, func: ref.func "closure/./param_specialize_function_value.wado/$closure_wrapper_1" };
-global global:core:builtin::$shared$./param_specialize_function_value.wado//$Closure_0$0: ref "./param_specialize_function_value.wado//$Closure_0" = struct.new "./param_specialize_function_value.wado//$Closure_0" {};
+global global:./param_specialize_function_value.wado::HANDLER: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./param_specialize_function_value.wado//$Closure_0@$initialize_module" {}, func: ref.func "closure/./param_specialize_function_value.wado/$closure_wrapper_1" };
+global global:core:builtin::$shared$./param_specialize_function_value.wado//$Closure_0@run$0: ref "./param_specialize_function_value.wado//$Closure_0@run" = struct.new "./param_specialize_function_value.wado//$Closure_0@run" {};
 
 fn "./param_specialize_function_value.wado/drive"(f, n) {
     return call_ref "functype/$canonical_closure_fn_0"(f.func, f.env, n);
-}
-
-fn "./param_specialize_function_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./param_specialize_function_value.wado/$cm_export__run"() {
@@ -105,7 +101,7 @@ fn "./param_specialize_function_value.wado/$cm_export__run"() {
     let $sroa_out_repr_525: ref Array<u8>;
     let line_23: ref Array<u8>;
     let $sroa_write_back_528: ref "core:prelude/string.wado//String";
-    total = "./param_specialize_function_value.wado/drive"(struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./param_specialize_function_value.wado//$Closure_0$0, func: ref.func "closure/./param_specialize_function_value.wado/$closure_wrapper_0" }, local.tee n_1(black_box(-7))) + "./param_specialize_function_value.wado/drive"(global:./param_specialize_function_value.wado::HANDLER, n_1);
+    total = "./param_specialize_function_value.wado/drive"(struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./param_specialize_function_value.wado//$Closure_0@run$0, func: ref.func "closure/./param_specialize_function_value.wado/$closure_wrapper_0" }, local.tee n_1(black_box(-7))) + "./param_specialize_function_value.wado/drive"(global:./param_specialize_function_value.wado::HANDLER, n_1);
     if @unlikely(n_1 < 0) {
         cold_path;
         total = total + "./param_specialize_function_value.wado/scaled$specialized1$dae[factor]"(n_1);
@@ -205,7 +201,7 @@ fn "./param_specialize_function_value.wado/$cm_export__run"() {
     };
     total = builtin::i32_wrap_i64(local.tee x_102("wasi/stream-new"()));
     is_negative_98 = builtin::i32_wrap_i64(x_102 >> 32_i64);
-    total = "./param_specialize_function_value.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
+    total = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
     builtin::array_copy<u8>(local.tee line_23(builtin::array_new<u8>(n_1 + 1)), 0, $sroa_out_repr_525, 0, n_1);
     builtin::array_set<u8>(line_23, n_1, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_98, line_23, n_1 + 1);
@@ -270,6 +266,10 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
     let count_20: i32;
     let record: i32;
@@ -327,20 +327,20 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_0::$call$dae[self]"(x) {
+fn "./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_0@run::$call$dae[self]"(x) {
     return "./param_specialize_function_value.wado/scaled$specialized1$dae[factor]"(x);
 }
 
-fn "./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_1::$call$dae[self]"(x) {
+fn "./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_0@$initialize_module::$call$dae[self]"(x) {
     return "./param_specialize_function_value.wado/shifted$specialized1$dae[by]"(x);
 }
 
 fn "closure/./param_specialize_function_value.wado/$closure_wrapper_0"($env, $p_0) {
-    return "./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_0::$call$dae[self]"($p_0);
+    return "./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_0@run::$call$dae[self]"($p_0);
 }
 
 fn "closure/./param_specialize_function_value.wado/$closure_wrapper_1"($env, $p_0) {
-    return "./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_1::$call$dae[self]"($p_0);
+    return "./param_specialize_function_value.wado/./param_specialize_function_value.wado/$Closure_0@$initialize_module::$call$dae[self]"($p_0);
 }
 
 export fn "./param_specialize_function_value.wado/$cm_export__run" as "run"

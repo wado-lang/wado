@@ -67,7 +67,7 @@ pub(super) fn build_closure_devirt<'a>(
                 func_id: func.id.expect("a functor's `$call` is stamped with an id"),
                 params: sources
                     .into_iter()
-                    .zip(func.params.iter().map(|p| p.is_mut_ref))
+                    .zip(func.params().iter().map(|p| p.is_mut_ref))
                     .collect(),
                 user_arity: functor.canonical_user_params.len(),
             },

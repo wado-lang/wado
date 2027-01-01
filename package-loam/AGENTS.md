@@ -39,6 +39,11 @@ onnxruntime oracles.
 - Test data and models may be copied in and read, each directory carrying its
   source and license, as `tests/onnx/` and `tests/models/` do.
 
+## Options
+
+Never ask the user for what the model already says. Loam derives it. An option
+is for a choice that is the user's to make.
+
 ## Traps
 
 A model that Loam generates never traps over its input, malicious input

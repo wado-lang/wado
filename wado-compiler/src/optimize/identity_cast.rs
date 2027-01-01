@@ -25,9 +25,8 @@ impl Rule for IdentityCastRule {
 }
 
 /// `*&e` is `e` itself: a dereference copies nothing, since `plan` already made
-/// every copy explicit. The blanket `impl … for &T` forwarding through
-/// `(*self)` leaves one per inlined call, and a `&self` method returning
-/// `*self` one per inlined value it hands back.
+/// every copy explicit. A `&self` method reading `self` leaves one per inlined
+/// call.
 pub(super) struct IdentityDerefRule;
 
 impl Rule for IdentityDerefRule {

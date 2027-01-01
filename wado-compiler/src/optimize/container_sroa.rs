@@ -70,7 +70,8 @@ enum ListMethodKind {
 
 /// Whether `info` is a method on the compiler's `List`.
 fn is_list_method(info: &LocalMethodName, type_table: &TypeTable) -> bool {
-    info.receiver()
+    info.receiver
+        .head()
         .def()
         .is_some_and(|def| type_table.is_compiler_item(def, CompilerItem::List))
 }
@@ -90,8 +91,9 @@ fn classify_array_method_sig(func: &NirFunction, type_table: &TypeTable) -> Opti
     }
     let elem = mono.impl_type_args[0];
 
-    let params: Vec<TypeId> = func.params.iter().map(|p| p.type_id).collect();
-    let ret = func.return_type;
+    let signature = func.signature.as_ref()?;
+    let params: Vec<TypeId> = signature.params.iter().map(|p| p.type_id).collect();
+    let ret = signature.return_type;
 
     let is_t = |ty: TypeId| ty == elem;
     let is_ref_of_t =
@@ -337,8 +339,7 @@ pub fn scalarize_containers(project: &mut NirPackage, gate: &mut FunctionGate) -
             locals,
             params,
             ..
-        } = func.parts();
-        let body = body.expect("a planned function has a body");
+        } = func.parts().expect("a planned function has a body");
         let mut engine = Engine::new(body, buffers, locals, params, type_table);
         engine.run(&[&rule])
     })
@@ -439,7 +440,7 @@ fn build_method_catalog(
             .entry((element, sig_key.clone()))
             .or_insert(CatalogMethod {
                 id: func_id,
-                returns: func.return_type,
+                returns: func.result(),
             });
 
         // Classify this method by signature shape. A method family (same
@@ -672,7 +673,7 @@ fn is_storage_builtin(builtin: CtfeBuiltin) -> bool {
         | CtfeBuiltin::HeapBase(_)
         | CtfeBuiltin::IsMoved
         | CtfeBuiltin::BitCount(_)
-        | CtfeBuiltin::SizeOf(_) => false,
+        | CtfeBuiltin::SizeOf => false,
     }
 }
 
@@ -786,10 +787,10 @@ fn signature_holders(
         f.body.as_ref()?;
         let id = f.id.filter(|id| !value_copy_ids.contains(id))?;
         let met: BTreeSet<usize> = f
-            .params
+            .params()
             .iter()
             .map(|p| p.type_id)
-            .chain(std::iter::once(f.return_type))
+            .chain([f.result()])
             .flat_map(|t| held.of(t).to_vec())
             .collect();
         Some((id, met))
@@ -1044,8 +1045,8 @@ fn demote_element_reading_queries(
         let f = f.borrow();
         // A bodyless function's signature types may already be gone.
         f.body.as_ref()?;
-        let first = f.params.first()?;
-        let ty = type_table.peel_spelled_refs(first.type_id);
+        let first = f.params().first()?;
+        let ty = type_table.peel_refs(first.type_id);
         f.id.filter(|_| matches!(type_table.get(ty), ResolvedType::BuiltinArray(_)))
     });
     let mut length_only: IndexSet<FuncId> = queries.iter().copied().chain(array_subjects).collect();
@@ -1066,7 +1067,7 @@ fn reads_length_only(
     array_len: &IndexSet<FuncId>,
     is_length_only: &dyn Fn(&FuncId) -> bool,
 ) -> bool {
-    let (Some(body), Some(subject)) = (func.body.as_ref(), func.params.first()) else {
+    let (Some(body), Some(subject)) = (func.body.as_ref(), func.stated_param(0)) else {
         return false;
     };
     LengthOnly {

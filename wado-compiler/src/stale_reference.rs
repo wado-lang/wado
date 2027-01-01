@@ -359,7 +359,7 @@ impl Walk<'_> {
                         _ => receiver,
                     };
                     let mut taken = self.taken(Copier::Slice, source)?;
-                    if self.type_table.is_spelled_reference(source.type_id) {
+                    if self.type_table.is_reference(source.type_id) {
                         taken.place.steps.push(Step::Deref);
                     }
                     Some(taken)
@@ -575,6 +575,13 @@ impl TirRefVisitor for Walk<'_> {
             }
             TirStmtKind::Loop { body } | TirStmtKind::LabeledBlock { block: body, .. } => {
                 self.maybe_block(body);
+            }
+            TirStmtKind::WalkLoop { call, lent, body } => {
+                self.visit_expr(call);
+                self.maybe(|walk| {
+                    walk.take(*lent, call);
+                    walk.visit_block(body);
+                });
             }
             _ => self.walk_stmt(stmt),
         }

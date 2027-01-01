@@ -61,13 +61,13 @@ type "functype//wasi/$core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(16)
 
-type "functype//./coverage_unreachable.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(17)
+type "functype//./coverage_unreachable.wado/$cm_export__$test_0_the_paths_a_run_can_take" = fn();  // TypeId(17)
 
-type "functype//./coverage_unreachable.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(18)
+type "functype//./coverage_unreachable.wado/$case_ref$./coverage_unreachable.wado/Shape$i32$sroa[v.value]" = fn(ref "./coverage_unreachable.wado//Shape", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(18)
 
-type "functype//./coverage_unreachable.wado/$cm_export__$test_0_the_paths_a_run_can_take" = fn();  // TypeId(19)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(19)
 
-type "functype//./coverage_unreachable.wado/$case_ref$./coverage_unreachable.wado/Shape$i32$sroa[v.value]" = fn(ref "./coverage_unreachable.wado//Shape", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(20)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(20)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(21)
 
@@ -214,14 +214,6 @@ global mut global:core:rt::COVERAGE_COUNTS: ref null Array<i64> = ref.null none;
 global mut global:./coverage_unreachable.wado::$modules_initialized: bool = 0;
 global global:core:builtin::$shared$./coverage_unreachable.wado//Shape::Line$0: ref "./coverage_unreachable.wado//Shape::Line" = struct.new "./coverage_unreachable.wado//Shape::Line" { discriminant: 1, payload_0: 2 };
 
-fn "./coverage_unreachable.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
-}
-
-fn "./coverage_unreachable.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
-}
-
 fn "./coverage_unreachable.wado/$cm_export__$test_0_the_paths_a_run_can_take"() {
     let id: i32;
     let n_39: i32;
@@ -267,7 +259,7 @@ width(Shape::Line(2)): "), used: 24 }), "core:rt/core:rt/inspect_slot_value<i32>
         l2: loop {
             break_if b1 id >= n_39;
             if local.tee runs(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, id)) > 1_i64 {
-                "./coverage_unreachable.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
+                "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
             }
             id = id + 1;
             continue l2;
@@ -285,6 +277,14 @@ fn "./coverage_unreachable.wado/$case_ref$./coverage_unreachable.wado/Shape$i32$
     } else {
         unreachable;
     });
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -569,7 +569,7 @@ fn "core:rt/coverage_probe$cold0"(id, len) {
         global:core:rt::COVERAGE_COUNTS = grown;
     }
     builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, id, 1_i64);
-    "./coverage_unreachable.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
+    "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
 }
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"(payload, f) {

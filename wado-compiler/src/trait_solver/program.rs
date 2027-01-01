@@ -1235,19 +1235,6 @@ impl ArgDefault {
     }
 }
 
-/// How a reference answers a bound its pointee holds.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum RefRule {
-    /// `&T` holds the bound when `T` does, by auto-deref at the call.
-    #[default]
-    Inherits,
-    /// `&T` holds it of itself: `Copyable`.
-    Always,
-    /// `&T` never inherits it: `Ord`, or a trait with a method that names
-    /// `Self` where a deref cannot stand in for it.
-    Never,
-}
-
 /// A trait declaration, reduced to what the rules read.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TraitDef {
@@ -1263,7 +1250,6 @@ pub struct TraitDef {
     /// Derived over a declaration's members, so a body derived or asked for
     /// by a marker calls it on each member. Set by [`super::derive`].
     pub structural: bool,
-    pub on_ref: RefRule,
     /// Per type parameter, its declared default, if any. A bound spells no
     /// arguments (WEP 2026-07-31), so it asks for the trait at its defaults.
     pub arg_defaults: Vec<Option<ArgDefault>>,
@@ -1389,11 +1375,13 @@ pub struct Program {
     /// Insertion order is the order every answer is reported in, so a caller
     /// that builds it deterministically gets deterministic diagnostics.
     impls: LayeredMap<ImplId, ImplDef>,
-    /// The trait impls in `impls` order: by trait, by trait and the
-    /// declaration the target names (`None` for any other target), and by that
-    /// declaration alone. A question names its trait and its type, and a scan
-    /// of every impl per question is quadratic in a whole package.
+    /// The trait impls in `impls` order: by trait, by trait and origin, by
+    /// trait and the declaration the target names (`None` for any other
+    /// target), and by that declaration alone. A question names its trait and
+    /// its type, and a scan of every impl per question is quadratic in a whole
+    /// package.
     impls_by_trait: LayeredMap<TraitDeclId, Vec<ImplId>>,
+    impls_by_origin: LayeredMap<(TraitDeclId, ImplOrigin), Vec<ImplId>>,
     impls_by_target: LayeredMap<(TraitDeclId, Option<TypeDeclId>), Vec<ImplId>>,
     trait_impls_by_head: LayeredMap<Option<TypeDeclId>, Vec<ImplId>>,
     pub traits: LayeredMap<TraitDeclId, TraitDef>,
@@ -1560,6 +1548,7 @@ impl Program {
         Self {
             impls: LayeredMap::over(&program.impls),
             impls_by_trait: LayeredMap::over(&program.impls_by_trait),
+            impls_by_origin: LayeredMap::over(&program.impls_by_origin),
             impls_by_target: LayeredMap::over(&program.impls_by_target),
             trait_impls_by_head: LayeredMap::over(&program.trait_impls_by_head),
             traits: LayeredMap::over(&program.traits),
@@ -1706,6 +1695,7 @@ impl Program {
         );
         if let Some(trait_) = def.trait_ {
             self.impls_by_trait.gather(trait_, id);
+            self.impls_by_origin.gather((trait_, def.origin), id);
             let head = target_head(&def.target);
             self.impls_by_target.gather((trait_, head), id);
             self.trait_impls_by_head.gather(head, id);
@@ -1724,8 +1714,10 @@ impl Program {
     pub fn replace_impl(&mut self, id: ImplId, def: ImplDef) {
         let old = &mut self.impls.own_mut()[&id];
         assert!(
-            old.trait_ == def.trait_ && target_head(&old.target) == target_head(&def.target),
-            "a replacement keeps the trait and the target head the indices file it under"
+            old.trait_ == def.trait_
+                && old.origin == def.origin
+                && target_head(&old.target) == target_head(&def.target),
+            "a replacement keeps the trait, the origin and the target head the indices file it under"
         );
         *old = def;
     }
@@ -1733,17 +1725,18 @@ impl Program {
     /// Take out the impls at `ids`, which the top layer holds, each index
     /// scanned once whatever their count.
     pub fn remove_impls(&mut self, ids: &IndexSet<ImplId>) {
-        let mut keys = IndexSet::<(TraitDeclId, _)>::default();
+        let mut keys = IndexSet::<(TraitDeclId, ImplOrigin, _)>::default();
         for id in ids {
             let def = &self.impls[id];
             if let Some(trait_) = def.trait_ {
-                keys.insert((trait_, target_head(&def.target)));
+                keys.insert((trait_, def.origin, target_head(&def.target)));
             }
         }
         self.impls.own_mut().retain(|id, _| !ids.contains(id));
         let kept = |other: &ImplId| !ids.contains(other);
-        for &(trait_, head) in &keys {
+        for &(trait_, origin, head) in &keys {
             self.impls_by_trait.own_mut()[&trait_].retain(kept);
+            self.impls_by_origin.own_mut()[&(trait_, origin)].retain(kept);
             self.impls_by_target.own_mut()[&(trait_, head)].retain(kept);
             self.trait_impls_by_head.own_mut()[&head].retain(kept);
         }
@@ -1782,6 +1775,26 @@ impl Program {
             |head| self.impls_by_target.lists(&(trait_, head)),
         );
         self.accepted(ids, ty)
+    }
+
+    /// [`Self::impls_for`], of the impls from `origins` alone. Those of one
+    /// origin come in the order they were added.
+    pub fn impls_from(
+        &self,
+        origins: &[ImplOrigin],
+        trait_: TraitDeclId,
+        ty: &SolverType,
+    ) -> impl Iterator<Item = (ImplId, &ImplDef)> {
+        let ids = matching(
+            ty,
+            || {
+                let from = move |&origin| self.impls_by_origin.gathered(&(trait_, origin));
+                origins.iter().flat_map(from).copied()
+            },
+            |head| self.impls_by_target.lists(&(trait_, head)),
+        );
+        self.accepted(ids, ty)
+            .filter(|(_, def)| origins.contains(&def.origin))
     }
 
     /// The trait impls whose target could match `ty`, of any trait, in the

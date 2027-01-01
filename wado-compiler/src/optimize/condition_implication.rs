@@ -86,18 +86,20 @@ pub(super) fn eliminate_post_promote(project: &mut NirPackage, gate: &mut Functi
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::CondImplPostPromote, len, |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        if !func.body.as_ref().is_some_and(may_hold_checks) {
-            return false;
-        }
         let id = func.id;
-        let FuncParts {
+        let Some(FuncParts {
             body,
             locals,
             params,
             address_taken_locals,
             ..
-        } = func.parts();
-        let body = body.expect("checked above");
+        }) = func.parts()
+        else {
+            return false;
+        };
+        if !may_hold_checks(body) {
+            return false;
+        }
         let mut engine = facts.engine(id, body, buffers, locals, params, address_taken_locals);
         eliminate_at_root(&mut engine)
     })
@@ -566,10 +568,7 @@ fn field_read(engine: &Engine, binds: &Binds, op: Operand) -> Option<(u32, TypeI
             _ => return None,
         },
     };
-    Some((
-        field_index,
-        engine.type_table().peel_spelled_refs(receiver_type?),
-    ))
+    Some((field_index, engine.type_table().peel_refs(receiver_type?)))
 }
 
 /// Whether `op` (through copy temps) reads the length of a `List` or `String`,
@@ -591,7 +590,7 @@ fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
         return field_index == SeqField::Len.index();
     }
     types
-        .try_peel_spelled_refs(receiver)
+        .try_peel_refs(receiver)
         .and_then(|head| types.nominal_def(head))
         .is_some_and(|owner| {
             (types.compiler_items()).is_field(CompilerItem::LinearArrayLen, owner, field_index)
@@ -1256,7 +1255,7 @@ fn path_read_kinds(engine: &Engine, root: u32, path: FieldPath) -> Option<Vec<Ty
     let mut kinds = Vec::new();
     for field in path.fields() {
         kinds.push(types.object_kind(container));
-        let holder = types.peel_spelled_refs(container);
+        let holder = types.peel_refs(container);
         container = match types.get(holder) {
             ResolvedType::Struct { .. } => {
                 *types.struct_field_types(holder)?.get(field as usize)?

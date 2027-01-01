@@ -188,9 +188,9 @@ type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole
 
 type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$916608dc3c99bb2c,core:serde/SerializeError>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(71)
 
-type "functype//core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[&mut(s.buf)]" = fn(ref Array<i32>, i32, ref "core:prelude/string.wado//String") -> ref null "core:serde//SerializeError";  // TypeId(72)
+type "functype//core:prelude/traits.wado/core:serde/SerializeErrorKind^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]" = fn("core:serde//enum:SerializeErrorKind", ref "core:prelude/string.wado//String");  // TypeId(72)
 
-type "functype//core:prelude/traits.wado/core:serde/SerializeErrorKind^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]" = fn("core:serde//enum:SerializeErrorKind", ref "core:prelude/string.wado//String");  // TypeId(73)
+type "functype//core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[&mut(s.buf)]" = fn(ref Array<i32>, i32, ref "core:prelude/string.wado//String") -> ref null "core:serde//SerializeError";  // TypeId(73)
 
 type "functype//core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[&mut(s.buf)]$specialized1$sroa[self.repr]" = fn(ref Array<i32>, ref "core:prelude/string.wado//String") -> ref null "core:serde//SerializeError";  // TypeId(74)
 
@@ -210,7 +210,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(81)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(82)
 
-type "functype//./opt_sroa_param_scalarizes_clone_again.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(83)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(83)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -237,10 +237,6 @@ global global:core:serde::$const_obj_18: ref Array<u8> = array.new_fixed<u8>(100
 global global:core:serde::$const_obj_21: ref Array<i32> = array.new_fixed<i32>(1, 2);
 global global:core:serde::$const_obj_25: ref Array<u8> = array.new_fixed<u8>(100, 101, 115, 99, 114, 105, 112, 116, 105, 111, 110);
 
-fn "./opt_sroa_param_scalarizes_clone_again.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./opt_sroa_param_scalarizes_clone_again.wado/$cm_export__run"() {
     let self_93: i32;
     let $sroa_$pattern_temp_0_0_28: i32;
@@ -262,7 +258,7 @@ fn "./opt_sroa_param_scalarizes_clone_again.wado/$cm_export__run"() {
     };
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./opt_sroa_param_scalarizes_clone_again.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_96(builtin::array_new<u8>(local.tee self_93($sroa_ser_buf_108.used) + 1)), 0, $sroa_ser_buf_108.repr, 0, self_93);
     builtin::array_set<u8>(line_96, self_93, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_96, self_93 + 1);
@@ -411,6 +407,10 @@ fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<core:serde/SerializeError>"(msg, value) {
@@ -1273,6 +1273,23 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
     return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/option.wado/$template_segment$core:prelude/option.wado/$tmpl$916608dc3c99bb2c"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2, 2 * self)).repr, $mv$t$s0.used);
 }
 
+fn "core:prelude/traits.wado/core:serde/SerializeErrorKind^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]"(self, f) {
+    let $sroa_$sroa_$tuple_0_0_38_case_name_41: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_39_case_name_43: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_38_case_name_41 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("UnsupportedValue"), used: 16 };
+    $sroa_$sroa_$tuple_0_1_39_case_name_43 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Custom"), used: 6 };
+    if self == 0 {
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("SerializeErrorKind"), used: 18 }, f);
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 }, f);
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"($sroa_$sroa_$tuple_0_0_38_case_name_41, f);
+    }
+    if self == 1 {
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("SerializeErrorKind"), used: 18 }, f);
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 }, f);
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"($sroa_$sroa_$tuple_0_1_39_case_name_43, f);
+    }
+}
+
 fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[&mut(s.buf)]"($mv$self$repr, $mv$self$used, s) {
     let new_used_23: i32;
     let new_used_53: i32;
@@ -1294,11 +1311,11 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
     builtin::array_set<u8>(local.tee $load_464(s.repr), start_24, 91);
     start_24 = 0;
     $index_2 = 0;
-    b127: block {
-        l128: loop {
+    b129: block {
+        l130: loop {
             if $index_2 >= $mv$self$used {
                 s.used = new_used_23;
-                break b127;
+                break b129;
             }
             $sroa_item_value_121 = builtin::array_get_value<i32>($mv$self$repr, $index_2);
             if start_24 > 0 {
@@ -1391,15 +1408,15 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_455(struct.new "core:prelude/string.wado//String" { repr: $load_464, used: new_used_23 }), new_used_53);
                 $load_464 = $sroa_write_back_455.repr;
             }; start_54 = new_used_23; new_used_23 = new_used_53; start_54) + $sroa_item_value_121;
-            b154: block {
-                l155: loop {
-                    break_if b154 ($sroa_item_value_121 - new_used_53) < 2;
+            b156: block {
+                l157: loop {
+                    break_if b156 ($sroa_item_value_121 - new_used_53) < 2;
                     tens = local.tee start_54(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
                     builtin::array_set<u8>($load_464, $sroa_item_value_121 - 1, (48 + start_54) - (tens * 10));
                     builtin::array_set<u8>($load_464, $sroa_item_value_121 - 2, 48 + tens);
                     $sroa_item_value_121 = $sroa_item_value_121 - 2;
                     x = q;
-                    continue l155;
+                    continue l157;
                 };
             };
             if $sroa_item_value_121 > new_used_53 {
@@ -1407,7 +1424,7 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
             }
             $index_2 = $index_2 + 1;
             s.repr = $load_464;
-            continue l128;
+            continue l130;
         };
     };
     if @unlikely(local.tee $mv$self$used(s.used + 1) > builtin::array_len(s.repr)) {
@@ -1418,23 +1435,6 @@ fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<
     s.used = $mv$self$used;
     builtin::array_set<u8>(s.repr, new_used_23, 93);
     return ref.null none;
-}
-
-fn "core:prelude/traits.wado/core:serde/SerializeErrorKind^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_38_case_name_41: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_39_case_name_43: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_38_case_name_41 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("UnsupportedValue"), used: 16 };
-    $sroa_$sroa_$tuple_0_1_39_case_name_43 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Custom"), used: 6 };
-    if self == 0 {
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("SerializeErrorKind"), used: 18 }, f);
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 }, f);
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"($sroa_$sroa_$tuple_0_0_38_case_name_41, f);
-    }
-    if self == 1 {
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("SerializeErrorKind"), used: 18 }, f);
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 }, f);
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"($sroa_$sroa_$tuple_0_1_39_case_name_43, f);
-    }
 }
 
 fn "core:serde/core:prelude/list.wado/List<i32>^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[&mut(s.buf)]$specialized1$sroa[self.repr]"(self, s) {

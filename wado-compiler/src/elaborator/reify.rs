@@ -22,17 +22,17 @@ use crate::lower::plan::value_copy::place::{is_place, is_source_place};
 use crate::lower::wide_int_literal::{create_literal, method_ref};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FqTypeName, Receiver, RefKind, TypeHead, contract_owner_name, global_init_function,
-    global_name, unchecked_twin_name,
+    FqTypeName, RefKind, TypeHead, contract_owner_name, global_init_function, global_name,
+    unchecked_twin_name,
 };
 use crate::tir::{
     self as tir, CallArg, CaptureSource, GlobalInit, InstancePattern, LetStorage, LocalFrame,
     PackWalk, ResolvedType, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase, TirExpr,
     TirExprKind, TirFlags, TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype,
     TirPattern, TirStmt, TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId,
-    assign_stmt, hoist_block, reinterpreted_value, transpose_tuple_expr,
+    assign_stmt, hoist_block, reinterpreted_value, transpose_tuple_expr, walk_loop,
 };
-use crate::tir_ownership::{self, OwnershipFacts, Root};
+use crate::tir_ownership::{self, OwnershipFacts};
 use crate::type_table::TypeTable;
 
 use super::coercion::{
@@ -54,6 +54,7 @@ use crate::ast::{AttrArg, Attribute, Visibility};
 use crate::compiler_item::{CompilerItem, Resolved};
 use crate::coverage::{CoverageMap, ProbeSite};
 use crate::defs::DefId;
+use crate::divergence;
 use crate::elaborator::assert::{MOVED, NOT_EVALUATED};
 use crate::elaborator::call::{RECEIVER, omits_a_default};
 use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields};
@@ -64,8 +65,7 @@ use crate::elaborator::sem::types::{
     DefaultSite, DesugarKind, ForOfIndexWalk, ForOfIteratorInfo, FromCallFacts, ImplFacts,
     InPlaceWalk, IndirectCallee, KeyValueCoercionFacts, ListViewConversion, LiteralCallee,
     LiteralConversion, LiteralFromCall, MethodDispatch, MethodNames, OperatorDispatch,
-    SequenceCoercionFacts, StaticMethodDispatch, dispatched_on_newtype, impl_self_layers,
-    site_params, with_body_facts,
+    SequenceCoercionFacts, StaticMethodDispatch, site_params, with_body_facts,
 };
 use crate::elaborator::stmt::{
     RefBinding, collect_pattern_bindings_with_index, remap_pattern_local,
@@ -93,25 +93,24 @@ use crate::pgo::MarkMap;
 use crate::rarity::Mark;
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
-    generic_rt_call, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
-    not_expr, ord_bool_from_cmp, ref_expr, rt_call,
+    generic_rt_call, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, not_expr,
+    ord_bool_from_cmp, rt_call,
 };
 use crate::tir::{
-    EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
-    TirParam, TirTypeParam, TypeArgMap, TypeParamId, agree_branch_types, impl_args_in_slot_order,
+    EffectRef, ExitScope, StructDef, TemplateId, TirEffectOp, TirField, TirImpl, TirParam,
+    TirTypeParam, TypeArgMap, TypeParamId, agree_branch_types, impl_args_in_slot_order,
     impl_slot_end, reinterpret,
 };
 use crate::tir::{
-    FunctionKind, FunctionRef, InlineHint, MonomorphInfo, TemplateHole, TemplateShape,
+    FrameLocals, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
-    bool_block, bool_op, deref_to_held, deref_to_layers, deref_to_matched, hold_hole, to_layers_of,
-    wrapped_reference,
+    bool_block, bool_op, deref_to_held, hold_hole, lent_as,
 };
 use crate::tir_place::{
-    PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, local_index,
-    reads_alike_later, reborrowed, source_root, strip_casts,
+    PartBinder, Step, base_through, hoist_base, hoist_place, is_literal, lend, local_index,
+    reads_alike_later, source_root, strip_casts,
 };
-use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
+use crate::tir_visitor::{TirMutVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
 
@@ -428,6 +427,56 @@ fn bare_break(span: Span) -> TirStmt {
     )
 }
 
+/// One turn of `for_of`: `pattern` takes `lent`, then `body` runs.
+fn turn_of(
+    for_of: &ast::ForOfStmt,
+    pattern: TirPattern,
+    lent: TirExpr,
+    body: TirBlock,
+) -> TirBlock {
+    let span = for_of.span;
+    let body_type = body.tail_expr().map_or(TypeTable::UNIT, |e| e.type_id);
+    let body = TirExpr::new(TirExprKind::Block(body), body_type, span);
+    let stmts = match pattern {
+        TirPattern::Binding {
+            name,
+            local_index,
+            type_id,
+        } => vec![
+            TirStmt::new(
+                TirStmtKind::Let {
+                    name,
+                    local_index,
+                    is_mut: for_of.is_mut,
+                    type_id,
+                    value: Some(lent),
+                    storage: LetStorage::Planned,
+                },
+                span,
+            ),
+            TirStmt::new(TirStmtKind::Expr(body), span),
+        ],
+        pattern => vec![TirStmt::new(
+            TirStmtKind::Expr(TirExpr::new(
+                TirExprKind::Match {
+                    expr: Box::new(lent),
+                    arms: vec![TirMatchArm {
+                        pattern,
+                        guard: None,
+                        body,
+                        span,
+                        consumes: true,
+                    }],
+                },
+                body_type,
+                span,
+            )),
+            span,
+        )],
+    };
+    TirBlock::new(stmts, span)
+}
+
 /// `if !cond { break; }`, a loop's exit test.
 fn break_unless(cond: TirExpr, cond_span: Span, span: Span) -> TirStmt {
     let neg_cond = not_expr(cond, cond_span);
@@ -559,14 +608,6 @@ struct ReifyFacts<'r, 'a> {
 impl OwnershipFacts for ReifyFacts<'_, '_> {
     fn affine(&self, ty: TypeId) -> bool {
         self.reify.tysys.is_affine(ty, self.affine_params)
-    }
-
-    fn mut_ref(&self, ty: TypeId) -> bool {
-        self.reify.tysys.type_table.borrow().is_mut_ref(ty)
-    }
-
-    fn shared_ref(&self, ty: TypeId) -> bool {
-        self.reify.tysys.type_table.borrow().ref_kind(ty) == Some(RefKind::ImmutableReference)
     }
 
     fn template(&self, ty: TypeId) -> bool {
@@ -1178,7 +1219,7 @@ impl<'a> Reify<'a> {
         self.with_ownership(
             affine_params.to_vec(),
             |this| this.reify_expr(default, ctx, Some(type_id)),
-            |value, facts| tir_ownership::mark_expr(value, Root::Stated, facts),
+            |value, facts| tir_ownership::mark_expr(value, facts),
         )
     }
 
@@ -1612,6 +1653,7 @@ impl<'a> Reify<'a> {
             local_count: ctx.local_count(),
             locals: ctx.locals.clone(),
             address_taken_locals: ctx.address_taken_locals,
+            walks: func.walks,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: extract_inline_hint_attr(&func.attrs),
@@ -1847,12 +1889,11 @@ impl<'a> Reify<'a> {
         let display_name = method_names.display;
         let mut mangled_name = method_names.mangled;
         let mut method_info = {
-            let mut info = LocalMethodName::of(
-                facts.receiver.clone(),
+            let mut info = LocalMethodName::new(
+                facts.struct_name.clone(),
                 facts.trait_name.clone(),
                 func.name.clone(),
             );
-            info.is_ref_impl = facts.is_ref_impl;
             // Carry the impl's trait type args (`impl Future<i32> for …`
             // → `[i32]`), which the method's mangled trait spells.
             info.trait_type_args.clone_from(&facts.trait_type_args);
@@ -1936,6 +1977,7 @@ impl<'a> Reify<'a> {
             local_count: ctx.local_count(),
             locals: ctx.locals.clone(),
             address_taken_locals: ctx.address_taken_locals,
+            walks: false,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
@@ -1988,7 +2030,7 @@ impl<'a> Reify<'a> {
         let initializer = self.with_ownership(
             Vec::new(),
             |this| this.reify_expr(&global_decl.initializer, &mut ctx, Some(ty)),
-            |initializer, facts| tir_ownership::mark_expr(initializer, Root::Takes, facts),
+            |initializer, facts| tir_ownership::mark_expr(initializer, facts),
         );
         let param = self.types.global_params.get(&global_decl.id).cloned();
         let span = global_decl.span;
@@ -2167,7 +2209,7 @@ impl<'a> Reify<'a> {
             let reified = tail
                 .then(|| self.reify_tail_stmt(s, ctx, expected_type, tail_value))
                 .flatten()
-                .map(|reified| reified.of_source(SourceStmt::Plain))
+                .map(TirStmt::of_source)
                 .or_else(|| self.reify_stmt(s, ctx));
             stmts.extend(reified);
         }
@@ -2242,7 +2284,8 @@ impl<'a> Reify<'a> {
     fn mark_diverging_stmts(&self, mut stmts: Vec<TirStmt>) -> Vec<TirStmt> {
         let tt = self.tysys.type_table.borrow();
         let Some(first) = stmts.iter().position(|s| {
-            matches!(&s.kind, TirStmtKind::Expr(e) if tt.is_never(e.type_id)) && traps(s)
+            matches!(&s.kind, TirStmtKind::Expr(e) if tt.is_never(e.type_id))
+                && divergence::tir_stmt_traps(s)
         }) else {
             return stmts;
         };
@@ -2282,7 +2325,6 @@ impl<'a> Reify<'a> {
             None
         };
         let scrutinee = self.reify_expr(value_ast, ctx, annotated_type);
-        scrutinee.mark(|marks| marks.kept = true);
         let scrutinee_type = scrutinee.type_id;
 
         // Reify the else block before the pattern bindings enter scope: the
@@ -2415,7 +2457,7 @@ impl<'a> Reify<'a> {
                     .as_ref()
                     .map(|e| self.reify_expr(e, ctx, Some(ctx.return_type)));
                 let kind = match (ret_stmt.keyword, value) {
-                    (ast::ReturnKeyword::Yield, Some(value)) => TirStmtKind::Yield { value },
+                    (ast::ReturnKeyword::Yield, Some(value)) => yield_of(value),
                     (_, value) => TirStmtKind::Return { value },
                 };
                 TirStmt::new(kind, ret_stmt.span)
@@ -2518,11 +2560,7 @@ impl<'a> Reify<'a> {
                 unreachable!("reify skips a body with a syntax error")
             }
         };
-        Some(reified.of_source(if matches!(stmt, ast::Stmt::Let(_)) {
-            SourceStmt::Let
-        } else {
-            SourceStmt::Plain
-        }))
+        Some(reified.of_source())
     }
 
     /// Reify `let pat[: T] = expr;`.
@@ -2586,11 +2624,6 @@ impl<'a> Reify<'a> {
                 )
         });
         let value = self.reify_expr(ast_value, ctx, annotated_type);
-        let taken = annotated_type.is_none() && simple_binding_id.is_some();
-        value.mark(|marks| {
-            marks.kept = true;
-            marks.taken = taken;
-        });
         let type_id = annotated_type.unwrap_or(value.type_id);
 
         match &let_stmt.pattern {
@@ -2623,7 +2656,9 @@ impl<'a> Reify<'a> {
                 )
             }
             ast::Pattern::Wildcard => {
-                // `let _ = expr;` discards. Lower as an Expr stmt.
+                // `let _ = expr;` takes the value and drops it, where the
+                // statement `expr;` leaves a place its owner's.
+                value.mark(|marks| marks.taken = true);
                 TirStmt::new(TirStmtKind::Expr(value), let_stmt.span)
             }
             ast::Pattern::Tuple(_, _)
@@ -2702,34 +2737,9 @@ impl<'a> Reify<'a> {
                 expected_type
             },
         );
-        if let ast::Expr::Unary(unary) = expr
-            && matches!(unary.op, ast::UnaryOp::Ref | ast::UnaryOp::MutRef)
-            && matches!(unary.expr, ast::Expr::Index(_))
-        {
-            // `&mut xs[i]` reifies to the accessor lending the element, or to
-            // a reborrow of what it lends.
-            let lent = match &tir.kind {
-                TirExprKind::Unary {
-                    op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                    ..
-                } => reborrowed(&tir),
-                TirExprKind::FieldAccess { .. } => None,
-                _ => Some(&tir),
-            };
-            if let Some(lent) = lent {
-                lent.mark(|marks| marks.element = true);
-            }
-        }
         let span = tir.span;
-        if let Some(ListViewConversion {
-            view,
-            depth,
-            answering,
-        }) = conversion
-        {
-            let tt = self.tysys.type_table.borrow();
-            let layers = tt.spelled_ref_depth(tir.type_id) - depth;
-            let tir = deref_to_layers(tir, layers, &tt);
+        if let Some(ListViewConversion { view, answering }) = conversion {
+            let tir = deref_to_held(tir, &self.tysys.type_table.borrow());
             return TirExpr::new(
                 TirExprKind::ListViewOf {
                     value: Box::new(tir),
@@ -2944,9 +2954,16 @@ impl<'a> Reify<'a> {
                     }
                 }
 
-                if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef) {
+                let lends = match op {
+                    TirUnaryOp::Ref => Some(RefKind::ImmutableReference),
+                    TirUnaryOp::MutRef => Some(RefKind::Mut),
+                    TirUnaryOp::Neg | TirUnaryOp::Not | TirUnaryOp::BitNot | TirUnaryOp::Deref => {
+                        None
+                    }
+                };
+                if let Some(kind) = lends {
                     let type_table = self.tysys.type_table.borrow();
-                    return reference_to(op, inner, recorded_type, span, &type_table, ctx);
+                    return reference_to(kind, inner, recorded_type, span, &type_table, ctx);
                 }
                 TirExpr::new(
                     TirExprKind::Unary {
@@ -2983,7 +3000,9 @@ impl<'a> Reify<'a> {
             ast::Expr::Range(range) => self.reify_range(range, ctx),
             ast::Expr::TemplateString(template) => self.reify_template_string(template, ctx),
             ast::Expr::TaggedTemplate(tagged) => {
-                self.reify_tagged_template(tagged, ctx, recorded_type)
+                self.lending_place(expr, recorded_type, |this, call_type| {
+                    this.reify_tagged_template(tagged, ctx, call_type)
+                })
             }
             ast::Expr::Matches(m) => self.reify_matches(m, ctx),
             ast::Expr::CompoundAssign(compound) => self.reify_compound_assign(compound, ctx),
@@ -3386,13 +3405,17 @@ impl<'a> Reify<'a> {
     /// The `Inspect` text of `value`, which is read where it lies. The `&` is
     /// not recorded in `address_taken_locals`: the report only reads, so a slot
     /// needs no cell to be written through.
+    ///
+    /// A slot of a lend, `f(&x)`'s argument, reports the place it lends.
     fn inspect_slot(&self, value: TirExpr, string_type: TypeId, span: Span) -> TirExpr {
+        let value = deref_to_held(value, &self.tysys.type_table.borrow());
         let ty = value.type_id;
         let by_ref =
             self.tysys.carries_affine(ty) || self.tysys.type_table.borrow().hole_held_by_ref(ty);
         let (item, arg) = if by_ref {
             let ref_type = self.tysys.type_table.borrow_mut().make_ref(ty);
-            (CompilerItem::InspectSlot, ref_expr(value, ref_type, span))
+            let lent = lend(RefKind::ImmutableReference, value, ref_type, span);
+            (CompilerItem::InspectSlot, lent)
         } else {
             (CompilerItem::InspectSlotValue, value)
         };
@@ -3660,6 +3683,7 @@ impl<'a> Reify<'a> {
         match self.ann_desugars(for_of.id) {
             Some(DesugarKind::ForOfTuple) => self.reify_tuple_for_of(for_of, ctx),
             Some(DesugarKind::ForOfVariadic) => self.reify_variadic_for_of(for_of, ctx),
+            Some(DesugarKind::ForOfWalk) => self.reify_walk_for_of(for_of, ctx),
             Some(DesugarKind::ForOfNever) => {
                 let (iterable, _) = split_enumerate(&for_of.iterable);
                 let iterable = self.reify_expr(iterable, ctx, None);
@@ -3696,20 +3720,13 @@ impl<'a> Reify<'a> {
         info: ForOfIteratorInfo,
     ) -> TirStmt {
         let span = for_of.span;
-        let mut frame = ctx.enter_loop();
-        let ctx = &mut *frame;
         let unique_id = ctx.fresh_serial();
         let iter_var = minted_name("iter", unique_id);
         let label = minted_name("for_of", unique_id);
 
-        let mut operand = self.reify_expr(&for_of.iterable, ctx, None);
-        if operand.type_id != info.operand_type {
-            operand = self.unwrapped_reference(operand);
-            assert_eq!(
-                operand.type_id, info.operand_type,
-                "only a newtype over a reference walks as another type"
-            );
-        }
+        let operand = self.reify_expr(&for_of.iterable, ctx, None);
+        let mut frame = ctx.enter_loop();
+        let ctx = &mut *frame;
         let iter_type = info.iter_type;
         let mut prefix = Vec::new();
         let walked = if let Some(walk) = info.in_place {
@@ -3720,7 +3737,7 @@ impl<'a> Reify<'a> {
                 }
                 InPlaceWalk::EachTurn => self.lay_out_base(ctx, operand, "walked", &mut prefix),
             };
-            tir::to_layers_of(walked, iter_type, &self.tysys.type_table.borrow())
+            tir::lent_as(walked, iter_type, &self.tysys.type_table.borrow())
         } else {
             // The loop takes what it walks, though the receiver may lend it.
             if !self.tysys.type_table.borrow().is_mut_ref(operand.type_id) {
@@ -3728,8 +3745,7 @@ impl<'a> Reify<'a> {
             }
             let walked = match &info.start {
                 Some(start) => {
-                    let receiver =
-                        self.adjust_receiver_for(operand, start.self_kind, &start.func, ctx);
+                    let receiver = self.adjust_receiver(operand, start.self_kind, ctx);
                     build_tir_method_call(
                         receiver,
                         start.func.clone(),
@@ -3766,7 +3782,7 @@ impl<'a> Reify<'a> {
 
         let ctx = &mut ctx.enter_label(label.clone());
 
-        let next_receiver = self.adjust_receiver_for(walked, info.next_self_kind, &info.next, ctx);
+        let next_receiver = self.adjust_receiver(walked, info.next_self_kind, ctx);
         let mut next_args = Vec::new();
         let (next_receiver, prelude) = self.reify_apply_receiver_defaults(
             next_receiver,
@@ -3868,6 +3884,34 @@ impl<'a> Reify<'a> {
         )
     }
 
+    /// `for let v of walk() { body }` as a [`TirStmtKind::WalkLoop`].
+    fn reify_walk_for_of(&mut self, for_of: &ast::ForOfStmt, ctx: &mut FunctionContext) -> TirStmt {
+        let span = for_of.span;
+        let place = self.reify_expr(&for_of.iterable, ctx, None);
+        let TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: call,
+        } = place.kind
+        else {
+            unreachable!("a call of a walk is the place it lends")
+        };
+        let type_id = call.type_id;
+        let mut frame = ctx.enter_loop();
+        let mut scope = frame.enter_scope();
+        let pattern =
+            self.reify_binder_pattern(&for_of.binding, type_id, for_of.is_mut, span, &mut scope);
+        let body = self.reify_block(&for_of.body, &mut scope, None);
+        let (lent, body) = if let TirPattern::Binding { local_index, .. } = pattern {
+            (local_index, body)
+        } else {
+            let name = minted_name("lent", scope.fresh_serial());
+            let lent = scope.add_local(name.clone(), type_id, false, None);
+            let read = local_ref(lent, &name, type_id);
+            (lent, turn_of(for_of, pattern, read, body))
+        };
+        TirStmt::new(walk_loop(*call, lent, Box::new(body)), span)
+    }
+
     /// `for let v of &mut c` walked by index, as `for let v of &c` is through
     /// `&`:
     ///
@@ -3886,18 +3930,14 @@ impl<'a> Reify<'a> {
         walk: ForOfIndexWalk,
     ) -> TirStmt {
         let span = for_of.span;
-        let mut frame = ctx.enter_loop();
-        let ctx = &mut *frame;
         let label = minted_name("for_of", ctx.fresh_serial());
         let mut head = Vec::new();
         let operand = self.reify_expr(&for_of.iterable, ctx, None);
-        let operand = self.unwrapped_reference(operand);
         let container = bind_fresh(ctx, "walked", operand, &mut head);
         let (_, index) = bind_mut(ctx, "index", i32_const(0), LetStorage::Planned, &mut head);
         let ctx = &mut ctx.enter_label(label.clone());
 
-        let len_receiver =
-            self.adjust_receiver_for(container.clone(), walk.len.self_kind, &walk.len.func, ctx);
+        let len_receiver = self.adjust_receiver(container.clone(), walk.len.self_kind, ctx);
         let len = build_tir_method_call(
             len_receiver,
             walk.len.func.clone(),
@@ -3933,49 +3973,10 @@ impl<'a> Reify<'a> {
             );
             (pattern, self.reify_block(&for_of.body, &mut scope, None))
         };
-        let body_type = body.tail_expr().map_or(TypeTable::UNIT, |e| e.type_id);
-        let body = TirExpr::new(TirExprKind::Block(body), body_type, span);
-        let bound = match pattern {
-            TirPattern::Binding {
-                name,
-                local_index,
-                type_id,
-            } => vec![
-                TirStmt::new(
-                    TirStmtKind::Let {
-                        name,
-                        local_index,
-                        is_mut: for_of.is_mut,
-                        type_id,
-                        value: Some(lent),
-                        storage: LetStorage::Planned,
-                    },
-                    span,
-                ),
-                TirStmt::new(TirStmtKind::Expr(body), span),
-            ],
-            pattern => vec![TirStmt::new(
-                TirStmtKind::Expr(TirExpr::new(
-                    TirExprKind::Match {
-                        expr: Box::new(lent),
-                        arms: vec![TirMatchArm {
-                            pattern,
-                            guard: None,
-                            body,
-                            span,
-                            consumes: true,
-                        }],
-                    },
-                    body_type,
-                    span,
-                )),
-                span,
-            )],
-        };
         turn.push(TirStmt::new(
             TirStmtKind::LabeledBlock {
                 label: turn_label,
-                block: TirBlock::new(bound, span),
+                block: turn_of(for_of, pattern, lent, body),
             },
             span,
         ));
@@ -4015,7 +4016,6 @@ impl<'a> Reify<'a> {
 
         let (actual_iterable, is_enumerate) = split_enumerate(&for_of.iterable);
         let iterable = self.reify_expr(actual_iterable, ctx, None);
-        let iterable = self.unwrapped_reference(iterable);
         let tuple_type_id = iterable.type_id;
         // Look through a `&`/`&mut` wrapper: `for v of &tuple` binds each
         // element by reference (`&T_k`), mirroring `resolve_tuple_for_of`.
@@ -4391,10 +4391,9 @@ impl<'a> Reify<'a> {
         let span = f.span;
         let body_label = for_body_label(ctx.fresh_serial());
 
-        let mut frame = ctx.enter_loop();
-        let ctx = &mut frame.enter_scope();
-
-        let init = f.init.as_ref().and_then(|init| self.reify_stmt(init, ctx));
+        let mut scope = ctx.enter_scope();
+        let init = (f.init.as_ref()).and_then(|init| self.reify_stmt(init, &mut scope));
+        let ctx = &mut scope.enter_loop();
 
         // An always-true condition tests nothing: only a `break` leaves.
         let condition = f.condition.as_ref().filter(|c| !c.is_always_true());
@@ -4492,9 +4491,9 @@ impl<'a> Reify<'a> {
             if self.is_affine_type(tir.type_id) {
                 let (span, type_id) = (tir.span, tir.type_id);
                 let ref_type = self.tysys.type_table.borrow_mut().make_ref(type_id);
-                tir = ref_expr(tir, ref_type, span);
+                tir = lend(RefKind::ImmutableReference, tir, ref_type, span);
             }
-            TirStmt::new(TirStmtKind::Expr(tir), u.span()).of_source(SourceStmt::Plain)
+            TirStmt::new(TirStmtKind::Expr(tir), u.span()).of_source()
         })
     }
 
@@ -4719,16 +4718,6 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// `expr` as the reference it is represented as, where its type is a
-    /// newtype over one; itself otherwise.
-    fn unwrapped_reference(&self, expr: TirExpr) -> TirExpr {
-        if self.tysys.wraps_reference(expr.type_id) {
-            wrapped_reference(expr, &self.tysys.type_table.borrow())
-        } else {
-            expr
-        }
-    }
-
     /// The trait-method call `left.method(right)` an operator dispatched to, each
     /// side adjusted as the method declares it.
     fn binary_operator_call(
@@ -4742,27 +4731,8 @@ impl<'a> Reify<'a> {
             !matches!(dispatch.self_kind, ast::SelfKind::MutRef),
             "a binary operator trait takes `&self`, so its receiver needs no box"
         );
-        // An impl for a reference answers a newtype over one with the
-        // reference it wraps.
-        let (left, right) = if dispatch.is_ref_impl() {
-            (
-                self.unwrapped_reference(left),
-                self.unwrapped_reference(right),
-            )
-        } else {
-            (left, right)
-        };
-        let self_layers = impl_self_layers(
-            &dispatch.function_ref,
-            left.type_id,
-            &self.tysys.type_table.borrow(),
-        );
-        let receiver = adjust_receiver_for_self_kind(
-            left,
-            dispatch.self_kind,
-            self_layers,
-            &self.tysys.type_table,
-        );
+        let receiver =
+            adjust_receiver_for_self_kind(left, dispatch.self_kind, &self.tysys.type_table);
         let call_args: Vec<CallArg> = std::iter::once(right)
             .zip(dispatch.arg_ref_wraps.iter().copied())
             .map(|(arg, wrap)| {
@@ -4772,14 +4742,7 @@ impl<'a> Reify<'a> {
                         .type_table
                         .borrow_mut()
                         .intern(ResolvedType::Ref(arg.type_id));
-                    TirExpr::new(
-                        TirExprKind::Unary {
-                            op: TirUnaryOp::Ref,
-                            expr: Box::new(arg),
-                        },
-                        arg_ref_type,
-                        span,
-                    )
+                    lend(RefKind::ImmutableReference, arg, arg_ref_type, span)
                 } else {
                     arg
                 };
@@ -5691,7 +5654,7 @@ impl<'a> Reify<'a> {
             return;
         };
         let spelled = receiver.expr.take();
-        receiver.expr = to_layers_of(spelled, self_type, &self.tysys.type_table.borrow());
+        receiver.expr = lent_as(spelled, self_type, &self.tysys.type_table.borrow());
     }
 
     /// [`adjust_receiver_for_self_kind`] for a dispatched receiver. A
@@ -5701,52 +5664,25 @@ impl<'a> Reify<'a> {
         &self,
         receiver: TirExpr,
         self_kind: ast::SelfKind,
-        self_layers: usize,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        if self_layers == 0
-            && matches!(self_kind, ast::SelfKind::MutRef)
+        if matches!(self_kind, ast::SelfKind::MutRef)
             && self.tysys.mut_self_receiver_needs_box(receiver.type_id)
             && let TirExprKind::Local { index, .. } = &receiver.kind
         {
             ctx.address_taken_locals.insert(*index);
         }
-        adjust_receiver_for_self_kind(receiver, self_kind, self_layers, &self.tysys.type_table)
+        adjust_receiver_for_self_kind(receiver, self_kind, &self.tysys.type_table)
     }
 
-    /// [`Self::adjust_receiver`] for a call of `func`, whose impl says how many
-    /// references its `Self` holds.
-    fn adjust_receiver_for(
-        &self,
-        receiver: TirExpr,
-        self_kind: ast::SelfKind,
-        func: &FunctionRef,
-        ctx: &mut FunctionContext,
-    ) -> TirExpr {
-        let self_layers = impl_self_layers(func, receiver.type_id, &self.tysys.type_table.borrow());
-        self.adjust_receiver(receiver, self_kind, self_layers, ctx)
-    }
-
-    /// [`Self::adjust_receiver_for`] the receiver of an operator's impl. A
-    /// newtype over a reference is the reference it wraps, unless the impl is
-    /// its own.
+    /// [`Self::adjust_receiver`] for the receiver of an operator's impl.
     fn adjust_operator_receiver(
         &self,
         receiver: TirExpr,
         dispatch: &OperatorDispatch,
         ctx: &mut FunctionContext,
     ) -> TirExpr {
-        let own = dispatched_on_newtype(
-            &dispatch.function_ref,
-            receiver.type_id,
-            &self.tysys.type_table.borrow(),
-        );
-        let receiver = if own {
-            receiver
-        } else {
-            self.unwrapped_reference(receiver)
-        };
-        self.adjust_receiver_for(receiver, dispatch.self_kind, &dispatch.function_ref, ctx)
+        self.adjust_receiver(receiver, dispatch.self_kind, ctx)
     }
 
     /// `[c[i], c[j]] = [c[j], c[i]]` as `{ let $da_N = j; c.index_swap(i, $da_N) }`,
@@ -5833,7 +5769,7 @@ impl<'a> Reify<'a> {
 
         let ctx = &mut ctx.enter_scope();
         // `recv[idx] OP= v` on an `IndexAssign` type: the read
-        // (`*recv.index(idx)`) and the write (`recv.index_assign(idx, …)`) are
+        // (`recv.index(idx)`) and the write (`recv.index_assign(idx, …)`) are
         // different methods built from the same reified receiver / subscript.
         if let ast::Expr::Index(index_expr) = &compound.target
             && let Some(dispatch) = self.ann_index_assign_dispatch(index_expr.id)
@@ -6601,8 +6537,11 @@ impl<'a> Reify<'a> {
     ) -> TirExpr {
         let mut elements: Vec<TirExpr> = Vec::new();
         let mut elem_types: Vec<TypeId> = Vec::new();
-        // (local_idx, name, expr, span) for non-trivial spread operands.
-        let mut spread_bindings: Vec<(u32, String, TirExpr, Span)> = Vec::new();
+        // A spread operand is read once per element it splices, so `stmts` binds
+        // one that does more than name a local, after every element ahead of
+        // it. The first `bound` elements read such bindings.
+        let mut stmts: Vec<TirStmt> = Vec::new();
+        let mut bound = 0;
 
         for elem in &tuple_lit.elements {
             if let ast::Expr::Spread(inner, _span) = elem {
@@ -6623,7 +6562,15 @@ impl<'a> Reify<'a> {
                     ));
                     continue;
                 }
-                let spread_expr = self.reify_expr(inner, ctx, None);
+                let mut spread_expr = self.reify_expr(inner, ctx, None);
+                let binds = !matches!(spread_expr.kind, TirExprKind::Local { .. })
+                    || self.is_affine_type(spread_expr.type_id);
+                if binds {
+                    for ahead in &mut elements[bound..] {
+                        self.bind_element_ahead(ctx, ahead, &mut stmts);
+                    }
+                    spread_expr = bind_fresh(ctx, "spread", spread_expr, &mut stmts);
+                }
                 let contains_pack = self
                     .tysys
                     .type_table
@@ -6645,35 +6592,15 @@ impl<'a> Reify<'a> {
                     );
                     elements.push(TirExpr::new(
                         TirExprKind::TupleSpread {
-                            expr: Box::new(spread_expr),
+                            expr: Box::new(handed_on(spread_expr)),
                         },
                         spread_type_id,
                         elem.span(),
                     ));
                 } else if let ResolvedType::Tuple(inner_elems) = spread_type {
-                    // Concrete tuple: expand inline via FieldAccess. Bind a
-                    // non-trivial operand to a temporary for single evaluation.
-                    let spread_ref = if matches!(spread_expr.kind, TirExprKind::Local { .. })
-                        && !self.is_affine_type(spread_expr.type_id)
-                    {
-                        spread_expr
-                    } else {
-                        let spread_type_id = spread_expr.type_id;
-                        let tmp_name = minted_name("spread", ctx.fresh_serial());
-                        let tmp_idx = ctx.add_local(tmp_name.clone(), spread_type_id, false, None);
-                        spread_bindings.push((tmp_idx, tmp_name.clone(), spread_expr, elem.span()));
-                        TirExpr::new(
-                            TirExprKind::Local {
-                                index: tmp_idx,
-                                name: tmp_name,
-                            },
-                            spread_type_id,
-                            elem.span(),
-                        )
-                    };
                     for (i, &et) in inner_elems.iter().enumerate() {
                         elements.push(handed_on(tir::field_access(
-                            spread_ref.clone(),
+                            spread_expr.clone(),
                             i as u32,
                             et,
                             elem.span(),
@@ -6686,6 +6613,9 @@ impl<'a> Reify<'a> {
                     // diagnosed it; pass the operand through unchanged.
                     elem_types.push(spread_expr.type_id);
                     elements.push(spread_expr);
+                }
+                if binds {
+                    bound = elements.len();
                 }
             } else {
                 let resolved = self.reify_expr(elem, ctx, None);
@@ -6705,31 +6635,38 @@ impl<'a> Reify<'a> {
         }
 
         let tuple_type = self.tysys.type_table.borrow_mut().make_tuple(elem_types);
-        let tuple_expr = TirExpr::new(TirExprKind::TupleLiteral { elements }, tuple_type, span);
+        let literal = TirExpr::new(TirExprKind::TupleLiteral { elements }, tuple_type, span);
+        hoist_block(literal, stmts)
+    }
 
-        if spread_bindings.is_empty() {
-            tuple_expr
-        } else {
-            let mut stmts: Vec<TirStmt> = spread_bindings
-                .into_iter()
-                .map(|(idx, name, value, span)| {
-                    let type_id = value.type_id;
-                    TirStmt::new(
-                        TirStmtKind::Let {
-                            name,
-                            local_index: idx,
-                            value: Some(value),
-                            is_mut: false,
-                            type_id,
-                            storage: LetStorage::Planned,
-                        },
-                        span,
-                    )
-                })
-                .collect();
-            stmts.push(TirStmt::new(TirStmtKind::Expr(tuple_expr), span));
-            let block = TirBlock::new(stmts, span);
-            TirExpr::new(TirExprKind::Block(block), tuple_type, span)
+    /// Read `element` of a tuple literal here, ahead of a spread operand
+    /// written after it.
+    fn bind_element_ahead(
+        &self,
+        ctx: &mut FunctionContext,
+        element: &mut TirExpr,
+        stmts: &mut Vec<TirStmt>,
+    ) {
+        match &mut element.kind {
+            TirExprKind::TupleSpread { expr: local } => {
+                **local = self.hoist_once(ctx, local.take(), "spread", stmts);
+            }
+            // How many values it makes is known once it is instantiated, so a
+            // tuple holds them.
+            TirExprKind::TypePackExpansion { .. } => {
+                let span = element.span;
+                let run = element.take();
+                let type_id = self
+                    .tysys
+                    .type_table
+                    .borrow_mut()
+                    .make_tuple(vec![run.type_id]);
+                let elements = vec![run];
+                let tuple = TirExpr::new(TirExprKind::TupleLiteral { elements }, type_id, span);
+                let expr = Box::new(handed_on(bind_fresh(ctx, "spread", tuple, stmts)));
+                *element = TirExpr::new(TirExprKind::TupleSpread { expr }, type_id, span);
+            }
+            _ => *element = handed_on(self.hoist_once(ctx, element.take(), "elem", stmts)),
         }
     }
 
@@ -6865,7 +6802,6 @@ impl<'a> Reify<'a> {
             output_type,
             span,
         );
-        folded.mark(|marks| marks.folded_literal = true);
         cast(folded)
     }
 
@@ -6980,23 +6916,10 @@ impl<'a> Reify<'a> {
             };
             let handler = self.reify_expr(&binding.handler, ctx, None);
             for entry in &facts.effects {
-                // A newtype over a reference answers by its own impl, else as
-                // the reference it wraps.
-                let own = entry.impl_def.is_some_and(|block| {
-                    self.tysys
-                        .type_table
-                        .borrow()
-                        .impl_on_newtype_link(block, handler.type_id)
-                });
-                let handler = if own {
-                    handler.clone()
-                } else {
-                    self.unwrapped_reference(handler.clone())
-                };
                 bindings.push(TirHandlerBinding {
                     effect: entry.effect.clone(),
                     trait_type_args: entry.trait_type_args.clone(),
-                    handler,
+                    handler: handler.clone(),
                     handler_type: facts.handler_type,
                     impl_def: entry.impl_def,
                     span: binding.span,
@@ -7213,8 +7136,12 @@ impl<'a> Reify<'a> {
             .tysys
             .type_table
             .borrow()
-            .is_spelled_reference(receiver.type_id);
+            .is_reference(receiver.type_id);
         if lent {
+            // `xs[i].f()` writes no lend of its own: the call judges it.
+            if receiver.marks().element {
+                receiver.mark(|marks| marks.subscript = true);
+            }
             self.lay_out_base(ctx, receiver, "recv", stmts)
         } else {
             handed_on(bind_fresh(ctx, "recv", receiver, stmts))
@@ -7299,29 +7226,14 @@ impl<'a> Reify<'a> {
     }
 
     /// `&mut place`, as `&mut` written in the source takes it: a reference is
-    /// its own, and `*r` is `r`.
+    /// its own.
     fn mut_ref_of_place(&self, place: TirExpr) -> TirExpr {
-        if self
-            .tysys
-            .type_table
-            .borrow()
-            .is_spelled_reference(place.type_id)
-        {
+        if self.tysys.type_table.borrow().is_reference(place.type_id) {
             return place;
         }
-        if let TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr,
-        } = place.kind
-        {
-            return *expr;
-        }
         let (span, type_id) = (place.span, place.type_id);
-        mut_ref_expr(
-            place,
-            self.tysys.type_table.borrow_mut().make_mut_ref(type_id),
-            span,
-        )
+        let reference = self.tysys.type_table.borrow_mut().make_mut_ref(type_id);
+        lend(RefKind::Mut, place, reference, span)
     }
 
     /// Reify a `MatchExpr`. The scrutinee is walked; each arm enters
@@ -7786,7 +7698,7 @@ impl<'a> Reify<'a> {
                 other.span().location()
             ),
         };
-        deref_to_matched(value, &self.tysys.type_table.borrow())
+        deref_to_held(value, &self.tysys.type_table.borrow())
     }
 
     /// Whether `func` reads `result`'s elements out of bytes as their raw bits:
@@ -7811,9 +7723,7 @@ impl<'a> Reify<'a> {
         };
         func.module_source == *module_source
             && func.method_info.as_ref().is_some_and(|info| {
-                info.trait_name.is_none()
-                    && info.method_name == *name
-                    && info.receiver == Receiver::Type(owner.clone())
+                info.trait_name.is_none() && info.method_name == *name && info.receiver == *owner
             })
     }
 
@@ -8158,23 +8068,16 @@ impl<'a> Reify<'a> {
         // Reify emits the direct TIR shape. See WEP §"Synthetic call sites
         // stay annotation-free by design".
         if matches!(method_call.method.as_str(), "len" | "zip") {
-            // The elaborator met the tuple through the reference a newtype
-            // wraps, and through `&`/`&mut`. The receiver keeps its
-            // references for field access, which auto-derefs.
-            let receiver = self.unwrapped_reference(raw_receiver);
-            let base_type_id = self
-                .tysys
-                .type_table
-                .borrow()
-                .peel_spelled_refs(receiver.type_id);
-            let is_tuple_receiver = self.tysys.type_table.borrow().is_tuple(base_type_id);
-            if is_tuple_receiver {
+            // The elaborator met the tuple through a `&` or `&mut`, which the
+            // receiver keeps for field access, which auto-derefs.
+            let tuple_type = self.tysys.through_ref(receiver_type);
+            if self.tysys.type_table.borrow().is_tuple(tuple_type) {
                 return match method_call.method.as_str() {
                     // Lowering reads the arity, which a `..T` pack's is not
                     // until monomorphization.
                     "len" => TirExpr::new(
                         TirExprKind::TupleLen {
-                            expr: Box::new(receiver),
+                            expr: Box::new(raw_receiver),
                         },
                         TypeTable::I32,
                         method_call.span,
@@ -8184,7 +8087,7 @@ impl<'a> Reify<'a> {
                         // Bound ahead of the branch so the deferred expansion
                         // inherits it: the monomorphizer allocates no locals.
                         let mut stmts = Vec::new();
-                        let receiver = self.hoist_once(ctx, receiver, "zip", &mut stmts);
+                        let receiver = self.hoist_once(ctx, raw_receiver, "zip", &mut stmts);
                         // A concrete tuple-of-tuples transposes inline here;
                         // only a type-pack receiver defers expansion to the
                         // monomorphiser via `TupleZip`. Non-generic bodies
@@ -8195,7 +8098,7 @@ impl<'a> Reify<'a> {
                             .tysys
                             .type_table
                             .borrow()
-                            .contains_type_pack(base_type_id)
+                            .contains_type_pack(tuple_type)
                         {
                             TirExpr::new(
                                 TirExprKind::TupleZip {
@@ -8259,17 +8162,7 @@ impl<'a> Reify<'a> {
             })
             .collect();
 
-        let raw_receiver = if dispatch.through_referent {
-            wrapped_reference(raw_receiver, &self.tysys.type_table.borrow())
-        } else {
-            raw_receiver
-        };
-        let adjusted_receiver = self.adjust_receiver_for(
-            raw_receiver,
-            dispatch.self_kind,
-            &dispatch.function_ref,
-            ctx,
-        );
+        let adjusted_receiver = self.adjust_receiver(raw_receiver, dispatch.self_kind, ctx);
         let (adjusted_receiver, prelude) = self.reify_apply_receiver_defaults(
             adjusted_receiver,
             &mut args,
@@ -9207,7 +9100,7 @@ impl<'a> Reify<'a> {
             scrutinee_type,
             span,
         );
-        let scrutinee = deref_to_matched(scrutinee, &self.tysys.type_table.borrow());
+        let scrutinee = deref_to_held(scrutinee, &self.tysys.type_table.borrow());
         let test = self.binary_operator_call(dispatch, scrutinee, (**constant).clone(), span);
         TirPattern::Narrow {
             name: None,
@@ -9960,21 +9853,13 @@ impl<'a> Reify<'a> {
             && is_place(expr)
         {
             let place = self.lay_out_base(ctx, (**expr).clone(), "matched", prefix);
-            let scrutinee = mut_ref_expr(place.clone(), scrutinee.type_id, scrutinee.span);
-            return (scrutinee, place);
+            let (ty, span) = (scrutinee.type_id, scrutinee.span);
+            return (lend(RefKind::Mut, place.clone(), ty, span), place);
         }
-        // A newtype over a `&mut` is that `&mut`, as the pattern matched it.
-        let reference_type = self
-            .tysys
-            .type_table
-            .borrow()
-            .representation_head(scrutinee.type_id);
-        let ResolvedType::MutRef(pointee) = *self.tysys.type_table.borrow().get(reference_type)
-        else {
-            unreachable!("only a `&mut` scrutinee gives a binding a `&mut`")
-        };
+        let pointee = (self.tysys.type_table.borrow())
+            .mut_referent(scrutinee.type_id)
+            .expect("only a `&mut` scrutinee gives a binding a `&mut`");
         let span = scrutinee.span;
-        let scrutinee = reinterpret(scrutinee, reference_type, span);
         let reference = if matches!(scrutinee.kind, TirExprKind::Local { .. }) {
             scrutinee
         } else {
@@ -10034,7 +9919,7 @@ impl<'a> Reify<'a> {
                             local_index: h.user,
                             is_mut: h.user_is_mut,
                             type_id: ref_type,
-                            value: Some(mut_ref_expr(h.held.clone(), ref_type, span)),
+                            value: Some(lend(RefKind::Mut, h.held.clone(), ref_type, span)),
                             storage: LetStorage::Planned,
                         },
                         span,
@@ -10129,7 +10014,7 @@ impl<'a> Reify<'a> {
             let place_ref = tt.make_mut_ref(place.type_id);
             (
                 tt.make_mut_ref(payload_type),
-                mut_ref_expr(place.clone(), place_ref, span),
+                lend(RefKind::Mut, place.clone(), place_ref, span),
             )
         } else {
             (payload_type, place.clone())
@@ -10369,7 +10254,7 @@ impl TypeSystem {
             .unwrap_or_else(|| self.through_ref(dispatch.return_type))
     }
 
-    /// The trait read `*recv.index(idx)` `dispatch` records, on a receiver
+    /// The trait read `recv.index(idx)` `dispatch` records, on a receiver
     /// already adjusted to its `self_kind`; `deref_type` types the read.
     fn build_index_read_from_dispatch(
         &self,
@@ -10491,23 +10376,19 @@ fn arg_is_unannotated_closure(arg: &ast::Expr) -> bool {
     matches!(arg, ast::Expr::Closure(c) if c.params.iter().any(|p| p.ty.is_none()))
 }
 
-/// The receiver node a `self_kind` method of an impl whose `Self` holds
-/// `self_layers` references asks for, typed as the body walk's own answer
-/// ([`super::method_lookup::adjusted_receiver_type`]): the layers that answer
-/// keeps read through, and the reference it adds taken.
+/// The receiver node a `self_kind` method asks for, typed as the body walk's
+/// own answer ([`super::method_lookup::adjusted_receiver_type`]).
 fn adjust_receiver_for_self_kind(
     receiver: TirExpr,
     self_kind: ast::SelfKind,
-    self_layers: usize,
     type_table: &std::cell::RefCell<TypeTable>,
 ) -> TirExpr {
-    let target = adjusted_receiver_type(receiver.type_id, self_kind, self_layers, type_table);
-    let tt = type_table.borrow();
-    let held = tt.spelled_ref_depth(target);
-    if tt.spelled_ref_layers(receiver.type_id, held) == target {
-        return deref_to_layers(receiver, held, &tt);
+    let target = adjusted_receiver_type(receiver.type_id, self_kind, type_table);
+    if receiver.type_id == target {
+        return receiver;
     }
-    to_layers_of(deref_to_layers(receiver, held - 1, &tt), target, &tt)
+    let tt = type_table.borrow();
+    lent_as(deref_to_held(receiver, &tt), target, &tt)
 }
 
 /// What a branch of a construct yielding `recorded` is reified against: the
@@ -10832,7 +10713,9 @@ fn split_unchecked_twin(
         info.mark_unchecked();
     }
     let call = call_with_params(func, &twin, type_table);
-    let forward = if func.return_type == TypeTable::UNIT {
+    let forward = if func.walks {
+        yield_each_of(func, call)
+    } else if func.return_type == TypeTable::UNIT {
         TirStmtKind::Expr(call)
     } else {
         TirStmtKind::Return { value: Some(call) }
@@ -10843,6 +10726,37 @@ fn split_unchecked_twin(
         .stmts
         .push(TirStmt::new(forward, func.span));
     twin
+}
+
+/// `yield value;`, as written.
+fn yield_of(value: TirExpr) -> TirStmtKind {
+    let leave = Box::new(TirBlock::empty(value.span));
+    TirStmtKind::Yield { value, leave }
+}
+
+/// `for let v of call { yield v; }` in `func`, where `call` hands a walk every
+/// parameter of `func`.
+fn yield_each_of(func: &mut TirFunction, mut call: TirExpr) -> TirStmtKind {
+    let (span, type_id) = (call.span, call.type_id);
+    let TirExprKind::Call { args, .. } = &mut call.kind else {
+        unreachable!("`call_with_params` builds a call")
+    };
+    for arg in args.iter_mut() {
+        arg.expr = arg.expr.take().moved();
+    }
+    let name = minted_name("yielded", func.locals.len());
+    let mut frame = FrameLocals::Function {
+        locals: &mut func.locals,
+        local_count: &mut func.local_count,
+    };
+    let lent = frame.alloc(name.clone(), type_id, false);
+    let read = TirExprKind::Local { index: lent, name };
+    let turn = yield_of(TirExpr::new(read, type_id, span));
+    TirStmtKind::WalkLoop {
+        call,
+        lent,
+        body: Box::new(TirBlock::new(vec![TirStmt::new(turn, span)], span)),
+    }
 }
 
 /// Bind an impl's `methods` to the `contract` clauses their trait declares.
@@ -11104,30 +11018,6 @@ fn half_literal(bits: u64, ty: TypeId, span: Span) -> TirExpr {
     )
 }
 
-/// Whether every path through the `!` statement `stmt` traps: none holds a
-/// `return`, a `break` / `continue` leaving `stmt`, or a loop no `break`
-/// leaves.
-fn traps(stmt: &TirStmt) -> bool {
-    let mut finder = ExitFinder {
-        scope: ExitScope::default(),
-        found: false,
-        breaks_only: false,
-    };
-    finder.visit_stmt(stmt);
-    !finder.found
-}
-
-/// Whether a `break` in the loop body `body` leaves the loop.
-fn breaks_out(body: &TirBlock) -> bool {
-    let mut finder = ExitFinder {
-        scope: ExitScope::default(),
-        found: false,
-        breaks_only: true,
-    };
-    finder.visit_block(body);
-    finder.found
-}
-
 /// The alternatives of `pattern` with no `|` holding a binding of
 /// `held_locals`, each with the indices of the held bindings it binds, which
 /// count those met so far in `seen`. Held bindings are met in the order reify
@@ -11227,7 +11117,7 @@ fn alternatives_holding(
 /// the place would be a value the block made, dropped once the reference is
 /// used.
 fn reference_to(
-    op: TirUnaryOp,
+    kind: RefKind,
     mut place: TirExpr,
     type_id: TypeId,
     span: Span,
@@ -11243,7 +11133,7 @@ fn reference_to(
         && is_source_place(tail, type_table)
     {
         let inner = std::mem::replace(tail, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span));
-        *tail = reference_to(op, inner, type_id, span, type_table, ctx);
+        *tail = reference_to(kind, inner, type_id, span, type_table, ctx);
         place.type_id = type_id;
         return place;
     }
@@ -11255,14 +11145,7 @@ fn reference_to(
     if let TirExprKind::Local { index, .. } = &place.kind {
         ctx.address_taken_locals.insert(*index);
     }
-    TirExpr::new(
-        TirExprKind::Unary {
-            op,
-            expr: Box::new(place),
-        },
-        type_id,
-        span,
-    )
+    lend(kind, place, type_id, span)
 }
 
 /// `read`, of a local reify bound ahead of its use, marked taken: the use
@@ -11372,9 +11255,15 @@ impl TirMutVisitor for ExitStores<'_, '_> {
 
     fn visit_stmt(&mut self, stmt: &mut TirStmt) {
         match &mut stmt.kind {
-            TirStmtKind::Loop { .. } | TirStmtKind::VariadicForOf { .. } => {
+            TirStmtKind::Loop { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::VariadicForOf { .. } => {
+                let (entry, body) = stmt.kind.as_loop_mut().expect("each is a loop");
+                if let Some(entry) = entry {
+                    self.visit_expr(entry);
+                }
                 self.scope.enter_loop();
-                self.walk_stmt(stmt);
+                self.visit_block(body);
                 self.scope.leave_loop();
             }
             TirStmtKind::LabeledBlock { label, block } => {
@@ -11382,6 +11271,7 @@ impl TirMutVisitor for ExitStores<'_, '_> {
                 self.visit_block(block);
                 self.scope.leave_label();
             }
+            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
             TirStmtKind::Let { .. }
             | TirStmtKind::Expr(_)
             | TirStmtKind::Return { .. }
@@ -11403,56 +11293,6 @@ impl TirMutVisitor for ExitStores<'_, '_> {
                 self.scope.leave_label();
             }
             _ => self.walk_expr(expr),
-        }
-    }
-}
-
-struct ExitFinder {
-    scope: ExitScope,
-    found: bool,
-    /// Whether only a `break` leaving the region counts.
-    breaks_only: bool,
-}
-
-impl ExitFinder {
-    fn within_label(&mut self, label: &str, block: &TirBlock) {
-        self.scope.enter_label(label);
-        self.visit_block(block);
-        self.scope.leave_label();
-    }
-}
-
-impl TirRefVisitor for ExitFinder {
-    fn visit_stmt(&mut self, stmt: &TirStmt) {
-        self.found |= self.scope.exits(&stmt.kind)
-            && (!self.breaks_only || matches!(stmt.kind, TirStmtKind::Break { .. }));
-        match &stmt.kind {
-            TirStmtKind::Loop { body } if !self.breaks_only && !breaks_out(body) => {
-                self.found = true;
-            }
-            TirStmtKind::Loop { .. } | TirStmtKind::VariadicForOf { .. } => {
-                self.scope.enter_loop();
-                self.walk_stmt(stmt);
-                self.scope.leave_loop();
-            }
-            TirStmtKind::LabeledBlock { label, block } => self.within_label(label, block),
-            TirStmtKind::Let { .. }
-            | TirStmtKind::Expr(_)
-            | TirStmtKind::Return { .. }
-            | TirStmtKind::Yield { .. }
-            | TirStmtKind::TaskReturn { .. }
-            | TirStmtKind::If { .. }
-            | TirStmtKind::Break { .. }
-            | TirStmtKind::Continue
-            | TirStmtKind::LetDestructure { .. } => self.walk_stmt(stmt),
-        }
-    }
-
-    fn visit_expr(&mut self, expr: &TirExpr) {
-        if let TirExprKind::LabeledBlock { label, block, .. } = &expr.kind {
-            self.within_label(label, block);
-        } else {
-            self.walk_expr_in_frame(expr);
         }
     }
 }

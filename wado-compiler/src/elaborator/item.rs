@@ -688,26 +688,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         out
     }
 
-    /// `impl<T: Bound> Trait for &T` / `&mut T` — the inner type is a
-    /// parameter the caller registered.
-    fn bind_ref_target_param(
-        &mut self,
-        impl_def: DefId,
-        inner: &ast::Type,
-        impl_declared_params: &[ast::GenericParam],
-        slots: &ImplParamSlots,
-    ) -> Vec<TirTypeParam> {
-        let ast::Type::Named(named) = inner else {
-            return Vec::new();
-        };
-        let Some(index) = slots.of_name(&named.name) else {
-            return Vec::new();
-        };
-        let bounds = self.saved_param_bounds(&named.name);
-        let decl = param_decl(impl_declared_params, &named.name);
-        vec![self.bind_target_param(impl_def, &named.name, index, false, bounds, false, decl)]
-    }
-
     /// `impl<..T: Trait> Trait for [..T]` — the target's spread elements are
     /// the packs.
     fn bind_tuple_pack_params(
@@ -750,7 +730,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
         let slots = ImplParamSlots::of(impl_type, impl_declared_params);
         // However the head is spelled: `Cell<T>` and `ns::Cell<T>` write one
         // target a namespace apart.
-        let head_args = impl_target_head_args(impl_type.referent());
+        let head_args = impl_target_head_args(impl_type);
         let impl_type_params = if let Some(args) = head_args
             && !impl_is_concrete
         {
@@ -760,8 +740,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
                 ast::Type::Named(named) => {
                     self.bind_blanket_target_param(impl_def, named, impl_declared_params, &slots)
                 }
-                ast::Type::Reference(boxed) | ast::Type::MutReference(boxed) => self
-                    .bind_ref_target_param(impl_def, boxed.as_ref(), impl_declared_params, &slots),
                 ast::Type::Tuple(elements) => {
                     self.bind_tuple_pack_params(impl_def, elements, impl_declared_params, &slots)
                 }
@@ -1468,11 +1446,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             if named.contains_key(&param) {
                 continue;
             }
-            let taken = !self
-                .tysys
-                .type_table
-                .borrow()
-                .is_spelled_mut_ref(param_type)
+            let taken = !self.tysys.type_table.borrow().is_mut_ref(param_type)
                 && self.tysys.is_affine(param_type, &affine_params);
             if taken {
                 let _ = self.emit(TypeError::DefaultNamesAffineParam {
@@ -1669,6 +1643,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .insert(func.id, affine_params);
         if ctx.delivers == ReturnKeyword::Return && func.lends().is_some() {
             ctx.delivers = ReturnKeyword::Yield;
+            ctx.walks = func.walks;
         }
         if let Some(b) = func.body.as_ref() {
             self.settling_selections(Undecided::Report, |this| this.resolve_block(b, ctx, None));
@@ -1757,8 +1732,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .map(|t| frame_scope.resolve_type(t));
             frame_scope.reject_signature_annotations(&method.params, method.return_type.as_ref());
             let effects = frame_scope.resolve_effects(&method.effects);
-            let receiver =
-                frame_scope.receiver_name_of_impl(&impl_block.ty, &impl_block.type_params);
+            let receiver = frame_scope.impl_receiver_name(impl_block);
             let method_names = MethodNames {
                 display: LocalMethodName::format_local(
                     &FqTypeName::binder(&frame_scope.get_type_name(&impl_block.ty)),
@@ -1800,6 +1774,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         param_types,
                         return_type,
                         lends,
+                        walks: method.walks,
                         own_effects: own_effect_params(&method.type_params),
                     },
                     self_kind,
@@ -2503,6 +2478,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                             param_types,
                             return_type,
                             lends,
+                            walks: method.walks,
                             own_effects: own_effect_params(&method.type_params),
                         },
                         self_kind: method
@@ -2721,6 +2697,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         return_type: method.return_type.as_ref().map(|_| return_type),
                         // An operation is answered by `resume`, so it returns.
                         lends: None,
+                        walks: false,
                         own_effects: own_effect_params(&method.type_params),
                     },
                     self_kind,
@@ -2781,7 +2758,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         .find(|p| p.self_kind != ast::SelfKind::None)
                 })
                 .flatten();
-            let rejections: [(Option<Span>, &'static str); 7] = [
+            let rejections: [(Option<Span>, &'static str); 8] = [
                 (
                     method.body.as_ref().filter(|_| cm_backed).map(|b| b.span),
                     "cannot carry a default implementation: a Component Model import backs it, \
@@ -2828,6 +2805,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         .then_some(method.span),
                     "cannot declare type parameters: dispatch holds one slot per operation, \
                      not one per instantiation",
+                ),
+                (
+                    method.walks.then_some(method.span),
+                    "cannot be a walk: a handler answers it with one `resume`",
                 ),
             ];
             for (span, detail) in rejections {
@@ -2998,6 +2979,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 param_types,
                 return_type,
                 lends,
+                walks: func.walks,
                 own_effects: own_effect_params(&func.type_params),
             },
             params: func
@@ -3292,7 +3274,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if recorded_sig.is_none() {
             // The receiver is named by the module that declares it — the
             // written name alone is not an identity.
-            let receiver = scope.receiver_name_of_impl(impl_type, impl_declared_params);
+            let receiver = scope.receiver_name_of_impl(impl_type);
             scope.sem.types.method_names.insert(
                 func.id,
                 MethodNames {

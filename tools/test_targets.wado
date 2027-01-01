@@ -10,10 +10,10 @@
 //! `<changed>` holds the output of `tools/changed-code.sh`, and `<affected>` that
 //! of `wado workspace affected`. A change outside the packages reaches every
 //! target. What Rust code and the tasks read of a package is declared in
-//! `TARGETS` by hand, and `test_targets_test.wado` holds it to the Rust sources.
+//! `SHARDS` by hand, and `test_targets_test.wado` holds it to the Rust sources.
 //!
-//! The output is one `name=<JSON array>` line each for `jobs`, the jobs of
-//! `ci.yml` to run, and `targets`, their parts to run.
+//! The output is one `name=<JSON array>` line each for `shards`, the entries of
+//! `ci.yml`'s matrix to run, and `targets`, the names of every target in them.
 
 use { args, println, eprintln, exit, Environment, Exit, Stderr, Stdout } from "core:cli";
 use fs from "core:fs";
@@ -22,8 +22,6 @@ use { to_string } from "core:json";
 
 struct Target {
     name: String,
-    /// The job of `ci.yml` that runs it.
-    job: String,
     runs: Runs,
 }
 
@@ -36,33 +34,110 @@ variant Runs {
     Everything,
 }
 
-global TARGETS: List<Target> = [
-    { name: "gates", job: "test-core", runs: Everything },
-    // `cargo test`. The specification is bundled into `wado`.
+/// The targets one runner takes, in the order `ci.yml` runs them.
+struct Shard {
+    /// How `ci.yml` prepares the runner: `rust` compiles the workspace, `wado`
+    /// takes the binaries already built, and `windows` is a Windows machine.
+    setup: String,
+    targets: List<Target>,
+}
+
+/// An entry of `ci.yml`'s matrix.
+pub struct Run {
+    pub name: String,
+    pub setup: String,
+    /// The name its test results are cached under: what the shard holds however
+    /// few of its targets run, so that a rebalance starts a cache afresh.
+    pub cache: String,
+    pub targets: List<String>,
+    /// The optimization levels among `targets`.
+    pub levels: List<String>,
+}
+
+global LEVELS: List<String> = ["O0", "O1", "O2", "O3", "Os"];
+
+/// What `ci.yml` runs, balanced for a change to the compiler, which leaves no
+/// test result to reuse. The runners' concurrency cap is 20, so ten shards let
+/// two pull requests test at once. The `ci-timing` skill measures the shards; to
+/// rebalance, move a target to another one.
+global SHARDS: List<Shard> = [
     {
-        name: "rust",
-        job: "test-core",
-        runs: Reaching(
-            [
-                "docs/spec-", "package-cm-catalog/", "package-gale/", "package-gale-highlight-wado/", "package-jade/",
-                "package-wado/",
-            ],
-        ),
+        setup: "rust",
+        targets: [
+            { name: "gates", runs: Everything },
+            // `cargo test`. The specification is bundled into `wado`.
+            {
+                name: "rust",
+                runs: Reaching(
+                    [
+                        "docs/spec-", "package-cm-catalog/", "package-gale/", "package-gale-highlight-wado/",
+                        "package-jade/", "package-wado/",
+                    ],
+                ),
+            },
+        ],
     },
-    { name: "pjrt", job: "test-core", runs: Reaching(["package-loam/"]) },
-    { name: "levels", job: "test-level", runs: Everything },
-    { name: "packages", job: "test-wado", runs: Always },
-    { name: "loam", job: "test-wado", runs: Reaching(["package-loam/"]) },
-    { name: "loam-operators", job: "test-wado", runs: Reaching(["package-loam/tests/conformance/"]) },
-    { name: "gale", job: "test-gale", runs: Reaching(["package-gale/"]) },
-    { name: "windows", job: "check-windows", runs: Everything },
-    { name: "webgpu", job: "test-webgpu", runs: Reaching(["package-loam/"]) },
-    { name: "corpus", job: "test-webgpu", runs: Always },
-    // With the fuel, tidy.yml records the profile of the released package.
     {
-        name: "fuel",
-        job: "test-webgpu",
-        runs: Reaching(["benchmark/", "package-gale-highlight-html/"]),
+        setup: "wado",
+        targets: [
+            { name: "pjrt", runs: Reaching(["package-loam/"]) },
+            { name: "corpus", runs: Always },
+        ],
+    },
+    {
+        setup: "wado",
+        targets: [
+            { name: "webgpu", runs: Reaching(["package-loam/"]) },
+        ],
+    },
+    {
+        setup: "wado",
+        targets: [
+            { name: "loam-operators", runs: Reaching(["package-loam/tests/conformance/"]) },
+        ],
+    },
+    {
+        setup: "wado",
+        targets: [
+            { name: "packages", runs: Always },
+        ],
+    },
+    {
+        setup: "wado",
+        targets: [
+            { name: "gale", runs: Reaching(["package-gale/"]) },
+        ],
+    },
+    // The levels that measure the stdlib's coverage.
+    {
+        setup: "wado",
+        targets: [
+            { name: "O0", runs: Everything },
+            { name: "O3", runs: Everything },
+            { name: "playground", runs: Everything },
+        ],
+    },
+    {
+        setup: "wado",
+        targets: [
+            { name: "O1", runs: Everything },
+            { name: "O2", runs: Everything },
+        ],
+    },
+    {
+        setup: "wado",
+        targets: [
+            { name: "Os", runs: Everything },
+            // With the fuel, tidy.yml records the profile of the released package.
+            { name: "fuel", runs: Reaching(["benchmark/", "package-gale-highlight-html/"]) },
+            { name: "publish", runs: Always },
+        ],
+    },
+    {
+        setup: "windows",
+        targets: [
+            { name: "windows", runs: Everything },
+        ],
     },
 ];
 
@@ -83,7 +158,7 @@ export fn run() with (Environment, Preopens, Stdout, Stderr, Exit) {
         eprintln("usage: test_targets.wado (--all | <changed> <affected>)");
         exit(2);
     };
-    println(`jobs=${to_string(&jobs_of(&selected)).unwrap()}`);
+    println(`shards=${to_string(&runs_of(&selected)).unwrap()}`);
     println(`targets=${to_string(&selected).unwrap()}`);
 }
 
@@ -99,8 +174,10 @@ fn lines_of(path: String) -> List<String> with Preopens {
 
 pub fn every_target() -> List<String> {
     let mut names: List<String> = [];
-    for let target of &TARGETS {
-        names.push(target.name);
+    for let shard of &SHARDS {
+        for let target of &shard.targets {
+            names.push(target.name);
+        }
     }
     return names;
 }
@@ -119,14 +196,16 @@ pub fn select(changed: &List<String>, affected: &List<String>) -> List<String> {
         }
     }
     let mut names: List<String> = [];
-    for let target of &TARGETS {
-        let runs = match &target.runs {
-            _::Always => true,
-            Reaching(prefixes) => reaches(&changed, &prefixes) || reaches(&affected, &prefixes),
-            _::Everything => false,
-        };
-        if runs {
-            names.push(target.name);
+    for let shard of &SHARDS {
+        for let target of &shard.targets {
+            let runs = match &target.runs {
+                _::Always => true,
+                Reaching(prefixes) => reaches(&changed, &prefixes) || reaches(&affected, &prefixes),
+                _::Everything => false,
+            };
+            if runs {
+                names.push(target.name);
+            }
         }
     }
     return names;
@@ -150,13 +229,25 @@ fn starts_with_any(path: &String, prefixes: &List<String>) -> bool {
     return false;
 }
 
-/// The jobs that run `selected`, each once.
-pub fn jobs_of(selected: &List<String>) -> List<String> {
-    let mut jobs: List<String> = [];
-    for let target of &TARGETS {
-        if selected.contains(&target.name) && !jobs.contains(&target.job) {
-            jobs.push(target.job);
+/// The shards that hold any of `selected`, each with the ones it holds.
+pub fn runs_of(selected: &List<String>) -> List<Run> {
+    let mut runs: List<Run> = [];
+    for let i of 0..<SHARDS.len() {
+        let shard = SHARDS[i];
+        let names = shard.targets.into_iter().map(|target| target.name).collect();
+        let targets = names.into_iter().filter(|name| selected.contains(&name)).collect();
+        if targets.is_empty() {
+            continue;
         }
+        runs.push(
+            Run {
+                name: `${i + 1}/${SHARDS.len()}`,
+                setup: shard.setup,
+                cache: names.join("-"),
+                targets,
+                levels: targets.into_iter().filter(|name| LEVELS.contains(&name)).collect(),
+            },
+        );
     }
-    return jobs;
+    return runs;
 }

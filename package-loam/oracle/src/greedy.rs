@@ -20,9 +20,11 @@ pub const STEPS: usize = 32;
 /// How to feed an example's exported decoder.
 pub struct Decoder {
     pub model: PathBuf,
-    pub layers: usize,
-    /// The shape of a layer's cache before the first token.
-    pub empty_past: [i64; 4],
+    /// The graph that embeds the ids for a decoder that takes no ids: it gives
+    /// `inputs_embeds` and `per_layer_inputs`.
+    pub embedding: Option<PathBuf>,
+    /// The shape of each layer's cache before the first token.
+    pub empty_past: Vec<[i64; 4]>,
     /// The logits' last extent.
     pub vocab: i64,
     /// Whether the cache and the logits are float16.
@@ -54,40 +56,41 @@ pub fn example(name: &str) -> PathBuf {
 #[must_use]
 pub fn decoder(name: &str, export: Option<&str>) -> Decoder {
     let dir = example(name);
-    let (exports, layers, empty_past, vocab, half_exports, cache_branch): (
-        &[&str],
-        _,
-        _,
-        _,
-        &[&str],
-        _,
-    ) = match name {
-        "gemma3-270m" => (
-            &["model", "model_fp16", "model_q4", "model_q4f16"],
-            18,
-            [1, 1, 0, 256],
-            262_144,
-            &["model_fp16", "model_q4f16"],
-            false,
-        ),
-        "gpt-oss-20b" => (
-            &["model_q4f16"],
-            24,
-            [1, 8, 0, 64],
-            201_088,
-            &["model_q4f16"],
-            false,
-        ),
-        "gpt2-124m" => (
-            &["decoder_model_merged"],
-            12,
-            [1, 12, 0, 64],
-            50_257,
-            &[],
-            true,
-        ),
-        other => panic!("no decoder for the example {other}"),
-    };
+    let (exports, empty_past, vocab, half_exports, cache_branch): (&[&str], _, _, &[&str], _) =
+        match name {
+            "gemma3-270m" => (
+                &["model", "model_fp16", "model_q4", "model_q4f16"],
+                vec![[1, 1, 0, 256]; 18],
+                262_144,
+                &["model_fp16", "model_q4f16"],
+                false,
+            ),
+            "gemma4-e2b" => (
+                &["decoder_model_merged_q2f16"],
+                // Every fifth layer attends to the whole text, by wider heads.
+                (1..=15)
+                    .map(|layer| [1, 1, 0, if layer % 5 == 0 { 512 } else { 256 }])
+                    .collect(),
+                262_144,
+                &["decoder_model_merged_q2f16"],
+                false,
+            ),
+            "gpt-oss-20b" => (
+                &["model_q4f16"],
+                vec![[1, 8, 0, 64]; 24],
+                201_088,
+                &["model_q4f16"],
+                false,
+            ),
+            "gpt2-124m" => (
+                &["decoder_model_merged"],
+                vec![[1, 12, 0, 64]; 12],
+                50_257,
+                &[],
+                true,
+            ),
+            other => panic!("no decoder for the example {other}"),
+        };
     let stem = export.unwrap_or(exports[0]);
     assert!(
         exports.contains(&stem),
@@ -100,7 +103,7 @@ pub fn decoder(name: &str, export: Option<&str>) -> Decoder {
     };
     Decoder {
         model,
-        layers,
+        embedding: (name == "gemma4-e2b").then(|| dir.join("build/embed_tokens_q2f16.onnx")),
         empty_past,
         vocab,
         half: half_exports.contains(&stem),
@@ -147,6 +150,59 @@ pub fn opened(environment: &Environment, model: &Path, provider: Provider) -> Se
         .unwrap_or_else(|e| panic!("{}: {e}", model.display()))
 }
 
+/// A decoder's graph and, where it takes no ids, the graph that embeds them,
+/// which the CPU runs whatever runs the decoder: it gathers a row a token.
+pub struct Sessions {
+    decoder: Session,
+    embedding: Option<Session>,
+}
+
+impl Sessions {
+    /// The sessions of `decoder`, its graph run as `model` writes it.
+    #[must_use]
+    pub fn open(
+        environment: &Environment,
+        decoder: &Decoder,
+        model: &Path,
+        provider: Provider,
+    ) -> Sessions {
+        Sessions {
+            decoder: opened(environment, model, provider),
+            embedding: decoder
+                .embedding
+                .as_ref()
+                .map(|path| opened(environment, path, Provider::Cpu)),
+        }
+    }
+}
+
+/// The inputs that say which tokens a step runs: `fresh`, after `seen` others.
+fn token_inputs(
+    embedding: Option<&mut Session>,
+    fresh: &[i64],
+    seen: usize,
+) -> Vec<(&'static str, DynValue)> {
+    let ids = int64(fresh.to_vec());
+    let Some(session) = embedding else {
+        return vec![("input_ids", ids)];
+    };
+    let mut out = session
+        .run(ort::inputs!["input_ids" => ids])
+        .expect("onnxruntime must embed the ids");
+    let mut inputs: Vec<(&str, DynValue)> = ["inputs_embeds", "per_layer_inputs"]
+        .map(|name| (name, out.remove(name).expect("the embedding must return it")))
+        .into();
+    let positions = seen..seen + fresh.len();
+    let positions = positions.map(|p| i64::try_from(p).expect("a position fits an i64"));
+    inputs.push(("position_ids", int64(positions.collect())));
+    let kept = Tensor::from_array((Vec::<i64>::new(), vec![1i64]));
+    inputs.push((
+        "num_logits_to_keep",
+        kept.expect("onnxruntime must hold a scalar").into(),
+    ));
+    inputs
+}
+
 /// `values` as an int64 `[1, n]`.
 ///
 /// # Panics
@@ -191,7 +247,7 @@ pub fn pick(scores: &[f32]) -> (usize, f32) {
 ///
 /// Where onnxruntime cannot run the step.
 pub fn step(
-    session: &mut Session,
+    sessions: &mut Sessions,
     decoder: &Decoder,
     provider: Provider,
     fresh: &[i64],
@@ -199,13 +255,17 @@ pub fn step(
     caches: &mut Vec<DynValue>,
     extra: &[&str],
 ) -> Vec<DynValue> {
+    let tokens = token_inputs(sessions.embedding.as_mut(), fresh, seen);
+    let session = &mut sessions.decoder;
     let mut binding = session
         .create_binding()
         .expect("onnxruntime must bind a session");
     let total = seen + fresh.len();
-    binding
-        .bind_input("input_ids", &int64(fresh.to_vec()))
-        .expect("input_ids must bind");
+    for (name, value) in &tokens {
+        binding
+            .bind_input(*name, value)
+            .expect("the tokens must bind");
+    }
     binding
         .bind_input("attention_mask", &int64(vec![1; total]))
         .expect("attention_mask must bind");
@@ -217,16 +277,23 @@ pub fn step(
             .bind_input("use_cache_branch", &branch)
             .expect("use_cache_branch must bind");
     }
-    let empty: DynValue = if decoder.half {
-        Tensor::from_array((decoder.empty_past.to_vec(), Vec::<f16>::new())).map(Into::into)
-    } else {
-        Tensor::from_array((decoder.empty_past.to_vec(), Vec::<f32>::new())).map(Into::into)
+    if caches.is_empty() {
+        // A key and a value for each layer.
+        *caches = (0..2 * decoder.empty_past.len())
+            .map(|i| {
+                let shape = decoder.empty_past[i / 2].to_vec();
+                if decoder.half {
+                    Tensor::from_array((shape, Vec::<f16>::new())).map(Into::into)
+                } else {
+                    Tensor::from_array((shape, Vec::<f32>::new())).map(Into::into)
+                }
+                .expect("an empty cache must hold")
+            })
+            .collect();
     }
-    .expect("an empty cache must hold");
-    for (i, name) in cache_names(decoder, "past_key_values").iter().enumerate() {
-        binding
-            .bind_input(name, caches.get(i).unwrap_or(&empty))
-            .expect("a cache must bind");
+    let pasts = cache_names(decoder, "past_key_values");
+    for (name, cache) in pasts.iter().zip(caches.iter()) {
+        binding.bind_input(name, cache).expect("a cache must bind");
     }
     let host = memory(Provider::Cpu);
     let device = memory(provider);
@@ -265,7 +332,7 @@ pub fn step(
 
 /// `past_key_values.{l}.key` and `.value` for each layer, or `present.…`.
 fn cache_names(decoder: &Decoder, prefix: &str) -> Vec<String> {
-    (0..decoder.layers)
+    (0..decoder.empty_past.len())
         .flat_map(|l| ["key", "value"].map(|kind| format!("{prefix}.{l}.{kind}")))
         .collect()
 }
@@ -305,7 +372,7 @@ pub struct Continued {
 /// Where onnxruntime cannot run a step.
 #[must_use]
 pub fn continued(
-    session: &mut Session,
+    sessions: &mut Sessions,
     decoder: &Decoder,
     provider: Provider,
     ids: &[i64],
@@ -320,7 +387,7 @@ pub fn continued(
     let mut started = Instant::now();
     while generated.len() < STEPS && !generated.last().is_some_and(|t| ends.contains(t)) {
         let [logits] = <[DynValue; 1]>::try_from(step(
-            session,
+            sessions,
             decoder,
             provider,
             &fresh,
@@ -419,11 +486,11 @@ pub fn write_generated(environment: &Environment, g: &Generate) {
     let ids = |prompt: &str| recorded_ids(g.example, prompt);
     let model = exact(&decoder.model);
     let run = |provider: Provider| -> Vec<Continued> {
-        let mut session = opened(environment, &model, provider);
+        let mut sessions = Sessions::open(environment, &decoder, &model, provider);
         g.prompts
             .iter()
             .map(|prompt| {
-                let c = continued(&mut session, &decoder, provider, &ids(prompt), g.ends);
+                let c = continued(&mut sessions, &decoder, provider, &ids(prompt), g.ends);
                 assert!(
                     c.generated.len() >= 2,
                     "the reply to {prompt:?} ends at its first token"

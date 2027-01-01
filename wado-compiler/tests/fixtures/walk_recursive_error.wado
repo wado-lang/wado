@@ -1,0 +1,21 @@
+struct Tree { value: i32, children: List<Tree> }
+
+impl Tree {
+    fn values(&self) -> yield &i32 {
+        yield &self.value;
+        for let child of &self.children {
+            for let v of child.values() { yield &v; }
+        }
+    }
+}
+
+test {
+    let tree = Tree { value: 1, children: [Tree { value: 2, children: [] }] };
+    for let _ of tree.values() {}
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":7:26: analysis error: a walk that calls itself is not supported yet"
+}

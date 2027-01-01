@@ -19,11 +19,12 @@ use crate::hashmap;
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DeclaredHead, FunctionId, LocalMethodName, checked_name, indexed_local_name,
+    DeclaredHead, FunctionId, LocalMethodName, RefKind, checked_name, indexed_local_name,
     unchecked_twin_name,
 };
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
+use crate::tir_place::lend;
 use crate::token::{Quote, Span};
 use crate::type_table::{AnonStructId, DeclaredBound, TypeTable};
 
@@ -586,14 +587,7 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
     };
     let span = field.value.span;
     let value = field.value.take();
-    field.value = TirExpr::new(
-        TirExprKind::Unary {
-            op: TirUnaryOp::Ref,
-            expr: Box::new(value),
-        },
-        field_ty,
-        span,
-    );
+    field.value = lend(RefKind::ImmutableReference, value, field_ty, span);
     taken
 }
 
@@ -620,47 +614,10 @@ pub fn bool_block(mut stmts: Vec<TirStmt>, value: TirExpr, span: Span) -> TirExp
     )
 }
 
-/// `expr` dereferenced through every reference its type is represented as, a
-/// newtype over one cast to it first: a value of [`TypeTable::peel_refs`].
-pub fn deref_to_matched(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
-    deref_to_depth(expr, 0, type_table)
-}
-
-/// `expr` dereferenced while `pointee` answers for its type.
-fn deref_while(
-    mut expr: TirExpr,
-    type_table: &TypeTable,
-    mut pointee: impl FnMut(TypeId) -> Option<TypeId>,
-) -> TirExpr {
-    while let Some(target) = pointee(expr.type_id) {
-        expr = deref_once(expr, target, type_table);
-    }
-    expr
-}
-
-/// `*expr`, of type `target`: a newtype over a reference is cast to the
-/// reference it is represented as first, which is what a `Deref` reads.
-fn deref_once(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
-    let span = expr.span;
-    let reference = type_table.representation_head(expr.type_id);
-    TirExpr::new(
-        TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: Box::new(reinterpret(expr, reference, span)),
-        },
-        target,
-        span,
-    )
-}
-
-/// `expr` dereferenced until `layers` references remain over its pointee: how
-/// a receiver reaches the impl of its pointee through however many references
-/// hold it.
-pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
-    while type_table.spelled_ref_depth(expr.type_id) > layers {
-        let pointee = type_table
-            .spelled_ref_pointee(expr.type_id)
-            .expect("a type with a reference layer points at something");
+/// The place `expr` names: `expr` dereferenced where it is a reference, a value
+/// of [`TypeTable::peel_refs`].
+pub fn deref_to_held(mut expr: TirExpr, type_table: &TypeTable) -> TirExpr {
+    while let Some(pointee) = type_table.referent(expr.type_id) {
         let span = expr.span;
         expr = TirExpr::new(
             TirExprKind::Unary {
@@ -672,30 +629,6 @@ pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable)
         );
     }
     expr
-}
-
-/// `expr` dereferenced until `layers` references remain over its pointee, a
-/// newtype over a reference counted as that reference.
-pub fn deref_to_depth(expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
-    let mut extra = type_table
-        .reference_path(expr.type_id)
-        .0
-        .len()
-        .saturating_sub(layers);
-    deref_while(expr, type_table, |t| {
-        (extra > 0).then(|| {
-            extra -= 1;
-            type_table
-                .referent(t)
-                .expect("a type with a reference layer points at something")
-        })
-    })
-}
-
-/// `expr` dereferenced through every reference that holds what it reaches: the
-/// struct or tuple a field is read out of.
-pub fn deref_to_held(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
-    deref_while(expr, type_table, |t| type_table.referent(t))
 }
 
 /// `base.<field_index>`: a step out of the struct or tuple itself, so every
@@ -717,50 +650,18 @@ pub fn field_access(
     )
 }
 
-/// `expr` holding as many references over its pointee as `target` does: a layer
-/// too many dereferenced, a missing one taken, as a receiver spelled as the
-/// first argument of `Trait::method(recv)` is adjusted to its `self`.
-pub fn to_layers_of(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
-    let want = type_table.spelled_ref_depth(target);
-    let have = type_table.spelled_ref_depth(expr.type_id);
-    if have >= want {
-        return deref_to_layers(expr, want, type_table);
+/// `expr` lent where `target` is a reference and read where it is none, as a
+/// receiver spelled as the first argument of `Trait::method(recv)` is adjusted
+/// to its `self`. One already lent stays as it is lent.
+pub fn lent_as(expr: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
+    let Some(kind) = type_table.ref_kind(target) else {
+        return deref_to_held(expr, type_table);
+    };
+    if type_table.is_reference(expr.type_id) {
+        return expr;
     }
-    let missing: Vec<TypeId> =
-        std::iter::successors(Some(target), |&t| type_table.spelled_ref_pointee(t))
-            .take(want - have)
-            .collect();
-    missing.into_iter().rev().fold(expr, |expr, layer| {
-        let op = if type_table.is_spelled_mut_ref(layer) {
-            TirUnaryOp::MutRef
-        } else {
-            TirUnaryOp::Ref
-        };
-        let span = expr.span;
-        TirExpr::new(
-            TirExprKind::Unary {
-                op,
-                expr: Box::new(expr),
-            },
-            layer,
-            span,
-        )
-    })
-}
-
-/// The reference the newtype `expr` holds wraps (`type H = &mut T`): `expr`'s
-/// own references dereferenced away, then the newtype cast to the reference it
-/// is represented as.
-pub fn wrapped_reference(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
-    let mut expr = deref_to_layers(expr, 0, type_table);
-    while type_table.spelled_ref_pointee(expr.type_id).is_none() {
-        let ResolvedType::Newtype { base_type, .. } = *type_table.get(expr.type_id) else {
-            unreachable!("the caller passes a newtype over a reference");
-        };
-        let span = expr.span;
-        expr = reinterpret(expr, base_type, span);
-    }
-    expr
+    let span = expr.span;
+    lend(kind, expr, target, span)
 }
 
 /// A written shape a substituted one is made from, and the substitution that
@@ -1113,31 +1014,25 @@ impl MarkCell {
     const IN_PLACE: u16 = 1;
     const MOVES: u16 = 2;
     const WRITTEN: u16 = 4;
-    const EXTENDED: u16 = 8;
-    const OPERAND: u16 = 16;
-    const KEPT: u16 = 32;
-    const TAKEN: u16 = 64;
-    const ELEMENT: u16 = 128;
-    const FOLDED_LITERAL: u16 = 256;
-    const CAPTURE_BOX: u16 = 512;
-    const FORWARDED: u16 = 1024;
-    const REPORTED: u16 = 2048;
-    const ELEMENT_STORE: u16 = 4096;
-    const SUBSCRIPT: u16 = 8192;
-    const UNWRITTEN: u16 = 16384;
-    const GUARD: u16 = 32768;
+    const OPERAND: u16 = 8;
+    const TAKEN: u16 = 16;
+    const ELEMENT: u16 = 32;
+    const CAPTURE_BOX: u16 = 64;
+    const FORWARDED: u16 = 128;
+    const REPORTED: u16 = 256;
+    const ELEMENT_STORE: u16 = 512;
+    const SUBSCRIPT: u16 = 1024;
+    const UNWRITTEN: u16 = 2048;
+    const GUARD: u16 = 4096;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
             in_place: bits & Self::IN_PLACE != 0,
             moves: bits & Self::MOVES != 0,
             written: bits & Self::WRITTEN != 0,
-            extended: bits & Self::EXTENDED != 0,
             operand: bits & Self::OPERAND != 0,
-            kept: bits & Self::KEPT != 0,
             taken: bits & Self::TAKEN != 0,
             element: bits & Self::ELEMENT != 0,
-            folded_literal: bits & Self::FOLDED_LITERAL != 0,
             capture_box: bits & Self::CAPTURE_BOX != 0,
             forwarded: bits & Self::FORWARDED != 0,
             reported: bits & Self::REPORTED != 0,
@@ -1153,12 +1048,9 @@ impl MarkCell {
             (marks.in_place, Self::IN_PLACE),
             (marks.moves, Self::MOVES),
             (marks.written, Self::WRITTEN),
-            (marks.extended, Self::EXTENDED),
             (marks.operand, Self::OPERAND),
-            (marks.kept, Self::KEPT),
             (marks.taken, Self::TAKEN),
             (marks.element, Self::ELEMENT),
-            (marks.folded_literal, Self::FOLDED_LITERAL),
             (marks.capture_box, Self::CAPTURE_BOX),
             (marks.forwarded, Self::FORWARDED),
             (marks.reported, Self::REPORTED),
@@ -1206,12 +1098,11 @@ impl std::fmt::Debug for MarkCell {
     }
 }
 
-/// What lowering's ownership walk decided about one expression.
+/// What lowering decided about one expression.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ExprMarks {
-    /// An assignment, or a `List::index_assign` call, that writes into the
-    /// storage its place holds rather than repointing the place: a holder of
-    /// that storage may read it afterwards (WEP 2026-10-13).
+    /// An assignment that writes into the storage its variable holds rather
+    /// than repointing the variable: a closure is lent it.
     pub in_place: bool,
     /// A value read, a whole local's or a materialization out of an aggregate,
     /// that hands its storage over, so it needs no copy (WEP 2026-05-21).
@@ -1219,28 +1110,18 @@ pub struct ExprMarks {
     /// A by-value argument whose storage the call's evaluation may write before
     /// the callee is done with it: a confined parameter still copies it.
     pub written: bool,
-    /// A temporary a `let` keeps borrowed, which drops as the `let`'s scope
-    /// ends rather than its statement: Rust's temporary lifetime extension.
-    pub extended: bool,
     /// The value of a binding reify made to evaluate an operand once and in
     /// order, which owns nothing of its own (WEP 2026-05-26, "A binding reify
     /// makes owns nothing").
     pub operand: bool,
-    /// The initializer of a `let` the source wrote, which keeps a temporary it
-    /// borrows until the `let`'s scope ends.
-    pub kept: bool,
-    /// A value taken whatever position it stands in, a `&mut` moved rather
-    /// than reborrowed: the initializer of a `let` binding one name with no
-    /// type stated, a tuple `for`'s element, a `for`'s iterable the loop takes
-    /// though its receiver may lend it, and a read of a binding reify made
-    /// that hands its value on.
+    /// A value taken whatever position it stands in: what `let _ = value`
+    /// drops, a tuple `for`'s element, a `for`'s iterable the loop takes though
+    /// its receiver may lend it, and a read of a binding reify made that hands
+    /// its value on.
     pub taken: bool,
     /// An element a subscript reads, which its container keeps: a place in
     /// what it reads, never a temporary.
     pub element: bool,
-    /// A labeled block reify folds a literal with a spread into, member by
-    /// member: its `let` and its calls' arguments hold the literal's members.
-    pub folded_literal: bool,
     /// The `&mut` of a binding a closure captures mutably, which the closure
     /// holds and reads the binding through: the binding itself to the move
     /// check, as is the dereference of it a read in the closure spells.
@@ -1257,8 +1138,9 @@ pub struct ExprMarks {
     /// of the container only where it drops an element.
     pub element_store: bool,
     /// The accessor call lending a subscript's element, bound ahead of the
-    /// place that reads through it (`tir_place::hoist_place`). It is still the
-    /// subscript's, judged with the write through that place.
+    /// place that reads through it (`tir_place::hoist_place`) or of the call it
+    /// is the receiver of. It is still the subscript's, judged with the write
+    /// through that place or with that call.
     pub subscript: bool,
     /// A `Move` the ownership walk made of a read with no `move` written, which
     /// the move check refuses of a binding the source declares.
@@ -1350,18 +1232,6 @@ impl FunctionRef {
             template: None,
             monomorph_info: None,
             method_info: None,
-        }
-    }
-
-    /// `intrinsic` at `type_args`.
-    pub fn of_intrinsic_at(intrinsic: Intrinsic, type_args: Vec<TypeId>) -> Self {
-        Self {
-            monomorph_info: Some(MonomorphInfo {
-                generic_name: intrinsic.name().to_string(),
-                impl_type_args: type_args,
-                method_type_args: Vec::new(),
-            }),
-            ..Self::of_intrinsic(intrinsic)
         }
     }
 
@@ -1568,8 +1438,9 @@ pub enum TirExprKind {
         /// Type arguments pinned for a generic function reference (either via
         /// turbofish `identity::<i32>` or inferred from an expected `fn(...)`
         /// type at the use site). Empty for non-generic function references.
-        /// Consumed by the monomorphizer, which queues the corresponding
-        /// instantiation and rewrites `name` to the mangled form.
+        /// The monomorphizer consumes them, queuing the instantiation and
+        /// rewriting `name` to its mangled form. It leaves those of a function
+        /// with no body, which has no instance.
         type_args: Vec<TypeId>,
         /// The function declaration referenced, as [`FunctionRef::template`].
         template: Option<Box<TemplateId>>,
@@ -1683,8 +1554,9 @@ pub enum TirExprKind {
         elements: Vec<TirExpr>,
     },
 
-    /// Spread a tuple expression into an enclosing `TupleLiteral`.
-    /// Created by the elaborator for `[..expr]` syntax. Expanded by monomorphization
+    /// Spread a tuple holding a pack into an enclosing `TupleLiteral`.
+    /// Created by the elaborator for `[..expr]` syntax, over a local holding what
+    /// `expr` evaluated to. Expanded by monomorphization
     /// into individual `FieldAccess` elements once the concrete tuple arity is known.
     TupleSpread {
         expr: Box<TirExpr>,
@@ -2328,6 +2200,26 @@ impl TirBlock {
     }
 }
 
+/// The [`TirStmtKind::WalkLoop`] over `iterable`, a call of a walk. A block that
+/// evaluates something ahead of the call holds the loop in the call's place, so
+/// what it declares lasts as long as the loop.
+pub fn walk_loop(mut iterable: TirExpr, lent: u32, body: Box<TirBlock>) -> TirStmtKind {
+    if let TirExprKind::Block(block) = &mut iterable.kind {
+        let last = block.stmts.last_mut().expect("the block has a value");
+        let TirStmtKind::Expr(call) = &mut last.kind else {
+            unreachable!("the block's value is a call of a walk")
+        };
+        last.kind = walk_loop(call.take(), lent, body);
+        iterable.type_id = TypeTable::UNIT;
+        return TirStmtKind::Expr(iterable);
+    }
+    TirStmtKind::WalkLoop {
+        call: iterable,
+        lent,
+        body,
+    }
+}
+
 /// `value` after `stmts`, as a block of `value`'s type, or `value` alone when
 /// there are none.
 pub fn hoist_block(value: TirExpr, mut stmts: Vec<TirStmt>) -> TirExpr {
@@ -2365,7 +2257,7 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
         matches!(receiver.kind, TirExprKind::Local { .. }),
         "every cell reads the receiver, so reify binds it before either expansion"
     );
-    let tuple = type_table.peel_spelled_refs(receiver.type_id);
+    let tuple = type_table.peel_refs(receiver.type_id);
     let by_value = tuple == receiver.type_id;
     let transposed = type_table
         .transposed_tuple(tuple)
@@ -2437,6 +2329,30 @@ pub fn block_result_type(tt: &TypeTable, block: &TirBlock) -> TypeId {
         .unwrap_or(TypeTable::UNIT)
 }
 
+impl TirStmtKind {
+    /// Where this is a loop, what it evaluates once, ahead of its first turn,
+    /// and the block each turn runs. A bare jump in the first is one of the code
+    /// around the loop.
+    pub fn as_loop(&self) -> Option<(Option<&TirExpr>, &TirBlock)> {
+        match self {
+            Self::Loop { body } => Some((None, body)),
+            Self::WalkLoop { call, body, .. } => Some((Some(call), body)),
+            Self::VariadicForOf { iterable, body, .. } => Some((Some(iterable), body)),
+            _ => None,
+        }
+    }
+
+    /// [`Self::as_loop`], to rewrite.
+    pub fn as_loop_mut(&mut self) -> Option<(Option<&mut TirExpr>, &mut TirBlock)> {
+        match self {
+            Self::Loop { body } => Some((None, body)),
+            Self::WalkLoop { call, body, .. } => Some((Some(call), body)),
+            Self::VariadicForOf { iterable, body, .. } => Some((Some(iterable), body)),
+            _ => None,
+        }
+    }
+}
+
 /// The loops and labeled blocks a walk has entered since the region it
 /// started at: a bare `break` / `continue` inside one of the loops, and a
 /// `break L` inside `L`, stay in the region.
@@ -2462,6 +2378,8 @@ impl ExitScope {
             | TirStmtKind::TaskReturn { .. }
             | TirStmtKind::If { .. }
             | TirStmtKind::Loop { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::LeaveWalk { .. }
             | TirStmtKind::LabeledBlock { .. }
             | TirStmtKind::LetDestructure { .. }
             | TirStmtKind::VariadicForOf { .. } => false,
@@ -2532,20 +2450,10 @@ impl LetStorage {
 pub struct TirStmt {
     pub kind: TirStmtKind,
     pub span: Span,
-    /// Which of the source's statements it is, deciding what it owns of the
-    /// temporaries evaluated in it; `None` for one a desugaring adds, which
-    /// owns none. A pass that replaces a statement carries it over.
-    pub source: Option<SourceStmt>,
-}
-
-/// A statement of the source, as the owner of the temporaries evaluated in it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SourceStmt {
-    /// Owns them until it ends.
-    Plain,
-    /// A `let`, which owns them until it ends, but for the ones it keeps
-    /// borrowed: those are its scope's.
-    Let,
+    /// Whether the source writes the statement, which then owns the temporaries
+    /// evaluated in it until it ends. One a desugaring adds owns none. A pass
+    /// that replaces a statement carries it over.
+    pub written: bool,
 }
 
 impl TirStmt {
@@ -2553,14 +2461,14 @@ impl TirStmt {
         Self {
             kind,
             span,
-            source: None,
+            written: false,
         }
     }
 
     #[must_use]
-    pub fn of_source(self, source: SourceStmt) -> Self {
+    pub fn of_source(self) -> Self {
         Self {
-            source: Some(source),
+            written: true,
             ..self
         }
     }
@@ -2586,9 +2494,27 @@ pub enum TirStmtKind {
     },
     /// `yield &place;` — lends the place to the projection's caller, which
     /// runs the statements past it once its use of the place ends.
-    /// Eliminated by [`crate::projection`] before lowering.
+    /// Eliminated by [`crate::projection`] before lowering, and a walk's by
+    /// [`crate::walk`].
     Yield {
         value: TirExpr,
+        /// What a walk's caller runs where its loop leaves the walk here: the
+        /// drops of the walk's own locals. Empty in a projection, whose caller
+        /// always runs the statements past the `yield`.
+        leave: Box<TirBlock>,
+    },
+    /// `for let v of walk(args) { body }`: `call`, whose arguments are evaluated
+    /// once, then `body` with the local `lent` bound to each place it yields.
+    /// Eliminated by [`crate::walk`], as is [`Self::LeaveWalk`].
+    WalkLoop {
+        call: TirExpr,
+        lent: u32,
+        body: Box<TirBlock>,
+    },
+    /// Stands ahead of a jump out of the [`Self::WalkLoop`] that binds `lent`,
+    /// where the `leave` of the `yield` it is run from goes.
+    LeaveWalk {
+        lent: u32,
     },
     /// `task return expr;` — delivers the async task result without terminating the function.
     /// Eliminated by `synthesis::cm_binding` before lower/optimize phases.
@@ -2752,14 +2678,14 @@ pub struct RowClosing {
 /// `effects` with each variable `rows` solves replaced by its solution, and each
 /// variable in that solution in turn, each effect once. `read` sees every
 /// variable looked up; one with no solution stays as it is.
-pub fn solve_row(
+pub fn solve_row<'r>(
     effects: &[EffectRef],
-    rows: &EffectRows,
+    rows: impl Fn(RowVar) -> Option<&'r Vec<EffectRef>>,
     read: &mut impl FnMut(RowVar),
 ) -> Vec<EffectRef> {
-    fn expand(
+    fn expand<'r>(
         effects: &[EffectRef],
-        rows: &EffectRows,
+        rows: &impl Fn(RowVar) -> Option<&'r Vec<EffectRef>>,
         read: &mut impl FnMut(RowVar),
         expanded: &mut IndexSet<RowVar>,
         out: &mut Vec<EffectRef>,
@@ -2767,7 +2693,7 @@ pub fn solve_row(
         for effect in effects {
             if let Some(var) = effect.as_var() {
                 read(var);
-                if let Some(solution) = rows.get(&var) {
+                if let Some(solution) = rows(var) {
                     if expanded.insert(var) {
                         expand(solution, rows, read, expanded, out);
                     }
@@ -2780,7 +2706,7 @@ pub fn solve_row(
         }
     }
     let mut out = Vec::new();
-    expand(effects, rows, read, &mut IndexSet::default(), &mut out);
+    expand(effects, &rows, read, &mut IndexSet::default(), &mut out);
     out
 }
 
@@ -2956,7 +2882,7 @@ impl TemplateId {
         Self::Synthesized {
             module,
             name: LocalMethodName::new(
-                info.fq_base_struct_name(),
+                info.receiver.clone(),
                 info.trait_name.clone(),
                 info.method_name.clone(),
             )
@@ -3172,6 +3098,9 @@ pub struct TirFunction {
     pub method_info: Option<LocalMethodName>,
     pub params: Vec<TirParam>,
     pub return_type: TypeId,
+    /// Whether this is a walk, which yields any number of times. `return_type`
+    /// is what one `yield` lends.
+    pub walks: bool,
     /// The result an `async fn` delivers through `task return`. `None` for a
     /// non-async fn and for a synthesized wrapper. The effect checker reads it
     /// to infer signature resources.
@@ -3732,12 +3661,6 @@ impl BuiltinDeclarations {
             .is_some_and(|d| d.returns == Some(ReturnConvention::Owned))
     }
 
-    /// Whether `call` writes no struct field.
-    pub fn writes_no_field<'a>(&self, call: impl Into<DeclarationLookup<'a>>) -> bool {
-        self.get(call.into())
-            .is_some_and(BuiltinDeclaration::writes_no_field)
-    }
-
     /// Whether `call` writes nothing itself, only handing back part of an
     /// argument.
     pub fn only_aliases<'a>(&self, call: impl Into<DeclarationLookup<'a>>) -> bool {
@@ -3948,6 +3871,7 @@ impl TirFunction {
             local_count: u32::try_from(locals.len()).expect("local count fits in u32"),
             locals,
             address_taken_locals: address_taken,
+            walks: false,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
@@ -4594,9 +4518,9 @@ pub struct TirImpl {
 #[derive(Debug, Clone)]
 pub struct ClosureFunctor {
     pub module_source: ModuleSource,
-    /// Unique closure ID (matches the order closures are visited in the module)
+    /// The closure's index in the package, in the order lowering meets them.
     pub id: u32,
-    /// Name of the generated functor struct (e.g., `$Closure_0`)
+    /// Name of the generated functor struct (e.g., `$Closure_0@run`)
     pub struct_name: String,
     /// Type ID of the generated functor struct (bare struct type for definitions)
     pub struct_type_id: TypeId,

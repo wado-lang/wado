@@ -70,8 +70,9 @@ pub(super) fn field_facts(
     let mut facts = field_writes(project, type_table, exec, memo);
     let bindings = memo.bindings.refresh(project, exec, |f| {
         (!f.is_dead).then(|| {
-            let params = f.params.iter().map(|p| p.local_index);
-            Some(Bindings::of(f.body.as_ref()?, params, &[]))
+            let body = f.body.as_ref()?;
+            let params = f.params().iter().map(|p| p.local_index);
+            Some(Bindings::of(body, params, &[]))
         })?
     });
     let functions = &project.functions;
@@ -136,7 +137,7 @@ fn passed_args(
             let callee = functions[func_id.index()].borrow();
             let fields = args
                 .iter()
-                .zip(&callee.params)
+                .zip(callee.params())
                 .flat_map(|(arg, param)| {
                     bindings
                         .const_fields(body, type_table, facts, arg.expr, PARAM_FIELD_DEPTH)
@@ -151,7 +152,7 @@ fn passed_args(
                 .collect();
             let masks = args
                 .iter()
-                .zip(&callee.params)
+                .zip(callee.params())
                 .filter(|(_, param)| is_mask_type(param.type_id))
                 .filter_map(|(arg, param)| {
                     let mask = bindings.mask(body, arg.expr, &mut IndexMap::default())?;
@@ -316,7 +317,7 @@ fn returned_fields(
     if f.is_async || body.falls_through(body.root()) {
         return None;
     }
-    let owner = f.return_type;
+    let owner = f.result();
     if !matches!(
         type_table.get_pruned(owner),
         Some(ResolvedType::Struct { .. })
@@ -341,7 +342,7 @@ fn returned_fields(
             .iter()
             .filter(|field| facts.is_immutable(type_table, owner, field.field_index))
             .filter_map(|field| {
-                let held = match bindings.param_position(body, &f.params, field.value) {
+                let held = match bindings.param_position(body, f.params(), field.value) {
                     Some(position) => Returned::Arg(position),
                     None => {
                         Returned::Const(bindings.field_constant(body, type_table, field.value)?)
@@ -561,7 +562,7 @@ impl Bindings {
         type_table: &TypeTable,
         op: Operand,
     ) -> Option<ValueKind> {
-        if type_table.is_spelled_reference(operand_type(body, op)) {
+        if type_table.is_reference(operand_type(body, op)) {
             return None;
         }
         let kind = body.values.kind(self.source(body, op).as_value()?);

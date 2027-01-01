@@ -1,0 +1,62 @@
+// An assignment to an element or a field points it at the value assigned, which is a copy wherever something else holds that storage.
+
+struct P { a: i32, b: i32 }
+struct Line { from: P, to: P }
+
+fn exchange(xs: &mut List<List<i32>>, x: &mut List<i32>) {
+    [xs[0], x] = [x, xs[0]];
+    x[0] += 10;
+    xs[0][0] += 100;
+}
+
+test "a lent list exchanged with an element" {
+    let mut xs: List<List<i32>> = [[builtin::black_box(1)], [2]];
+    let mut x: List<i32> = [3];
+    exchange(&mut xs, &mut x);
+    assert x[0] == 11;
+    assert xs[0][0] == 103;
+}
+
+fn put(ps: &mut List<P>, p: &mut P) {
+    ps[0] = p;
+    p.a += 1;
+    ps[1] = ps[0];
+    ps[1].b += 1;
+}
+
+test "a lent value put into an element" {
+    let mut ps = [P { a: 1, b: 1 }, P { a: 2, b: 2 }] as List<P>;
+    let mut p = P { a: 7, b: 7 };
+    put(&mut ps, &mut p);
+    assert p.a == 8;
+    assert ps[0].a == 7 && ps[0].b == 7;
+    assert ps[1].a == 7 && ps[1].b == 8;
+}
+
+fn flatten(l: &mut Line) {
+    l.to = l.from;
+    l.to.a = 9;
+}
+
+test "a field of a lent value put into another" {
+    let mut l = Line { from: P { a: 1, b: 2 }, to: P { a: 3, b: 4 } };
+    flatten(&mut l);
+    assert l.from.a == 1 && l.to.a == 9 && l.to.b == 2;
+}
+
+test "an element walked and reassigned after" {
+    let mut ps = [P { a: 1, b: 1 }, P { a: 2, b: 2 }] as List<P>;
+    let kept = ps[0];
+    for let p of &mut ps { p = P { a: p.a * 10, b: p.b }; }
+    ps[0] = P { a: 5, b: 5 };
+    assert kept.a == 1 && ps[0].a == 5 && ps[1].a == 20;
+}
+
+test "a cell's element" {
+    let cell = Shared::new([P { a: 1, b: 1 }] as List<P>);
+    let p = cell.value[0];
+    cell.value[0] = P { a: 4, b: 4 };
+    let q = cell.value[0];
+    cell.value[0].a = 6;
+    assert p.a == 1 && q.a == 4 && cell.value[0].a == 6;
+}

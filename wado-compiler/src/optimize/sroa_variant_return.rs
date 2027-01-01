@@ -257,7 +257,7 @@ fn rebox_stragglers(
             if !func.calls_any(|id| scalarized.contains_key(id)) {
                 return false;
             }
-            let own_return = func.return_type;
+            let own_return = func.result();
             let mut body = func.body.take().expect("checked above");
             let span = func.span;
             let bound = handled_call_sites(&body, scalarized, own_return);
@@ -326,7 +326,7 @@ fn scalarized_returns(project: &NirPackage) -> IndexMap<FuncId, (TypeId, Layout)
         let Some(layout) = compute_layout(project, variant) else {
             continue;
         };
-        if layout.tuple_type == func.return_type {
+        if func.result() == layout.tuple_type {
             out.insert(key, (variant, layout));
         }
     }
@@ -812,7 +812,7 @@ fn debug_assert_call_sites_rewritten(project: &NirPackage) {
         // hole it guards opens when `nir/inline` plants a call site after
         // validation, which no hand-written source can force, and this runs
         // over every fixture in the suite.
-        let handled = handled_call_sites(body, &scalarized, func.return_type);
+        let handled = handled_call_sites(body, &scalarized, func.result());
         let stragglers = straggler_calls(body, &scalarized, &handled);
         // `straggler_calls` descends from the root, so it never sees the nodes a
         // rewrite orphaned. Those stay in the arena, and reporting them would
@@ -827,7 +827,7 @@ fn debug_assert_call_sites_rewritten(project: &NirPackage) {
         // Every `let` fed by a scalarized callee reads it as the tuple. Read off
         // the same site list as everything above, so this cannot be checking a
         // different set of bindings than the rewrite bound.
-        for site in call_sites(body, func.return_type) {
+        for site in call_sites(body, func.result()) {
             let Some(local) = site.bound_local else {
                 continue;
             };
@@ -1150,7 +1150,7 @@ fn collect_and_validate(
             continue;
         }
         let Some(key) = func.id else { continue };
-        let variant_type = func.return_type;
+        let variant_type = func.result();
         let layout = layout_cache
             .entry(variant_type)
             .or_insert_with(|| compute_layout(project, variant_type))
@@ -1200,7 +1200,7 @@ fn collect_and_validate(
                 continue;
             }
             let func = project.functions[callee.index()].borrow();
-            if !is_eligible(&func) || func.return_type != variant_type {
+            if !is_eligible(&func) || func.result() != variant_type {
                 continue;
             }
             let layout = layout_cache
@@ -1609,7 +1609,7 @@ fn invalidate_bad_call_sites(
     invalid: &mut IndexSet<FuncId>,
 ) {
     let settled = settled_locals(body);
-    let sites = call_sites(body, func.return_type);
+    let sites = call_sites(body, func.result());
     let bound: IndexMap<u32, FuncId> = sites
         .iter()
         .filter_map(|site| {
@@ -1810,8 +1810,7 @@ impl<'t> Rebind<'t> {
         if let Some(held) = tt.cell_payload(declared) {
             return (held == payload_type).then_some(Rebound::Celled { cell: declared });
         }
-        (tt.peel_spelled_refs(declared) == payload_type)
-            .then_some(Rebound::Direct { let_type: declared })
+        (tt.peel_refs(declared) == payload_type).then_some(Rebound::Direct { let_type: declared })
     }
 }
 
@@ -1865,7 +1864,7 @@ fn rewrite_callees(
         let mut func = project.functions[key.index()].borrow_mut();
         Reshape::of(&mut project.reshapes, &func).reshape_return(ReturnShape::Scalarized);
         func.scalarized_from = Some(cand.variant_type);
-        func.return_type = cand.layout.tuple_type;
+        func.set_result(cand.layout.tuple_type);
         let span = func.span;
         let Some(mut body) = func.body.take() else {
             touched.insert(key.index());
@@ -2203,7 +2202,7 @@ fn rewrite_call_sites(
         // local, so a `Rebind` taken here still describes every payload binding.
         let rebind = Rebind::new(&func, type_table);
         changed |= hoist_call_scrutinees(&mut body, &mut func, candidates, &rebind, span);
-        let mut bound = bound_temps(&body, candidates, func.return_type);
+        let mut bound = bound_temps(&body, candidates, func.result());
         // Re-check every temp: a site inherited from an earlier round never
         // passed validation, so the aliasing refusal is repeated here rather
         // than left to it. An aliased temp is not a pure destructure target, and
@@ -2294,7 +2293,7 @@ fn scalarize_variant_locals(
 fn splittable_locals(func: &NirFunction) -> impl Iterator<Item = u32> + '_ {
     (0..u32::try_from(func.locals.len()).expect("too many locals")).filter(|local| {
         !func.address_taken_locals.contains(local)
-            && !func.params.iter().any(|p| p.local_index == *local)
+            && !func.params().iter().any(|p| p.local_index == *local)
     })
 }
 

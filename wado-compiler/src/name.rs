@@ -987,23 +987,18 @@ pub fn cell_struct_name(payload: &str) -> String {
     mangle_generic_name(CELL_STRUCT, &[payload.to_string()])
 }
 
-/// The name closure `functor_id`'s functor struct is interned under.
+/// The name of the functor struct the `index`-th closure of the function
+/// `holder` is interned under, in that function's module.
 #[must_use]
-pub fn closure_functor_struct_name(functor_id: u32) -> String {
-    format!("{CLOSURE_STRUCT_PREFIX}{functor_id}")
-}
-
-/// The functor struct closure `functor_id` lowers to.
-#[must_use]
-fn closure_functor_type(module: &ModuleSource, functor_id: u32) -> FqTypeName {
-    FqTypeName::shape(module, &closure_functor_struct_name(functor_id))
+pub fn closure_functor_struct_name(holder: &str, index: u32) -> String {
+    format!("{CLOSURE_STRUCT_PREFIX}{index}@{holder}")
 }
 
 /// The `$call` triple codegen re-mangles a functor's method from.
 #[must_use]
-pub fn closure_call_method_info(module: &ModuleSource, functor_id: u32) -> LocalMethodName {
+pub fn closure_call_method_info(module: &ModuleSource, struct_name: &str) -> LocalMethodName {
     LocalMethodName::new(
-        closure_functor_type(module, functor_id),
+        FqTypeName::shape(module, struct_name),
         None,
         CLOSURE_CALL_METHOD.to_string(),
     )
@@ -1023,11 +1018,11 @@ pub fn closure_inspect_wrapper_name(module: &ModuleSource, global_id: usize) -> 
     format!("closure/{module}/{INTERNAL_PREFIX}closure_inspect_wrapper_{global_id}")
 }
 
-/// The mangled name of closure functor `functor_id`'s `$call`.
+/// The mangled name of the `$call` of the functor struct `struct_name`.
 #[must_use]
-pub fn closure_call_name(module: &ModuleSource, functor_id: u32) -> String {
+pub fn closure_call_name(module: &ModuleSource, struct_name: &str) -> String {
     LocalMethodName::format_local(
-        &closure_functor_type(module, functor_id),
+        &FqTypeName::shape(module, struct_name),
         None,
         CLOSURE_CALL_METHOD,
     )
@@ -1157,8 +1152,9 @@ pub fn functor_specialization_suffix(functors: impl IntoIterator<Item = String>)
 #[must_use]
 pub fn synthesized_module_path(dir: &str, stem: &str) -> String {
     let file = format!("{INTERNAL_PREFIX}{stem}.wado");
-    if dir.is_empty() {
-        file
+    // A root ends in its `/` already.
+    if dir.is_empty() || dir.ends_with('/') {
+        format!("{dir}{file}")
     } else {
         format!("{dir}/{file}")
     }
@@ -1604,6 +1600,18 @@ mod tests {
     }
 
     #[test]
+    fn a_synthesized_module_lies_in_its_directory() {
+        for (dir, path) in [
+            ("", "$package.wado"),
+            ("./a", "./a/$package.wado"),
+            ("/", "/$package.wado"),
+            ("D:/", "D:/$package.wado"),
+        ] {
+            assert_eq!(synthesized_module_path(dir, "package"), path);
+        }
+    }
+
+    #[test]
     fn a_test_export_names_its_member() {
         let export = test_export_name(&member_test_name(12, "$test_trap_tm5s_3_f4"));
         assert_eq!(
@@ -1629,7 +1637,7 @@ mod tests {
         let entry = interner.entry_point("main.wado");
         let body = |method: String| LocalMethodName {
             method_name: method,
-            ..closure_call_method_info(&entry, 0)
+            ..closure_call_method_info(&entry, "$Closure_0@run")
         };
         let dropped = reshaped_name("$call", &[], &["self", "x"], ReturnShape::Kept);
         let specialized = param_specialized_name("$call", 0);

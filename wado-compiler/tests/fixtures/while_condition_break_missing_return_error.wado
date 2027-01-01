@@ -1,0 +1,13 @@
+// A `break` in a loop's condition goes on past the loop, where this function
+// has nothing to return.
+
+fn first_or_nothing(stop: bool) -> i32 {
+    while (if stop { break; } else { return 1; }) {}
+}
+
+export fn run() {
+    let _ = first_or_nothing(true);
+}
+
+__DATA__
+{"compile_error": ":4:1: analysis error: function with return type 'i32' must use explicit `return`"}

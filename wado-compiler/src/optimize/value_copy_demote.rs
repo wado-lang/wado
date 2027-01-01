@@ -121,7 +121,7 @@ pub fn demote_value_copies(
             collect_sites(
                 body,
                 &list_wrapper_copies,
-                &f.params,
+                f.params(),
                 fi,
                 &mut analyzer,
                 &effects,
@@ -617,8 +617,8 @@ impl Analyzer<'_> {
     /// callee's `FuncId` (== store position).
     fn callee_mutates_self(&self, key: FuncKey) -> Option<bool> {
         let f = self.funcs.get(key.index())?.borrow();
-        let p0 = f.params.first()?;
-        Some(self.type_table.is_spelled_mut_ref(p0.type_id))
+        let p0 = f.stated_param(0)?;
+        Some(self.type_table.is_mut_ref(p0.type_id))
     }
 
     /// True when calling `key` (a `&mut self` method) cannot mutate any
@@ -797,10 +797,7 @@ impl ElementClean<'_, '_> {
                             // caller write an element whatever its own body
                             // writes, so what it returns decides too.
                             Some(true) => {
-                                !self
-                                    .analyzer
-                                    .type_table
-                                    .is_spelled_mut_ref(body.exprs[id].type_id)
+                                !self.analyzer.type_table.is_mut_ref(body.exprs[id].type_id)
                                     && self.analyzer.is_method_element_immutable(callee)
                             }
                             None => false,
@@ -1380,8 +1377,8 @@ fn is_self_derived(
             // `container_sroa` rewrites it to the builtin. Other array
             // builtins (`array_clone`, `array_new`) and every by-value return
             // (`$value_copy$T`) produce fresh storage.
-            let hands_back_ref = element_accessors.contains(func_id)
-                || tt.is_spelled_reference(body.exprs[id].type_id);
+            let hands_back_ref =
+                element_accessors.contains(func_id) || tt.is_reference(body.exprs[id].type_id);
             hands_back_ref
                 && args
                     .iter()

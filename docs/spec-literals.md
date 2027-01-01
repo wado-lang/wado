@@ -1293,7 +1293,8 @@ assert b == [1, "hello", true];
 assert c == [42, 1, "hello"];
 ```
 
-The spread expression is evaluated exactly once:
+The elements are evaluated in source order, and a spread expression exactly once
+in its turn:
 
 <!-- {"fixture":"spec_functions_type_packs.wado"} -->
 

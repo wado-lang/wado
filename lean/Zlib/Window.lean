@@ -11,8 +11,10 @@ a whole window (`Dropped`). A distance reaches at most `window` bytes back
 (section 3.2.5), so no distance the spec accepts reaches a byte that was
 dropped, and every distance it refuses it refuses either way.
 
-A run also only appends to its output (`Grows`). Both hold of each step that
-reads or writes the state, so `Steps.Closed` carries them to every run.
+A run also only appends to its output (`Grows`), and succeeds the same under a
+wider window where it succeeds under a narrower one (`Widens`). Each holds of
+each step that reads or writes the state, so `Steps.Closed` carries them to
+every run.
 -/
 
 namespace Zlib.Window
@@ -250,5 +252,65 @@ theorem grows : Closed Grows where
   copy := copy_grows
 
 theorem blocks_grows (n : Nat) : Grows (blocks n) := grows.blocks n
+
+/-! ## A wider window
+
+Only a distance reads the window, and a wider one refuses none that a narrower
+one accepts. So a run that succeeds under a window succeeds the same under any
+wider one. -/
+
+/-- `m`, where it succeeds under a window, succeeds the same under any wider one. -/
+def Widens (m : Dec α) : Prop :=
+  ∀ (input : ByteArray) (w w' : Nat) (s : State) (a : α) (t : State), w ≤ w' →
+    m ⟨input, w⟩ s = .ok a t → m ⟨input, w'⟩ s = .ok a t
+
+theorem Widens.bind {m : Dec α} {f : α → Dec β} (hm : Widens m) (hf : ∀ a, Widens (f a)) : Widens (m >>= f) := by
+  intro input w w' s b u hw h
+  rw [Dec.bind_run] at h ⊢
+  cases hr : m ⟨input, w⟩ s with
+  | ok a t => rw [hr] at h; rw [hm input w w' s a t hw hr]; exact hf a input w w' t b u hw h
+  | error e t => rw [hr] at h; cases h
+
+/-- What reads no window widens. -/
+theorem Widens.of_eq {m : Dec α} (h : ∀ input w w' s, m ⟨input, w⟩ s = m ⟨input, w'⟩ s) : Widens m :=
+  fun input w w' s _ _ _ hr => by rw [← h input w w' s]; exact hr
+
+theorem copyBack_widens (dist len : Nat) : Widens (copyBack dist len) := fun input w w' s a t hw h => by
+  unfold copyBack at h ⊢
+  simp only [Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl, pure_bind, Dec.bind_run,
+    Dec.get_run, Dec.read_run] at h ⊢
+  by_cases hc : dist > s.out.size ∨ dist > w
+  · have h1 : (decide (dist > s.out.size) || decide (dist > w)) = true := by simpa using hc
+    simp only [h1, ↓reduceIte] at h
+    cases h
+  · have h2 : (decide (dist > s.out.size) || decide (dist > w')) = false := by
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]; omega
+    have h1 : (decide (dist > s.out.size) || decide (dist > w)) = false := by simpa using hc
+    simp only [h1, Bool.false_eq_true, ↓reduceIte] at h
+    simp only [h2, Bool.false_eq_true, ↓reduceIte]
+    exact h
+
+theorem widens : Closed Widens where
+  bind := Widens.bind
+  pure _ := .of_eq fun _ _ _ _ => rfl
+  throw _ := .of_eq fun _ _ _ _ => rfl
+  align := .of_eq fun _ _ _ _ => rfl
+  bitsLeft := .of_eq fun _ _ _ _ => rfl
+  bit := .of_eq fun _ _ _ _ => by
+    simp only [bit, Dec.bind_run, Dec.read_run, Dec.modifyGet_run]
+    split <;> rfl
+  emit _ := .of_eq fun _ _ _ _ => rfl
+  copyBack := copyBack_widens
+  copy _ := .of_eq fun _ _ _ _ => by
+    simp only [copy, Dec.bind_run, Dec.read_run, Dec.get_run]
+    split <;> simp only [Dec.bind_run, Dec.set_run, Dec.throw_run]
+
+theorem blocks_widens (n : Nat) : Widens (blocks n) := widens.blocks n
+
+/-- A stream the spec decodes under a window, it decodes the same under any
+wider one. -/
+theorem inflateRun_widens {input : ByteArray} {start w w' : Nat} {st : State} (hw : w ≤ w')
+    (h : inflateRun input start w = .ok () st) : inflateRun input start w' = .ok () st :=
+  blocks_widens _ input w w' _ () st hw h
 
 end Zlib.Window

@@ -216,8 +216,10 @@ toolchain that the libraries the task builds import, those included.
   gzip members get more fuel than any input uses, so more fuel changes nothing.
 - `Extend.inflateRun_append`: a raw stream that ends within an input ends at
   the same bit, with the same output, within that input followed by any more.
-  `Extends m m'` says that wherever `m` succeeds on an input, `m'` succeeds the
-  same on that input followed by any more. `blocks_ext`, `codes_ext` and `readLengths_ext` state
+  `inflateRun_extends`: one that fails within an input for a reason other than
+  running out of it fails the same there. `Extends m m'` says that wherever `m`
+  ends on an input with a result more input cannot change (`Settled`), `m'`
+  ends the same on that input followed by any more. `blocks_ext`, `codes_ext` and `readLengths_ext` state
   it of each loop given at least as much fuel, which a longer input gives.
 - `Resume.inflateRun_rest`: a raw stream's run is `rest` from its first bit.
   `rest_head`, `codesRest_symbol`, `body_stored`, `body_dynamic` and
@@ -230,9 +232,11 @@ toolchain that the libraries the task builds import, those included.
   dropped as they decode from the whole output, but for those bytes, where
   what is left holds a whole window. `Keeps.prepend` states it as an equation.
   `blocks_grows`: a run ends, failing or not, with the output it started from
-  and more. `Steps.Closed P` says `bind` keeps `P`, and `pure`, `throw` and
-  each step that reads or writes the state have it, and `Closed.blocks`,
-  `Closed.rest` and `Closed.codesRest` carry it to every run.
+  and more. `inflateRun_widens`: a stream the spec decodes under a window, it
+  decodes the same under any wider one. `Steps.Closed P` says `bind` keeps
+  `P`, and `pure`, `throw` and each step that reads or writes the state have
+  it, and `Closed.blocks`, `Closed.rest` and `Closed.codesRest` carry it to
+  every run.
 - `Shift.shifts`: no step of a run reads input behind its position. So a run on
   input with `P` ahead of it, from a position past `P`, is the run on the input
   alone, its position moved past `P` (`Shifts.unshift`, `Result.unshift`).
@@ -502,6 +506,12 @@ toolchain that the libraries the task builds import, those included.
   stream and the input hold them together, since a piece from byte 0 is 1024
   bytes or the whole input. Short of them, the call returns nothing and pauses
   again.
+- `TranslatedInflateGzipLoop.update_gzip_ok`: one call of `update` on a
+  nonempty input, from a gzip member paused in its header (`PausedG`), reads
+  on in the header as the scan of all the input so far goes on (`gloop`), over
+  as many of its passes as the header takes. The call pauses again where the
+  scan pauses, fails where it fails, and past the header it goes on into the
+  body as `update_ok` does (`CallOutG`).
 - `Zlib.Prefix.inflateRun_prefix`: what the spec writes from an input, it
   writes as the start of what it writes from that input followed by more,
   however either run ends.
@@ -515,7 +525,9 @@ toolchain that the libraries the task builds import, those included.
   before it returned (`Fed`, `FeedOut`). Where the calls end the stream, none
   failing, all they returned is what `inflateAt` writes from all the pieces,
   however the input was split. A call fails only with an error the spec's run
-  allows, and never with `TruncatedDeflateData` (`Fails`). It needs every piece
+  allows, and never with `TruncatedDeflateData` (`Fails`). Where the spec ends
+  a stream within all the pieces, and each call's `max_output` allows all it
+  writes, no call fails and the calls end the stream. It needs every piece
   nonempty, all the input under 2^30 bytes, and the blocks the calls hand out
   to fit under 4 GiB together (`Fits`). `Fits` counts eight bytes for each byte
   a call may write, the fewer of what its `max_output` allows and what the spec
@@ -527,8 +539,21 @@ toolchain that the libraries the task builds import, those included.
   the window the header declares, cut to the one the stream allows. Before the
   header a stream is `PausedH`, past it `Fed` (`FedZ`). Where the calls end the
   stream, none failing, all they returned is what `zlibAt` writes from all the
-  pieces, wherever the header declares a window the stream allows, as it always
-  does under a `window_bits` of 15.
+  pieces. Where `zlibAt` decodes all the pieces under a window the header
+  declares within the stream's, as it always does under a `window_bits` of 15,
+  and each call's `max_output` allows all it writes, no call fails and the
+  calls end the stream.
+- `TranslatedInflateFeedGzip.update_split_gzip`: the same for a gzip member
+  `InflateStream::new` opens. A gzip header has no bound on its length, so the
+  calls may read it across any number of pieces. The spec's run is `grun`: the
+  scan of the header so far (`gloop`), and past it the blocks under the window
+  the stream allows. In its header a member is `PausedG`, past it `Fed`
+  (`FedG`). Where the calls end the member, none failing, all they returned is
+  what `gzipAt` writes from all the pieces. Where `gzipAt` decodes all the
+  pieces, and each call's `max_output` allows all it writes, no call fails and
+  the calls end the member, under a `window_bits` of 15.
+  `TranslatedInflateGzipScan.gloop_whole`: a header the spec reads within the
+  input, the scan reads whole.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),

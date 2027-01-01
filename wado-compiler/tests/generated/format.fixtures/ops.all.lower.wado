@@ -787,7 +787,7 @@ fn cm_packed_upper(packed: i32) -> i32 {
 fn "core:prelude/async.wado/WaitableSet::wait_copy"(self: &core:prelude/async.wado/WaitableSet, id: core:prelude/async.wado/ResourceId) -> i32 {
     "core:rt::cm_waitable_join"(self as i32, id);
     let record: i32 = "core:builtin::realloc"(0, 0, 4, 8);
-    "core:builtin::waitable_set_wait"("core:builtin::core:builtin/resource_handle<core:prelude/async.wado/WaitableSet>"(self), record);
+    "core:builtin::waitable_set_wait"("core:builtin::resource_handle"::<core:prelude/async.wado/WaitableSet>(self), record);
     let packed: i32 = "core:builtin::i32_load"((record + 4));
     "core:builtin::realloc"(record, 8, 4, 0);
     "core:rt::cm_waitable_leave"(id);
@@ -841,13 +841,13 @@ fn write_decimal_digits(arr: &mut Array<u8>, offset: i32, val: u64, digit_count:
         let q: u64 = (t / 100);
         let pair: i32 = (t - (q * 100)) as i32;
         let tens: i32 = (pair / 10);
-        "core:builtin::core:builtin/array_set<u8>"(arr, (pos - 1), ((48 + pair) - (tens * 10)) as u8);
-        "core:builtin::core:builtin/array_set<u8>"(arr, (pos - 2), (48 + tens) as u8);
+        "core:builtin::array_set"::<u8>(arr, (pos - 1), ((48 + pair) - (tens * 10)) as u8);
+        "core:builtin::array_set"::<u8>(arr, (pos - 2), (48 + tens) as u8);
         pos = (pos - 2);
         t = q;
     }
     if (pos > offset) {
-        "core:builtin::core:builtin/array_set<u8>"(arr, offset, (48 + (t % 10) as i32) as u8);
+        "core:builtin::array_set"::<u8>(arr, offset, (48 + (t % 10) as i32) as u8);
     }
 }
 
@@ -913,11 +913,11 @@ fn count_digits_u64(val: u64) -> i32 {
 }
 
 pub fn i32::max(a: i32, b: i32) -> i32 {
-    return "core:builtin::core:builtin/select<i32>"((a > b), a, b);
+    return "core:builtin::select"::<i32>((a > b), a, b);
 }
 
 pub fn i32::min(a: i32, b: i32) -> i32 {
-    return "core:builtin::core:builtin/select<i32>"((a < b), a, b);
+    return "core:builtin::select"::<i32>((a < b), a, b);
 }
 
 fn i32::fmt_decimal(self: &i32, f: &mut core:prelude/format.wado/Formatter) {
@@ -933,7 +933,7 @@ fn i32::fmt_into(self: &i32, f: &mut core:prelude/format.wado/Formatter) {
 }
 
 pub fn i64::min(a: i64, b: i64) -> i64 {
-    return "core:builtin::core:builtin/select<i64>"((a < b), a, b);
+    return "core:builtin::select"::<i64>((a < b), a, b);
 }
 
 pub fn i64::abs(x: i64) -> i64 {
@@ -976,7 +976,7 @@ pub fn "core:prelude/string.wado/String::new"() -> core:prelude/string.wado/Stri
 }
 
 pub fn "core:prelude/string.wado/String::with_capacity"(capacity: i32) -> core:prelude/string.wado/String {
-    return String { repr: "core:builtin::core:builtin/array_new<u8>"(capacity), used: 0 };
+    return String { repr: "core:builtin::array_new"::<u8>(capacity), used: 0 };
 }
 
 pub fn "core:prelude/string.wado/String::len"(self: &core:prelude/string.wado/String) -> i32 {
@@ -1007,8 +1007,8 @@ fn "core:prelude/string.wado/String::internal_raw_bytes_mut"(self: &mut core:pre
 }
 
 fn "core:prelude/string.wado/String::realloc_to"(self: &mut core:prelude/string.wado/String, new_capacity: i32) {
-    let mut new_repr: Array<u8> = "core:builtin::core:builtin/array_new<u8>"(new_capacity);
-    "core:builtin::core:builtin/array_copy<u8>"(&mut new_repr, 0, &self.repr, 0, self.used);
+    let mut new_repr: Array<u8> = "core:builtin::array_new"::<u8>(new_capacity);
+    "core:builtin::array_copy"::<u8>(&mut new_repr, 0, &self.repr, 0, self.used);
     self.repr = new_repr;
 }
 
@@ -1032,7 +1032,7 @@ fn "core:prelude/string.wado/String::internal_reserve_uninit"(self: &mut core:pr
 }
 
 fn "core:prelude/string.wado/String::internal_write_str_at"(self: &mut core:prelude/string.wado/String, offset: i32, s: &core:prelude/string.wado/String, n: i32) {
-    "core:builtin::core:builtin/array_copy<u8>"(&mut self.repr, offset, &s.repr, 0, n);
+    "core:builtin::array_copy"::<u8>(&mut self.repr, offset, &s.repr, 0, n);
 }
 
 fn "core:prelude/string.wado/String::internal_push_string"(self: &mut core:prelude/string.wado/String, other: &core:prelude/string.wado/String) {
@@ -1041,7 +1041,7 @@ fn "core:prelude/string.wado/String::internal_push_string"(self: &mut core:prelu
         return;
     }
     let start: i32 = self."core:prelude/string.wado/String::internal_reserve_uninit"(n);
-    "core:builtin::core:builtin/array_copy<u8>"(&mut self.repr, start, &other.repr, 0, n);
+    "core:builtin::array_copy"::<u8>(&mut self.repr, start, &other.repr, 0, n);
 }
 
 fn "core:prelude/string.wado/String::internal_push_view"(self: &mut core:prelude/string.wado/String, view: &core:prelude/string.wado/StrSlice) {
@@ -1050,7 +1050,7 @@ fn "core:prelude/string.wado/String::internal_push_view"(self: &mut core:prelude
         return;
     }
     let start: i32 = self."core:prelude/string.wado/String::internal_reserve_uninit"(n);
-    "core:builtin::core:builtin/array_copy<u8>"(&mut self.repr, start, view.repr, view.start, n);
+    "core:builtin::array_copy"::<u8>(&mut self.repr, start, view.repr, view.start, n);
 }
 
 pub fn "core:prelude/string.wado/String::push"(self: &mut core:prelude/string.wado/String, c: char) {
@@ -1117,28 +1117,28 @@ fn gc_array_to_memory(arr: &Array<u8>, src_start: i32, ptr: i32, len: i32) {
             break;
         }
         let at: i32 = (src_start + i);
-        let mut v: v128 = "core:builtin::i8x16_splat"("core:builtin::core:builtin/array_get_value<u8>"(arr, at) as i32);
-        v = "core:builtin::i8x16_replace_lane"(1, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 1)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(2, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 2)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(3, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 3)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(4, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 4)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(5, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 5)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(6, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 6)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(7, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 7)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(8, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 8)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(9, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 9)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(10, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 10)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(11, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 11)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(12, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 12)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(13, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 13)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(14, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 14)) as i32);
-        v = "core:builtin::i8x16_replace_lane"(15, v, "core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 15)) as i32);
-        "core:builtin::core:builtin/store<v128>"((ptr + i), v);
+        let mut v: v128 = "core:builtin::i8x16_splat"("core:builtin::array_get_value"::<u8>(arr, at) as i32);
+        v = "core:builtin::i8x16_replace_lane"(1, v, "core:builtin::array_get_value"::<u8>(arr, (at + 1)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(2, v, "core:builtin::array_get_value"::<u8>(arr, (at + 2)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(3, v, "core:builtin::array_get_value"::<u8>(arr, (at + 3)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(4, v, "core:builtin::array_get_value"::<u8>(arr, (at + 4)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(5, v, "core:builtin::array_get_value"::<u8>(arr, (at + 5)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(6, v, "core:builtin::array_get_value"::<u8>(arr, (at + 6)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(7, v, "core:builtin::array_get_value"::<u8>(arr, (at + 7)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(8, v, "core:builtin::array_get_value"::<u8>(arr, (at + 8)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(9, v, "core:builtin::array_get_value"::<u8>(arr, (at + 9)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(10, v, "core:builtin::array_get_value"::<u8>(arr, (at + 10)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(11, v, "core:builtin::array_get_value"::<u8>(arr, (at + 11)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(12, v, "core:builtin::array_get_value"::<u8>(arr, (at + 12)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(13, v, "core:builtin::array_get_value"::<u8>(arr, (at + 13)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(14, v, "core:builtin::array_get_value"::<u8>(arr, (at + 14)) as i32);
+        v = "core:builtin::i8x16_replace_lane"(15, v, "core:builtin::array_get_value"::<u8>(arr, (at + 15)) as i32);
+        "core:builtin::store"::<v128>((ptr + i), v);
         i = (i + 16);
     }
     if (i <= (len - 8)) {
         let at: i32 = (src_start + i);
-        let w: i64 = ((((((("core:builtin::core:builtin/array_get_value<u8>"(arr, at) as i64 | ("core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 1)) as i64 << 8)) | ("core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 2)) as i64 << 16)) | ("core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 3)) as i64 << 24)) | ("core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 4)) as i64 << 32)) | ("core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 5)) as i64 << 40)) | ("core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 6)) as i64 << 48)) | ("core:builtin::core:builtin/array_get_value<u8>"(arr, (at + 7)) as i64 << 56));
+        let w: i64 = ((((((("core:builtin::array_get_value"::<u8>(arr, at) as i64 | ("core:builtin::array_get_value"::<u8>(arr, (at + 1)) as i64 << 8)) | ("core:builtin::array_get_value"::<u8>(arr, (at + 2)) as i64 << 16)) | ("core:builtin::array_get_value"::<u8>(arr, (at + 3)) as i64 << 24)) | ("core:builtin::array_get_value"::<u8>(arr, (at + 4)) as i64 << 32)) | ("core:builtin::array_get_value"::<u8>(arr, (at + 5)) as i64 << 40)) | ("core:builtin::array_get_value"::<u8>(arr, (at + 6)) as i64 << 48)) | ("core:builtin::array_get_value"::<u8>(arr, (at + 7)) as i64 << 56));
         "core:builtin::i64_store"((ptr + i), w);
         i = (i + 8);
     }
@@ -1147,7 +1147,7 @@ fn gc_array_to_memory(arr: &Array<u8>, src_start: i32, ptr: i32, len: i32) {
             break;
         }
         $for_0_body: {
-            "core:builtin::i32_store8"((ptr + i), "core:builtin::core:builtin/array_get_value<u8>"(arr, (src_start + i)));
+            "core:builtin::i32_store8"((ptr + i), "core:builtin::array_get_value"::<u8>(arr, (src_start + i)));
         }
         i = (i + 1);
     }
@@ -1155,9 +1155,9 @@ fn gc_array_to_memory(arr: &Array<u8>, src_start: i32, ptr: i32, len: i32) {
 
 fn line_bytes(message: core:prelude/string.wado/String) -> Array<u8> {
     let len: i32 = message."core:prelude/string.wado/String::len"();
-    let mut line: Array<u8> = "core:builtin::core:builtin/array_new<u8>"((len + 1));
-    "core:builtin::core:builtin/array_copy<u8>"(&mut line, 0, message."core:prelude/string.wado/String::internal_raw_bytes"(), 0, len);
-    "core:builtin::core:builtin/array_set<u8>"(&mut line, len, 10);
+    let mut line: Array<u8> = "core:builtin::array_new"::<u8>((len + 1));
+    "core:builtin::array_copy"::<u8>(&mut line, 0, message."core:prelude/string.wado/String::internal_raw_bytes"(), 0, len);
+    "core:builtin::array_set"::<u8>(&mut line, len, 10);
     return line;
 }
 
@@ -1168,7 +1168,7 @@ pub fn debug_eprintln(message: core:prelude/string.wado/String) {
     };
     let rx: core:prelude/async.wado/Stream<u8> = $pattern_temp_0.0;
     let tx: core:prelude/async.wado/StreamWritable<u8> = $pattern_temp_0.1;
-    let written: core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>> = "core:builtin::core:builtin/call_indirect_stderr_write_via_stream<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>"($block_1: {
+    let written: core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>> = "core:builtin::call_indirect_stderr_write_via_stream"::<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>($block_1: {
         let $moved_4: core:prelude/async.wado/Stream<u8> = rx;
         rx = null;
         $moved_4;
@@ -1276,13 +1276,13 @@ fn cm_lower_list_u8(data: &Array<u8>, start: i32, len: i32) -> i64 {
 }
 
 fn handle_eq(a: core:prelude/async.wado/ExternObject, b: core:prelude/async.wado/ExternObject) -> bool {
-    if "core:builtin::core:builtin/extern_handle_is_backed<core:prelude/async.wado/ExternObject>"(a) {
-        return ("core:builtin::core:builtin/extern_handle_is_backed<core:prelude/async.wado/ExternObject>"(b) && "core:builtin::core:builtin/extern_handle_same_backing<core:prelude/async.wado/ExternObject>"(a, b));
+    if "core:builtin::extern_handle_is_backed"::<core:prelude/async.wado/ExternObject>(a) {
+        return ("core:builtin::extern_handle_is_backed"::<core:prelude/async.wado/ExternObject>(b) && "core:builtin::extern_handle_same_backing"::<core:prelude/async.wado/ExternObject>(a, b));
     }
-    if "core:builtin::core:builtin/extern_handle_is_backed<core:prelude/async.wado/ExternObject>"(b) {
+    if "core:builtin::extern_handle_is_backed"::<core:prelude/async.wado/ExternObject>(b) {
         return false;
     }
-    return "core:builtin::core:builtin/extern_handle_host_same<core:prelude/async.wado/ExternObject>"(a, b);
+    return "core:builtin::extern_handle_host_same"::<core:prelude/async.wado/ExternObject>(a, b);
 }
 
 fn handle_identical(a: core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>, b: core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>) -> bool {
@@ -1377,20 +1377,10 @@ fn "core:prelude/list.wado/List<core:prelude/option.wado/Option<core:prelude/asy
     self.repr."Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign"(index, value);
 }
 
-fn "core:builtin/extern_handle_host_same<core:prelude/async.wado/ExternObject>"(a: core:prelude/async.wado/ExternObject, b: core:prelude/async.wado/ExternObject) -> bool;
-
-fn "core:builtin/extern_handle_same_backing<core:prelude/async.wado/ExternObject>"(a: core:prelude/async.wado/ExternObject, b: core:prelude/async.wado/ExternObject) -> bool;
-
-fn "core:builtin/extern_handle_is_backed<core:prelude/async.wado/ExternObject>"(handle: core:prelude/async.wado/ExternObject) -> bool;
-
-pub fn "core:builtin/call_indirect_stderr_write_via_stream<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>"(rx: core:prelude/async.wado/Stream<u8>) -> core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>>;
-
 // retains: repr
 fn "core:prelude/slice.wado/Slice<u8>::internal_new"(repr: &Array<u8>, start: i32, end: i32) -> core:prelude/slice.wado/Slice<u8> {
     return Slice<u8> { repr: repr, start: start, end: end };
 }
-
-pub fn "core:builtin/array_copy<u8>"(dst: &mut Array<u8>, dst_offset: i32, src: &Array<u8>, src_offset: i32, len: i32);
 
 pub fn "Array<u8>::len"(self: &Array<u8>) -> i32 {
     return "core:builtin::array_len"::<u8>(self);
@@ -1410,18 +1400,8 @@ fn "Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>
     "core:builtin::array_set"::<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>(self, index, value);
 }
 
-pub fn "core:builtin/select<i32>"(cond: bool, if_true: i32, if_false: i32) -> i32;
-
-pub fn "core:builtin/store<v128>"(addr: i32, value: v128);
-
-pub fn "core:builtin/array_get_value<u8>"(arr: &Array<u8>, idx: i32) -> u8;
-
-pub fn "core:builtin/array_set<u8>"(arr: &mut Array<u8>, idx: i32, value: u8);
-
-pub fn "core:builtin/array_new<u8>"(len: i32) -> Array<u8>;
-
 fn "Array<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign"(self: &mut Array<u8>, index: i32, value: u8) {
-    "core:builtin::core:builtin/array_set<u8>"(self, index, value);
+    "core:builtin::array_set"::<u8>(self, index, value);
 }
 
 fn "core:prelude/array.wado/seq_cmp<u8>"(a: &Array<u8>, a_start: i32, a_end: i32, b: &Array<u8>, b_start: i32, b_end: i32) -> core:prelude/traits.wado/Ordering {
@@ -1435,8 +1415,8 @@ fn "core:prelude/array.wado/seq_cmp<u8>"(a: &Array<u8>, a_start: i32, a_end: i32
                 break;
             }
             $for_0_body: {
-                let x: u8 = "core:builtin::core:builtin/array_get_value<u8>"(a, (a_start + i));
-                let y: u8 = "core:builtin::core:builtin/array_get_value<u8>"(b, (b_start + i));
+                let x: u8 = "core:builtin::array_get_value"::<u8>(a, (a_start + i));
+                let y: u8 = "core:builtin::array_get_value"::<u8>(b, (b_start + i));
                 if (&$Cell { value: x }.value < &$Cell { value: y }.value) {
                     return core:prelude/traits.wado/Ordering::Less;
                 }
@@ -1468,7 +1448,7 @@ fn "core:prelude/array.wado/seq_eq<u8>"(a: &Array<u8>, a_start: i32, a_end: i32,
                 break;
             }
             $for_0_body: {
-                if !(&$Cell { value: "core:builtin::core:builtin/array_get_value<u8>"(a, (a_start + i)) }.value == &$Cell { value: "core:builtin::core:builtin/array_get_value<u8>"(b, (b_start + i)) }.value) {
+                if !(&$Cell { value: "core:builtin::array_get_value"::<u8>(a, (a_start + i)) }.value == &$Cell { value: "core:builtin::array_get_value"::<u8>(b, (b_start + i)) }.value) {
                     return false;
                 }
             }
@@ -1477,10 +1457,6 @@ fn "core:prelude/array.wado/seq_eq<u8>"(a: &Array<u8>, a_start: i32, a_end: i32,
     };
     return true;
 }
-
-fn "core:builtin/resource_handle<core:prelude/async.wado/WaitableSet>"(r: &core:prelude/async.wado/WaitableSet) -> i32;
-
-pub fn "core:builtin/select<i64>"(cond: bool, if_true: i64, if_false: i64) -> i64;
 
 pub fn "core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self: &mut core:prelude/format.wado/Formatter, is_negative: bool, alt_prefix: core:prelude/string.wado/String, digit_count: i32) -> i32 {
     let prefix: core:prelude/string.wado/StrSlice = alt_prefix."core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::as_str_slice"();
@@ -1601,7 +1577,7 @@ fn "$value_copy$Array<u8>"(v: Array<u8>) -> Array<u8> {
 }
 
 fn "$value_copy$core:prelude/format.wado/Formatter"(v: core:prelude/format.wado/Formatter) -> core:prelude/format.wado/Formatter {
-    return Formatter { fill: v.fill, align: v.align, sign_plus: v.sign_plus, alternate: v.alternate, zero_pad: v.zero_pad, width: v.width, precision: v.precision, indent: v.indent, buf: "./ops.all_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.buf) };
+    return Formatter { fill: v.fill, align: v.align, sign_plus: v.sign_plus, alternate: v.alternate, zero_pad: v.zero_pad, width: v.width, precision: v.precision, indent: v.indent, buf: "core:prelude/string.wado::$value_copy$core:prelude/string.wado/String"(v.buf) };
 }
 
 fn "$value_copy$core:prelude/string.wado/String"(v: core:prelude/string.wado/String) -> core:prelude/string.wado/String {
@@ -1632,13 +1608,33 @@ fn "$value_copy$core:prelude/async.wado/CopySettlement"(v: core:prelude/async.wa
     return CopySettlement { handle: v.handle, packed: v.packed };
 }
 
-fn is_moved();
+fn is_moved;
 
-fn array_len();
+fn resource_handle;
 
-fn array_set();
+fn array_set;
 
-fn array_clone();
+fn select;
 
-fn array_clone_prefix();
+fn array_new;
+
+fn array_copy;
+
+fn array_get_value;
+
+fn store;
+
+fn call_indirect_stderr_write_via_stream;
+
+fn extern_handle_is_backed;
+
+fn extern_handle_same_backing;
+
+fn extern_handle_host_same;
+
+fn array_len;
+
+fn array_clone;
+
+fn array_clone_prefix;
 

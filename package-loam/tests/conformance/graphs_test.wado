@@ -81,6 +81,11 @@ use texts from "./texts.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use counted from "./counted.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use grown from "./cached.onnxtext"
     with {
         type: "onnxtext",
@@ -102,7 +107,7 @@ use last from "./last.onnxtext"
         generator: {
             module: "wado-lang:loam",
             options: {
-                last: { Y: 1 },
+                last: ["Y"],
             },
         },
     };
@@ -112,7 +117,7 @@ use ranked from "./ranked.onnxtext"
         generator: {
             module: "wado-lang:loam",
             options: {
-                last: { Y: 1 },
+                last: ["Y"],
                 arg_max: { Y: 2 },
             },
         },
@@ -479,7 +484,7 @@ test "compute hands keys that grow by each pass's positions to the next pass" {
         &grown::Cache::empty(&mut cpu),
         &mut model,
     ).unwrap();
-    assert prompt.Y.data == [2.0, -2.0];
+    assert prompt.Y.data == [2.0, -4.0];
     let step = grown::compute(
         &mut cpu,
         &grown_keys([5.0, 6.0]),
@@ -487,7 +492,7 @@ test "compute hands keys that grow by each pass's positions to the next pass" {
         &prompt.cache,
         &mut model,
     ).unwrap();
-    assert step.Y.data == [4.0, 8.0];
+    assert step.Y.data == [4.0, 16.0];
     let held = cpu.download(&step.cache.past_key);
     assert held.extents == [1, 3, 2];
     assert held.data == [-1.0, 2.0, 3.0, -4.0, 5.0, 6.0];
@@ -570,6 +575,74 @@ test "one position is its own last" {
 
 test "an empty sequence has no last position" {
     assert last_run(2, 0) matches { Err(Length(_)) };
+}
+
+/// What `counted.onnxtext` computes of the last `keep` of `seq` positions, beside
+/// `zeros` zeros.
+fn counted_run(seq: i32, keep: i64, zeros: i64 = 0) -> Result<counted::Outputs, RunError> {
+    let mut cpu = CpuBackend {};
+    let mut model = counted::Model::new(counted::Params::embedded(&mut cpu));
+    return counted::compute(
+        &mut cpu,
+        &Tensor::<f32, [counted::X0, counted::S, counted::X2]> {
+            data: X[0..<seq * 4].to_list(),
+            extents: [1, seq, 4],
+        },
+        &Tensor::<i64, []> {
+            data: [keep],
+            extents: [],
+        },
+        &Tensor::<i64, []> {
+            data: [zeros],
+            extents: [],
+        },
+        &mut model,
+    );
+}
+
+fn counted_rows(from: i32, to: i32) -> List<f32> {
+    let mut rows: List<f32> = [];
+    for let s of from..<to {
+        for let v of 0..<3 {
+            let mut y = 0.0 as f32;
+            for let e of 0..<4 {
+                y += X[s * 4 + e] * W[e * 3 + v];
+            }
+            rows.push(y);
+        }
+    }
+    return rows;
+}
+
+test "an input that counts positions keeps as many, and no more than there are" {
+    for let [seq, keep] of [
+        [3, 1],
+        [5, 2],
+        [5, 4],
+        [5, 5],
+        [3, 5],
+        [1, 6],
+    ] as List<[i32, i32]> {
+        let got = counted_run(seq, keep as i64).unwrap().Y;
+        let kept = i32::min(seq, keep);
+        assert got.extents == [1, kept, 3];
+        assert_close(&got.data, &counted_rows(seq - kept, seq));
+    }
+}
+
+test "an input that counts positions is refused where it is no length of one and more" {
+    for let keep of [0, -1, i64::MIN, 1 << 40, i64::MAX] as List<i64> {
+        assert counted_run(3, keep) matches { Err(Length(_)) };
+    }
+}
+
+test "an input that is an extent as it is may be 0, and not below" {
+    for let zeros of [0, 1, 5] as List<i32> {
+        let got = counted_run(1, 1, zeros as i64).unwrap().Z;
+        assert got.extents == [zeros];
+        assert got.data == List::<f32>::filled(zeros, 0.0);
+    }
+    assert counted_run(1, 1, -1) matches { Err(Length(_)) };
 }
 
 fn halved_run(x: List<f32>) -> Result<Tensor<f32, [halved::X0, halved::X1, halved::N]>, RunError> {

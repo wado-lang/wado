@@ -4,6 +4,7 @@
 use { Deserialize } from "core:serde";
 use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, wado } from "wado-lang:wadopoet";
 use { CoreNode } from "../core.wado";
+use { measures } from "../given_length.wado";
 use { Graph } from "../graph.wado";
 use {
     BACKEND_PARAM,
@@ -84,7 +85,7 @@ internal fn decoding_axes(
         if vi.name == decode.ids || vi.name == decode.mask || conditions.contains(&vi.name) {
             continue;
         }
-        return refused(`${vi.name} is an input no step knows how to advance`);
+        return refused(`${measures(&vi.name).unwrap_or(vi.name)} is an input no step knows how to advance`);
     }
     for let name of [decode.ids, decode.mask] {
         if !taken.into_iter().any(&|vi| vi.name == name) {

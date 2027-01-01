@@ -34,15 +34,15 @@ type "functype//wasi/$wado-lang:cm-catalog-dependency9bf6585faebfc63c/cm-catalog
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//./coverage_composed_component.wado/$cm_binding__wado-lang:cm-catalog-dependency9bf6585faebfc63c/cm-catalog@0.0.36#id-result-ok" = fn(ref "core:prelude/option.wado//Result<u32,()>") -> ref "core:prelude/option.wado//Result<u32,()>";  // TypeId(13)
+type "functype//./coverage_composed_component.wado/$cm_export__$test_0" = fn();  // TypeId(13)
 
-type "functype//./coverage_composed_component.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(14)
+type "functype//./coverage_composed_component.wado/$test_0$cold0" = fn();  // TypeId(14)
 
-type "functype//./coverage_composed_component.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(15)
+type "functype//./sub/cm-catalog.wasm/$cm_binding__wado-lang:cm-catalog-dependency9bf6585faebfc63c/cm-catalog@0.0.36#id-result-ok" = fn(ref "core:prelude/option.wado//Result<u32,()>") -> ref "core:prelude/option.wado//Result<u32,()>";  // TypeId(15)
 
-type "functype//./coverage_composed_component.wado/$cm_export__$test_0" = fn();  // TypeId(16)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(16)
 
-type "functype//./coverage_composed_component.wado/$test_0$cold0" = fn();  // TypeId(17)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(17)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(18)
 
@@ -107,7 +107,54 @@ global mut global:./coverage_composed_component.wado::$modules_initialized: bool
 global global:./coverage_composed_component.wado::$const_obj_0: ref "core:prelude/option.wado//Result<u32,()>" = struct.new "core:prelude/option.wado//Result<u32,()>::Ok" { discriminant: 0, payload_0: 7 };
 global global:core:builtin::$shared$core:prelude/option.wado//Result<u32,()>$0: ref "core:prelude/option.wado//Result<u32,()>" = struct.new "core:prelude/option.wado//Result<u32,()>" { 1 };
 
-fn "./coverage_composed_component.wado/$cm_binding__wado-lang:cm-catalog-dependency9bf6585faebfc63c/cm-catalog@0.0.36#id-result-ok"(v) with CmCatalog {
+fn "./coverage_composed_component.wado/$cm_export__$test_0"() {
+    let id: i32;
+    let len: i32;
+    let self_2: ref "core:prelude/option.wado//Result<u32,()>";
+    let runs: i64;
+    $inline__initialize_modules_0: block {
+        break_if $inline__initialize_modules_0 @likely(global:./coverage_composed_component.wado::$modules_initialized);
+        cold_path;
+        "core:rt/$initialize_module"();
+        global:./coverage_composed_component.wado::$modules_initialized = 1;
+    };
+    "core:rt/coverage_probe$specialized0$dae[id]"();
+    self_2 = "./sub/cm-catalog.wasm/$cm_binding__wado-lang:cm-catalog-dependency9bf6585faebfc63c/cm-catalog@0.0.36#id-result-ok"(global:./coverage_composed_component.wado::$const_obj_0);
+    if @unlikely($inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: block -> bool {
+        if ref.test "core:prelude/option.wado//Result<u32,()>::Ok"(self_2) {
+            break $inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: ref.cast "core:prelude/option.wado//Result<u32,()>::Ok"(self_2).payload_0 == 7;
+        } else {
+            break $inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: 0;
+        }
+        unreachable;
+    } == 0) {
+        cold_path;
+        "./coverage_composed_component.wado/$test_0$cold0"();
+        unreachable;
+    }
+    len = builtin::array_len(global:core:rt::COVERAGE_COUNTS);
+    id = 0;
+    b2: block {
+        l3: loop {
+            break_if b2 id >= len;
+            if local.tee runs(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, id)) > 1_i64 {
+                "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
+            }
+            id = id + 1;
+            continue l3;
+        };
+    };
+    "wasi/task-return"(0);
+}
+
+fn "./coverage_composed_component.wado/$test_0$cold0"() {
+    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_0 at ./coverage_composed_component.wado:13
+condition: round_trips(7)
+"), 95);
+    unreachable;
+}
+
+fn "./sub/cm-catalog.wasm/$cm_binding__wado-lang:cm-catalog-dependency9bf6585faebfc63c/cm-catalog@0.0.36#id-result-ok"(v) with CmCatalog {
     let $outptr: i32;
     let $v_p_0: i32;
     let $v_disc: i32;
@@ -127,59 +174,12 @@ fn "./coverage_composed_component.wado/$cm_binding__wado-lang:cm-catalog-depende
     return v;
 }
 
-fn "./coverage_composed_component.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
     "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
 }
 
-fn "./coverage_composed_component.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
     "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
-}
-
-fn "./coverage_composed_component.wado/$cm_export__$test_0"() {
-    let id: i32;
-    let len: i32;
-    let self_2: ref "core:prelude/option.wado//Result<u32,()>";
-    let runs: i64;
-    $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:./coverage_composed_component.wado::$modules_initialized);
-        cold_path;
-        "core:rt/$initialize_module"();
-        global:./coverage_composed_component.wado::$modules_initialized = 1;
-    };
-    "core:rt/coverage_probe$specialized0$dae[id]"();
-    self_2 = "./coverage_composed_component.wado/$cm_binding__wado-lang:cm-catalog-dependency9bf6585faebfc63c/cm-catalog@0.0.36#id-result-ok"(global:./coverage_composed_component.wado::$const_obj_0);
-    if @unlikely($inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: block -> bool {
-        if ref.test "core:prelude/option.wado//Result<u32,()>::Ok"(self_2) {
-            break $inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: ref.cast "core:prelude/option.wado//Result<u32,()>::Ok"(self_2).payload_0 == 7;
-        } else {
-            break $inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: 0;
-        }
-        unreachable;
-    } == 0) {
-        cold_path;
-        "./coverage_composed_component.wado/$test_0$cold0"();
-        unreachable;
-    }
-    len = builtin::array_len(global:core:rt::COVERAGE_COUNTS);
-    id = 0;
-    b4: block {
-        l5: loop {
-            break_if b4 id >= len;
-            if local.tee runs(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, id)) > 1_i64 {
-                "./coverage_composed_component.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
-            }
-            id = id + 1;
-            continue l5;
-        };
-    };
-    "wasi/task-return"(0);
-}
-
-fn "./coverage_composed_component.wado/$test_0$cold0"() {
-    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_0 at ./coverage_composed_component.wado:13
-condition: round_trips(7)
-"), 95);
-    unreachable;
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {
@@ -322,7 +322,7 @@ fn "core:rt/coverage_probe$cold0"(id, len) {
         global:core:rt::COVERAGE_COUNTS = grown;
     }
     builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, id, 1_i64);
-    "./coverage_composed_component.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
+    "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
 }
 
 fn "core:rt/coverage_probe$specialized0$dae[id]"() {

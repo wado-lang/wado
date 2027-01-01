@@ -1137,19 +1137,19 @@ fn scan_body(
     heat_map: &HeatMap,
     type_table: &TypeTable,
 ) -> BodyScan {
+    let mut scan = BodyScan::default();
+    let Some(body) = &func.body else {
+        return scan;
+    };
     // A site's arguments are keyed by position and the callee's writes by
     // local index.
     assert!(
-        func.params
+        func.params()
             .iter()
             .enumerate()
             .all(|(pos, p)| p.local_index == pos as u32),
         "a parameter's local index is its position"
     );
-    let mut scan = BodyScan::default();
-    let Some(body) = &func.body else {
-        return scan;
-    };
     let cold = RareRuns::of(body, markers, Rarity::Cold).exprs(body);
     let unlikely = unlikely_runs(body, markers, heat_map).exprs(body);
     let looped = looped_exprs(body);
@@ -1333,7 +1333,7 @@ fn numeric_params(
     params
         .iter()
         .copied()
-        .filter(|&p| type_table.is_primitive_like(func.params[p as usize].type_id))
+        .filter(|&p| type_table.is_primitive_like(func.params()[p as usize].type_id))
         .collect()
 }
 
@@ -2046,8 +2046,7 @@ fn never_spliced(func: &NirFunction, type_table: &TypeTable) -> Option<Basis> {
     }
     // A `!`-returning body is an error/abort path: never hot, nothing to gain.
     // `#[inline(always)]` overrides this one, which is why it is not a bare test.
-    (func.inline_hint != InlineHint::Always && type_table.is_never(func.return_type))
-        .then_some(Basis::Diverges)
+    (func.inline_hint != InlineHint::Always && func.diverges(type_table)).then_some(Basis::Diverges)
 }
 
 /// The threshold `func`'s own hint puts it under. An `#[inline]` hint raises it
@@ -2104,7 +2103,7 @@ fn classify_callee(
     }
 
     let effective_threshold = effective_threshold(func, inline_threshold);
-    let params = func.params.len();
+    let params = func.params().len();
 
     // `(halves, drops a loop)` for one reading of the body, both false unless
     // the folded body fits.
@@ -3002,7 +3001,8 @@ fn inline_round(
         }
         let gross = inline_cost(body, type_table, &cold_runs[i], &[]);
         let admitted = func.inline_hint == InlineHint::Always
-            || (net_cost(gross, func.params.len()) <= effective_threshold(&func, inline_threshold)
+            || (net_cost(gross, func.params().len())
+                <= effective_threshold(&func, inline_threshold)
                 && !bounds::loops_run_fixed_counts(body, type_table));
         if admitted { gross } else { 0 }
     });
@@ -3084,12 +3084,12 @@ fn inline_round(
                     inline_size(body, type_table, runs)
                 };
                 (
-                    net_cost(written, func.params.len()),
+                    net_cost(written, func.params().len()),
                     scans[i].calls.is_empty() && !scans[i].calls_out,
                 )
             });
             // What a site of each heat copies, which a re-scan charges.
-            let nets = verdicts.map(|v| v.hot.map(|hot| net_cost(hot, func.params.len())));
+            let nets = verdicts.map(|v| v.hot.map(|hot| net_cost(hot, func.params().len())));
             (hot, nets, cold_net, func.clone())
         });
         // A function nothing calls has nothing decided about it.
@@ -3100,7 +3100,7 @@ fn inline_round(
             module: func.module_source.clone(),
             hot: verdicts.map(|v| v.hot),
             size: func.body.as_ref().map(|_| size),
-            params: func.params.len(),
+            params: func.signature.as_ref().map(|s| s.params.len()),
             sites: call_sites[i],
             basis: verdicts.map(|v| v.basis),
             over_budget: false,
@@ -3877,7 +3877,7 @@ fn build_inlined_labeled_block(
     let label = labels.fresh(caller, func_name);
 
     let local_offset = frame.local_count;
-    let callee_param_count = candidate.params.len() as u32;
+    let callee_param_count = candidate.params().len() as u32;
     let callee_local_count = candidate.local_count();
     let new_locals_needed = callee_local_count.saturating_sub(callee_param_count);
 
@@ -3958,7 +3958,7 @@ fn build_inlined_labeled_block(
     };
     splice_block_into(caller, callee, callee.root(), &ctx, &mut block_stmts);
 
-    let result_type = candidate.return_type;
+    let result_type = candidate.result();
     // A function body's last statement is no value, but a block's is: a unit
     // callee ending in `1;` would hand the caller an `i32` where `()` is due.
     if result_type == TypeTable::UNIT
@@ -4134,9 +4134,9 @@ fn try_inline_call_expr(
     // declared type (`TypeId`s are package-wide after link). The argument's
     // would propagate whatever the caller recorded, including the unresolved
     // type of a synthesized default.
-    let mut params = candidate.params.iter();
+    let mut params = candidate.params().iter();
     let (receiver, rest) = args.split();
-    let mut bindings: Vec<InlineBinding> = Vec::with_capacity(candidate.params.len());
+    let mut bindings: Vec<InlineBinding> = Vec::with_capacity(candidate.params().len());
     if let Some(receiver) = receiver {
         let self_param = params
             .next()
@@ -4148,22 +4148,20 @@ fn try_inline_call_expr(
         // the operand directly. The binding takes the receiver's own type where
         // no wrap is needed, since the wrap is what would retype it.
         let recv_type = caller.operand_type(receiver_op);
-        let (self_type_id, self_value): (TypeId, Operand) = if type_table
-            .is_spelled_mut_ref(self_param.type_id)
-            && !type_table.is_spelled_mut_ref(recv_type)
-        {
-            let mr = caller.exprs.push(ExprNode {
-                kind: ExprKind::Unary {
-                    op: NirUnaryOp::MutRef,
-                    expr: receiver_op,
-                },
-                type_id: self_param.type_id,
-                span: call_span,
-            });
-            (self_param.type_id, mr.into())
-        } else {
-            (recv_type, receiver_op)
-        };
+        let (self_type_id, self_value): (TypeId, Operand) =
+            if type_table.is_mut_ref(self_param.type_id) && !type_table.is_mut_ref(recv_type) {
+                let mr = caller.exprs.push(ExprNode {
+                    kind: ExprKind::Unary {
+                        op: NirUnaryOp::MutRef,
+                        expr: receiver_op,
+                    },
+                    type_id: self_param.type_id,
+                    span: call_span,
+                });
+                (self_param.type_id, mr.into())
+            } else {
+                (recv_type, receiver_op)
+            };
         bindings.push(InlineBinding {
             callee_local_index: self_param.local_index,
             name: self_param.name.clone(),

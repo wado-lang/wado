@@ -51,12 +51,14 @@ pub(super) fn unify(
         // expected `Option<$T>` is, answers nothing, and must leave the slot
         // for a later field to settle.
         (ResolvedType::InferVar(_), _) if expected == actual => {}
-        // Direct type parameter mapping.
+        // Direct type parameter mapping. A `&` is no type, so a parameter
+        // meeting one stands for what it lends.
         //
         // `or_insert` prevents later fields with self-referential types
-        // (like `List<&Node<K>>`) from overwriting earlier correct
+        // (like `List<Node<K>>`) from overwriting earlier correct
         // mappings (like `K -> String`) with incorrect ones (`K -> K`).
         (ResolvedType::TypeParam { .. } | ResolvedType::InferVar(_), _) => {
+            let actual = type_table.borrow().peel_refs(actual);
             bindings.entry(expected).or_insert(actual);
         }
         // Tuple types with a type pack: e.g., `[A, ..T, B]` matched

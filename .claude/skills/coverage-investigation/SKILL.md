@@ -3,60 +3,64 @@ name: coverage-investigation
 description: Applies to any question about what the wado-compiler crate's tests do and do not reach, dead code included, and to improving that coverage. Read this skill every time, rather than relying on memory of it.
 ---
 
-## Coverage Investigation Methodology
+# Coverage Investigation
 
-### Step 1: Collect Coverage Data
-
-Use `cargo-llvm-cov` to generate line-level coverage. The tool must be installed via `cargo install cargo-llvm-cov`.
-
-Each `cargo llvm-cov` that is not `report` runs the whole test suite again, so
-run the tests once and read every report from that run:
+## Measure
 
 ```sh
-cargo llvm-cov clean --workspace   # a stale profile would merge into this run
-cargo llvm-cov --no-report -p wado-compiler -p wado-compiler-tests
-cargo llvm-cov report --html                                   # target/llvm-cov/html/
-cargo llvm-cov report --json --output-path scratchpad/cov.json
-jq '.data[0].totals.lines' scratchpad/cov.json                  # overall
+cargo install cargo-llvm-cov && rustup component add llvm-tools   # once
+cargo llvm-cov clean --workspace   # an earlier profile would merge into this one
+
+# Each a background job, one at a time; the profiles add up. e2e takes over an hour.
+cargo llvm-cov --no-report --ignore-run-fail -p wado-compiler > scratchpad/cov-unit.log 2>&1
+cargo llvm-cov --no-report --ignore-run-fail -p wado-compiler-tests --test e2e > scratchpad/cov-e2e.log 2>&1
+cargo llvm-cov --no-report --ignore-run-fail -p wado-compiler-tests \
+  --test integration --test format --test emi > scratchpad/cov-rest.log 2>&1
+
+cargo llvm-cov report --json --skip-functions --output-path scratchpad/cov.json
+cargo llvm-cov report --lcov --output-path scratchpad/cov.lcov
 ```
 
-### Step 2: Identify Low-Coverage Files
+- `--ignore-run-fail` measures past a failing test, so read the logs for failures.
+- Edit no source until you have read the reports: they name its lines.
+- The fixtures run at `-O2`. To add another level, append
+  `-- --include-ignored fixture_test_o0` to the e2e command and run it as well.
 
-Sort files by uncovered line count to find the biggest improvement opportunities:
+## Read
+
+The compiler's total. The report's own `totals` counts other crates too:
 
 ```sh
-jq -r '.data[0].files[] | "\(.summary.lines.count - .summary.lines.covered)\t\(.summary.lines.percent | round)%\t\(.filename)"' \
+jq '[.data[0].files[] | select(.filename | contains("/wado-compiler/src/")) | .summary.lines]
+  | {count: map(.count) | add, covered: map(.covered) | add}' scratchpad/cov.json
+```
+
+The files with the most uncovered lines:
+
+```sh
+jq -r '.data[0].files[] | select(.filename | contains("/wado-compiler/src/"))
+  | "\(.summary.lines.count - .summary.lines.covered)\t\(.summary.lines.percent | round)%\t\(.filename)"' \
   scratchpad/cov.json | sort -rn | head -30
 ```
 
-### Step 3: Classify Coverage Gaps
-
-For each low-coverage file, classify gaps into categories:
-
-| Category                   | Action                                  | Coverage Impact                       |
-| -------------------------- | --------------------------------------- | ------------------------------------- |
-| Dead code                  | Delete it                               | Immediate improvement, no test needed |
-| Untested language features | Add e2e test fixtures                   | Medium effort, high impact            |
-| Error handling paths       | Add `compile_error` test fixtures       | Low effort                            |
-| Optimizer-specific paths   | Add `wir_expect`/`wir_not_expect` tests | Medium effort                         |
-| Edge cases in codegen      | Add targeted e2e tests                  | Varies                                |
-
-### Step 4: Analyze a Specific File
-
-To see exactly which lines are uncovered in a file:
+The uncovered lines of one file:
 
 ```sh
-cargo llvm-cov report --lcov --output-path scratchpad/lcov.info   # from the same run
+F=wado-compiler/src/tir_place.rs
+awk -F'[:,]' -v f="/$F" '/^SF:/ { on = substr($0, length($0) - length(f) + 1) == f }
+  on && /^DA:/ && $3 == 0 { print $2 }' scratchpad/cov.lcov |
+  while read -r n; do sed -n "${n}{=;p}" "$F" | paste - -; done
 ```
 
-The HTML report from Step 1 shows the same per line.
+## Act
 
-### Step 5: Add E2E Tests
+| What reaches the uncovered line        | Do                                |
+| -------------------------------------- | --------------------------------- |
+| Nothing                                | Delete it; keep an `unreachable!` |
+| A program the compiler accepts         | Add a fixture that runs it        |
+| A program the compiler rejects         | Add a `compile_error` fixture     |
+| Only another optimization level        | Leave it: CI runs every level     |
+| Only another crate, such as `wado-cli` | Leave it to that crate's tests    |
 
+"Nothing" is shown from the line's callers, never from the report.
 `wado-compiler/AGENTS.md` says how to write a fixture.
-
-### Step 6: Verify Improvement
-
-After changes, run Step 1 again and compare
-`jq '.data[0].totals.lines.percent' scratchpad/cov.json` with the earlier total.
-Locally only O0 and O2 run unless `WADO_FULL_TEST=1`; CI runs every level.

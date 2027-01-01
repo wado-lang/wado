@@ -1,0 +1,16 @@
+// A `&` lends to a parameter written with one, whichever call names the callee:
+// here a static method reached through a type parameter's bound.
+
+fn parses<T: FromStr>(s: String) -> bool {
+    return T::from_str(&s) matches { Ok(_) };
+}
+
+test {
+    assert parses::<i32>("1");
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":5:24: analysis error: type mismatch: expected 'String', found '&String': remove the `&` to use the value"
+}

@@ -89,7 +89,7 @@ fn build_field_usage_cache(project: &NirPackage) -> FieldUsageCache {
         }
         let params = analyze_function_field_usage(&func, &type_table);
         let mut immut_ref_params = IndexSet::default();
-        for (position, param) in func.params.iter().enumerate() {
+        for (position, param) in func.params().iter().enumerate() {
             if matches!(type_table.get(param.type_id), ResolvedType::Ref(_)) {
                 immut_ref_params.insert(position as u32);
             }
@@ -125,7 +125,7 @@ fn analyze_function_field_usage(
     let mut local_to_position: IndexMap<u32, u32> = IndexMap::default();
     let mut struct_param_locals: IndexSet<u32> = IndexSet::default();
 
-    for (position, param) in func.params.iter().enumerate() {
+    for (position, param) in func.params().iter().enumerate() {
         if is_gc_heap_type(param.type_id, type_table) {
             local_to_position.insert(param.local_index, position as u32);
             struct_param_locals.insert(param.local_index);
@@ -297,7 +297,7 @@ fn scalarize_function(
         return false;
     }
     let aliases = collect_function_aliases(body, type_table);
-    let frame = HeapFrame::new(effects, body, &FrameParam::of(&func.params));
+    let frame = HeapFrame::new(effects, body, &FrameParam::of(func.params()));
     let analysis = HfsAnalysis {
         structs,
         aliases: &aliases,
@@ -3063,7 +3063,7 @@ fn is_immut_ref_arg(body: &Body, e: ExprId, type_table: &TypeTable) -> bool {
         } => true,
         ExprKind::Local { .. } => {
             matches!(type_table.get(body.exprs[e].type_id), ResolvedType::Ref(inner)
-                if !type_table.is_spelled_mut_ref(*inner))
+                if !type_table.is_mut_ref(*inner))
         }
         _ => false,
     }

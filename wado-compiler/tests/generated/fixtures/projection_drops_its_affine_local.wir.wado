@@ -143,7 +143,7 @@ type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_h
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./projection_drops_its_affine_local.wado/Guard,[i32]>$sroa[v.id]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(57)
 
-type "functype//core:rt/core:rt/inspect_slot_value<&./projection_drops_its_affine_local.wado/Guard>$sroa[value.id]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(58)
+type "functype//core:rt/core:rt/inspect_slot<./projection_drops_its_affine_local.wado/Guard>$sroa[value.id]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(58)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(59)
 
@@ -201,9 +201,9 @@ type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = f
 
 type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = fn(u32, ref "core:prelude/format.wado//Formatter");  // TypeId(86)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(87)
+type "functype//core:prelude/traits.wado/./projection_drops_its_affine_local.wado/Guard^core:prelude/traits.wado/Inspect::inspect$sroa[self.id]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(87)
 
-type "functype//core:prelude/traits.wado/./projection_drops_its_affine_local.wado/Guard^core:prelude/traits.wado/Inspect::inspect$sroa[self.id]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(88)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(88)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(89)
 
@@ -297,7 +297,7 @@ fn "./projection_drops_its_affine_local.wado/$cm_export__$test_1_the_place_itsel
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_the_place_itself at ./projection_drops_its_affine_local.wado:57
 condition: seen_lent(&local(3)) == 3
-&local(3): "), used: 140 }, "core:rt/core:rt/inspect_slot_value<&./projection_drops_its_affine_local.wado/Guard>$sroa[value.id]"(3), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+&local(3): "), used: 140 }, "core:rt/core:rt/inspect_slot<./projection_drops_its_affine_local.wado/Guard>$sroa[value.id]"(3), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 seen_lent(&local(3)): "), used: 23 }), "core:rt/core:rt/inspect_slot_value<i32>"($lent_value_17), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
@@ -822,7 +822,7 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<.
     return;
 }
 
-fn "core:rt/core:rt/inspect_slot_value<&./projection_drops_its_affine_local.wado/Guard>$sroa[value.id]"(value) {
+fn "core:rt/core:rt/inspect_slot<./projection_drops_its_affine_local.wado/Guard>$sroa[value.id]"(value) {
     let f: ref "core:prelude/format.wado//Formatter";
     "core:prelude/traits.wado/./projection_drops_its_affine_local.wado/Guard^core:prelude/traits.wado/Inspect::inspect$sroa[self.id]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
     return f.buf;
@@ -1174,14 +1174,6 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 
-fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, (if self -> ref "core:prelude/string.wado//String" {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 114, 117, 101), used: 4 };
-    } else {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
-    }));
-}
-
 fn "core:prelude/traits.wado/./projection_drops_its_affine_local.wado/Guard^core:prelude/traits.wado/Inspect::inspect$sroa[self.id]"(self, f) {
     let $sroa_field_field_name_64: ref "core:prelude/string.wado//String";
     if f.alternate {
@@ -1195,6 +1187,14 @@ fn "core:prelude/traits.wado/./projection_drops_its_affine_local.wado/Guard^core
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"("./projection_drops_its_affine_local.wado/$field_ref$./projection_drops_its_affine_local.wado/Guard$i32$sroa[v.id]"(self, 0).value, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 125), used: 2 });
+}
+
+fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, (if self -> ref "core:prelude/string.wado//String" {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 114, 117, 101), used: 4 };
+    } else {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
+    }));
 }
 
 export fn "./projection_drops_its_affine_local.wado/$cm_export__$test_0_a_local_beside_the_place" as "$test_0_a_local_beside_the_place"

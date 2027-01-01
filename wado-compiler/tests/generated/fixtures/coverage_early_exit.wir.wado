@@ -71,17 +71,17 @@ type "functype//wasi/$core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(18)
 
-type "functype//./coverage_early_exit.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(19)
+type "functype//./coverage_early_exit.wado/$cm_export__$test_0_the_paths_taken" = fn();  // TypeId(19)
 
-type "functype//./coverage_early_exit.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(20)
+type "functype//./coverage_early_exit.wado/$test_0_the_paths_taken$cold0" = fn(i32);  // TypeId(20)
 
-type "functype//./coverage_early_exit.wado/$cm_export__$test_0_the_paths_taken" = fn();  // TypeId(21)
+type "functype//./coverage_early_exit.wado/$test_0_the_paths_taken$cold1" = fn(i32);  // TypeId(21)
 
-type "functype//./coverage_early_exit.wado/$test_0_the_paths_taken$cold0" = fn(i32);  // TypeId(22)
+type "functype//./coverage_early_exit.wado/$test_0_the_paths_taken$cold3" = fn(i32);  // TypeId(22)
 
-type "functype//./coverage_early_exit.wado/$test_0_the_paths_taken$cold1" = fn(i32);  // TypeId(23)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(23)
 
-type "functype//./coverage_early_exit.wado/$test_0_the_paths_taken$cold3" = fn(i32);  // TypeId(24)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(24)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(25)
 
@@ -285,14 +285,6 @@ global global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0:
 global global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1: ref "core:prelude/numparse.wado//ParseIntError" = struct.new "core:prelude/numparse.wado//ParseIntError" { kind: 1 };
 global global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$2: ref "core:prelude/numparse.wado//ParseIntError" = struct.new "core:prelude/numparse.wado//ParseIntError" { kind: 3 };
 global global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$3: ref "core:prelude/numparse.wado//ParseIntError" = struct.new "core:prelude/numparse.wado//ParseIntError" { kind: 2 };
-
-fn "./coverage_early_exit.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
-}
-
-fn "./coverage_early_exit.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
-}
 
 fn "./coverage_early_exit.wado/$cm_export__$test_0_the_paths_taken"() {
     let first: u8;
@@ -590,7 +582,7 @@ fn "./coverage_early_exit.wado/$cm_export__$test_0_the_paths_taken"() {
         l52: loop {
             break_if b51 is_negative_123 >= first;
             if local.tee $sroa_slot_234(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, is_negative_123)) > 1_i64 {
-                "./coverage_early_exit.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(is_negative_123, $sroa_slot_234);
+                "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(is_negative_123, $sroa_slot_234);
             }
             is_negative_123 = is_negative_123 + 1;
             continue l52;
@@ -621,6 +613,14 @@ fn "./coverage_early_exit.wado/$test_0_the_paths_taken$cold3"($v_0) {
 condition: parse(\"21\").unwrap() == 42
 parse(\"21\").unwrap(): "), used: 137 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -1207,7 +1207,7 @@ fn "core:rt/coverage_probe$cold0"(id, len) {
         global:core:rt::COVERAGE_COUNTS = grown;
     }
     builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, id, 1_i64);
-    "./coverage_early_exit.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
+    "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
 }
 
 fn "core:rt/coverage_probe$specialized0$dae[id]"() {

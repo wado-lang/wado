@@ -1,14 +1,12 @@
 //! Function and struct names: a function's identity, a method's name and the
 //! receiver it mangles.
 
-use super::type_name::{DeclName, DeclaredHead, FqTraitName, FqTypeName, MangledName, TypeHead};
+use super::type_name::{DeclaredHead, FqTraitName, FqTypeName, MangledName};
 use super::{
     CLOSURE_CALL_METHOD, CLOSURE_STRUCT_PREFIX, UNCHECKED_TWIN_SUFFIX, before_dae, checked_name,
     mangle_generic_name, unchecked_twin_name,
 };
-use crate::defs::DefId;
 use crate::module_source::ModuleSource;
-use crate::tir::ResolvedType;
 use crate::{ast, tir};
 use std::fmt;
 
@@ -52,13 +50,14 @@ impl fmt::Display for FunctionId {
 /// - `Point^Display::fmt` → `struct_name="Point"`, `trait_name=Some("Display")`, `method_name="fmt"`
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LocalMethodName {
-    /// The typed receiver shape (`Point`, `&T`, `S::SeqSerializer`). Its
-    /// `head_key()` is the base identity string preserved across monomorphization.
+    /// The receiver's head (`Point`, `S::SeqSerializer`), preserved across
+    /// monomorphization. Whether it is a type parameter to substitute is
+    /// [`Self::is_type_param_receiver`]'s to say: a projection may be one too.
     ///
     /// With [`Self::struct_type_args`] this is the whole of the receiver's
     /// identity — the mangled `Point<i32>` spelling is [`Self::struct_name`],
     /// derived rather than stored, so the two cannot disagree.
-    pub receiver: Receiver,
+    pub receiver: FqTypeName,
     /// The trait / effect / resource this method implements, named by the
     /// module that declares it — `None` for an inherent method.
     ///
@@ -96,10 +95,6 @@ pub struct LocalMethodName {
     /// argument holding no parameter (`bool` in `T::X` off `Lift<bool>`) names
     /// no type.
     pub receiver_type: Option<tir::TypeId>,
-    /// Whether this method came from an `impl Trait for &T` / `&mut T` block —
-    /// a semantic flag (self-adjustment, codegen), distinct from the receiver's
-    /// head being `&` (which `receiver` records).
-    pub is_ref_impl: bool,
     /// CM canonical name from `#[cm("...")]` attribute on resource methods.
     /// When set, synthesis generates a CM binding function and rewrites
     /// the call site to use it instead of the original resource method.
@@ -132,171 +127,10 @@ impl RefKind {
             _ => None,
         }
     }
-
-    /// The ref kind of a resolved type, or `None` for a non-reference.
-    #[must_use]
-    pub fn from_resolved(ty: &ResolvedType) -> Option<Self> {
-        match ty {
-            ResolvedType::Ref(_) => Some(RefKind::ImmutableReference),
-            ResolvedType::MutRef(_) => Some(RefKind::Mut),
-            _ => None,
-        }
-    }
 }
 
-/// The shape of a method receiver, typed so nothing inspects a mangled name to
-/// recover it. The `&` / `&mut` / `::` spellings appear only in this type's
-/// `mangle` / `head_key`; producers build it from typed AST / resolved types.
-///
-/// Whether the receiver is a generic type parameter to substitute is an
-/// orthogonal concern (a `Projection` head can be a param too), kept as
-/// `LocalMethodName::is_type_param_receiver` rather than a variant here.
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
-pub enum Receiver {
-    /// A named type or type parameter: `Point`, `List`, `T`.
-    Type(FqTypeName),
-    /// A universal reference receiver `&T` / `&mut T`; the pointee rides in the
-    /// receiver's type-arg list, not here.
-    Ref(RefKind),
-    /// A reference to a named head (`&Item`, `&List`), which an `impl` for
-    /// `&X` registers under; its arguments ride in the type-arg list.
-    RefTo(RefKind, FqTypeName),
-}
-
-impl Receiver {
-    /// The receiver an `impl` written for the reference `target` registers
-    /// under: the referent's head, or the bare kind where a parameter stands.
-    #[must_use]
-    pub fn of_ref_impl(kind: RefKind, target: &FqTypeName) -> Self {
-        Self::ref_to(target).unwrap_or(Receiver::Ref(kind))
-    }
-
-    /// [`Receiver::RefTo`] the head `target` refers to; `None` unless `target`
-    /// is a reference to a named type.
-    #[must_use]
-    pub fn ref_to(target: &FqTypeName) -> Option<Self> {
-        let (kind, referent) = target.split_reference()?;
-        referent
-            .binder_name()
-            .is_none()
-            .then(|| Receiver::RefTo(kind, referent.head_only()))
-    }
-
-    /// The canonical head string — identity key and mangle base. Module
-    /// qualified, because that is what a mangled name embeds.
-    #[must_use]
-    pub fn head_key(&self) -> MangledName {
-        match self {
-            Receiver::Type(n) => MangledName::new(n.to_mangled()),
-            Receiver::Ref(k) => MangledName::new(k.prefix()),
-            Receiver::RefTo(..) => MangledName::new(self.mangle(&[])),
-        }
-    }
-
-    /// The declaration this receiver names, or `None` for a reference or a head
-    /// no module declares.
-    #[must_use]
-    pub fn def(&self) -> Option<DefId> {
-        match self {
-            Receiver::Type(fq) => fq.head().def(),
-            Receiver::Ref(_) | Receiver::RefTo(..) => None,
-        }
-    }
-
-    /// Whether this receiver names a declaration, whose type arguments stand
-    /// one per declared parameter. A tuple, a reference or a projection spreads
-    /// its parts over that list instead.
-    #[must_use]
-    pub fn is_declared_type(&self) -> bool {
-        matches!(
-            self,
-            Receiver::Type(fq) | Receiver::RefTo(_, fq) if matches!(fq.head(), TypeHead::Declared(_))
-        )
-    }
-
-    /// Whether this receiver is a function type or a reference to one, whose
-    /// one position is the function type.
-    #[must_use]
-    pub fn is_function(&self) -> bool {
-        matches!(
-            self,
-            Receiver::Type(fq) | Receiver::RefTo(_, fq) if matches!(fq.head(), TypeHead::Function { .. })
-        )
-    }
-
-    /// Whether this receiver is a template's own type-parameter binder.
-    ///
-    /// A binder names no declaration, so it has no spelling in the declaration
-    /// namespace — only the mangled one, where it is scoped to its template.
-    #[must_use]
-    pub fn is_binder(&self) -> bool {
-        matches!(self, Receiver::Type(fq) if matches!(fq.head(), TypeHead::Binder { .. }))
-    }
-
-    /// Whether this receiver is the built-in tuple.
-    #[must_use]
-    pub fn is_tuple(&self) -> bool {
-        matches!(self, Receiver::Type(fq) if matches!(fq.head(), TypeHead::Tuple))
-    }
-
-    /// The name an `impl` header writes its target as — no module, no type
-    /// arguments.
-    ///
-    /// A different namespace from [`Self::head_key`], and keeping the two
-    /// apart is the point: an impl-header scan compares against this one, and
-    /// feeding it a mangled head matched nothing (silently losing a trait
-    /// segment, a resource requirement, or a go-to-definition edge).
-    #[must_use]
-    pub fn decl_key(&self) -> DeclName {
-        match self {
-            Receiver::Type(n) => n.decl_name(),
-            // Header scans bucket every reference target by its kind.
-            Receiver::Ref(k) | Receiver::RefTo(k, _) => DeclName::new(k.prefix()),
-        }
-    }
-
-    /// Mangle the receiver with its type args (`Point<i32>`, `&List<i32>`,
-    /// `S::SeqSerializer`).
-    #[must_use]
-    pub fn mangle(&self, type_args: &[String]) -> String {
-        let mut out = String::new();
-        match self {
-            Receiver::Type(_) => {
-                out.push_str(&mangle_generic_name(
-                    self.head_key().as_mangled_str(),
-                    type_args,
-                ));
-            }
-            // The single pointee is the argument a universal `&T` carries.
-            Receiver::Ref(k) => match type_args {
-                [pointee] => {
-                    push_ref_prefix(&mut out, *k);
-                    out.push_str(pointee);
-                }
-                _ => out.push_str(&mangle_generic_name(k.prefix(), type_args)),
-            },
-            Receiver::RefTo(k, referent) => {
-                push_ref_prefix(&mut out, *k);
-                out.push_str(&mangle_generic_name(&referent.to_mangled(), type_args));
-            }
-        }
-        out
-    }
-
-    /// The receiver's reference kind, or `None` for a value receiver.
-    #[must_use]
-    pub fn ref_kind(&self) -> Option<RefKind> {
-        match self {
-            Receiver::Ref(k) | Receiver::RefTo(k, _) => Some(*k),
-            Receiver::Type(_) => None,
-        }
-    }
-}
-
-/// Write a receiver's reference prefix. `&` binds directly to the pointee;
-/// `&mut` is a word and needs the separator. [`Receiver::mangle`] and
-/// `TypeTable::mangle_type_arg_for_generic` spell it the same way, and a
-/// definition's name is built by one while its call sites go through the other.
+/// Write a type name's reference prefix. `&` binds directly to the pointee;
+/// `&mut` is a word and needs the separator.
 pub(super) fn push_ref_prefix(out: &mut String, kind: RefKind) {
     out.push_str(kind.prefix());
     if kind == RefKind::Mut {
@@ -318,31 +152,20 @@ impl LocalMethodName {
         }
     }
 
-    /// The typed receiver shape — the query consumers use to reason about the
-    /// receiver instead of parsing its mangled identity.
-    #[must_use]
-    pub fn receiver(&self) -> &Receiver {
-        &self.receiver
-    }
-
     /// The receiver as a mangled name embeds it: the head with its type
-    /// arguments applied (`Point<i32>`, `&List<i32>`).
+    /// arguments applied (`Point<i32>`).
     ///
     /// Derived from [`Self::receiver`] and [`Self::struct_type_args`] rather
     /// than stored beside them, so it cannot drift from the structure it is a
     /// rendering of.
     #[must_use]
     pub fn struct_name(&self) -> String {
-        if self.struct_type_args.is_empty() {
-            self.receiver.head_key().into_string()
-        } else {
-            let rendered: Vec<String> = self
-                .struct_type_args
-                .iter()
-                .map(FqTypeName::to_mangled)
-                .collect();
-            self.receiver.mangle(&rendered)
-        }
+        let rendered: Vec<String> = self
+            .struct_type_args
+            .iter()
+            .map(FqTypeName::to_mangled)
+            .collect();
+        mangle_generic_name(&self.base_struct_name(), &rendered)
     }
 
     /// [`Self::struct_name`] in the mangled namespace, so a consumer that keys
@@ -352,62 +175,19 @@ impl LocalMethodName {
         MangledName::new(self.struct_name())
     }
 
-    /// The base receiver identity string: `Point`, `&`, `&mut`, `S::SeqSerializer`.
+    /// The base receiver identity string: `Point`, `S::SeqSerializer`.
     #[must_use]
     pub fn base_struct_name(&self) -> String {
-        self.receiver.head_key().into_string()
-    }
-
-    /// [`Self::base_struct_name`] as the receiver form a mangled name embeds —
-    /// read straight off the typed receiver, never re-derived from a string.
-    #[must_use]
-    pub fn fq_base_struct_name(&self) -> FqTypeName {
-        match &self.receiver {
-            Receiver::Type(fq) => fq.clone(),
-            // A `&` / `&mut` head names no declaration, so no module qualifies it.
-            Receiver::Ref(kind) => FqTypeName::builtin(kind.prefix()),
-            Receiver::RefTo(kind, referent) => referent.clone().with_reference(*kind),
-        }
-    }
-
-    /// The receiver's declaration name — what an `impl` header writes. See
-    /// [`Receiver::decl_key`] for why this is a different namespace from
-    /// [`Self::base_struct_name`].
-    #[must_use]
-    pub fn receiver_decl_key(&self) -> DeclName {
-        self.receiver.decl_key()
+        self.receiver.to_mangled()
     }
 
     /// [`Self::struct_name`] as the receiver form a mangled name embeds —
     /// rebuilt from the typed receiver and its structured arguments.
     #[must_use]
     pub fn fq_struct_name(&self) -> FqTypeName {
-        // A single-pointee reference receiver spells as the pointee carrying a
-        // `&` / `&mut`, not as a `&` head applied to arguments — the same rule
-        // `Receiver::mangle` follows, so this and [`Self::struct_name`]
-        // render one spelling.
-        if let Receiver::Ref(kind) = self.receiver
-            && let [pointee] = self.struct_type_args.as_slice()
-        {
-            return pointee.clone().with_reference(kind);
-        }
-        self.fq_base_struct_name()
+        self.receiver
+            .clone()
             .with_args(self.struct_type_args.clone())
-    }
-
-    /// The receiver's declaration name, without its module — the key form the
-    /// WIT-derived CM interface registry uses (`Fields::new`). That registry
-    /// knows nothing of Wado modules, so a static call on a WASI resource has
-    /// to reach it by the declared name alone.
-    #[must_use]
-    pub fn receiver_decl_name(&self) -> DeclName {
-        self.fq_base_struct_name().decl_name()
-    }
-
-    /// The receiver's reference kind, or `None` for a value receiver.
-    #[must_use]
-    pub fn ref_receiver(&self) -> Option<RefKind> {
-        self.receiver.ref_kind()
     }
 
     /// Create a new `LocalMethodName` directly from components.
@@ -423,21 +203,8 @@ impl LocalMethodName {
         trait_name: Option<FqTraitName>,
         method_name: String,
     ) -> Self {
-        Self::of(Receiver::Type(struct_name), trait_name, method_name)
-    }
-
-    /// Construct a method name for a `&T` / `&mut T` ref-impl receiver.
-    #[must_use]
-    pub fn new_ref(kind: RefKind, trait_name: Option<FqTraitName>, method_name: String) -> Self {
-        Self::of(Receiver::Ref(kind), trait_name, method_name)
-    }
-
-    /// Construct from an explicit typed receiver — the single construction path;
-    /// `new` / `new_ref` are thin typed wrappers. No string is inspected.
-    #[must_use]
-    pub fn of(receiver: Receiver, trait_name: Option<FqTraitName>, method_name: String) -> Self {
         Self {
-            receiver,
+            receiver: struct_name,
             struct_type_args: Vec::new(),
             trait_name,
             trait_type_args: Vec::new(),
@@ -445,7 +212,6 @@ impl LocalMethodName {
             method_type_args: vec![],
             is_type_param_receiver: false,
             receiver_type: None,
-            is_ref_impl: false,
             cm_name: None,
         }
     }
@@ -516,7 +282,7 @@ impl LocalMethodName {
             "LocalMethodName::with_method_type_args() expects a base receiver without type args, got: {struct_name}"
         );
         Self {
-            receiver: Receiver::Type(struct_name),
+            receiver: struct_name,
             struct_type_args: Vec::new(),
             trait_name,
             trait_type_args: Vec::new(),
@@ -524,7 +290,6 @@ impl LocalMethodName {
             method_type_args,
             is_type_param_receiver: false,
             receiver_type: None,
-            is_ref_impl: false,
             cm_name: None,
         }
     }
@@ -551,7 +316,6 @@ impl LocalMethodName {
             method_type_args: method_type_args.to_vec(),
             is_type_param_receiver: self.is_type_param_receiver,
             receiver_type: self.receiver_type,
-            is_ref_impl: self.is_ref_impl,
             cm_name: self.cm_name.clone(),
         }
     }
@@ -588,23 +352,11 @@ impl LocalMethodName {
 
     /// This method named at the concrete `receiver`: a type parameter's
     /// answer (`T^Ord::cmp` → `i32^Ord::cmp`), or what an `impl` block writes.
-    /// A `&X` receiver is the reference to `X`'s head, carrying `X`'s
-    /// arguments, so the reference kind survives for dispatch to read.
     #[must_use]
     pub fn at_owner(&self, receiver: &FqTypeName) -> Self {
-        let (head, args) = match receiver.split_reference() {
-            Some((kind, pointee)) => (
-                Receiver::RefTo(kind, pointee.head_only()),
-                pointee.args().to_vec(),
-            ),
-            None => (
-                Receiver::Type(receiver.head_only()),
-                receiver.args().to_vec(),
-            ),
-        };
         Self {
-            receiver: head,
-            struct_type_args: args,
+            receiver: receiver.head_only(),
+            struct_type_args: receiver.args().to_vec(),
             is_type_param_receiver: false,
             receiver_type: None,
             ..self.clone()
@@ -715,60 +467,5 @@ mod tests {
         let entry =
             FunctionId::from_module_source(&interner.entry_point("/abs/pkg/src/main.wado"), "main");
         assert_eq!(entry.to_string(), "./main.wado/main");
-    }
-
-    #[test]
-    fn test_receiver_mangle() {
-        let shared = Receiver::Ref(RefKind::ImmutableReference);
-        assert_eq!(shared.mangle(&["i32".into()]), "&i32");
-        assert_eq!(shared.mangle(&["List<i32>".into()]), "&List<i32>");
-        let mutable = Receiver::Ref(RefKind::Mut);
-        assert_eq!(mutable.mangle(&["String".into()]), "&mut String");
-        assert_eq!(mutable.mangle(&["List<i32>".into()]), "&mut List<i32>");
-        // Named receivers fall through to mangle_generic_name.
-        assert_eq!(
-            Receiver::Type(FqTypeName::builtin("List")).mangle(&["i32".into()]),
-            "List<i32>"
-        );
-        // A reference to a named head keeps the head, its arguments applied.
-        let list = FqTypeName::builtin("List");
-        let shared_list = Receiver::RefTo(RefKind::ImmutableReference, list.clone());
-        assert_eq!(shared_list.mangle(&["i32".into()]), "&List<i32>");
-        assert_eq!(shared_list.head_key().as_mangled_str(), "&List");
-        let mut_list = Receiver::RefTo(RefKind::Mut, list);
-        assert_eq!(mut_list.mangle(&["i32".into()]), "&mut List<i32>");
-        assert_eq!(mut_list.mangle(&[]), "&mut List");
-    }
-
-    #[test]
-    fn test_ref_impl_receiver_names_its_referent() {
-        let item = FqTypeName::builtin("Item");
-        let template = LocalMethodName::of(
-            Receiver::of_ref_impl(
-                RefKind::ImmutableReference,
-                &item.clone().with_reference(RefKind::ImmutableReference),
-            ),
-            None,
-            "eq".into(),
-        );
-        assert_eq!(template.to_mangled_name(), "&Item::eq");
-        let instance = template.with_struct_type_args(&[FqTypeName::builtin("i32")]);
-        assert_eq!(instance.to_mangled_name(), "&Item<i32>::eq");
-        assert_eq!(instance.fq_struct_name().to_mangled(), "&Item<i32>");
-        // A type parameter behind the reference leaves the bare kind.
-        let blanket = Receiver::of_ref_impl(
-            RefKind::Mut,
-            &FqTypeName::binder("T").with_reference(RefKind::Mut),
-        );
-        assert_eq!(blanket, Receiver::Ref(RefKind::Mut));
-        let at_owner = template.at_owner(
-            &item
-                .with_args(vec![FqTypeName::builtin("bool")])
-                .with_reference(RefKind::ImmutableReference),
-        );
-        assert_eq!(
-            at_owner,
-            instance.with_struct_type_args(&[FqTypeName::builtin("bool")])
-        );
     }
 }

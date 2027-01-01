@@ -95,7 +95,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(39)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(40)
 
-type "functype//./opt_array_data_promotion_profitability.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(41)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(41)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -194,16 +194,12 @@ fn "./opt_array_data_promotion_profitability.wado/run"() with Stdout {
     };
     $contract_arg_0 = builtin::i32_wrap_i64(local.tee x_94("wasi/stream-new"()));
     $contract_arg_1 = builtin::i32_wrap_i64(x_94 >> 32_i64);
-    $contract_arg_0 = "./opt_array_data_promotion_profitability.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($contract_arg_0);
+    $contract_arg_0 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($contract_arg_0);
     builtin::array_copy<u8>(local.tee line_185(builtin::array_new<u8>($sroa_out_used_896 + 1)), 0, $sroa_out_repr_895, 0, $sroa_out_used_896);
     builtin::array_set<u8>(line_185, $sroa_out_used_896, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($contract_arg_1, line_185, $sroa_out_used_896 + 1);
     "wasi/stream-drop-writable"($contract_arg_1);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($contract_arg_0);
-}
-
-fn "./opt_array_data_promotion_profitability.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./opt_array_data_promotion_profitability.wado/$cm_export__run"() {
@@ -396,6 +392,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

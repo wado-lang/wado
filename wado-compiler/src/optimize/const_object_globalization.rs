@@ -19,7 +19,7 @@ use crate::nir_arena::{
 };
 use crate::nir_package::NirPackage;
 use crate::parallel::Executor;
-use crate::tir::{ArrayElementAccess, ResolvedType, TypeId};
+use crate::tir::{ArrayElementAccess, BuiltinDeclarations, ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
 use super::arena_query::{
@@ -195,12 +195,14 @@ pub fn globalize_const_objects(
             return found;
         };
         let gate = Gate {
+            owner: FuncId::new(fi),
             shared_escape: &shared_escape,
             immediate_params: &immediate_params,
             funcs,
             type_table,
             hoistable_pure: &hoistable_pure,
             instruction_leaf: &instruction_leaf,
+            declarations: &project.builtin_declarations,
             element_access: &element_access,
             structs,
             param_readonly: RefCell::new(IndexMap::default()),
@@ -500,6 +502,7 @@ fn local_leaks_through_call(body: &Body, idx: u32, gate: &Gate<'_>) -> bool {
                             *func_id,
                             pos,
                             body.operand_type(arg.expr),
+                            body.exprs[e].type_id,
                         ) =>
                     {
                         false
@@ -631,6 +634,7 @@ fn ref_args_that_escape(body: &Body, aliases: &Aliases, gate: &Gate<'_>) -> Inde
                                 *func_id,
                                 pos,
                                 body.exprs[arg_expr].type_id,
+                                body.exprs[e].type_id,
                             )
                         {
                             out.insert(ref_expr);
@@ -693,7 +697,7 @@ fn in_place_value_candidates(
 ) -> Vec<ExprId> {
     match &body.exprs[expr].kind {
         ExprKind::Call { func_id, args, .. } => {
-            call_arg_candidates(body, *func_id, args, gate, siblings)
+            call_arg_candidates(body, expr, *func_id, args, gate, siblings)
         }
         ExprKind::StructLiteral {
             struct_type,
@@ -752,7 +756,7 @@ fn is_closed_const_aggregate(
         && is_closed_const_over(body, Operand::Expr(expr), gate, &siblings.set)
 }
 
-/// The arguments of a call to `func_id` that qualify.
+/// The arguments of `call`, a call to `func_id`, that qualify.
 ///
 /// An argument qualifies when it is a closed constant aggregate (the gate the
 /// `let` and `&` cases use) *and* the callee's matching parameter is read-only
@@ -761,6 +765,7 @@ fn is_closed_const_aggregate(
 /// would write the shared global.
 fn call_arg_candidates(
     body: &Body,
+    call: ExprId,
     func_id: FuncId,
     args: &[ArenaCallArg],
     gate: &Gate<'_>,
@@ -791,7 +796,7 @@ fn call_arg_candidates(
             // join the live set once per call, and is `shared_escape`'s case.
             let reach = if gate.callee_param_readonly(func_id, pos) {
                 Reach::Transient
-            } else if gate.shared_escape.param_shareable(func_id, pos) {
+            } else if (gate.shared_escape).arg_shareable(body, (gate.owner, call), func_id, pos) {
                 Reach::Retained
             } else {
                 return false;
@@ -1564,6 +1569,8 @@ enum Reach {
 // ---------------------------------------------------------------------------
 
 struct Gate<'a> {
+    /// The function whose body is asked about.
+    owner: FuncId,
     /// The program-wide answer to what [`Gate::callee_param_readonly`] refuses:
     /// a parameter the callee stashes away, where nothing ever writes what it
     /// lands in.
@@ -1580,6 +1587,7 @@ struct Gate<'a> {
     /// one that may store where nothing shows and to a function with no
     /// declaration at all. See [`Gate::instruction_arg_captures`].
     instruction_leaf: &'a [bool],
+    declarations: &'a BuiltinDeclarations,
     /// Indexed by `func_id.index()`: the position of the array the callee
     /// reaches an element of and how, or `None` when it is not an accessor.
     element_access: &'a [Option<(usize, ArrayElementAccess)>],
@@ -1686,7 +1694,7 @@ impl Gate<'_> {
     /// declares no parameter at all, which is no receiver to answer about.
     fn callee_mutates_self(&self, func_id: FuncId) -> Option<bool> {
         let f = self.func(func_id);
-        Some(f.params.first()?.writes_caller(self.type_table))
+        Some(f.stated_param(0)?.writes_caller(self.type_table))
     }
 
     /// Whether the callee takes its receiver by `&self` — the only receiver
@@ -1694,8 +1702,7 @@ impl Gate<'_> {
     /// takes it over (a by-value `self`).
     fn callee_refs_self(&self, func_id: FuncId) -> bool {
         self.func(func_id)
-            .params
-            .first()
+            .stated_param(0)
             .is_some_and(|p0| matches!(self.type_table.get(p0.type_id), ResolvedType::Ref(_)))
     }
 
@@ -1718,20 +1725,21 @@ impl Gate<'_> {
     /// passes through a plain Wasm instruction, which has nowhere to keep it.
     /// One taking the parameter mutably writes the caller's storage itself.
     ///
-    /// A builtin declares no parameters, so `arg_ty` — the type of what the
-    /// call site hands over — is what names the operand.
+    /// A builtin is one function whatever types it is called at, so `arg_ty`
+    /// and `result_ty`, the types at the call site, name the operand and the
+    /// result.
     fn instruction_passes_through(
         &self,
         func_id: FuncId,
         param_pos: usize,
         arg_ty: TypeId,
+        result_ty: TypeId,
     ) -> bool {
         let declared_mut = self
-            .func(func_id)
-            .params
-            .get(param_pos)
-            .is_some_and(|p| p.writes_caller(self.type_table));
-        !declared_mut && !self.instruction_arg_captures(func_id, arg_ty)
+            .declarations
+            .mut_params(&*self.func(func_id))
+            .is_some_and(|params| params.contains(&param_pos));
+        !declared_mut && !self.instruction_arg_captures(func_id, arg_ty, result_ty)
     }
 
     /// Whether the callee may write through parameter `param_pos`. Boxing
@@ -1752,7 +1760,7 @@ impl Gate<'_> {
 
     fn compute_param_writes_through(&self, func_id: FuncId, param_pos: usize) -> bool {
         let f = self.func(func_id);
-        let Some(param) = f.params.get(param_pos) else {
+        let Some(param) = f.stated_param(param_pos) else {
             return true;
         };
         if param.writes_caller(self.type_table) {
@@ -1813,7 +1821,7 @@ impl Gate<'_> {
     fn callee_only_refs_arg(&self, func_id: FuncId, pos: usize) -> bool {
         let shared_ref = {
             let f = self.func(func_id);
-            let Some(param) = f.params.get(pos) else {
+            let Some(param) = f.stated_param(pos) else {
                 return false;
             };
             f.body.is_some()
@@ -1823,8 +1831,9 @@ impl Gate<'_> {
         shared_ref && !self.callee_ref_param_leaks(func_id, pos)
     }
 
-    /// Whether passing a value of `arg_ty` to a Wasm-instruction callee lets a
-    /// reference reachable from it survive the call.
+    /// Whether passing a value of `arg_ty` to a Wasm-instruction callee, whose
+    /// result here is a `result_ty`, lets a reference reachable from it survive
+    /// the call.
     ///
     /// A plain instruction has no place to put one: the operand stack does not
     /// outlive the call, and every store it can perform travels through a
@@ -1832,12 +1841,8 @@ impl Gate<'_> {
     /// and each gets a gate: what it returns must be a primitive, and what it
     /// moves elementwise (`array.copy`) means the argument may only be a
     /// primitive or an array of them.
-    fn instruction_arg_captures(&self, func_id: FuncId, arg_ty: TypeId) -> bool {
-        if !self.instruction_leaf[func_id.index()] {
-            return true;
-        }
-        let return_type = self.func(func_id).return_type;
-        if self.is_reference_type(return_type) {
+    fn instruction_arg_captures(&self, func_id: FuncId, arg_ty: TypeId, result_ty: TypeId) -> bool {
+        if !self.instruction_leaf[func_id.index()] || self.is_reference_type(result_ty) {
             return true;
         }
         let tt = self.type_table;
@@ -1863,7 +1868,7 @@ impl Gate<'_> {
 
     fn compute_ref_param_leaks(&self, func_id: FuncId, param_pos: usize) -> bool {
         let f = self.func(func_id);
-        let Some(param) = f.params.get(param_pos) else {
+        let Some(param) = f.stated_param(param_pos) else {
             return true;
         };
         f.body.as_ref().is_none_or(|body| {
@@ -1873,12 +1878,12 @@ impl Gate<'_> {
 
     fn compute_param_readonly(&self, func_id: FuncId, param_pos: usize) -> bool {
         let f = self.func(func_id);
-        // A bodyless declaration keeps no parameters past lowering, so nothing
-        // here reads a type. `shared_escape` answers for one, from what it said.
-        let Some(param) = f.params.get(param_pos) else {
+        // A stub states no parameter. `shared_escape` answers for one, from what
+        // its declaration said.
+        let Some(param) = f.stated_param(param_pos) else {
             return false;
         };
-        if self.type_table.is_spelled_reference(param.type_id) {
+        if self.type_table.is_reference(param.type_id) {
             return false;
         }
         let Some(body) = f.body.as_ref() else {
@@ -2037,7 +2042,11 @@ fn storage_passed_on(body: &Body, roots: &[u32], gate: &Gate<'_>) -> bool {
                         if !a.is_mut
                             && (gate.callee_only_refs_arg(*func_id, pos)
                                 || gate.callee_param_readonly(*func_id, pos)
-                                || !gate.instruction_arg_captures(*func_id, arg_ty))
+                                || !gate.instruction_arg_captures(
+                                    *func_id,
+                                    arg_ty,
+                                    body.exprs[e].type_id,
+                                ))
                         {
                             continue;
                         }
@@ -2390,7 +2399,7 @@ fn expr_readonly(body: &Body, expr: ExprId, idx: u32, gate: &Gate<'_>) -> bool {
                     let arg_use = if a.is_mut {
                         ArgUse::WritesThrough
                     } else {
-                        ArgUse::Param(callee_id, pos)
+                        ArgUse::Param(callee_id, pos, body.exprs[expr].type_id)
                     };
                     (a.expr, arg_use)
                 })
@@ -2541,8 +2550,9 @@ enum ArgUse {
     /// `ArenaCallArg::is_mut`, or any argument of a callee nothing is known
     /// about.
     WritesThrough,
-    /// The callee's parameter at this position, which answers for itself.
-    Param(FuncId, usize),
+    /// The callee's parameter at this position, which answers for itself, in a
+    /// call with a result of this type.
+    Param(FuncId, usize, TypeId),
 }
 
 fn call_arg_readonly_operand(
@@ -2564,10 +2574,10 @@ fn call_arg_readonly(body: &Body, arg: ExprId, idx: u32, gate: &Gate<'_>, arg_us
     match &body.exprs[arg].kind {
         ExprKind::Local { index, .. } => {
             *index != idx
-                || matches!(arg_use, ArgUse::Param(callee, pos)
+                || matches!(arg_use, ArgUse::Param(callee, pos, result_ty)
                     if gate.callee_param_readonly(callee, pos)
                         || gate.callee_only_refs_arg(callee, pos)
-                        || gate.instruction_passes_through(callee, pos, body.exprs[arg].type_id))
+                        || gate.instruction_passes_through(callee, pos, body.exprs[arg].type_id, result_ty))
         }
         ExprKind::Unary {
             op: NirUnaryOp::MutRef,

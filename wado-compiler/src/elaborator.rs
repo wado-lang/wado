@@ -95,8 +95,7 @@ use crate::kiln::InvocationIndex;
 use crate::logger::{Bail, Logger};
 use crate::module_path::resolve_loaded_import;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
-use crate::name::{self as name, Receiver, RefKind};
-use crate::name::{FqTraitName, FqTypeName, global_name, namespace_member_alias};
+use crate::name::{self as name, FqTraitName, FqTypeName, global_name, namespace_member_alias};
 use crate::resolve::{Resolution, head_site};
 use crate::symbol::{Symbol, SymbolKind, SymbolTable, VariableSymbol};
 use crate::tir::{self as tir, TypeId};
@@ -341,9 +340,6 @@ pub(crate) struct AbstractSelection {
     /// writes. `None` for that trait's own bound on its `Self`, whose
     /// arguments are the trait's parameters themselves.
     pub(crate) trait_args: Option<Vec<TypeId>>,
-    /// The receiver was a reference to the bound's subject, so an impl for
-    /// the reference answers no call the author wrote.
-    pub(crate) through_ref: bool,
 }
 
 /// Each call's [`AbstractSelection`] in one default body, by the call's node.
@@ -988,7 +984,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 return;
             }
             ast::ReturnKeyword::Yield => {
-                for fault in yield_check::faults(&self.ctrl_flow_ctx(), body) {
+                let types = &self.ctrl_flow_ctx();
+                let faults = if func.walks {
+                    yield_check::walk_faults(types, body)
+                } else {
+                    yield_check::faults(types, body)
+                };
+                for fault in faults {
                     let _ = self.emit(types::TypeError::BadYield {
                         fault,
                         function: func.name.clone(),
@@ -1055,13 +1057,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         method_def: Option<DefId>,
         function_ref: &tir::FunctionRef,
         self_kind: ast::SelfKind,
-        through_referent: bool,
         param_is_mut: Vec<bool>,
         param_defaults: Vec<(String, Option<ast::Expr>)>,
         param_types: Vec<TypeId>,
         return_type: TypeId,
         method_type_args: Vec<TypeId>,
-        self_copied_out: Option<sem::types::SelfCopiedOut>,
     ) {
         let Some(ast_id) = ast_id else { return };
         let key = ast_id;
@@ -1071,13 +1071,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 method_def,
                 function_ref: function_ref.clone(),
                 self_kind,
-                through_referent,
                 param_is_mut,
                 param_defaults,
                 param_types,
                 return_type,
                 method_type_args,
-                self_copied_out,
                 selection: None,
             },
         );
@@ -1235,31 +1233,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// The name an `impl` block's receiver registers under. One block, one
     /// name: two spellings of it register two templates.
     pub(super) fn impl_receiver_name(&self, impl_block: &ImplBlock) -> FqTypeName {
-        self.receiver_name_of_impl(&impl_block.ty, &impl_block.type_params)
+        self.receiver_name_of_impl(&impl_block.ty)
     }
 
-    /// [`Self::impl_receiver_name`] from the block's parts. A `&X` block names
-    /// `&X`, as an `X` block names `X`: its kind alone is shared with every
-    /// other such block.
-    pub(super) fn receiver_name_of_impl(
-        &self,
-        impl_ty: &ast::Type,
-        type_params: &[ast::GenericParam],
-    ) -> FqTypeName {
+    /// [`Self::impl_receiver_name`] from the block's target.
+    pub(super) fn receiver_name_of_impl(&self, impl_ty: &ast::Type) -> FqTypeName {
         // A function type's name is its whole signature, `mut` and effects
         // included, as `TypeTable::fn_receiver_name` spells a call's receiver.
         if let ast::Type::Function(_) = impl_ty {
             return trait_env::written_type_arg(impl_ty, &self.tysys.resolutions);
-        }
-        if RefKind::from_ast(impl_ty).is_some() {
-            let target = trait_env::written_type_arg(impl_ty, &self.tysys.resolutions);
-            if Receiver::ref_to(&target).is_some() {
-                return if type_params.is_empty() {
-                    target
-                } else {
-                    target.head_only()
-                };
-            }
         }
         let resolutions = &self.tysys.resolutions;
         match head_site(impl_ty).map(|site| resolutions.get(site)) {
@@ -1560,7 +1542,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     pub(super) fn struct_fields_of_type(&self, type_id: TypeId) -> Option<&StructFieldInfo> {
         let head = {
             let table = self.tysys.type_table.borrow();
-            match table.get(table.peel_spelled_refs(type_id)) {
+            match table.get(table.peel_refs(type_id)) {
                 ResolvedType::Struct { def, .. } => Some(*def),
                 _ => None,
             }
@@ -1580,7 +1562,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             return trait_env::ImplTargetKey::of_decl(self.tysys.resolutions.defs(), def);
         }
         let tt = self.tysys.type_table.borrow();
-        let peeled = tt.peel_spelled_refs(type_id);
+        let peeled = tt.peel_refs(type_id);
         match tt.get(peeled) {
             tir::ResolvedType::TypeParam { id } => trait_env::ImplTargetKey::TypeParam {
                 owner: id.owner,
@@ -1645,7 +1627,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             return self.tysys.resolutions.prelude_decl(&name);
         }
         let tt = self.tysys.type_table.borrow();
-        tt.nominal_def(tt.peel_spelled_refs(type_id))
+        tt.nominal_def(tt.peel_refs(type_id))
     }
 
     /// Decl identity of the link in `type_id`'s newtype chain that `impl_name`
@@ -1657,7 +1639,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         type_id: tir::TypeId,
         impl_name: &str,
     ) -> Option<DefId> {
-        let mut current = self.tysys.type_table.borrow().peel_spelled_refs(type_id);
+        let mut current = self.tysys.type_table.borrow().peel_refs(type_id);
         loop {
             // `impl_name` is a receiver name, so it carries its declaring
             // module. Build the same form from the candidate declaration
@@ -2246,11 +2228,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // from `qualified_struct_name`, so it must be what this block's
         // methods are recorded under, or the block writes two templates.
         let qualified_struct_name = self.impl_receiver_name(impl_block);
-        let receiver = match RefKind::from_ast(&impl_block.ty) {
-            Some(kind) => Receiver::of_ref_impl(kind, &qualified_struct_name),
-            None => Receiver::Type(qualified_struct_name.clone()),
-        };
-        let is_ref_impl = receiver.ref_kind().is_some();
         // Concrete type args of the impl's trait reference
         // (`impl Future<i32>` → `[i32]`), resolved in the impl's type-param
         // scope so generic impls round-trip their `TypeParam` ids. Mirrors
@@ -2263,22 +2240,17 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .collect(),
             _ => Vec::new(),
         };
-        // Concrete-impl owner (`impl List<u8>`, `impl Eq for &Item`): the
-        // receiver's qualified mangle, matching call sites (issue #1348).
-        let concrete_owner: Option<FqTypeName> = if !qualified_struct_name.references().is_empty()
-            && impl_block.type_params.is_empty()
-        {
-            Some(qualified_struct_name.clone())
-        } else if self
+        // Concrete-impl owner (`impl List<u8>`): the receiver's qualified
+        // mangle, matching call sites (issue #1348).
+        let concrete_owner: Option<FqTypeName> = if self
             .tysys
             .impl_is_concrete_instantiation(&impl_block.ty, &impl_block.type_params)
         {
             let tt = self.tysys.type_table.borrow();
-            let peeled = tt.peel_spelled_refs(self_type);
-            let is_instantiation = match tt.get(peeled) {
+            let is_instantiation = match tt.get(self_type) {
                 ResolvedType::Newtype { type_args, .. } => !type_args.is_empty(),
                 // The shapes a call site mangles with their arguments.
-                _ => tt.nominal_type_args(peeled).is_some(),
+                _ => tt.nominal_type_args(self_type).is_some(),
             };
             is_instantiation.then(|| tt.fq_type_name(self_type))
         } else {
@@ -2289,9 +2261,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             sem::types::ImplFacts {
                 trait_name,
                 trait_type_args,
-                is_ref_impl,
                 struct_name: qualified_struct_name,
-                receiver,
                 concrete_owner,
             },
         );
@@ -2455,7 +2425,7 @@ impl TypeSystem {
     /// `Array<T>` under.
     fn builtin_type_name(&self, type_id: tir::TypeId) -> Option<String> {
         let tt = self.type_table.borrow();
-        match tt.get(tt.peel_spelled_refs(type_id)) {
+        match tt.get(tt.peel_refs(type_id)) {
             ResolvedType::Primitive(prim) => Some(prim.as_str().to_string()),
             ResolvedType::Unit => Some(name::UNIT_TYPE_NAME.to_string()),
             ResolvedType::Never => Some(name::NEVER_TYPE_NAME.to_string()),

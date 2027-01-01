@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use crate::ast::{
     self, AstId, AstVisitor, Block, BreakStmt, Condition, ConditionElement, Expr, ExprStmt,
-    ForOfStmt, ForStmt, IfExpr, Item, LetStmt, Literal, Pattern, ReturnKeyword, ReturnStmt, Stmt,
-    TaskReturnStmt, Type, WhileStmt, for_each_pattern_name, walk_expr, walk_stmt,
+    ForOfStmt, ForStmt, IfExpr, LetStmt, Literal, Pattern, ReturnKeyword, ReturnStmt, Stmt,
+    TaskReturnStmt, Type, WhileStmt, for_each_pattern_name,
 };
 use crate::compiler_host::CompilerHost;
 use crate::elaborator::sig::AssocConstSig;
@@ -24,13 +24,14 @@ use super::orchestration::{NewtypeGraph, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
 use super::scope::BoundsOf;
 use super::type_resolution::slot_type_ids;
-use super::types::{BindingSite, FunctionContext, LendTaken, MustBind, TypeError};
+use super::types::{BindingSite, FunctionContext, LendTaken, LoopJump, MustBind, TypeError};
 use super::tysys::TypeSystem;
 use super::util;
 use super::{Elaborator, ForwardDefaults};
 use crate::ast::{BinaryOp, RangeKind, StructPatternField};
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
+use crate::elaborator::control_flow::find_unbound_loop_jump;
 use crate::elaborator::expr::MemberOwner;
 use crate::elaborator::float_literal::FloatFormat;
 use crate::elaborator::sem::types::{
@@ -43,7 +44,7 @@ use crate::elaborator::types::{ImplMemberKind, ParamSlot, StructFieldInfo};
 use crate::elaborator::util::reserve_float_pattern_locals;
 use crate::hashmap::IndexSet;
 use crate::name::{
-    Receiver, constant_pattern_local_name, for_body_label, mangle_local_item_name, minted_name,
+    constant_pattern_local_name, for_body_label, mangle_local_item_name, minted_name,
     namespace_member_alias, range_local_name,
 };
 use crate::primitive::PrimitiveType;
@@ -1338,6 +1339,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let span = ret_stmt.span;
         let misplaced = match ret_stmt.keyword {
             written if written == ctx.delivers => None,
+            ReturnKeyword::Return if ctx.walks && ret_stmt.value.is_none() => return,
             // Its value is still checked: the body has a result to hand over.
             ReturnKeyword::Return => {
                 let _ = self.emit(TypeError::ReturnsInstead {
@@ -2578,6 +2580,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         TypeTable::UNKNOWN
     }
 
+    /// One turn of `for_of`: its binding takes `element`, then its body runs.
+    fn resolve_turn_of(&mut self, for_of: &ForOfStmt, element: TypeId, ctx: &mut FunctionContext) {
+        let mut scope = ctx.enter_scope();
+        self.resolve_let_pattern(
+            &for_of.binding,
+            element,
+            for_of.is_mut,
+            for_of.span,
+            BindingSite::ForOf,
+            &mut scope,
+        );
+        self.resolve_block(&for_of.body, &mut scope, None);
+    }
+
     /// Resolve a for-of loop.
     ///
     /// For tuples: compile-time expansion (one copy of the body per element).
@@ -2590,7 +2606,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (actual_iterable, is_enumerate) = util::split_enumerate(&for_of.iterable);
 
         // Resolve the iterable to determine its type
-        let iterable_type_id = self.resolve_expr(actual_iterable, ctx, None);
+        let iterable = (!is_enumerate).then(|| actual_iterable.past_vouched().id());
+        let (iterable_type_id, _) = util::replaced(
+            self,
+            |e| &mut e.annotate_ctx.iterable,
+            iterable,
+            |this| this.resolve_expr(actual_iterable, ctx, None),
+        );
+        if !is_enumerate && let Some(kind) = self.walk_lends(actual_iterable) {
+            self.record_desugar(for_of.id, DesugarKind::ForOfWalk);
+            let lent = (self.tysys.type_table.borrow_mut()).make_ref_of(kind, iterable_type_id);
+            self.resolve_turn_of(for_of, lent, ctx);
+            return;
+        }
         self.record_handed_out(actual_iterable, iterable_type_id, ctx);
 
         // A walk over a value already reported, or never reached, is judged no
@@ -2609,16 +2637,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_desugar(for_of.id, DesugarKind::ForOfNever);
             let binding_type =
                 (self.tysys.type_table.borrow_mut()).step_binding(is_enumerate, element);
-            let mut scope = ctx.enter_scope();
-            self.resolve_let_pattern(
-                &for_of.binding,
-                binding_type,
-                for_of.is_mut,
-                for_of.span,
-                BindingSite::ForOf,
-                &mut scope,
-            );
-            self.resolve_block(&for_of.body, &mut scope, None);
+            self.resolve_turn_of(for_of, binding_type, ctx);
             return;
         }
 
@@ -2628,25 +2647,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             } else {
                 iterable_type_id
             };
-        // A newtype over a reference walks as that reference, unless a walk
-        // answers at one of its own links.
-        let iterable_type_id = self
-            .wrapped_reference_view(iterable_type_id, |this| {
-                WALK_TRAITS
-                    .into_iter()
-                    .filter_map(|item| {
-                        let trait_ = this.tysys.compiler_trait_def(item)?;
-                        let method = match item {
-                            CompilerItem::Iterator => {
-                                this.tysys.item_method_name(CompilerItem::IteratorNext)
-                            }
-                            single => this.tysys.trait_method_name(single),
-                        };
-                        this.trait_answering_link(iterable_type_id, None, &method, Some(trait_))
-                    })
-                    .min()
-            })
-            .unwrap_or(iterable_type_id);
 
         // Check if it's a tuple type — looking through a single `&`/`&mut`
         // wrapper. A reference iterable (`&[..T]`) iterates element-by-ref
@@ -2687,24 +2687,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.record_desugar(for_of.id, DesugarKind::ForOfIterator);
                 let item_type = walk.item_type;
                 self.sem.types.for_of_index_walks.insert(for_of.id, walk);
-                let mut scope = ctx.enter_scope();
-                self.resolve_let_pattern(
-                    &for_of.binding,
-                    item_type,
-                    for_of.is_mut,
-                    for_of.span,
-                    BindingSite::ForOf,
-                    &mut scope,
-                );
-                self.resolve_block(&for_of.body, &mut scope, None);
+                self.resolve_turn_of(for_of, item_type, ctx);
                 return;
             }
             // Check that the iterable type implements IntoIterator
-            let inner_type_id = self
-                .tysys
-                .type_table
-                .borrow()
-                .peel_spelled_refs(iterable_type_id);
+            let inner_type_id = self.tysys.type_table.borrow().peel_refs(iterable_type_id);
             let implements = |this: &Self, ty: TypeId, item: CompilerItem| {
                 this.tysys.compiler_trait(item).is_some_and(|trait_| {
                     this.tysys
@@ -2717,12 +2704,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .tysys
                 .type_table
                 .borrow()
-                .spelled_mut_referent(iterable_type_id);
+                .mut_referent(iterable_type_id);
             let through_mut = mut_pointee.filter(|&pointee| {
                 implements(self, pointee, CompilerItem::Iterator)
                     && !implements(self, iterable_type_id, CompilerItem::Iterator)
-                    && !self.reference_states(iterable_type_id, CompilerItem::ForOf)
-                    && !self.reference_states(iterable_type_id, CompilerItem::IntoIterator)
             });
             let in_place = in_place.or(through_mut.map(|_| InPlaceWalk::EachTurn));
             let walks = |ty: TypeId| {
@@ -3017,41 +3002,35 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let label = minted_name("for_of", unique_id);
 
         let iterator = self.tysys.compiler_trait(CompilerItem::Iterator);
-        let reference_starts_its_walk =
-            self.reference_states(into_iter_receiver_type, CompilerItem::ForOf);
-        let reference_states_its_walk = reference_starts_its_walk
-            || self.reference_states(into_iter_receiver_type, CompilerItem::IntoIterator);
         // A loop walks an iterator as it stands, a reference advancing what
         // it points to.
         let walks_operand = in_place.is_some()
-            || !reference_states_its_walk
-                && iterator.as_ref().is_some_and(|trait_| {
-                    self.tysys.type_implements_trait(
-                        &self.annotate_ctx,
-                        into_iter_receiver_type,
-                        trait_,
-                    )
-                });
+            || iterator.as_ref().is_some_and(|trait_| {
+                self.tysys.type_implements_trait(
+                    &self.annotate_ctx,
+                    into_iter_receiver_type,
+                    trait_,
+                )
+            });
         // An affine value moves into the loop through `ForOf::start`, so the
         // loop owns what it walks. A copyable one walks its `IntoIterator`,
         // whose iterator shares the operand's storage where a moved one would
         // cost a copy of a list read after the loop (WEP: Affine Types).
-        let walks_value = reference_starts_its_walk
-            || !walks_operand
-                && self.tysys.is_affine(
-                    into_iter_receiver_type,
-                    &self.annotate_ctx.trait_ctx.affine_params(),
-                )
-                && self
-                    .tysys
-                    .compiler_trait(CompilerItem::ForOf)
-                    .is_some_and(|trait_| {
-                        self.tysys.type_implements_trait(
-                            &self.annotate_ctx,
-                            into_iter_receiver_type,
-                            &trait_,
-                        )
-                    });
+        let walks_value = !walks_operand
+            && self.tysys.is_affine(
+                into_iter_receiver_type,
+                &self.annotate_ctx.trait_ctx.affine_params(),
+            )
+            && self
+                .tysys
+                .compiler_trait(CompilerItem::ForOf)
+                .is_some_and(|trait_| {
+                    self.tysys.type_implements_trait(
+                        &self.annotate_ctx,
+                        into_iter_receiver_type,
+                        &trait_,
+                    )
+                });
         let start_item = if walks_value {
             CompilerItem::ForOf
         } else {
@@ -3198,7 +3177,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.record_for_of_iterator(
                 for_of.id,
                 ForOfIteratorInfo {
-                    operand_type: into_iter_receiver_type,
                     in_place: in_place.map(|(walk, _)| walk),
                     start: start.map(|start| ForOfStart {
                         def: start.method_def,
@@ -3217,19 +3195,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         // Reify rebuilds the
         // `$for_of_N: { let mut $iter = …; loop { match $iter.next() { … } } }`
-        // shape from the AST + the recorded `ForOfIteratorInfo`. This walk binds
-        // the loop variable (preserving the binding's real `AstId`) and walks
-        // the body for its facts.
-        let mut scope = ctx.enter_scope();
-        self.resolve_let_pattern(
-            &for_of.binding,
-            item_type,
-            for_of.is_mut,
-            span,
-            BindingSite::ForOf,
-            &mut scope,
-        );
-        self.resolve_block(&for_of.body, &mut scope, None);
+        // shape from the AST + the recorded `ForOfIteratorInfo`.
+        self.resolve_turn_of(for_of, item_type, ctx);
     }
 
     /// How the loop advances `iterable` where it is, where it is a place
@@ -3245,11 +3212,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> Option<InPlaceWalk> {
         let is_value_iterator = iterable_type != TypeTable::ERROR
-            && !self
-                .tysys
-                .type_table
-                .borrow()
-                .is_spelled_reference(iterable_type)
+            && !self.tysys.type_table.borrow().is_reference(iterable_type)
             && self
                 .tysys
                 .compiler_trait(CompilerItem::Iterator)
@@ -3319,75 +3282,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         )
     }
 
-    /// Whether an `IntoIterator` or `ForOf` (`item`) written for the reference
-    /// `operand` itself says what a walk of it is. It answers first, as a
-    /// reference's own impl always does. A newtype inherits its base's, a link
-    /// at a time.
-    fn reference_states(&self, operand: TypeId, item: CompilerItem) -> bool {
-        let tt = self.tysys.type_table.borrow();
-        let walk_trait = self.tysys.compiler_trait_def(item);
-        tt.spelled_ref_kind(operand)
-            .zip(tt.spelled_ref_pointee(operand))
-            .zip(walk_trait)
-            .is_some_and(|((kind, referent), trait_)| {
-                std::iter::successors(Some(referent), |&link| match tt.get(link) {
-                    ResolvedType::Newtype { base_type, .. } => Some(*base_type),
-                    _ => None,
-                })
-                .map(|link| tt.fq_type_name(link))
-                .filter(|name| name.binder_name().is_none())
-                .any(|name| {
-                    self.tysys
-                        .trait_env
-                        .methodful_impls_by_receiver(
-                            &Receiver::RefTo(kind, name.head_only()),
-                            trait_,
-                        )
-                        .any(|entry| {
-                            self.tysys
-                                .impl_reaches_instance(&self.annotate_ctx, entry, operand)
-                        })
-                })
-            })
-    }
-
-    /// The walk `for let v of &c` or `of &mut c` takes by index where the
-    /// reference states no walk of its own and `c`, read through every
-    /// reference, is `Indexed`, for `&mut` with an `IndexMut` at an `i32`: each
-    /// element is lent for one turn.
+    /// The walk `for let v of &c` or `of &mut c` takes by index where `c` is
+    /// `Indexed`, for `&mut` with an `IndexMut` at an `i32`: each element is
+    /// lent for one turn.
     fn index_walk(
         &mut self,
         operand: TypeId,
         span: Span,
         ctx: &mut FunctionContext,
     ) -> Option<ForOfIndexWalk> {
-        let (kind, container) = {
-            let tt = self.tysys.type_table.borrow();
-            if !tt.is_spelled_reference(operand) {
-                return None;
-            }
-            let (layers, _) = tt.reference_path(operand);
-            let kind = if layers.contains(&RefKind::ImmutableReference) {
-                RefKind::ImmutableReference
-            } else {
-                RefKind::Mut
-            };
-            (kind, tt.peel_spelled_refs(operand))
-        };
-        let states_its_walk = [CompilerItem::IntoIterator, CompilerItem::ForOf]
-            .into_iter()
-            .any(|item| {
-                self.reference_states(operand, item)
-                    && self.tysys.compiler_trait(item).is_some_and(|trait_| {
-                        self.tysys
-                            .type_implements_trait(&self.annotate_ctx, operand, &trait_)
-                    })
-            });
+        let (kind, container) = self.tysys.type_table.borrow().reference(operand)?;
         let indexed = self.tysys.compiler_trait(CompilerItem::Indexed)?;
-        if states_its_walk
-            || !self
-                .tysys
-                .type_implements_trait(&self.annotate_ctx, container, &indexed)
+        if !self
+            .tysys
+            .type_implements_trait(&self.annotate_ctx, container, &indexed)
         {
             return None;
         }
@@ -3442,10 +3350,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Report a `break` or `continue` written in a for-of the compiler expands:
     /// the expansion leaves neither a loop to name. `kind` names the for-of.
     fn reject_expanded_control_flow(&self, body: &Block, kind: &str) -> bool {
-        let mut finder = LoopControlFlowFinder { found: None };
-        finder.visit_block(body);
-        let Some((written, span)) = finder.found else {
+        let Some((jump, span)) = find_unbound_loop_jump(body) else {
             return false;
+        };
+        let written = match jump {
+            LoopJump::Break => "break",
+            LoopJump::Continue => "continue",
         };
         let _ = self.emit(TypeError::InvalidPattern {
             message: format!(
@@ -3588,15 +3498,14 @@ impl TypeSystem {
         type_id: TypeId,
         ref_binding: RefBinding,
     ) -> (TypeId, RefBinding) {
-        let (kinds, matched) = self.type_table.borrow().reference_path(type_id);
-        let ref_binding =
-            kinds
-                .into_iter()
-                .fold(ref_binding, |binding, kind| match (kind, binding) {
-                    (RefKind::ImmutableReference, _) => RefBinding::Ref,
-                    (RefKind::Mut, RefBinding::None) => RefBinding::MutRef,
-                    (RefKind::Mut, binding) => binding,
-                });
+        let Some((kind, matched)) = self.type_table.borrow().reference(type_id) else {
+            return (type_id, ref_binding);
+        };
+        let ref_binding = match (kind, ref_binding) {
+            (RefKind::ImmutableReference, _) => RefBinding::Ref,
+            (RefKind::Mut, RefBinding::None) => RefBinding::MutRef,
+            (RefKind::Mut, binding) => binding,
+        };
         (matched, ref_binding)
     }
 
@@ -3796,69 +3705,6 @@ pub(super) fn primitive_float_limit_owner(
     let owner = assoc_const_owner(qualifier, resolutions)?;
     let prim = resolutions.defs().primitive(owner)?;
     FloatFormat::of(prim)?.limit(const_name).map(|_| prim)
-}
-
-/// The first statement in a for-of's body that names the loop itself. The
-/// compiler expands such a loop, so no such name survives.
-struct LoopControlFlowFinder {
-    found: Option<(&'static str, Span)>,
-}
-
-impl AstVisitor<'_> for LoopControlFlowFinder {
-    fn visit_stmt(&mut self, stmt: &Stmt) {
-        if self.found.is_some() {
-            return;
-        }
-        match stmt {
-            Stmt::Break(b) if b.label.is_none() => self.found = Some(("break", b.span)),
-            Stmt::Continue(c) => self.found = Some(("continue", c.span)),
-            // A loop owns the `break` and `continue` its body writes. What
-            // drives the loop is still the enclosing block's, so the header is
-            // walked and the body is not.
-            Stmt::While(w) => self.visit_condition(&w.condition),
-            Stmt::For(f) => {
-                if let Some(init) = &f.init {
-                    self.visit_stmt(init);
-                }
-                if let Some(condition) = &f.condition {
-                    self.visit_condition(condition);
-                }
-                if let Some(update) = &f.update {
-                    self.visit_expr(update);
-                }
-            }
-            Stmt::ForOf(f) => self.visit_expr(&f.iterable),
-            Stmt::Loop(_) => {}
-            // `return` and `task return` leave the enclosing function and
-            // `break LABEL` leaves a labeled block. Expansion moves none of
-            // those targets, so each is walked for what it carries.
-            Stmt::Break(_)
-            | Stmt::Let(_)
-            | Stmt::Expr(_)
-            | Stmt::Return(_)
-            | Stmt::TaskReturn(_)
-            | Stmt::If(_)
-            | Stmt::Match(_)
-            | Stmt::Assert(_)
-            | Stmt::LabeledBlock(_)
-            | Stmt::Item(_)
-            | Stmt::Error(_) => walk_stmt(self, stmt),
-        }
-    }
-
-    fn visit_expr(&mut self, expr: &Expr) {
-        if self.found.is_some() {
-            return;
-        }
-        // A closure is a function boundary, so what it writes is its own.
-        if matches!(expr, Expr::Closure(_)) {
-            return;
-        }
-        walk_expr(self, expr);
-    }
-
-    /// A declaration written in the body carries its own bodies.
-    fn visit_item(&mut self, _item: &Item) {}
 }
 
 /// Whether the place `expr` is stored in an element, rather than reached

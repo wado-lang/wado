@@ -620,12 +620,23 @@ impl Poly {
     /// Whether the value never falls as the input symbol `name` rises, every
     /// other symbol held. A term reading it must be a positive multiple of
     /// one factor, or of factors that are each nonnegative, and each factor
-    /// reading `name` must grow with it.
+    /// reading `name` must grow with it. What a clamp leaves of the rest, as
+    /// `N - max(N - 2, 0)` does, is the rest less one bound or the other, so
+    /// each of those must grow.
     pub fn grows_with(&self, name: &String) -> bool {
-        for let t of &self.terms {
+        for let [i, t] of self.terms.into_iter().enumerate() {
             let reading: List<Symbol> = t.symbols.into_iter().filter(|s| s.reads(&name)).collect();
             if reading.is_empty() {
                 continue;
+            }
+            if t.coefficient == -1
+                && t.symbols.len() == 1
+                && t.symbols[0].derivation matches { Some(d) && d.op matches { _::Min | _::Max } } {
+                let mut rest = self;
+                rest.terms.remove(i);
+                return t.symbols[0].derivation.unwrap().operands
+                    .into_iter()
+                    .all(&|bound| rest.try_sub(&bound) matches { Some(left) && left.grows_with(&name) });
             }
             if t.coefficient < 0 || !reading.into_iter().all(&|s| s.grows_with(&name)) {
                 return false;

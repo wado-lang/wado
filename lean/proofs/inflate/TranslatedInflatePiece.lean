@@ -187,7 +187,8 @@ theorem extract_tail_append (data piece : ByteArray) (c : Nat) (hc : c ≤ data.
 
 /-- A stream of format `fmt` between two pieces of input: stopped in its body
 on `data` from `a`, with the bytes from `c`, where the stop's buffer starts,
-kept unread, `out` written within `max`, and no block of input in the heap. -/
+kept unread, `out` written within `max`, no block of input in the heap, and the
+spec's run on `data` alone short of its end. -/
 def Paused (fmt : «core:deflate/Format») (data : ByteArray) (c Q : Nat) (o : Output) (base s mx w : Nat)
     (pre : ByteArray) (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (z : IS)
     (mem : Mem) : Prop :=
@@ -195,7 +196,7 @@ def Paused (fmt : «core:deflate/Format») (data : ByteArray) (c Q : Nat) (o : O
     HoldsBytes z.unread.repr z.unread.used (data.extract c data.size) ∧ z.format = fmt ∧
     z.part = .Body ∧ z.output = outWith o bytes (s + out.size) ∧ z.checksum = chkOf z.format X ∧ z.total = t ∧
     s + out.size ≤ mx ∧ Stop data a w run0 Q z.state z.block z.last_block out mem ∧
-    OutG base s pre [(Q, 5800)] E (fun _ => True) bytes out mem
+    OutG base s pre [(Q, 5800)] E (fun _ => True) bytes out mem ∧ ∀ st, run0 .empty ≠ .ok () st
 
 /-- A zlib stream or a gzip member between two pieces of input, its blocks
 ended where the spec's run ends on any more input, and its trailer due at byte
@@ -442,8 +443,11 @@ theorem piece_tail {fmt : «core:deflate/Format»} {data piece : ByteArray} {c p
         rw [hex, show (data ++ piece).size - c - ((pos3 + b3) / 8 - c) =
           ((data ++ piece).extract ((pos3 + b3) / 8) (data ++ piece).size).size by simp; omega]
         exact holds_self _
-      exact ⟨_, _, rfl, Or.inl ⟨rfl, (pos3 + b3) / 8, y, c, bytes2, by omega, by omega, hnx, hHB, hfz, hpart, rfl,
-        rfl, rfl, hs4, hS5, hO5⟩⟩
+      refine ⟨_, _, rfl, Or.inl ⟨rfl, (pos3 + b3) / 8, y, c, bytes2, by omega, by omega, hnx, hHB, hfz, hpart, rfl,
+        rfl, rfl, hs4, hS5, hO5, fun st h => ?_⟩⟩
+      simp only [ByteArray.append_empty] at h
+      rw [h] at hE
+      cases hE.2
     · cases e <;> first
         | exact absurd rfl he
         | (simp only [pieceTail, withB]; rw [bind_ok _ _ _ _ _ _ hdrop]
@@ -464,7 +468,7 @@ theorem decode_piece_body {fmt : «core:deflate/Format»} {data piece : ByteArra
         { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat b0 } (Int32.ofNat «at») (Int32.ofNat piece.size))
       (Paused fmt data c Q o base s mx w pre E run0 X t out z)
       (PieceOut fmt data piece c Q o (base + wide ((data ++ piece).size - c)) s mx w pre E run0 X t out) := by
-  intro mem ⟨a, bytes, hac, hcd, hnext, hU, hfz, hpart, hout, hck, htot, hsmx, hStop, hO⟩
+  intro mem ⟨a, bytes, hac, hcd, hnext, hU, hfz, hpart, hout, hck, htot, hsmx, hStop, hO, _⟩
   have hsz : (data ++ piece).size = data.size + piece.size := ByteArray.size_append
   have husz : (data.extract c data.size).size = data.size - c := by simp
   have hnn : (data.extract c data.size).size + piece.size = (data ++ piece).size - c := by omega
@@ -594,7 +598,7 @@ theorem decode_piece_header {data piece : ByteArray} {Q : Nat} {o : Output} {bas
       hfz rfl (Nat.zero_le _) (by omega) (Nat.le_refl 0) hpQ hFo
       (fun x s' hx y => ?_) a).mono
       (fun mem h => hrun ▸ h.1 hh) (fun r mem h => ?_)
-    · have := Zlib.Resume.rest_ext (data ++ x) y (hdrWin (data ++ piece) W) ⟨16, .empty⟩ () s' hx
+    · have := Zlib.Resume.rest_ext.ok (more := y) hx
       rwa [ByteArray.append_assoc] at this
     · obtain ⟨r, z'⟩ := r
       exact .inr (.inr ⟨h2, hh, h⟩)
@@ -742,7 +746,7 @@ theorem Live.bound (h : Live fmt data c Q o base s mx w pre E run0 X t out z mem
 theorem Live.outG (h : Live fmt data c Q o base s mx w pre E run0 X t out z mem) :
     ∃ bytes, z.output = outWith o bytes (s + out.size) ∧
       OutG base s pre [(Q, 5800)] E (fun _ => True) bytes out mem := by
-  rcases h with ⟨_, bytes, _, _, _, _, _, _, h1, _, _, _, _, h2⟩ |
+  rcases h with ⟨_, bytes, _, _, _, _, _, _, h1, _, _, _, _, h2, -⟩ |
     ⟨_, bytes, _, _, _, _, _, _, _, _, h1, _, _, _, _, _, h2⟩ <;> exact ⟨bytes, h1, h2⟩
 
 /-- From a live stream, the run on more input writes what the run on less

@@ -2568,7 +2568,15 @@ impl Parser {
             ));
         }
 
-        let return_type = self.parse_optional_return_type()?;
+        let walks = self.at_walk_result();
+        let return_type = if walks {
+            self.advance();
+            self.mark_contextual_keyword(self.peek().span);
+            self.advance();
+            Some(self.parse_type()?)
+        } else {
+            self.parse_optional_return_type()?
+        };
         let repeats = self.repeat_pack_params(&type_params, &params, return_type.as_ref());
         type_params.extend(repeats);
         self.bound_generic_params(&type_params, name_span)?;
@@ -2629,6 +2637,7 @@ impl Parser {
             params,
             params_span,
             return_type,
+            walks,
             effects,
             effects_source: if pure_override {
                 EffectsSource::Pure
@@ -2728,6 +2737,7 @@ impl Parser {
             params,
             params_span: lparen_span.merge(&rparen_span),
             return_type: None,
+            walks: false,
             effects: Vec::new(),
             effects_source: EffectsSource::Written,
             holds_contracts_of: Some(method.id),
@@ -5869,6 +5879,13 @@ impl Parser {
         Ok(Some(self.parse_type()?))
     }
 
+    /// Whether `-> yield &` is next.
+    fn at_walk_result(&self) -> bool {
+        self.check(&TokenKind::Arrow)
+            && self.peek_nth(1).kind.as_ident_name() == Some(ReturnKeyword::Yield.as_str())
+            && self.peek_nth(2).kind == TokenKind::Ampersand
+    }
+
     fn parse_optional_closure_return_type(&mut self) -> ParseResult<Option<ast::Type>> {
         if self.check(&TokenKind::Arrow) {
             self.advance();
@@ -6778,12 +6795,10 @@ impl Parser {
         } else {
             (None, first_type)
         };
-        if let Type::Reference(inner) | Type::MutReference(inner) = &ty
-            && matches!(**inner, Type::Reference(_) | Type::MutReference(_))
-        {
+        if matches!(ty, Type::Reference(_) | Type::MutReference(_)) {
             return Err(self.error_at_span(
                 target_span,
-                "an impl is written for a type or one reference to it, not a reference to a reference",
+                "an impl is written for a type, and a `&` is none: write it for the type itself",
             ));
         }
 
@@ -7996,12 +8011,6 @@ struct EscapingJump {
 }
 
 impl EscapingJump {
-    fn in_loop(&mut self, body: &Block) {
-        self.loops += 1;
-        self.visit_block(body);
-        self.loops -= 1;
-    }
-
     fn in_label(&mut self, label: &str, body: &Block) {
         self.labels.push(label.to_string());
         self.visit_block(body);
@@ -8027,27 +8036,12 @@ impl AstVisitor<'_> for EscapingJump {
                 }
             }
             Stmt::Continue(cont) if self.loops == 0 => self.found = Some(("continue", cont.span)),
-            Stmt::While(w) => {
-                self.visit_condition(&w.condition);
-                self.in_loop(&w.body);
+            Stmt::While(_) | Stmt::For(_) | Stmt::ForOf(_) | Stmt::Loop(_) => {
+                ast::walk_loop_entry(self, stmt);
+                self.loops += 1;
+                ast::walk_loop_turns(self, stmt);
+                self.loops -= 1;
             }
-            Stmt::For(f) => {
-                if let Some(init) = &f.init {
-                    self.visit_stmt(init);
-                }
-                if let Some(cond) = &f.condition {
-                    self.visit_condition(cond);
-                }
-                if let Some(update) = &f.update {
-                    self.visit_expr(update);
-                }
-                self.in_loop(&f.body);
-            }
-            Stmt::ForOf(f) => {
-                self.visit_expr(&f.iterable);
-                self.in_loop(&f.body);
-            }
-            Stmt::Loop(l) => self.in_loop(&l.body),
             Stmt::LabeledBlock(lb) => self.in_label(&lb.label.name, &lb.block),
             _ => ast::walk_stmt(self, stmt),
         }

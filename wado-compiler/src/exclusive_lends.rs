@@ -498,6 +498,22 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Hold what `call`, of a walk, is lent, a closure's variables among it: the
+    /// walk runs until the loop ends.
+    fn hold_walk(&mut self, call: &'a Expr) {
+        for operand in self.operands(call) {
+            match operand.held {
+                Held::Lent | Held::Closure => {
+                    let uses = operand.uses.into_iter();
+                    self.lasting
+                        .extend(uses.map(|used| (used, Until::LoopEnds)));
+                }
+                // The walk has the value, and the variable is free.
+                Held::Moved => {}
+            }
+        }
+    }
+
     /// Hold what the arm of `pattern` is lent of `scrutinee`: nothing where the
     /// pattern binds nothing.
     fn hold_arm(&mut self, scrutinee: &'a Expr, pattern: &Pattern) {
@@ -656,7 +672,11 @@ impl<'a> AstVisitor<'a> for Checker<'a> {
                 self.visit_expr(&s.iterable);
                 self.visit_pattern(&s.binding);
                 let lasting = self.lasting.len();
-                self.hold(&s.iterable, Until::LoopEnds);
+                if self.sem.loops_over_walk(s.id) {
+                    self.hold_walk(s.iterable.past_vouched());
+                } else {
+                    self.hold(&s.iterable, Until::LoopEnds);
+                }
                 self.visit_block(&s.body);
                 self.lasting.truncate(lasting);
             }

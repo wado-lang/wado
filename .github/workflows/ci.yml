@@ -50,11 +50,8 @@ jobs:
       # `code` is then false, and the `carry` jobs take over what it made.
       queue-run: ${{ steps.queue.outputs.run }}
       code: ${{ steps.filter.outputs.code }}
-      # What to run, as JSON arrays: the jobs, their parts, and the names of
-      # `test-wado`'s matrix.
-      jobs: ${{ steps.select.outputs.jobs || '[]' }}
-      targets: ${{ steps.select.outputs.targets || '[]' }}
-      wado: ${{ steps.select.outputs.wado || '[]' }}
+      # `shard`'s matrix, as JSON.
+      shards: ${{ steps.select.outputs.shards || '[]' }}
       # What narrows `wado test` to the change, where the targets are narrowed.
       since: ${{ steps.select.outputs.since }}
       exe: ${{ steps.filter.outputs.exe }}
@@ -136,7 +133,7 @@ jobs:
           # here-string, not `printf | grep -q`: under `pipefail` `grep -q` exits
           # at the first match, the producer dies of SIGPIPE, and pipefail
           # reports the pipeline as failed.
-          if grep -qE '^(wado-runtime/|wado-host/|wado-cli/(Cargo\.toml|build\.rs|src/(exe|build|main)\.rs)$|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|tools/(test-exe|build-exe-runtime|cargo-target-dir)\.sh$|\.github/workflows/release\.yml$|example/hello\.wado$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+          if grep -qE '^(wado-runtime/|wado-host/|wado-cli/(Cargo\.toml|build\.rs|src/(exe|build|main)\.rs)$|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|tools/(test-exe|build-exe-runtime|cargo-target-dir)\.sh$|\.github/workflows/release\.yml$|example/hello\.wado$|example/hello-kiln/|\.github/workflows/ci\.yml$)' <<< "$files"; then
             echo "exe=true" >> "$GITHUB_OUTPUT"
           else
             echo "exe=false" >> "$GITHUB_OUTPUT"
@@ -183,16 +180,14 @@ jobs:
           selected="$(mise run test-targets "$BASE")"
           echo "$selected" | tee -a "$GITHUB_OUTPUT"
           targets="$(sed -n 's/^targets=//p' <<< "$selected")"
-          wado="$(jq -c '. - (. - ["packages", "loam", "loam-operators"])' <<< "$targets")"
-          echo "wado=$wado" >> "$GITHUB_OUTPUT"
           # `gates` runs only where every target does, for a change to `wado`
           # itself among others, which `--since` does not see.
           if jq -e 'index("gates") == null' <<< "$targets" > /dev/null; then
             echo "since=--since HEAD^1" >> "$GITHUB_OUTPUT"
           fi
-      - if: contains(fromJSON(steps.select.outputs.targets || '[]'), 'levels')
+      - if: contains(steps.select.outputs.shards, '"levels":["')
         run: node tools/prebuilt.ts build e2e
-      - if: contains(fromJSON(steps.select.outputs.targets || '[]'), 'levels')
+      - if: contains(steps.select.outputs.shards, '"levels":["')
         uses: actions/upload-artifact@v7
         with:
           name: prebuilt-e2e
@@ -203,58 +198,91 @@ jobs:
         with:
           mode: save
 
-  # The Rust tests, preceded by the static gates: each gate is sub-minute, so a
-  # Cargo.lock drift, a hook break, an internal-name regression, or a wasm32
-  # break fails long before `cargo test` finishes.
+  # Every test but the arm64 sandbox's. tools/test_targets.wado says which targets
+  # each shard holds, and names it by its number. A step runs where its target
+  # does, so an edit to that table alone moves a target to another shard.
   #
-  # wado-compiler, wado-lsp, and wado-manifest must compile for wasm32 so the
-  # compiler and the LSP engine can run in the browser (the playground), with
-  # every I/O call delegated to the wado-cli host.
-  test-core:
-    name: Test (Rust)
+  # `fail-fast: false` lets every shard finish: an optimizer bug reachable from
+  # `core:*` shows at some levels and not others, and which ones break says where
+  # the bug is. For the same reason a target runs even where one before it
+  # failed. None runs where the runner's setup did, since `ready` then names no
+  # target.
+  shard:
+    name: Test (${{ matrix.shard.name }})
     needs: build-wado
-    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'test-core')
-    runs-on: ubuntu-latest
+    if: needs.build-wado.outputs.code == 'true'
+    runs-on: ${{ matrix.shard.setup == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
     timeout-minutes: 60
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.build-wado.outputs.shards) }}
     env:
-      GATES: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'gates') }}
-      # Not `RUST`: rust-cache keys the cache by each variable so prefixed.
-      TEST_RUST: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'rust') }}
-      PJRT: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'pjrt') }}
+      LEVELS: ${{ join(matrix.shard.levels, ' ') }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+          fetch-depth: 2
+      - if: matrix.shard.setup != 'windows'
+        uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: ./.github/actions/target-handoff
+          rust-cache: ${{ matrix.shard.setup == 'rust' || contains(matrix.shard.targets, 'pjrt') }}
+          prebuilt: ${{ matrix.shard.setup == 'wado' && (matrix.shard.levels[0] && 'wado e2e' || 'wado') || '' }}
+      - if: matrix.shard.setup == 'rust' || contains(matrix.shard.targets, 'pjrt')
+        uses: ./.github/actions/target-handoff
         with:
           mode: restore
+      - if: matrix.shard.setup == 'wado'
+        uses: ./.github/actions/test-cache
+        with:
+          mode: restore
+          name: ${{ matrix.shard.cache }}
+      - id: ready
+        shell: bash
+        env:
+          TARGETS: ${{ toJSON(matrix.shard.targets) }}
+        run: echo "targets=$(jq -c . <<< "$TARGETS")" | tee -a "$GITHUB_OUTPUT"
 
-      # Apart, so a failure is named by its step.
-      - if: env.GATES == 'true'
+      # gates: static checks, each sub-minute and apart, so a failure is named by
+      # its step.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"gates"') }}
         run: mise run check-deps
-      - if: env.GATES == 'true'
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"gates"') }}
         run: mise run check-unit-graph
-      - if: env.GATES == 'true'
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"gates"') }}
         run: mise run test-hooks
-      - if: env.GATES == 'true'
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"gates"') }}
         run: mise run check-review-filters
-      # One invocation: each `-p` alone resolves its own features, and checks
-      # the crates under it again.
-      - if: env.GATES == 'true'
+      # wado-compiler, wado-lsp, and wado-manifest must compile for wasm32 so the
+      # compiler and the LSP engine can run in the browser (the playground), with
+      # every I/O call delegated to the wado-cli host. One invocation: each `-p`
+      # alone resolves its own features, and checks the crates under it again.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"gates"') }}
         run: cargo check --locked -p wado-compiler -p wado-lsp -p wado-manifest --target wasm32-unknown-unknown
 
-      - if: env.TEST_RUST == 'true'
-        run: node tools/prebuilt.ts build test
-      - if: env.TEST_RUST == 'true'
-        run: cargo test --locked --workspace -- --skip fixture_test_
-      # The plugins are fetched from GitHub and PyPI, whose outages should not
-      # fail a change that has nothing to do with them.
-      - if: env.PJRT == 'true'
+      # rust
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"rust"') }}
+        run: |
+          node tools/prebuilt.ts build test
+          cargo test --locked --workspace -- --skip fixture_test_
+      # gates again, after the test build, whose units it reuses. tidy's
+      # `clippy-fix` applies what clippy can fix but fails on nothing, so a lint
+      # with no automatic fix reaches main unless this step fails on it.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"gates"') }}
+        run: mise run clippy
+      # It builds `wado` again with the runtime embedded: the handed-off build
+      # leaves only `wado-cli` to compile. Last, since a step that runs `wado`
+      # after it would build it once more without.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"rust"') && needs.build-wado.outputs.exe == 'true' }}
+        run: mise run test-exe
+
+      # pjrt. The plugins are fetched from GitHub and PyPI, whose outages should
+      # not fail a change that has nothing to do with them.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"pjrt"') }}
         uses: actions/cache@v6
         with:
           path: |
@@ -264,59 +292,72 @@ jobs:
           # Each plugin is kept under its pin, so an older cache holds no
           # stale one.
           restore-keys: pjrt-plugins-
-      - if: env.PJRT == 'true'
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"pjrt"') }}
         run: mise run test-pjrt
-      # tidy's `clippy-fix` applies what clippy can fix but fails on nothing, so
-      # a lint with no automatic fix reaches main unless this step fails on it.
-      - if: env.GATES == 'true'
-        run: mise run clippy
-      # It builds `wado` again with the runtime embedded: the handed-off build
-      # leaves only `wado-cli` to compile. Last, since a step that runs `wado`
-      # after it would build it once more without.
-      - if: needs.build-wado.outputs.exe == 'true'
-        run: mise run test-exe
 
-  # One job per optimization level: the e2e fixtures, then the stdlib, both
-  # compiled at that level. An optimizer bug reachable from `core:*` shows at
-  # some levels and not others, so `fail-fast: false` lets every level finish —
-  # which ones break says where the bug is.
-  test-level:
-    name: Test (${{ matrix.level }})
-    needs: build-wado
-    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'test-level')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      # Coverage runs the stdlib tests as well, so a level that measures it
-      # does not run them a second time. Coverage must not depend on -O, and
-      # the two extremes holding the same baseline say so.
-      matrix:
-        level: [O0, O1, O2, O3, Os]
-        include:
-          - { level: O0, stdlib: test-stdlib-coverage }
-          - { level: O1, stdlib: test-stdlib }
-          - { level: O2, stdlib: test-stdlib }
-          - { level: O3, stdlib: test-stdlib-coverage }
-          - { level: Os, stdlib: test-stdlib }
-    env:
-      LEVEL: ${{ matrix.level }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          rust-cache: false
-          prebuilt: wado e2e
-      - uses: ./.github/actions/test-cache
-        with:
-          mode: restore
-          name: ${{ matrix.level }}
+      # corpus: the checks that read the whole tree. Each leaves cores idle on
+      # its own, so they run in a group.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"corpus"') }}
+        run: mise run check-wadopoet-vocabulary
+      - parallel:
+          - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"corpus"') }}
+            run: mise run check-rust-paths
+          - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"corpus"') }}
+            run: mise run check-minted-names
+          - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"corpus"') }}
+            run: mise run check-reference-shape
+          - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"corpus"') }}
+            run: mise run check-spec-examples
+          - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"corpus"') }}
+            run: mise run check-gale-runtime
+          - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"corpus"') }}
+            run: mise run check-grammar
+          - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"corpus"') }}
+            run: mise run check-highlight
+          - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"corpus"') }}
+            run: mise run test-web-glue
 
+      # webgpu: `wado-run-webgpu`, a workspace, target/ and lockfile of its own,
+      # which nothing else builds, lints or tests. Only main saves, as
+      # cargo-cache.yml does for the workspace's.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"webgpu"') }}
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: wado-run-webgpu
+          shared-key: webgpu
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # A runner has no GPU, and wgpu needs a driver to find any adapter at all.
+      # mesa-vulkan-drivers supplies lavapipe, which answers in software.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"webgpu"') }}
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - name: Build and test the WebGPU runner
+        if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"webgpu"') }}
+        working-directory: wado-run-webgpu
+        env:
+          WADO: ${{ github.workspace }}/target/debug/wado
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      # loam-operators and packages: every Wado program the repository runs as a
+      # tool or a test, outside the stdlib, Gale and benchmark/, which are
+      # targets of their own.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"loam-operators"') }}
+        run: mise run test-wado package-loam/tests/conformance ${{ needs.build-wado.outputs.since }}
+      # Eddy's tools spawn `rg`. A child the `wado` host runs may execute only
+      # programs in the system baseline, so it comes from apt, not mise.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"packages"') }}
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"packages"') }}
+        run: mise run test-wado --exclude 'benchmark/**' --exclude 'package-loam/tests/conformance/**' ${{ needs.build-wado.outputs.since }}
+
+      # gale
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"gale"') }}
+        run: mise run test-gale O2 ${{ needs.build-wado.outputs.since }}
+
+      # The levels: at each, the e2e fixtures, then the stdlib.
+      #
       # The fixtures this e2e binary has passed, which it skips while nothing
       # they read has changed. A pass answers for no other binary, so the key
       # names the binary by its contents. A pull request restores its own
@@ -324,29 +365,34 @@ jobs:
       # `hashFiles` sometimes hangs on the binary until its 120 seconds are up
       # (actions/runner#1840).
       - id: e2e-binary
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.shard.levels[0] }}
         run: |
           digest="$(sha256sum target/debug/e2e)"
           echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
       - id: restore-e2e
+        if: ${{ !cancelled() && steps.e2e-binary.outcome == 'success' }}
         uses: actions/cache/restore@v6
         with:
           path: target/tmp/e2e-passes
-          key: e2e-passes-${{ matrix.level }}-${{ steps.e2e-binary.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: e2e-passes-${{ matrix.level }}-${{ steps.e2e-binary.outputs.digest }}-
-      - id: before-e2e
-        run: |
-          mkdir -p target/tmp/e2e-passes
-          touch "$RUNNER_TEMP/before-e2e"
+          key: e2e-passes-${{ matrix.shard.cache }}-${{ steps.e2e-binary.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: e2e-passes-${{ matrix.shard.cache }}-${{ steps.e2e-binary.outputs.digest }}-
       # From the package, as `cargo test` runs it. The e2e test names are lower
       # case.
-      - name: e2e "fixture_test_${LEVEL,,}"
+      - name: e2e ${{ join(matrix.shard.levels, ' ') }}
+        id: e2e
+        if: ${{ !cancelled() && steps.restore-e2e.outcome == 'success' }}
         working-directory: wado-compiler/tests
-        run: ../../target/debug/e2e "fixture_test_${LEVEL,,}"
+        run: |
+          mkdir -p ../../target/tmp/e2e-passes
+          touch "$RUNNER_TEMP/before-e2e"
+          read -ra levels <<< "$LEVELS"
+          filters=("${levels[@]/#/fixture_test_}")
+          ../../target/debug/e2e "${filters[@],,}"
       # libtest reports a skipped fixture as any other pass, so this says how
       # many there were.
       - name: Count the e2e passes
         id: e2e-passes
-        if: ${{ !cancelled() && steps.before-e2e.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure') }}
         run: |
           stored="$(find target/tmp/e2e-passes -name '*.json' -newer "$RUNNER_TEMP/before-e2e" | wc -l)"
           all="$(find target/tmp/e2e-passes -name '*.json' | wc -l)"
@@ -357,7 +403,7 @@ jobs:
       - if: ${{ !cancelled() && steps.e2e-passes.outputs.stored > 0 && github.event_name == 'merge_group' }}
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-passes-${{ matrix.level }}-${{ steps.e2e-binary.outputs.digest }}
+          name: e2e-passes-${{ matrix.shard.cache }}-${{ steps.e2e-binary.outputs.digest }}
           path: target/tmp/e2e-passes
           retention-days: 1
           if-no-files-found: error
@@ -366,105 +412,76 @@ jobs:
         with:
           path: target/tmp/e2e-passes
           key: ${{ steps.restore-e2e.outputs.cache-primary-key }}
-      - run: mise run "${{ matrix.stdlib }}" "$LEVEL"
+      # Coverage runs the stdlib tests as well, so a level that measures it does
+      # not run them a second time. Coverage must not depend on -O, and the two
+      # extremes holding the same baseline say so. The log tier 1 is an optimizer
+      # fold, so its tests run at every level like the stdlib.
+      - name: stdlib ${{ join(matrix.shard.levels, ' ') }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.shard.levels[0] }}
+        run: |
+          failed=()
+          for level in $LEVELS; do
+            case "$level" in
+              O0 | O3) stdlib=test-stdlib-coverage ;;
+              *) stdlib=test-stdlib ;;
+            esac
+            for task in "$stdlib" test-log-levels; do
+              mise run "$task" "$level" || failed+=("$task $level")
+            done
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            printf '::error::%s failed\n' "${failed[@]}"
+            exit 1
+          fi
 
-      # Tier 1 is an optimizer fold, so these run at every level like the stdlib.
-      - run: mise run test-log-levels "$LEVEL"
-      - if: ${{ !cancelled() }}
-        uses: ./.github/actions/test-cache
-        with:
-          mode: save
-          name: ${{ matrix.level }}
-
-      # The playground on Node, carried by the shortest level, off the critical
-      # path. It builds the
-      # wasm32 compiler without the Rust cache on purpose: the shared cache
-      # holds no wasm32 build, and most of a dev build is wado-compiler itself,
-      # which the cache cannot spare since it drops incremental state.
-      - if: matrix.level == 'O0'
+      # playground, on Node. It builds the wasm32 compiler without the Rust cache
+      # on purpose: the shared cache holds no wasm32 build, and most of a dev
+      # build is wado-compiler itself, which the cache cannot spare since it
+      # drops incremental state.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"playground"') }}
         run: |
           mise run playground-web-build --dev
           mise run playground-web-test-node
 
-  # Every Wado program the repository runs as a tool or a test, outside the
-  # stdlib, Gale and benchmark/, which have jobs of their own. Loam's compiles
-  # take most of the time, so its operator cases and the rest of it each have a
-  # machine.
-  test-wado:
-    name: Test (${{ matrix.name }})
-    needs: build-wado
-    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'test-wado')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        name: ${{ fromJSON(needs.build-wado.outputs.wado) }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - uses: ./.github/actions/setup
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          rust-cache: false
-          prebuilt: wado
-      # Eddy's tools spawn `rg`. A child the `wado` host runs may execute only
-      # programs in the system baseline, so it comes from apt, not mise.
-      - run: sudo apt-get update && sudo apt-get install -y ripgrep
-      - uses: ./.github/actions/test-cache
-        with:
-          mode: restore
-          name: ${{ matrix.name }}
+      # fuel and publish. Fuel does not depend on the host, so the `test "fuel"`
+      # regions are held to `benchmark/fuel.json` exactly, at -O2. benchmark/'s
+      # two runs take turns: all three at once peak near the runner's 16 GB.
+      - parallel:
+          - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"fuel"') }}
+            run: |
+              mise run test-fuel
+              tools/dev-bin.sh wado test -O2 --format tap ${RUNNER_DEBUG:+--explain-cache} benchmark
+          - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"publish"') }}
+            run: tools/dev-bin.sh wado publish --dry-run
 
-      - env:
-          NAME: ${{ matrix.name }}
-        run: |
-          case "$NAME" in
-            packages) files=(--exclude 'benchmark/**' --exclude 'package-loam/**') ;;
-            loam) files=(package-loam --exclude 'package-loam/tests/conformance/**') ;;
-            loam-operators) files=(package-loam/tests/conformance) ;;
-            *) echo "no files for $NAME" >&2; exit 1 ;;
-          esac
-          mise run test-wado "${files[@]}" ${{ needs.build-wado.outputs.since }}
-      - if: ${{ !cancelled() }}
+      # windows: the release builds `wado` for Windows, where every
+      # `cfg(not(unix))` branch compiles; nothing else compiles one. It checks and
+      # does not lint: Linux's clippy lints what every platform compiles, and a
+      # lint on what only Windows compiles is not worth a second toolchain run.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"windows"') }}
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: check-windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"windows"') }}
+        run: cargo check --locked -p wado-host -p wado-cli --features wado-cli/dist --all-targets
+        env:
+          RUSTFLAGS: -D warnings
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"windows"') && needs.build-wado.outputs.exe == 'true' }}
+        shell: bash
+        run: tools/test-exe.sh
+      # A drive prefix exists only on Windows, so only here can a test hand
+      # `relative_path` two drives, or `join_path` a path Windows spells.
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"windows"') }}
+        run: cargo test --locked -p wado-lsp --lib -- a_drive_is_one_root_however_it_is_spelled
+      - if: ${{ !cancelled() && contains(steps.ready.outputs.targets, '"windows"') }}
+        run: cargo test --locked -p wado-manifest --lib -- a_windows_path_joins_and_folds_as_windows_reads_it
+
+      - if: ${{ !cancelled() && steps.ready.outcome == 'success' && matrix.shard.setup == 'wado' }}
         uses: ./.github/actions/test-cache
         with:
           mode: save
-          name: ${{ matrix.name }}
-
-  test-gale:
-    name: Test (Gale)
-    needs: build-wado
-    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'test-gale')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - uses: ./.github/actions/setup
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          rust-cache: false
-          prebuilt: wado
-      - uses: ./.github/actions/test-cache
-        with:
-          mode: restore
-          name: gale
-
-      - run: mise run test-gale O2 ${{ needs.build-wado.outputs.since }}
-      - if: ${{ !cancelled() }}
-        uses: ./.github/actions/test-cache
-        with:
-          mode: save
-          name: gale
+          name: ${{ matrix.shard.cache }}
 
   # The sandbox's escape tests on the seccomp filter's arm64 branch, whose
   # architecture check and system call table differ from x86_64's.
@@ -496,114 +513,6 @@ jobs:
       - if: needs.build-wado.outputs.exe == 'true'
         run: tools/test-exe.sh
 
-  # The release builds `wado` for Windows, where every `cfg(not(unix))` branch
-  # compiles; no other job compiles one. It checks and does not lint: Linux's
-  # clippy lints what every platform compiles, and a lint on what only Windows
-  # compiles is not worth a second toolchain run.
-  check-windows:
-    name: Check (Windows)
-    needs: build-wado
-    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'check-windows')
-    runs-on: windows-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: check-windows
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo check --locked -p wado-host -p wado-cli --features wado-cli/dist --all-targets
-        env:
-          RUSTFLAGS: -D warnings
-      - if: needs.build-wado.outputs.exe == 'true'
-        shell: bash
-        run: tools/test-exe.sh
-      # A drive prefix exists only on Windows, so only here can a test hand
-      # `relative_path` two drives, or `join_path` a path Windows spells.
-      - run: cargo test --locked -p wado-lsp --lib -- a_drive_is_one_root_however_it_is_spelled
-      - run: cargo test --locked -p wado-manifest --lib -- a_windows_path_joins_and_folds_as_windows_reads_it
-
-  # `wado-run-webgpu` is its own workspace, so no job above builds, lints or
-  # tests it. The corpus checks and benchmark/ ride here because this job
-  # finishes early. Each step after the runner's build leaves cores idle on its
-  # own, so they run in groups sized to fit the runner's memory.
-  test-webgpu:
-    name: Test (WebGPU, corpus, benchmark)
-    needs: build-wado
-    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'test-webgpu')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    env:
-      WEBGPU: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'webgpu') }}
-      FUEL: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'fuel') }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          rust-cache: false
-          prebuilt: wado
-      - uses: ./.github/actions/test-cache
-        with:
-          mode: restore
-          name: benchmark
-      # Its own workspace, target/ and lockfile, which no other job builds. Only
-      # main saves, as cargo-cache.yml does for the workspace's.
-      - if: env.WEBGPU == 'true'
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: wado-run-webgpu
-          shared-key: webgpu
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      # A runner has no GPU, and wgpu needs a driver to find any adapter at all.
-      # mesa-vulkan-drivers supplies lavapipe, which answers in software.
-      - if: env.WEBGPU == 'true'
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
-
-      - name: Build and test the runner
-        if: env.WEBGPU == 'true'
-        working-directory: wado-run-webgpu
-        env:
-          WADO: ${{ github.workspace }}/target/debug/wado
-        run: |
-          cargo fmt --check
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
-
-      - run: mise run check-wadopoet-vocabulary
-      - parallel:
-          - run: mise run check-rust-paths
-          - run: mise run check-minted-names
-          - run: mise run check-reference-shape
-          - run: mise run check-spec-examples
-          - run: mise run check-gale-runtime
-          - run: mise run check-grammar
-          - run: mise run check-highlight
-          - run: mise run test-web-glue
-      # Fuel does not depend on the host, so the `test "fuel"` regions are held
-      # to `benchmark/fuel.json` exactly, at -O2. benchmark/'s two runs take
-      # turns: all three at once peak near the runner's 16 GB.
-      - parallel:
-          - if: env.FUEL == 'true'
-            run: |
-              mise run test-fuel
-              tools/dev-bin.sh wado test -O2 --format tap ${RUNNER_DEBUG:+--explain-cache} benchmark
-          - run: tools/dev-bin.sh wado publish --dry-run
-      - if: ${{ !cancelled() }}
-        uses: ./.github/actions/test-cache
-        with:
-          mode: save
-          name: benchmark
-
   # What a run on main leaves behind besides its verdict, taken from the queue's
   # run for the same commit: the binaries eddy.yml runs, and the caches pull
   # requests restore.
@@ -619,8 +528,10 @@ jobs:
     env:
       QUEUE_RUN: ${{ needs.build-wado.outputs.queue-run }}
     outputs:
-      # Every artifact's name, as JSON.
+      # Every artifact's name, and the names the shards gave `test-cache`, as
+      # JSON.
       artifacts: ${{ steps.artifacts.outputs.names }}
+      caches: ${{ steps.artifacts.outputs.caches }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -633,6 +544,8 @@ jobs:
           set -euo pipefail
           names="$(gh api "repos/$REPO/actions/runs/$QUEUE_RUN/artifacts?per_page=100" --jq '[.artifacts[].name]')"
           echo "names=$names" >> "$GITHUB_OUTPUT"
+          caches="$(jq -c '[.[] | select(startswith("wado-test-")) | ltrimstr("wado-test-")]' <<< "$names")"
+          echo "caches=$caches" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
         with:
           name: prebuilt-wado
@@ -660,8 +573,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The names the test jobs give `test-cache`.
-        name: [O0, O1, O2, O3, Os, packages, loam, loam-operators, gale, benchmark]
+        name: ${{ fromJSON(needs.carry-build.outputs.caches) }}
     env:
       QUEUE_RUN: ${{ needs.build-wado.outputs.queue-run }}
     steps:
@@ -702,21 +614,20 @@ jobs:
     # job, and the run that replaces it waiting behind that. A job cancelled
     # here reports `cancelled`, which the required check does not take.
     if: ${{ !cancelled() }}
-    needs: [build-wado, test-core, test-wado, test-gale, test-level, test-webgpu, test-sandbox, check-windows]
+    needs: [build-wado, shard, test-sandbox]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions: {}
     steps:
       # Every job named in `needs` must have succeeded, `build-wado` included,
-      # so adding one there is the only edit needed. A matrix (`test-wado`,
-      # `test-level`) counts as one job, successful only if every entry was.
-      # One `build-wado` left out may be skipped.
+      # so adding one there is the only edit needed. `shard`'s matrix counts as
+      # one job, successful only if every entry was. The sandbox may be skipped
+      # where `build-wado` left it out.
       - name: Check all jobs passed
         env:
           NEEDS: ${{ toJSON(needs) }}
           BUILD_RESULT: ${{ needs.build-wado.result }}
           CODE: ${{ needs.build-wado.outputs.code }}
-          JOBS: ${{ needs.build-wado.outputs.jobs }}
           SANDBOX: ${{ needs.build-wado.outputs.sandbox }}
         run: |
           set -euo pipefail
@@ -727,11 +638,10 @@ jobs:
             echo "Nothing is left to test: test jobs skipped, reporting success."
             exit 0
           fi
-          failed="$(jq -r --argjson jobs "$JOBS" --arg sandbox "$SANDBOX" '
-            ($jobs + ["build-wado"] + (if $sandbox == "true" then ["test-sandbox"] else [] end)) as $chosen
-            | to_entries[]
+          failed="$(jq -r --arg sandbox "$SANDBOX" '
+            to_entries[]
             | select(.value.result != "success")
-            | select((.value.result == "skipped" and ([.key] - $chosen != [])) | not)
+            | select((.key == "test-sandbox" and .value.result == "skipped" and $sandbox != "true") | not)
             | "\(.key) (\(.value.result))"' <<< "$NEEDS")"
           if [ -n "$failed" ]; then
             echo "Did not succeed:"

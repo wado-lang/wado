@@ -10,11 +10,11 @@ use wado_compiler::doc::{
 };
 use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::semantics::{Semantics, semantics_for_world};
-use wado_compiler::{LogLevel, check_analyzed};
+use wado_compiler::{EntryName, LogLevel, check_analyzed};
 use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
-use crate::compile::{Settled, build_load, load_nearest_manifest, read_entry};
+use crate::compile::{Settled, build_load, entry_name, load_nearest_manifest, read_entry};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::knobs::{GraphKnobOpt, GraphKnobs};
 use crate::marl;
@@ -307,15 +307,15 @@ fn doc_host(dir: &Path) -> FilesystemCompilerHost {
     FilesystemCompilerHost::with_log_level(dir.to_path_buf(), LogLevel::Error)
 }
 
-/// The analysis of `source`, entered as `filename`, that a page reads to
+/// The analysis of `source`, entered as `entry`, that a page reads to
 /// resolve the names its module uses. Errors are reported, and the run fails.
 async fn analyze(
     source: &str,
     host: &FilesystemCompilerHost,
-    filename: &str,
+    entry: impl Into<EntryName>,
     invocations: InvocationIndex,
 ) -> Result<Semantics, CliExit> {
-    let mut sem = semantics_for_world(source, host, Some(filename), None, invocations).await;
+    let mut sem = semantics_for_world(source, host, entry, None, invocations).await;
     if host.has_errors() {
         return Err(CliExit::silent_failure(1));
     }
@@ -333,7 +333,7 @@ async fn load_stdlib_docs(include_private: bool) -> Result<Vec<(String, DocModul
     let modules: Vec<&str> = wado_compiler::stdlib::documented_modules().collect();
     let entry: String = modules.iter().map(|m| stdlib_doc_entry(m)).collect();
     let host = doc_host(Path::new("."));
-    let sem = analyze(&entry, &host, "doc.wado", InvocationIndex::new()).await?;
+    let sem = analyze(&entry, &host, Some("doc.wado"), InvocationIndex::new()).await?;
     Ok(modules
         .into_iter()
         .map(|m| {
@@ -506,7 +506,7 @@ async fn load_doc(input: &str, include_private: bool) -> Result<DocModule, CliEx
     if is_stdlib_module(input) {
         let host = doc_host(Path::new("."));
         let entry = stdlib_doc_entry(input);
-        let sem = analyze(&entry, &host, "doc.wado", InvocationIndex::new()).await?;
+        let sem = analyze(&entry, &host, Some("doc.wado"), InvocationIndex::new()).await?;
         return Ok(extract_stdlib_doc_with(input, include_private, &sem)
             .expect("an analyzed stdlib module is bundled"));
     }
@@ -528,7 +528,8 @@ async fn load_doc(input: &str, include_private: bool) -> Result<DocModule, CliEx
         &mut Settled::default(),
     )
     .await?;
-    let sem = analyze(&source, &host, input, invocations).await?;
+    let entry = entry_name(path).map_err(CliExit::error)?;
+    let sem = analyze(&source, &host, entry, invocations).await?;
 
     let parsed = wado_compiler::parse(&source)
         .into_fail_fast()

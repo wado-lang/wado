@@ -24,6 +24,7 @@ use crate::name::{
     effect_namespace, mangle_generic_name, minted_name,
 };
 use crate::package::Package;
+use crate::synthesis::cm_binding::CmCallSites;
 use crate::synthesis::common::{
     alloc_local, alloc_named_local, assign, expr_stmt, is_some, let_mut_stmt, local_ref,
     mut_ref_expr, option_none, option_some, panic_call, ref_expr, some_payload, synth_span,
@@ -931,6 +932,7 @@ fn build_dispatch_wrapper_function(
         local_count: next_local,
         locals,
         address_taken_locals: IndexSet::default(),
+        walks: false,
         is_cm_binding: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
@@ -1056,6 +1058,7 @@ struct DispatchEnv<'a> {
     impl_index: &'a IndexMap<HandlerImplKey, HandlerImplInfo>,
     type_table: std::rc::Rc<std::cell::RefCell<TypeTable>>,
     entry_source: ModuleSource,
+    call_sites: &'a CmCallSites<'a>,
 }
 
 /// Mutable context threaded through the dispatch-aware lowering walker, holding
@@ -1113,10 +1116,12 @@ fn lower_with_handler_dispatch_in_modules(
     project: &mut Package,
     plans: &IndexMap<InstantiationKey, DispatchPlan>,
     impl_index: &IndexMap<HandlerImplKey, HandlerImplInfo>,
+    call_sites: &CmCallSites<'_>,
 ) {
     let entry_source = project.entry_module_source.clone();
     for module in project.tir_modules.values_mut() {
         let env = DispatchEnv {
+            call_sites,
             plans,
             impl_index,
             type_table: module.type_table.clone(),
@@ -1151,11 +1156,22 @@ fn lower_dispatch_in_block(block: &mut TirBlock, env: &DispatchEnv, ctx: &mut Lo
 
 fn lower_dispatch_in_stmt(stmt: &mut TirStmt, env: &DispatchEnv, ctx: &mut LowerCtx) {
     match &mut stmt.kind {
-        TirStmtKind::Expr(value)
-        | TirStmtKind::Yield { value }
-        | TirStmtKind::TaskReturn { value } => {
+        TirStmtKind::Expr(value) | TirStmtKind::TaskReturn { value } => {
             lower_dispatch_in_expr(value, env, ctx);
         }
+        TirStmtKind::Yield {
+            value,
+            leave: block,
+        }
+        | TirStmtKind::WalkLoop {
+            call: value,
+            body: block,
+            ..
+        } => {
+            lower_dispatch_in_expr(value, env, ctx);
+            lower_dispatch_in_block(block, env, ctx);
+        }
+        TirStmtKind::LeaveWalk { .. } => {}
         TirStmtKind::Let { value, .. }
         | TirStmtKind::Return { value }
         | TirStmtKind::Break { value, .. } => {
@@ -1430,6 +1446,7 @@ impl TirRefVisitor for LocalIndexBound {
                 self.walk_pattern(pattern);
             }
             TirStmtKind::VariadicForOf { binding_local, .. } => self.note(*binding_local),
+            TirStmtKind::WalkLoop { lent, .. } => self.note(*lent),
             _ => {}
         }
         self.walk_stmt(stmt);
@@ -1551,7 +1568,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
                     handler_type,
                     h_local,
                     &h_name,
-                    &env.entry_source,
+                    env.call_sites,
                     &env.type_table,
                 )
             } else if impl_info.rest == Some(RestClause::Forward) {
@@ -1771,7 +1788,7 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
                 None => TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
             };
             let fill = TirStmt {
-                source: jump.source,
+                written: jump.written,
                 ..slot.fill(parked, self.type_table)
             };
             let leave = TirStmt::new(
@@ -1793,8 +1810,20 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
             | TirStmtKind::LetDestructure { value, .. }
             // A `yield` and a `task return` deliver the result but stay in the
             // body.
-            | TirStmtKind::Yield { value }
+            | TirStmtKind::Yield { value, .. }
             | TirStmtKind::TaskReturn { value } => self.visit_expr(value),
+            TirStmtKind::Loop { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::VariadicForOf { .. } => {
+                let (entry, body) = stmt.kind.as_loop_mut().expect("each is a loop");
+                if let Some(entry) = entry {
+                    self.visit_expr(entry);
+                }
+                self.scope.enter_loop();
+                self.visit_block(body);
+                self.scope.leave_loop();
+            }
+            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
             TirStmtKind::Let { value, .. }
             | TirStmtKind::Return { value }
             | TirStmtKind::Break { value, .. } => {
@@ -1803,17 +1832,6 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
                 }
             }
             TirStmtKind::Continue => {}
-            TirStmtKind::Loop { body } => {
-                self.scope.enter_loop();
-                self.visit_block(body);
-                self.scope.leave_loop();
-            }
-            TirStmtKind::VariadicForOf { iterable, body, .. } => {
-                self.visit_expr(iterable);
-                self.scope.enter_loop();
-                self.visit_block(body);
-                self.scope.leave_loop();
-            }
             TirStmtKind::LabeledBlock { label, block } => {
                 self.scope.enter_label(label);
                 self.visit_block(block);
@@ -1977,7 +1995,7 @@ fn wrap_async_result(
     op: &TirEffectOp,
     method_call: TirExpr,
     method_ret: TypeId,
-    entry_source: &ModuleSource,
+    call_sites: &CmCallSites<'_>,
     span: token::Span,
 ) -> TirExpr {
     // The elaborator rejects a handler impl for a user-defined async effect.
@@ -1997,7 +2015,7 @@ fn wrap_async_result(
     let wrap_call = TirExpr::new(
         TirExprKind::Call {
             func: Box::new(FunctionRef {
-                module_source: entry_source.clone(),
+                module_source: call_sites.home(&cm_function).clone(),
                 name: cm_wrap_async_func_name(&cm_function),
                 template: None,
                 monomorph_info: None,
@@ -2062,11 +2080,7 @@ fn forwarded_args(op: &TirEffectOp, span: Span) -> Vec<CallArg> {
 /// reference as it is, and a value as the `&mut` to the copy
 /// [`bind_handler`] makes.
 fn handler_reference_type(handler_type: TypeId, type_table: &RefCell<TypeTable>) -> TypeId {
-    if type_table
-        .borrow()
-        .spelled_ref_pointee(handler_type)
-        .is_some()
-    {
+    if type_table.borrow().referent(handler_type).is_some() {
         handler_type
     } else {
         type_table.borrow_mut().make_mut_ref(handler_type)
@@ -2125,7 +2139,7 @@ fn build_handler_op_closure(
     handler_type: TypeId,
     h_local_index: u32,
     h_name: &str,
-    entry_source: &ModuleSource,
+    call_sites: &CmCallSites<'_>,
     type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
 ) -> TirExpr {
     let span = synth_span();
@@ -2172,7 +2186,7 @@ fn build_handler_op_closure(
 
     let closure_ret = op.return_type;
     let body = if op.is_async {
-        wrap_async_result(op, method_call, method_ret, entry_source, span)
+        wrap_async_result(op, method_call, method_ret, call_sites, span)
     } else {
         method_call
     };
@@ -2500,7 +2514,7 @@ fn pick_resource_wrapper(
 /// The type args of a resource type behind any `Ref`/`MutRef`, if the type is
 /// a resource.
 fn resource_type_args(type_id: TypeId, type_table: &TypeTable) -> Option<Vec<TypeId>> {
-    let head = type_table.peel_spelled_refs(type_id);
+    let head = type_table.peel_refs(type_id);
     type_table.resource_def_of(head)?;
     Some(type_table.generic_type_args(head).unwrap_or_default())
 }
@@ -2513,11 +2527,22 @@ fn rewrite_calls_in_block(block: &mut TirBlock, ctx: &RewriteCtx<'_>) {
 
 fn rewrite_calls_in_stmt(stmt: &mut TirStmt, ctx: &RewriteCtx<'_>) {
     match &mut stmt.kind {
-        TirStmtKind::Expr(value)
-        | TirStmtKind::Yield { value }
-        | TirStmtKind::TaskReturn { value } => {
+        TirStmtKind::Expr(value) | TirStmtKind::TaskReturn { value } => {
             rewrite_calls_in_expr(value, ctx);
         }
+        TirStmtKind::Yield {
+            value,
+            leave: block,
+        }
+        | TirStmtKind::WalkLoop {
+            call: value,
+            body: block,
+            ..
+        } => {
+            rewrite_calls_in_expr(value, ctx);
+            rewrite_calls_in_block(block, ctx);
+        }
+        TirStmtKind::LeaveWalk { .. } => {}
         TirStmtKind::Let { value, .. }
         | TirStmtKind::Return { value }
         | TirStmtKind::Break { value, .. } => {
@@ -2764,7 +2789,10 @@ fn rewrite_call_children(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
 /// it, and desugar `WithHandler` into it, before `cm_binding::generate_adapters`.
 /// That ordering catches resource calls at their pre-adapter `cm_name`-tagged
 /// shape and lets the wrapper fallbacks emit that same shape.
-pub fn synthesize_pre_cm_binding(mut project: Package) -> Result<Package, String> {
+pub(super) fn synthesize_pre_cm_binding(
+    mut project: Package,
+    call_sites: &CmCallSites<'_>,
+) -> Result<Package, String> {
     let effect_index = build_effect_index(&project);
     let impl_index = build_handler_impl_index(&project, &effect_index);
     let mut active_effects = identify_active_effects(&project, &impl_index);
@@ -2792,7 +2820,7 @@ pub fn synthesize_pre_cm_binding(mut project: Package) -> Result<Package, String
         &open_effects,
     );
     rewrite_call_sites_to_wrappers(&mut project, &plans);
-    lower_with_handler_dispatch_in_modules(&mut project, &plans, &impl_index);
+    lower_with_handler_dispatch_in_modules(&mut project, &plans, &impl_index, call_sites);
     Ok(project)
 }
 

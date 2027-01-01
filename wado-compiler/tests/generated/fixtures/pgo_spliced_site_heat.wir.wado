@@ -59,7 +59,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(25)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(26)
 
-type "functype//./pgo_spliced_site_heat.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -103,10 +103,6 @@ fn "./pgo_spliced_site_heat.wado/other"(x) {
     return "./pgo_spliced_site_heat.wado/mix"(x) + 3;
 }
 
-fn "./pgo_spliced_site_heat.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./pgo_spliced_site_heat.wado/$cm_export__run"() {
     let $mv$message_2$used: i32;
     let $sroa_$pattern_temp_0_0_28: i32;
@@ -117,7 +113,7 @@ fn "./pgo_spliced_site_heat.wado/$cm_export__run"() {
     multivalue_bind [$mv$message_2$repr, $mv$message_2$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<./pgo_spliced_site_heat.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(("./pgo_spliced_site_heat.wado/hot"(black_box(10000)) + ("./pgo_spliced_site_heat.wado/warm"(black_box(1)) + "./pgo_spliced_site_heat.wado/warm"(black_box(2)))) + "./pgo_spliced_site_heat.wado/other"(black_box(3)));
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./pgo_spliced_site_heat.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_20(builtin::array_new<u8>($mv$message_2$used + 1)), 0, $mv$message_2$repr, 0, $mv$message_2$used);
     builtin::array_set<u8>(line_20, $mv$message_2$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_20, $mv$message_2$used + 1);
@@ -233,6 +229,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

@@ -163,7 +163,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(64)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(65)
 
-type "functype//./pgo_hot_cold_heavy.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(66)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(66)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -219,10 +219,6 @@ fn "./pgo_hot_cold_heavy.wado/other$sroa[return]"(x) {
     }) + 2, ref.null none;
 }
 
-fn "./pgo_hot_cold_heavy.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./pgo_hot_cold_heavy.wado/$cm_export__run"() {
     let x: i32;
     let $mv$self_1$0: i32;
@@ -249,7 +245,7 @@ fn "./pgo_hot_cold_heavy.wado/$cm_export__run"() {
     }));
     x = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $mv$self_1$0 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    x = "./pgo_hot_cold_heavy.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(x);
+    x = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(x);
     builtin::array_copy<u8>(local.tee line_25(builtin::array_new<u8>(local.tee $mv$self_1$1(message_7.used) + 1)), 0, message_7.repr, 0, $mv$self_1$1);
     builtin::array_set<u8>(line_25, $mv$self_1$1, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($mv$self_1$0, line_25, $mv$self_1$1 + 1);
@@ -460,6 +456,10 @@ fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<core:prelude/string.wado/String>"(msg, value) {

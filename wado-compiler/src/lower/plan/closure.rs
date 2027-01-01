@@ -99,8 +99,7 @@ pub fn plan(flat: &mut FlatPackage, opt: &OptOverrides) -> ClosurePlan {
     let max_large_callee_clones = opt
         .closure_specializations
         .unwrap_or(MAX_LARGE_CALLEE_CLONES);
-    let mut closure_lowerer =
-        ClosureLowerer::new(&flat.entry_module_source, max_large_callee_clones);
+    let mut closure_lowerer = ClosureLowerer::new(max_large_callee_clones);
     closure_lowerer.lower_module(flat);
     ClosurePlan {
         functor_infos: std::mem::take(&mut closure_lowerer.functor_infos),
@@ -208,13 +207,14 @@ fn build_capture_fields(
         .collect()
 }
 
-/// Build the `$__Closure_N` mangled-name suffix appended to a callee that
-/// has been specialised over the listed functor struct types.
+/// Build the mangled-name suffix appended to a callee that has been specialised
+/// over the listed functor struct types, each with its module: two modules may
+/// hold a closure in functions of one name.
 fn build_functor_suffix(functor_types: &[(u32, TypeId)], type_table: &TypeTable) -> String {
     functor_specialization_suffix(
         functor_types
             .iter()
-            .map(|(_, tid)| type_table.struct_type_mangled_name(*tid)),
+            .map(|(_, tid)| type_table.fq_type_name(*tid).to_mangled()),
     )
 }
 
@@ -242,7 +242,6 @@ fn build_specialized_method_info(info: &LocalMethodName, functor_suffix: &str) -
     LocalMethodName {
         method_name: format!("{}{}", info.full_method_name(), functor_suffix),
         method_type_args: Vec::new(),
-        is_ref_impl: false,
         ..info.clone()
     }
 }
@@ -255,6 +254,10 @@ fn build_specialized_method_info(info: &LocalMethodName, functor_suffix: &str) -
 #[derive(Debug, Clone)]
 struct CollectedClosure {
     id: u32,
+    /// The module of the function holding the closure.
+    module_source: ModuleSource,
+    /// The functor's name, unique in that module.
+    struct_name: String,
     params: Vec<TirLocal>,
     body: TirExpr,
     /// What the Inspect source reads a body binding's mutability from.
@@ -270,13 +273,6 @@ struct CollectedClosure {
     /// Closure-scope address-taken locals (closure-local indices).
     /// Shifted by +1 onto `$call` to make room for `self`.
     address_taken_locals: hashmap::IndexSet<u32>,
-}
-
-/// Signature of a top-level function or impl method, used by Phase 0 to
-/// turn a bare `FuncRef` into a forwarding zero-capture closure.
-struct FuncSig {
-    params: Vec<(String, TypeId)>,
-    return_type: TypeId,
 }
 
 /// Identifies a specialised callee: its defining module and name plus the
@@ -327,7 +323,6 @@ struct ClosureLowerer {
     /// `functor_id` populated from this — that ID is the stable index
     /// every later pass uses to look up its `ClosureFunctor`.
     next_closure_id: u32,
-    module_source: ModuleSource,
     collected_closures: Vec<CollectedClosure>,
     /// Indexed by `functor_id`. Taken out of `ClosureLowerer` by
     /// [`plan`] and handed to [`ClosurePlan::functor_infos`], where the
@@ -361,11 +356,10 @@ struct ClosureLowerer {
 }
 
 impl ClosureLowerer {
-    fn new(module_source: &ModuleSource, max_large_callee_clones: usize) -> Self {
+    fn new(max_large_callee_clones: usize) -> Self {
         Self {
             max_large_callee_clones,
             next_closure_id: 0,
-            module_source: module_source.clone(),
             collected_closures: Vec::new(),
             functor_infos: Vec::new(),
             local_to_closure: IndexMap::default(),
@@ -398,14 +392,17 @@ impl ClosureLowerer {
         self.collected_closures.clear();
 
         let func_refs: Vec<_> = flat.functions.clone();
-        let mut collector = CollectClosuresVisitor {
-            next_closure_id: &mut self.next_closure_id,
-            collected_closures: &mut self.collected_closures,
-        };
         for func_rc in &func_refs {
-            let mut func = func_rc.borrow_mut();
+            let func = &mut *func_rc.borrow_mut();
             if let Some(body) = &mut func.body {
-                collector.visit_block(body);
+                CollectClosuresVisitor {
+                    module_source: &func.module_source,
+                    holder: &func.name,
+                    next_index: 0,
+                    next_closure_id: &mut self.next_closure_id,
+                    collected_closures: &mut self.collected_closures,
+                }
+                .visit_block(body);
             }
         }
 
@@ -509,7 +506,6 @@ impl ClosureLowerer {
                     functor_param_locals: &self.functor_param_locals,
                     functor_infos: &self.functor_infos,
                     fn_param_specializations: &self.fn_param_specializations,
-                    module_source: &self.module_source,
                     type_table: &mut tt,
                     self_offsets: &self_offsets,
                     enclosing_self,
@@ -540,30 +536,20 @@ impl ClosureLowerer {
     /// zero-capture `Closure` nodes. This enables named functions to be passed as function-type
     /// arguments (e.g., `apply(double, 21)` or `apply(&double, 21)`).
     fn convert_func_refs_to_closures(&self, flat: &mut FlatPackage) {
-        // Every module's functions are in the flattened package, so one map
-        // covers imported function refs like `&println` from `core:cli`. Two
-        // modules may each declare a function of one name.
-        let mut func_sigs: FuncKeyMap<FuncSig> = FuncKeyMap::default();
+        let type_table = flat.type_table.borrow();
+        let mut param_names: FuncKeyMap<Vec<String>> = FuncKeyMap::default();
         for func_rc in &flat.functions {
             let func = func_rc.borrow();
-            func_sigs.insert(
+            param_names.insert(
                 func.module_source.clone(),
                 func.name.clone(),
-                FuncSig {
-                    params: func
-                        .params
-                        .iter()
-                        .map(|p| (p.name.clone(), p.type_id))
-                        .collect(),
-                    return_type: func.return_type,
-                },
+                func.params.iter().map(|p| p.name.clone()).collect(),
             );
         }
 
-        let mut type_table = flat.type_table.borrow_mut();
         let mut rewriter = FuncRefToClosureRewriter {
-            func_sigs: &func_sigs,
-            type_table: &mut type_table,
+            param_names: &param_names,
+            type_table: &type_table,
         };
         flat.visit_bodies_mut(&mut rewriter);
     }
@@ -580,7 +566,7 @@ impl ClosureLowerer {
         type_table: &TypeTable,
     ) {
         for (local_index, type_id) in param_locals {
-            let bare = type_table.peel_spelled_refs(*type_id);
+            let bare = type_table.peel_refs(*type_id);
             if let Some(closure_id) = functor_of_struct.get(&bare) {
                 self.local_to_closure.insert(*local_index, *closure_id);
                 self.functor_param_locals.insert(*local_index);
@@ -623,11 +609,15 @@ impl ClosureLowerer {
                 _ => collected.return_type,
             };
 
-            let struct_name = closure_functor_struct_name(collected.id);
+            let CollectedClosure {
+                module_source,
+                struct_name,
+                ..
+            } = collected;
             // A closure environment names no declaration — lowering mints it
             // — so its head is the shape, under the name lowering assigns.
             let head = StructDef::Anon(
-                type_table.intern_synthetic_struct(self.module_source.clone(), struct_name.clone()),
+                type_table.intern_synthetic_struct(module_source.clone(), struct_name.clone()),
             );
             let struct_type_id = type_table.make_struct(head);
 
@@ -651,7 +641,7 @@ impl ClosureLowerer {
                 def: head,
                 type_args: Vec::new(),
                 name: struct_name.clone(),
-                module_source: self.module_source.clone(),
+                module_source: module_source.clone(),
                 visibility: Visibility::Private,
                 type_params: Vec::new(),
                 monomorph_info: None,
@@ -664,7 +654,7 @@ impl ClosureLowerer {
             // Use a qualified name to avoid collisions in the inliner's
             // candidate map. `LocalMethodName` stays unqualified so codegen
             // re-mangles it consistently with other methods.
-            let qualified_method_name = closure_call_name(&self.module_source, collected.id);
+            let qualified_method_name = closure_call_name(module_source, struct_name);
             // The call may write through a `&mut` the functor holds, which a
             // `&` to the functor does not grant.
             let writes_captures = collected
@@ -812,10 +802,10 @@ impl ClosureLowerer {
 
             // `method_info` carries the unmangled (struct, trait, method)
             // triple so codegen can produce the canonical mangled name.
-            let method_info = closure_call_method_info(&self.module_source, collected.id);
+            let method_info = closure_call_method_info(module_source, struct_name);
 
             let call_method = TirFunction {
-                module_source: self.module_source.clone(),
+                module_source: module_source.clone(),
                 def_id: None,
                 is_async: false,
                 name: qualified_method_name,
@@ -844,6 +834,7 @@ impl ClosureLowerer {
                     .iter()
                     .map(|i| i + 1)
                     .collect(),
+                walks: false,
                 is_cm_binding: false,
                 is_cm_export: false,
                 inline_hint: InlineHint::Auto,
@@ -877,8 +868,8 @@ impl ClosureLowerer {
                 &collected.body,
                 type_table,
             );
-            let inspect = self.build_functor_inspect_method(
-                &struct_name,
+            let inspect = Self::build_functor_inspect_method(
+                &FqTypeName::shape(module_source, struct_name),
                 &signature,
                 &source,
                 self_ref_type,
@@ -889,7 +880,7 @@ impl ClosureLowerer {
             self.generated_functions.push(Rc::clone(&inspect_method_rc));
 
             self.functor_infos.push(ClosureFunctor {
-                module_source: self.module_source.clone(),
+                module_source: module_source.clone(),
                 id: collected.id,
                 struct_name: struct_name.clone(),
                 struct_type_id,
@@ -913,8 +904,7 @@ impl ClosureLowerer {
     /// `if f.alternate { f.write_str("<source>") } else { f.write_str("<signature>") }`.
     /// DCE drops it where nothing inspects the closure.
     fn build_functor_inspect_method(
-        &self,
-        struct_name: &str,
+        functor: &FqTypeName,
         plain: &str,
         alternate: &str,
         self_ref_type: TypeId,
@@ -986,8 +976,8 @@ impl ClosureLowerer {
             )],
             span,
         );
-        self.make_functor_method(
-            struct_name,
+        Self::make_functor_method(
+            functor,
             trait_name,
             method_name,
             body,
@@ -1000,8 +990,7 @@ impl ClosureLowerer {
     /// Wrap `body` in a `$Closure_N^Trait::method(&self, &mut Formatter)`
     /// function.
     fn make_functor_method(
-        &self,
-        struct_name: &str,
+        functor: &FqTypeName,
         trait_name: &FqTraitName,
         method_name: &str,
         body: TirBlock,
@@ -1010,14 +999,13 @@ impl ClosureLowerer {
         span: Span,
     ) -> TirFunction {
         TirFunction {
-            module_source: self.module_source.clone(),
+            module_source: functor
+                .module()
+                .expect("a functor struct is a shape of its module")
+                .clone(),
             def_id: None,
             is_async: false,
-            name: LocalMethodName::format_local(
-                &FqTypeName::shape(&self.module_source, struct_name),
-                Some(trait_name),
-                method_name,
-            ),
+            name: LocalMethodName::format_local(functor, Some(trait_name), method_name),
             visibility: Visibility::Private,
             is_export: false,
             type_params: Vec::new(),
@@ -1027,7 +1015,7 @@ impl ClosureLowerer {
             impl_origin: None,
             monomorph_info: None,
             method_info: Some(LocalMethodName::new(
-                FqTypeName::shape(&self.module_source, struct_name),
+                functor.clone(),
                 Some(trait_name.clone()),
                 method_name.to_string(),
             )),
@@ -1070,6 +1058,7 @@ impl ClosureLowerer {
                 },
             ],
             address_taken_locals: IndexSet::default(),
+            walks: false,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
@@ -1163,7 +1152,7 @@ impl ClosureLowerer {
         for (arg_idx, &functor_type) in &arg_to_functor {
             let slot = (*arg_idx + param_offset) as usize;
             let param_type = callee.params[slot].type_id;
-            if type_table.spelled_ref_pointee(param_type).is_some() {
+            if type_table.referent(param_type).is_some() {
                 lent_params.insert(slot as u32, param_type);
             }
             let functor = self
@@ -1191,7 +1180,7 @@ impl ClosureLowerer {
         // a call to `$call`, fn-param-`Local` arg-slot wrap in
         // `ExprKind::ClosureToCanonical`) by consulting
         // `ClosurePlan::specialized_locals` keyed on
-        // `(self.module_source, specialized_name)`.
+        // `(callee.module_source, specialized_name)`.
         let mut new_body = callee.body.clone();
         if let Some(body) = &mut new_body {
             hold_lent_params(body, &lent_params, &mut new_locals, type_table);
@@ -1204,7 +1193,7 @@ impl ClosureLowerer {
             .map(|info| build_specialized_method_info(info, &functor_suffix));
 
         let specialized_func = TirFunction {
-            module_source: self.module_source.clone(),
+            module_source: callee.module_source.clone(),
             def_id: None,
             is_async: false,
             name: specialized_name.clone(),
@@ -1228,6 +1217,7 @@ impl ClosureLowerer {
             local_count,
             locals: new_locals,
             address_taken_locals: callee.address_taken_locals.clone(),
+            walks: false,
             is_cm_binding: false,
             is_cm_export: false,
             inline_hint: callee.inline_hint,
@@ -1242,7 +1232,7 @@ impl ClosureLowerer {
             .push(Rc::new(RefCell::new(specialized_func)));
         if !specialized_locals.is_empty() {
             self.specialized_locals.insert(
-                (self.module_source.clone(), specialized_name.clone()),
+                (callee.module_source.clone(), specialized_name.clone()),
                 specialized_locals,
             );
         }
@@ -1257,6 +1247,11 @@ impl ClosureLowerer {
 /// pushed in post-order (after recursing into the body), so the cloned body
 /// already carries the IDs that nested closures got assigned.
 struct CollectClosuresVisitor<'a> {
+    module_source: &'a ModuleSource,
+    /// The function whose body is walked.
+    holder: &'a str,
+    /// The closures of `holder` met so far.
+    next_index: u32,
     next_closure_id: &'a mut u32,
     collected_closures: &'a mut Vec<CollectedClosure>,
 }
@@ -1270,6 +1265,8 @@ impl TirMutVisitor for CollectClosuresVisitor<'_> {
 
         let closure_id = *self.next_closure_id;
         *self.next_closure_id += 1;
+        let struct_name = closure_functor_struct_name(self.holder, self.next_index);
+        self.next_index += 1;
         let func_type_id = expr.type_id;
         let span = expr.span;
 
@@ -1293,6 +1290,8 @@ impl TirMutVisitor for CollectClosuresVisitor<'_> {
         {
             self.collected_closures.push(CollectedClosure {
                 id: closure_id,
+                module_source: self.module_source.clone(),
+                struct_name,
                 params: params.clone(),
                 body: (**body).clone(),
                 body_locals: body_locals.clone(),
@@ -1315,62 +1314,57 @@ impl TirMutVisitor for CollectClosuresVisitor<'_> {
 /// zero-capture closure and the outer `Unary::Ref` stays put, producing a
 /// genuine `&fn(...)` reference value.
 struct FuncRefToClosureRewriter<'a> {
-    func_sigs: &'a FuncKeyMap<FuncSig>,
-    type_table: &'a mut TypeTable,
+    /// The parameters each function of the package declares, the handler context
+    /// among them where it takes one.
+    param_names: &'a FuncKeyMap<Vec<String>>,
+    type_table: &'a TypeTable,
 }
 
 impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
-        // Bare `FuncRef` → zero-capture Closure if the function is known.
-        // By the time `lower` runs, the monomorphizer has rewritten any
-        // generic FuncRef so that `name` is the mangled instance and
-        // `type_args` is empty — the lookup below is uniform.
         if let TirExprKind::FuncRef {
             name,
             module_source: func_module,
-            type_args: _,
+            type_args,
             template: _,
         } = &expr.kind
         {
-            let Some(sig) = self.func_sigs.get(func_module, name) else {
-                return;
+            let ResolvedType::Function {
+                params,
+                return_type,
+                ..
+            } = self.type_table.get(expr.type_id)
+            else {
+                unreachable!("a function read as a value has a function type");
             };
+            let return_type = *return_type;
             let span = expr.span;
-            let func_name = name.clone();
-            let func_module = ModuleSource::clone(func_module);
-
-            let mut closure_params: Vec<TirLocal> = sig
-                .params
+            let declared = self.param_names.get(func_module, name);
+            assert!(
+                declared.is_some() || func_module.is_builtin(),
+                "`{name}` is read as a value, and the package does not hold it"
+            );
+            let written = self.type_table.written_params(params, |&ty| ty).len();
+            let closure_params: Vec<TirLocal> = params
                 .iter()
                 .enumerate()
-                .map(|(i, (orig_name, ty))| {
-                    // Reuse the function's declared parameter name so the
-                    // synthetic forwarder's body (`f(name)`) and its
-                    // pretty-printed form keep whatever information the
-                    // source carried — even compiler-synthesised names
-                    // like `$outptr` are useful in WIR dumps. The only
-                    // case that has to rename is a bare `_`, which can't
-                    // appear as an argument expression in the forwarder
-                    // call.
-                    assert!(
-                        !orig_name.is_empty(),
-                        "function parameter name should never be empty (function: {func_name}, index: {i})",
-                    );
-                    let name = if orig_name == WILDCARD {
-                        discarded_param_name(i)
-                    } else {
-                        orig_name.clone()
-                    };
-                    TirLocal {
-                        name,
-                        type_id: *ty,
-                        is_mut: false,
-                        span,
-                    }
+                .map(|(i, &type_id)| TirLocal {
+                    // `${f:#?}` shows the declared names. A bare `_` cannot be
+                    // an argument, so it takes a minted one.
+                    name: match declared.and_then(|names| names.get(i)) {
+                        Some(declared) if declared != WILDCARD => declared.clone(),
+                        _ if i == written => CONTEXT_LOCAL.to_string(),
+                        _ => discarded_param_name(i),
+                    },
+                    type_id,
+                    is_mut: false,
+                    span,
                 })
                 .collect();
-
-            let call_args: Vec<CallArg> = closure_params
+            // Every function value takes the handler context, also where the
+            // function it calls needs none.
+            let passed = declared.map_or(written, Vec::len);
+            let call_args: Vec<CallArg> = closure_params[..passed]
                 .iter()
                 .enumerate()
                 .map(|(i, param)| {
@@ -1391,35 +1385,20 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
             let body = TirExpr::new(
                 TirExprKind::Call {
                     func: Box::new(FunctionRef {
-                        module_source: func_module,
-                        name: func_name,
+                        module_source: ModuleSource::clone(func_module),
+                        name: name.clone(),
                         template: None,
                         monomorph_info: None,
                         method_info: None,
                     }),
-                    type_args: Vec::new(),
+                    // Left only on a generic with no body, which has no
+                    // instance: its call carries them.
+                    type_args: type_args.clone(),
                     args: CallArgs::free(call_args),
                 },
-                sig.return_type,
+                return_type,
                 span,
             );
-
-            // Every function value takes the handler context, also where the
-            // function it calls needs none.
-            if let Some(context) = self.type_table.context()
-                && closure_params.last().map(|p| p.type_id) != Some(context)
-            {
-                closure_params.push(TirLocal {
-                    name: CONTEXT_LOCAL.to_string(),
-                    type_id: context,
-                    is_mut: false,
-                    span,
-                });
-            }
-            let param_types: Vec<TypeId> = closure_params.iter().map(|p| p.type_id).collect();
-            let func_type = self
-                .type_table
-                .make_function(param_types, sig.return_type, Vec::new());
 
             expr.kind = TirExprKind::Closure {
                 params: closure_params,
@@ -1429,7 +1408,6 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
                 address_taken_locals: Box::default(),
                 body_locals: Vec::new(),
             };
-            expr.type_id = func_type;
             return;
         }
 
@@ -1635,7 +1613,6 @@ struct ClosureCallSiteLowerer<'a> {
     functor_param_locals: &'a IndexSet<u32>,
     functor_infos: &'a [ClosureFunctor],
     fn_param_specializations: &'a IndexMap<FnParamSpecializationKey, String>,
-    module_source: &'a ModuleSource,
     type_table: &'a mut TypeTable,
     /// 1 for each callee whose first param is `self`, so the `Call` arm can
     /// tell a trait-qualified call's receiver arg apart from its value args
@@ -1757,7 +1734,7 @@ impl ClosureCallSiteLowerer<'_> {
         // Preserve monomorph_info so DCE can trace the call graph.
         let orig_monomorph_info = func.monomorph_info.clone();
         *func = FunctionRef {
-            module_source: self.module_source.clone(),
+            module_source: func.module_source.clone(),
             name: specialized_name.clone(),
             template: None,
             monomorph_info: orig_monomorph_info,
@@ -1820,14 +1797,8 @@ impl ClosureCallSiteLowerer<'_> {
             span,
         );
         *func = FunctionRef {
-            // Use the functor's *defining* module, not the surrounding
-            // body's module: the per-functor `$Closure_N^Inspect`
-            // impl was synthesised alongside the closure literal in
-            // `lower::plan::closure::ClosureLowerer::lower_module`, so it
-            // lives in `functor.module_source`. After cross-module
-            // inlining (`generate_fn_param_specializations` clones a
-            // helper into another module) the body may be visited from
-            // a different module, but the impl itself doesn't move.
+            // The module of the function holding the closure literal, which a
+            // specialization of a callee in another module need not share.
             module_source: functor.module_source.clone(),
             name: new_name,
             template: None,
@@ -1847,7 +1818,7 @@ fn fn_inspect_method<'f>(
     type_table: &TypeTable,
 ) -> Option<&'f LocalMethodName> {
     let info = func.method_info.as_ref()?;
-    (info.receiver().is_function()
+    (info.receiver.is_function()
         && type_table.implemented_item(info) == Some(CompilerItem::Inspect))
     .then_some(info)
 }
@@ -1938,7 +1909,7 @@ impl TirMutVisitor for ClosureCallSiteLowerer<'_> {
                         callee_owned,
                         FunctionRef::from_resolved(
                             &functor.call_method.borrow(),
-                            self.module_source.clone(),
+                            functor.module_source.clone(),
                         ),
                         Vec::new(),
                         call_args,
@@ -2138,7 +2109,7 @@ impl SpecializationReach<'_> {
             mut_fn_param_indices: &mut_fn_param_indices,
             found: fn_param_indices.iter().any(|&slot| {
                 self.type_table
-                    .spelled_mut_referent(callee.params[slot as usize].type_id)
+                    .mut_referent(callee.params[slot as usize].type_id)
                     .is_some_and(|lent| self.replaced_through_ref.contains(&lent))
             }),
         };
@@ -2358,9 +2329,7 @@ impl TirRefVisitor for CallbackSignatures<'_> {
 
 /// The function type of a param taking a closure, by value or lent.
 fn fn_param_type(param_type: TypeId, type_table: &TypeTable) -> Option<TypeId> {
-    let held = type_table
-        .spelled_ref_pointee(param_type)
-        .unwrap_or(param_type);
+    let held = type_table.referent(param_type).unwrap_or(param_type);
     matches!(type_table.get(held), ResolvedType::Function { .. }).then_some(held)
 }
 
@@ -2517,14 +2486,14 @@ impl HeldParams<'_> {
     fn param(&self, index: u32, name: String, span: Span) -> TirExpr {
         let held = self
             .type_table
-            .spelled_ref_pointee(self.lent_params[&index])
+            .referent(self.lent_params[&index])
             .expect("a lent param's type is a reference");
         TirExpr::new(TirExprKind::Local { index, name }, held, span)
     }
 
     fn lend(&self, index: u32, name: String, span: Span) -> TirExpr {
         let ref_type = self.lent_params[&index];
-        let op = if self.type_table.is_spelled_mut_ref(ref_type) {
+        let op = if self.type_table.is_mut_ref(ref_type) {
             TirUnaryOp::MutRef
         } else {
             TirUnaryOp::Ref

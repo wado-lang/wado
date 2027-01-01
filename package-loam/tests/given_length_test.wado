@@ -1,0 +1,62 @@
+//! Which inputs a graph takes as lengths. `tests/conformance/` runs one that it
+//! does.
+
+use { with_given_lengths } from "../src/given_length.wado";
+use { infer } from "../src/infer.wado";
+use { read } from "../src/onnx_text.wado";
+use { is_staged } from "../src/stages.wado";
+
+/// The names of the inputs `source` takes once its counts are lengths, and
+/// whether the host still computes some of the pass.
+fn taken(source: String) -> [List<String>, bool] {
+    let graph = read(source).unwrap();
+    let core = with_given_lengths(&graph, infer(graph).unwrap());
+    return [
+        core.graph.inputs.into_iter().map(|vi| vi.name).collect(),
+        is_staged(&core.graph),
+    ];
+}
+
+/// A graph over the last `keep` rows of `X`, its input `keep` declared as
+/// `input` and its output's rows as `rows`.
+fn kept(input: String, rows: String) -> String {
+    return `g (float[S, 4] X, ${input}) => (float[${rows}, 4] Y)
+<int64[1] Zero = {0}, int64[1] End = {9223372036854775807}>
+{
+    N = Neg(keep)
+    Start = Unsqueeze(N, Zero)
+    Y = Slice(X, Start, End)
+}`;
+}
+
+test "a number a dimension is named after is a length, and the pass one program" {
+    let [inputs, staged] = taken(kept("int64 keep", "keep"));
+    assert inputs == ["X", "loam/length of keep"];
+    assert !staged;
+}
+
+test "a length is 0 and more, or 1 and more where the graph counts from the end by it" {
+    let shown = |source: String| {
+        let graph = read(source).unwrap();
+        let core = with_given_lengths(&graph, infer(graph).unwrap());
+        return `${core.checked.shapes["Y"].axes[0].extent}`;
+    };
+    assert shown(
+        "g (int64 n) => (float[n] Y) <int64[1] Zero = {0}> { S = Unsqueeze(n, Zero) Y = ConstantOfShape(S) }",
+    ) == "n";
+    assert shown(kept("int64 keep", "keep")) == "S - max(S - \"keep past 1\" - 1, 0)";
+}
+
+test "a number no dimension is named after may be negative, so the run counts it" {
+    let [inputs, staged] = taken(kept("int64 keep", "M"));
+    assert inputs == ["X", "keep"];
+    assert staged;
+}
+
+test "a number that is no length stays a number" {
+    let [inputs, staged] = taken(
+        "g (float[S, keep] X, int64 keep) => (float[S, keep] Y) { K = Cast<to = 1>(keep) Y = Mul(X, K) }",
+    );
+    assert inputs == ["X", "keep"];
+    assert !staged;
+}

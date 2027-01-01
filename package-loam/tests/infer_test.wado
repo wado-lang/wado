@@ -611,7 +611,7 @@ test "MatMulNBits's zero points are packed in bytes, or one for each block" {
     let bytes = refused(quantized_product("uint8[3, 2, 16] B, float[3, 2] S, int8[3, 1] Z", ""));
     assert bytes == "Y = com.microsoft.MatMulNBits: operand Z is i8, and zero points are packed in u8";
     let floats = refused(quantized_product("uint8[3, 2, 16] B, float[3, 2] S, float[3, 1] Z", ""));
-    assert floats == "Y = com.microsoft.MatMulNBits: axis 1 of Z must be axis 1 of S, and it is not";
+    assert floats == "Y = com.microsoft.MatMulNBits: axis 1 of Z must be 2, and it is not";
 }
 
 /// A `GatherBlockQuantized` of a table of 5 rows of 40 values in blocks of 32.

@@ -129,7 +129,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(54)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(55)
 
-type "functype//./match_string_literal_text.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(56)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(56)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -664,7 +664,7 @@ fn "./match_string_literal_text.wado/run"() with Stdout {
     } {
         $v_8_12 = builtin::i32_wrap_i64(local.tee x_438("wasi/stream-new"()));
         is_negative_434 = builtin::i32_wrap_i64(x_438 >> 32_i64);
-        $v_8_12 = "./match_string_literal_text.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($v_8_12);
+        $v_8_12 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($v_8_12);
         builtin::array_copy<u8>(local.tee $sroa_owned_repr_2121(builtin::array_new<u8>(22)), 0, global:./match_string_literal_text.wado::$const_obj_12, 0, 21);
         builtin::array_set<u8>($sroa_owned_repr_2121, 21, 10);
         drop("core:rt/cm_stream_write_raw_all_u8$specialized0$specialized0$sroa[data.repr]"(is_negative_434, $sroa_owned_repr_2121));
@@ -674,7 +674,7 @@ fn "./match_string_literal_text.wado/run"() with Stdout {
     }
     $v_8_12 = builtin::i32_wrap_i64(local.tee x_438("wasi/stream-new"()));
     is_negative_434 = builtin::i32_wrap_i64(x_438 >> 32_i64);
-    $v_8_12 = "./match_string_literal_text.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($v_8_12);
+    $v_8_12 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($v_8_12);
     builtin::array_copy<u8>(local.tee $sroa_owned_repr_2121(builtin::array_new<u8>(5)), 0, global:./match_string_literal_text.wado::$const_obj_11, 0, 4);
     builtin::array_set<u8>($sroa_owned_repr_2121, 4, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized1$sroa[data.repr]"(is_negative_434, $sroa_owned_repr_2121);
@@ -682,7 +682,7 @@ fn "./match_string_literal_text.wado/run"() with Stdout {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($v_8_12);
     $v_8_12 = builtin::i32_wrap_i64(local.tee x_438("wasi/stream-new"()));
     is_negative_434 = builtin::i32_wrap_i64(x_438 >> 32_i64);
-    $v_8_12 = "./match_string_literal_text.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($v_8_12);
+    $v_8_12 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($v_8_12);
     builtin::array_copy<u8>(local.tee $sroa_owned_repr_2121(builtin::array_new<u8>(6)), 0, global:./match_string_literal_text.wado::$const_obj_10, 0, 5);
     builtin::array_set<u8>($sroa_owned_repr_2121, 5, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized2$sroa[data.repr]"(is_negative_434, $sroa_owned_repr_2121);
@@ -774,10 +774,6 @@ fn "./match_string_literal_text.wado/run"() with Stdout {
     "core:cli/println$specialized1"(local.tee out_324(global:./match_string_literal_text.wado::$const_obj_4).repr, out_324.used);
 }
 
-fn "./match_string_literal_text.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./match_string_literal_text.wado/$cm_export__run"() {
     "./match_string_literal_text.wado/run"();
     "wasi/task-return"(0);
@@ -790,7 +786,7 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./match_string_literal_text.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(line_18, $mv$message$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_18, $mv$message$used + 1);
@@ -977,6 +973,10 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
     let f_1: ref "core:prelude/format.wado//Formatter";
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
@@ -1081,7 +1081,7 @@ fn "core:cli/println$specialized1"($mv$message$repr, $mv$message$used) with Stdo
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./match_string_literal_text.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>(2)), 0, $mv$message$repr, 0, 1);
     builtin::array_set<u8>(line_18, 1, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized3$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, line_18);

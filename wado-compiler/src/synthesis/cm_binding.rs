@@ -17,8 +17,8 @@ mod task_return;
 pub(crate) mod types;
 
 use std::cell::RefCell;
+use std::iter;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use crate::hashmap::{IndexMap, IndexSet};
 
@@ -41,7 +41,8 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::world_registry::{ComponentExport, TEST_WORLD, WorldExportInfo, WorldInfo};
 
-use call_rewrite::{CmCallSites, collect_effect_calls_in_block, rewrite_calls_in_block};
+pub(super) use call_rewrite::CmCallSites;
+use call_rewrite::{collect_effect_calls_in_block, rewrite_calls_in_block};
 pub(super) use callback_export::callback_func_name;
 use callback_export::{HostCalls, synthesize_callback_exports, synthesize_extern_slot_exports};
 use export_adapter::{
@@ -426,8 +427,11 @@ fn named_decl_of(ty: &ResolvedType) -> Option<DefId> {
 ///
 /// Adapter functions flow through monomorphize → lower → optimize → codegen
 /// like any other function.
-pub fn generate_adapters(mut project: Package) -> Result<Package, Vec<SynthesisError>> {
-    let host_calls = generate_import_adapters(&mut project);
+pub(super) fn generate_adapters(
+    mut project: Package,
+    call_sites: &CmCallSites<'_>,
+) -> Result<Package, Vec<SynthesisError>> {
+    let host_calls = generate_import_adapters(&mut project, call_sites);
     synthesize_callback_exports(&mut project, &host_calls.callbacks);
     if host_calls.extern_slots {
         synthesize_extern_slot_exports(&mut project);
@@ -454,24 +458,19 @@ fn entry_type_table(project: &Package) -> Rc<RefCell<TypeTable>> {
 }
 
 /// Synthesize a binding function for each used WASI effect call and resource
-/// method call, add them to the entry module, and rewrite effect-like call
-/// sites to target them. Answers the closure types those calls pass.
-fn generate_import_adapters(project: &mut Package) -> HostCalls {
-    let entry_source = project.entry_module_source.clone();
-    let registry = Arc::clone(&project.cm_interface_registry);
+/// method call, add each to the module declaring what it binds, and rewrite
+/// effect-like call sites to target them. Answers the closure types those calls
+/// pass.
+fn generate_import_adapters(project: &mut Package, call_sites: &CmCallSites<'_>) -> HostCalls {
+    let registry = call_sites.registry;
     let entry_type_table = entry_type_table(project);
-    let call_sites = CmCallSites::new(
-        &registry,
-        &project.tir_modules,
-        entry_type_table.borrow().defs(),
-    );
 
     let mut seen_effects: IndexSet<String> = IndexSet::default();
     for module in project.tir_modules.values() {
         for func_rc in &module.functions {
             let func = func_rc.borrow();
             if let Some(body) = &func.body {
-                collect_effect_calls_in_block(body, &mut seen_effects, &call_sites);
+                collect_effect_calls_in_block(body, &mut seen_effects, call_sites);
             }
         }
     }
@@ -481,7 +480,6 @@ fn generate_import_adapters(project: &mut Package) -> HostCalls {
     }
 
     let mut adapters: IndexMap<String, Rc<RefCell<TirFunction>>> = IndexMap::default();
-    let mut auxiliary_functions: Vec<Rc<RefCell<TirFunction>>> = Vec::new();
     for key in &seen_effects {
         let func_info = registry
             .get_function(key)
@@ -498,27 +496,25 @@ fn generate_import_adapters(project: &mut Package) -> HostCalls {
             effects.is_empty() == func_info.interface().is_none(),
             "an interface function's effect is declared"
         );
+        let home = call_sites.home(key);
         let produced = synthesize_adapter(
             func_info,
-            &registry,
+            registry,
             &entry_type_table,
             &project.interner,
             effects,
-            &entry_source,
+            home,
         );
-        auxiliary_functions.extend(produced.auxiliary);
+        let functions = &mut project
+            .tir_modules
+            .get_mut(home)
+            .expect("the module declaring a called import is loaded")
+            .functions;
+        for func in iter::once(&produced.adapter).chain(&produced.auxiliary) {
+            func.borrow_mut().module_source = home.clone();
+            functions.push(func.clone());
+        }
         adapters.insert(key.clone(), produced.adapter);
-    }
-
-    let entry_module = project
-        .tir_modules
-        .get_mut(&entry_source)
-        .expect("entry module should exist");
-    for adapter_rc in adapters.values() {
-        entry_module.functions.push(adapter_rc.clone());
-    }
-    for aux in auxiliary_functions {
-        entry_module.functions.push(aux);
     }
 
     for module in project.tir_modules.values() {
@@ -528,8 +524,7 @@ fn generate_import_adapters(project: &mut Package) -> HostCalls {
                 rewrite_calls_in_block(
                     body,
                     &adapters,
-                    &entry_source,
-                    &call_sites,
+                    call_sites,
                     &entry_type_table,
                     &mut host_calls.callbacks,
                 );

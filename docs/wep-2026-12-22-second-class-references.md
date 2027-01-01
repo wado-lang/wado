@@ -6,9 +6,6 @@
 > — Graydon Hoare, the creator of Rust, quoted in
 > [Second-Class References](https://borretti.me/article/second-class-references/)
 
-Status: adopted, and not implemented yet. The specification states the model this
-replaces until the [roadmap](#roadmap) reaches each rule.
-
 ## Context
 
 Wado took Rust's spelling and made `&x` a value that names a place. Wasm GC has
@@ -242,6 +239,9 @@ as values drop.
 hold, and there is no place to lend before it does.
 
 ### Iterators and slices are values
+
+> Superseded in part by [WEP: Walks](./wep-2026-12-31-walks.md): no value iterates,
+> and a `for` calls a walk. What this section says of slices stands.
 
 An iterator holds the collection it walks, and yields values:
 
@@ -494,7 +494,7 @@ examples there quote fixtures that compile.
 - [x] A reference is no type: a `&` anywhere but in a lend is an error, and the
   unary `*`, `Ref`, `RefMut`, the `impl`s for `&T` and `&mut T`, `lost_write`,
   and what `stale_reference` said of a `&` are gone.
-- [ ] The analyses that existed for stored references are deleted, and so is
+- [x] The analyses that existed for stored references are deleted, and so is
   what the compiler did for an `impl` for a reference, a newtype over one, a
   reference to a reference, reborrowing, and the affinity of `&mut`.
 - [ ] The first promises of no copy enter the specification.
@@ -504,6 +504,8 @@ examples there quote fixtures that compile.
 - Nothing judges a write to a cell or a `global` while it is lent. One that
   certainly reaches what is lent is no error, one that may does not warn, and a
   build that checks contracts traps at neither.
+- A closure lent to a projection is not judged past the projection's call. In
+  `for let _ of &noting(&xs, &mut |x| n += x)`, the body may use `n`.
 - A build that checks contracts does not trap at a `Borrow` whose handle number
   was given to another resource.
 - A projection that hands on a scalar or a `variant` it was lent, as

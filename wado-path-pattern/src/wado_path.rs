@@ -276,7 +276,7 @@ pub fn is_rooted(path: &str) -> bool {
 
 /// `path`'s root without its closing `/` (empty for `/`, `C:`, or
 /// `//server/share`), or `None` for a relative path; and what follows it.
-fn split_root(path: &str) -> Result<(Option<&str>, &str), PathError> {
+pub fn split_root(path: &str) -> Result<(Option<&str>, &str), PathError> {
     if let Some(after) = path.strip_prefix("//")
         && !after.starts_with('/')
     {

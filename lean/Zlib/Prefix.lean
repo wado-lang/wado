@@ -31,7 +31,7 @@ theorem Prefixes.bind {m m' : Dec α} {f f' : α → Dec β} (hE : Extends m m')
   simp only [Dec.bind_run]
   cases hr : m ⟨input, w⟩ s with
   | ok a t =>
-    simp only [hE input more w s a t hr]
+    simp only [hE.ok hr]
     exact hf a input more w t
   | error e t =>
     obtain ⟨x, hx⟩ := hP input more w s

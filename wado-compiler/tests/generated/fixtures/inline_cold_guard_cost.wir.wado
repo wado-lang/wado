@@ -61,7 +61,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(26)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(27)
 
-type "functype//./inline_cold_guard_cost.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -78,10 +78,6 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./inline_cold_guard_cost.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
-
-fn "./inline_cold_guard_cost.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./inline_cold_guard_cost.wado/$cm_export__run"() {
     let y_5: i32;
@@ -223,7 +219,7 @@ fn "./inline_cold_guard_cost.wado/$cm_export__run"() {
     $sroa_write_back_916 = struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_912, used: y_5 };
     x_2 = builtin::i32_wrap_i64(local.tee x_91("wasi/stream-new"()));
     y_3 = builtin::i32_wrap_i64(x_91 >> 32_i64);
-    x_2 = "./inline_cold_guard_cost.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(x_2);
+    x_2 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(x_2);
     builtin::array_copy<u8>(local.tee $sroa_out_repr_912(builtin::array_new<u8>(y_5 + 1)), 0, $sroa_write_back_916.repr, 0, y_5);
     builtin::array_set<u8>($sroa_out_repr_912, y_5, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(y_3, $sroa_out_repr_912, y_5 + 1);
@@ -385,6 +381,10 @@ fn "core:rt/panic"($mv$message$repr, $mv$message$used) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {

@@ -50,7 +50,7 @@ struct core:prelude/list.wado//List<i32> {  // TypeId(7)
     mut used: i32,
 }
 
-struct ./closure_capture.wado//$Closure_0 {  // TypeId(8)
+struct ./closure_capture.wado//$Closure_0@make_counter {  // TypeId(8)
     $capture_0: ref "core:prelude//$Cell<i32>",
 }
 
@@ -261,7 +261,7 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" =
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(109)
 
-type "functype//./closure_capture.wado/./closure_capture.wado/$Closure_0::$call" = fn(ref "./closure_capture.wado//$Closure_0");  // TypeId(110)
+type "functype//./closure_capture.wado/./closure_capture.wado/$Closure_0@make_counter::$call" = fn(ref "./closure_capture.wado//$Closure_0@make_counter");  // TypeId(110)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(111)
 
@@ -498,7 +498,7 @@ fn "./closure_capture.wado/$cm_export__$test_17_a_kept_closure_is_called_through
     let count_0: ref "core:prelude//$Cell<i32>";
     let $v_0: i32;
     let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
-    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_capture.wado//$Closure_0" { $capture_0: local.tee count_0(struct.new "core:prelude//$Cell<i32>" { value: 0 }) }, func: ref.func "closure/./closure_capture.wado/$closure_wrapper_0" }).env);
+    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_capture.wado//$Closure_0@make_counter" { $capture_0: local.tee count_0(struct.new "core:prelude//$Cell<i32>" { value: 0 }) }, func: ref.func "closure/./closure_capture.wado/$closure_wrapper_0" }).env);
     if @unlikely(local.tee $v_0(count_0.value) != 1) {
         cold_path;
         "./closure_capture.wado/$test_17_a_kept_closure_is_called_through_a_call_result$cold0"($v_0);
@@ -515,7 +515,7 @@ fn "./closure_capture.wado/$cm_export__$test_19_a_kept_closure_is_called_down_a_
     let count_0: ref "core:prelude//$Cell<i32>";
     let $v_0: i32;
     let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
-    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_capture.wado//$Closure_0" { $capture_0: local.tee count_0(struct.new "core:prelude//$Cell<i32>" { value: 0 }) }, func: ref.func "closure/./closure_capture.wado/$closure_wrapper_0" }).env);
+    call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_capture.wado//$Closure_0@make_counter" { $capture_0: local.tee count_0(struct.new "core:prelude//$Cell<i32>" { value: 0 }) }, func: ref.func "closure/./closure_capture.wado/$closure_wrapper_0" }).env);
     if @unlikely(local.tee $v_0(count_0.value) != 1) {
         cold_path;
         "./closure_capture.wado/$test_19_a_kept_closure_is_called_down_a_nested_field_path$cold0"($v_0);
@@ -1269,7 +1269,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
 }
 
-fn "./closure_capture.wado/./closure_capture.wado/$Closure_0::$call"(self) {
+fn "./closure_capture.wado/./closure_capture.wado/$Closure_0@make_counter::$call"(self) {
     let $ca_0: ref "core:prelude//$Cell<i32>";
     local.tee $ca_0(self.$capture_0).value = $ca_0.value + 1;
 }
@@ -1305,7 +1305,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
 }
 
 fn "closure/./closure_capture.wado/$closure_wrapper_0"($env) {
-    "./closure_capture.wado/./closure_capture.wado/$Closure_0::$call"(ref.cast "./closure_capture.wado//$Closure_0"($env));
+    "./closure_capture.wado/./closure_capture.wado/$Closure_0@make_counter::$call"(ref.cast "./closure_capture.wado//$Closure_0@make_counter"($env));
 }
 
 export fn "./closure_capture.wado/$cm_export__$test_0_a_read_only_body_copies_what_it_captures" as "$test_0_a_read_only_body_copies_what_it_captures"

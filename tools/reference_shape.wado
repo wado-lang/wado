@@ -2,12 +2,10 @@
 //! off a type by matching `ResolvedType::Ref` or `ResolvedType::MutRef` more
 //! often than `tools/reference_shape.baseline` allows it.
 //!
-//! The type table answers what a reference is, a newtype over one included,
-//! and its `spelled_` questions answer for the reference spelled as one. A
-//! match written by hand sees only the spelled one, so a newtype over a
-//! reference slips past it. The baseline holds the matches written before the
-//! rule, each file's count, and only goes down: a file whose matches fall
-//! below its count fails too, until its line is lowered or removed.
+//! The type table answers what a reference is, so that one place decides it.
+//! The baseline holds the matches written before the rule, each file's count,
+//! and only goes down: a file whose matches fall below its count fails too,
+//! until its line is lowered or removed.
 //!
 //! Run from the repository root: `wado run` reaches only the current directory.
 
@@ -42,7 +40,7 @@ export fn run() with (Preopens, Stderr, Exit) {
                 eprintln(`${source.path}:${line}: a reference matched by hand`);
             }
             eprintln(
-                `${source.path}: ${count} matches of ResolvedType::Ref or ::MutRef, ${limit} allowed; ask the TypeTable (reference, referent, peel_refs, or a spelled_ question)`,
+                `${source.path}: ${count} matches of ResolvedType::Ref or ::MutRef, ${limit} allowed; ask the TypeTable (reference, referent, or peel_refs)`,
             );
             failed = true;
         } else if count < limit {

@@ -11,7 +11,7 @@
 use std::time::Instant;
 
 use loam_oracle::edit::{NEXT, Pick, picking};
-use loam_oracle::greedy::{Provider, STEPS, decoder, opened, recorded_ids, step};
+use loam_oracle::greedy::{Provider, STEPS, Sessions, decoder, recorded_ids, step};
 use loam_oracle::onnxruntime;
 
 const PROMPT: &str = "Hello, my name is";
@@ -27,8 +27,9 @@ fn main() {
     let d = decoder(&name, export.as_deref());
     let ids = recorded_ids(&name, PROMPT);
     let environment = onnxruntime();
-    let mut session = opened(
+    let mut sessions = Sessions::open(
         &environment,
+        &d,
         &picking(&d.model, d.vocab, Pick::Blocks),
         Provider::WebGpu,
     );
@@ -39,7 +40,7 @@ fn main() {
         let mut seen = 0;
         while generated.len() < STEPS {
             let out = step(
-                &mut session,
+                &mut sessions,
                 &d,
                 Provider::WebGpu,
                 &fresh,

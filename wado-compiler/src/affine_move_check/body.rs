@@ -12,17 +12,17 @@ use crate::divergence::{tir_expr_always_exits, tir_stmt_always_exits};
 use crate::elaborator::sem::types::DestructuringFallback;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::{global_init_target, is_compiler_minted, unchecked_twin_name};
-use crate::semantics::{ParamDestination, Semantics};
+use crate::semantics::Semantics;
 use crate::tir::{
     CaptureSource, FunctionKind, TirBlock, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal,
     TirMatchArm, TirModule, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, for_each_binding,
 };
 use crate::tir_ownership::held_elsewhere;
-use crate::tir_place::{Step, borrowed, past_deref, step};
+use crate::tir_place::{Step, borrowed, lent_from, past_deref, past_reinterprets, step};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::{AffineMoveError, Drops, Gone, MoveError};
+use super::{AffineMoveError, Drops, MoveError};
 
 /// The errors of every body reify made outside the snapshot modules, emitted
 /// or not.
@@ -31,7 +31,6 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveErro
     judged_bodies(sem, |module, function, twin, judged| {
         check_function(sem, drops, module, function, twin, judged, &mut out);
     });
-    refuse_self_copied_out(sem, &mut out);
     note_fallbacks(sem, &mut out);
     let mut seen = IndexSet::default();
     out.retain(|error| seen.insert(format!("{error:?}")));
@@ -81,34 +80,6 @@ pub(crate) fn judged_bodies(
     }
 }
 
-/// Refuse each by-value `self` a call reads out of a `&mut` to a copyable
-/// value: the call would act on a copy, where the `&mut` names the value.
-fn refuse_self_copied_out(sem: &Semantics, out: &mut Vec<AffineMoveError>) {
-    for id in sem.iter_method_dispatch() {
-        let Some(module) = sem.module_of_id(id) else {
-            continue;
-        };
-        if sem.snapshot_modules.contains(module) {
-            continue;
-        }
-        let Some(copied) = sem
-            .method_dispatches_at(id)
-            .find_map(|dispatch| dispatch.self_copied_out.as_ref())
-        else {
-            continue;
-        };
-        out.push(AffineMoveError {
-            kind: MoveError::SelfCopiedOutOfMutReference {
-                method: copied.method.clone(),
-                receiver: sem.types.name(copied.receiver),
-            },
-            span: copied.at,
-            module: module.source_path(),
-            note: None,
-        });
-    }
-}
-
 /// Note why a destructuring assignment copies on each error a copy it makes
 /// raises: a move out of a reference, or a second read of a target the right
 /// side moved already, between the assignment's first token and the read.
@@ -117,7 +88,7 @@ fn note_fallbacks(sem: &Semantics, out: &mut [AffineMoveError]) {
     for error in out {
         error.note = fallbacks.iter().find_map(|(at, site)| {
             let cause = match &site.cause {
-                Some(DestructuringFallback::ReferenceReadable) | None => return None,
+                Some(DestructuringFallback::LentToClosure) | None => return None,
                 Some(cause) => cause,
             };
             let reads_target = site
@@ -199,9 +170,6 @@ fn check_function(
         drops,
         module: module.module_source.source_path(),
         out: Vec::new(),
-        regions_opened: 0,
-        walked_in: IndexMap::default(),
-        events: 0,
         frames: vec![Frame {
             locals: &function.locals,
             more: &[],
@@ -209,11 +177,10 @@ fn check_function(
         }],
         boxes: IndexMap::default(),
         operands: IndexMap::default(),
-        built_tuples: IndexMap::default(),
+        closures: IndexMap::default(),
     };
     let drop_self = drop_self(sem, function);
     let mut walker = Walker::new(&mut shared, affine_params, drop_self, 0);
-    let outside = walker.mut_ref_params(function.params.iter().map(|p| p.local_index));
     // A function stating a `contract` is its clauses and a call of its
     // `unchecked` twin, a copy of its frame holding the rest of the body, so
     // the body runs on from where the clauses leave it.
@@ -228,8 +195,7 @@ fn check_function(
         }
         None => body.stmts.iter().collect(),
     };
-    walker.in_scope(|walker| walker.visit_stmts(&stmts));
-    walker.refuse_escapes(&outside);
+    walker.visit_stmts(&stmts);
     out.append(&mut shared.out);
 }
 
@@ -238,20 +204,20 @@ fn drop_self(sem: &Semantics, function: &TirFunction) -> Option<Var> {
     let implements_drop =
         sem.types.implemented_item(function.method_info.as_ref()?) == Some(CompilerItem::Drop);
     let receiver = function.params.first()?;
-    (implements_drop && receiver.is_self() && !sem.types.is_spelled_reference(receiver.type_id))
-        .then_some(Var::Local {
+    (implements_drop && receiver.is_self() && !sem.types.is_reference(receiver.type_id)).then_some(
+        Var {
             frame: 0,
             index: receiver.local_index,
-        })
+        },
+    )
 }
 
-/// A binding the check follows.
+/// A binding the check follows: a local of a frame, the body's numbered 0, or
+/// a closure's.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-enum Var {
-    /// A local of a frame: the body's, numbered 0, or a closure's.
-    Local { frame: u32, index: u32 },
-    /// A temporary, by its node.
-    Temporary(usize),
+struct Var {
+    frame: u32,
+    index: u32,
 }
 
 /// The address `node` is identified by while the walk holds the body.
@@ -283,8 +249,8 @@ enum Root {
 struct Frame<'t> {
     locals: &'t [TirLocal],
     more: &'t [TirLocal],
-    /// The binding each capture slot reads, and its name.
-    captures: Vec<(Var, String)>,
+    /// The binding each capture slot reads.
+    captures: Vec<Var>,
 }
 
 impl<'t> Frame<'t> {
@@ -303,12 +269,6 @@ struct Shared<'t> {
     drops: &'t Drops,
     module: String,
     out: Vec<AffineMoveError>,
-    /// The regions opened so far, which number the next.
-    regions_opened: u32,
-    /// Where each affine temporary was last walked, by its node.
-    walked_in: IndexMap<usize, WalkedIn>,
-    /// The events so far, which number the next.
-    events: u32,
     /// Each frame entered, by its number.
     frames: Vec<Frame<'t>>,
     /// The binding each `&mut` a closure holds a mutable capture through
@@ -316,136 +276,49 @@ struct Shared<'t> {
     boxes: IndexMap<Var, Var>,
     /// The value each binding reify made for an operand holds.
     operands: IndexMap<Var, &'t TirExpr>,
-    /// What each element of the tuple an immutable binding was bound to as it
-    /// was built referred into there, in the frame that bound it.
-    built_tuples: IndexMap<Var, Vec<Owners>>,
+    /// The affine bindings each closure a `let` binds is lent, itself or
+    /// through a closure it names, by the binding holding it.
+    closures: IndexMap<Var, IndexSet<Var>>,
 }
 
-/// The innermost owner open where a temporary was walked.
-#[derive(Clone, Copy)]
-struct WalkedIn {
-    /// A statement or a loop iteration.
-    statement: Option<Region>,
-    /// The scope holding that statement, where a `let` keeps a borrow.
-    scope: Option<Region>,
-}
-
-/// Each moved place, a binding and a field path into it, with its moves on the
-/// paths that reach here.
-type Moves = IndexMap<(Var, Vec<u32>), Vec<Event>>;
-
-/// A local a reference reaches into: the binding, the field path into it, and
-/// which binding of it, since a loop binds its locals afresh each iteration. A
-/// temporary is one too: its node, its instance the region it lives as long as.
-#[derive(Clone, PartialEq, Eq, Hash)]
-struct Owner {
-    var: Var,
-    path: Vec<u32>,
-    instance: u32,
-}
-
-#[derive(Clone, PartialEq)]
-struct OwnerSite {
-    /// How a message names the owner.
-    name: String,
-    /// The region a temporary lives as long as; `None` for a local.
-    region: Option<Region>,
-    /// Where the reference was taken.
-    span: Span,
-    /// Only an affine local moves, and only dropping one ends what a reference
-    /// into it reads.
-    affine: bool,
-    /// Whether the value may write through to the local: a `&mut`, or a
-    /// closure.
-    writes: bool,
-    /// Why the object the value names left the local, once an assignment
-    /// refilled or replaced the place holding it.
-    gone: Option<Gone>,
-    /// The events a join merged in from paths other than the ones the value
-    /// came by, which never reached what it refers into.
-    elsewhere: IndexSet<u32>,
-}
-
-impl OwnerSite {
-    /// Whether a reference so taken can raise anything: a move or a drop ends
-    /// only what reaches an affine local, and only a write through the value
-    /// stores into one.
-    fn matters(&self) -> bool {
-        self.affine || self.writes
-    }
-}
-
-/// What a value refers into.
-type Owners = IndexMap<Owner, OwnerSite>;
-
-/// `from` added to `into`. An owner both refer into is gone where either has
-/// it gone, and past only the events both are past.
-fn merge_owners(into: &mut Owners, from: Owners) {
-    for (owner, site) in from {
-        match into.entry(owner) {
-            indexmap::map::Entry::Occupied(mut kept) => {
-                let kept = kept.get_mut();
-                kept.gone = kept.gone.or(site.gone);
-                kept.elsewhere
-                    .retain(|serial| site.elsewhere.contains(serial));
-            }
-            indexmap::map::Entry::Vacant(slot) => {
-                slot.insert(site);
-            }
-        }
-    }
-}
+/// Each moved place, a binding and a field path into it, with where it moved
+/// on the paths that reach here.
+type Moves = IndexMap<(Var, Vec<u32>), Vec<Span>>;
 
 /// What a body knows at a point of it.
 #[derive(Clone, Default, PartialEq)]
 struct Flow {
     moved: Moves,
-    /// What each local holding a reference refers into.
-    holders: IndexMap<Var, Owners>,
-    /// What the value of each branch, labeled block and closure the paths
-    /// formed refers into, by its node, until the statement holding it ends.
-    formed: IndexMap<usize, Owners>,
+    /// Each binding of a closure lent an affine value that moved since the
+    /// closure was made, with one such move.
+    spent: IndexMap<Var, SpentLend>,
+}
+
+/// A move of `lent`, or of a part of it, while a closure is lent it.
+#[derive(Clone, Copy, PartialEq)]
+struct SpentLend {
+    lent: Var,
+    moved_at: Span,
 }
 
 impl Flow {
-    /// The state where paths join: a place moved on any of them, and a
-    /// reference held on any, past what only the paths that do not hold it did.
-    fn merge(&mut self, mut from: Flow) {
-        let holders = std::mem::take(&mut from.holders);
-        let formed = std::mem::take(&mut from.formed);
-        let mine = std::mem::take(&mut self.holders);
-        self.holders = self.join_owner_maps(mine, &from, holders);
-        let mine = std::mem::take(&mut self.formed);
-        self.formed = self.join_owner_maps(mine, &from, formed);
-        for (place, events) in from.moved {
+    /// The state where paths join: what moved on any of them.
+    fn merge(&mut self, from: Flow) {
+        for (place, moves) in from.moved {
             let kept = self.moved.entry(place).or_default();
-            for event in events {
-                if !kept.contains(&event) {
-                    kept.push(event);
+            for moved_at in moves {
+                if !kept.contains(&moved_at) {
+                    kept.push(moved_at);
                 }
             }
         }
+        for (closure, spent) in from.spent {
+            self.spent.entry(closure).or_insert(spent);
+        }
     }
 
-    /// The owner maps of this path, `mine`, and of `other`, `theirs`, joined.
-    fn join_owner_maps<K: Copy + Eq + std::hash::Hash>(
-        &self,
-        mut mine: IndexMap<K, Owners>,
-        other: &Flow,
-        mut theirs: IndexMap<K, Owners>,
-    ) -> IndexMap<K, Owners> {
-        let keys: IndexSet<K> = mine.keys().chain(theirs.keys()).copied().collect();
-        keys.into_iter()
-            .map(|key| {
-                let a = mine.shift_remove(&key).unwrap_or_default();
-                let b = theirs.shift_remove(&key).unwrap_or_default();
-                (key, join_owners(a, self, b, other))
-            })
-            .collect()
-    }
-
-    /// Whether this is `entry`, apart from the moves and holdings of
-    /// `rebound`, which binding them again clears.
+    /// Whether this is `entry`, apart from what it knows of `rebound`, which
+    /// binding them again clears.
     fn settled(&self, entry: &Flow, rebound: &IndexSet<Var>) -> bool {
         fn same<K: Eq + std::hash::Hash, V: PartialEq>(
             a: &IndexMap<K, V>,
@@ -459,64 +332,8 @@ impl Flow {
                     .all(|(key, value)| b.get(key) == Some(value))
         }
         same(&self.moved, &entry.moved, |(var, _)| !rebound.contains(var))
-            && same(&self.holders, &entry.holders, |var| !rebound.contains(var))
-            && self.formed == entry.formed
+            && same(&self.spent, &entry.spent, |var| !rebound.contains(var))
     }
-
-    /// The serials of the moves of `var` here.
-    fn events(&self, var: Var) -> IndexSet<u32> {
-        self.moved
-            .iter()
-            .filter(|((moved, _), _)| *moved == var)
-            .flat_map(|(_, events)| events.iter().map(|event| event.serial))
-            .collect()
-    }
-}
-
-/// What `a`, held on the path `a_flow`, and `b`, on `b_flow`, refer into where
-/// the paths join. An event is past an owner where each path holding it did
-/// not see it or already had it past.
-fn join_owners(mut a: Owners, a_flow: &Flow, mut b: Owners, b_flow: &Flow) -> Owners {
-    let past = |own: &Flow, other: &Flow, var: Var| -> IndexSet<u32> {
-        other
-            .events(var)
-            .difference(&own.events(var))
-            .copied()
-            .collect()
-    };
-    let owners: IndexSet<Owner> = a.keys().chain(b.keys()).cloned().collect();
-    owners
-        .into_iter()
-        .map(|owner| {
-            let site = match (a.shift_remove(&owner), b.shift_remove(&owner)) {
-                (Some(mut on_a), Some(on_b)) => {
-                    let past_a: IndexSet<u32> = on_a
-                        .elsewhere
-                        .union(&past(a_flow, b_flow, owner.var))
-                        .copied()
-                        .collect();
-                    let past_b: IndexSet<u32> = on_b
-                        .elsewhere
-                        .union(&past(b_flow, a_flow, owner.var))
-                        .copied()
-                        .collect();
-                    on_a.elsewhere = past_a.intersection(&past_b).copied().collect();
-                    on_a.gone = on_a.gone.or(on_b.gone);
-                    on_a
-                }
-                (Some(mut on_a), None) => {
-                    on_a.elsewhere.extend(past(a_flow, b_flow, owner.var));
-                    on_a
-                }
-                (None, Some(mut on_b)) => {
-                    on_b.elsewhere.extend(past(b_flow, a_flow, owner.var));
-                    on_b
-                }
-                (None, None) => unreachable!("the owner came from one of the two"),
-            };
-            (owner, site)
-        })
-        .collect()
 }
 
 #[derive(Default)]
@@ -546,30 +363,14 @@ struct Walker<'t, 's> {
     flow: Flow,
     /// The bindings of the arm whose guard is being walked.
     guard_bindings: IndexSet<Var>,
-    /// Inside a closure body, each binding of an enclosing frame it names.
-    captures: IndexMap<Var, String>,
-    /// How many times each binding was bound.
-    instances: IndexMap<Var, u32>,
     /// Each binding as it was bound, in order.
     bound: Vec<Var>,
-    /// The instance of each local at the end of its scope.
-    ended: IndexMap<Var, u32>,
-    /// The bindings each open scope declares, innermost last.
-    scopes: Vec<Vec<Var>>,
-    /// The open statements, iterations and scopes, innermost last.
-    regions: Vec<Region>,
-    /// The open owners of temporaries, innermost last, each with the scope
-    /// holding it: a statement of the source, or a loop's iteration. A
-    /// statement a desugaring added owns none, unless nothing else is open.
-    owners: Vec<(Region, Option<Region>)>,
-    /// The first region of this body: one before it is the enclosing body's.
-    own_regions_from: u32,
     /// The state each enclosing loop's `break`s and `continue`s carry to where
     /// they jump, innermost last.
     loops: Vec<LoopJumps>,
-    /// Each enclosing labeled block, by its label and its block, with the
-    /// state its `break`s carry to its end, innermost last.
-    labels: Vec<(&'t str, usize, Option<Flow>)>,
+    /// Each enclosing labeled block, by its label, with the state its `break`s
+    /// carry to its end, innermost last.
+    labels: Vec<(&'t str, Option<Flow>)>,
     suppress: u32,
 }
 
@@ -588,14 +389,7 @@ impl<'t, 's> Walker<'t, 's> {
             decomposed: IndexSet::default(),
             flow: Flow::default(),
             guard_bindings: IndexSet::default(),
-            captures: IndexMap::default(),
-            instances: IndexMap::default(),
             bound: Vec::new(),
-            ended: IndexMap::default(),
-            scopes: Vec::new(),
-            regions: Vec::new(),
-            owners: Vec::new(),
-            own_regions_from: 0,
             loops: Vec::new(),
             labels: Vec::new(),
             suppress: 0,
@@ -608,10 +402,6 @@ impl<'t, 's> Walker<'t, 's> {
         let mut inner = Walker::new(&mut *self.shared, self.affine_params, self.drop_self, frame);
         inner.flow.clone_from(&self.flow);
         inner.guard_bindings.clone_from(&self.guard_bindings);
-        inner.instances.clone_from(&self.instances);
-        inner.ended.clone_from(&self.ended);
-        inner.regions.clone_from(&self.regions);
-        inner.own_regions_from = self.own_regions_from;
         inner.suppress = self.suppress;
         inner
     }
@@ -648,53 +438,31 @@ impl<'t, 's> Walker<'t, 's> {
         &self.shared.frames[self.frame as usize]
     }
 
+    /// The local `index` of this frame.
+    fn own_var(&self, index: u32) -> Var {
+        Var {
+            frame: self.frame,
+            index,
+        }
+    }
+
     /// The binding the local `index` of this frame is: the one a box of a
     /// mutable capture reads, for such a box.
     fn local_var(&self, index: u32) -> Var {
-        let var = Var::Local {
-            frame: self.frame,
-            index,
-        };
+        let var = self.own_var(index);
         self.shared.boxes.get(&var).copied().unwrap_or(var)
     }
 
     fn local(&self, var: Var) -> &'t TirLocal {
-        let Var::Local { frame, index } = var else {
-            unreachable!("only a local has a slot")
-        };
-        self.shared.frames[frame as usize].local(index)
+        self.shared.frames[var.frame as usize].local(var.index)
     }
 
     fn var_name(&self, var: Var) -> String {
         self.local(var).name.clone()
     }
 
-    fn local_type(&self, var: Var) -> Option<TypeId> {
-        match var {
-            Var::Local { .. } => Some(self.local(var).type_id),
-            Var::Temporary(_) => None,
-        }
-    }
-
-    /// The `&mut` parameters among `params`, which outlive the walk of the
-    /// body or the defaults that read them.
-    fn mut_ref_params(&self, params: impl Iterator<Item = u32>) -> Vec<(Var, String)> {
-        params
-            .map(|index| Var::Local {
-                frame: self.frame,
-                index,
-            })
-            .filter(|&var| self.types().is_mut_ref(self.local(var).type_id))
-            .map(|var| (var, self.var_name(var)))
-            .collect()
-    }
-
-    /// Whether `var` is a binding of this frame rather than a capture.
-    fn is_own_local(&self, var: Var) -> bool {
-        match var {
-            Var::Local { frame, .. } => frame == self.frame,
-            Var::Temporary(_) => unreachable!("a temporary is no binding"),
-        }
+    fn holds_affine(&self, var: Var) -> bool {
+        self.is_affine(self.local(var).type_id)
     }
 
     // ---- places -----------------------------------------------------------
@@ -720,8 +488,7 @@ impl<'t, 's> Walker<'t, 's> {
                 Some(whole(Root::Var(var)))
             }
             TirExprKind::Capture { index, .. } => {
-                let (var, _) = &self.frame().captures[*index as usize];
-                Some(whole(Root::Var(*var)))
+                Some(whole(Root::Var(self.frame().captures[*index as usize])))
             }
             TirExprKind::GlobalVarGet { name, .. } => Some(whole(Root::Global(name.clone()))),
             TirExprKind::Unary {
@@ -748,15 +515,8 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// The value a binding reify made for an operand holds where it is a
-    /// temporary, which a borrow of the binding borrows.
-    fn operand_temporary(&self, expr: &TirExpr) -> Option<&'t TirExpr> {
-        self.operand_kept(expr)
-            .filter(|value| self.place_of(value).is_none())
-    }
-
     /// The value a binding reify made for an operand holds where the binding
-    /// did not take it: a temporary, or a `&mut` it reborrowed.
+    /// did not take it.
     fn operand_kept(&self, expr: &TirExpr) -> Option<&'t TirExpr> {
         let TirExprKind::Local { index, .. } = &expr.kind else {
             return None;
@@ -765,41 +525,22 @@ impl<'t, 's> Walker<'t, 's> {
         (!matches!(value.kind, TirExprKind::Move { .. })).then_some(value)
     }
 
-    /// The moved place overlapping `var.path`, if any: the place itself, one
-    /// inside it, or one holding it.
+    /// Where the moved place overlapping `var.path` moved, if any: the place
+    /// itself, one inside it, or one holding it.
     fn moved_overlap(&self, var: Var, path: &[u32]) -> Option<Span> {
-        self.moves_overlapping(var, path)
-            .next()
-            .map(|event| event.span)
-    }
-
-    /// Each move of a place of `var` overlapping `path`.
-    fn moves_overlapping<'a>(
-        &'a self,
-        var: Var,
-        path: &'a [u32],
-    ) -> impl Iterator<Item = Event> + 'a {
         self.flow
             .moved
             .iter()
-            .filter(move |((moved, moved_path), _)| {
-                *moved == var && paths_overlap(moved_path, path)
-            })
-            .flat_map(|(_, events)| events.iter().copied())
+            .find(|((moved, moved_path), _)| *moved == var && paths_overlap(moved_path, path))
+            .and_then(|(_, moves)| moves.first().copied())
     }
 
-    /// A move or a `&mut` use at `span`, happening now.
-    fn event(&mut self, span: Span) -> Event {
-        let serial = self.shared.events;
-        self.shared.events += 1;
-        Event { span, serial }
-    }
-
+    /// A read of `place`, which is live there.
     fn read(&mut self, place: &Place) {
         let Root::Var(var) = place.root else {
             return;
         };
-        self.local_use(var, place);
+        self.refuse_spent(var, place.root_span);
         self.refuse_moved(var, place);
     }
 
@@ -814,10 +555,27 @@ impl<'t, 's> Walker<'t, 's> {
         true
     }
 
+    /// Refuse a use at `span` of the closure `var` binds once an affine value
+    /// it is lent moved.
+    fn refuse_spent(&mut self, var: Var, span: Span) {
+        if let Some(&SpentLend { lent, moved_at }) = self.flow.spent.get(&var) {
+            let closure = self.var_name(var);
+            let lent = self.var_name(lent);
+            self.report(
+                MoveError::ClosureOutlivesLend {
+                    closure,
+                    lent,
+                    moved_at,
+                },
+                span,
+            );
+        }
+    }
+
     /// `var` as a message names the value it held.
     fn named_value(&self, var: Var) -> String {
         let name = self.var_name(var);
-        if self.local_type(var).is_some_and(|ty| self.is_affine(ty)) {
+        if self.holds_affine(var) {
             format!("affine value `{name}`")
         } else {
             format!("`{name}`")
@@ -834,148 +592,11 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// Note `var`, the root of `place`, as a capture where it is one, and
-    /// check what it holds at `place` is live.
-    fn local_use(&mut self, var: Var, place: &Place) {
-        self.note_capture(var);
-        self.refuse_dangling(var, place);
-    }
-
-    fn note_capture(&mut self, var: Var) {
-        if !self.is_own_local(var) {
-            let name = self.var_name(var);
-            self.captures.insert(var, name);
-        }
-    }
-
-    /// Refuse a read of `holder` at `place` once a local it refers into there
-    /// moved or dropped.
-    fn refuse_dangling(&mut self, holder: Var, place: &Place) {
-        // A binding the compiler minted hands on the value it holds, which was
-        // judged where it formed.
-        if is_compiler_minted(&self.local(holder).name) {
-            return;
-        }
-        let Some(owners) = self.flow.holders.get(&holder) else {
-            return;
-        };
-        let span = place.root_span;
-        let gone = self
-            .element_held(holder, place, owners)
-            .iter()
-            .find_map(|(owner, site)| self.site_gone(owner, site));
-        if let Some((owner, gone)) = gone {
-            let holder = format!("`{}`", self.var_name(holder));
-            self.report(
-                MoveError::DanglingReference {
-                    holder,
-                    owner,
-                    gone,
-                },
-                span,
-            );
-        }
-    }
-
-    /// Refuse the value the block form `expr`, a `construct`, ends with once
-    /// what it refers into moved or dropped. Nothing holds the value, so its use
-    /// is the read.
-    fn refuse_dangling_value(&mut self, expr: &'t TirExpr, construct: &str) {
-        let gone = self
-            .owners_of(expr)
-            .iter()
-            .find_map(|(owner, site)| self.site_gone(owner, site));
-        if let Some((owner, gone)) = gone {
-            self.report(
-                MoveError::DanglingReference {
-                    holder: format!("the value of this {construct}"),
-                    owner,
-                    gone,
-                },
-                expr.span,
-            );
-        }
-    }
-
-    /// The affine owner's name, and why it no longer holds what a value reads
-    /// through it, if it does not.
-    fn site_gone(&self, owner: &Owner, site: &OwnerSite) -> Option<(String, Gone)> {
-        if !site.affine {
-            return None;
-        }
-        let gone = site.gone.or_else(|| match site.region {
-            Some(region) => self.temporary_gone(region),
-            None => self.owner_gone(owner, &site.elsewhere),
-        })?;
-        Some((site.name.clone(), gone))
-    }
-
-    /// `owners`, read here: one gone here stays gone.
-    fn settle(&self, mut owners: Owners) -> Owners {
-        for (owner, site) in &mut owners {
-            if let Some((_, gone)) = self.site_gone(owner, site) {
-                site.gone = Some(gone);
-            }
-        }
-        owners
-    }
-
-    /// Record on this path what the value of the branch, labeled block or
-    /// closure `id` refers into: `owners`, which reads `id` as not formed yet.
-    fn form(&mut self, id: usize, owners: impl FnOnce(&Self) -> Owners) {
-        self.flow.formed.shift_remove(&id);
-        let owners = owners(self);
-        self.flow.formed.insert(id, owners);
-    }
-
-    /// Why `owner` no longer holds what a value reads through it, if it does
-    /// not, `elsewhere` being the events it is past.
-    fn owner_gone(&self, owner: &Owner, elsewhere: &IndexSet<u32>) -> Option<Gone> {
-        if self.instance(owner.var) != owner.instance
-            || self.ended.get(&owner.var) == Some(&owner.instance)
-        {
-            return Some(Gone::Ended);
-        }
-        self.moves_overlapping(owner.var, &owner.path)
-            .find(|event| !elsewhere.contains(&event.serial))
-            .map(|moved| Gone::Moved(moved.span))
-    }
-
-    /// The binding or global a write through `expr` starts from: through
-    /// fields, elements, references, casts, and the receivers of calls that
-    /// may hand back a reference into them.
-    fn write_root(&self, expr: &'t TirExpr) -> Option<Root> {
-        if let Some(place) = self.place_of(expr) {
-            return Some(place.root);
-        }
-        match &expr.kind {
-            TirExprKind::Unary { expr: inner, .. }
-            | TirExprKind::Convert { expr: inner, .. }
-            | TirExprKind::Reinterpret { expr: inner }
-            | TirExprKind::Move { expr: inner } => self.write_root(inner),
-            TirExprKind::Call { args, .. } => self.write_root(&args.receiver()?.expr),
-            _ => self.write_root(step(expr)?.1),
-        }
-    }
-
-    fn instance(&self, var: Var) -> u32 {
-        self.instances.get(&var).copied().unwrap_or(0)
-    }
-
-    /// The place `path` into `var` as it stands now.
-    fn owner(&self, var: Var, path: Vec<u32>) -> Owner {
-        Owner {
-            var,
-            path,
-            instance: self.instance(var),
-        }
-    }
-
     // ---- moves ------------------------------------------------------------
 
     /// The take `whole`, a `Move` of `moved`, makes.
     fn take(&mut self, moved: &'t TirExpr, whole: &'t TirExpr) {
-        // Taking what the binding reborrowed leaves its operand usable.
+        // The binding stands for its operand's place, which keeps the value.
         if self
             .operand_kept(moved)
             .is_some_and(|value| self.place_of(value).is_some())
@@ -1012,7 +633,7 @@ impl<'t, 's> Walker<'t, 's> {
             }
             Root::Var(var) => *var,
         };
-        self.local_use(var, place);
+        self.refuse_spent(var, place.root_span);
         let name = self.var_name(var);
         if place.through_reference {
             let named = self.moved_type(moved.type_id);
@@ -1023,7 +644,7 @@ impl<'t, 's> Walker<'t, 's> {
             self.report(MoveError::GuardMove { name }, place.root_span);
             return;
         }
-        if !self.is_own_local(var) {
+        if var.frame != self.frame {
             self.report(MoveError::CapturedMove { name }, place.root_span);
             return;
         }
@@ -1051,12 +672,21 @@ impl<'t, 's> Walker<'t, 's> {
             }
             self.report(MoveError::UnwrittenMove { place: place_text }, moved.span);
         }
-        let event = self.event(place.root_span);
+        let moved_at = place.root_span;
         self.flow
             .moved
             .entry((var, place.fields.clone()))
             .or_default()
-            .push(event);
+            .push(moved_at);
+        for (closure, lent) in &self.shared.closures {
+            if lent.contains(&var) {
+                let spent = SpentLend {
+                    lent: var,
+                    moved_at,
+                };
+                self.flow.spent.entry(*closure).or_insert(spent);
+            }
+        }
     }
 
     /// Refuse a move of the field `moved` names out of a holder whose type
@@ -1169,61 +799,19 @@ impl<'t, 's> Walker<'t, 's> {
         affine
     }
 
-    /// An assignment at `at` to `place` refills the moves inside it and drops
-    /// the old objects below it. A reference taken before into either names
-    /// an object the local no longer holds: one into a refilled place at or
-    /// below where it moved, or one below `place`. One above a move names an
-    /// object the assignment writes in place.
-    fn assign_place(&mut self, place: &Place, at: Span) {
+    /// An assignment to `place` refills the moves inside it.
+    fn assign_place(&mut self, place: &Place) {
         let Root::Var(var) = place.root else {
             return;
         };
-        let mut refilled = Vec::new();
-        self.flow.moved.retain(|(moved, moved_path), events| {
-            let inside = *moved == var
-                && moved_path.len() >= place.fields.len()
-                && paths_overlap(moved_path, &place.fields);
-            if inside {
-                refilled.extend(events.iter().map(|event| (moved_path.clone(), *event)));
-            }
-            !inside
+        self.flow.moved.retain(|(moved, moved_path), _| {
+            *moved != var
+                || moved_path.len() < place.fields.len()
+                || !paths_overlap(moved_path, &place.fields)
         });
-        let instance = self.instance(var);
-        // A value formed on this path is read through as one held is.
-        let owner_sets = self
-            .flow
-            .holders
-            .values_mut()
-            .chain(self.flow.formed.values_mut());
-        for (owner, site) in owner_sets.flat_map(|owners| owners.iter_mut()) {
-            if owner.var != var || owner.instance != instance || site.gone.is_some() {
-                continue;
-            }
-            site.gone = refilled
-                .iter()
-                .find(|(moved, event)| {
-                    moved.len() <= owner.path.len()
-                        && paths_overlap(moved, &owner.path)
-                        && !site.elsewhere.contains(&event.serial)
-                })
-                .map(|(_, event)| Gone::Moved(event.span))
-                .or_else(|| {
-                    (owner.path.len() > place.fields.len()
-                        && paths_overlap(&owner.path, &place.fields))
-                    .then_some(Gone::Replaced(at))
-                });
-        }
     }
 
     // ---- expressions ------------------------------------------------------
-
-    /// Walk `expr`, whose value is read.
-    fn walk_value(&mut self, expr: &'t TirExpr) {
-        self.walk(expr);
-        if let Some(construct) = block_form(expr) {
-            self.refuse_dangling_value(expr, construct);
-        }
-    }
 
     /// Walk `expr`, unless it is [`unjudged`].
     fn walk(&mut self, expr: &'t TirExpr) {
@@ -1233,19 +821,6 @@ impl<'t, 's> Walker<'t, 's> {
         if let Some(place) = self.place_of(expr) {
             self.read(&place);
             return;
-        }
-        if self.is_affine(expr.type_id) {
-            let walked_in = match self.owners.last() {
-                Some(&(statement, scope)) => WalkedIn {
-                    statement: Some(statement),
-                    scope,
-                },
-                None => WalkedIn {
-                    statement: None,
-                    scope: None,
-                },
-            };
-            self.shared.walked_in.insert(node(expr), walked_in);
         }
         match &expr.kind {
             TirExprKind::IntLiteral { .. }
@@ -1262,21 +837,23 @@ impl<'t, 's> Walker<'t, 's> {
             | TirExprKind::Capture { .. }
             | TirExprKind::GlobalVarGet { .. } => unreachable!("a place is read above"),
             TirExprKind::Move { expr: moved } => self.take(moved, expr),
-            TirExprKind::GlobalVarSet { name, value, .. } => {
-                self.walk_value(value);
-                let owners = self.owners_of(value);
-                self.refuse_global_store(name, &owners);
-            }
             TirExprKind::Binary { left, right, .. }
             | TirExprKind::Index {
                 expr: left,
                 index: right,
             } => {
-                self.walk_value(left);
-                self.walk_value(right);
+                self.walk(left);
+                self.walk(right);
             }
-            TirExprKind::Assign { target, value } => self.visit_assign(target, value),
-            TirExprKind::Unary { expr: operand, .. }
+            TirExprKind::Assign { target, value } => {
+                self.walk(value);
+                match self.place_of(target) {
+                    Some(place) => self.assign_place(&place),
+                    None => self.walk(target),
+                }
+            }
+            TirExprKind::GlobalVarSet { value: operand, .. }
+            | TirExprKind::Unary { expr: operand, .. }
             | TirExprKind::Convert { expr: operand, .. }
             | TirExprKind::Reinterpret { expr: operand }
             | TirExprKind::Widen { value: operand }
@@ -1290,24 +867,22 @@ impl<'t, 's> Walker<'t, 's> {
             | TirExprKind::FieldAccess { expr: operand, .. }
             | TirExprKind::TypePackExpansion {
                 call_expr: operand, ..
-            } => self.walk_value(operand),
+            } => self.walk(operand),
             TirExprKind::Call { args, .. } => {
                 for arg in args {
-                    self.walk_value(&arg.expr);
+                    self.walk(&arg.expr);
                 }
-                self.store_through_call(expr);
             }
             TirExprKind::CmRawCall { args, .. } => {
                 for arg in args {
-                    self.walk_value(arg);
+                    self.walk(arg);
                 }
             }
             TirExprKind::IndirectCall { callee, args } => {
-                self.walk_value(callee);
+                self.walk(callee);
                 for arg in args {
-                    self.walk_value(arg);
+                    self.walk(arg);
                 }
-                self.store_through_call(expr);
             }
             TirExprKind::Block(block) => {
                 self.visit_block(block);
@@ -1343,12 +918,12 @@ impl<'t, 's> Walker<'t, 's> {
                     self.report(MoveError::DropSpread { type_name }, base.span);
                 }
                 for field in fields {
-                    self.walk_value(&field.value);
+                    self.walk(&field.value);
                 }
             }
             TirExprKind::TupleLiteral { elements } | TirExprKind::ArrayLiteral { elements } => {
                 for element in elements {
-                    self.walk_value(element);
+                    self.walk(element);
                 }
             }
             TirExprKind::VariadicTupleComprehension {
@@ -1358,20 +933,12 @@ impl<'t, 's> Walker<'t, 's> {
                 body,
                 ..
             } => {
-                self.walk_value(iterable);
-                let owners = self.owners_of(iterable);
-                self.in_scope(|walker| {
-                    let binding = Var::Local {
-                        frame: walker.frame,
-                        index: *binding_local,
-                    };
-                    walker.bind_var(binding);
-                    walker.hold(binding, &owners);
-                    for stmt in destructure {
-                        walker.visit_stmt(stmt);
-                    }
-                    walker.walk_value(body);
-                });
+                self.walk(iterable);
+                self.bind_var(self.own_var(*binding_local));
+                for stmt in destructure {
+                    self.visit_stmt(stmt);
+                }
+                self.walk(body);
             }
             TirExprKind::Closure {
                 params,
@@ -1379,10 +946,10 @@ impl<'t, 's> Walker<'t, 's> {
                 captures,
                 body_locals,
                 ..
-            } => self.visit_closure(expr, params, body, captures, body_locals),
+            } => self.visit_closure(params, body, captures, body_locals),
             TirExprKind::VariantConstruct { payload, .. } => {
                 if let Some(payload) = payload {
-                    self.walk_value(payload);
+                    self.walk(payload);
                 }
             }
             TirExprKind::WithHandler { bindings, body, .. } => {
@@ -1393,7 +960,7 @@ impl<'t, 's> Walker<'t, 's> {
                         .bundle_group
                         .is_none_or(|group| bundles.insert(group))
                     {
-                        self.walk_value(&binding.handler);
+                        self.walk(&binding.handler);
                     }
                 }
                 self.visit_block(body);
@@ -1404,741 +971,103 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
+    /// The binding each of `captures`, a closure's written in this frame, is.
+    fn captured(&self, captures: &[TirCapture]) -> Vec<Var> {
+        captures
+            .iter()
+            .map(|capture| match capture.source {
+                CaptureSource::Local(index) => self.local_var(index),
+                CaptureSource::Capture(slot) => self.frame().captures[slot as usize],
+            })
+            .collect()
+    }
+
     /// A closure body is a body of its own, which owns nothing it captures: it
     /// sees what the frame moved before it, and moves only its own locals.
     fn visit_closure(
         &mut self,
-        closure: &'t TirExpr,
         params: &'t [TirLocal],
         body: &'t TirExpr,
         captures: &'t [TirCapture],
         body_locals: &'t [TirLocal],
     ) {
-        let resolved: Vec<(Var, String)> = captures
-            .iter()
-            .map(|capture| {
-                let var = match capture.source {
-                    CaptureSource::Local(index) => self.local_var(index),
-                    CaptureSource::Capture(slot) => self.frame().captures[slot as usize].0,
-                };
-                (var, self.var_name(var))
-            })
-            .collect();
+        let captures = self.captured(captures);
         let frame = self.shared.frames.len() as u32;
         self.shared.frames.push(Frame {
             locals: params,
             more: body_locals,
-            captures: resolved,
-        });
-        let mut inner = self.sub_walker(frame);
-        let outside_params = inner.mut_ref_params(0..params.len() as u32);
-        inner.own_regions_from = inner.shared.regions_opened;
-        if matches!(body.kind, TirExprKind::Block(_)) {
-            inner.walk_value(body);
-        } else {
-            inner.in_owner_region(|inner| inner.walk_value(body));
-        }
-        inner.refuse_returned(body);
-        let mut outside = outside_params;
-        outside.extend(
-            inner
-                .captures
-                .iter()
-                .map(|(var, name)| (*var, name.clone())),
-        );
-        inner.refuse_escapes(&outside);
-
-        let Walker {
-            flow: Flow { mut holders, .. },
             captures,
-            ..
-        } = inner;
-        let mut owners = Owners::default();
-        for (var, name) in captures {
-            // What the body stored in the capture outlives the call.
-            let stored: Owners = holders
-                .shift_remove(&var)
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|(owner, _)| {
-                    !matches!(owner.var, Var::Local { frame: owned, .. } if owned == frame)
-                })
-                .collect();
-            if !stored.is_empty() {
-                merge_owners(self.stored_into(var), stored);
-            }
-            if let Some(held) = self.flow.holders.get(&var) {
-                merge_owners(&mut owners, held.clone());
-            }
-            let site = OwnerSite {
-                affine: self.owns_drop_glue(var),
-                name: format!("`{name}`"),
-                region: None,
-                span: closure.span,
-                writes: true,
-                gone: None,
-                elsewhere: IndexSet::default(),
-            };
-            owners.insert(self.owner(var, Vec::new()), site);
-            if !self.is_own_local(var) {
-                self.captures.insert(var, name);
-            }
-        }
-        self.flow.formed.insert(node(closure), owners);
-    }
-
-    /// Whether a reference into a value of `ty` is guarded: dropping or moving
-    /// the value acts on something, so a reference into it may outlive what it
-    /// read.
-    fn carries_drop_glue(&self, ty: TypeId) -> bool {
-        self.shared
-            .drops
-            .carried_by(self.sem(), ty, self.affine_params)
-    }
-
-    fn owns_drop_glue(&self, var: Var) -> bool {
-        self.local_type(var)
-            .is_some_and(|ty| self.carries_drop_glue(ty))
-    }
-
-    fn visit_assign(&mut self, target: &'t TirExpr, value: &'t TirExpr) {
-        self.walk_value(value);
-        let owners = self.owners_of(value);
-        self.write_place(target, owners);
-    }
-
-    fn write_place(&mut self, target: &'t TirExpr, owners: Owners) {
-        let place = self.place_of(target);
-        match &place {
-            Some(Place {
-                root: Root::Var(var),
-                fields,
-                ..
-            }) if fields.is_empty() => {
-                self.note_capture(*var);
-                self.rebind(*var, owners);
-            }
-            Some(Place {
-                root: Root::Global(name),
-                fields,
-                ..
-            }) if fields.is_empty() => {
-                self.refuse_global_store(name, &owners);
-            }
-            _ => {
-                for target in self.write_targets(target) {
-                    self.store(target, &owners);
-                }
-            }
-        }
-        match place {
-            Some(place) => self.assign_place(&place, target.span),
-            None => self.walk_value(target),
-        }
-    }
-
-    /// A whole binding takes a new value, referring into `owners` alone.
-    fn rebind(&mut self, var: Var, owners: Owners) {
-        if owners.is_empty() {
-            self.flow.holders.shift_remove(&var);
-        } else {
-            self.flow.holders.insert(var, owners);
-        }
-    }
-
-    /// The binding or global `target` may now refer into `owners` too, other
-    /// than itself.
-    fn store(&mut self, target: Root, owners: &Owners) {
-        if owners.is_empty() {
-            return;
-        }
-        let var = match target {
-            Root::Global(name) => {
-                self.refuse_global_store(&name, owners);
-                return;
-            }
-            Root::Var(var) => var,
-        };
-        let into = self.stored_into(var);
-        for (owner, site) in owners {
-            if owner.var != var {
-                into.entry(owner.clone()).or_insert_with(|| site.clone());
-            }
-        }
-    }
-
-    /// What `var` holds, for a store that adds to it. A store may land in any
-    /// element of a tuple `var` was bound to, so its elements no longer
-    /// answer apart.
-    fn stored_into(&mut self, var: Var) -> &mut Owners {
-        self.shared.built_tuples.shift_remove(&var);
-        self.flow.holders.entry(var).or_default()
-    }
-
-    /// Refuse a store of a reference into an affine local in a global, which
-    /// outlives every local.
-    fn refuse_global_store(&mut self, global: &str, owners: &Owners) {
-        if let Some(site) = owners.values().find(|site| site.affine) {
-            let (owner, span) = (site.name.clone(), site.span);
-            self.report(
-                MoveError::GlobalHoldsReference {
-                    global: global.to_string(),
-                    owner,
-                },
-                span,
-            );
-        }
-    }
-
-    /// The bindings and globals a write through `target` may land in: its
-    /// root, and what the root refers into.
-    fn write_targets(&self, target: &'t TirExpr) -> Vec<Root> {
-        let Some(root) = self.write_root(target) else {
-            return Vec::new();
-        };
-        let Root::Var(var) = root else {
-            return vec![root];
-        };
-        let mut targets: IndexSet<Var> = IndexSet::default();
-        targets.insert(var);
-        let mut at = 0;
-        while at < targets.len() {
-            if let Some(owners) = self.flow.holders.get(&targets[at]) {
-                for owner in owners.keys() {
-                    targets.insert(owner.var);
-                }
-            }
-            at += 1;
-        }
-        targets.into_iter().map(Root::Var).collect()
-    }
-
-    /// A call may store what its operands hand it through each `&mut` it
-    /// takes.
-    fn store_through_call(&mut self, call: &'t TirExpr) {
-        let (callee, args) = call_operands(self.sem(), call);
-        let through: Vec<usize> = (0..args.len())
-            .filter(|&i| self.types().is_mut_ref(args[i].type_id))
-            .collect();
-        let stores: Vec<(Vec<Root>, Owners)> = through
-            .iter()
-            .map(|&i| {
-                let owners = self.operands_owners(callee, &args, ParamDestination::Through(i));
-                (self.write_targets(args[i]), owners)
-            })
-            .collect();
-        for (targets, owners) in stores {
-            for target in targets {
-                let holds = match &target {
-                    Root::Var(var) => self
-                        .local_type(*var)
-                        .is_none_or(|ty| self.sem().may_hold_reference(ty)),
-                    Root::Global(_) => true,
-                };
-                if holds {
-                    self.store(target, &owners);
-                }
-            }
-        }
-    }
-
-    /// What the value of `expr` refers into.
-    fn owners_of(&self, expr: &'t TirExpr) -> Owners {
-        if unjudged(expr) || !self.sem().may_hold_reference(expr.type_id) {
-            return Owners::default();
-        }
-        if let Some(place) = self.place_of(expr) {
-            return match place.root {
-                Root::Var(var) => self
-                    .flow
-                    .holders
-                    .get(&var)
-                    .map(|held| self.settle(self.element_held(var, &place, held)))
-                    .unwrap_or_default(),
-                Root::Global(_) => Owners::default(),
-            };
-        }
-        let mut owners = Owners::default();
-        match &expr.kind {
-            TirExprKind::Unary {
-                op: TirUnaryOp::Ref,
-                expr: operand,
-            }
-            | TirExprKind::ListViewOf { value: operand, .. } => {
-                owners = self.reference_owners(operand, false);
-            }
-            TirExprKind::Unary {
-                op: TirUnaryOp::MutRef,
-                expr: operand,
-            } => owners = self.reference_owners(operand, true),
-            TirExprKind::Unary { expr: operand, .. }
-            | TirExprKind::Move { expr: operand }
-            | TirExprKind::FieldAccess { expr: operand, .. }
-            | TirExprKind::Index { expr: operand, .. }
-            | TirExprKind::Convert { expr: operand, .. }
-            | TirExprKind::Reinterpret { expr: operand }
-            | TirExprKind::Widen { value: operand }
-            | TirExprKind::TupleSpread { expr: operand }
-            | TirExprKind::TupleZip { expr: operand }
-            | TirExprKind::VariantPayload { expr: operand, .. }
-            | TirExprKind::TypePackExpansion {
-                call_expr: operand, ..
-            } => owners = self.owners_of(operand),
-            TirExprKind::Call { .. } | TirExprKind::IndirectCall { .. } => {
-                let (callee, args) = call_operands(self.sem(), expr);
-                if let TirExprKind::IndirectCall { callee, .. } = &expr.kind {
-                    owners = self.owners_of(callee);
-                }
-                merge_owners(
-                    &mut owners,
-                    self.operands_owners(callee, &args, ParamDestination::Result),
-                );
-            }
-            TirExprKind::StructLiteral {
-                struct_type,
-                fields,
-                ..
-            } => {
-                // A template's literal borrows its holes where they stand.
-                let holes = self.types().template_shape_of_type(*struct_type).is_some();
-                for field in fields {
-                    let held = if holes {
-                        self.reference_owners(&field.value, false)
-                    } else {
-                        self.owners_of(&field.value)
-                    };
-                    merge_owners(&mut owners, held);
-                }
-            }
-            TirExprKind::TupleLiteral { elements } | TirExprKind::ArrayLiteral { elements } => {
-                for element in elements {
-                    merge_owners(&mut owners, self.owners_of(element));
-                }
-            }
-            TirExprKind::VariadicTupleComprehension { iterable, body, .. } => {
-                owners = self.owners_of(iterable);
-                merge_owners(&mut owners, self.owners_of(body));
-            }
-            TirExprKind::VariantConstruct { payload, .. } => {
-                if let Some(payload) = payload {
-                    owners = self.owners_of(payload);
-                }
-            }
-            TirExprKind::Block(block) => owners = self.block_owners(block),
-            TirExprKind::LabeledBlock { block, .. } => owners = self.block_owners(block),
-            TirExprKind::WithHandler { body, .. } => owners = self.block_owners(body),
-            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
-                unreachable!("effect dispatch mints a context after the move check")
-            }
-            TirExprKind::If {
-                then_branch,
-                else_branch,
-                ..
-            } => owners = self.if_owners(then_branch, else_branch.as_deref()),
-            TirExprKind::Match { arms, .. } => owners = self.arms_owners(arms),
-            TirExprKind::Closure { .. } => {
-                owners = self
-                    .flow
-                    .formed
-                    .get(&node(expr))
-                    .cloned()
-                    .unwrap_or_default();
-            }
-            TirExprKind::IntLiteral { .. }
-            | TirExprKind::FloatLiteral { .. }
-            | TirExprKind::BoolLiteral(_)
-            | TirExprKind::CharLiteral(_)
-            | TirExprKind::StringLiteral(_)
-            | TirExprKind::BytesLiteral(_)
-            | TirExprKind::Null
-            | TirExprKind::Unit
-            | TirExprKind::FuncRef { .. }
-            | TirExprKind::EnumConstruct { .. }
-            | TirExprKind::GlobalVarSet { .. }
-            | TirExprKind::Binary { .. }
-            | TirExprKind::Assign { .. }
-            | TirExprKind::CmRawCall { .. }
-            | TirExprKind::TupleLen { .. }
-            | TirExprKind::VariantTag { .. }
-            | TirExprKind::VariantTest { .. } => {}
-            TirExprKind::Local { .. }
-            | TirExprKind::Capture { .. }
-            | TirExprKind::GlobalVarGet { .. } => unreachable!("a place is read above"),
-        }
-        owners
-    }
-
-    /// What `held`, all `var` holds, holds at `place`: a field of a tuple
-    /// `var` was bound to as it was built, and nothing has stored into since,
-    /// holds only what that element referred into there.
-    fn element_held(&self, var: Var, place: &Place, held: &Owners) -> Owners {
-        let refers = self
-            .shared
-            .built_tuples
-            .get(&var)
-            .and_then(|elements| elements.get(*place.fields.first()? as usize));
-        let Some(refers) = refers else {
-            return held.clone();
-        };
-        held.iter()
-            .filter(|(owner, _)| {
-                refers
-                    .keys()
-                    .any(|r| r.var == owner.var && r.path == owner.path)
-            })
-            .map(|(owner, site)| (owner.clone(), site.clone()))
-            .collect()
-    }
-
-    /// What the operands of a call of `callee` hand `destination`. A borrow
-    /// written as an operand counts only where the callee may put it there;
-    /// what the borrowed place holds counts either way.
-    fn operands_owners(
-        &self,
-        callee: Option<DefId>,
-        args: &[&'t TirExpr],
-        destination: ParamDestination,
-    ) -> Owners {
-        let mut owners = Owners::default();
-        for (i, arg) in args.iter().enumerate() {
-            let held = if self.sem().borrow_reaches_param(callee, i, destination) {
-                self.owners_of(arg)
-            } else {
-                self.referent_contents(arg)
-            };
-            merge_owners(&mut owners, held);
-        }
-        owners
-    }
-
-    /// What the value `reference` refers to holds: what the place it borrows
-    /// holds, or, for a reference a call returns, what the call's operands
-    /// lend or hand it.
-    fn referent_contents(&self, reference: &'t TirExpr) -> Owners {
-        if let Some(place) = borrowed(reference) {
-            return self.contents_owners(place);
-        }
-        if !matches!(reference.kind, TirExprKind::Call { .. }) {
-            return self.owners_of(reference);
-        }
-        let (_, args) = call_operands(self.sem(), reference);
-        let mut owners = Owners::default();
-        for arg in args {
-            let held = if self.types().is_reference(arg.type_id) {
-                self.referent_contents(arg)
-            } else {
-                self.owners_of(arg)
-            };
-            merge_owners(&mut owners, held);
-        }
-        owners
-    }
-
-    /// What a reference to the place or temporary `expr` refers into; `writes`
-    /// for a `&mut`.
-    fn reference_owners(&self, expr: &'t TirExpr, writes: bool) -> Owners {
-        self.borrow_owners(expr, Some(writes))
-    }
-
-    /// What the place or temporary `expr` holds references into, leaving out
-    /// the place itself.
-    fn contents_owners(&self, expr: &'t TirExpr) -> Owners {
-        self.borrow_owners(expr, None)
-    }
-
-    /// `borrow` carries `writes` where a reference to `expr` itself is taken.
-    fn borrow_owners(&self, expr: &'t TirExpr, borrow: Option<bool>) -> Owners {
-        if unjudged(expr) {
-            return Owners::default();
-        }
-        if let Some(value) = self.operand_temporary(expr) {
-            return self.borrow_owners(value, borrow);
-        }
-        if let Some(place) = self.place_of(expr) {
-            let Root::Var(var) = place.root else {
-                return Owners::default();
-            };
-            let mut owners = self.flow.holders.get(&var).cloned().unwrap_or_default();
-            if let Some(writes) = borrow {
-                let site = OwnerSite {
-                    name: format!("`{}`", self.var_name(var)),
-                    region: None,
-                    span: expr.span,
-                    // A place reached through a reference is the referent's,
-                    // which the local does not own.
-                    affine: self.owns_drop_glue(var) && !place.through_reference,
-                    writes,
-                    gone: None,
-                    elsewhere: IndexSet::default(),
-                };
-                if site.matters() {
-                    owners.insert(self.owner(var, place.fields), site);
-                }
-            }
-            return owners;
-        }
-        match &expr.kind {
-            TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr: reference,
-            } => self.owners_of(reference),
-            TirExprKind::Index { expr: base, .. } | TirExprKind::FieldAccess { expr: base, .. } => {
-                self.borrow_owners(base, borrow)
-            }
-            // Any other value no place holds is a temporary.
-            _ => {
-                let mut owners = self.owners_of(expr);
-                if let Some(writes) = borrow
-                    && self.carries_drop_glue(expr.type_id)
-                {
-                    let (owner, site) = self.temporary_owner(expr, writes);
-                    owners.insert(owner, site);
-                }
-                owners
-            }
-        }
-    }
-
-    /// The temporary `expr` as the owner of a borrow of it, living as long as
-    /// the innermost statement or loop iteration it was walked in, or the
-    /// scope where a `let` keeps the borrow.
-    fn temporary_owner(&self, expr: &'t TirExpr, writes: bool) -> (Owner, OwnerSite) {
-        let walked_in = self
-            .shared
-            .walked_in
-            .get(&node(expr))
-            .expect("a temporary is walked before a borrow of it is traced");
-        let region = if expr.marks().extended {
-            walked_in.scope
-        } else {
-            walked_in.statement
-        }
-        .expect("a temporary is borrowed inside a statement of a scope");
-        let span = expr.span;
-        let owner = Owner {
-            var: Var::Temporary(node(expr)),
-            path: Vec::new(),
-            instance: region.serial,
-        };
-        let site = OwnerSite {
-            name: format!("the temporary at {}:{}", span.line, span.column),
-            region: Some(region),
-            span,
-            affine: true,
-            writes,
-            gone: None,
-            elsewhere: IndexSet::default(),
-        };
-        (owner, site)
-    }
-
-    /// Why a temporary living as long as `region` no longer holds what a value
-    /// reads through it, if it does not.
-    fn temporary_gone(&self, region: Region) -> Option<Gone> {
-        if self.regions.iter().any(|r| r.serial == region.serial) {
-            return None;
-        }
-        Some(match region.kind {
-            RegionKind::Statement => Gone::StatementEnded,
-            RegionKind::Iteration => Gone::IterationEnded,
-            RegionKind::Scope => Gone::Ended,
-        })
-    }
-
-    /// What the value a block ends with refers into.
-    fn block_owners(&self, block: &'t TirBlock) -> Owners {
-        if let Some(formed) = self.flow.formed.get(&node(block)) {
-            return formed.clone();
-        }
-        match block.stmts.last().map(|stmt| &stmt.kind) {
-            Some(TirStmtKind::Expr(value)) => self.owners_of(value),
-            Some(TirStmtKind::If {
-                then_block,
-                else_block,
-                ..
-            }) => self.if_owners(then_block, else_block.as_deref()),
-            Some(TirStmtKind::LabeledBlock { block, .. }) => self.block_owners(block),
-            _ => Owners::default(),
-        }
-    }
-
-    fn if_owners(&self, then_block: &'t TirBlock, else_block: Option<&'t TirBlock>) -> Owners {
-        let mut owners = self.block_owners(then_block);
-        if let Some(else_block) = else_block {
-            merge_owners(&mut owners, self.block_owners(else_block));
-        }
-        owners
-    }
-
-    fn arms_owners(&self, arms: &'t [TirMatchArm]) -> Owners {
-        let mut owners = Owners::default();
-        for arm in arms {
-            let arm_owners = match self.flow.formed.get(&node(&arm.body)) {
-                Some(formed) => formed.clone(),
-                None => self.owners_of(&arm.body),
-            };
-            merge_owners(&mut owners, arm_owners);
-        }
-        owners
-    }
-
-    /// `pattern` binds afresh to what `value` refers into.
-    fn bind_to(&mut self, pattern: &'t TirPattern, value: &'t TirExpr) {
-        let own_self = self.is_drop_self(value.unmoved());
-        self.refuse_destructured_drop(pattern, own_self);
-        self.bind_pattern(pattern);
-        // A tuple taken apart as it is built refers element by element.
-        if let TirPattern::Tuple(elements, _) = pattern
-            && let Some(values) = literal_fields(value)
-            && values.len() == elements.len()
-        {
-            for (element, value) in elements.iter().zip(values) {
-                let owners = self.owners_of(value);
-                self.hold_bindings(element, &owners);
-            }
-            return;
-        }
-        let owners = self.owners_of(value);
-        self.hold_bindings(pattern, &owners);
-    }
-
-    /// Bind each of `pattern`'s bindings that may hold a reference to `owners`.
-    fn hold_bindings(&mut self, pattern: &TirPattern, owners: &Owners) {
-        if owners.is_empty() {
-            return;
-        }
-        let frame = self.frame;
-        for_each_binding(pattern, &mut |index, _| {
-            self.hold(Var::Local { frame, index }, owners);
         });
+        self.sub_walker(frame).walk(body);
     }
 
-    /// `var`, where it may hold a reference, refers into `owners`.
-    fn hold(&mut self, var: Var, owners: &Owners) {
-        if !owners.is_empty()
-            && self
-                .local_type(var)
-                .is_some_and(|ty| self.sem().may_hold_reference(ty))
+    /// The affine bindings lent to the closure `value` is, past the block that
+    /// boxes what it writes, or names. None where it is no closure.
+    fn lent_to(&self, value: &TirExpr) -> IndexSet<Var> {
+        let mut value = value;
+        while let TirExprKind::Block(block) = &value.kind
+            && let Some(TirStmtKind::Expr(tail)) = block.stmts.last().map(|stmt| &stmt.kind)
         {
-            self.flow.holders.insert(var, owners.clone());
+            value = tail;
         }
-    }
-
-    /// Refuse a returned value referring into an affine local of the body.
-    fn refuse_returned(&mut self, value: &'t TirExpr) {
-        if let Some(site) = self.affine_own_local(&self.owners_of(value)) {
-            self.report(
-                MoveError::ReturnsLocalReference { owner: site.name },
-                site.span,
-            );
+        let named = match &value.kind {
+            TirExprKind::Closure { captures, .. } => self.captured(captures),
+            TirExprKind::Local { index, .. } => {
+                let named = self.shared.closures.get(&self.local_var(*index));
+                return named.cloned().unwrap_or_default();
+            }
+            _ => return IndexSet::default(),
+        };
+        let mut lent = IndexSet::default();
+        for var in named {
+            if self.holds_affine(var) {
+                lent.insert(var);
+            }
+            lent.extend(self.shared.closures.get(&var).into_iter().flatten());
         }
+        lent
     }
 
-    /// The site of an affine local or temporary of this body among `owners`,
-    /// if any.
-    fn affine_own_local(&self, owners: &Owners) -> Option<OwnerSite> {
-        owners
-            .iter()
-            .find(|(owner, site)| {
-                let own = match site.region {
-                    Some(region) => region.serial >= self.own_regions_from,
-                    None => self.is_own_local(owner.var),
-                };
-                site.affine && own
-            })
-            .map(|(_, site)| site.clone())
-    }
-
-    /// At the end of the body, refuse each of `outside` that refers into an
-    /// affine local of it.
-    fn refuse_escapes(&mut self, outside: &[(Var, String)]) {
-        for (holder, holder_name) in outside {
-            let Some(owners) = self.flow.holders.get(holder) else {
+    /// Refuse `value`, the `&` a default of a parameter yields, where it lends
+    /// an affine temporary: the default's holder drops it as it returns.
+    fn refuse_default_lend(&mut self, value: &'t TirExpr) {
+        let mut lent = vec![value];
+        while let Some(at) = lent.pop() {
+            let at = past_reinterprets(at);
+            if let Some(value) = self.operand_kept(at) {
+                lent.push(value);
                 continue;
-            };
-            if let Some(site) = self.affine_own_local(owners) {
-                self.report(
-                    MoveError::ReferenceEscapes {
-                        holder: holder_name.clone(),
-                        owner: site.name,
-                    },
-                    site.span,
-                );
+            }
+            if self.place_of(at).is_some() {
+                continue;
+            }
+            if let Some(from) = lent_from(at, self.types()) {
+                lent.extend(from);
+            } else if let TirExprKind::ListViewOf { value, .. } = &at.kind {
+                lent.push(value);
+            } else if let Some((_, base)) = step(at) {
+                lent.push(base);
+            } else if self.is_affine(at.type_id) {
+                self.report(MoveError::DefaultLendsTemporary, at.span);
             }
         }
-    }
-
-    // ---- regions ----------------------------------------------------------
-
-    /// Runs `walk` in a region that the temporaries it borrows live as long as.
-    fn in_region<R>(&mut self, kind: RegionKind, walk: impl FnOnce(&mut Self) -> R) -> R {
-        let serial = self.shared.regions_opened;
-        self.shared.regions_opened += 1;
-        self.regions.push(Region { serial, kind });
-        let result = walk(self);
-        self.regions.pop();
-        result
-    }
-
-    /// Runs `walk` in a statement that owns the temporaries evaluated in it.
-    fn in_owner_region<R>(&mut self, walk: impl FnOnce(&mut Self) -> R) -> R {
-        let scope = self
-            .regions
-            .iter()
-            .rev()
-            .find(|region| region.kind == RegionKind::Scope)
-            .copied();
-        self.in_region(RegionKind::Statement, |walker| {
-            let region = *walker.regions.last().expect("pushed above");
-            walker.owners.push((region, scope));
-            let result = walk(walker);
-            walker.owners.pop();
-            result
-        })
-    }
-
-    /// Runs `walk` in a scope of its own: the bindings it makes end with it.
-    fn in_scope<R>(&mut self, walk: impl FnOnce(&mut Self) -> R) -> R {
-        self.scopes.push(Vec::new());
-        let result = self.in_region(RegionKind::Scope, walk);
-        for var in self.scopes.pop().expect("the scope pushed above") {
-            let instance = self.instance(var);
-            self.ended.insert(var, instance);
-        }
-        result
-    }
-
-    /// Runs `walk`, whose values nothing reads once it ends.
-    fn forming_nothing<R>(&mut self, walk: impl FnOnce(&mut Self) -> R) -> R {
-        let before: IndexSet<usize> = self.flow.formed.keys().copied().collect();
-        let result = walk(self);
-        self.flow.formed.retain(|id, _| before.contains(id));
-        result
     }
 
     // ---- statements -------------------------------------------------------
 
     fn visit_block(&mut self, block: &'t TirBlock) -> bool {
         let stmts: Vec<&TirStmt> = block.stmts.iter().collect();
-        self.in_scope(|walker| walker.visit_stmts(&stmts))
+        self.visit_stmts(&stmts)
     }
 
     /// Walks `stmts` in order, answering whether control never reaches past
     /// them.
     fn visit_stmts(&mut self, stmts: &[&'t TirStmt]) -> bool {
-        let tail = stmts.len().checked_sub(1);
-        let mut rest = stmts.iter().copied().enumerate();
-        let diverged = rest.by_ref().any(|(at, stmt)| {
-            if Some(at) == tail {
-                return self.visit_stmt(stmt);
-            }
-            // What a statement forms is read by the end of it, except the
-            // tail's, which is the block's value.
-            self.forming_nothing(|walker| walker.visit_stmt(stmt))
-        });
+        let mut rest = stmts.iter();
+        let diverged = rest.any(|stmt| self.visit_stmt(stmt));
         if diverged {
             self.visit_unreachable(|dead| {
-                for (_, stmt) in rest {
+                for stmt in rest {
                     dead.visit_stmt(stmt);
                 }
             });
@@ -2150,40 +1079,22 @@ impl<'t, 's> Walker<'t, 's> {
     /// does reaches nothing: `walk` runs a walker of its own, which reports
     /// into the shared state and is dropped, and its jumps land nowhere.
     fn visit_unreachable(&mut self, walk: impl FnOnce(&mut Walker<'t, '_>)) {
-        let captures = self.captures.clone();
-        let owners = self.owners.clone();
         let frame = self.frame;
-        let mut dead = self.sub_walker(frame);
-        dead.captures = captures;
-        dead.owners = owners;
-        walk(&mut dead);
+        walk(&mut self.sub_walker(frame));
     }
 
-    /// Walks `stmt`, answering whether control never reaches past it. A
-    /// statement of the source owns the temporaries evaluated in it, and so
-    /// does one no owner encloses.
+    /// Walks `stmt`, answering whether control never reaches past it.
     fn visit_stmt(&mut self, stmt: &'t TirStmt) -> bool {
-        let walked = if stmt.source.is_some() || self.owners.is_empty() {
-            self.in_owner_region(|walker| walker.walk_stmt(stmt))
-        } else {
-            self.walk_stmt(stmt)
-        };
-        walked || tir_stmt_always_exits(self.types(), stmt)
+        self.walk_stmt(stmt) || tir_stmt_always_exits(self.types(), stmt)
     }
 
     /// Answers the divergence of the paths `stmt` chooses between.
     fn walk_stmt(&mut self, stmt: &'t TirStmt) -> bool {
         match &stmt.kind {
             TirStmtKind::Let {
-                local_index,
-                value,
-                is_mut,
-                ..
+                local_index, value, ..
             } => {
-                let var = Var::Local {
-                    frame: self.frame,
-                    index: *local_index,
-                };
+                let var = self.own_var(*local_index);
                 if let Some(value) = value {
                     // The `&mut` making the box; a read through one is a
                     // dereference carrying the same mark.
@@ -2203,40 +1114,44 @@ impl<'t, 's> Walker<'t, 's> {
                     if value.marks().operand && !unjudged(value) {
                         self.shared.operands.insert(var, value);
                     }
-                    self.walk_value(value);
+                    self.walk(value);
+                    let lent = self.lent_to(value);
+                    if !lent.is_empty() {
+                        self.shared.closures.insert(var, lent);
+                    }
                 }
                 self.bind_var(var);
-                if let Some(value) = value {
-                    if !is_mut && let Some(elements) = literal_fields(value) {
-                        let held = elements.iter().map(|element| self.owners_of(element));
-                        self.shared.built_tuples.insert(var, held.collect());
-                    }
-                    let owners = self.owners_of(value);
-                    self.hold(var, &owners);
-                }
                 false
             }
             TirStmtKind::LetDestructure { pattern, value } => {
                 self.note_decomposed(value, [&**pattern]);
-                self.walk_value(value);
-                self.bind_to(pattern, value);
+                self.walk(value);
+                let own_self = self.is_drop_self(value.unmoved());
+                self.refuse_destructured_drop(pattern, own_self);
+                self.bind_pattern(pattern);
                 false
             }
-            TirStmtKind::Expr(value) => {
+            TirStmtKind::Expr(value)
+            | TirStmtKind::TaskReturn { value }
+            | TirStmtKind::Yield { value, .. } => {
                 self.walk(value);
                 false
             }
             TirStmtKind::Return { value } => {
                 if let Some(value) = value {
-                    self.walk_value(value);
-                    self.refuse_returned(value);
+                    self.walk(value);
+                    // Any other body yields a place it lends.
+                    if self.types().is_reference(value.type_id) {
+                        self.refuse_default_lend(value);
+                    }
                 }
                 true
             }
-            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
-                self.walk_value(value);
-                false
+            TirStmtKind::WalkLoop { call, lent, body } => {
+                self.walk(call);
+                self.visit_loop(body, Some(self.own_var(*lent)))
             }
+            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
             TirStmtKind::If {
                 condition,
                 then_block,
@@ -2249,29 +1164,21 @@ impl<'t, 's> Walker<'t, 's> {
                 body,
                 ..
             } => {
-                self.walk_value(iterable);
-                let owners = self.owners_of(iterable);
-                let binding = Var::Local {
-                    frame: self.frame,
-                    index: *binding_local,
-                };
-                self.visit_loop(body, Some((binding, owners)))
+                self.walk(iterable);
+                self.visit_loop(body, Some(self.own_var(*binding_local)))
             }
             TirStmtKind::Break { label, value } => {
-                let labeled = label
-                    .as_ref()
-                    .and_then(|label| self.labels.iter().rposition(|(name, ..)| name == label));
                 if let Some(value) = value {
-                    self.walk_value(value);
-                    if let Some(at) = labeled {
-                        let block = self.labels[at].1;
-                        self.form(block, |walker| walker.owners_of(value));
-                    }
+                    self.walk(value);
                 }
                 let flow = self.flow.clone();
-                let target = match (label, labeled) {
-                    (Some(_), at) => at.map(|at| &mut self.labels[at].2),
-                    (None, _) => self.loops.last_mut().map(|jumps| &mut jumps.breaks),
+                let target = match label {
+                    Some(label) => self
+                        .labels
+                        .iter_mut()
+                        .rfind(|(name, _)| name == label)
+                        .map(|(_, broken)| broken),
+                    None => self.loops.last_mut().map(|jumps| &mut jumps.breaks),
                 };
                 if let Some(target) = target {
                     reach(target, flow);
@@ -2291,24 +1198,24 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// A loop as at most two iterations. The second starts where the loop
     /// entered or the first left, and its reports replace the first's. Two
-    /// suffice: an iteration's effect on what is moved or held is the same
-    /// from any start, so a third adds nothing the second did not see. A first
+    /// suffice: an iteration's effect on what is moved is the same from any
+    /// start, so a third adds nothing the second did not see. A first
     /// iteration that leaves the state it entered with, apart from what it
     /// knows of the bindings it bound, is the second already. Walking every
     /// level of a nest twice would cost two to the power of its depth. A loop
     /// ends where each `break` lands; one walking a tuple's elements, `head`,
     /// also where its last element leaves it, or with none.
-    fn visit_loop(&mut self, body: &'t TirBlock, head: Option<(Var, Owners)>) -> bool {
+    fn visit_loop(&mut self, body: &'t TirBlock, head: Option<Var>) -> bool {
         let entry = self.flow.clone();
         self.loops.push(LoopJumps::default());
         let reported = self.shared.out.len();
         let bound_from = self.bound.len();
-        self.visit_iteration(body, head.as_ref());
+        self.visit_iteration(body, head);
         self.flow.merge(entry.clone());
         let rebound: IndexSet<Var> = self.bound[bound_from..].iter().copied().collect();
         if !self.flow.settled(&entry, &rebound) {
             self.shared.out.truncate(reported);
-            self.visit_iteration(body, head.as_ref());
+            self.visit_iteration(body, head);
         }
         let jumps = self.loops.pop().expect("pushed above");
         let end = head.is_some().then(|| {
@@ -2322,40 +1229,26 @@ impl<'t, 's> Walker<'t, 's> {
     /// The iteration's end is reached by a body that does not diverge and by
     /// each `continue`; one reached by neither leaves the next iteration the
     /// state this one began with.
-    fn visit_iteration(&mut self, body: &'t TirBlock, head: Option<&(Var, Owners)>) {
+    fn visit_iteration(&mut self, body: &'t TirBlock, head: Option<Var>) {
         let start = self.flow.clone();
-        self.in_region(RegionKind::Iteration, |walker| {
-            let region = *walker.regions.last().expect("pushed above");
-            walker.owners.push((region, None));
-            walker.in_scope(|walker| {
-                // An iteration's value is never read.
-                walker.forming_nothing(|walker| {
-                    if let Some((binding, owners)) = head {
-                        walker.bind_var(*binding);
-                        walker.hold(*binding, owners);
-                    }
-                    let diverged = walker.visit_block(body);
-                    let jumps = walker.loops.last_mut().expect("the loop pushed its jumps");
-                    let mut end = (!diverged).then(|| walker.flow.clone());
-                    if let Some(continued) = jumps.continues.take() {
-                        reach(&mut end, continued);
-                    }
-                    walker.flow = end.unwrap_or(start);
-                });
-            });
-            walker.owners.pop();
-        });
+        if let Some(binding) = head {
+            self.bind_var(binding);
+        }
+        let diverged = self.visit_block(body);
+        let jumps = self.loops.last_mut().expect("the loop pushed its jumps");
+        let mut end = (!diverged).then(|| self.flow.clone());
+        if let Some(continued) = jumps.continues.take() {
+            reach(&mut end, continued);
+        }
+        self.flow = end.unwrap_or(start);
     }
 
     /// A labeled block ends where its body does and where each `break` naming
     /// it lands.
     fn visit_labeled_block(&mut self, label: &'t str, block: &'t TirBlock) -> bool {
-        self.labels.push((label, node(block), None));
+        self.labels.push((label, None));
         let diverged = self.visit_block(block);
-        if !diverged {
-            self.form(node(block), |walker| walker.block_owners(block));
-        }
-        let (_, _, broken) = self.labels.pop().expect("pushed above");
+        let (_, broken) = self.labels.pop().expect("pushed above");
         let end = (!diverged).then(|| std::mem::take(&mut self.flow));
         self.continue_from(end, broken)
     }
@@ -2375,24 +1268,16 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// The binding `var` holds a new value, not moved, and referring into
-    /// nothing yet.
+    /// The binding `var` holds a new value, not moved, or a closure made anew.
     fn bind_var(&mut self, var: Var) {
         self.flow.moved.retain(|(moved, _), _| *moved != var);
-        self.flow.holders.shift_remove(&var);
-        *self.instances.entry(var).or_default() += 1;
+        self.flow.spent.shift_remove(&var);
         self.bound.push(var);
-        if let Some(scope) = self.scopes.last_mut() {
-            scope.push(var);
-        }
     }
 
     /// The bindings `pattern` makes, each bound afresh.
     fn bind_pattern(&mut self, pattern: &TirPattern) {
-        let frame = self.frame;
-        for_each_binding(pattern, &mut |index, _| {
-            self.bind_var(Var::Local { frame, index });
-        });
+        for_each_binding(pattern, &mut |index, _| self.bind_var(self.own_var(index)));
     }
 
     fn visit_if(
@@ -2401,15 +1286,11 @@ impl<'t, 's> Walker<'t, 's> {
         then_block: &'t TirBlock,
         else_block: Option<&'t TirBlock>,
     ) -> bool {
-        self.walk_value(condition);
+        self.walk(condition);
         let before = self.flow.clone();
         let then_div = self.visit_block(then_block);
-        self.form(node(then_block), |walker| walker.block_owners(then_block));
         let then_flow = std::mem::replace(&mut self.flow, before);
         let else_div = else_block.is_some_and(|block| self.visit_block(block));
-        if let Some(block) = else_block {
-            self.form(node(block), |walker| walker.block_owners(block));
-        }
         match (then_div, else_div) {
             (false, false) => self.flow.merge(then_flow),
             (false, true) => self.flow = then_flow,
@@ -2435,14 +1316,13 @@ impl<'t, 's> Walker<'t, 's> {
     fn visit_match(&mut self, scrutinee: &'t TirExpr, arms: &'t [TirMatchArm]) -> bool {
         self.note_decomposed(scrutinee, arms.iter().map(|arm| &arm.pattern));
         let before = self.flow.clone();
-        self.walk_value(scrutinee);
-        let owners = self.owners_of(scrutinee);
+        self.walk(scrutinee);
         let taken = std::mem::take(&mut self.flow);
         let kept = match &scrutinee.kind {
             TirExprKind::Move { expr: place } if arms.iter().any(|arm| !arm.consumes) => {
                 self.flow = before;
                 self.suppress += 1;
-                self.walk_value(place);
+                self.walk(place);
                 self.suppress -= 1;
                 std::mem::take(&mut self.flow)
             }
@@ -2458,24 +1338,18 @@ impl<'t, 's> Walker<'t, 's> {
             if let Some(failed) = &failed {
                 self.flow.merge(failed.clone());
             }
-            let diverged = self.in_scope(|walker| {
-                walker.refuse_destructured_drop(&arm.pattern, own_self);
-                walker.bind_pattern(&arm.pattern);
-                walker.hold_bindings(&arm.pattern, &owners);
-                if let Some(guard) = &arm.guard {
-                    walker.lending_bindings(&arm.pattern, |walker| walker.walk_value(guard));
-                    reach(&mut failed, walker.flow.clone());
-                }
-                if arm.body.marks().guard {
-                    walker.lending_bindings(&arm.pattern, |walker| {
-                        walker.visit_expr_diverges(&arm.body)
-                    })
-                } else {
-                    walker.visit_expr_diverges(&arm.body)
-                }
-            });
+            self.refuse_destructured_drop(&arm.pattern, own_self);
+            self.bind_pattern(&arm.pattern);
+            if let Some(guard) = &arm.guard {
+                self.lending_bindings(&arm.pattern, |walker| walker.walk(guard));
+                reach(&mut failed, self.flow.clone());
+            }
+            let diverged = if arm.body.marks().guard {
+                self.lending_bindings(&arm.pattern, |walker| walker.visit_expr_diverges(&arm.body))
+            } else {
+                self.visit_expr_diverges(&arm.body)
+            };
             if !diverged {
-                self.form(node(&arm.body), |walker| walker.owners_of(&arm.body));
                 reach(&mut merged, std::mem::take(&mut self.flow));
             }
         }
@@ -2492,9 +1366,8 @@ impl<'t, 's> Walker<'t, 's> {
         walk: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let saved = self.guard_bindings.clone();
-        let frame = self.frame;
         for_each_binding(pattern, &mut |index, _| {
-            self.guard_bindings.insert(Var::Local { frame, index });
+            self.guard_bindings.insert(self.own_var(index));
         });
         let walked = walk(self);
         self.guard_bindings = saved;
@@ -2508,7 +1381,7 @@ impl<'t, 's> Walker<'t, 's> {
                 self.visit_labeled_block(label, block)
             }
             _ => {
-                self.walk_value(expr);
+                self.walk(expr);
                 tir_expr_always_exits(self.types(), expr)
             }
         }
@@ -2520,35 +1393,12 @@ fn unjudged(expr: &TirExpr) -> bool {
     expr.unmoved().marks().reported
 }
 
-/// The callee a call's declaration names, if it has one, and its arguments in
-/// its parameters' order.
-fn call_operands<'e>(sem: &Semantics, call: &'e TirExpr) -> (Option<DefId>, Vec<&'e TirExpr>) {
-    match &call.kind {
-        TirExprKind::Call { func, args, .. } => (
-            sem.declared_callee(func),
-            args.iter().map(|arg| &arg.expr).collect(),
-        ),
-        TirExprKind::IndirectCall { args, .. } => (None, args.iter().collect()),
-        _ => unreachable!("only a call has operands"),
-    }
-}
-
 /// The base a field a functional update forwards is read from.
 fn forwarded_base(forwarded: &TirExpr) -> &TirExpr {
     let TirExprKind::FieldAccess { expr: base, .. } = &forwarded.unmoved().kind else {
         unreachable!("a forwarded field is read off its base")
     };
     past_deref(base)
-}
-
-/// The elements of the tuple literal `value`, where each is one field of the
-/// tuple it builds. Until monomorphization a spread of a tuple holding a pack
-/// stands for several.
-fn literal_fields(value: &TirExpr) -> Option<&[TirExpr]> {
-    let TirExprKind::TupleLiteral { elements } = &value.kind else {
-        return None;
-    };
-    (!elements.iter().any(TirExpr::splices_pack)).then_some(elements.as_slice())
 }
 
 /// Whether a value `pattern` matches stays whole: bound to one name, or dropped
@@ -2568,44 +1418,8 @@ fn keeps_whole(pattern: &TirPattern) -> bool {
     }
 }
 
-/// What `expr` is named in a diagnostic, if it is a form whose value its last
-/// statement computes, after that statement's temporaries drop.
-fn block_form(expr: &TirExpr) -> Option<&'static str> {
-    match &expr.kind {
-        TirExprKind::LabeledBlock { .. } => Some("labeled block"),
-        TirExprKind::If { .. } => Some("`if`"),
-        TirExprKind::Match { .. } => Some("`match`"),
-        TirExprKind::WithHandler { .. } => Some("`with`"),
-        _ => None,
-    }
-}
-
 /// Whether one field path holds the other: they agree as far as the shorter
 /// one goes.
 fn paths_overlap(moved: &[u32], read: &[u32]) -> bool {
     moved.iter().zip(read).all(|(m, r)| m == r)
-}
-
-/// A move: where it happened, and which run of it, since a statement a loop
-/// runs again makes another at the same span.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Event {
-    span: Span,
-    serial: u32,
-}
-
-/// What a temporary borrowed in it lives as long as: the statement, a loop's
-/// iteration for one its head borrows, or the scope where a `let` keeps the
-/// borrow.
-#[derive(Clone, Copy, PartialEq)]
-struct Region {
-    serial: u32,
-    kind: RegionKind,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum RegionKind {
-    Statement,
-    Iteration,
-    Scope,
 }

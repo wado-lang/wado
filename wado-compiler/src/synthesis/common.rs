@@ -91,17 +91,17 @@ pub fn marker_mark(expr: &TirExpr) -> Option<Mark> {
     }
 }
 
-/// Create a call to a synthesized function in the entry module.
-pub fn entry_call(
+/// Create a call to the function `name` synthesized in `module_source`.
+pub fn synthesized_call(
     name: &str,
     args: Vec<TirExpr>,
     return_type: TypeId,
-    entry_module_source: ModuleSource,
+    module_source: ModuleSource,
 ) -> TirExpr {
     TirExpr::new(
         TirExprKind::Call {
             func: Box::new(FunctionRef {
-                module_source: entry_module_source,
+                module_source,
                 name: name.to_string(),
                 template: None,
                 monomorph_info: None,
@@ -1073,6 +1073,7 @@ pub fn make_synthetic_free_function(
         local_count,
         locals,
         address_taken_locals: address_taken,
+        walks: false,
         is_cm_binding: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,

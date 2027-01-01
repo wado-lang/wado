@@ -30,7 +30,6 @@ use crate::elaborator::sig::{self, DeclSig, MethodSig};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, RefKind, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
-use crate::semantics::ParamDestination;
 
 /// Pipeline-wide type knowledge — the type arena, the cross-module decl
 /// indices, the registries, and the read-only caches built once at
@@ -112,9 +111,9 @@ impl TypeSystem {
         }
     }
 
-    /// [`TypeTable::reference_mutability`].
-    pub(crate) fn reference_mutability(&self, ty: TypeId) -> Option<bool> {
-        self.type_table.borrow().reference_mutability(ty)
+    /// [`TypeTable::refuses_writes`].
+    pub(crate) fn refuses_writes(&self, ty: TypeId) -> bool {
+        self.type_table.borrow().refuses_writes(ty)
     }
 
     /// The `TypeId` of each field of the struct `type_id` names, in declaration
@@ -130,7 +129,7 @@ impl TypeSystem {
             if let ResolvedType::Struct {
                 def: StructDef::Anon(shape),
                 ..
-            } = table.get(table.peel_spelled_refs(type_id))
+            } = table.get(table.peel_refs(type_id))
             {
                 return Some(
                     table
@@ -159,27 +158,6 @@ impl TypeSystem {
             &AffineParams {
                 types: self,
                 affine_params,
-            },
-            type_id,
-        )
-    }
-
-    /// Whether dropping a value of `type_id` acts on something, in a body
-    /// whose `affine` type parameters are `affine_params`: what a reference
-    /// into a local of it guards (`DropGlue`).
-    pub(crate) fn carries_drop_glue(
-        &self,
-        type_id: TypeId,
-        affine_params: &[TypeId],
-        implements_drop: &dyn Fn(DefId) -> bool,
-    ) -> bool {
-        holds_affine(
-            &DropGlue {
-                params: AffineParams {
-                    types: self,
-                    affine_params,
-                },
-                implements_drop,
             },
             type_id,
         )
@@ -214,13 +192,6 @@ impl TypeSystem {
         )
     }
 
-    /// Whether a value of `type_id` may hold a reference: one it is or holds at
-    /// any depth, a function's captures, or a type parameter, which a caller
-    /// may bind to one.
-    pub(crate) fn may_hold_reference(&self, type_id: TypeId) -> bool {
-        self.may_hold_reference_from(type_id, true, None, &mut IndexSet::default())
-    }
-
     /// The declaration `callee` is called by.
     fn callee_decl(&self, callee: DefId) -> Option<&DeclSig> {
         match self.callee_method_sig(callee) {
@@ -239,14 +210,10 @@ impl TypeSystem {
         methods: impl FnOnce(AstId) -> Option<DefId>,
         statics: impl FnOnce(AstId) -> Option<DefId>,
     ) -> Option<RefKind> {
-        let callee = match expr {
-            Expr::Ident(ident) => return names(ident.id),
-            Expr::MethodCall(call) => methods(call.id),
-            Expr::StaticMethodCall(call) => statics(call.id),
-            Expr::Call(call) => statics(call.id),
-            _ => None,
-        }?;
-        self.callee_lends(callee)
+        if let Expr::Ident(ident) = expr {
+            return names(ident.id);
+        }
+        self.callee_lends(called_by(expr, methods, statics)?)
     }
 
     /// How a call of `callee` lends its result, where it is a projection.
@@ -254,6 +221,11 @@ impl TypeSystem {
         self.builtin_registry
             .lends(callee)
             .or_else(|| self.callee_decl(callee)?.lends)
+    }
+
+    /// Whether a call of `callee` is a walk, which a `for` runs its body on.
+    pub(super) fn callee_walks(&self, callee: DefId) -> bool {
+        self.callee_decl(callee).is_some_and(|decl| decl.walks)
     }
 
     /// The method declaration `callee` is called by: an impl's, or a trait's.
@@ -269,107 +241,6 @@ impl TypeSystem {
     pub(crate) fn takes_mut_receiver(&self, callee: DefId) -> bool {
         self.callee_method_sig(callee)
             .is_some_and(|sig| sig.self_kind == SelfKind::MutRef)
-    }
-
-    /// Whether a borrow passed at parameter `operand` of a call of `callee`
-    /// may reach `destination`, the parameters counted the receiver first. It
-    /// may not where the parameter is declared a reference and the declared
-    /// destination type holds no reference that could point into the borrowed
-    /// type: a body generic over the rest has no way to make such a reference
-    /// of its own, so what it puts there holds only what the borrowed place
-    /// already held. A parameter declared a type parameter takes the borrow as
-    /// its argument, which the body may put anywhere.
-    pub(crate) fn borrow_reaches_param(
-        &self,
-        callee: DefId,
-        operand: usize,
-        destination: ParamDestination,
-    ) -> bool {
-        let Some(decl) = self.callee_decl(callee) else {
-            return true;
-        };
-        let param = |at: usize| {
-            decl.param_types
-                .get(at)
-                .map(|&param| self.type_table.borrow().get(param).clone())
-        };
-        let Some(ResolvedType::Ref(borrowed) | ResolvedType::MutRef(borrowed)) = param(operand)
-        else {
-            return true;
-        };
-        let into = match destination {
-            ParamDestination::Result => decl.written_return(&self.type_table),
-            // A parameter declared `&` takes no write, whatever the caller
-            // passed it.
-            ParamDestination::Through(target) => match param(target) {
-                Some(ResolvedType::MutRef(target)) => target,
-                Some(ResolvedType::Ref(_)) => return false,
-                _ => return true,
-            },
-        };
-        self.may_hold_reference_from(into, false, Some(borrowed), &mut IndexSet::default())
-    }
-
-    /// Whether a reference to `pointee` may point into a value of `place`: at
-    /// it or at what it holds at any depth, through a newtype either way. A
-    /// type parameter on either side may be bound to anything.
-    fn may_point_into(&self, pointee: TypeId, place: TypeId) -> bool {
-        self.reaches(place, &|ty, resolved| {
-            is_open(resolved) || may_name_one_type(&self.type_table.borrow(), ty, pointee)
-        })
-    }
-
-    /// A declaration's fields name its own parameters, which its arguments
-    /// answer for, so `params` is false below a field. With `into`, only a
-    /// reference that may point into that type counts.
-    fn may_hold_reference_from(
-        &self,
-        type_id: TypeId,
-        params: bool,
-        into: Option<TypeId>,
-        walked: &mut IndexSet<(TypeId, bool)>,
-    ) -> bool {
-        let resolved = self.type_table.borrow().get(type_id).clone();
-        let (args, members) = match resolved {
-            ResolvedType::Ref(pointee) | ResolvedType::MutRef(pointee) => {
-                return into.is_none_or(|place| self.may_point_into(pointee, place));
-            }
-            ResolvedType::Function { .. } => return true,
-            ResolvedType::TypeParam { .. }
-            | ResolvedType::AssocParam { .. }
-            | ResolvedType::TypePack { .. }
-            | ResolvedType::PackElement { .. }
-            | ResolvedType::AssocTypeProjection { .. } => return params,
-            ResolvedType::Primitive(_)
-            | ResolvedType::Unit
-            | ResolvedType::Never
-            | ResolvedType::Enum { .. }
-            | ResolvedType::Flags { .. }
-            | ResolvedType::Resource { .. }
-            | ResolvedType::InferVar(_)
-            | ResolvedType::PackVar { .. }
-            | ResolvedType::Unknown
-            | ResolvedType::Error => return false,
-            ResolvedType::BuiltinArray(inner) => (vec![inner], Vec::new()),
-            ResolvedType::Newtype { base_type, .. } => (vec![base_type], Vec::new()),
-            ResolvedType::Tuple(elems) => (elems, Vec::new()),
-            ResolvedType::Struct { type_args, .. } => (
-                type_args,
-                self.struct_field_type_ids_of(type_id).unwrap_or_default(),
-            ),
-            ResolvedType::Variant { type_args, .. } => (
-                type_args,
-                self.case_payload_types(type_id).unwrap_or_default(),
-            ),
-        };
-        if !walked.insert((type_id, params)) {
-            return false;
-        }
-        args.into_iter()
-            .any(|arg| self.may_hold_reference_from(arg, params, into, walked))
-            || members
-                .into_iter()
-                .any(|member| self.may_hold_reference_from(member, false, into, walked))
     }
 
     /// Whether a value of `type_id` is or holds a float, in a field, element or
@@ -697,16 +568,6 @@ impl TypeSystem {
             || eq_from_written_cmp(trait_, link, tt).is_some_and(|paired| admits(paired.block))
     }
 
-    /// Whether [`Self::impl_link`]'s walk from `type_id` crosses a reference
-    /// before `link`: the method found there is the reference's own call, which
-    /// re-types nothing to the receiver.
-    pub(crate) fn link_behind_reference(&self, type_id: TypeId, link: TypeId) -> bool {
-        let tt = self.type_table.borrow();
-        links(&tt, type_id)
-            .take_while(|&tid| tid != link)
-            .any(|tid| tt.is_spelled_reference(tid))
-    }
-
     /// [`Self::impl_link`], stopping above a scalar base: a primitive's
     /// operator impl *is* the instruction, not one a newtype inherits.
     pub(crate) fn own_impl_link(&self, type_id: TypeId, trait_: DefId) -> Option<TypeId> {
@@ -825,7 +686,7 @@ impl TypeSystem {
 
     /// Peel reference / mutable-reference wrappers to reach the underlying type.
     pub(crate) fn get_base_type(&self, type_id: TypeId) -> TypeId {
-        self.type_table.borrow().peel_spelled_refs(type_id)
+        self.type_table.borrow().peel_refs(type_id)
     }
 
     /// Whether `type_id` is a kind that participates in `Eq`/`Ord` auto-derive.
@@ -856,12 +717,16 @@ impl TypeSystem {
     /// of its chain that `link` declares, or by the chain's end where `link`
     /// is `None` or names no link of it. Any instance: `Same<i32>` reads as
     /// `Wrap<i32>` whatever arguments the newtype was resolved at elsewhere.
+    /// Where `link` is `def` itself nothing is inherited, and `type_id` stays.
     pub(crate) fn represent_newtype_in_type(
         &self,
         type_id: TypeId,
         def: DefId,
         link: Option<DefId>,
     ) -> TypeId {
+        if link == Some(def) {
+            return type_id;
+        }
         self.substitute_in_type(type_id, &|t| {
             let table = self.type_table.borrow();
             let ResolvedType::Newtype { def: of, .. } = table.get(t) else {
@@ -1076,6 +941,22 @@ impl<K: Clone + Eq + Hash> ExpandingSteps<K> {
     }
 }
 
+/// The declaration `expr` calls, where it is a call. `methods` and `statics`
+/// answer the declaration a dispatch recorded.
+pub(super) fn called_by(
+    expr: &Expr,
+    methods: impl FnOnce(AstId) -> Option<DefId>,
+    statics: impl FnOnce(AstId) -> Option<DefId>,
+) -> Option<DefId> {
+    match expr {
+        Expr::MethodCall(call) => methods(call.id),
+        Expr::StaticMethodCall(call) => statics(call.id),
+        Expr::Call(call) => statics(call.id),
+        Expr::TaggedTemplate(tagged) => statics(tagged.id),
+        _ => None,
+    }
+}
+
 /// Calls `visit` with the head and arguments of each nominal type `ty` is
 /// built from, at any depth.
 fn for_each_application(table: &TypeTable, ty: TypeId, visit: &mut dyn FnMut(DefId, &[TypeId])) {
@@ -1085,68 +966,6 @@ fn for_each_application(table: &TypeTable, ty: TypeId, visit: &mut dyn FnMut(Def
     }
     for part in parts {
         for_each_application(table, part, visit);
-    }
-}
-
-/// Whether a type parameter or projection stands where a type is, so a caller
-/// may bind it to anything.
-fn is_open(resolved: &ResolvedType) -> bool {
-    matches!(
-        resolved,
-        ResolvedType::TypeParam { .. }
-            | ResolvedType::AssocParam { .. }
-            | ResolvedType::TypePack { .. }
-            | ResolvedType::PackElement { .. }
-            | ResolvedType::AssocTypeProjection { .. }
-    )
-}
-
-/// Whether `a` and `b` may name one type once the parameters either is written
-/// with are bound, through a newtype either way. A field is written with its
-/// declaration's parameters, so its `&Owned<T>` names an `Owned<i32>`.
-fn may_name_one_type(table: &TypeTable, a: TypeId, b: TypeId) -> bool {
-    let (a, b) = (table.representation_head(a), table.representation_head(b));
-    let (ra, rb) = (table.get(a), table.get(b));
-    if a == b || is_open(ra) || is_open(rb) {
-        return true;
-    }
-    let both = |x: Vec<TypeId>, y: Vec<TypeId>| {
-        x.len() == y.len()
-            && x.into_iter()
-                .zip(y)
-                .all(|(x, y)| may_name_one_type(table, x, y))
-    };
-    if let (
-        ResolvedType::Struct {
-            def: StructDef::Anon(x),
-            ..
-        },
-        ResolvedType::Struct {
-            def: StructDef::Anon(y),
-            ..
-        },
-    ) = (ra, rb)
-    {
-        let (x, y) = (table.anon_struct_fields(*x), table.anon_struct_fields(*y));
-        return !x.is_empty()
-            && x.iter()
-                .map(|(name, _)| name)
-                .eq(y.iter().map(|(name, _)| name))
-            && both(
-                x.iter().map(|(_, ty)| *ty).collect(),
-                y.iter().map(|(_, ty)| *ty).collect(),
-            );
-    }
-    let ((x_head, x), (y_head, y)) = (constituents(table, a), constituents(table, b));
-    match x_head {
-        // A declaration written as such names every instance of itself.
-        Some(_) => x_head == y_head && (x.is_empty() || y.is_empty() || both(x, y)),
-        None => {
-            y_head.is_none()
-                && std::mem::discriminant(ra) == std::mem::discriminant(rb)
-                && !x.is_empty()
-                && both(x, y)
-        }
     }
 }
 
@@ -1216,36 +1035,6 @@ impl HeldTypes for AffineParams<'_> {
             Held::Affine
         } else {
             self.types.held(type_id)
-        }
-    }
-}
-
-/// What a type holds that dropping it acts on: an affine resource, a type
-/// implementing `Drop`, or an `affine` parameter, which may be either. A
-/// `&mut` drops nothing, and neither does a type affine only for one.
-struct DropGlue<'a> {
-    params: AffineParams<'a>,
-    implements_drop: &'a dyn Fn(DefId) -> bool,
-}
-
-impl HeldTypes for DropGlue<'_> {
-    fn held(&self, type_id: TypeId) -> Held {
-        let types = self.params.types;
-        let (mut_ref, nominal) = {
-            let table = types.type_table.borrow();
-            (
-                table.is_mut_ref(type_id),
-                table.nominal_def(table.representation_head(type_id)),
-            )
-        };
-        if mut_ref {
-            Held::Nothing
-        } else if self.params.is_affine_param(type_id)
-            || nominal.is_some_and(|def| (self.implements_drop)(def))
-        {
-            Held::Affine
-        } else {
-            types.members_held(type_id)
         }
     }
 }
@@ -1323,10 +1112,7 @@ impl TypeSystem {
             };
         }
         match resolved {
-            // A `&mut` is never copied, so a read-only view never yields write
-            // access.
-            ResolvedType::MutRef(_) => Held::Affine,
-            ResolvedType::Ref(_) => Held::Nothing,
+            ResolvedType::Ref(_) | ResolvedType::MutRef(_) => Held::Nothing,
             ResolvedType::BuiltinArray(element) => Held::Members {
                 decl: None,
                 args: Vec::new(),

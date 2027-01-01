@@ -43,15 +43,15 @@ type "functype//wasi/$dependencybc9d5b49b628c11b-twin" = fn() -> i32;  // TypeId
 
 type "functype//wasi/$dependency854cb1587aa386ec-other" = fn() -> i32;  // TypeId(12)
 
-type "functype//./cm_component_import_two_components.wado/$cm_binding__dependencybc9d5b49b628c11b-twin" = fn() -> u32;  // TypeId(13)
+type "functype//./cm_component_import_two_components.wado/$cm_export__$test_0" = fn();  // TypeId(13)
 
-type "functype//./cm_component_import_two_components.wado/$cm_binding__dependency854cb1587aa386ec-other" = fn() -> u32;  // TypeId(14)
+type "functype//./cm_component_import_two_components.wado/$test_0$cold0" = fn(u32);  // TypeId(14)
 
-type "functype//./cm_component_import_two_components.wado/$cm_export__$test_0" = fn();  // TypeId(15)
+type "functype//./cm_component_import_two_components.wado/$test_0$cold1" = fn(u32);  // TypeId(15)
 
-type "functype//./cm_component_import_two_components.wado/$test_0$cold0" = fn(u32);  // TypeId(16)
+type "functype//./sub/wasm_import_cm_world_other.wat/$cm_binding__dependency854cb1587aa386ec-other" = fn() -> u32;  // TypeId(16)
 
-type "functype//./cm_component_import_two_components.wado/$test_0$cold1" = fn(u32);  // TypeId(17)
+type "functype//./sub/wasm_import_cm_world_twin_a.wat/$cm_binding__dependencybc9d5b49b628c11b-twin" = fn() -> u32;  // TypeId(17)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(18)
 
@@ -148,22 +148,14 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./cm_component_import_two_components.wado/$cm_binding__dependencybc9d5b49b628c11b-twin"() {
-    return "wasi/$dependencybc9d5b49b628c11b-twin"();
-}
-
-fn "./cm_component_import_two_components.wado/$cm_binding__dependency854cb1587aa386ec-other"() {
-    return "wasi/$dependency854cb1587aa386ec-other"();
-}
-
 fn "./cm_component_import_two_components.wado/$cm_export__$test_0"() {
     let $v_0: u32;
-    if @unlikely(local.tee $v_0("./cm_component_import_two_components.wado/$cm_binding__dependencybc9d5b49b628c11b-twin"()) != 1) {
+    if @unlikely(local.tee $v_0("./sub/wasm_import_cm_world_twin_a.wat/$cm_binding__dependencybc9d5b49b628c11b-twin"()) != 1) {
         cold_path;
         "./cm_component_import_two_components.wado/$test_0$cold1"($v_0);
         unreachable;
     }
-    if @unlikely(local.tee $v_0("./cm_component_import_two_components.wado/$cm_binding__dependency854cb1587aa386ec-other"()) != 3) {
+    if @unlikely(local.tee $v_0("./sub/wasm_import_cm_world_other.wat/$cm_binding__dependency854cb1587aa386ec-other"()) != 3) {
         cold_path;
         "./cm_component_import_two_components.wado/$test_0$cold0"($v_0);
         unreachable;
@@ -185,6 +177,14 @@ fn "./cm_component_import_two_components.wado/$test_0$cold1"($v_0) {
 condition: twin() == 1
 twin(): "), used: 106 }, "core:rt/core:rt/inspect_slot_value<u32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
+}
+
+fn "./sub/wasm_import_cm_world_other.wat/$cm_binding__dependency854cb1587aa386ec-other"() {
+    return "wasi/$dependency854cb1587aa386ec-other"();
+}
+
+fn "./sub/wasm_import_cm_world_twin_a.wat/$cm_binding__dependencybc9d5b49b628c11b-twin"() {
+    return "wasi/$dependencybc9d5b49b628c11b-twin"();
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

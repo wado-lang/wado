@@ -27,9 +27,9 @@ struct core:prelude/list.wado//List<i32> {  // TypeId(3)
     used: i32,
 }
 
-struct ./licm_hoist_across_indirect_call_of_other_signature.wado//$Closure_0 {}  // TypeId(4)
+struct ./licm_hoist_across_indirect_call_of_other_signature.wado//$Closure_0@run {}  // TypeId(4)
 
-struct ./licm_hoist_across_indirect_call_of_other_signature.wado//$Closure_1 {}  // TypeId(5)
+struct ./licm_hoist_across_indirect_call_of_other_signature.wado//$Closure_1@run {}  // TypeId(5)
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(6)
 
@@ -109,9 +109,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::intern
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref Array<u8>, i32, i32) -> i32;  // TypeId(41)
 
-type "functype//./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_0::$call$dae[self]" = fn(ref "./licm_hoist_across_indirect_call_of_other_signature.wado//Acc");  // TypeId(42)
+type "functype//./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_0@run::$call$dae[self]" = fn(ref "./licm_hoist_across_indirect_call_of_other_signature.wado//Acc");  // TypeId(42)
 
-type "functype//./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_1::$call$dae[self]" = fn(ref "./licm_hoist_across_indirect_call_of_other_signature.wado//Acc", i32);  // TypeId(43)
+type "functype//./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_1@run::$call$dae[self]" = fn(ref "./licm_hoist_across_indirect_call_of_other_signature.wado//Acc", i32);  // TypeId(43)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(44)
 
@@ -129,7 +129,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(50)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(51)
 
-type "functype//./licm_hoist_across_indirect_call_of_other_signature.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(52)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(52)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -146,8 +146,8 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./licm_hoist_across_indirect_call_of_other_signature.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./licm_hoist_across_indirect_call_of_other_signature.wado//$Closure_0" {}, func: ref.as_non_null(ref.func "closure/./licm_hoist_across_indirect_call_of_other_signature.wado/$closure_wrapper_0") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_1$1: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./licm_hoist_across_indirect_call_of_other_signature.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/./licm_hoist_across_indirect_call_of_other_signature.wado/$closure_wrapper_1") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./licm_hoist_across_indirect_call_of_other_signature.wado//$Closure_0@run" {}, func: ref.as_non_null(ref.func "closure/./licm_hoist_across_indirect_call_of_other_signature.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_1$1: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./licm_hoist_across_indirect_call_of_other_signature.wado//$Closure_1@run" {}, func: ref.as_non_null(ref.func "closure/./licm_hoist_across_indirect_call_of_other_signature.wado/$closure_wrapper_1") };
 
 fn "./licm_hoist_across_indirect_call_of_other_signature.wado/scan"(a, n, f) {
     let i: i32;
@@ -181,10 +181,6 @@ fn "./licm_hoist_across_indirect_call_of_other_signature.wado/scan"(a, n, f) {
 
 fn "./licm_hoist_across_indirect_call_of_other_signature.wado/refill"(a, g) {
     call_ref "functype/$canonical_closure_fn_1"(g.func, g.env, a, 3);
-}
-
-fn "./licm_hoist_across_indirect_call_of_other_signature.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./licm_hoist_across_indirect_call_of_other_signature.wado/$cm_export__run"() {
@@ -296,7 +292,7 @@ fn "./licm_hoist_across_indirect_call_of_other_signature.wado/$cm_export__run"()
     $sroa_write_back_1254 = struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1250, used: $sroa_out_used_1251 };
     total = builtin::i32_wrap_i64(local.tee x_133("wasi/stream-new"()));
     $hole_0_1 = builtin::i32_wrap_i64(x_133 >> 32_i64);
-    total = "./licm_hoist_across_indirect_call_of_other_signature.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
+    total = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(total);
     builtin::array_copy<u8>(local.tee $sroa_out_repr_1250(builtin::array_new<u8>($sroa_out_used_1251 + 1)), 0, $sroa_write_back_1254.repr, 0, $sroa_out_used_1251);
     builtin::array_set<u8>($sroa_out_repr_1250, $sroa_out_used_1251, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($hole_0_1, $sroa_out_repr_1250, $sroa_out_used_1251 + 1);
@@ -490,6 +486,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
@@ -729,11 +729,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
 }
 
-fn "./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_0::$call$dae[self]"(acc) {
+fn "./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_0@run::$call$dae[self]"(acc) {
     acc.misses = acc.misses + 1;
 }
 
-fn "./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_1::$call$dae[self]"(acc, v) {
+fn "./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_1@run::$call$dae[self]"(acc, v) {
     acc.items = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(v, v, v, v), used: 4 };
 }
 
@@ -808,11 +808,11 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
 }
 
 fn "closure/./licm_hoist_across_indirect_call_of_other_signature.wado/$closure_wrapper_0"($env, $p_0) {
-    "./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_0::$call$dae[self]"($p_0);
+    "./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_0@run::$call$dae[self]"($p_0);
 }
 
 fn "closure/./licm_hoist_across_indirect_call_of_other_signature.wado/$closure_wrapper_1"($env, $p_0, $p_1) {
-    "./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_1::$call$dae[self]"($p_0, $p_1);
+    "./licm_hoist_across_indirect_call_of_other_signature.wado/./licm_hoist_across_indirect_call_of_other_signature.wado/$Closure_1@run::$call$dae[self]"($p_0, $p_1);
 }
 
 export fn "./licm_hoist_across_indirect_call_of_other_signature.wado/$cm_export__run" as "run"

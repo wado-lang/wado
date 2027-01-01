@@ -88,7 +88,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(38)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(39)
 
-type "functype//./display_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(40)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(40)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -197,16 +197,12 @@ f2.buf: "), used: 84 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/S
     }
     i_75 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_153 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    i_75 = "./display_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i_75);
+    i_75 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i_75);
     builtin::array_copy<u8>(local.tee $sroa_buf_repr_158(builtin::array_new<u8>(3)), 0, global:./display_unit.wado::$const_obj_0, 0, 2);
     builtin::array_set<u8>($sroa_buf_repr_158, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"($sroa_$pattern_temp_0_1_153, $sroa_buf_repr_158);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_153);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(i_75);
-}
-
-fn "./display_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./display_unit.wado/$cm_export__run"() {
@@ -360,6 +356,10 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
         }
         continue l31;
     };
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(value) {

@@ -57,9 +57,9 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(24)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(25)
 
-type "functype//./effect_with_underscore.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+type "functype//wasi:cli/stderr.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
-type "functype//./effect_with_underscore.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -81,14 +81,6 @@ global global:./effect_with_underscore.wado::$const_obj_2: ref "core:prelude/str
 global global:./effect_with_underscore.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(97, 112, 112, 108, 121, 105, 110, 103, 32, 116, 111, 32, 52, 49);
 global global:./effect_with_underscore.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(119, 114, 97, 112, 112, 101, 100);
 
-fn "./effect_with_underscore.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "./effect_with_underscore.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"(data) with Stderr {
-    return , "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(data);
-}
-
 fn "./effect_with_underscore.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_28_44: i32;
     let $sroa_$pattern_temp_0_1_29_45: i32;
@@ -97,7 +89,7 @@ fn "./effect_with_underscore.wado/$cm_export__run"() {
     let $mv_arg_5: ref "core:prelude/string.wado//String";
     $sroa_$pattern_temp_0_0_28_44 = builtin::i32_wrap_i64(local.tee $cm_pair_7_23("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_45 = builtin::i32_wrap_i64($cm_pair_7_23 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28_44 = "./effect_with_underscore.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_44);
+    $sroa_$pattern_temp_0_0_28_44 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_44);
     builtin::array_copy<u8>(local.tee line_34(builtin::array_new<u8>(8)), 0, global:./effect_with_underscore.wado::$const_obj_5, 0, 7);
     builtin::array_set<u8>(line_34, 7, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_45, line_34);
@@ -106,7 +98,7 @@ fn "./effect_with_underscore.wado/$cm_export__run"() {
     "core:cli/println$specialized2"(local.tee $mv_arg_5(global:./effect_with_underscore.wado::$const_obj_2).repr, $mv_arg_5.used);
     $sroa_$pattern_temp_0_0_28_44 = builtin::i32_wrap_i64(local.tee $cm_pair_7_23("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_45 = builtin::i32_wrap_i64($cm_pair_7_23 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28_44 = "./effect_with_underscore.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_44);
+    $sroa_$pattern_temp_0_0_28_44 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_44);
     builtin::array_copy<u8>(local.tee line_34(builtin::array_new<u8>(15)), 0, global:./effect_with_underscore.wado::$const_obj_3, 0, 14);
     builtin::array_set<u8>(line_34, 14, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized2$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_45, line_34);
@@ -115,7 +107,7 @@ fn "./effect_with_underscore.wado/$cm_export__run"() {
     "core:cli/println$specialized2"(local.tee $mv_arg_5(global:./effect_with_underscore.wado::$const_obj_2).repr, $mv_arg_5.used);
     $sroa_$pattern_temp_0_0_28_44 = builtin::i32_wrap_i64(local.tee $cm_pair_7_23("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_45 = builtin::i32_wrap_i64($cm_pair_7_23 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28_44 = "./effect_with_underscore.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_44);
+    $sroa_$pattern_temp_0_0_28_44 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_44);
     builtin::array_copy<u8>(local.tee line_34(builtin::array_new<u8>(7)), 0, global:./effect_with_underscore.wado::$const_obj_1, 0, 6);
     builtin::array_set<u8>(line_34, 6, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized1$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_45, line_34);
@@ -123,7 +115,7 @@ fn "./effect_with_underscore.wado/$cm_export__run"() {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28_44);
     $sroa_$pattern_temp_0_0_28_44 = builtin::i32_wrap_i64(local.tee $cm_pair_7_23("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_45 = builtin::i32_wrap_i64($cm_pair_7_23 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28_44 = "./effect_with_underscore.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_44);
+    $sroa_$pattern_temp_0_0_28_44 = "wasi:cli/stderr.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_44);
     builtin::array_copy<u8>(local.tee line_34(builtin::array_new<u8>(7)), 0, global:./effect_with_underscore.wado::$const_obj_0, 0, 6);
     builtin::array_set<u8>(line_34, 6, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized1$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_45, line_34);
@@ -137,6 +129,14 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
+fn "wasi:cli/stderr.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"(data) with Stderr {
+    return , "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(data);
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
 fn "core:cli/println$specialized2"($mv$message$repr, $mv$message$used) with Stdout {
     let $sroa_$pattern_temp_0_0_28: i32;
     let $sroa_$pattern_temp_0_1_29: i32;
@@ -144,7 +144,7 @@ fn "core:cli/println$specialized2"($mv$message$repr, $mv$message$used) with Stdo
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./effect_with_underscore.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>(3)), 0, $mv$message$repr, 0, 2);
     builtin::array_set<u8>(line_18, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized3$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, line_18);

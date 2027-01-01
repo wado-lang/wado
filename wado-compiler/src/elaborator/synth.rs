@@ -16,7 +16,6 @@ use crate::type_table::TypeTable;
 use super::Elaborator;
 use super::callee::CalleeRef;
 use super::coercion::{PendingLiterals, is_primitive_literal_target};
-use super::expr::IndexAccess;
 use super::infer::{infer_var_answers, unify};
 use super::named_method::{MethodAnswer, MethodAsk};
 use super::stmt::collect_ast_pattern_binding_ids;
@@ -509,7 +508,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 }
                 let has_slots = tt.contains_type_param(param);
                 drop(tt);
-                if self.list_view_layer(param, *t).is_some() {
+                if self.converted_to_list_view(param, *t).is_some() {
                     return true;
                 }
                 has_slots && self.tysys.slots_fill_param_to(param, *t)
@@ -953,7 +952,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             MethodAnswer::Selected(selected) => {
                 let info = selected.info;
                 let return_type =
-                    self.return_type_for_receiver(info.return_type, info.owner, named.receiver);
+                    self.return_type_for_receiver(info.return_type, info.owner, receiver);
                 self.class_of_type(return_type)
             }
             MethodAnswer::Undecided(_) => ArgClass::Opaque(OpaqueReason::Inference),
@@ -1000,9 +999,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // leaves the element type unknown.
             return ArgClass::Opaque(OpaqueReason::Inference);
         };
-        let base = self
-            .tysys
-            .index_subject(container, IndexAccess::Read.routes());
+        let base = self.tysys.through_ref(container);
         if !self.tysys.has_struct_head(base) {
             return ArgClass::Opaque(OpaqueReason::Inference);
         }
@@ -1201,7 +1198,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         container: TypeId,
         access: KeyedAccess,
     ) -> Vec<KeyCandidate> {
-        let base = self.tysys.index_subject(container, access.serving());
+        let base = self.tysys.through_ref(container);
         if !self.tysys.has_struct_head(base) {
             return Vec::new();
         }

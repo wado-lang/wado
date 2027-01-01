@@ -733,7 +733,7 @@ impl Expander<'_> {
             && contract
                 .params
                 .last()
-                .is_some_and(|&param| RefKind::from_resolved(self.type_table.get(param)).is_none());
+                .is_some_and(|&param| !self.type_table.is_reference(param));
         // The last argument's own bindings are `let`s in its block, which the
         // clauses after them share; only an earlier argument's are assigned.
         let mut stmts = Vec::new();
@@ -878,7 +878,7 @@ impl Expander<'_> {
         let in_place = matches!(sink, Sink::InPlace);
         let kept = borrowed
             || is_source_place(&arg.expr, self.type_table)
-                && (!in_place || RefKind::from_resolved(self.type_table.get(param_type)).is_some());
+                && (!in_place || self.type_table.is_reference(param_type));
         if !kept {
             return self.bind_passed(arg, param_type, sink);
         }
@@ -958,8 +958,8 @@ impl Expander<'_> {
     /// The borrow a receiver passed as its place takes, where the parameter
     /// borrows it.
     fn receiver_borrow(&self, arg: &TirExpr, param_type: TypeId) -> Option<TirUnaryOp> {
-        let kind = RefKind::from_resolved(self.type_table.get(param_type))?;
-        if RefKind::from_resolved(self.type_table.get(arg.type_id)).is_some() {
+        let kind = self.type_table.ref_kind(param_type)?;
+        if self.type_table.is_reference(arg.type_id) {
             return None;
         }
         Some(match kind {

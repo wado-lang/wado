@@ -1034,28 +1034,10 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
                 v.visit_block(eb);
             }
         }
-        Stmt::While(s) => {
-            v.visit_condition(&s.condition);
-            v.visit_block(&s.body);
+        Stmt::While(_) | Stmt::For(_) | Stmt::ForOf(_) | Stmt::Loop(_) => {
+            walk_loop_entry(v, stmt);
+            walk_loop_turns(v, stmt);
         }
-        Stmt::For(s) => {
-            if let Some(init) = &s.init {
-                v.visit_stmt(init);
-            }
-            if let Some(cond) = &s.condition {
-                v.visit_condition(cond);
-            }
-            if let Some(update) = &s.update {
-                v.visit_expr(update);
-            }
-            v.visit_block(&s.body);
-        }
-        Stmt::ForOf(s) => {
-            v.visit_lendable_expr(&s.iterable);
-            v.visit_pattern(&s.binding);
-            v.visit_block(&s.body);
-        }
-        Stmt::Loop(s) => v.visit_block(&s.body),
         Stmt::Match(m) => v.visit_match_expr(m),
         Stmt::Break(s) => {
             walk_idents(v, &s.label);
@@ -1076,6 +1058,47 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
         }
         Stmt::Item(item) => v.visit_item(item),
         Stmt::Error(_) => {}
+    }
+}
+
+/// Walks what the loop `stmt` runs once, ahead of its first turn. An unlabeled
+/// jump there is one of the code around the loop.
+pub fn walk_loop_entry<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
+    match stmt {
+        Stmt::For(s) => {
+            if let Some(init) = &s.init {
+                v.visit_stmt(init);
+            }
+        }
+        Stmt::ForOf(s) => v.visit_lendable_expr(&s.iterable),
+        Stmt::While(_) | Stmt::Loop(_) => {}
+        _ => unreachable!("the statement is a loop"),
+    }
+}
+
+/// Walks what the loop `stmt` runs each turn. An unlabeled jump there is the
+/// loop's.
+pub fn walk_loop_turns<'ast, V: AstVisitor<'ast>>(v: &mut V, stmt: &'ast Stmt) {
+    match stmt {
+        Stmt::While(s) => {
+            v.visit_condition(&s.condition);
+            v.visit_block(&s.body);
+        }
+        Stmt::For(s) => {
+            if let Some(cond) = &s.condition {
+                v.visit_condition(cond);
+            }
+            if let Some(update) = &s.update {
+                v.visit_expr(update);
+            }
+            v.visit_block(&s.body);
+        }
+        Stmt::ForOf(s) => {
+            v.visit_pattern(&s.binding);
+            v.visit_block(&s.body);
+        }
+        Stmt::Loop(s) => v.visit_block(&s.body),
+        _ => unreachable!("the statement is a loop"),
     }
 }
 
@@ -3230,6 +3253,9 @@ pub struct Function {
     /// delimiters, not just the parameters, to know what a comment sits inside.
     pub params_span: Span,
     pub return_type: Option<Type>,
+    /// Whether the result is written `yield T`, as a walk's is: it yields any
+    /// number of times.
+    pub walks: bool,
     pub effects: Vec<EffectName>,
     /// Where `effects` came from. The formatter prints what the source wrote.
     pub effects_source: EffectsSource,
@@ -3865,6 +3891,14 @@ impl Expr {
     pub fn past_casts(&self) -> &Expr {
         match self {
             Expr::Cast(cast) => cast.expr.past_casts(),
+            _ => self,
+        }
+    }
+
+    /// The call this expression marks `vouched`, or the expression itself.
+    pub fn past_vouched(&self) -> &Expr {
+        match self {
+            Expr::Unary(unary) if unary.op == UnaryOp::Vouched => &unary.expr,
             _ => self,
         }
     }
@@ -5072,20 +5106,10 @@ impl Type {
     /// Whether `name` is spelled anywhere in this type.
     #[must_use]
     pub fn mentions(&self, name: &str) -> bool {
-        self.names(name, Projections::Counted)
-    }
-
-    /// Whether `name` is spelled anywhere in this type. Under
-    /// [`Projections::Exempt`], `name` as the root of a projection
-    /// `name::Assoc` does not count, though the projection's arguments do.
-    #[must_use]
-    pub fn names(&self, name: &str, projections: Projections) -> bool {
         self.any(&mut |ty| match ty {
             Type::Named(n) => n.name == name,
             Type::Generic(g) => g.name == name,
-            Type::NamespacedGeneric(g) => {
-                g.name == name || g.namespace == name && matches!(projections, Projections::Counted)
-            }
+            Type::NamespacedGeneric(g) => g.name == name || g.namespace == name,
             Type::TypePackSpread(spread) => spread.name == name,
             Type::Function(_)
             | Type::Tuple(_)
@@ -5154,15 +5178,6 @@ impl Type {
             _ => return None,
         };
         Some(name.split('<').next().unwrap_or(name))
-    }
-
-    /// What one outer `&` / `&mut` refers to; the type itself where none.
-    #[must_use]
-    pub fn referent(&self) -> &Type {
-        match self {
-            Type::Reference(inner) | Type::MutReference(inner) => inner,
-            other => other,
-        }
     }
 
     /// Returns the source [`Span`] covering this type expression.
@@ -5391,13 +5406,7 @@ impl TraitBound {
     /// needs the frame that wrote it. Every position a bound writes a type in,
     /// an `fn` bound's own signature included.
     pub fn writes_self(&self) -> bool {
-        self.names_self(Projections::Counted)
-    }
-
-    /// Whether any type the bound writes names `Self`, as [`Type::names`]
-    /// finds it under `projections`.
-    pub fn names_self(&self, projections: Projections) -> bool {
-        let names = |ty: &Type| ty.names("Self", projections);
+        let names = |ty: &Type| ty.mentions("Self");
         let in_signature = self
             .fn_signature
             .as_ref()
@@ -5405,9 +5414,7 @@ impl TraitBound {
         in_signature
             || self.type_args.iter().any(names)
             || self.assoc_types.iter().any(|c| names(&c.ty))
-            || self
-                .nested_bounds()
-                .any(|bound| bound.names_self(projections))
+            || self.nested_bounds().any(Self::writes_self)
     }
 
     /// Each associated type of its trait the bound names, to pin or to bound.
@@ -5466,13 +5473,6 @@ impl TraitBound {
                 signature.params.iter().any(|p| p.any(pred)) || signature.return_type.any(pred)
             })
     }
-}
-
-/// Whether a projection `T::Assoc` counts as naming its root `T`.
-#[derive(Clone, Copy)]
-pub enum Projections {
-    Counted,
-    Exempt,
 }
 
 /// The most type parameters one list declares, a signature's repeat packs

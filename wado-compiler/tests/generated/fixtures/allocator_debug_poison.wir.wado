@@ -156,7 +156,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(60)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(61)
 
-type "functype//./allocator_debug_poison.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(62)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(62)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -184,10 +184,6 @@ fn "./allocator_debug_poison.wado/$hole_fmt$./allocator_debug_poison.wado/$tmpl$
     }
 }
 
-fn "./allocator_debug_poison.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./allocator_debug_poison.wado/$cm_export__run"() {
     let ptr1: i32;
     let poisoned: i32;
@@ -212,7 +208,7 @@ fn "./allocator_debug_poison.wado/$cm_export__run"() {
     }
     ptr1 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     poisoned = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    ptr1 = "./allocator_debug_poison.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(ptr1);
+    ptr1 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(ptr1);
     builtin::array_copy<u8>(local.tee line_24(builtin::array_new<u8>(3)), 0, global:./allocator_debug_poison.wado::$const_obj_0, 0, 2);
     builtin::array_set<u8>(line_24, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"(poisoned, line_24);
@@ -470,6 +466,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

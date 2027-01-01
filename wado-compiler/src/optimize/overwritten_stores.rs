@@ -11,6 +11,7 @@
 use cranelift_entity::EntityRef;
 
 use crate::hashmap::IndexSet;
+use crate::nir::FuncParts;
 use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_package::NirPackage;
 use crate::type_table::TypeTable;
@@ -30,21 +31,26 @@ pub fn elide_overwritten_stores(
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::OverwrittenStores, functions.len(), |_, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        let Some(body) = func.body.as_ref() else {
+        let Some(FuncParts {
+            body,
+            params,
+            address_taken_locals,
+            ..
+        }) = func.parts()
+        else {
             return false;
         };
-        let mut unsafe_roots = func.address_taken_locals.clone();
+        let mut unsafe_roots = address_taken_locals.clone();
         body.collect_address_taken_locals(&mut unsafe_roots);
         let overwritten = Scan {
             body,
-            heap: LazyHeapFrame::new(&effects, FrameParam::of(&func.params)),
+            heap: LazyHeapFrame::new(&effects, FrameParam::of(params)),
             unsafe_roots: &unsafe_roots,
         }
         .overwritten();
         if overwritten.is_empty() {
             return false;
         }
-        let body = func.body.as_mut().expect("checked above");
         elide(body, &overwritten);
         true
     })

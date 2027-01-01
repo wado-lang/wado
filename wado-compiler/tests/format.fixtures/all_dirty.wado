@@ -527,6 +527,12 @@ fn projection(p: &mut Pair, first: bool) -> &mut i32 {
     p.uses+=1;
 }
 
+/// `yield` before the result makes a walk
+fn walk(p: &Pair) ->  yield   &i32 {
+    yield   &p.a;
+    yield &p.b
+}
+
 /// Method chains: one line while it fits, one call per line once broken
 fn method_chains(a: View, b: View) -> View {
     let short = element("p").attribute("id",  "x").child(a);

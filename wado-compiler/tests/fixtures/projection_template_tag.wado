@@ -1,0 +1,17 @@
+// A projection may be a template's tag, and the call is the place it lends.
+
+struct Row { cells: List<i32> }
+
+global LIMIT: i32 = 3;
+global ROW: Row = Row { cells: [4, 5] };
+
+fn limit<T: ReflectTemplate>(_t: T) -> &i32 { yield &LIMIT; }
+fn row<T: ReflectTemplate>(_t: T) -> &Row { yield &ROW; }
+fn width(row: &Row) -> i32 { return row.cells.len(); }
+
+test {
+    let n = limit`a${1}`;
+    assert n == 3;
+    assert row`b`.cells[1] == 5;
+    assert width(&row`c`) == 2;
+}

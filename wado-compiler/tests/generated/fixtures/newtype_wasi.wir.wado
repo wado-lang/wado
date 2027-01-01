@@ -25,13 +25,13 @@ type "functype//wasi/$wasi:clocks/monotonic-clock@0.3.0#now" = fn() -> i64;  // 
 
 type "functype//wasi/$wasi:clocks/monotonic-clock@0.3.0#get-resolution" = fn() -> i64;  // TypeId(9)
 
-type "functype//./newtype_wasi.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now" = fn() -> u64;  // TypeId(10)
+type "functype//./newtype_wasi.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//./newtype_wasi.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#get-resolution" = fn() -> u64;  // TypeId(11)
+type "functype//core:rt/unreachable" = fn();  // TypeId(11)
 
-type "functype//./newtype_wasi.wado/$cm_export__run" = fn();  // TypeId(12)
+type "functype//wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now" = fn() -> u64;  // TypeId(12)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(13)
+type "functype//wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#get-resolution" = fn() -> u64;  // TypeId(13)
 
 type "functype//core:cli/println$specialized2" = fn(ref Array<u8>, i32);  // TypeId(14)
 
@@ -83,7 +83,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(37)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(38)
 
-type "functype//./newtype_wasi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(39)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(39)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -113,18 +113,6 @@ global global:./newtype_wasi.wado::$const_obj_9: ref Array<u8> = array.new_fixed
 global global:./newtype_wasi.wado::$const_obj_10: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(70, 65, 73, 76, 69, 68, 58, 32, 118, 97, 108, 117, 101, 115, 32, 100, 105, 102, 102, 101, 114), used: 21 };
 global global:./newtype_wasi.wado::$const_obj_11: ref Array<u8> = array.new_fixed<u8>(97, 108, 108, 32, 99, 97, 115, 116, 115, 32, 112, 114, 111, 100, 117, 99, 101, 32, 115, 97, 109, 101, 32, 117, 54, 52, 32, 118, 97, 108, 117, 101);
 
-fn "./newtype_wasi.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"() with MonotonicClock {
-    return "wasi/$wasi:clocks/monotonic-clock@0.3.0#now"();
-}
-
-fn "./newtype_wasi.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#get-resolution"() with MonotonicClock {
-    return "wasi/$wasi:clocks/monotonic-clock@0.3.0#get-resolution"();
-}
-
-fn "./newtype_wasi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./newtype_wasi.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_28_43: i32;
     let $sroa_$pattern_temp_0_1_29_44: i32;
@@ -132,10 +120,10 @@ fn "./newtype_wasi.wado/$cm_export__run"() {
     let $cm_pair_7_89: i64;
     let line_33: ref Array<u8>;
     let $mv_arg_5: ref "core:prelude/string.wado//String";
-    if (local.tee t1("./newtype_wasi.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"()) == t1) & (t1 == t1) {
+    if (local.tee t1("wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"()) == t1) & (t1 == t1) {
         $sroa_$pattern_temp_0_0_28_43 = builtin::i32_wrap_i64(local.tee t1("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_29_44 = builtin::i32_wrap_i64(t1 >> 32_i64);
-        $sroa_$pattern_temp_0_0_28_43 = "./newtype_wasi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_43);
+        $sroa_$pattern_temp_0_0_28_43 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_43);
         builtin::array_copy<u8>(local.tee line_33(builtin::array_new<u8>(33)), 0, global:./newtype_wasi.wado::$const_obj_11, 0, 32);
         builtin::array_set<u8>(line_33, 32, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_44, line_33);
@@ -144,20 +132,20 @@ fn "./newtype_wasi.wado/$cm_export__run"() {
     } else {
         "core:cli/println$specialized2"(local.tee $mv_arg_5(global:./newtype_wasi.wado::$const_obj_10).repr, $mv_arg_5.used);
     }
-    drop("./newtype_wasi.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"());
+    drop("wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"());
     $sroa_$pattern_temp_0_0_28_43 = builtin::i32_wrap_i64(local.tee t1("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_44 = builtin::i32_wrap_i64(t1 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28_43 = "./newtype_wasi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_43);
+    $sroa_$pattern_temp_0_0_28_43 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_43);
     builtin::array_copy<u8>(local.tee line_33(builtin::array_new<u8>(27)), 0, global:./newtype_wasi.wado::$const_obj_9, 0, 26);
     builtin::array_set<u8>(line_33, 26, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized1$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_44, line_33);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29_44);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28_43);
     "core:cli/println$specialized6"(local.tee $mv_arg_5(global:./newtype_wasi.wado::$const_obj_8).repr, $mv_arg_5.used);
-    if local.tee t1("./newtype_wasi.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#get-resolution"()) >u 0_i64 {
+    if local.tee t1("wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#get-resolution"()) >u 0_i64 {
         $sroa_$pattern_temp_0_0_28_43 = builtin::i32_wrap_i64(local.tee $cm_pair_7_89("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_29_44 = builtin::i32_wrap_i64($cm_pair_7_89 >> 32_i64);
-        $sroa_$pattern_temp_0_0_28_43 = "./newtype_wasi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_43);
+        $sroa_$pattern_temp_0_0_28_43 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_43);
         builtin::array_copy<u8>(local.tee line_33(builtin::array_new<u8>(23)), 0, global:./newtype_wasi.wado::$const_obj_7, 0, 22);
         builtin::array_set<u8>(line_33, 22, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized2$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_44, line_33);
@@ -166,7 +154,7 @@ fn "./newtype_wasi.wado/$cm_export__run"() {
     } else {
         $sroa_$pattern_temp_0_0_28_43 = builtin::i32_wrap_i64(local.tee $cm_pair_7_89("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_29_44 = builtin::i32_wrap_i64($cm_pair_7_89 >> 32_i64);
-        $sroa_$pattern_temp_0_0_28_43 = "./newtype_wasi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_43);
+        $sroa_$pattern_temp_0_0_28_43 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_43);
         builtin::array_copy<u8>(local.tee line_33(builtin::array_new<u8>(31)), 0, global:./newtype_wasi.wado::$const_obj_6, 0, 30);
         builtin::array_set<u8>(line_33, 30, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized3$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_44, line_33);
@@ -179,7 +167,7 @@ fn "./newtype_wasi.wado/$cm_export__run"() {
     if t1 >u 0_i64 {
         $sroa_$pattern_temp_0_0_28_43 = builtin::i32_wrap_i64(local.tee t1("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_29_44 = builtin::i32_wrap_i64(t1 >> 32_i64);
-        $sroa_$pattern_temp_0_0_28_43 = "./newtype_wasi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_43);
+        $sroa_$pattern_temp_0_0_28_43 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28_43);
         builtin::array_copy<u8>(local.tee line_33(builtin::array_new<u8>(18)), 0, global:./newtype_wasi.wado::$const_obj_4, 0, 17);
         builtin::array_set<u8>(line_33, 17, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized5$sroa[data.repr]"($sroa_$pattern_temp_0_1_29_44, line_33);
@@ -187,10 +175,10 @@ fn "./newtype_wasi.wado/$cm_export__run"() {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28_43);
     }
     "core:cli/println$specialized2"(local.tee $mv_arg_5(global:./newtype_wasi.wado::$const_obj_3).repr, $mv_arg_5.used);
-    if ("./newtype_wasi.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"() >u 0_i64) & ("./newtype_wasi.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#get-resolution"() >u 0_i64) {
+    if ("wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"() >u 0_i64) & ("wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#get-resolution"() >u 0_i64) {
         "core:cli/println$specialized7"(local.tee $mv_arg_5(global:./newtype_wasi.wado::$const_obj_2).repr, $mv_arg_5.used);
     }
-    drop("./newtype_wasi.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"());
+    drop("wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"());
     "core:cli/println$specialized6"(local.tee $mv_arg_5(global:./newtype_wasi.wado::$const_obj_1).repr, $mv_arg_5.used);
     "core:cli/println$specialized7"(local.tee $mv_arg_5(global:./newtype_wasi.wado::$const_obj_0).repr, $mv_arg_5.used);
     "wasi/task-return"(0);
@@ -201,6 +189,18 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"() with MonotonicClock {
+    return "wasi/$wasi:clocks/monotonic-clock@0.3.0#now"();
+}
+
+fn "wasi:clocks/monotonic_clock.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#get-resolution"() with MonotonicClock {
+    return "wasi/$wasi:clocks/monotonic-clock@0.3.0#get-resolution"();
+}
+
 fn "core:cli/println$specialized2"($mv$message$repr, $mv$message$used) with Stdout {
     let $sroa_$pattern_temp_0_0_28: i32;
     let $sroa_$pattern_temp_0_1_29: i32;
@@ -208,7 +208,7 @@ fn "core:cli/println$specialized2"($mv$message$repr, $mv$message$used) with Stdo
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./newtype_wasi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>(22)), 0, $mv$message$repr, 0, 21);
     builtin::array_set<u8>(line_18, 21, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized4$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, line_18);
@@ -223,7 +223,7 @@ fn "core:cli/println$specialized6"($mv$message$repr, $mv$message$used) with Stdo
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./newtype_wasi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>(29)), 0, $mv$message$repr, 0, 28);
     builtin::array_set<u8>(line_18, 28, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized6$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, line_18);
@@ -238,7 +238,7 @@ fn "core:cli/println$specialized7"($mv$message$repr, $mv$message$used) with Stdo
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./newtype_wasi.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>(35)), 0, $mv$message$repr, 0, 34);
     builtin::array_set<u8>(line_18, 34, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized7$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, line_18);

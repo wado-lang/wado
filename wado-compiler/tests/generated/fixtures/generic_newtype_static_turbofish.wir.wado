@@ -83,7 +83,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(31)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(32)
 
-type "functype//./generic_newtype_static_turbofish.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -100,10 +100,6 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./generic_newtype_static_turbofish.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 global global:core:builtin::$shared$tuple//[i64, i32]$0: ref "tuple//[i64, i32]" = struct.new "tuple//[i64, i32]" { 0: 2_i64, 1: 3 };
-
-fn "./generic_newtype_static_turbofish.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./generic_newtype_static_turbofish.wado/$cm_export__run"() {
     let $sroa_out_used_1900: i32;
@@ -226,7 +222,7 @@ fn "./generic_newtype_static_turbofish.wado/$cm_export__run"() {
     $sroa_t_h1_2023 = struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1899, used: $sroa_out_used_1900 };
     $sroa_t_h0_2022 = builtin::i32_wrap_i64(local.tee $sroa_t_h2_2024("wasi/stream-new"()));
     is_negative_200 = builtin::i32_wrap_i64($sroa_t_h2_2024 >> 32_i64);
-    $sroa_t_h0_2022 = "./generic_newtype_static_turbofish.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_2022);
+    $sroa_t_h0_2022 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_2022);
     builtin::array_copy<u8>(local.tee $sroa_out_repr_1899(builtin::array_new<u8>($sroa_out_used_1900 + 1)), 0, $sroa_t_h1_2023.repr, 0, $sroa_out_used_1900);
     builtin::array_set<u8>($sroa_out_repr_1899, $sroa_out_used_1900, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_200, $sroa_out_repr_1899, $sroa_out_used_1900 + 1);
@@ -363,6 +359,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

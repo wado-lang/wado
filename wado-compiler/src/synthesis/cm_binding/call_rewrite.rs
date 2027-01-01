@@ -9,14 +9,14 @@ use std::rc::Rc;
 
 use crate::call_args::CallArgs;
 use crate::component_model::{CmFunctionInfo, CmInterfaceRegistry, cm_payload_function_key};
-use crate::defs::{DefId, DefTable};
+use crate::defs::DefId;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::DeclaredHead;
+use crate::package::Package;
 use crate::tir::{
-    CallArg, FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, TirModule,
-    deref_to_layers,
+    CallArg, FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, deref_to_held,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
@@ -24,20 +24,19 @@ use crate::type_table::TypeTable;
 use crate::synthesis::common::{builtin_call, cast, option_none};
 
 use super::callback_export::Callbacks;
+use super::entry_type_table;
 use super::import_adapter::is_gc_passthrough_param;
 use super::types::{cm_type_to_type_id, flatten_param_type, is_wasm_flat_type};
 
 pub(super) fn rewrite_calls_in_block(
     block: &mut TirBlock,
     adapters: &IndexMap<String, Rc<RefCell<TirFunction>>>,
-    entry_source: &ModuleSource,
     call_sites: &CmCallSites,
     type_table: &Rc<RefCell<TypeTable>>,
     callbacks: &mut Callbacks,
 ) {
     CallRewriteWalker {
         adapters,
-        entry_source,
         call_sites,
         type_table,
         callbacks,
@@ -48,7 +47,6 @@ pub(super) fn rewrite_calls_in_block(
 /// Points every call of a CM import at its adapter.
 struct CallRewriteWalker<'a> {
     adapters: &'a IndexMap<String, Rc<RefCell<TirFunction>>>,
-    entry_source: &'a ModuleSource,
     call_sites: &'a CmCallSites<'a>,
     type_table: &'a Rc<RefCell<TypeTable>>,
     /// The type of every closure an import takes, which the host calls back.
@@ -64,8 +62,8 @@ impl TirMutVisitor for CallRewriteWalker<'_> {
 /// `arg` read through each reference to an extern handle it is. An adapter
 /// takes the handle, and a reference to one is a cell holding it.
 fn extern_handle_by_value(arg: TirExpr, type_table: &TypeTable) -> TirExpr {
-    if type_table.is_extern_handle(type_table.peel_spelled_refs(arg.type_id)) {
-        deref_to_layers(arg, 0, type_table)
+    if type_table.is_extern_handle(type_table.peel_refs(arg.type_id)) {
+        deref_to_held(arg, type_table)
     } else {
         arg
     }
@@ -204,10 +202,13 @@ impl CallRewriteWalker<'_> {
         adapter: &RefCell<TirFunction>,
         mut args: Vec<CallArg>,
     ) {
-        let func = Box::new(FunctionRef::from_resolved(
-            &adapter.borrow(),
-            self.entry_source.clone(),
-        ));
+        let func = {
+            let adapter = adapter.borrow();
+            Box::new(FunctionRef::from_resolved(
+                &adapter,
+                adapter.module_source.clone(),
+            ))
+        };
         for arg in &mut args {
             self.visit_expr(&mut arg.expr);
         }
@@ -235,7 +236,7 @@ enum CmCallKind {
 
 /// Which CM function a call binds, found from the declaration it calls and
 /// never from its spelling: two interfaces may share a name.
-pub(super) struct CmCallSites<'a> {
+pub(in crate::synthesis) struct CmCallSites<'a> {
     pub(super) registry: &'a CmInterfaceRegistry,
     /// The key each operation of an interface or resource binds.
     operation_keys: IndexMap<DefId, String>,
@@ -243,17 +244,18 @@ pub(super) struct CmCallSites<'a> {
     owners: IndexMap<String, IndexSet<DeclaredHead>>,
     /// The key each bodyless world-import function binds.
     world_imports: IndexMap<DefId, String>,
+    /// The module declaring what each key binds.
+    homes: IndexMap<String, ModuleSource>,
 }
 
 impl<'a> CmCallSites<'a> {
-    pub(super) fn new(
-        registry: &'a CmInterfaceRegistry,
-        modules: &IndexMap<ModuleSource, TirModule>,
-        defs: &DefTable,
-    ) -> Self {
+    pub(in crate::synthesis) fn new(registry: &'a CmInterfaceRegistry, project: &Package) -> Self {
+        let type_table = entry_type_table(project);
+        let type_table = type_table.borrow();
+        let defs = type_table.defs();
         let mut operation_keys = IndexMap::default();
         let mut owners: IndexMap<String, IndexSet<DeclaredHead>> = IndexMap::default();
-        let declarations = modules.values().flat_map(|module| {
+        let declarations = project.tir_modules.values().flat_map(|module| {
             let effects = module.effects.iter().map(|e| (&e.head, &e.operations));
             effects.chain(module.resources.iter().map(|r| (&r.head, &r.operations)))
         });
@@ -271,12 +273,26 @@ impl<'a> CmCallSites<'a> {
         let world_imports = defs
             .iter()
             .filter_map(|def| Some((def, registry.world_import_key(defs.ast_id(def))?.to_owned())))
-            .collect();
+            .collect::<IndexMap<DefId, String>>();
+        let mut homes: IndexMap<String, ModuleSource> = IndexMap::default();
+        let declared = (owners.iter())
+            .flat_map(|(key, heads)| heads.iter().map(move |head| (key, head.def())))
+            .chain(world_imports.iter().map(|(&def, key)| (key, def)));
+        for (key, def) in declared {
+            let module = defs.module(def);
+            // A program may bind an operation the stdlib binds too, which moves
+            // no function the stdlib calls.
+            let home = (homes.entry(key.clone())).or_insert_with(|| module.clone());
+            if home.is_program() && !module.is_program() {
+                *home = module.clone();
+            }
+        }
         Self {
             registry,
             operation_keys,
             owners,
             world_imports,
+            homes,
         }
     }
 
@@ -284,6 +300,12 @@ impl<'a> CmCallSites<'a> {
     /// world import, which belongs to no interface.
     pub(super) fn owners(&self, key: &str) -> impl Iterator<Item = &DeclaredHead> {
         self.owners.get(key).into_iter().flatten()
+    }
+
+    /// The module the binding of `key` belongs to, with every function
+    /// synthesized beside it.
+    pub(in crate::synthesis) fn home(&self, key: &str) -> &ModuleSource {
+        &self.homes[key]
     }
 
     /// The key of the CM function `expr` calls, bound or not.

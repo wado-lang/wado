@@ -250,10 +250,20 @@ pub(crate) struct DeclSig {
     pub(crate) return_type: Option<TypeId>,
     /// How a projection lends its result. `None` for a function that returns.
     pub(crate) lends: Option<RefKind>,
+    /// Whether it is a walk, which only a `for` calls.
+    pub(crate) walks: bool,
     /// The declaration's own effect parameters, `_` among them: each use
     /// takes a fresh variable for one. An effect parameter of the enclosing
     /// impl is the receiver's to bind instead.
     pub(crate) own_effects: Vec<EffectParam>,
+}
+
+/// How a function gives its caller what it produces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandsOver {
+    Returned,
+    Lent,
+    Each,
 }
 
 /// The type of a call of a declaration that writes `written` as its return type
@@ -265,7 +275,7 @@ pub(crate) fn call_type(
 ) -> Option<TypeId> {
     lends
         .and(written)
-        .and_then(|written| table.spelled_ref_pointee(written))
+        .and_then(|written| table.referent(written))
         .or(written)
 }
 
@@ -780,6 +790,14 @@ impl DeclSig {
     /// The slots, as bare ids.
     pub(crate) fn type_param_ids(&self) -> Vec<TypeId> {
         self.type_params.iter().map(|(_, id)| *id).collect()
+    }
+
+    pub(crate) fn hands_over(&self) -> HandsOver {
+        match self.lends {
+            Some(_) if self.walks => HandsOver::Each,
+            Some(_) => HandsOver::Lent,
+            None => HandsOver::Returned,
+        }
     }
 
     /// The return type as the declaration writes it, `()` where it writes none.

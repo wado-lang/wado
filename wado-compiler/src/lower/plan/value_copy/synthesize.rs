@@ -25,7 +25,7 @@ use crate::type_table::TypeTable;
 use super::{ValueCopyHelpers, needs_value_copy};
 use crate::ast::Visibility;
 use crate::lower::plan::value_copy;
-use crate::lower::plan::value_copy::{copied_element_type_arg, copy_value_type_arg};
+use crate::lower::plan::value_copy::{copied_element_type_arg, copy_marker_type_arg};
 use crate::name::{minted_name, value_copy_helper_name};
 use crate::optimize::pass_dump;
 
@@ -39,11 +39,6 @@ pub fn synthesize_helpers(
     }
 
     let type_table_rc = project.type_table.clone();
-    // All synthesized helpers live under the entry module so the WIR-build
-    // function registration picks them up: `register_loaded_functions` skips
-    // anything in a `wasi:` module, which would orphan helpers for types
-    // declared in WASI interfaces (e.g. `wasi:http/types`).
-    let helper_module = project.entry_module_source.clone();
     let structs = project.listed_structs();
     let mut new_funcs: Vec<Rc<RefCell<TirFunction>>> = Vec::new();
 
@@ -57,7 +52,7 @@ pub fn synthesize_helpers(
     let mut generated_names: IndexSet<String> = IndexSet::default();
     let copies_owned = !pass_dump::decides("lower/value_copy/owned");
     while let Some(type_id) = worklist.pop() {
-        let (func, key) = generate_copy_function(type_id, &structs, &type_table_rc, &helper_module);
+        let (func, key) = generate_copy_function(type_id, &structs, &type_table_rc);
         if let Some(ref body) = func.body {
             let tt = type_table_rc.borrow();
             let mut sub = Collector {
@@ -104,11 +99,7 @@ impl TirRefVisitor for Collector<'_> {
         if self.copies_owned && value_copy::needs_value_copy(expr.type_id, self.type_table) {
             self.out.insert(expr.type_id);
         }
-        if let TirExprKind::Call { func, .. } = &expr.kind
-            && let Some(t) = copy_value_type_arg(func)
-        {
-            self.out.insert(t);
-        }
+        self.out.extend(copy_marker_type_arg(expr));
         // When `T` is value-typed, WIR build lowers `array_clone::<T>(arr)` and
         // its kin to a loop calling `T`'s `$value_copy$` on each element, so each
         // destination element is fresh rather than an aliased ref. The helper
@@ -133,10 +124,9 @@ fn generate_copy_function(
     type_id: TypeId,
     structs: &ListedStructs<'_>,
     type_table: &Rc<RefCell<TypeTable>>,
-    helper_module: &ModuleSource,
 ) -> (TirFunction, String) {
     let resolved = type_table.borrow().get(type_id).clone();
-    let module_source = helper_module.clone();
+    let module_source = type_table.borrow().synthesized_home(type_id);
     let span = dummy_span();
     let key = type_table.borrow().mangle_type_arg_for_generic(type_id);
     let name = value_copy_helper_name(&key);
@@ -203,6 +193,7 @@ fn generate_copy_function(
         local_count,
         locals,
         address_taken_locals: IndexSet::default(),
+        walks: false,
         is_cm_binding: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
@@ -518,7 +509,7 @@ fn build_struct_copy(
 /// gets resolved to the `$value_copy$` helper by
 /// [`crate::lower::translate`] when the TIR is folded into NIR.
 fn wrap_copy_value(expr: TirExpr, type_id: TypeId, span: Span) -> TirExpr {
-    let func = FunctionRef::of_intrinsic_at(Intrinsic::CopyValue, vec![type_id]);
+    let func = FunctionRef::of_intrinsic(Intrinsic::CopyValue);
     TirExpr::new(
         TirExprKind::Call {
             func: Box::new(func),
@@ -549,7 +540,7 @@ fn build_array_clone(
     } else {
         Intrinsic::ArrayClone
     };
-    let func = FunctionRef::of_intrinsic_at(clone, vec![elem_type]);
+    let func = FunctionRef::of_intrinsic(clone);
     let ref_type = type_table.borrow_mut().make_ref(array_ty);
     let arr_ref = TirExpr::new(
         TirExprKind::Unary {

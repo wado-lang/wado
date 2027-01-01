@@ -1,0 +1,62 @@
+// A jump inside the value a walk yields is the walk's own: it leaves or goes
+// round the walk's loop, never the loop over the walk.
+
+fn present(xs: &List<Option<i32>>) -> yield &i32 {
+    let mut i = 0;
+    while i < xs.len() {
+        i += 1;
+        yield &(match xs[i - 1] { Some(x) => x, null => { continue; } });
+    }
+}
+
+fn until_absent(xs: &List<Option<i32>>, last: i32) -> yield &i32 {
+    let mut i = 0;
+    loop {
+        yield &(match xs[i] { Some(x) => x, null => { break; } });
+        i += 1;
+    }
+    yield &last;
+}
+
+fn unless(xs: &List<i32>, stop: bool) -> yield &i32 {
+    yield &xs[if stop { return; } else { 0 }];
+    yield &xs[1];
+}
+
+test "a continue goes on to the walk's next turn" {
+    let xs: List<Option<i32>> = [Option::Some(1), null, Option::Some(3)];
+    let mut seen = 0;
+    for let x of present(&xs) { seen = seen * 10 + x; }
+    assert seen == 13;
+}
+
+test "a break leaves the walk's loop, and the walk goes on" {
+    let xs: List<Option<i32>> = [Option::Some(1), Option::Some(2), null];
+    let mut seen = 0;
+    for let x of until_absent(&xs, 9) { seen = seen * 10 + x; }
+    assert seen == 129;
+}
+
+fn digits(xs: &List<i32>, stop: bool) -> i32 {
+    let mut seen = 1;
+    for let x of unless(&xs, stop) { seen = seen * 10 + x; }
+    return seen;
+}
+
+test "a return ends the walk, and not the function around the loop" {
+    assert digits(&[7, 8], true) == 1;
+    assert digits(&[7, 8], false) == 178;
+}
+
+test "the loop's own jumps stay its own" {
+    let xs: List<Option<i32>> = [Option::Some(1), null, Option::Some(3), Option::Some(4)];
+    let mut seen = 0;
+    for let x of until_absent(&xs, 9) {
+        for let y of present(&xs) {
+            if y == 1 { continue; }
+            if y == 4 { break; }
+            seen = seen * 100 + x * 10 + y;
+        }
+    }
+    assert seen == 1393;
+}

@@ -109,9 +109,7 @@ pub enum CtfeBuiltin {
     /// `i32_clz` … `i64_popcnt`.
     BitCount(BitCount),
     /// `size_of::<T>()`, the bytes an `AnyBits` `T` takes in linear memory.
-    /// Monomorphization moves `T` off the call onto the instance, which is
-    /// the type argument held here.
-    SizeOf(Option<TypeId>),
+    SizeOf,
 }
 
 /// What an `i32_*` or `i64_*` bit counting builtin counts.
@@ -161,7 +159,7 @@ impl CtfeBuiltin {
             | Self::HeapBase(_)
             | Self::IsMoved
             | Self::BitCount(_)
-            | Self::SizeOf(_) => false,
+            | Self::SizeOf => false,
         }
     }
 }
@@ -354,12 +352,7 @@ pub(crate) fn build_ctfe_builtin_map(project: &NirPackage) -> CtfeBuiltinMap {
             Intrinsic::I32AsChar => CtfeBuiltin::I32AsChar,
             Intrinsic::F32IsNan | Intrinsic::F64IsNan => CtfeBuiltin::FloatIsNan,
             Intrinsic::HeapBase => CtfeBuiltin::HeapBase(project.heap_base()),
-            Intrinsic::SizeOf => CtfeBuiltin::SizeOf(func.monomorph_info.as_ref().map(|mi| {
-                let [ty] = mi.method_type_args[..] else {
-                    unreachable!("`size_of` takes one type argument");
-                };
-                ty
-            })),
+            Intrinsic::SizeOf => CtfeBuiltin::SizeOf,
             Intrinsic::IsMoved => CtfeBuiltin::IsMoved,
             Intrinsic::I32Clz | Intrinsic::I64Clz => CtfeBuiltin::BitCount(BitCount::LeadingZeros),
             Intrinsic::I32Ctz | Intrinsic::I64Ctz => CtfeBuiltin::BitCount(BitCount::TrailingZeros),
@@ -421,7 +414,7 @@ pub fn is_ctfe_runnable(func: &NirFunction) -> bool {
 /// reference, and the frame tests for that before it runs one.
 #[must_use]
 pub fn is_ctfe_eligible(func: &NirFunction) -> bool {
-    func.return_type != TypeTable::UNIT && is_ctfe_runnable(func)
+    is_ctfe_runnable(func) && func.result() != TypeTable::UNIT
 }
 
 /// The globals stored in one place and read only under it. One derivation for
@@ -1210,7 +1203,7 @@ fn place_roots_at_reference(body: &Body, place: Operand, type_table: &TypeTable)
                 None => return false,
             },
             _ => {
-                return type_table.is_spelled_reference(body.exprs[e].type_id);
+                return type_table.is_reference(body.exprs[e].type_id);
             }
         }
     }
@@ -1255,8 +1248,9 @@ pub struct ArmScope(Vec<(u32, Option<Lattice>)>);
 mod tests {
     use super::{NirFunction, is_ctfe_eligible};
     use crate::module_source::ModuleSource;
-    use crate::nir::FunctionRef;
+    use crate::nir::{FunctionRef, NirParam, NirSignature};
     use crate::nir_arena::Body;
+    use crate::token::Span;
     use crate::type_table::TypeTable;
 
     /// A runnable body-less-shaped callee made runnable: a value to return, and
@@ -1270,9 +1264,22 @@ mod tests {
         });
         func.body = Some(Body::empty());
         func.retains = vec!["p".to_string()];
-        if returns {
-            func.return_type = TypeTable::I32;
-        }
+        let param = NirParam::declared(
+            "p".to_string(),
+            TypeTable::I32,
+            0,
+            false,
+            Span::default(),
+            &TypeTable::new(),
+        );
+        func.signature = Some(NirSignature {
+            params: vec![param],
+            return_type: if returns {
+                TypeTable::I32
+            } else {
+                TypeTable::UNIT
+            },
+        });
         func
     }
 

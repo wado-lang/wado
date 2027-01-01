@@ -182,7 +182,7 @@ fn collect_and_validate(
         // A receiver is fair game like any parameter, a trait method's included:
         // the original function survives this pass for the calls it cannot
         // retarget — see `mint_scalarized_clones`.
-        for (pi, param) in func.params.iter().enumerate() {
+        for (pi, param) in func.params().iter().enumerate() {
             // Taking the parameter's address needs no guard of its own: `&p`
             // reads `p` whole, which `param_field_use` rejects, and a boxed
             // parameter is read through its shadow local.
@@ -193,7 +193,7 @@ fn collect_and_validate(
             if func.retains.iter().any(|s| s == &param.name)
                 && types
                     .cell_payload(param.type_id)
-                    .is_none_or(|payload| types.spelled_ref_pointee(payload).is_none())
+                    .is_none_or(|payload| types.referent(payload).is_none())
             {
                 continue;
             }
@@ -265,7 +265,7 @@ fn collect_and_validate(
         let entries: Vec<(&(FnKey, usize), &SroaInfo)> = candidates.iter().collect();
         let uses = gate.exec().map(&entries, |&(&(key, pi), info)| {
             let func = functions[key.index()].borrow();
-            let local_index = func.params[pi].local_index;
+            let local_index = func.params()[pi].local_index;
             let body = func
                 .body
                 .as_ref()
@@ -472,7 +472,7 @@ fn param_snapshot_unsound(
     reach: &WriteReach<'_>,
 ) -> bool {
     let type_table = reach.type_table;
-    let param_type = func.params[pi].type_id;
+    let param_type = func.params()[pi].type_id;
     if referenced_struct(param_type, type_table).is_none()
         && type_table.cell_payload(param_type).is_none()
     {
@@ -485,7 +485,7 @@ fn param_snapshot_unsound(
             reach.targets,
             type_table,
             reach.struct_fields,
-        ) || func.params.iter().enumerate().any(|(pj, other)| {
+        ) || func.params().iter().enumerate().any(|(pj, other)| {
             pj != pi && {
                 let mut visited = IndexSet::default();
                 mut_reachable_contains(
@@ -552,7 +552,7 @@ fn struct_contents<'a>(
 /// handle — but its interior may still hand out a mutable reference, which
 /// [`mut_reachable_contains`] picks up.
 fn param_root_writable(param_type: TypeId, type_table: &TypeTable) -> bool {
-    type_table.is_spelled_mut_ref(param_type)
+    type_table.is_mut_ref(param_type)
 }
 
 /// Whether a write can land on a location reachable from `ty` whose heap
@@ -584,7 +584,7 @@ fn mut_reachable_contains(
         });
     }
     if let Some(payload) = type_table.cell_payload(ty) {
-        let cell_writable = type_table.is_spelled_mut_ref(ty);
+        let cell_writable = type_table.is_mut_ref(ty);
         if cell_writable && type_table.cell_key(ty) == target {
             return true;
         }
@@ -1207,7 +1207,7 @@ fn mint_scalarized_clones(
         if let Some(&existing) = project.func_index.get(&func_key) {
             // The scalar type where this run scalarizes, the source's elsewhere.
             let wanted: Vec<TypeId> = clone
-                .params
+                .params()
                 .iter()
                 .enumerate()
                 .map(|(pi, from)| {
@@ -1217,7 +1217,7 @@ fn mint_scalarized_clones(
                 })
                 .collect();
             assert!(
-                project.answers_calls(existing, &wanted, clone.return_type),
+                project.answers_calls(existing, &wanted, clone.result()),
                 "[NIR] sroa_param: {name} stands with another signature"
             );
             clones.insert(*key, existing);
@@ -1231,15 +1231,15 @@ fn mint_scalarized_clones(
         let mut affected: Vec<Scalarized> = Vec::new();
         for pi in positions {
             let info = &candidates[&(*key, *pi)];
-            let local_index = clone.params[*pi].local_index;
+            let local_index = clone.params()[*pi].local_index;
             affected.push(Scalarized {
                 local: local_index,
                 scalar_type_id: info.scalar_type_id,
                 field_index: info.field_index,
-                name: clone.params[*pi].name.clone(),
+                name: clone.params()[*pi].name.clone(),
                 ref_op: info.form.ref_op(),
             });
-            clone.params[*pi].type_id = info.scalar_type_id;
+            clone.params_mut()[*pi].type_id = info.scalar_type_id;
             if let Some(local) = clone.locals.get_mut(local_index as usize) {
                 local.type_id = info.scalar_type_id;
             }
@@ -1441,7 +1441,7 @@ fn rewrite_call_sites(
             let scalar_param_struct: IndexMap<u32, TypeId> = reshapes
                 .get(&key)
                 .map(|reshape| {
-                    func.params
+                    func.params()
                         .iter()
                         .enumerate()
                         .filter_map(|(position, param)| match reshape.shape(position) {

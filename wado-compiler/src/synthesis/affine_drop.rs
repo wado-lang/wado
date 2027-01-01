@@ -9,6 +9,7 @@
 //! a `let` keeps the borrow.
 
 use std::cell::RefCell;
+use std::iter;
 use std::rc::Rc;
 
 use crate::affine_holding::{Held, HeldTypes, holds_affine};
@@ -22,8 +23,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DROP_GLUE_PREFIX, Receiver, checked_function_name, drop_glue_name, is_contract_holder,
-    minted_name,
+    DROP_GLUE_PREFIX, checked_function_name, drop_glue_name, is_contract_holder, minted_name,
 };
 use crate::package::Package;
 use crate::synthesis::cm_binding::resource_drop_call;
@@ -34,9 +34,9 @@ use crate::synthesis::common::{
 };
 use crate::tir;
 use crate::tir::{
-    FrameLocals, FunctionRef, ResolvedType, SourceStmt, StructDef, StructFields, TirBinaryOp,
-    TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeId, field_access,
+    FrameLocals, FunctionRef, ResolvedType, StructDef, StructFields, TirBinaryOp, TirBlock,
+    TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt, TirStmtKind,
+    TirUnaryOp, TypeId, field_access,
 };
 use crate::tir_ownership::held_elsewhere;
 use crate::tir_place::{
@@ -80,23 +80,28 @@ impl Live {
 /// of its statements owns.
 struct Scope {
     lives: Vec<Live>,
+    /// The `lent` of the [`TirStmtKind::WalkLoop`] this scope stands around the
+    /// turns of: a jump out of it leaves the walk, whose locals then drop.
+    walk: Option<u32>,
 }
 
 /// What owns the temporaries spilled while it is open.
 #[derive(Clone, Copy)]
 enum Owner {
-    /// A statement, in the scope at depth `scope`.
-    Statement { scope: usize, stmt: SourceStmt },
+    /// A statement, in the scope at that depth.
+    Statement(usize),
     /// The scope at that depth, which runs more than once inside one statement:
     /// a loop's iteration, or an expression expanded once per pack element.
     Scope(usize),
 }
 
 /// Where a `break` or `continue` lands: a labeled block, or a loop
-/// (`label: None`). Leaving for it drops every scope from `depth` up.
+/// (`label: None`). A `break` drops every scope from `broken` up, and a
+/// `continue` every one from `continued` up.
 struct BreakTarget {
     label: Option<String>,
-    depth: usize,
+    broken: usize,
+    continued: usize,
 }
 
 struct Cx<'a> {
@@ -124,6 +129,8 @@ struct Cx<'a> {
     /// The holders whose drop is being expanded, outermost first.
     expanding: Vec<TypeId>,
     glue: &'a mut DropGlue,
+    /// Whether a loop may leave the function at its `yield`s, as it may a walk.
+    walks: bool,
     /// The module of the function being elaborated.
     module: ModuleSource,
     /// The `self` of a `Drop::drop` body, which drops what it still holds field
@@ -136,9 +143,8 @@ struct Cx<'a> {
 }
 
 /// The drop glue functions called so far, by name, each with the type it
-/// drops. They go in `entry`, the entry module.
+/// drops, in whose module it goes.
 struct DropGlue {
-    entry: ModuleSource,
     called: IndexMap<String, TypeId>,
     /// The glue that exists already, from elaborating before monomorphization.
     prebuilt: IndexSet<String>,
@@ -185,31 +191,35 @@ impl Cx<'_> {
     }
 
     fn open_scope(&mut self, lives: Vec<Live>) -> usize {
-        self.scopes.push(Scope { lives });
+        self.scopes.push(Scope { lives, walk: None });
         self.scopes.len() - 1
     }
 
-    /// How many scopes are open outside the target a `break label` (or, with
-    /// `None`, a `break` or `continue`) lands on.
-    fn target_depth(&self, label: Option<&str>) -> usize {
+    /// The target a `break label` (or, with `None`, a `break` or `continue`)
+    /// lands on.
+    fn target(&self, label: Option<&str>) -> &BreakTarget {
         self.targets
             .iter()
             .rev()
             .find(|target| target.label.as_deref() == label)
             .expect("a `break` or `continue` lands in an enclosing loop or labeled block")
-            .depth
     }
 
     /// The statements that drop every local the scopes from `depth` up
     /// declared, innermost first. A temporary lives in the scope holding its
     /// owner, so these are the ones whose owner the jump leaves.
     fn drop_scopes_from(&mut self, depth: usize) -> Vec<TirStmt> {
-        let lives: Vec<Live> = self.scopes[depth..]
-            .iter()
-            .rev()
-            .flat_map(|scope| scope.lives.iter().rev().cloned())
-            .collect();
-        drop_lives(&lives, self)
+        let mut drops = Vec::new();
+        for at in (depth..self.scopes.len()).rev() {
+            let scope = &self.scopes[at];
+            let walk = scope.walk;
+            let lives: Vec<Live> = scope.lives.iter().rev().cloned().collect();
+            drops.extend(drop_lives(&lives, self));
+            drops.extend(
+                walk.map(|lent| TirStmt::new(TirStmtKind::LeaveWalk { lent }, synth_span())),
+            );
+        }
+        drops
     }
 }
 
@@ -564,7 +574,6 @@ pub fn elaborate_affine_drops(project: &mut Package) {
     };
 
     let mut glue = DropGlue {
-        entry: project.entry_module_source.clone(),
         called: IndexMap::default(),
         prebuilt: IndexSet::default(),
     };
@@ -579,12 +588,13 @@ pub fn elaborate_affine_drops(project: &mut Package) {
         }
     }
     let glue_functions = build_called_glue(affine_types, &mut glue);
-    let entry = project
-        .tir_modules
-        .get_mut(&project.entry_module_source)
-        .expect("the entry module is loaded");
     for function in glue_functions {
-        entry.functions.push(Rc::new(RefCell::new(function)));
+        project
+            .tir_modules
+            .get_mut(&function.module_source)
+            .expect("the module of a type a body drops is loaded")
+            .functions
+            .push(Rc::new(RefCell::new(function)));
     }
 }
 
@@ -654,7 +664,6 @@ fn elaborate_instances(
     affine_types: AffineTypes,
 ) -> Vec<TirFunction> {
     let mut glue = DropGlue {
-        entry: flat.entry_module_source.clone(),
         called: IndexMap::default(),
         prebuilt: flat
             .functions
@@ -699,7 +708,7 @@ fn build_drop_glue(
     affine_types: AffineTypes,
     glue: &mut DropGlue,
 ) -> TirFunction {
-    let entry = glue.entry.clone();
+    let home = affine_types.tt.borrow().synthesized_home(type_id);
     let params = vec![common::synth_param("value", 0, type_id)];
     let mut locals = common::locals_from_params(&params);
     let mut local_count = locals.len() as u32;
@@ -715,7 +724,8 @@ fn build_drop_glue(
         targets: Vec::new(),
         expanding: Vec::new(),
         glue,
-        module: entry.clone(),
+        walks: false,
+        module: home.clone(),
         drop_self: None,
         moved_locals: IndexSet::default(),
     };
@@ -736,7 +746,7 @@ fn build_drop_glue(
         TirBlock::new(stmts, synth_span()),
         locals,
     );
-    function.module_source = entry;
+    function.module_source = home;
     function
 }
 
@@ -831,6 +841,7 @@ fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &
         local_count,
         module_source,
         return_type,
+        walks,
         ..
     } = func
     else {
@@ -868,6 +879,7 @@ fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &
         targets: Vec::new(),
         expanding: Vec::new(),
         glue,
+        walks: *walks,
         module: module_source.clone(),
         drop_self,
         moved_locals: moved_locals(|v| v.visit_block(body)),
@@ -905,10 +917,7 @@ fn drop_impl_of(func: &TirFunction, tt: &TypeTable) -> Option<DefId> {
     if tt.implemented_item(info) != Some(CompilerItem::Drop) {
         return None;
     }
-    let Receiver::Type(implementor) = info.receiver() else {
-        unreachable!("an impl names the type it implements a trait for");
-    };
-    implementor.head().def()
+    info.receiver.head().def()
 }
 
 /// Whether lowering copies `func` to each caller, so it owns no parameter: a
@@ -932,7 +941,8 @@ fn copied_to_callers(func: &TirFunction) -> bool {
 }
 
 /// Cheap pre-check: does the body produce or bind any affine
-/// value? Lets the pass skip the (vast majority of) functions that touch no
+/// value, or loop over a walk, whose locals a jump out of the loop drops? Lets
+/// the pass skip the (vast majority of) functions that touch no
 /// `affine_types`.
 fn body_has_affine(block: &TirBlock, affine_types: AffineTypes) -> bool {
     let mut probe = AffineProbe {
@@ -949,6 +959,11 @@ struct AffineProbe<'a> {
 }
 
 impl TirRefVisitor for AffineProbe<'_> {
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        self.found |= matches!(stmt.kind, TirStmtKind::WalkLoop { .. });
+        self.walk_stmt(stmt);
+    }
+
     fn visit_expr(&mut self, expr: &TirExpr) {
         if self.found {
             return;
@@ -1016,6 +1031,23 @@ fn unless_moved(place: TirExpr, drops: Vec<TirStmt>) -> Vec<TirStmt> {
         TirBlock::new(drops, span),
         None,
     )]
+}
+
+/// The local whose value `stmt` drops, where it is what [`unless_moved`] makes.
+pub(crate) fn dropped_local(stmt: &TirStmt) -> Option<u32> {
+    if let TirStmtKind::If { condition, .. } = &stmt.kind
+        && let TirExprKind::Unary {
+            op: TirUnaryOp::Not,
+            expr: moved,
+        } = &condition.kind
+        && let TirExprKind::Call { func, args, .. } = &moved.kind
+        && func.is_intrinsic(Intrinsic::IsMoved)
+        && let [place] = &args[..]
+        && let TirExprKind::Local { index, .. } = place.expr.kind
+    {
+        return Some(index);
+    }
+    None
 }
 
 /// Drop a value nothing keeps: one discarded in statement position, or handed
@@ -1121,19 +1153,22 @@ fn drop_parts(scrutinee: TirExpr, type_id: TypeId, parts: Parts, cx: &mut Cx) ->
 /// glue. A holder naming a type parameter has no glue: this pass runs before
 /// monomorphization, which would have to instantiate it.
 fn drop_through_glue(scrutinee: TirExpr, type_id: TypeId, cx: &mut Cx) -> Vec<TirStmt> {
-    let name = {
+    let (name, home) = {
         let tt = cx.affine_types.tt.borrow();
         if tt.contains_type_param(type_id) {
             return Vec::new();
         }
-        drop_glue_name(&tt.mangle_type_arg_for_generic(type_id))
+        (
+            drop_glue_name(&tt.mangle_type_arg_for_generic(type_id)),
+            tt.synthesized_home(type_id),
+        )
     };
     cx.glue.called.entry(name.clone()).or_insert(type_id);
-    vec![expr_stmt(common::entry_call(
+    vec![expr_stmt(common::synthesized_call(
         &name,
         vec![scrutinee],
         TypeTable::UNIT,
-        cx.glue.entry.clone(),
+        home,
     ))]
 }
 
@@ -1349,18 +1384,16 @@ fn elab_scope(block: &mut TirBlock, declared: Vec<Live>, kind: ScopeKind, tail: 
             continue;
         }
         let stmt_tail = if idx == last { tail } else { Tail::Discarded };
-        let owns = stmt
-            .source
-            .or(cx.owners.is_empty().then_some(SourceStmt::Plain));
+        let owns = stmt.written || cx.owners.is_empty();
         let first_declared = cx.scopes[depth].lives.len();
         let first_out = out.len();
         let first_declaration = cx.declarations.len();
         diverged = divergence::tir_stmt_always_exits(&cx.affine_types.tt.borrow(), &stmt);
-        if let Some(stmt) = owns {
-            cx.owners.push(Owner::Statement { scope: depth, stmt });
+        if owns {
+            cx.owners.push(Owner::Statement(depth));
         }
         elab_stmt(stmt, cx, stmt_tail, &mut out);
-        if owns.is_some() {
+        if owns {
             cx.owners.pop();
             if !diverged {
                 let spilled = take_temporaries(cx, first_declared);
@@ -1461,12 +1494,28 @@ fn elab_target_body(block: &mut TirBlock, label: Option<String>, tail: Tail, cx:
     } else {
         ScopeKind::Block
     };
+    let depth = cx.scopes.len();
     cx.targets.push(BreakTarget {
         label,
-        depth: cx.scopes.len(),
+        broken: depth,
+        continued: depth,
     });
     elab_scope(block, Vec::new(), kind, tail, cx);
     cx.targets.pop();
+}
+
+/// Elaborate the `body` of the walk loop binding `lent`.
+fn elab_walk_body(body: &mut TirBlock, lent: u32, cx: &mut Cx) {
+    let broken = cx.open_scope(Vec::new());
+    cx.scopes[broken].walk = Some(lent);
+    cx.targets.push(BreakTarget {
+        label: None,
+        broken,
+        continued: broken + 1,
+    });
+    elab_scope(body, Vec::new(), ScopeKind::Iteration, Tail::Discarded, cx);
+    cx.targets.pop();
+    cx.scopes.pop();
 }
 
 /// Elaborate one statement, appending the result to `out`.
@@ -1492,12 +1541,7 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             let reads_owner = operand && !handed_on;
             if handed_on {
                 let value = elab_value_expr(value.expect("an operand binding has its value"), cx);
-                let lifetime = if value.marks().extended {
-                    Lifetime::LetScope
-                } else {
-                    Lifetime::Owner
-                };
-                own_temporary(local_index, &name, type_id, lifetime, cx);
+                own_temporary(local_index, &name, type_id, cx);
                 out.push(expr_stmt(assign(
                     local_ref(local_index, &name, type_id),
                     value,
@@ -1570,11 +1614,30 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             out.push(TirStmt::new(TirStmtKind::TaskReturn { value }, span));
         }
 
-        // What the scope owns drops where the scope ends, past the use.
-        TirStmtKind::Yield { value } => {
+        // What the scope owns drops where the scope ends, past the use. A walk
+        // that is left here never reaches that end.
+        TirStmtKind::Yield { value, mut leave } => {
             let value = elab_value_expr(value, cx);
-            out.push(TirStmt::new(TirStmtKind::Yield { value }, span));
+            if cx.walks {
+                leave.stmts = cx.drop_scopes_from(0);
+            }
+            out.push(TirStmt::new(TirStmtKind::Yield { value, leave }, span));
         }
+
+        TirStmtKind::WalkLoop {
+            call,
+            lent,
+            mut body,
+        } => {
+            let call = elab_value_expr(call, cx);
+            elab_walk_body(&mut body, lent, cx);
+            out.push(TirStmt::new(
+                TirStmtKind::WalkLoop { call, lent, body },
+                span,
+            ));
+        }
+
+        TirStmtKind::LeaveWalk { .. } => unreachable!("this pass alone emits it"),
 
         TirStmtKind::Return { value } => {
             let value = value.map(|v| elab_value_expr(v, cx));
@@ -1621,7 +1684,7 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
         TirStmtKind::Break { label, value } => {
             let value = value.map(|v| elab_value_expr(v, cx));
             // `break` drops what every scope it leaves declared.
-            let depth = cx.target_depth(label.as_deref());
+            let depth = cx.target(label.as_deref()).broken;
             let drops = cx.drop_scopes_from(depth);
             leave_after_drops(value, drops, span, cx, out, |value| TirStmtKind::Break {
                 label,
@@ -1630,7 +1693,7 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
         }
 
         TirStmtKind::Continue => {
-            let depth = cx.target_depth(None);
+            let depth = cx.target(None).continued;
             let drops = cx.drop_scopes_from(depth);
             leave_after_drops(None, drops, span, cx, out, |_| TirStmtKind::Continue);
         }
@@ -1682,6 +1745,36 @@ fn elab_value_expr(mut expr: TirExpr, cx: &mut Cx) -> TirExpr {
     expr
 }
 
+/// Elaborate the operands of one expression, in evaluation order. The
+/// expression owns what it consumes only once every operand is evaluated. Until
+/// the last one that may leave, a temporary holds each value already evaluated,
+/// so the way out drops it.
+fn elab_operands<'e>(
+    operands: impl IntoIterator<Item = &'e mut TirExpr>,
+    consuming: bool,
+    cx: &mut Cx,
+) {
+    let mut operands: Vec<&mut TirExpr> = operands.into_iter().collect();
+    let held = |operand: &TirExpr, cx: &Cx| consuming && cx.carries_affine(operand.type_id);
+    let last_leaving = if operands.iter().any(|operand| held(operand, cx)) {
+        operands
+            .iter()
+            .rposition(|operand| divergence::tir_expr_may_leave(operand))
+    } else {
+        None
+    };
+    let mut holders = Vec::new();
+    for (at, operand) in operands.iter_mut().enumerate() {
+        elab_expr(operand, consuming, cx);
+        if last_leaving.is_some_and(|last| at < last) && held(operand, cx) {
+            holders.push(spill_temporary(operand, cx));
+        } else if last_leaving == Some(at) {
+            let handed_on = holders.drain(..).map(empty_place).collect();
+            append_expr_drops(operand, handed_on, cx);
+        }
+    }
+}
+
 /// Elaborate `expr` in place, in evaluation order: empty every place an
 /// affine value moves out of, spill every temporary it only references (see
 /// [`spill_temporary`]), and elaborate each nested scope.
@@ -1694,13 +1787,8 @@ fn elab_value_expr(mut expr: TirExpr, cx: &mut Cx) -> TirExpr {
 /// ownership accounting: a missed move drops twice, a missed reference leaks.
 fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
     if !consuming && is_temporary(expr, cx) && cx.carries_affine(expr.type_id) {
-        let lifetime = if expr.marks().extended {
-            Lifetime::LetScope
-        } else {
-            Lifetime::Owner
-        };
         elab_expr(expr, true, cx);
-        spill_temporary(expr, lifetime, cx);
+        spill_temporary(expr, cx);
         return;
     }
     let type_id = expr.type_id;
@@ -1744,10 +1832,12 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         TirExprKind::Unary { expr: inner, .. }
         | TirExprKind::Convert { expr: inner, .. }
         | TirExprKind::Reinterpret { expr: inner }
-        | TirExprKind::TupleSpread { expr: inner }
         | TirExprKind::TupleZip { expr: inner }
         | TirExprKind::TupleLen { expr: inner } => {
             elab_expr(inner, consuming, cx);
+        }
+        TirExprKind::TupleSpread { .. } => {
+            unreachable!("instantiating a generic body expands every spread before drops")
         }
         // A payload cannot be emptied on its own, so taking it moves the
         // variant it is read from.
@@ -1776,23 +1866,9 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         }
 
         TirExprKind::Call { func, args, .. } => {
-            let (receiver, rest) = args.split_mut();
             // `is_moved` reads the place it tests; taking it would empty it.
             let consumes_args = !func.is_intrinsic(Intrinsic::IsMoved);
-            if let Some(receiver) = receiver {
-                // A `&self` method auto-references its receiver, and a
-                // by-value `self` takes it as written, transferring it.
-                match &mut receiver.expr.kind {
-                    TirExprKind::Unary {
-                        op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                        expr,
-                    } => elab_expr(expr, false, cx),
-                    _ => elab_expr(&mut receiver.expr, true, cx),
-                }
-            }
-            for arg in rest {
-                elab_expr(&mut arg.expr, consumes_args, cx);
-            }
+            elab_operands(args.iter_mut().map(|arg| &mut arg.expr), consumes_args, cx);
             moving = func.intrinsic().and_then(|intrinsic| {
                 MovingBuiltin::of(
                     intrinsic,
@@ -1807,16 +1883,9 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
                 dropped = Some(arg.expr.take());
             }
         }
-        TirExprKind::CmRawCall { args, .. } => {
-            for arg in args {
-                elab_expr(arg, true, cx);
-            }
-        }
+        TirExprKind::CmRawCall { args, .. } => elab_operands(args, true, cx),
         TirExprKind::IndirectCall { callee, args } => {
-            elab_expr(callee, true, cx);
-            for arg in args {
-                elab_expr(arg, true, cx);
-            }
+            elab_operands(iter::once(&mut **callee).chain(args), true, cx);
         }
 
         // Every operator takes its operands by reference.
@@ -1878,14 +1947,14 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
 
         TirExprKind::StructLiteral { fields, .. } => {
             let owns_fields = !cx.affine_types.is_template(type_id);
-            for field in fields {
-                elab_expr(&mut field.value, owns_fields, cx);
-            }
+            elab_operands(
+                fields.iter_mut().map(|field| &mut field.value),
+                owns_fields,
+                cx,
+            );
         }
         TirExprKind::TupleLiteral { elements } | TirExprKind::ArrayLiteral { elements } => {
-            for elem in elements {
-                elab_expr(elem, true, cx);
-            }
+            elab_operands(elements, true, cx);
         }
         TirExprKind::VariantConstruct { payload, .. } => {
             if let Some(payload) = payload {
@@ -1974,7 +2043,7 @@ impl MovingBuiltin {
         let array = first.expect("an array builtin takes its array first");
         let elem = {
             let tt = affine_types.tt.borrow();
-            match tt.get(tt.peel_spelled_refs(array.type_id)) {
+            match tt.get(tt.peel_refs(array.type_id)) {
                 ResolvedType::BuiltinArray(elem) => *elem,
                 other => unreachable!("an array builtin takes an array, not {other:?}"),
             }
@@ -2331,6 +2400,7 @@ fn elab_closure(
         targets: Vec::new(),
         expanding: Vec::new(),
         glue: cx.glue,
+        walks: false,
         module: cx.module.clone(),
         drop_self: None,
         moved_locals: moved_locals(|v| v.visit_expr(body)),
@@ -2360,12 +2430,7 @@ fn reference_under_field<'a>(expr: &'a mut TirExpr, cx: &Cx) -> Option<&'a mut T
 
 /// The reference `object`, or the field chain rooted in it, starts from.
 fn reference_under_place<'a>(object: &'a mut TirExpr, cx: &Cx) -> Option<&'a mut TirExpr> {
-    if cx
-        .affine_types
-        .tt
-        .borrow()
-        .is_spelled_reference(object.type_id)
-    {
+    if cx.affine_types.tt.borrow().is_reference(object.type_id) {
         return Some(object);
     }
     match step_mut(object)? {
@@ -2465,7 +2530,7 @@ fn take_field(expr: &mut TirExpr, cx: &mut Cx) {
     if is_temporary(base, cx) {
         elab_expr(base, true, cx);
         let type_id = base.type_id;
-        let (local, name) = spill_as_local(base, Lifetime::Owner, cx);
+        let (local, name) = spill_as_local(base, cx);
         let value = std::mem::replace(&mut **base, local_ref(local, &name, type_id));
         take_place(expr, cx);
         let TirExprKind::Block(block) = &mut expr.kind else {
@@ -2533,22 +2598,12 @@ fn is_temporary(expr: &TirExpr, cx: &Cx) -> bool {
     )
 }
 
-/// How long a spilled temporary lives.
-#[derive(Clone, Copy)]
-enum Lifetime {
-    /// Until the innermost owner ends.
-    Owner,
-    /// Until the scope holding the `let` that keeps it borrowed, which marks it
-    /// `extended`.
-    LetScope,
-}
-
 /// Move the referenced temporary `expr` into a fresh local, in place and so in
-/// evaluation order (`{ $temp = expr; $temp }`), living as long as `lifetime`
-/// says. Returns the local.
-fn spill_temporary(expr: &mut TirExpr, lifetime: Lifetime, cx: &mut Cx) -> TirExpr {
+/// evaluation order (`{ $temp = expr; $temp }`), living until its owner ends.
+/// Returns the local.
+fn spill_temporary(expr: &mut TirExpr, cx: &mut Cx) -> TirExpr {
     let type_id = expr.type_id;
-    let (local, name) = spill_as_local(expr, lifetime, cx);
+    let (local, name) = spill_as_local(expr, cx);
     let value = std::mem::replace(expr, local_ref(local, &name, type_id));
     wrap_in_block(expr, |read| {
         vec![
@@ -2559,20 +2614,20 @@ fn spill_temporary(expr: &mut TirExpr, lifetime: Lifetime, cx: &mut Cx) -> TirEx
     local_ref(local, &name, type_id)
 }
 
-/// Declare a local living as long as `lifetime` says, to hold the temporary
-/// `expr` evaluates to; the caller assigns it. It is declared empty ahead of
-/// its owner (see [`Cx::declarations`]).
-fn spill_as_local(expr: &TirExpr, lifetime: Lifetime, cx: &mut Cx) -> (u32, String) {
+/// Declare a local living until its owner ends, to hold the temporary `expr`
+/// evaluates to; the caller assigns it. It is declared empty ahead of its owner
+/// (see [`Cx::declarations`]).
+fn spill_as_local(expr: &TirExpr, cx: &mut Cx) -> (u32, String) {
     let type_id = expr.type_id;
     let (local, name) = cx.alloc_local(type_id, "temp");
-    own_temporary(local, &name, type_id, lifetime, cx);
+    own_temporary(local, &name, type_id, cx);
     (local, name)
 }
 
-/// Make `local` hold a temporary living as long as `lifetime` says; the
-/// caller assigns it. It is declared empty ahead of its owner (see
+/// Make `local` hold a temporary living until its owner ends; the caller
+/// assigns it. It is declared empty ahead of that owner (see
 /// [`Cx::declarations`]).
-fn own_temporary(local: u32, name: &str, type_id: TypeId, lifetime: Lifetime, cx: &mut Cx) {
+fn own_temporary(local: u32, name: &str, type_id: TypeId, cx: &mut Cx) {
     cx.locals[(local - cx.local_base) as usize].is_mut = true;
     let empty = TirExpr::new(TirExprKind::Null, type_id, synth_span());
     cx.declarations
@@ -2581,24 +2636,9 @@ fn own_temporary(local: u32, name: &str, type_id: TypeId, lifetime: Lifetime, cx
         .owners
         .last()
         .expect("a temporary is spilled inside a statement");
-    let (scope, origin) = match (owner, lifetime) {
-        (Owner::Statement { scope, .. }, Lifetime::Owner) => (scope, Origin::Temporary),
-        (
-            Owner::Statement {
-                scope,
-                stmt: SourceStmt::Let,
-            },
-            Lifetime::LetScope,
-        ) => (scope, Origin::Bound),
-        (Owner::Scope(scope), Lifetime::Owner) => (scope, Origin::Bound),
-        (
-            Owner::Statement {
-                stmt: SourceStmt::Plain,
-                ..
-            }
-            | Owner::Scope(_),
-            Lifetime::LetScope,
-        ) => unreachable!("a temporary a `let` keeps is spilled inside that `let`"),
+    let (scope, origin) = match owner {
+        Owner::Statement(scope) => (scope, Origin::Temporary),
+        Owner::Scope(scope) => (scope, Origin::Bound),
     };
     cx.scopes[scope].lives.push(Live {
         local,
@@ -2893,7 +2933,7 @@ fn consumed_scrutinee(
         !consumes || !drop_unbound(pattern, probe.clone(), cx).is_empty()
     });
     elab_expr(scrutinee, true, cx);
-    leaves.then(|| spill_temporary(scrutinee, Lifetime::Owner, cx))
+    leaves.then(|| spill_temporary(scrutinee, cx))
 }
 
 /// Whether a variant of `type_id` in none of the cases `taken` has nothing to

@@ -228,7 +228,7 @@ pub fn pair_comparisons(program: &mut Program, eq: TraitDeclId, ord: TraitDeclId
         .impls_of(ord)
         .filter(|(id, _)| program.impls().own().contains_key(id))
         .map(|(_, def)| def)
-        .filter(|def| at_self(program, def, ord, &[ImplOrigin::Written]))
+        .filter(|def| def.origin == ImplOrigin::Written && at_self(program, def))
         .cloned()
         .collect();
     for written_ord in written_ords {
@@ -283,10 +283,8 @@ fn derived_bounds(
 #[cfg(test)]
 mod tests {
     use super::super::holds::owed;
-    use super::super::program::{
-        ArgDefault, Asked, AssocId, Fact, ParamDef, RefRule, Source, TypeDef,
-    };
-    use super::super::testing::{Builder, bounded, concrete, decl, holds, ref_to};
+    use super::super::program::{ArgDefault, Asked, AssocId, Fact, ParamDef, Source, TypeDef};
+    use super::super::testing::{Builder, bounded, concrete, decl, holds};
     use super::*;
 
     const EQ: TraitDeclId = TraitDeclId(0);
@@ -344,14 +342,6 @@ mod tests {
     #[test]
     fn a_concrete_argument_reaches_some_instances() {
         let target = SolverType::Decl(WRAPPER, vec![SolverType::Param(0), decl(I32)].into());
-        assert!(!covering(target, vec![ParamDef::default()]));
-    }
-
-    /// `impl<T> Display for &Wrapper<T>` writes distinct binders for `Wrapper`,
-    /// but its head is `&`, of which it reaches one kind of referent.
-    #[test]
-    fn a_reference_target_reaches_some_instances() {
-        let target = ref_to(SolverType::Decl(WRAPPER, vec![SolverType::Param(0)].into()));
         assert!(!covering(target, vec![ParamDef::default()]));
     }
 
@@ -507,13 +497,14 @@ mod tests {
         assert!(!at(WRAPPER, OPAQUE) && !at(NODE, OPAQUE));
     }
 
-    /// `struct Wrapper<A, B> { a: &A, b: B }`, where `impl<T: Eq> Eq for &T`
-    /// admits no affine `T`: the derived impl admits none for `A`, and one for
-    /// `B`. `struct Node<C> { inner: Wrapper<C, i32> }` reaches the condition
-    /// through `Wrapper`.
+    /// `struct Wrapper<A, B> { a: List<A>, b: B }`, where
+    /// `impl<T: Eq> Eq for List<T>` admits no affine `T`: the derived impl
+    /// admits none for `A`, and one for `B`. `struct Node<C> { inner:
+    /// Wrapper<C, i32> }` reaches the condition through `Wrapper`.
     #[test]
     fn a_member_asking_a_copyable_parameter_asks_it_of_the_instance() {
         const COPYABLE: TraitDeclId = TraitDeclId(1);
+        let list_of = |inner| SolverType::Decl(LIST, vec![inner].into());
         let mut p = Builder::default()
             .concrete(EQ, decl(I32))
             .concrete(COPYABLE, decl(I32))
@@ -523,18 +514,17 @@ mod tests {
                     copyable: true,
                     ..ParamDef::bounded(vec![EQ])
                 }],
-                ..concrete(EQ, ref_to(SolverType::Param(0)))
+                ..concrete(EQ, list_of(SolverType::Param(0)))
             })
             .build();
         p.copyable = Some(COPYABLE);
-        p.traits.entry(EQ).or_default().on_ref = RefRule::Never;
         let of = |a, b| SolverType::Decl(WRAPPER, vec![a, b].into());
         let declarations = [
             declaration(NODE, 1, vec![of(SolverType::Param(0), decl(I32))]),
             declaration(
                 WRAPPER,
                 2,
-                vec![ref_to(SolverType::Param(0)), SolverType::Param(1)],
+                vec![list_of(SolverType::Param(0)), SolverType::Param(1)],
             ),
         ];
         derive(&mut p, EQ, &declarations);

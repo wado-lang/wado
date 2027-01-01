@@ -1,0 +1,11 @@
+fn numbers() -> yield &i32 { yield &1; }
+
+test {
+    for let [i, n] of numbers().enumerate() { assert i == n; }
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":4:23: analysis error: a walk is called where a `for` walks it, and nowhere else"
+}

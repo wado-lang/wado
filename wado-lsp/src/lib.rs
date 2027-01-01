@@ -33,7 +33,8 @@ use wado_compiler::module_source::ModuleSource;
 use wado_compiler::reach_report::{ReachEntry, reach_of, reach_report};
 use wado_compiler::semantics::Semantics;
 use wado_compiler::{
-    CompilerHost, Diagnostic as CompilerDiagnostic, LogLevel, Severity as CompilerSeverity,
+    CompilerHost, Diagnostic as CompilerDiagnostic, EntryName, LogLevel,
+    Severity as CompilerSeverity,
 };
 
 use crate::host::install_dev_stdlib;
@@ -393,7 +394,7 @@ impl Engine {
         if let Some(cached) = doc.snapshot.borrow().clone() {
             return Some(cached);
         }
-        let filename = Uri::new(uri).to_filename();
+        let entry_name = Uri::new(uri).entry_name();
         let invocations = doc.invocations.clone();
         let collecting_host = DiagnosticCollector::new(host);
         // Three-stage composition: parse once, derive kiln invocations
@@ -403,7 +404,7 @@ impl Engine {
         // convenience would otherwise do, and threads the
         // InvocationIndex through without the LSP having to know the
         // loader's source-based entry point.
-        let sem = build_semantics(&doc.text, &filename, invocations, &collecting_host).await;
+        let sem = build_semantics(&doc.text, entry_name, invocations, &collecting_host).await;
         let snapshot = Rc::new(Snapshot {
             sem,
             diagnostics: collecting_host.take_diagnostics(),
@@ -636,7 +637,7 @@ impl Engine {
         let collector = DiagnosticCollector::silencing(&overlay);
         let renamed = build_semantics(
             &entry_text,
-            &Uri::new(uri).to_filename(),
+            Uri::new(uri).entry_name(),
             doc.invocations.clone(),
             &collector,
         )
@@ -862,7 +863,7 @@ impl Engine {
         let Some(snapshot) = self.snapshot(uri, host).await else {
             return Vec::new();
         };
-        let filename = Uri::new(uri).to_filename();
+        let entry_name = Uri::new(uri).entry_name();
         let encoding = self.position_encoding;
         let lines = self
             .documents
@@ -873,7 +874,7 @@ impl Engine {
         let entry = snapshot.sem.entry_module_source.source_path();
         let convert = |d: &CompilerDiagnostic| {
             let span = d.span.as_ref();
-            if span.is_some_and(|s| s.file != filename && s.file != entry) {
+            if span.is_some_and(|s| Some(&*s.file) != entry_name.text() && s.file != entry) {
                 return None;
             }
             diagnostics::from_compiler_diagnostic(d, lines.as_ref(), encoding)
@@ -1106,7 +1107,7 @@ async fn package_texts<H: CompilerHost>(
 /// (possibly empty) snapshot regardless of which stage bailed.
 async fn build_semantics<H: CompilerHost>(
     source: &str,
-    filename: &str,
+    entry_name: EntryName,
     supplied: InvocationIndex,
     host: &H,
 ) -> Semantics {
@@ -1116,19 +1117,11 @@ async fn build_semantics<H: CompilerHost>(
     // load/bind failure on the partial AST still degrades to
     // `Semantics::empty()` below; recovery helps only when binding succeeds.
     // `tests/parse_error.rs` pins this.
-    for d in parsed.diagnostics(Some(filename)) {
+    for d in parsed.diagnostics(entry_name.text()) {
         host.emit_diagnostic(d);
     }
-    let invocations = kiln::prepare_invocations(filename, &parsed.ast, supplied, host).await;
-    match wado_compiler::load(
-        parsed,
-        Some(filename),
-        host,
-        invocations,
-        LogLevel::default(),
-    )
-    .await
-    {
+    let invocations = kiln::prepare_invocations(&entry_name, &parsed.ast, supplied, host).await;
+    match wado_compiler::load(parsed, entry_name, host, invocations, LogLevel::default()).await {
         Ok(loaded) => wado_compiler::semantics_of(loaded, host, LogLevel::default()),
         Err(e) => {
             host.emit_diagnostic(e.into());

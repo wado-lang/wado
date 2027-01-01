@@ -9,7 +9,7 @@ use crate::hashmap::IndexSet;
 use crate::intrinsic::Intrinsic;
 use crate::lower::plan::value_copy;
 use crate::lower::plan::value_copy::last_use::RefTargets;
-use crate::lower::plan::value_copy::{copied_element_type_arg, copy_value_type_arg};
+use crate::lower::plan::value_copy::{copied_element_type_arg, copy_marker_type_arg};
 use crate::optimize::pass_dump;
 use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, PatternPart, TirBlock, TirExpr, TirExprKind,
@@ -56,7 +56,7 @@ impl SeedWalker<'_> {
     /// Record `type_id` and its references peeled, the type a pattern temp lands
     /// on: `let { x, y } = &p` writes a `Point` temp out of a `&Point`.
     fn record(&mut self, type_id: TypeId) {
-        for candidate in [type_id, self.needs.type_table.peel_spelled_refs(type_id)] {
+        for candidate in [type_id, self.needs.type_table.peel_refs(type_id)] {
             if self.needs.of(candidate) {
                 self.out.insert(candidate);
             }
@@ -76,11 +76,7 @@ impl TirRefVisitor for SeedWalker<'_> {
         // A `copy_value::<T>` the source wrote is rewritten into the helper for
         // `T` whatever `T` is, a scalar included, so the copy rules do not
         // decide whether this one exists.
-        if let TirExprKind::Call { func, .. } = &expr.kind
-            && let Some(marked) = copy_value_type_arg(func)
-        {
-            self.out.insert(marked);
-        }
+        self.out.extend(copy_marker_type_arg(expr));
         self.walk_expr(expr);
     }
 }
@@ -551,7 +547,7 @@ pub fn source_root(
             call_expr: inner, ..
         } => {
             let inner = past_deref(inner);
-            if type_table.is_spelled_reference(inner.type_id) {
+            if type_table.is_reference(inner.type_id) {
                 return ref_targets.referent_root(inner);
             }
             source_root(inner, type_table, ref_targets)

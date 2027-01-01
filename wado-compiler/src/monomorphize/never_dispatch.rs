@@ -45,7 +45,7 @@ impl TirMutVisitor for NeverDispatch {
         let on_never = func
             .method_info
             .as_ref()
-            .is_some_and(|info| self.never_heads.contains(&info.fq_base_struct_name()));
+            .is_some_and(|info| self.never_heads.contains(&info.receiver));
         if !on_never {
             return;
         }
