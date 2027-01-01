@@ -316,8 +316,6 @@ def wide (n : Nat) : Nat := 16 * ((n + 15) / 16) + 16
 
 theorem wide_le (n : Nat) : wide n ≤ n + 31 := by unfold wide; omega
 
-theorem wide_mono {m n : Nat} (h : m ≤ n) : wide m ≤ wide n := by unfold wide; omega
-
 theorem Kept.of_same {mem mem' : Mem} {fr : Nat} (hoff : mem.globals.lookup "core:allocator/heap_offset" = some (fr : Int))
     (hfr : fr ≤ mem.bytes.size) (hsz : mem.bytes.size ≤ 2 ^ 32) (hp : mem.bytes.size % 65536 = 0)
     (hs : Same mem mem') : Kept mem mem' fr :=

@@ -189,6 +189,12 @@ theorem OutS.mono {base base' T T' Q s : Nat} {a : Lin} {pre : ByteArray} {E : L
   let ⟨Sp, C, kc, h1, h2, h3⟩ := h
   ⟨Sp, C, kc, h1.mono hT hT', h2, OutG.base_le h3 (by omega)⟩
 
+/-- An output beside the empty staging array a stream opens with. -/
+theorem OutS.empty {base T Q s : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {bytes : Arr} {out : ByteArray}
+    {mem : Mem} (hT : T < 2 ^ 30) (h : OutG base s pre [(Q, 5800)] E (fun _ => True) bytes out mem) :
+    OutS base T Q (linAt 0 0) s pre E bytes out mem :=
+  ⟨0, 0, 0, ⟨0, rfl, Nat.le_refl _, Nat.zero_le _, hT, fun _ => rfl, .inl ⟨rfl, rfl⟩⟩, .inl rfl, h⟩
+
 /-- `decode_piece` up to `decode_parts`: the staging array lengthened to hold
 the bytes `u` the list `ul` holds and the `piece` the slice holds from `at`,
 beside the output. -/
