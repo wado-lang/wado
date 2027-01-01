@@ -1940,6 +1940,18 @@ impl CpuBackend {
         }
     }
 
+    /// The bytes of `t` in linear memory, where a kept weight already is.
+    pub fn held_bytes<Axes>(&self, t: &CpuTensor<u8, Axes>) -> &LinearArray<u8> {
+        match &t {
+            Value(v) => {
+                yield &LinearArray::from_slice(&v.data);
+            },
+            Kept(k) => {
+                yield &self.weight(&k).bytes();
+            },
+        }
+    }
+
     /// The `run` consecutive elements of `t` from each of `starts`, so a
     /// gather of a few rows of a kept weight reads those rows alone.
     pub fn runs_at<E: Element, Axes>(&self, t: &CpuTensor<E, Axes>, starts: &List<i32>, run: i32) -> List<E> {

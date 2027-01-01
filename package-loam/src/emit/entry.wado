@@ -363,8 +363,18 @@ fn weight_names(graph: &Graph<CoreNode>, kept: &List<String>, experts: &ExpertPl
     return weights;
 }
 
-/// The fits `fitted_fields` takes for the cache: each grown axis whose length
-/// is padded, to its present's capacity.
+/// The axes the past `past` is fitted along before a program takes it, each
+/// grown and padded, and the present's extent each reaches.
+internal fn fitted_axes(past: &String, grown: &List<GrownLength>, padded: &List<String>) -> List<[i32, Poly]> {
+    return grown
+        .into_iter()
+        .filter(|g| g.grown.past == past && padded.contains(&g.grown.symbol))
+        .map(|g| [g.grown.axis, g.grown.present])
+        .collect();
+}
+
+/// The fits `fitted_fields` takes for the cache: each of [`fitted_axes`], to
+/// its present's capacity.
 fn fits_at_capacities(
     crossing: &Crossing,
     grown: &List<GrownLength>,
@@ -374,10 +384,8 @@ fn fits_at_capacities(
     let mut fields: List<String> = [];
     for let [past, _] of crossing.pairs {
         let mut fits: List<String> = [];
-        for let { grown: g, .. } of grown {
-            if g.past == past && padded.contains(&g.symbol) {
-                fits.push(`[${g.axis}, ${capacities.spell_extent(&g.present)?}]`);
-            }
+        for let [axis, present] of fitted_axes(&past, &grown, &padded) {
+            fits.push(`[${axis}, ${capacities.spell_extent(&present)?}]`);
         }
         fields.push(`[${fits.join(", ")}]`);
     }

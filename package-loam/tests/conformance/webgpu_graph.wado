@@ -77,6 +77,11 @@ use attended from "./attended.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use cached from "./cached.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use shared from "./shared.onnxtext"
     with {
         type: "onnxtext",
@@ -761,6 +766,33 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         println(`compiled attended ${total} ${deviation(&stepped.Y.data, &wanted.Y.data)}`);
         cache_gpu = stepped.cache;
         cache_cpu = wanted.cache;
+    }
+
+    // Keys a `Concat` grows, which no attention reads.
+    let mut cached_gpu = cached::Model::new(cached::Params::embedded(&mut gpu));
+    let mut cached_cpu = cached::Model::new(cached::Params::embedded(&mut cpu));
+    let mut keys_gpu = cached::Cache::empty(&mut gpu);
+    let mut keys_cpu = cached::Cache::empty(&mut cpu);
+    let mut held = 0;
+    for let data of [
+        [-1.0, 2.0, 3.0, -4.0],
+        [5.0, 6.0],
+    ] as List<List<f32>> {
+        let positions = data.len() / 2;
+        held += positions;
+        let fresh = Tensor::<f32, [cached::X0, cached::N, cached::X2]> {
+            data,
+            extents: [1, positions, 2],
+        };
+        let mask = Tensor::<f32, [cached::X0, cached::Mask1, cached::T]> {
+            data: List::<f32>::filled(held, 1.0),
+            extents: [1, 1, held],
+        };
+        let stepped = cached::compute(&mut gpu, &fresh, &mask, &keys_gpu, &mut cached_gpu).unwrap();
+        let wanted = cached::compute(&mut cpu, &fresh, &mask, &keys_cpu, &mut cached_cpu).unwrap();
+        println(`compiled cached ${held} ${deviation(&stepped.Y.data, &wanted.Y.data)}`);
+        keys_gpu = stepped.cache;
+        keys_cpu = wanted.cache;
     }
 
     // An `If` on an input: the prompt takes the branch without a past, each

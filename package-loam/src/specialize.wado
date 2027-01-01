@@ -132,7 +132,10 @@ pub fn fix_inputs(graph: &mut Graph<Node>, values: &HashMap<String, i64>) -> Res
             },
         };
         let extents = match dims_of(&input.rank) {
-            Some(dims) && dims.into_iter().all(&|d| d.as_static() == Option::Some(1)) => List::<i32>::filled(dims.len(), 1),
+            Some(dims) && dims.into_iter().all(&|d| d.as_static() == Option::Some(1)) => List::<i32>::filled(
+                dims.len(),
+                1,
+            ),
             _ => {
                 return conflict("inputs", `${name} is not of one element`);
             },

@@ -601,9 +601,9 @@ int8, so the oracle runs a model without the attribute, as `exact` in
 
 No device unpacks a weight when it loads.
 
-- `CpuBackend` dequantizes one row of the weight at a time, rounded as the
-  decomposition rounds it and summed as `dot_general` sums, so it computes the
-  decomposition's bits.
+- `CpuBackend` reads the weight where linear memory holds it, and dequantizes a
+  row at a time in 128-bit SIMD. A value stays an f32, so in a half graph it
+  parts from the decomposition's by the rounding to the half.
 - `WebGpuBackend` holds a `u8` tensor four bytes to a word. The product runs
   one workgroup per output column and eight input rows, each lane unpacking
   every 256th byte of the column. The gather runs one invocation per output
@@ -617,7 +617,7 @@ Vulkan and on XLA's CPU plugin. Every row picks onnxruntime's tokens.
 
 | Run, in `example/gemma3-270m/`         | "Hello, my name is" | The France prompt |
 | -------------------------------------- | ------------------- | ----------------- |
-| `wado run --collector drc q4_cpu.wado` | 0.0000777           | 0.000122          |
+| `wado run --collector drc q4_cpu.wado` | 0.0000873           | 0.0000968         |
 | `wado run-webgpu q4_webgpu.wado`       | 0.0000758           | 0.000104          |
 | `wado run-pjrt -O2 q4_pjrt.wado`       | 0.0000820           | 0.000102          |
 
@@ -626,7 +626,7 @@ onnxruntime's as the fp16 export's. Every row picks onnxruntime's tokens.
 
 | Run, in `example/gemma3-270m/`            | "Hello, my name is" | The France prompt |
 | ----------------------------------------- | ------------------- | ----------------- |
-| `wado run --collector drc q4f16_cpu.wado` | 0.109               | 0.0781            |
+| `wado run --collector drc q4f16_cpu.wado` | 0.156               | 0.102             |
 | `wado run-webgpu q4f16_webgpu.wado`       | 0.141               | 0.102             |
 | `wado run-pjrt -O2 q4f16_pjrt.wado`       | 0.141               | 0.0703            |
 
