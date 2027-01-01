@@ -3,29 +3,29 @@
 //! so the body walk answers them without a `TirBlock` to read.
 //! Both the diagnostic point and reify's closure return-type derivation build a
 //! [`CtrlFlowCtx`] and dispatch to the same free functions, arm for arm. Whether
-//! control reaches past a construct is [`crate::divergence`]'s to answer.
+//! control reaches past a construct is [`super::flow`]'s to answer.
 
 use std::cell::RefCell;
 
-use crate::ast;
-use crate::hashmap::IndexMap;
+use crate::ast::{self, AstVisitor};
 use crate::tir::TypeId;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
+use super::flow::{ExprTypes, block_always_exits};
+use super::sem::types::TypeAnnotations;
 use super::types::LoopJump;
 use crate::ast::AstId;
-use crate::divergence::{AstTreeProbe, ExprTypes, Step, any_in_tree};
 use crate::tir::agree_branch_types;
 
-/// Lookup context for AST control-flow walks. Holds the per-AstId
-/// type table; `expression_types` is keyed by globally-unique `AstId`,
-/// so no module qualifier is needed. `type_table` backs the definite-type
+/// Lookup context for AST control-flow walks. Holds the recorded types;
+/// `expression_types` is keyed by globally-unique `AstId`, so no module
+/// qualifier is needed. `type_table` backs the definite-type
 /// filter the missing-return walk applies, since `expression_types` records
 /// indefinite types too.
 #[derive(Clone, Copy)]
 pub(super) struct CtrlFlowCtx<'a> {
-    pub(super) expression_types: &'a IndexMap<AstId, TypeId>,
+    pub(super) types: &'a TypeAnnotations,
     pub(super) type_table: &'a RefCell<TypeTable>,
 }
 
@@ -35,7 +35,7 @@ impl CtrlFlowCtx<'_> {
     }
 
     fn type_of_id(&self, id: AstId) -> Option<TypeId> {
-        self.expression_types.get(&id).copied()
+        self.types.expression_types.get(&id).copied()
     }
 
     /// `type_of`, but an indefinite recorded type counts as "no definite type"
@@ -48,20 +48,30 @@ impl CtrlFlowCtx<'_> {
 }
 
 impl ExprTypes for CtrlFlowCtx<'_> {
+    /// Once a tuple `for-of` is walked, its body's types are in its elements'
+    /// overlays. The body is one text, so it diverges there only where it
+    /// does for every element.
     fn is_never(&self, expr: &ast::Expr) -> bool {
-        self.type_of(expr)
-            .is_some_and(|t| self.type_table.borrow().is_never(t))
+        let table = self.type_table.borrow();
+        if let Some(type_id) = self.type_of(expr) {
+            return table.is_never(type_id);
+        }
+        let mut elements = (self.types)
+            .all(|facts| &facts.expression_types, expr.id())
+            .peekable();
+        elements.peek().is_some() && elements.all(|&type_id| table.is_never(type_id))
     }
 }
 
-/// Result type of `block` — its trailing expression's type, or `Unit`. The AST
+/// Result type of `block` — its trailing expression's type, or `Unit`, or
+/// `Never` where it yields no value and no path reaches its end. The AST
 /// mirror of [`crate::tir::block_result_type`], reading
 /// `expression_types[(module, id)]` so a block's value type needs no body TIR.
 /// Unlike the missing-return walk it does *not* filter an indefinite type: an
 /// unresolved-`null` tail stays `Option<!>`, which its caller must see to type
 /// the branch.
 pub(super) fn block_result_type(ctx: CtrlFlowCtx<'_>, block: &ast::Block) -> TypeId {
-    block
+    let tail = block
         .stmts
         .last()
         .and_then(|s| match s {
@@ -83,13 +93,14 @@ pub(super) fn block_result_type(ctx: CtrlFlowCtx<'_>, block: &ast::Block) -> Typ
                 );
                 agree_branch_types(&ctx.type_table.borrow(), then_type, else_type)
             }),
-            ast::Stmt::Return(r) => {
-                (r.keyword != ast::ReturnKeyword::Yield).then_some(TypeTable::NEVER)
-            }
-            ast::Stmt::Break(_) | ast::Stmt::Continue(_) => Some(TypeTable::NEVER),
             _ => None,
         })
-        .unwrap_or(TypeTable::UNIT)
+        .unwrap_or(TypeTable::UNIT);
+    if tail == TypeTable::UNIT && block_always_exits(&ctx, block) {
+        TypeTable::NEVER
+    } else {
+        tail
+    }
 }
 
 /// Spans of unresolved-`null` tail values in `expr` whose recorded type
@@ -275,6 +286,73 @@ impl<'t> AstTreeProbe<'t> for BreakValues<'_, 't> {
             _ => Step::Descend,
         }
     }
+}
+
+/// Per-node decision for [`any_in_tree`].
+#[derive(Clone, Copy)]
+enum Step {
+    /// Predicate matched — short-circuit and return `true`.
+    Match,
+    /// Not matched here, and do not descend into children.
+    Skip,
+    /// Not matched here; continue descending into children.
+    Descend,
+    /// A loop that binds what is searched for, so descend only into what it
+    /// runs ahead of its first turn.
+    LoopEntry,
+}
+
+/// `'t` is the tree's own lifetime, so a probe may keep what it visits.
+trait AstTreeProbe<'t> {
+    fn check_stmt(&mut self, stmt: &'t ast::Stmt) -> Step;
+    fn check_expr(&mut self, _expr: &'t ast::Expr) -> Step {
+        Step::Descend
+    }
+}
+
+/// Whether `probe` matches anywhere in `block`. The walk stops at a closure
+/// body and at a local item, which have control flow of their own.
+fn any_in_tree<'t, P: AstTreeProbe<'t>>(block: &'t ast::Block, probe: &mut P) -> bool {
+    let mut search = Search {
+        probe,
+        found: false,
+    };
+    search.visit_block(block);
+    search.found
+}
+
+struct Search<'p, P> {
+    probe: &'p mut P,
+    found: bool,
+}
+
+impl<'t, P: AstTreeProbe<'t>> AstVisitor<'t> for Search<'_, P> {
+    fn visit_stmt(&mut self, stmt: &'t ast::Stmt) {
+        if self.found {
+            return;
+        }
+        match self.probe.check_stmt(stmt) {
+            Step::Match => self.found = true,
+            Step::Skip => {}
+            Step::Descend => ast::walk_stmt(self, stmt),
+            Step::LoopEntry => ast::walk_loop_entry(self, stmt),
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &'t ast::Expr) {
+        if self.found {
+            return;
+        }
+        match self.probe.check_expr(expr) {
+            Step::Match => self.found = true,
+            Step::Skip => {}
+            Step::Descend if matches!(expr, ast::Expr::Closure(_)) => {}
+            Step::Descend => ast::walk_expr(self, expr),
+            Step::LoopEntry => unreachable!("a loop is a statement"),
+        }
+    }
+
+    fn visit_item(&mut self, _item: &'t ast::Item) {}
 }
 
 /// Whether the body names its result anywhere. The walk stops at a closure

@@ -1,0 +1,33 @@
+// Error: what runs apart from a function body reads nothing unassigned either:
+// a default value, an associated constant and a global initializer.
+
+struct S { a: i32 = pick: { let x: i32; x } }
+
+fn f(a: i32 = pick: { let x: i32; x }) -> i32 {
+    return a;
+}
+
+struct K {}
+
+impl K {
+    pub const X: i32 = pick: { let x: i32; x };
+}
+
+global G: i32 = pick: { let x: i32; x };
+
+export fn run() {
+    let s = S {};
+    assert s.a + f() + K::X + G == 0;
+}
+
+__DATA__
+{
+  "compile_error": "'x' is used before initialization",
+  "compile_error_count": 4,
+  "compile_errors_contains": [
+    ":4:41: analysis error: 'x' is used before initialization",
+    "6:35: 'x' is used before initialization",
+    "13:44: 'x' is used before initialization",
+    "16:37: 'x' is used before initialization"
+  ]
+}

@@ -131,8 +131,9 @@ chain, never inside parentheses or anywhere else.
 
 `let PATTERN = EXPR else { ... };` binds a refutable pattern whose bindings
 escape into the enclosing scope. On a match they cover the rest of the block.
-Otherwise the `else` block runs, and it must diverge (`return`, `break`,
-`continue`, `panic`, …). The `else` block does not see the bindings.
+Otherwise the `else` block runs, and no path through it may reach its end
+([Where a Path Ends](#where-a-path-ends)). The `else` block does not see the
+bindings.
 
 <!-- {"fixture":"spec_control_flow_conditionals.wado"} -->
 
@@ -566,6 +567,62 @@ let found = scan: {
     }
 };
 assert found == 8;
+```
+
+## Where a Path Ends
+
+Some rules ask whether control can reach a point. A value-returning body must
+not [reach its end](./spec-functions.md#return-values), a variable must be
+[assigned where it is read](./spec-expressions.md#deferred-initialization), and
+a projection [yields once](./spec-functions.md#projections). All of them follow
+the same paths. Each condition may hold or fail, each arm may be taken, and a
+path ends in three ways:
+
+- A `return` or a `resume` leaves the body. A `break` goes on past the loop or
+  the labeled block it leaves, and a `continue` to the next turn.
+- An expression of type `!` never completes, so evaluating one ends the path
+  wherever it stands: `show(panic("x"))` and `1 + panic("x")` end it as
+  `panic("x")` does.
+- A loop that no `break` leaves never completes. This holds for `loop`, for a
+  `for` without a condition, and for a `while` or a `for` whose condition is the
+  literal `true`. Any other loop may run its body zero times, and goes on past
+  itself whatever its body does.
+
+An operand that may not run ends no path by itself. This covers the right side
+of `&&` and `||`, and each operand of a [let chain](#let-chains) after the
+first.
+
+A statement no path reaches is type-checked but changes no path, so a `break`
+there leaves no loop.
+
+A block that yields no value and whose end no path reaches is of type `!`, so
+it may stand where a value of any type is expected:
+
+<!-- {"fixture":"spec_control_flow_path_ends.wado"} -->
+
+```wado
+fn parse_digit(c: char) -> i32 {
+    let n: i32;
+    if c >= '0' && c <= '9' {
+        n = c as i32 - 48;
+    } else {
+        panic("not a digit");
+    }
+    return n;                   // every path that gets here assigned `n`
+}
+
+fn first_square_past(limit: i32) -> i32 {
+    let mut n = 0;
+    while true {                // left only by a `return`, so no `return` follows
+        n += 1;
+        if n * n > limit { return n * n; }
+    }
+}
+
+fn abs_or_zero(n: Option<i32>) -> i32 {
+    let v: i32 = if let Some(n) = n { i32::abs(n) } else { loop { return 0; } };
+    return v;
+}
 ```
 
 ## Jumps Stay Inside a Detached Expression

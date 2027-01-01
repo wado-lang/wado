@@ -1421,7 +1421,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 ctx.add_local_at(name.to_string(), type_id, false, None, span);
             }
         }
-        self.resolve_expr(default_ast, ctx, Some(expected))
+        let type_id = self.resolve_expr(default_ast, ctx, Some(expected));
+        self.check_expr_initialization(default_ast);
+        type_id
     }
 
     /// The earlier parameters `default_ast` names, in declaration order, each
@@ -1647,6 +1649,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
         if let Some(b) = func.body.as_ref() {
             self.settling_selections(Undecided::Report, |this| this.resolve_block(b, ctx, None));
+            self.check_initialization(b);
         }
         self.validate_missing_return_ast(return_type, func, ctx.delivers);
         self.validate_loop_jumps_ast(func.body.as_ref());
@@ -2916,6 +2919,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         );
 
         let initializer_type = self.resolve_expr(&global_decl.initializer, &mut ctx, Some(ty));
+        self.check_expr_initialization(&global_decl.initializer);
 
         self.typecheck_value(&global_decl.initializer, initializer_type, ty);
         self.record_param_attr(global_decl);
@@ -3212,6 +3216,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.settling_selections(Undecided::Report, |this| {
             this.resolve_block(&test_decl.body, &mut ctx, None);
         });
+        self.check_initialization(&test_decl.body);
+        self.validate_loop_jumps_ast(Some(&test_decl.body));
     }
 
     /// Resolve a method. Under `impl_is_concrete` the surrounding impl is a fully

@@ -110,26 +110,19 @@ fn poke(xs: &List<Element>) {
 
 `let x: T;` declares one name without an initializer, and the type is required.
 Reading the name is a compile error unless every path reaching the read has
-assigned it. The compiler follows paths through every construct that branches
-or repeats:
+assigned it. Paths run as
+[Where a Path Ends](./spec-control-flow.md#where-a-path-ends) says, so a branch
+that ends in `panic` need not assign, and nothing is checked where no path
+reaches. Two cases follow:
 
-- A `return`, `break` or `continue` takes its path to where it lands: out of
-  the function, past the loop or labeled block, or to the loop's next
-  iteration. The statements it skips are on no path, so nothing there is
-  checked. A call does not end a path, even one that never returns, such as
-  `panic`.
-- A `loop`, and a `for` without a condition, ends only through a `break`, so
-  after it the name is assigned when every `break` leaving it follows an
-  assignment.
-- A `while`, a `for` with a condition, a `for-of` and a tuple comprehension may
-  run their body zero times, whatever the condition says, so an assignment in
-  the body never counts after them.
-- The right side of `&&` and `||`, a guard, and each operand of a
-  [let chain](./spec-control-flow.md#let-chains) after the first may not run,
-  so what they assign counts only on the paths that ran them. A guard that
-  fails passes its assignments on to the next arm.
-- A `let ... else` block diverges, so it never reaches the statement after the
-  `let`.
+- After a loop that only a `break` leaves, the name is assigned when every
+  `break` that leaves it follows an assignment. After any other loop, and after
+  a tuple comprehension, an assignment in the body does not count, since the
+  body may not have run.
+- What a guard, or an operand of `&&`, `||` or a
+  [let chain](./spec-control-flow.md#let-chains), assigns counts only on the
+  paths that ran it. A guard that fails passes its assignments on to the next
+  arm.
 
 <!-- {"fixture":"var_uninit_valid.wado"} -->
 

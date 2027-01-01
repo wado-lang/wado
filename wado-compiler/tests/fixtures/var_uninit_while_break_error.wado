@@ -1,9 +1,9 @@
-// Error: a `while` may run its body zero times, whatever its condition, so an
-// assignment in the body never initializes a variable after the loop.
+// Error: a `while` may run its body zero times unless its condition is the
+// literal `true`, so an assignment in the body counts for nothing after it.
 
 export fn run() {
     let x: i32;
-    while true {
+    while builtin::black_box(true) {
         x = 1;
         break;
     }

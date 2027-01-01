@@ -1,0 +1,74 @@
+// docs/spec-control-flow.md#where-a-path-ends
+
+fn parse_digit(c: char) -> i32 {
+    let n: i32;
+    if c >= '0' && c <= '9' {
+        n = c as i32 - 48;
+    } else {
+        panic("not a digit");
+    }
+    return n;                   // every path that gets here assigned `n`
+}
+
+fn first_square_past(limit: i32) -> i32 {
+    let mut n = 0;
+    while true {                // left only by a `return`, so no `return` follows
+        n += 1;
+        if n * n > limit { return n * n; }
+    }
+}
+
+fn abs_or_zero(n: Option<i32>) -> i32 {
+    let v: i32 = if let Some(n) = n { i32::abs(n) } else { loop { return 0; } };
+    return v;
+}
+
+// The same, whatever ends the block, a `break` no path reaches included.
+
+fn loop_block(c: bool) -> i32 {
+    let v: i32 = if c { 1 } else { loop { return 0; break; } };
+    return v;
+}
+
+fn while_arm(o: Option<String>) -> String {
+    let v = match o {
+        Some(v) => v,
+        null => { while true { return "none"; } },
+    };
+    return v;
+}
+
+fn labeled_block(c: bool) -> String {
+    let v: String = if c { "v" } else { l: { return "no"; break l; } };
+    return v;
+}
+
+fn unit_after_panic(c: bool) -> i32 {
+    let v: i32 = if c { 1 } else { panic("no"); let _ = 2; };
+    return v;
+}
+
+fn in_chain(a: Option<i32>, b: Option<i32>) -> i32 {
+    let v: i32 = if let Some(a) = a && let Some(b) = b { a + b } else { loop { return -1; } };
+    return v;
+}
+
+test "a path ends" {
+    assert parse_digit(builtin::black_box('7')) == 7;
+    assert first_square_past(builtin::black_box(50)) == 64;
+    assert abs_or_zero(builtin::black_box(Option::Some(-3))) == 3;
+    assert abs_or_zero(builtin::black_box(Option::<i32>::None)) == 0;
+}
+
+test "a block no path leaves by its end fits any type" {
+    let yes = builtin::black_box(true);
+    let no = builtin::black_box(false);
+    assert loop_block(yes) == 1 && loop_block(no) == 0;
+    assert while_arm(builtin::black_box(Option::Some("s"))) == "s";
+    assert while_arm(builtin::black_box(Option::<String>::None)) == "none";
+    assert labeled_block(yes) == "v" && labeled_block(no) == "no";
+    assert unit_after_panic(yes) == 1;
+    let none = builtin::black_box(Option::<i32>::None);
+    assert in_chain(none, none) == -1;
+    assert in_chain(builtin::black_box(Option::Some(1)), builtin::black_box(Option::Some(2))) == 3;
+}

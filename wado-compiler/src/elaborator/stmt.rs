@@ -830,8 +830,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Resolve an uninitialized let declaration, `let x: T;`, whose use before
-    /// assignment the bind phase has already ruled out.
+    /// Resolve an uninitialized let declaration, `let x: T;`. Its use before
+    /// assignment is [`super::initialization`]'s to report.
     fn resolve_uninit_let(&mut self, let_stmt: &LetStmt, ctx: &mut FunctionContext) {
         let annotated_type = let_stmt
             .ty
@@ -1487,8 +1487,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         ctx.with_caller_bindings_hidden(|ctx| {
             self.with_resolving_home(Some(assoc.module.clone()), |s| {
-                s.resolve_expr(&assoc.value, ctx, Some(assoc.ty))
-            })
+                s.resolve_expr(&assoc.value, ctx, Some(assoc.ty));
+                s.check_expr_initialization(&assoc.value);
+            });
         });
     }
 

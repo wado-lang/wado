@@ -6,10 +6,10 @@
 //! 3. Name resolution (binding identifiers to their definitions)
 
 use crate::ast::{
-    AstId, AstVisitor, CmImport, Function, FunctionSite, GenericParam, Ident, ImportAttributes,
-    InterfaceDecl, Item, Module, UseDecl, UseItem, UseNameSpelling, Visibility, WorldExport,
-    bound_name, cm_import_of, cm_interface_name_of, for_each_function, walk_generic_params,
-    walk_item,
+    AstId, AstVisitor, CmImport, Expr, Function, FunctionSite, GenericParam, Ident,
+    ImportAttributes, InterfaceDecl, Item, Module, Param, Pattern, UseDecl, UseItem,
+    UseNameSpelling, Visibility, WorldExport, bound_name, cm_import_of, cm_interface_name_of,
+    for_each_function, walk_expr, walk_generic_params, walk_item, walk_param, walk_pattern,
 };
 use crate::attribute::{AttributeFault, check, for_each_attribute};
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
@@ -32,7 +32,7 @@ use crate::symbol::{
     ResourceSymbol, StructSymbol, Symbol, SymbolKind, SymbolTable, TraitSymbol, VariantSymbol,
     WorldExportSymbol, WorldImportSymbol, WorldSymbol,
 };
-use crate::syntax::undeclarable_name_message;
+use crate::syntax::{is_statement_keyword, undeclarable_name_message};
 use crate::token::Span;
 use crate::unparse::unparse_type_into;
 use crate::wit_consume::exported_interfaces;
@@ -62,8 +62,9 @@ struct Specifier<'a> {
     alias: Option<&'a Ident>,
 }
 
-/// Every item and type or effect parameter `module` declares under a name only
-/// a member may take: an expression keyword's, or the `builtin` prefix's.
+/// Everything `module` declares under a name only a member may take: a
+/// statement keyword's, or, for an item or a type or effect parameter, the
+/// `builtin` prefix's.
 fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
     struct Names(Vec<(String, Span)>);
     impl Names {
@@ -72,8 +73,36 @@ fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
                 self.0.push((name.to_string(), span));
             }
         }
+
+        /// A parameter or a local.
+        fn check_local(&mut self, name: &str, span: Span) {
+            if is_statement_keyword(name) {
+                self.0.push((name.to_string(), span));
+            }
+        }
     }
     impl AstVisitor<'_> for Names {
+        fn visit_param(&mut self, param: &Param) {
+            self.check_local(&param.name, param.name_span);
+            walk_param(self, param);
+        }
+
+        fn visit_expr(&mut self, expr: &Expr) {
+            if let Expr::Closure(closure) = expr {
+                for param in &closure.params {
+                    self.check_local(&param.name, param.name_span);
+                }
+            }
+            walk_expr(self, expr);
+        }
+
+        fn visit_pattern(&mut self, pattern: &Pattern) {
+            if let Some(bound) = pattern.as_name() {
+                self.check_local(bound.name, bound.span);
+            }
+            walk_pattern(self, pattern);
+        }
+
         fn visit_item(&mut self, item: &Item) {
             let at = item.name_span();
             match item {
