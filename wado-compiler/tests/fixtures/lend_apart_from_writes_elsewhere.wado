@@ -76,6 +76,42 @@ test "elements of two cells, and two elements of one" {
     assert c.value[0] == 2;
 }
 
+fn read_both(a: &mut Point, b: &Point) -> i32 { return a.x + b.x; }
+
+test "a read while lent by `&mut`" {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    assert read_both(&mut c.value, &c.value) == 2;
+    assert read_both(&mut ORIGIN, &ORIGIN) == 2 * ORIGIN.x;
+    if let Point { x, .. } = &mut c.value {
+        let before = c.value;
+        x = 5;
+        assert before.x == 1;
+    }
+    assert c.value.x == 5;
+}
+
+impl Point {
+    fn y_ref(&self) -> &i32 { yield &self.y; }
+}
+
+test "a field apart from the one a projection lends" {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    assert add(&c.value.y_ref(), c) == 2;
+}
+
+fn described() -> String {
+    ORIGIN.x = 0;
+    return "unreachable";
+}
+
+fn check(n: &i32) { assert n > 0, described(); }
+
+test "a write in the message of an `assert` that holds" {
+    ORIGIN = Point { x: 1, y: 2 };
+    check(&ORIGIN.x);
+    assert ORIGIN.x == 1;
+}
+
 test "a closure that is called later" {
     let c = Shared::new([1, 2] as List<i32>);
     let mut later: List<fn()> = [];

@@ -423,9 +423,11 @@ that may do so warns.
 
 What happens where only a warning stands is unspecified. A read through the lend
 sees the value from before or after the write, a write through it may be lost or
-may win, and a projection may trap as it finishes. No value is ever malformed. A
-build that [checks contracts](./spec-assertions.md#contract-checks) traps at the
-write instead.
+may win, and a projection may trap as it finishes. A read by another route of
+what is lent by `&mut` sees the value from before or after a write through the
+lend. No value is ever malformed. A build that
+[checks contracts](./spec-assertions.md#contract-checks) traps at the write
+instead.
 
 A suspension point counts as a call that may write any cell and any `global`,
 since another task may run there. A variable lent across one is safe.
@@ -491,7 +493,7 @@ examples there quote fixtures that compile.
 - [x] The specification says that `&`, `&mut` and `move` never copy, and the
   compiler holds to it at every optimization level.
 - [x] A write that certainly reaches what is lent of a cell or a `global` is an
-  error, one a called function makes on every path included.
+  error, one a called function makes included.
 - [ ] A build that checks contracts traps at a write to a cell or a `global`
   that is lent.
 - [ ] A write that may reach what is lent of a cell or a `global` warns.

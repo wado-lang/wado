@@ -41,7 +41,7 @@ test "what is lent is written elsewhere" {
     let c = Shared::new(Point { x: 1, y: 2 });
     two(&mut c.value, &c.value);
     add(&c.value, c);
-    read_and_reset(&c.value.x_of(), c);
+    read_and_reset(&c.value, c);
     read_and_bump(&ORIGIN);
     for let x of &ITEMS { if x > 0 { grow(); } }
     let found = Shared::new(Option::Some(1));
@@ -50,13 +50,9 @@ test "what is lent is written elsewhere" {
     match &h.cell.value { p => { h.clear(); assert p.x == 1; } }
 }
 
-impl Point {
-    fn x_of(&self) -> &Point { yield &self; }
-}
-
 __DATA__
 {
-  "compile_error": ":42:24: analysis error: `&mut c.value` and `&c.value` are of one place, and this call holds both at once",
+  "compile_error": ":42:5: analysis error: this call is lent `&c.value`, and writes there by another route",
   "compile_error_codes": ["LENT_PLACE_USE"],
   "test": {},
   "compile_errors_contains": [

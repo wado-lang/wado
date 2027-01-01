@@ -10,7 +10,7 @@ mod certain_writes;
 mod place;
 
 use self::certain_writes::CertainWrites;
-use self::place::{Named, Place, Storage, named};
+use self::place::{Named, Place, named};
 use crate::ast::{
     AstId, AstVisitor, Block, ClosureExpr, Condition, ConditionElement, Expr, IfExpr, MatchExpr,
     Pattern, SelfKind, Stmt, UnaryOp, walk_expr, walk_pattern, walk_stmt,
@@ -51,19 +51,26 @@ pub(crate) fn exclusive_lend_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
 enum Access {
     /// A read, or a lend by `&`.
     Read,
-    /// A write, a lend by `&mut`, or a move.
+    /// A lend by `&mut`, which may write or not.
+    LendMut,
+    /// A write, or a move.
     Write,
 }
 
 impl Access {
-    fn conflicts(self, other: Self) -> bool {
-        self == Access::Write || other == Access::Write
+    /// Whether the place is the user's alone meanwhile.
+    fn is_exclusive(self) -> bool {
+        match self {
+            Access::Read => false,
+            Access::LendMut | Access::Write => true,
+        }
     }
 
     fn lend(self) -> &'static str {
         match self {
             Access::Read => "&",
-            Access::Write => "&mut ",
+            Access::LendMut => "&mut ",
+            Access::Write => unreachable!("a write lends nothing"),
         }
     }
 }
@@ -77,12 +84,16 @@ struct Use<'a> {
 }
 
 impl Use<'_> {
-    fn conflicts(&self, other: &Self) -> bool {
-        self.access.conflicts(other.access)
-            && match self.place.storage {
-                Storage::Variable => self.place.overlaps(&other.place),
-                Storage::Cell => self.place.certainly_overlaps(&other.place),
-            }
+    /// Whether the source alone refuses the two at once. What is reached from
+    /// anywhere takes a write that certainly reaches it, and whether a lend by
+    /// `&mut` makes one is the callee's to say.
+    fn conflicts(&self, other: &Self, sem: &Semantics) -> bool {
+        let accesses = [self.access, other.access];
+        if self.place.is_reached_anywhere(sem) {
+            accesses.contains(&Access::Write) && self.place.certainly_overlaps(&other.place)
+        } else {
+            accesses.iter().any(|access| access.is_exclusive()) && self.place.overlaps(&other.place)
+        }
     }
 
     fn spelled(&self) -> String {
@@ -147,12 +158,16 @@ struct Operand<'a> {
 impl<'a> Operand<'a> {
     /// The use of `other` that one of this operand's conflicts with, and that
     /// one.
-    fn conflict<'o>(&'o self, other: &'o Self) -> Option<(&'o Use<'a>, &'o Use<'a>)> {
+    fn conflict<'o>(
+        &'o self,
+        other: &'o Self,
+        sem: &Semantics,
+    ) -> Option<(&'o Use<'a>, &'o Use<'a>)> {
         if self.held == Held::Moved && other.held == Held::Moved {
             return None;
         }
         self.uses.iter().find_map(|used| {
-            let against = other.uses.iter().find(|against| used.conflicts(against))?;
+            let against = (other.uses.iter()).find(|against| used.conflicts(against, sem))?;
             Some((against, used))
         })
     }
@@ -197,7 +212,8 @@ impl<'a> Checker<'_, 'a> {
     }
 
     /// The places `expr` is lent from: its own, or those lent to the projection
-    /// it is a part of.
+    /// it is a part of. Which part a projection lends, if any, the source does
+    /// not say, so none of what is reached from anywhere is among them.
     fn lent(&self, expr: &'a Expr, access: Access) -> Vec<Use<'a>> {
         if let Some(named) = named(self.sem, expr) {
             let place = match named {
@@ -219,6 +235,7 @@ impl<'a> Checker<'_, 'a> {
             .into_iter()
             .filter(|operand| operand.held == Held::Lent)
             .flat_map(|operand| operand.uses)
+            .filter(|lent| !lent.place.is_reached_anywhere(self.sem))
             .collect()
     }
 
@@ -301,7 +318,7 @@ impl<'a> Checker<'_, 'a> {
     /// takes the value.
     fn receiver_access(&self, id: AstId) -> Option<Access> {
         if self.sem.method_call_takes_mut_receiver(id) {
-            return Some(Access::Write);
+            return Some(Access::LendMut);
         }
         self.sem
             .method_dispatches_at(id)
@@ -361,7 +378,7 @@ impl<'a> Checker<'_, 'a> {
                 closure.outer.push(used.clone());
             }
         }
-        if used.access == Access::Write && self.guarded.contains(&used.place.root) {
+        if used.access.is_exclusive() && self.guarded.contains(&used.place.root) {
             let message = format!(
                 "`{}` is written in a guard, which only tests the arm; write it in the arm's body",
                 used.spelled()
@@ -371,12 +388,13 @@ impl<'a> Checker<'_, 'a> {
         }
         // A closure that may be kept may run once the lend has ended.
         let depth = self.closures.len();
-        let found = (self.lasting.iter().rev())
-            .find(|lasting| (!anywhere || lasting.depth == depth) && lasting.lent.conflicts(used));
+        let found = (self.lasting.iter().rev()).find(|lasting| {
+            (!anywhere || lasting.depth == depth) && lasting.lent.conflicts(used, self.sem)
+        });
         if let Some(Lasting { lent, until, .. }) = found {
             let done = match used.access {
                 Access::Read => "used",
-                Access::Write => "written",
+                Access::LendMut | Access::Write => "written",
             };
             let message = format!(
                 "`{}` is {done} while `{}{}` is lent, {}",
@@ -409,7 +427,7 @@ impl<'a> Checker<'_, 'a> {
         let operands = self.operands(expr);
         for (i, operand) in operands.iter().enumerate() {
             let conflict = operands[..i].iter().find_map(|other| {
-                let (against, used) = operand.conflict(other)?;
+                let (against, used) = operand.conflict(other, self.sem)?;
                 Some((other.held.described(against), used))
             });
             if let Some((other, used)) = conflict {
@@ -424,8 +442,8 @@ impl<'a> Checker<'_, 'a> {
         self.callee(expr, &operands);
     }
 
-    /// What the call `expr` of `operands` writes by a route of the callee's own
-    /// is not lent to it, nor by what encloses it.
+    /// What the call `expr` of `operands` certainly writes is lent neither to
+    /// it, save by the lend it writes through, nor by what encloses it.
     fn callee(&mut self, expr: &'a Expr, operands: &[Operand<'a>]) {
         let depth = self.closures.len();
         let to_call = (operands.iter())
@@ -441,9 +459,12 @@ impl<'a> Checker<'_, 'a> {
         if lends.peek().is_none() {
             return;
         }
-        let written = self.writes.elsewhere(expr);
+        let written = self.writes.written(expr);
         let found = lends.find(|(lent, _)| {
-            (written.iter()).any(|written| written.certainly_overlaps(&lent.place))
+            (written.iter()).any(|written| {
+                written.through != Some(lent.named.id())
+                    && written.place.certainly_overlaps(&lent.place)
+            })
         });
         let Some((lent, until)) = found else {
             return;
@@ -562,7 +583,7 @@ impl<'a> Checker<'_, 'a> {
             // A guard may nest in an enclosing arm's guard, whose bindings
             // stay guarded inside it.
             let enclosing = self.guarded.len();
-            if matches!(lend(scrutinee), Some((Access::Write, _))) {
+            if matches!(lend(scrutinee), Some((Access::LendMut, _))) {
                 self.guarded.extend(bindings(pattern));
             }
             self.visit_expr(guard);
@@ -582,12 +603,18 @@ impl<'a> Checker<'_, 'a> {
         self.visit_expr(&closure.body);
         let frame = self.closures.pop().expect("pushed above");
         let written: IndexSet<AstId> = (frame.outer.iter())
-            .filter(|used| used.access == Access::Write)
+            .filter(|used| used.access.is_exclusive())
             .map(|used| used.place.root)
             .collect();
         // What it only reads, it copied where it is written.
         let mut uses = frame.outer;
         uses.retain(|used| written.contains(&used.place.root));
+        // What it writes, it is lent by `&mut`.
+        for used in &mut uses {
+            if used.access.is_exclusive() {
+                used.access = Access::LendMut;
+            }
+        }
         let mut seen = IndexSet::<(Place, Access)>::default();
         uses.retain(|used| seen.insert((used.place.clone(), used.access)));
         if !uses.is_empty() {
@@ -601,7 +628,7 @@ fn lend(expr: &Expr) -> Option<(Access, &Expr)> {
     let (kind, place) = source_place::lent(expr)?;
     let access = match kind {
         RefKind::ImmutableReference => Access::Read,
-        RefKind::Mut => Access::Write,
+        RefKind::Mut => Access::LendMut,
     };
     Some((access, place))
 }
@@ -686,7 +713,10 @@ impl<'a> AstVisitor<'a> for Checker<'_, 'a> {
             Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref) => {
                 self.use_place(&unary.expr, Access::Read);
             }
-            Expr::Unary(unary) if matches!(unary.op, UnaryOp::MutRef | UnaryOp::Move) => {
+            Expr::Unary(unary) if matches!(unary.op, UnaryOp::MutRef) => {
+                self.use_place(&unary.expr, Access::LendMut);
+            }
+            Expr::Unary(unary) if matches!(unary.op, UnaryOp::Move) => {
                 self.use_place(&unary.expr, Access::Write);
             }
             Expr::If(e) => self.if_expr(e),

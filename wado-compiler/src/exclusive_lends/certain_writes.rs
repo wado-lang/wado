@@ -22,11 +22,11 @@ pub(super) struct CertainWrites<'a> {
 }
 
 /// A place a call writes, as the caller names it.
-struct Written {
-    place: Place,
-    /// The callee reaches it by a route of its own, rather than through a
-    /// `&mut` it is lent.
-    elsewhere: bool,
+pub(super) struct Written {
+    pub(super) place: Place,
+    /// The expression lent to the call that it writes through, or `None` for a
+    /// route of the callee's own.
+    pub(super) through: Option<AstId>,
 }
 
 impl<'a> CertainWrites<'a> {
@@ -37,16 +37,8 @@ impl<'a> CertainWrites<'a> {
         }
     }
 
-    /// The places `call` writes other than through what it is lent.
-    pub(super) fn elsewhere(&mut self, call: &'a Expr) -> Vec<Place> {
-        let written = self.written(call).into_iter();
-        written
-            .filter(|written| written.elsewhere)
-            .map(|written| written.place)
-            .collect()
-    }
-
-    fn written(&mut self, call: &'a Expr) -> Vec<Written> {
+    /// The places `call` writes.
+    pub(super) fn written(&mut self, call: &'a Expr) -> Vec<Written> {
         let Some(callee) = self.sem.callee_body_at(call) else {
             return Vec::new();
         };
@@ -65,7 +57,7 @@ impl<'a> CertainWrites<'a> {
                     Some(param) => through_argument(self.sem, args.get(param)?, place),
                     None => Some(Written {
                         place: place.clone(),
-                        elsewhere: true,
+                        through: None,
                     }),
                 }
             })
@@ -103,11 +95,11 @@ fn through_argument(sem: &Semantics, arg: &Expr, place: &Place) -> Option<Writte
     match (place.storage, named) {
         (Storage::Variable, Named::Variable(base)) => Some(Written {
             place: base.holding(place),
-            elsewhere: false,
+            through: Some(given.id()),
         }),
         (Storage::Variable, Named::Held { held, .. }) => Some(Written {
             place: held?.holding(place),
-            elsewhere: false,
+            through: Some(given.id()),
         }),
         (Storage::Cell, Named::Variable(base)) => {
             names_one_cell(sem, given, &base).then(|| Written {
@@ -116,7 +108,7 @@ fn through_argument(sem: &Semantics, arg: &Expr, place: &Place) -> Option<Writte
                     ..base
                 }
                 .holding(place),
-                elsewhere: true,
+                through: None,
             })
         }
         // A cell inside a cell may have been replaced.
@@ -251,12 +243,17 @@ impl<'a> AstVisitor<'a> for Walk<'_, 'a> {
                     self.reach = Reach::Left;
                 }
             }
+            Stmt::Assert(s) => {
+                self.visit_expr(&s.condition);
+                if let Some(message) = &s.message {
+                    self.branch(|walk| walk.visit_expr(message));
+                }
+            }
             Stmt::Item(_) => {}
             Stmt::Expr(_)
             | Stmt::TaskReturn(_)
             | Stmt::Match(_)
             | Stmt::Continue(_)
-            | Stmt::Assert(_)
             | Stmt::LabeledBlock(_)
             | Stmt::Error(_) => walk_stmt(self, stmt),
         }
