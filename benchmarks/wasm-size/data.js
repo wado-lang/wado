@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798773211045,
+  "lastUpdate": 1798775862249,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108913,6 +108913,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b408f83fc9b58ff5bdf04a53605aa2bf06c59918"
         },
         "date": 1798773209827,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bc58d359174244f5f4d02e48735188bed41fe371",
+          "message": "Merge pull request #3463 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove a streamed zlib or gzip input decodes what the spec writes under any window",
+          "timestamp": "2027-01-01T03:10:12Z",
+          "tree_id": "cc83ebcdc8a29f855a3e81f4502389a2200473a9",
+          "url": "https://github.com/wado-lang/wado/commit/bc58d359174244f5f4d02e48735188bed41fe371"
+        },
+        "date": 1798775861568,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
