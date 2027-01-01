@@ -58,10 +58,10 @@ test "formatting a non-capturing closure global" {
     // global initializer, or the wrappers are pruned and codegen emits a
     // dangling function index.
     assert `${ADD100:?}` == "|i32| -> i32";
-    assert `${ADD100:#?}` == "|z: i32| (z + 100)";
+    assert `${ADD100:#?}` == "|z: i32| z + 100";
 }
 
 test "formatting a capturing closure global" {
     assert `${ADD_N:?}` == "|i32| -> i32";
-    assert `${ADD_N:#?}` == "|z: i32| captures[n] (z + n)";
+    assert `${ADD_N:#?}` == "|z: i32| z + n";
 }

@@ -1,5 +1,5 @@
-// `Inspect` shows the instance a closure calls, so two instances of `shown`
-// keep their closures apart though `U` is a type no value holds.
+// A closure shows as it is written, so it parts no instances of the function
+// around it: `shown` is one function for the two types no value holds.
 
 use { println, Stdout } from "core:cli";
 
@@ -23,13 +23,16 @@ fn shown<U>(t: Tagged<i32, U>) -> String {
 export fn run() with Stdout {
     let meters: Tagged<i32, Meter> = { data: [1, 2] };
     let feet: Tagged<i32, Foot> = { data: [3, 4] };
-    let m = shown(meters);
-    let f = shown(feet);
-    println(`${m.contains("/Meter>")} ${m.contains("/Foot>")} ${m.ends_with(" 4")}`);
-    println(`${f.contains("/Meter>")} ${f.contains("/Foot>")} ${f.ends_with(" 8")}`);
+    println(shown(meters));
+    println(shown(feet));
 }
 
 __DATA__
 {
-    "stdout": "true false true\nfalse true true\n"
+    "stdout": "|n: i32| total(&t) + n 4\n|n: i32| total(&t) + n 8\n",
+    "wir_pass": { "O2": ["lower/merge_instances"] },
+    "wir_not_expect:O2": [
+        "/shown<./inspect_closure_shares_code.wado/Foot>",
+        "/total<./inspect_closure_shares_code.wado/Foot>"
+    ]
 }

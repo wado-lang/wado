@@ -76,6 +76,22 @@ test "alternate inspect" {
     assert `${Point { x: 1, y: 2 }:#?}` == "Point {\n  x: 1,\n  y: 2,\n}";
 }
 
+fn double(n: i32) -> i32 {
+    return n * 2;
+}
+
+fn shown<T>() -> [String, String] {
+    let pair: fn(T) -> [T, i32] = |v| [v, 1];
+    return [`${pair:?}`, `${pair:#?}`];
+}
+
+test "inspect of a closure" {
+    assert shown::<bool>() == ["|T| -> [T, i32]", "|v| [v, 1]"];
+
+    let f: fn(i32) -> i32 = double;
+    assert `${f:#?}` == "|n: i32| double(n)";
+}
+
 test "inspect truncation" {
     let long = "a".repeat(300);
     assert `${long}`.len() == 300;

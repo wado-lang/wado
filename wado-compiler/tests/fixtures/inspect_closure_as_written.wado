@@ -1,0 +1,118 @@
+// A closure shows as it is written: no type is erased, no parameter of an
+// enclosing generic is filled in, and nothing the compiler adds is shown.
+
+type Cm = i32;
+
+flags Perm { Read, Write }
+
+enum Color { Red, Green }
+
+struct Meter {}
+struct Foot {}
+
+struct Tagged<E, U> { data: List<E> }
+
+struct Point { x: i32, y: i32 = 3 }
+
+struct Counter { n: i32 }
+
+fn same<T>(x: T) -> T { return x; }
+
+fn x_of(p: &Point) -> i32 { return p.x; }
+
+fn bump(p: &mut Point) { p.x += 1; }
+
+fn one(_: i32) -> i32 { return 1; }
+
+affine struct Token { id: i32 }
+
+impl Drop for Token {
+    fn drop(self) {}
+}
+
+fn spend(t: Token) -> i32 { return t.id; }
+
+fn size<U>(t: Tagged<i32, U>) -> i32 { return t.data.len(); }
+
+fn in_generic<U>() -> String {
+    let make = |n: i32| Tagged::<i32, U> { data: [n] };
+    let count = |t: Tagged<i32, U>| t.data.len();
+    let f: fn(U) -> U = same;
+    let g: fn(U) -> U = same::<U>;
+    return `${make:#?}\n${count:#?}\n${f:#?}\n${g:#?}\n${make:?}\n${count:?}\n${f:?}`;
+}
+
+test "the parameters of an enclosing generic keep their names" {
+    let shown = in_generic::<Meter>();
+    assert shown == "|n: i32| Tagged::<i32, U> {
+    data: [n],
+}
+|t: Tagged<i32, U>| t.data.len()
+|x: U| same(x)
+|x: U| same::<U>(x)
+|i32| -> Tagged<i32, U>
+|Tagged<i32, U>| -> i32
+|U| -> U";
+    assert in_generic::<Foot>() == shown;
+}
+
+test "a newtype and a flags type keep their names" {
+    let cast = |n: i32| n as Cm;
+    assert `${cast:#?}` == "|n: i32| n as Cm";
+    assert `${cast:?}` == "|i32| -> Cm";
+    let next = |n: Cm| n + 1;
+    assert `${next:#?}` == "|n: Cm| n + 1";
+    assert `${next:?}` == "|Cm| -> Cm";
+    let read = |p: Perm| p | Perm::Read;
+    assert `${read:#?}` == "|p: Perm| p | Perm::Read";
+    assert `${read:?}` == "|Perm| -> Perm";
+}
+
+test "nothing the compiler fills in is shown" {
+    let k = 1;
+    let point = |n: i32| Point { x: n };
+    assert `${point:#?}` == "|n: i32| Point { x: n }";
+    let text = |n: i32| `v=${n + k}`;
+    assert `${text:#?}` == "|n: i32| `v=${n + k}`";
+    let inferred: fn(i32) -> i32 = |x| x + 1;
+    assert `${inferred:#?}` == "|x| x + 1";
+    assert `${inferred:?}` == "|i32| -> i32";
+}
+
+test "control flow and parentheses are kept" {
+    let area = |a: i32, b: i32| (a + b) * 2;
+    assert `${area:#?}` == "|a: i32, b: i32| (a + b) * 2";
+    let pick = |o: Option<Cm>| if let Some(v) = o { v as i32 } else { 0 };
+    assert `${pick:#?}` == "|o: Option<Cm>| if let Some(v) = o {
+    v as i32;
+} else {
+    0;
+}";
+    let rank = |c: Color| c matches { _::Red };
+    assert `${rank:#?}` == "|c: Color| c matches { _::Red }";
+    let block = |n: Cm| {
+        let m: Cm = n + 1;
+        return m;
+    };
+    assert `${block:#?}` == "|n: Cm| {
+    let m: Cm = n + 1;
+    return m;
+}";
+}
+
+test "a function value shows as a closure that forwards to it" {
+    let a: fn(&Point) -> i32 = x_of;
+    assert `${a:#?}` == "|p: &Point| x_of(&p)";
+    assert `${a:?}` == "|&Point| -> i32";
+    let b: fn(&mut Point) = bump;
+    assert `${b:#?}` == "|p: &mut Point| bump(&mut p)";
+    let c: fn(Cm) -> Cm = same::<Cm>;
+    assert `${c:#?}` == "|x: Cm| same::<Cm>(x)";
+    assert `${c:?}` == "|Cm| -> Cm";
+    let d: fn(Token) -> i32 = spend;
+    assert `${d:#?}` == "|t: Token| spend(move t)";
+    let e: fn(i32) -> i32 = one;
+    assert `${e:#?}` == "|_0: i32| one(_0)";
+    let f: fn(Tagged<i32, Meter>) -> i32 = size::<Meter>;
+    assert `${f:#?}` == "|t: Tagged<i32, Meter>| size::<Meter>(t)";
+}

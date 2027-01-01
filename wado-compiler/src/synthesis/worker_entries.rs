@@ -319,7 +319,13 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
     for (index, (entry, &(_, ty))) in entries.iter().enumerate() {
         let name = worker_entry_global(index);
         let value = TirExpr::new(
-            TirExprKind::func_ref(entry.module.clone(), entry.name.clone(), Vec::new(), None),
+            TirExprKind::func_ref(
+                entry.module.clone(),
+                entry.name.clone(),
+                Vec::new(),
+                None,
+                None,
+            ),
             ty,
             span,
         );

@@ -1096,10 +1096,25 @@ Rules the table does not carry:
   [inheritance tree](./spec-components.md#resource-inheritance) owns keeps the
   static type's name, and so does the handle of a resource that declares no
   classes.
-- A closure under `#` renders its own source, reprinted with each binary
-  operation parenthesised: `|x: i32| (x + 1)`. A captured variable appears by
-  name. A function used as a value renders as a closure that forwards to it:
-  `|x: i32| double(x)`.
+- A closure shows as it stands where it is written. Its signature holds the
+  types inferred there, and under `#` it renders its source. In either, a type
+  parameter of an enclosing generic keeps its name. A function used as a value
+  renders as a closure that forwards to it.
+  <!-- {"fixture":"spec_literals_format.wado"} -->
+
+  ```wado
+  fn shown<T>() -> [String, String] {
+      let pair: fn(T) -> [T, i32] = |v| [v, 1];
+      return [`${pair:?}`, `${pair:#?}`];
+  }
+
+  test "inspect of a closure" {
+      assert shown::<bool>() == ["|T| -> [T, i32]", "|v| [v, 1]"];
+
+      let f: fn(i32) -> i32 = double;
+      assert `${f:#?}` == "|n: i32| double(n)";
+  }
+  ```
 
 > Not yet implemented: no type argument is written, so `Option::<i32>::Some(42)`
 > renders `Option::Some(42)`, as the example below still shows.

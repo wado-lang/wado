@@ -5903,6 +5903,16 @@ impl TypeTable {
         }
     }
 
+    /// The signature of a closure of the function type `id`, as a reader writes
+    /// it: `|i32, String| -> bool`.
+    pub fn closure_signature(&self, id: TypeId) -> String {
+        let (params, result) = self
+            .function_signature(id)
+            .expect("a closure has a function type");
+        let params: Vec<String> = params.iter().map(|&param| self.name(param)).collect();
+        format!("|{}| -> {}", params.join(", "), self.name(result))
+    }
+
     /// The function type `receiver` is, read through references and newtypes:
     /// what fills the one position a function-type impl target writes, which
     /// is itself. `None` for a receiver of any other shape.

@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::OptOverrides;
 use crate::call_args::CallArgs;
@@ -17,16 +18,16 @@ use crate::name::{
     closure_call_name, closure_capture_field, closure_functor_struct_name, discarded_param_name,
     functor_specialization_suffix, mangle_local_method,
 };
+use crate::synthesis::common::unreachable_call;
 use crate::tir::{
-    CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint, LetStorage,
-    ResolvedType, StructDef, TirBlock, TirCapture, TirExpr, TirExprKind, TirField, TirFunction,
-    TirLocal, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField, TirUnaryOp,
-    TypeId, capture_at, capture_source_locals, field_access,
+    CallArg, CaptureSource, ClosureFunctor, ClosureText, FunctionKind, FunctionRef, InlineHint,
+    LetStorage, ResolvedType, StructDef, TirBlock, TirCapture, TirExpr, TirExprKind, TirField,
+    TirFunction, TirLocal, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField,
+    TirUnaryOp, TypeId, capture_at, capture_source_locals, field_access,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, shift_locals};
 use crate::token::Span;
 use crate::type_table::TypeTable;
-use crate::unparse::unparse_tir_closure_source;
 
 use super::value_copy::funcset::FuncKeyMap;
 use crate::{hashmap, tir};
@@ -114,25 +115,6 @@ pub fn plan(flat: &mut FlatPackage, opt: &OptOverrides) -> ClosurePlan {
 /// the corresponding 0-based parameter / local index inside the callee.
 fn self_param_offset(callee: &TirFunction) -> u32 {
     u32::from(callee.takes_self())
-}
-
-/// Build the canonical signature string for a closure, e.g.
-/// `"|i32, String| -> bool"`. Used as the body of
-/// `$Closure_N^Inspect::inspect` so the per-literal Inspect output
-/// matches WEP: Inspect (Debug Output) regardless of how the closure
-/// is later dispatched (specialized or canonical).
-fn format_closure_signature(
-    params: &[TirLocal],
-    return_type: TypeId,
-    type_table: &TypeTable,
-) -> String {
-    let param_names: Vec<String> = type_table
-        .written_params(params, |p| p.type_id)
-        .iter()
-        .map(|p| type_table.name(p.type_id))
-        .collect();
-    let ret_name = type_table.name(return_type);
-    format!("|{}| -> {}", param_names.join(", "), ret_name)
 }
 
 /// The environment of the frame a functor literal is built in: the `self` local
@@ -248,9 +230,7 @@ fn build_specialized_method_info(info: &LocalMethodName, functor_suffix: &str) -
 
 /// Snapshot taken in Phase 1 for the functor-generation pass. `body` is a
 /// deep clone so the original AST can be mutated in place by later passes
-/// without disturbing the synthesised `$call` body. The body is also
-/// re-unparsed by `generate_functor_items` to bake the per-literal source
-/// string into `$Closure_N^Inspect::inspect` under the alternate flag.
+/// without disturbing the synthesised `$call` body.
 #[derive(Debug, Clone)]
 struct CollectedClosure {
     id: u32,
@@ -260,7 +240,6 @@ struct CollectedClosure {
     struct_name: String,
     params: Vec<TirLocal>,
     body: TirExpr,
-    /// What the Inspect source reads a body binding's mutability from.
     body_locals: Vec<TirLocal>,
     captures: Vec<TirCapture>,
     /// `body.type_id`, retained for closures whose `func_type_id` resolves
@@ -273,6 +252,7 @@ struct CollectedClosure {
     /// Closure-scope address-taken locals (closure-local indices).
     /// Shifted by +1 onto `$call` to make room for `self`.
     address_taken_locals: hashmap::IndexSet<u32>,
+    text: Option<Arc<ClosureText>>,
 }
 
 /// Identifies a specialised callee: its defining module and name plus the
@@ -849,29 +829,13 @@ impl ClosureLowerer {
             self.generated_functions.push(Rc::clone(&call_method_rc));
 
             // Synthesize a per-functor `Inspect` impl, so trait dispatch on a
-            // specialised `&$Closure_N` writes the per-literal signature and
-            // unparsed source. Template expansion
-            // routes fn-typed receivers through `fn(..)^<Trait>::<method>`,
-            // which `ClosureCallSiteLowerer` retargets here.
-            let signature = format_closure_signature(&collected.params, return_type, type_table);
-            // Recover the per-literal source body (`|x: i32| x + 1`)
-            // by unparsing the captured TIR closure form. The TIR is
-            // post-resolve so type annotations are concrete; output
-            // may differ from the original source byte-for-byte but
-            // remains the canonical inspect-debug representation per
-            // WEP: Inspect (Debug Output) > Closure Inspect via
-            // Runtime Dispatch.
-            let source = unparse_tir_closure_source(
-                &collected.params,
-                &collected.body_locals,
-                &collected.captures,
-                &collected.body,
-                type_table,
-            );
+            // specialised `&$Closure_N` writes the literal's own text. Template
+            // expansion routes fn-typed receivers through
+            // `fn(..)^<Trait>::<method>`, which `ClosureCallSiteLowerer`
+            // retargets here.
             let inspect = Self::build_functor_inspect_method(
                 &FqTypeName::shape(module_source, struct_name),
-                &signature,
-                &source,
+                collected.text.as_deref(),
                 self_ref_type,
                 type_table,
                 collected.span,
@@ -901,12 +865,12 @@ impl ClosureLowerer {
     }
 
     /// Build `$Closure_N^Inspect::inspect(&self, &mut Formatter)` whose body is
-    /// `if f.alternate { f.write_str("<source>") } else { f.write_str("<signature>") }`.
+    /// `if f.alternate { f.write_str("<source>") } else { f.write_str("<signature>") }`,
+    /// or `unreachable()` for a closure with no `text`.
     /// DCE drops it where nothing inspects the closure.
     fn build_functor_inspect_method(
         functor: &FqTypeName,
-        plain: &str,
-        alternate: &str,
+        text: Option<&ClosureText>,
         self_ref_type: TypeId,
         type_table: &mut TypeTable,
         span: Span,
@@ -965,22 +929,19 @@ impl ClosureLowerer {
             span,
             type_table,
         );
-        let body = TirBlock::new(
-            vec![TirStmt::new(
-                TirStmtKind::If {
-                    condition: alternate_field,
-                    then_block: TirBlock::new(vec![write_str(alternate)], span),
-                    else_block: Some(Box::new(TirBlock::new(vec![write_str(plain)], span))),
-                },
-                span,
-            )],
-            span,
-        );
+        let body = match text {
+            Some(ClosureText { signature, source }) => TirStmtKind::If {
+                condition: alternate_field,
+                then_block: TirBlock::new(vec![write_str(source)], span),
+                else_block: Some(Box::new(TirBlock::new(vec![write_str(signature)], span))),
+            },
+            None => TirStmtKind::Expr(unreachable_call(TypeTable::UNIT, span)),
+        };
         Self::make_functor_method(
             functor,
             trait_name,
             method_name,
-            body,
+            TirBlock::new(vec![TirStmt::new(body, span)], span),
             self_ref_type,
             fmt.mut_ref,
             span,
@@ -1285,7 +1246,8 @@ impl TirMutVisitor for CollectClosuresVisitor<'_> {
             body_locals,
             captures,
             address_taken_locals,
-            ..
+            text,
+            functor_id: _,
         } = &expr.kind
         {
             self.collected_closures.push(CollectedClosure {
@@ -1300,6 +1262,7 @@ impl TirMutVisitor for CollectClosuresVisitor<'_> {
                 func_type_id,
                 span,
                 address_taken_locals: IndexSet::clone(address_taken_locals),
+                text: text.clone(),
             });
         }
     }
@@ -1327,6 +1290,7 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
             module_source: func_module,
             type_args,
             template: _,
+            text,
         } = &expr.kind
         {
             let ResolvedType::Function {
@@ -1349,8 +1313,8 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
                 .iter()
                 .enumerate()
                 .map(|(i, &type_id)| TirLocal {
-                    // `${f:#?}` shows the declared names. A bare `_` cannot be
-                    // an argument, so it takes a minted one.
+                    // A bare `_` cannot be an argument, so it takes a minted
+                    // name.
                     name: match declared.and_then(|names| names.get(i)) {
                         Some(declared) if declared != WILDCARD => declared.clone(),
                         _ if i == written => CONTEXT_LOCAL.to_string(),
@@ -1407,6 +1371,7 @@ impl TirMutVisitor for FuncRefToClosureRewriter<'_> {
                 functor_id: None,
                 address_taken_locals: Box::default(),
                 body_locals: Vec::new(),
+                text: text.clone(),
             };
             return;
         }

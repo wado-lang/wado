@@ -2212,6 +2212,7 @@ fn build_handler_op_closure(
             address_taken_locals: Box::default(),
             // Synthetic dispatch closure; no body-level let-bindings.
             body_locals: Vec::new(),
+            text: None,
         },
         func_type,
         span,
@@ -2297,6 +2298,7 @@ fn op_stub_closure(
             functor_id: None,
             address_taken_locals: Box::default(),
             body_locals: Vec::new(),
+            text: None,
         },
         func_type,
         span,

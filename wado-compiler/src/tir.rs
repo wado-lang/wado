@@ -1340,12 +1340,14 @@ impl TirExprKind {
         name: String,
         type_args: Vec<TypeId>,
         template: Option<TemplateId>,
+        text: Option<Arc<ClosureText>>,
     ) -> Self {
         Self::FuncRef {
             module_source: Box::new(module_source),
             name,
             type_args,
             template: template.map(Box::new),
+            text,
         }
     }
 
@@ -1457,6 +1459,8 @@ pub enum TirExprKind {
         type_args: Vec<TypeId>,
         /// The function declaration referenced, as [`FunctionRef::template`].
         template: Option<Box<TemplateId>>,
+        /// As a [`Self::Closure`]'s.
+        text: Option<Arc<ClosureText>>,
     },
     /// Read a global variable
     GlobalVarGet {
@@ -1655,6 +1659,9 @@ pub enum TirExprKind {
         /// lowering can seed a closure-scoped allocator without re-walking the
         /// body. Empty for the synthetic closures `synthesis/` creates.
         body_locals: Vec<TirLocal>,
+        /// `None` for one the compiler makes for itself, which no program can
+        /// inspect.
+        text: Option<Arc<ClosureText>>,
     },
 
     /// Indirect call through a callable value (closure or funcref)
@@ -1929,9 +1936,6 @@ pub enum TirPattern {
         local_index: u32,
         type_id: TypeId,
         test: Box<TirExpr>,
-        /// The pattern as written, which a closure's source text shows in
-        /// place of the test the compiler built.
-        shown: String,
     },
     /// A literal or range pattern on a scrutinee whose type is still a type
     /// parameter. What it names depends on the instance, so monomorphization
@@ -2148,6 +2152,16 @@ impl CaptureSource {
             Self::Capture(_) => self,
         }
     }
+}
+
+/// What `Inspect` shows of a closure, as its definition writes it. Every
+/// instance of an enclosing generic shares it, so it parts none of them.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ClosureText {
+    /// `|i32, U| -> bool`, for `${f:?}`.
+    pub signature: String,
+    /// `|n, t| t.len() > n`, for `${f:#?}`.
+    pub source: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
