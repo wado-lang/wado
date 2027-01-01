@@ -2292,27 +2292,12 @@ impl Graph for CpuBackend {
         indices: &CpuTensor<i64, I>,
         quantized: &Quantized,
     ) -> CpuTensor<E, Out> {
-        let stored = self.extents_of(&table.packed);
-        let rows = stored[0];
-        let packed = PackedRows::of(&self, &table, &quantized, stored[1]);
-        let indices = self.held(&indices);
-        let width = stored[1] * (8 / quantized.bits);
-        let mut values = List::<f32>::filled(width, 0.0);
-        let mut out = List::<E>::with_capacity(indices.data.len() * width);
-        for let index of indices.data {
-            let row = if index < 0 { index + rows as i64 } else { index };
-            if row < 0 || row >= rows as i64 {
-                out.extend(&List::<E>::filled(width, E::from_f32(0.0)));
-                continue;
-            }
-            packed.row_into(&self.held_bytes(&table.packed), row as i32, &mut values);
-            for let v of values {
-                out.push(E::from_f32(v));
-            }
-        }
-        let mut extents = indices.extents;
-        extents.push(width);
-        return CpuTensor::Value(Tensor { data: out, extents });
+        let packed = self.extents_of(&table.packed);
+        let rows = PackedRows::of(&self, &table, &quantized, packed[1]);
+        let data = rows.gathered(&self.held_bytes(&table.packed), packed[0], &self.held(&indices).data);
+        let mut extents = self.extents_of(&indices);
+        extents.push(packed[1] * (8 / quantized.bits));
+        return CpuTensor::Value(Tensor { data, extents });
     }
 }
 

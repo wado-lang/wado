@@ -249,7 +249,7 @@ impl Products {
     /// The input by the projection's weight, plus its bias and the input by its
     /// adapter, where it has them.
     fn projected(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, p: &Projection) -> Result<String, String> {
-        let base = by_blocks(&mut decomposed, &mut body, &self.x, p.weight, &p.bias, [self.columns, p.rows], &self.base)?;
+        let base = by_blocks(&mut body, &self.x, p.weight, &p.bias, [self.columns, p.rows], &self.base);
         let Some({ down, up, packing }) = p.adapter else {
             return Result::Ok(base);
         };
@@ -259,8 +259,8 @@ impl Products {
             return Result::Ok(base);
         }
         let rank = decomposed.known_extent(down.0, 0)?;
-        let within = by_blocks(&mut decomposed, &mut body, &self.x, down, &null, [self.columns, rank], &packing)?;
-        let adapted = by_blocks(&mut decomposed, &mut body, &within, up, &null, [rank, p.rows], &packing)?;
+        let within = by_blocks(&mut body, &self.x, down, &null, [self.columns, rank], &packing);
+        let adapted = by_blocks(&mut body, &within, up, &null, [rank, p.rows], &packing);
         return Result::Ok(body.binary(_::Add, &base, &adapted));
     }
 }
@@ -268,22 +268,25 @@ impl Products {
 /// The `MatMulNBits` of `x` by `packed`, a weight and its scales, of `shape.0`
 /// columns and `shape.1` rows, plus `bias` where it is given.
 fn by_blocks(
-    decomposed: &mut Decomposed,
     body: &mut FunctionBody,
     x: &String,
     packed: [String, String],
     bias: &Option<String>,
     shape: [i64, i64],
     p: &Packing,
-) -> Result<String, String> {
-    let blocks = shape.0.div_ceil(decomposed.block_held(p.block)?);
-    let scales = by_row(&mut decomposed, &mut body, &packed.1, [shape.1, blocks])?;
-    return Result::Ok(body.node(_::ComMicrosoftMatMulNBits, [x, packed.0, scales, "", "", bias.unwrap_or("")], [
-        int_holder("K", shape.0),
-        int_holder("N", shape.1),
-        int_holder("bits", p.bits),
-        int_holder("block_size", p.block),
-    ]));
+) -> String {
+    let product = Node {
+        op: _::ComMicrosoftMatMulNBits,
+        inputs: [x, packed.0, packed.1, "", "", bias.unwrap_or("")],
+        outputs: ["Y"],
+        attrs: [
+            int_holder("K", shape.0),
+            int_holder("N", shape.1),
+            int_holder("bits", p.bits),
+            int_holder("block_size", p.block),
+        ],
+    };
+    return body.applied(&product, product.inputs)[0];
 }
 
 /// Whether `operand` holds nothing, by its shape.

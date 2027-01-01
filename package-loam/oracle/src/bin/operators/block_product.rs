@@ -20,6 +20,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     four_bit_floats(add);
     adapted(add);
     fused(add);
+    fused_forms(add);
     routed(add);
     latent(add);
     fp4_weights(add);
@@ -369,15 +370,61 @@ fn fusion(
         .by(&[], nodes)
 }
 
+/// The nodes that gate the projection `P` by `G`.
+fn gated() -> Vec<Node> {
+    vec![
+        node("Sigmoid", &["G"], &["GS1"], &[]),
+        node("Mul", &["G", "GS1"], &["GA"], &[]),
+        node("Mul", &["GA", "P"], &["Y"], &[]),
+    ]
+}
+
+/// `MatMulNBitsMlp` by projections as `MatMulNBits` takes them alone: with the
+/// scales in one axis, and omitted, each leaving its bias.
+fn fused_forms(add: &mut impl FnMut(&str, Spec)) {
+    let form = |blocks: i64, scales_dims: &[i64]| {
+        let mut held = Vec::new();
+        for (name, seed) in [("G", 0), ("P", 3)] {
+            let [base, _] = weights(name, 3, seed);
+            held.extend(base);
+        }
+        for (name, t) in &mut held {
+            match &name[1..] {
+                "B" => *t = bytes(&[3, blocks, 16], 1),
+                "S" => *t = scales(scales_dims),
+                _ => {}
+            }
+        }
+        let mut operands = vec!["A", "", ""];
+        operands.extend(held.iter().map(|(n, _)| n.as_str()));
+        let mut attrs = vec![("K", i(WIDTH)), ("N", i(3)), ("activation", s("silu"))];
+        attrs.extend(packing());
+        let inits: Vec<(&str, T)> = held.iter().map(|(n, t)| (n.as_str(), t.clone())).collect();
+        Spec::new(
+            &[("A", float(&[2, 2, WIDTH]))],
+            one("com.microsoft.MatMulNBitsMlp", &operands, &attrs),
+        )
+        .inits(&inits)
+        .microsoft()
+    };
+    let mut listed = Vec::new();
+    for name in ["G", "P"] {
+        listed.extend(projection("A", name, 3, true, false, name));
+    }
+    listed.extend(gated());
+    add("NBitsMlpListedScales", form(1, &[3]).by(&[], listed));
+    let nothing = [("Nothing", floats(&[WIDTH, 3], &[0.0; 3 * WIDTH as usize]))];
+    let mut biases = vec![
+        node("MatMul", &["A", "Nothing"], &["Product"], &[]),
+        node("Add", &["Product", "GC"], &["G"], &[]),
+        node("Add", &["Product", "PC"], &["P"], &[]),
+    ];
+    biases.extend(gated());
+    add("NBitsMlpOmitted", form(0, &[3, 0]).by(&nothing, biases));
+}
+
 fn fused(add: &mut impl FnMut(&str, Spec)) {
     use Has::{Adapter, Bias, Norm, Skip};
-    let gated = || {
-        vec![
-            node("Sigmoid", &["G"], &["GS1"], &[]),
-            node("Mul", &["G", "GS1"], &["GA"], &[]),
-            node("Mul", &["GA", "P"], &["Y"], &[]),
-        ]
-    };
     let summed = || vec![node("Identity", &["R"], &["Y"], &[])];
     let mlp = [("N", i(3)), ("activation", s("silu"))];
     let halves = [("G", 3), ("P", 3)];

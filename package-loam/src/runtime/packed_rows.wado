@@ -61,15 +61,25 @@ impl<E: Float> PackedRows<E> {
         };
     }
 
-    /// The values row `row` of `bytes` packs, the first `into.len()` of them.
-    pub fn row_into(&self, bytes: &LinearArray<u8>, row: i32, into: &mut List<f32>)
-        contract into.len() <= self.width * (8 / self.quantized.bits)
-    {
-        let mut values = zeros(into.len());
-        self.unpack(&bytes, row, into.len(), &mut values);
-        for let i of 0..<into.len() {
-            into[i] = values.load_at::<f32>(4 * i);
+    /// The rows of `bytes`, a table of `rows`, that `indices` name, one after
+    /// another: an index wraps once from the end, and one still outside the
+    /// table names zeros.
+    pub fn gathered(&self, bytes: &LinearArray<u8>, rows: i32, indices: &List<i64>) -> List<E> {
+        let count = self.width * (8 / self.quantized.bits);
+        let mut values = zeros(count);
+        let mut out = List::<E>::filled(indices.len() * count, E::from_f32(0.0));
+        for let n of 0..<indices.len() {
+            let index = indices[n];
+            let row = if index < 0 { index + rows as i64 } else { index };
+            if !(0 <= row < rows as i64) {
+                continue;
+            }
+            self.unpack(&bytes, row as i32, count, &mut values);
+            for let i of 0..<count {
+                out[n * count + i] = E::from_f32(values.load_at::<f32>(4 * i));
+            }
         }
+        return out;
     }
 
     /// Each row of `a`, `k` wide, times each of the `n` rows of `bytes`, in
