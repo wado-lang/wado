@@ -88,7 +88,7 @@ impl Element {
 
     pub fn attributes(&self) -> List<Attribute> {
         return match &self.tree.value.nodes[self.at].item {
-            Element(item) => item.attributes,
+            Element(item) => item.attributes.value,
             _ => unreachable(),
         };
     }
@@ -96,7 +96,7 @@ impl Element {
     /// The value of the attribute `name`, empty where the page gives none.
     pub fn attribute<S: AsStrSlice>(&self, name: S) -> Option<StrSlice> {
         return match &self.tree.value.nodes[self.at].item {
-            Element(item) => value_of(&item.attributes, name.as_str_slice()),
+            Element(item) => value_of(&item.attributes.value, name.as_str_slice()),
             _ => unreachable(),
         };
     }

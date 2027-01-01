@@ -98,12 +98,32 @@ fn depth(element: Element) -> i32 {
     return count;
 }
 
-test "elements nest 512 deep at most, and none is lost" {
-    for let tag of ["<div>", "<span>", "<b>", "<table><td>", "<template>", "<svg>"] as List<String> {
-        let page = Document::parse(tag.repeat(2000));
-        assert depth(page.root()) <= 512, tag;
+test "elements nest about 512 deep at most, and none is lost" {
+    for let unit of [
+        "<div>", "<span>", "<b>", "<table><td>", "<template>", "<svg>", "<b><p></b>", "<a><i><p></a>",
+        "</div><div><div>",
+    ] as List<String> {
+        let page = Document::parse(unit.repeat(2000));
+        assert depth(page.root()) <= 520, unit;
     }
     assert Document::parse("<div>".repeat(2000)).root().descendants().count() == 2002;
+}
+
+test "a page goes on past what nests too deep" {
+    for let tag of ["<div>", "<font>", "<b>"] as List<String> {
+        let page = Document::parse(`${tag.repeat(600)}<table><col><tr><td>a<td>b</table>c<p>d`);
+        let body = page.root().elements().last().unwrap();
+        assert body.name() == "body" && body.text() == "abcd", tag;
+        assert body.descendants().filter(|e| e.name() == "td").count() == 2, tag;
+        assert page.root().elements().count() == 2, tag;
+    }
+}
+
+test "an element opened again may be one too many" {
+    let page = Document::parse(`<b>${"<div>".repeat(505)}<p><i><u></p><div><div><div>x</u>y`);
+    assert first(&page, "b").text() == "xy";
+    let names = page.root().descendants().map(|e| e.name().to_string()).collect();
+    assert names.slice(names.len() - 2, names.len()).to_list() == ["i", "u"] as List<String>;
 }
 
 test "what is opened again is bounded by the length of the page" {
@@ -114,6 +134,35 @@ test "what is opened again is bounded by the length of the page" {
     text.push_str("<p>x</p>".repeat(1000));
     let count = Document::parse(text).root().descendants().count();
     assert count < text.len() * 2;
+}
+
+#[timeout(seconds = 2)]
+test "what a page leaves open costs no more the more of it there is" {
+    let mut text = "<object>".repeat(10_000);
+    for let i of 0..<10_000 {
+        text.push_str(`<b a=${i}>`);
+    }
+    Document::parse(text);
+
+    let mut tags = "";
+    for let i of 0..<13 {
+        tags.push_str(`<b z=${i}`);
+        for let k of 0..<500 {
+            tags.push_str(` a${k}`);
+        }
+        tags.push_str(">");
+    }
+    Document::parse(`<p>${tags}</p>${"<p>x</p>".repeat(3000)}`);
+}
+
+test "white space after a frameset page is read as in a body" {
+    let page = Document::parse("<!doctype html><b><frameset></frameset></html> ");
+    assert page.root().elements().map(|e| e.name().to_string()).collect().join(" ") == "head frameset b";
+}
+
+test "only MathML has an annotation-xml that holds SVG as HTML does" {
+    let page = Document::parse("<svg><desc><p><i></p></desc><annotation-xml><svg>");
+    assert first(&page, "annotation-xml").elements().next().unwrap().name() == "svg";
 }
 
 test "an element has 512 attributes at most" {

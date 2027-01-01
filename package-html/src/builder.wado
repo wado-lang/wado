@@ -49,7 +49,9 @@ struct FormattingElement {
     node: i32,
     /// What the element was made for, which makes another like it.
     name: StrSlice,
-    attributes: List<Attribute>,
+    attributes: Shared<List<Attribute>>,
+    /// `attributes` as `by_name` gives them.
+    sorted: Shared<List<Attribute>>,
 }
 
 struct Builder {
@@ -86,10 +88,10 @@ internal fn parse_document(text: StrSlice) -> Parsed {
 /// document that results.
 internal fn parse_fragment(text: StrSlice, name: StrSlice, namespace: Namespace) -> Parsed {
     let mut builder = builder_of(text);
-    let root = builder.tree.create(Item::Element({ name, namespace, attributes: [] }));
+    let root = builder.tree.create(Item::Element({ name, namespace, attributes: no_attributes() }));
     builder.tree.insert(root, Place { parent: 0 });
     // To the rules the root is an `html` element, and the context apart from it.
-    builder.stack.open.push(Open::new(root, "html", Namespace::Html, &[]));
+    builder.open(Open::new(root, "html", Namespace::Html, &[]));
     let context = Open::new(root, name, namespace, &[]);
     builder.context = Some(context);
     if namespace == Namespace::Html {
@@ -139,30 +141,23 @@ fn is_table_section(name: StrSlice) -> bool {
     return name matches { "tbody" | "tfoot" | "thead" };
 }
 
-/// Whether two tags gave the same attributes, in any order.
-fn same_attributes(a: &List<Attribute>, b: &List<Attribute>) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    for let i of 0..<a.len() {
-        if a[i].name != b[i].name || a[i].value != b[i].value {
-            return same_sorted(&a, &b);
-        }
-    }
-    return true;
+fn no_attributes() -> Shared<List<Attribute>> {
+    let none: List<Attribute> = [];
+    return Shared::new(none);
 }
 
-fn same_sorted(a: &List<Attribute>, b: &List<Attribute>) -> bool {
-    let a = by_name(&a);
-    let b = by_name(&b);
-    for let i of 0..<a.len() {
-        if a[i].name != b[i].name || a[i].value != b[i].value {
-            return false;
+/// The white space in `text`, for where any other character is ignored.
+fn spaces_of(text: StrSlice) -> StrSlice {
+    let mut spaces = "";
+    for let b of text.bytes() {
+        if is_text_space(b) {
+            spaces.push(b as char);
         }
     }
-    return true;
+    return spaces.as_str_slice();
 }
 
+/// `attributes` in an order of their own, so the same ones make the same list.
 fn by_name(attributes: &List<Attribute>) -> List<Attribute> {
     let mut sorted: List<Attribute> = attributes;
     sorted.sort_by(&|a, b| a.name.cmp(&b.name));
@@ -236,45 +231,43 @@ impl Builder {
         self.tree.insert_text(text, place);
     }
 
-    /// Inserts the white space in `text`, where any other character is ignored.
-    fn insert_spaces(&mut self, text: StrSlice) {
-        let mut spaces = "";
-        for let b of text.bytes() {
-            if is_text_space(b) {
-                spaces.push(b as char);
+    /// Opens an element. Where too many are open, the oldest is forgotten, and not
+    /// opened again either.
+    fn open(&mut self, element: Open) {
+        if self.stack.open.len() == LIMIT {
+            let node = self.stack.forget();
+            if let Some(i) = self.formatting_index(node) {
+                self.formatting.remove(i);
             }
         }
-        if !spaces.is_empty() {
-            self.insert_text(spaces.as_str_slice());
-        }
+        self.stack.open.push(element);
     }
 
-    /// Creates an element and opens it, and leaves it to the caller to put it
-    /// somewhere.
-    fn open(&mut self, name: StrSlice, namespace: Namespace, attributes: List<Attribute>) -> i32 {
+    fn insert_element(&mut self, name: StrSlice, namespace: Namespace, attributes: Shared<List<Attribute>>) -> i32 {
+        return self.insert_element_at(self.place(), name, namespace, attributes);
+    }
+
+    fn insert_element_at(
+        &mut self,
+        place: Place,
+        name: StrSlice,
+        namespace: Namespace,
+        attributes: Shared<List<Attribute>>,
+    ) -> i32 {
         let node = self.tree.create(Item::Element({ name, namespace, attributes }));
-        self.stack.open.push(Open::new(node, name, namespace, &attributes));
-        return node;
-    }
-
-    fn insert_element(&mut self, name: StrSlice, namespace: Namespace, attributes: List<Attribute>) -> i32 {
-        if self.stack.open.len() == LIMIT {
-            self.stack.pop();
-        }
-        let place = self.place();
-        let node = self.open(name, namespace, attributes);
         self.tree.insert(node, place);
+        self.open(Open::new(node, name, namespace, &attributes.value));
         return node;
     }
 
     /// Inserts an HTML element for `tag`.
     fn insert(&mut self, tag: &Tag) -> i32 {
-        return self.insert_element(tag.name, Namespace::Html, tag.attributes);
+        return self.insert_element(tag.name, Namespace::Html, Shared::new(tag.attributes));
     }
 
     /// Inserts an HTML element for a start tag the page left out.
     fn insert_bare(&mut self, name: StrSlice) -> i32 {
-        return self.insert_element(name, Namespace::Html, []);
+        return self.insert_element(name, Namespace::Html, no_attributes());
     }
 
     fn insert_void(&mut self, tag: &Tag) {
@@ -286,7 +279,7 @@ impl Builder {
         self.insert_element(
             element_name(tag.name, namespace),
             namespace,
-            adjust_attributes(tag.attributes, namespace),
+            Shared::new(adjust_attributes(tag.attributes, namespace)),
         );
         if tag.self_closing {
             self.stack.pop();
@@ -306,7 +299,7 @@ impl Builder {
     fn merge_attributes(&mut self, index: i32, tag: &Tag) {
         if let Element(element) = &mut self.tree.nodes[self.stack.open[index].node].item {
             for let attribute of &tag.attributes {
-                add_attribute(&mut element.attributes, attribute);
+                add_attribute(&mut element.attributes.value, attribute);
             }
         }
     }
@@ -340,6 +333,7 @@ impl Builder {
     }
 
     fn insert_formatting(&mut self, tag: &Tag) {
+        let sorted = Shared::new(by_name(&tag.attributes));
         let mut same = 0;
         let mut earliest = 0;
         for let mut i = self.formatting.len() - 1; i >= 0; i -= 1 {
@@ -347,8 +341,7 @@ impl Builder {
                 _::Marker => {
                     break;
                 },
-                Element(element) => if element.name == tag.name
-                    && same_attributes(&element.attributes, &tag.attributes) {
+                Element(element) => if element.name == tag.name && element.sorted.value == sorted.value {
                     same += 1;
                     earliest = i;
                 },
@@ -358,11 +351,18 @@ impl Builder {
         // earliest such element".
         if same >= 3 {
             self.formatting.remove(earliest);
-        } else if self.formatting.len() >= LIMIT {
+        }
+        let attributes = Shared::new(tag.attributes);
+        let node = self.insert_element(tag.name, Namespace::Html, attributes);
+        self.remember(Formatting::Element({ node, name: tag.name, attributes, sorted }));
+    }
+
+    /// Adds `entry` to the list, which forgets its first one where it is full.
+    fn remember(&mut self, entry: Formatting) {
+        if self.formatting.len() == LIMIT {
             self.formatting.remove(0);
         }
-        let node = self.insert(&tag);
-        self.formatting.push(Formatting::Element({ node, name: tag.name, attributes: tag.attributes }));
+        self.formatting.push(entry);
     }
 
     fn clear_formatting(&mut self) {
@@ -384,21 +384,22 @@ impl Builder {
     /// Reconstructs the active formatting elements: opens again those after the
     /// last that is still open. Past `reopenings` it forgets them instead.
     fn reconstruct(&mut self) {
-        let mut i = self.formatting.len();
-        while i > 0 && self.is_closed(i - 1) {
-            i -= 1;
+        let mut closed = 0;
+        while closed < self.formatting.len() && self.is_closed(self.formatting.len() - 1 - closed) {
+            closed += 1;
         }
-        if self.formatting.len() - i > self.reopenings {
-            self.formatting.truncate(i);
+        if closed > self.reopenings {
+            self.formatting.truncate(self.formatting.len() - closed);
             return;
         }
-        self.reopenings -= self.formatting.len() - i;
-        for ; i < self.formatting.len(); i += 1 {
-            let Element(element) = self.formatting[i] else {
+        self.reopenings -= closed;
+        // Counted from the end, as `open` may take out an entry before.
+        for let mut left = closed; left > 0; left -= 1 {
+            let Element(element) = self.formatting[self.formatting.len() - left] else {
                 unreachable();
             };
             let node = self.insert_element(element.name, Namespace::Html, element.attributes);
-            self.formatting[i] = Formatting::Element({ ..element, node });
+            self.formatting[self.formatting.len() - left] = Formatting::Element({ ..element, node });
         }
     }
 
@@ -478,10 +479,8 @@ impl Builder {
         }
 
         let place = self.place_in(ancestor);
-        if !self.tree.contains(last, place.parent) && place.before != Some(last) {
-            self.tree.detach(last);
-            self.tree.insert(last, place);
-        }
+        self.tree.detach(last);
+        self.tree.insert(last, place);
         let clone = self.clone_of(&formatting);
         self.tree.move_children(furthest.node, clone.node);
         self.tree.insert(clone.node, Place { parent: furthest.node });
@@ -497,7 +496,7 @@ impl Builder {
     fn clone_of(&mut self, element: &FormattingElement) -> Open {
         let item = Item::Element({ name: element.name, namespace: Namespace::Html, attributes: element.attributes });
         let node = self.tree.create(item);
-        return Open::new(node, element.name, Namespace::Html, &element.attributes);
+        return Open::new(node, element.name, Namespace::Html, &element.attributes.value);
     }
 
     // ---------------------------------------------------------------------
@@ -512,10 +511,7 @@ impl Builder {
         for let mut i = self.stack.open.len() - 1; i >= 0; i -= 1 {
             let last = i == 0;
             let element = if last { self.context.unwrap_or(self.stack.open[0]) } else { self.stack.open[i] };
-            if element.namespace != Namespace::Html {
-                continue;
-            }
-            self.mode = match element.name {
+            self.mode = match element.html_name {
                 "td" | "th" && !last => Mode::InCell,
                 "tr" => Mode::InRow,
                 "tbody" | "thead" | "tfoot" => Mode::InTableBody,
@@ -615,14 +611,14 @@ impl Builder {
     }
 
     fn before_html(&mut self, token: &Token) -> bool {
-        let mut attributes: List<Attribute> = [];
+        let mut attributes = no_attributes();
         let mut again = true;
         match token {
             Space(_) => {
                 return false;
             },
             StartTag(tag) && tag.name == "html" => {
-                attributes = tag.attributes;
+                attributes = Shared::new(tag.attributes);
                 again = false;
             },
             EndTag(tag) && !tag.name matches { "head" | "body" | "html" | "br" } => {
@@ -631,8 +627,7 @@ impl Builder {
             _ => {
             },
         }
-        let root = self.open("html", Namespace::Html, attributes);
-        self.tree.insert(root, Place { parent: 0 });
+        self.insert_element_at(Place { parent: 0 }, "html", Namespace::Html, attributes);
         self.mode = Mode::BeforeHead;
         return again;
     }
@@ -693,7 +688,7 @@ impl Builder {
                     return false;
                 },
                 "template" => {
-                    self.formatting.push(Formatting::Marker);
+                    self.remember(Formatting::Marker);
                     self.frameset_ok = false;
                     self.insert(&tag);
                     self.mode = Mode::InTemplate;
@@ -799,7 +794,7 @@ impl Builder {
                 "base" | "basefont" | "bgsound" | "link" | "meta" | "noframes" | "script" | "style" | "template" | "title" => {
                     // Back into the head, which is closed already.
                     let head = self.head.unwrap();
-                    self.stack.open.push(Open::new(head, "head", Namespace::Html, &[]));
+                    self.open(Open::new(head, "head", Namespace::Html, &[]));
                     self.in_head(&token);
                     self.stack.open.remove(self.stack.index_of(head).unwrap());
                     return false;
@@ -877,8 +872,7 @@ impl Builder {
             },
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 self.stack.close_p();
-                let current = self.stack.current();
-                if current.namespace == Namespace::Html && is_heading(current.name) {
+                if is_heading(self.stack.current().html_name) {
                     self.stack.pop();
                 }
                 self.insert(&tag);
@@ -942,7 +936,7 @@ impl Builder {
             "applet" | "marquee" | "object" => {
                 self.reconstruct();
                 self.insert(&tag);
-                self.formatting.push(Formatting::Marker);
+                self.remember(Formatting::Marker);
                 self.frameset_ok = false;
             },
             "table" => {
@@ -1076,12 +1070,11 @@ impl Builder {
     fn close_item(&mut self, name: StrSlice) {
         for let mut i = self.stack.open.len() - 1; i >= 0; i -= 1 {
             let element = self.stack.open[i];
-            let html = element.namespace == Namespace::Html;
-            if html && (element.name == name || name != "li" && element.name matches { "dd" | "dt" }) {
-                self.stack.close(element.name);
+            if element.html_name == name || name != "li" && element.html_name matches { "dd" | "dt" } {
+                self.stack.close(element.html_name);
                 return;
             }
-            if element.is(Kind::Special) && !(html && element.name matches { "address" | "div" | "p" }) {
+            if element.is(Kind::Special) && !element.html_name matches { "address" | "div" | "p" } {
                 return;
             }
         }
@@ -1194,7 +1187,7 @@ impl Builder {
             StartTag(tag) => match tag.name {
                 "caption" => {
                     self.clear_to_table();
-                    self.formatting.push(Formatting::Marker);
+                    self.remember(Formatting::Marker);
                     self.insert(&tag);
                     self.mode = Mode::InCaption;
                     return false;
@@ -1299,10 +1292,8 @@ impl Builder {
         }
         let text = self.table_text.as_str_slice();
         self.mode = self.original;
-        if text.trim_ascii().is_empty() {
-            if !text.is_empty() {
-                self.insert_text(text);
-            }
+        if spaces_of(text) == text {
+            self.insert_text(text);
         } else {
             self.foster(&Token::Text(text));
         }
@@ -1380,7 +1371,7 @@ impl Builder {
                 },
             },
             Text(text) && !self.stack.at("colgroup") => {
-                self.insert_spaces(text);
+                self.insert_text(spaces_of(text));
                 return false;
             },
             _::End => {
@@ -1469,7 +1460,7 @@ impl Builder {
                     self.clear_to_row();
                     self.insert(&tag);
                     self.mode = Mode::InCell;
-                    self.formatting.push(Formatting::Marker);
+                    self.remember(Formatting::Marker);
                     return false;
                 },
                 "caption" | "col" | "colgroup" | "tbody" | "tfoot" | "thead" | "tr" => {
@@ -1618,7 +1609,7 @@ impl Builder {
 
     fn in_frameset(&mut self, token: &Token) -> bool {
         match token {
-            Space(text) | Text(text) => self.insert_spaces(text),
+            Space(text) | Text(text) => self.insert_text(spaces_of(text)),
             StartTag(tag) => match tag.name {
                 "html" => {
                     return self.in_body(&token);
@@ -1647,7 +1638,7 @@ impl Builder {
 
     fn after_frameset(&mut self, token: &Token) -> bool {
         match token {
-            Space(text) | Text(text) => self.insert_spaces(text),
+            Space(text) | Text(text) => self.insert_text(spaces_of(text)),
             StartTag(tag) => match tag.name {
                 "html" => {
                     return self.in_body(&token);
@@ -1687,7 +1678,12 @@ impl Builder {
 
     fn after_after_frameset(&mut self, token: &Token) -> bool {
         match token {
-            Space(text) | Text(text) => self.insert_spaces(text),
+            Space(text) | Text(text) => {
+                let spaces = spaces_of(text);
+                if !spaces.is_empty() {
+                    return self.in_body(&Token::Space(spaces));
+                }
+            },
             StartTag(tag) => match tag.name {
                 "html" => {
                     return self.in_body(&token);
@@ -1720,7 +1716,7 @@ impl Builder {
             _::End => false,
             StartTag(tag) => !(current.is(Kind::HtmlContent)
                 || current.is(Kind::MathMlText) && !tag.name matches { "mglyph" | "malignmark" }
-                || current.name == "annotation-xml" && tag.name == "svg"),
+                || current.is(Kind::SvgContent) && tag.name == "svg"),
             Space(_) | Text(_) | _::Null => !(current.is(Kind::HtmlContent) || current.is(Kind::MathMlText)),
             _ => true,
         };
@@ -1775,7 +1771,7 @@ impl Builder {
         for let mut i = self.stack.open.len() - 1; i > 0; i -= 1 {
             let element = self.stack.open[i];
             if element.namespace == Namespace::Html {
-                if element.name != "template" {
+                if element.html_name != "template" {
                     return false;
                 }
                 if name == "template" {
@@ -1783,7 +1779,7 @@ impl Builder {
                 }
                 return true;
             }
-            if element.name.eq_ignore_ascii_case(name) {
+            if element.is_foreign(name) {
                 self.stack.open.truncate(i);
                 return true;
             }

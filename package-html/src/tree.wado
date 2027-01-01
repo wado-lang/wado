@@ -1,7 +1,7 @@
 //! The nodes of a document, linked to each other by their indices, as the
 //! parser moves nodes about while it builds.
 
-use { Attribute, Doctype, Namespace, ProcessingInstruction } from "./model.wado";
+use { Attribute, Doctype, LIMIT, Namespace, ProcessingInstruction } from "./model.wado";
 
 internal struct Tree {
     internal nodes: List<Linked> = [],
@@ -29,7 +29,8 @@ internal variant Item {
 internal struct ElementItem {
     internal name: StrSlice,
     internal namespace: Namespace,
-    internal attributes: List<Attribute>,
+    /// Shared with each element made again from the same tag.
+    internal attributes: Shared<List<Attribute>>,
 }
 
 impl Linked {
@@ -53,8 +54,31 @@ impl Tree {
         return self.nodes.len() - 1;
     }
 
-    /// Puts `node`, which is nowhere, at `place`.
+    /// Puts `node`, which is nowhere, at `place`, or where `bounded` has it.
     internal fn insert(&mut self, node: i32, place: Place) {
+        self.link(node, self.bounded(place));
+    }
+
+    /// `place`, or the end of what holds it where it is too deep. All that would
+    /// be in there is then beside it, in the order of the page.
+    fn bounded(&self, place: Place) -> Place {
+        let mut depth = 0;
+        let mut at = place.parent;
+        while let Some(parent) = self.nodes[at].parent {
+            at = parent;
+            depth += 1;
+        }
+        if depth < LIMIT {
+            return place;
+        }
+        let mut parent = place.parent;
+        for let _ of LIMIT..=depth {
+            parent = self.nodes[parent].parent.unwrap();
+        }
+        return Place { parent };
+    }
+
+    fn link(&mut self, node: i32, place: Place) {
         let previous = self.before(place);
         self.nodes[node].parent = Some(place.parent);
         self.nodes[node].previous = previous;
@@ -101,29 +125,21 @@ impl Tree {
     internal fn move_children(&mut self, from: i32, to: i32) {
         while let Some(child) = self.nodes[from].first {
             self.detach(child);
-            self.insert(child, Place { parent: to });
+            self.link(child, Place { parent: to });
         }
     }
 
     /// Puts `text` at `place`, into the text that ends there if there is one.
     internal fn insert_text(&mut self, text: StrSlice, place: Place) {
+        if text.is_empty() {
+            return;
+        }
+        let place = self.bounded(place);
         if let Some(previous) = self.before(place) && let Text(data) = &mut self.nodes[previous].item {
             data.push_str(text);
             return;
         }
         let node = self.create(Item::Text(text.to_string()));
-        self.insert(node, place);
-    }
-
-    /// Whether `node` is `inner` or holds it.
-    internal fn contains(&self, node: i32, inner: i32) -> bool {
-        let mut at: Option<i32> = Some(inner);
-        while let Some(i) = at {
-            if i == node {
-                return true;
-            }
-            at = self.nodes[i].parent;
-        }
-        return false;
+        self.link(node, place);
     }
 }

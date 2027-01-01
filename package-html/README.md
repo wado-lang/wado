@@ -77,7 +77,8 @@ its HTTP header or its `meta` element names.
 Reading takes time and memory in proportion to the length of the page, whatever
 it holds. To keep it so, three things stop at 512: the elements open at one
 time, the formatting elements remembered to be opened again, and the attributes
-of an element. An element nested deeper goes beside the one that would hold it.
+of an element. What is nested deeper goes beside the element that would hold it,
+in the order of the page.
 
 ## Conformance
 
