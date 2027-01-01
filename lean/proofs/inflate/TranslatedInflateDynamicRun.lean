@@ -73,10 +73,10 @@ where the spec reports one, short input where the spec runs out of it;
 otherwise the spec's two codes, the
 literal/length table complete at 0 and the distance table after it, under the
 frame `Fr`; on the piece of the input from byte `a`. -/
-def DynPost (st : State) (data : ByteArray) (a : Nat) (out : ByteArray) (Q : Nat) (Fr : Mem → Prop)
+def DynPost (st : State) (data : ByteArray) (a : Nat) (out : ByteArray) (Q : Nat) (Fr : Mem → Prop) (B : Nat)
     (Rs : Zlib.Result (Huffman × Huffman)) : Unit' × State → Mem → Prop
   | (.Err werr, st'), mem => st'.codes = st.codes ∧ st'.«$moved» = st.«$moved» ∧ Fr mem ∧
-      (werr = .TruncatedDeflateData → Short st st') ∧
+      (werr = .TruncatedDeflateData → Short st st' ∧ data.size * 8 < B) ∧
       ∃ e s, Rs = .error e s ∧ (e = .truncated → werr = .TruncatedDeflateData)
   | (.Ok, st'), mem => ∃ (la wl wr : Array UInt16) (nlen ndist pos' b' : Nat) (dB : Int32),
       Rs = .ok (Huffman.ofLengths (lensOf la 0 nlen), Huffman.ofLengths (lensOf la nlen ndist)) ⟨pos', out⟩ ∧
@@ -124,7 +124,7 @@ theorem seekIn_stL_work (st0 : State) (la : Array UInt16) (data : ByteArray) (a 
     (seekIn (stL st0 la) data a pos b).work = st0.work := rfl
 
 theorem tables_reaches (st0 : State) (data : ByteArray) (w : Nat) (out : ByteArray) (la wl : Array UInt16)
-    (acc : Array Nat) (nlen ndist a pos b F Q : Nat) (Fr : Mem → Prop)
+    (acc : Array Nat) (nlen ndist a pos b F Q : Nat) (Fr : Mem → Prop) {B : Nat}
     (hla : la.size = 320) (hacc : acc.size = nlen + ndist)
     (hpre : ∀ k, k < nlen + ndist → la[k]!.toNat = acc[k]! ∧ acc[k]! < 16)
     (hn1 : 257 ≤ nlen) (hn1' : nlen ≤ 286) (hn2 : 1 ≤ ndist) (hn2' : ndist ≤ 32)
@@ -132,7 +132,7 @@ theorem tables_reaches (st0 : State) (data : ByteArray) (w : Nat) (out : ByteArr
     (hq : st0.codes.block.ptr = Int32.ofNat Q) (hql : st0.codes.len = Int32.ofNat 1450)
     (hFr : Framed Q 0 1450 Fr) (hF : 2 ^ 16 < F) (hf : FitsIn data a pos b) (hlo : 8 * a ≤ pos + b) (hb : b < 8) :
     Reaches F (rdtTables (seekIn (stL st0 la) data a pos b) (Int32.ofNat nlen) (Int32.ofNat ndist))
-      (Tbl Q 1450 (fun _ => none) Fr) (DynPost st0 data a out Q Fr (tabTail nlen ndist acc ⟨data, w⟩ ⟨pos, out⟩)) := by
+      (Tbl Q 1450 (fun _ => none) Fr) (DynPost st0 data a out Q Fr B (tabTail nlen ndist acc ⟨data, w⟩ ⟨pos, out⟩)) := by
   have hlitE : acc.extract 0 nlen = lensOf la 0 nlen := by
     simpa using extract_lens acc la 0 nlen (by omega) (fun k hk => (hpre k (by omega)).1)
   have hdistE : acc.extract nlen (nlen + ndist) = lensOf la nlen ndist :=
@@ -284,15 +284,15 @@ theorem rdt_zero (st0 : State) (la : Array UInt16) (data : ByteArray) (a pos b n
   simp only [hz, beq_self_eq_true, ↓reduceIte]
   exact Returns.pure _ _ _
 
-theorem dynPost_work {st : State} {x : L16} {data out : ByteArray} {a Q : Nat} {Fr : Mem → Prop}
+theorem dynPost_work {st : State} {x : L16} {data out : ByteArray} {a Q B : Nat} {Fr : Mem → Prop}
     {Rs : Zlib.Result (Huffman × Huffman)} {r : Unit' × State} {mem : Mem}
-    (h : DynPost { st with work := x } data a out Q Fr Rs r mem) : DynPost st data a out Q Fr Rs r mem := by
+    (h : DynPost { st with work := x } data a out Q Fr B Rs r mem) : DynPost st data a out Q Fr B Rs r mem := by
   obtain ⟨res, st'⟩ := r
   cases res with
   | Ok => exact h
   | Err =>
     obtain ⟨h1, h2, h3, h4, h5⟩ := h
-    exact ⟨h1, h2, h3, fun t => let hS := h4 t; ⟨hS.he, hS.hfx, hS.ha⟩, h5⟩
+    exact ⟨h1, h2, h3, fun t => let hS := h4 t; ⟨⟨hS.1.he, hS.1.hfx, hS.1.ha⟩, hS.2⟩, h5⟩
 
 /-- `read_dynamic_tables` fails where `dynamicTables` errs, and otherwise ends
 where it does, whatever code length code the header gives. Where it fails, the
@@ -307,7 +307,7 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
     (hFi : ∀ mem, Fr mem → Piece data a P mem)
     (hF : data.size * 8 + 2 ^ 16 < F) :
     Reaches F («core:deflate/read_dynamic_tables» (seekIn st data a pos b) input) (Tbl Q 1450 (fun _ => none) Fr)
-      (DynPost st data a out Q Fr (dynamicTables ⟨data, w⟩ ⟨pos, out⟩)) := by
+      (DynPost st data a out Q Fr (pos + 7200) (dynamicTables ⟨data, w⟩ ⟨pos, out⟩)) := by
   have hpos : pos ≤ data.size * 8 := by have := hf.2.2.1; omega
   have hS : ∀ p b', Short st (seekIn st data a p b') := fun _ _ => ⟨rfl, rfl, ⟨la0, hl, hla⟩, ⟨wa0, hw, hwa⟩⟩
   rw [rdt_eq, dyn_spec data w pos out hpos]
@@ -320,7 +320,7 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
   rotate_left
   · simp only [h14, ↓reduceIte]
     refine Reaches.of_returns (Returns.pure _ _ (fun _ => True)) (fun _ _ => trivial)
-      (fun _ hm => ⟨rfl, rfl, hm.2.2.2.2, fun _ => hS _ _, ?_⟩)
+      (fun _ hm => ⟨rfl, rfl, hm.2.2.2.2, fun _ => ⟨hS _ _, by omega⟩, ?_⟩)
     by_cases h5 : data.size * 8 < pos + 5
     · exact ⟨_, _, by simp only [h5, ↓reduceIte]; rfl, fun _ => rfl⟩
     by_cases hm : lsb data pos 5 + 257 > 286
@@ -359,7 +359,7 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
   rotate_left
   · simp only [hcl, ↓reduceIte]
     exact Reaches.of_returns (Returns.pure _ _ (fun _ => True)) (fun _ _ => trivial) (fun _ hm => ⟨rfl, rfl,
-      hm.2.2.2.2, fun _ => hS _ _, _, _,
+      hm.2.2.2.2, fun _ => ⟨hS _ _, by omega⟩, _, _,
       by simp only [show data.size * 8 < pos + 14 + 3 * (x3 + 4) by omega, ↓reduceIte]; rfl, fun _ => rfl⟩)
   simp only [hcl, ↓reduceIte, show pos + 14 + 3 * (x3 + 4) = pos + 14 + (x3 + 4) * 3 by omega,
     show ¬ data.size * 8 < pos + 14 + (x3 + 4) * 3 by omega]
@@ -411,15 +411,16 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
     let st0 : State := { st with work := { repr := workArr lc 0 (cntOf lc 0 19) wa0 19, used := Int32.ofNat 288 } }
     refine Reaches.bind (lens_loop (lens_ctx_complete hC st0 data w input a P Q (x1 + 257 + (x2 + 1)) F
       (Tbl Q 1450 (tabOf 0 7 0 lc 0 19 wa0) Fr) hp hq he (fun m hm => ⟨hFi m hm.2.2.2.2, hm.2.2.2.1⟩) (by omega)
-      (by omega)) out _ (data.size * 8 - p2) (seekIn (stL st0 lc) data a p2 b3, Int32.ofNat 0, default)
-      ⟨p2, b3, lc, #[], data.size * 8 - p2 + 1, rfl, rfl, hf3, hlo3, hb3, hcla, rfl, by simp, by simp, by omega, rfl⟩
+      (by omega)) out _ (data.size * 8 - p2) (seekIn (stL st0 lc) data a p2 b3, Int32.ofNat 0, default) (pos + 7200)
+      ⟨p2, b3, lc, #[], data.size * 8 - p2 + 1, rfl, rfl, hf3, hlo3, hb3, hcla, rfl, by simp, by simp, by omega, rfl,
+        by simp; omega⟩
       (by omega)) ?_ mem hm
     rintro ⟨e, state', have', ret'⟩ mem' ⟨hout, hHm⟩
     rcases hout with ⟨rfl, hc, hmv, err, e', s', rfl, he', hle, hsh⟩ |
       ⟨rfl, p3, b4, la, acc, rfl, hf4, hlo4, hb4, hla4, hacc, hpre, hRs⟩
     · refine ⟨_, mem', rfl, hc, hmv, hHm.2.2.2.2, fun h => ?_, e', _, by rw [Dec.bind_run, he'], hle⟩
-      obtain ⟨la, p, b, hla, rfl⟩ := hsh h
-      exact ⟨rfl, rfl, ⟨la, rfl, hla⟩, ⟨_, rfl, by rw [workArr_size, hwa]⟩⟩
+      obtain ⟨⟨la, p, b, hla, rfl⟩, hB⟩ := hsh h
+      exact ⟨⟨rfl, rfl, ⟨la, rfl, hla⟩, ⟨_, rfl, by rw [workArr_size, hwa]⟩⟩, hB⟩
     · rw [Dec.bind_run, hRs]
       dsimp only
       simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte]
@@ -433,16 +434,17 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
     let st0 : State := { st with work := wa' }
     refine Reaches.bind (lens_loop (lens_ctx_empty st0 data w input a P Q (x1 + 257 + (x2 + 1)) F _
       (Tbl Q 1450 _ Fr) hp hq he (fun m hm => ⟨hFi m hm.2.2.2.2, hm.2.2.2.1⟩) (by simp) (by simp) (by omega)
-      (by omega)) out _ (data.size * 8 - p2) (seekIn (stL st0 lc) data a p2 b3, Int32.ofNat 0, default)
-      ⟨p2, b3, lc, #[], data.size * 8 - p2 + 1, rfl, rfl, hf3, hlo3, hb3, hcla, rfl, by simp, by simp, by omega, rfl⟩
+      (by omega)) out _ (data.size * 8 - p2) (seekIn (stL st0 lc) data a p2 b3, Int32.ofNat 0, default) (pos + 7200)
+      ⟨p2, b3, lc, #[], data.size * 8 - p2 + 1, rfl, rfl, hf3, hlo3, hb3, hcla, rfl, by simp, by simp, by omega, rfl,
+        by simp; omega⟩
       (by omega)) ?_ mem hm
     rintro ⟨e, state', have', ret'⟩ mem' ⟨hout, hHm⟩
     rcases hout with ⟨rfl, hc, hmv, err, -, -, rfl, -, -, hsh⟩ |
       ⟨rfl, p3, b4, la, acc, rfl, hf4, -, -, hla4, hacc, hpre, hRs⟩
     · refine ⟨_, mem', rfl, hc, hmv, hHm.2.2.2.2, fun h => ?_, e0, _, by rw [Dec.bind_run, hck],
         fun h' => absurd h' he0⟩
-      obtain ⟨la, p, b, hla, rfl⟩ := hsh h
-      exact ⟨rfl, rfl, ⟨la, rfl, hla⟩, ⟨wa0, hwa', hwa⟩⟩
+      obtain ⟨⟨la, p, b, hla, rfl⟩, hB⟩ := hsh h
+      exact ⟨⟨rfl, rfl, ⟨la, rfl, hla⟩, ⟨wa0, hwa', hwa⟩⟩, hB⟩
     · have h256 := readLens_dec0 _ _ #[] _ _ acc _ (by simp) hRs 256 (by omega)
       have hz : la[256]! = 0 := UInt16.toNat_inj.mp (by rw [(hpre 256 (by omega)).1, h256]; rfl)
       dsimp only

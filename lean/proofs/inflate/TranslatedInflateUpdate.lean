@@ -54,7 +54,7 @@ theorem Live.mono {base' T' : Nat} (h : Live fmt data c Q o base s mx w T pre E 
     Live fmt data c Q o base' s mx w T' pre E run0 X t out z mem := by
   rcases h with ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ |
     ⟨pos, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
-  · exact .inl ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12.1.mono hb hT hT', h12.2⟩
+  · exact .inl ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12.1, h12.2.1.mono hb hT hT', h12.2.2⟩
   · exact .inr ⟨pos, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15.mono hb hT hT'⟩
 
 theorem extract_tail (data : ByteArray) {d c : Nat} (h : d ≤ c) :
@@ -73,7 +73,7 @@ theorem Live.shift (h : Live fmt data c Q o base s mx w T pre E run0 X t out z m
     · obtain ⟨run1, hr, hS⟩ := Stop.shift (a - 1) h11 (by omega)
       refine ⟨a - 1, run1, by omega, hr, .inl ⟨a - (a - 1), bytes, by omega, by simp; omega,
         by rw [h3]; congr 1; omega, by rw [extract_tail data (by omega)]; exact h4, h5, h6, h7, h8, h9, h10, hS,
-        h12.1, fun st h => h12.2 _ (by rw [hr, h]; rfl)⟩⟩
+        by have := h12.1; simp; omega, h12.2.1, fun st h => h12.2.2 _ (by rw [hr, h]; rfl)⟩⟩
     · have he : data.extract 0 0 = .empty := ByteArray.extract_eq_empty_iff.mpr (by omega)
       refine ⟨0, run0, Nat.zero_le _, fun more => ?_, ?_⟩
       · rw [he]
@@ -116,7 +116,7 @@ theorem Live.keep {F : Nat} (h : Live fmt data c Q o base 0 mx w T .empty E run0
   have he : «core:deflate/core:deflate/Output::keep_window» z.output mem F =
       .ok (((), outWith o bytes (TranslatedInflateWindow.keptOf w out.size)), mem') := by
     rw [hout, Nat.zero_add]; exact e
-  rcases h with ⟨a, _, h1, h2, h3, h4, h5, h6, -, h8, h9, h10, h11, -, hsh⟩ |
+  rcases h with ⟨a, _, h1, h2, h3, h4, h5, h6, -, h8, h9, h10, h11, hN, -, hsh⟩ |
     ⟨pos, _, h1, h2, h3, h4, h5, h6, h7, h8, -, h10, h11, h12, h13, h14, -⟩
   · rw [hsplit] at h11
     obtain ⟨run1, hr, hS⟩ := Stop.drop h11 (by
@@ -125,7 +125,7 @@ theorem Live.keep {F : Nat} (h : Live fmt data c Q o base 0 mx w T .empty E run0
       · exact .inr (by rw [hxs, hk]; exact Nat.le_refl w))
     exact ⟨bytes, mem', run1, he, hr, .inl ⟨a, bytes, h1, h2, h3, h4, h5, h6, by rw [hxs, Nat.zero_add], h8, h9,
       by rw [hxs]; omega, Supported.tabs (Stop.supported (List.mem_singleton_self _)) hS hsz (hQ _ (tabs_held Q Sp C)),
-      hO', fun st h => hsh _ (by rw [hr, h]; rfl)⟩⟩
+      hN, hO', fun st h => hsh _ (by rw [hr, h]; rfl)⟩⟩
   · refine ⟨bytes, mem', fun _ => .ok () ⟨pos, out.extract (out.size - TranslatedInflateWindow.keptOf w out.size)
       out.size⟩, he, fun more => ?_, .inr ⟨pos, bytes, h1, fun _ => rfl, h3, h4, h5, h6, h7, h8,
         by rw [hxs, Nat.zero_add], h10, h11, by rw [hxs]; omega, h13, h14, hO'⟩⟩

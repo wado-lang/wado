@@ -166,7 +166,7 @@ theorem Fed.short {fmt : «core:deflate/Format»} {S : Run} {w : Nat} {E : List 
   obtain ⟨data, _, _, _, D, O, run, _, hP, _, _, _, hS, hL⟩ := h
   have := hS .empty
   rw [ByteArray.append_empty, hst] at this
-  rcases hL with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hsh⟩ | ⟨pos, _, hc, hrun, _, hlt, _, hnr, -⟩
+  rcases hL with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsh⟩ | ⟨pos, _, hc, hrun, _, hlt, _, hnr, -⟩
   · cases hr : run .empty with
     | ok _ st' => exact absurd hr (hsh st')
     | error _ _ => rw [hr] at this; cases this
