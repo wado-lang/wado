@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798795223301,
+  "lastUpdate": 1798799203710,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109309,6 +109309,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/036be5f6ea87df9c86051fcceea1a185b5fd45a0"
         },
         "date": 1798795222180,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3e1b7240bfee93f86d528d8891abe285e254e273",
+          "message": "Merge pull request #3467 from wado-lang/dependabot/npm_and_yarn/tools/webidl/npm-26b5782843\n\nchore(deps): Bump the npm group across 2 directories with 3 updates",
+          "timestamp": "2027-01-01T08:44:05Z",
+          "tree_id": "c09072dc13fbd6fb2a83adf95e4854ef70c27f01",
+          "url": "https://github.com/wado-lang/wado/commit/3e1b7240bfee93f86d528d8891abe285e254e273"
+        },
+        "date": 1798799202614,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
