@@ -1,0 +1,9 @@
+// A private inherent static whose bound the instance misses is not the one the
+// call reaches, so its visibility says nothing of the trait's static.
+use { Bag, Weigh } from "./sub/static_missed_bound_private_lib.wado";
+use lib from "./sub/static_missed_bound_private_lib.wado";
+
+test "a trait's static beside a private one the instance misses" {
+    assert Bag::<String>::weigh(4) == 4;
+    assert lib::Bag::<String>::weigh(5) == 5;
+}

@@ -31,8 +31,8 @@ use wado_compiler::ast::TodoMark;
 use wado_compiler::parallel::{STACK_SIZE, join_own_pool};
 use wado_compiler::world_registry::WorldSurface;
 use wado_compiler::{
-    CompileError, CompileFailure, CompilerHost, CompilerOptions, Diagnostic, InMemoryCompilerHost,
-    OptLevel,
+    CompileError, CompileFailure, CompilerHost, CompilerOptions, Diagnostic, EntryName,
+    InMemoryCompilerHost, OptLevel,
 };
 use wado_host::engine::{default_config, guest_store};
 use wado_host::fixture::FIXTURE_THREADS;
@@ -1009,6 +1009,10 @@ pub fn compile_source(source: &str) -> Result<wado_compiler::CompileResult, Comp
         .map_err(|_: CompileFailure| bail_to_compile_error(&host.diagnostics(), None))
 }
 
+fn entry_name(filename: &str) -> EntryName {
+    EntryName::of_host(Path::new(filename)).unwrap_or_else(|e| panic!("{filename}: {e}"))
+}
+
 /// Compile a file using filesystem host
 pub fn compile_file(path: &Path) -> Result<wado_compiler::CompileResult, CompileError> {
     compile_file_with_opts(path, OptLevel::default())
@@ -1041,7 +1045,7 @@ pub fn compile_source_with_opts(
         .block_on(wado_compiler::compile_with_host(
             source,
             &host,
-            Some(&filename),
+            entry_name(&filename),
             opt_level,
         ))
         .map_err(|_: CompileFailure| bail_to_compile_error(&host.diagnostics(), Some(&filename)))
@@ -1164,16 +1168,17 @@ fn compile_on(
     let filename = display_filename
         .map(std::borrow::Cow::Borrowed)
         .unwrap_or_else(|| path.to_string_lossy());
+    let entry = entry_name(&filename);
 
     let result = runtime()
         .block_on(async {
-            let invocations = run_local_generators(path, source, &filename, host)
+            let invocations = run_local_generators(path, source, &entry, host)
                 .await
                 .ok_or(())?;
             wado_compiler::compile_with_options(
                 source,
                 host,
-                Some(&filename),
+                entry,
                 CompilerOptions {
                     invocations,
                     ..options
@@ -1278,7 +1283,7 @@ pub async fn compile_file_async(
     let host = StubHost::new(base_path);
     let filename = path.to_string_lossy();
 
-    wado_compiler::compile_with_host(&source, &host, Some(&filename), opt_level)
+    wado_compiler::compile_with_host(&source, &host, entry_name(&filename), opt_level)
         .await
         .map_err(|_: CompileFailure| bail_to_compile_error(&host.diagnostics(), Some(&filename)))
 }

@@ -9,7 +9,7 @@ use lexopt::Arg::Value;
 use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
-use crate::compile::{Settled, load_nearest_manifest, load_source};
+use crate::compile::{Settled, entry_name, load_nearest_manifest, load_source};
 use crate::knobs::{CompileKnobOpt, CompileKnobs, DeveloperKnobOpt, GraphKnobOpt, GraphKnobs};
 
 pub struct LeanOptions {
@@ -182,7 +182,8 @@ pub async fn run(opts: LeanOptions) -> Result<(), CliExit> {
         .codegen_flags
         .insert(0, "no-contract-checks".to_string());
     // Diagnostics are already emitted by the host; signal silently on failure.
-    let result = wado_compiler::dump_with_options(&source, &host, Some(&opts.input), options, None)
+    let entry = entry_name(path).map_err(CliExit::error)?;
+    let result = wado_compiler::dump_with_options(&source, &host, entry, options, None)
         .await
         .map_err(|_bail| CliExit::silent_failure(1))?;
     // A compile that stopped before monomorphization, or rejected the program

@@ -313,6 +313,7 @@ fn field_schema_method_fn(
         def_id: None,
         visibility: Visibility::Public,
         is_export: false,
+        walks: false,
         is_cm_export: false,
         is_async: false,
         type_params: Vec::new(),

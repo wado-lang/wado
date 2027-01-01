@@ -110,6 +110,9 @@ impl TirRefVisitor for ForHeaders<'_, '_> {
             | TirStmtKind::Continue
             | TirStmtKind::LabeledBlock { .. }
             | TirStmtKind::VariadicForOf { .. } => {}
+            TirStmtKind::WalkLoop { .. } | TirStmtKind::LeaveWalk { .. } => {
+                unreachable!("`walk` runs before this phase")
+            }
         }
         self.walk_stmt(stmt);
     }

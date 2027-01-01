@@ -932,6 +932,7 @@ fn build_dispatch_wrapper_function(
         local_count: next_local,
         locals,
         address_taken_locals: IndexSet::default(),
+        walks: false,
         is_cm_binding: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
@@ -1155,11 +1156,22 @@ fn lower_dispatch_in_block(block: &mut TirBlock, env: &DispatchEnv, ctx: &mut Lo
 
 fn lower_dispatch_in_stmt(stmt: &mut TirStmt, env: &DispatchEnv, ctx: &mut LowerCtx) {
     match &mut stmt.kind {
-        TirStmtKind::Expr(value)
-        | TirStmtKind::Yield { value }
-        | TirStmtKind::TaskReturn { value } => {
+        TirStmtKind::Expr(value) | TirStmtKind::TaskReturn { value } => {
             lower_dispatch_in_expr(value, env, ctx);
         }
+        TirStmtKind::Yield {
+            value,
+            leave: block,
+        }
+        | TirStmtKind::WalkLoop {
+            call: value,
+            body: block,
+            ..
+        } => {
+            lower_dispatch_in_expr(value, env, ctx);
+            lower_dispatch_in_block(block, env, ctx);
+        }
+        TirStmtKind::LeaveWalk { .. } => {}
         TirStmtKind::Let { value, .. }
         | TirStmtKind::Return { value }
         | TirStmtKind::Break { value, .. } => {
@@ -1434,6 +1446,7 @@ impl TirRefVisitor for LocalIndexBound {
                 self.walk_pattern(pattern);
             }
             TirStmtKind::VariadicForOf { binding_local, .. } => self.note(*binding_local),
+            TirStmtKind::WalkLoop { lent, .. } => self.note(*lent),
             _ => {}
         }
         self.walk_stmt(stmt);
@@ -1797,8 +1810,20 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
             | TirStmtKind::LetDestructure { value, .. }
             // A `yield` and a `task return` deliver the result but stay in the
             // body.
-            | TirStmtKind::Yield { value }
+            | TirStmtKind::Yield { value, .. }
             | TirStmtKind::TaskReturn { value } => self.visit_expr(value),
+            TirStmtKind::Loop { .. }
+            | TirStmtKind::WalkLoop { .. }
+            | TirStmtKind::VariadicForOf { .. } => {
+                let (entry, body) = stmt.kind.as_loop_mut().expect("each is a loop");
+                if let Some(entry) = entry {
+                    self.visit_expr(entry);
+                }
+                self.scope.enter_loop();
+                self.visit_block(body);
+                self.scope.leave_loop();
+            }
+            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
             TirStmtKind::Let { value, .. }
             | TirStmtKind::Return { value }
             | TirStmtKind::Break { value, .. } => {
@@ -1807,17 +1832,6 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
                 }
             }
             TirStmtKind::Continue => {}
-            TirStmtKind::Loop { body } => {
-                self.scope.enter_loop();
-                self.visit_block(body);
-                self.scope.leave_loop();
-            }
-            TirStmtKind::VariadicForOf { iterable, body, .. } => {
-                self.visit_expr(iterable);
-                self.scope.enter_loop();
-                self.visit_block(body);
-                self.scope.leave_loop();
-            }
             TirStmtKind::LabeledBlock { label, block } => {
                 self.scope.enter_label(label);
                 self.visit_block(block);
@@ -2513,11 +2527,22 @@ fn rewrite_calls_in_block(block: &mut TirBlock, ctx: &RewriteCtx<'_>) {
 
 fn rewrite_calls_in_stmt(stmt: &mut TirStmt, ctx: &RewriteCtx<'_>) {
     match &mut stmt.kind {
-        TirStmtKind::Expr(value)
-        | TirStmtKind::Yield { value }
-        | TirStmtKind::TaskReturn { value } => {
+        TirStmtKind::Expr(value) | TirStmtKind::TaskReturn { value } => {
             rewrite_calls_in_expr(value, ctx);
         }
+        TirStmtKind::Yield {
+            value,
+            leave: block,
+        }
+        | TirStmtKind::WalkLoop {
+            call: value,
+            body: block,
+            ..
+        } => {
+            rewrite_calls_in_expr(value, ctx);
+            rewrite_calls_in_block(block, ctx);
+        }
+        TirStmtKind::LeaveWalk { .. } => {}
         TirStmtKind::Let { value, .. }
         | TirStmtKind::Return { value }
         | TirStmtKind::Break { value, .. } => {

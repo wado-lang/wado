@@ -79,6 +79,41 @@ impl LocSet {
         self.insert_word(loc / 64, 1 << (loc % 64)) != 0
     }
 
+    pub fn contains(&self, Loc(loc): Loc) -> bool {
+        match &self.repr {
+            Repr::Small(locs) => locs.binary_search(&loc).is_ok(),
+            Repr::Words { words, .. } => words
+                .binary_search_by_key(&(loc / 64), |&(i, _)| i)
+                .is_ok_and(|k| words[k].1 & 1 << (loc % 64) != 0),
+        }
+    }
+
+    /// Whether the two sets hold a location in common.
+    pub fn meets(&self, other: &LocSet) -> bool {
+        let (few, many) = if self.len() < other.len() {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        if let Repr::Small(locs) = &few.repr {
+            return locs.iter().any(|&loc| many.contains(Loc(loc)));
+        }
+        let mut theirs = many.words().peekable();
+        few.words().any(|(i, w)| {
+            while theirs.next_if(|&(j, _)| j < i).is_some() {}
+            theirs.peek().is_some_and(|&(j, v)| j == i && w & v != 0)
+        })
+    }
+
+    /// Add each location of `other`, holding its words where this set is empty.
+    pub fn union(&mut self, other: &LocSet) {
+        if self.is_empty() {
+            self.clone_from(other);
+        } else {
+            self.union_into(other, &mut LocSet::default());
+        }
+    }
+
     /// Add each location of `other`, and each one new here to `added`.
     pub fn union_into(&mut self, other: &LocSet, added: &mut LocSet) {
         if let (Repr::Words { words: ours, len }, Repr::Words { words: theirs, .. }) =
@@ -348,6 +383,36 @@ mod tests {
             expected.dedup();
             assert_eq!(indices(&out), expected);
             assert_eq!(out.len(), expected.len());
+        }
+    }
+
+    #[test]
+    fn meeting_and_membership_across_every_form() {
+        // Small and small, small and words, words and words, meeting at 210
+        // alone or not at all.
+        for (step_a, step_b) in [(30, 70), (1, 70), (70, 1), (2, 3)] {
+            let a = set((0..=210).step_by(step_a).skip(1));
+            let b = set((210..100_000).step_by(step_b));
+            assert!(a.meets(&b) && b.meets(&a));
+            let apart = set((211..100_000).step_by(step_b));
+            assert!(!a.meets(&apart) && !apart.meets(&a));
+            for n in 0..=300 {
+                assert_eq!(a.contains(Loc(n)), indices(&a).contains(&n));
+            }
+        }
+        assert!(!set([]).meets(&set(0..100)));
+    }
+
+    #[test]
+    fn a_union_leaves_the_other_as_it_was() {
+        for (ours, theirs) in [(0..0, 0..100), (0..50, 40..100), (0..5, 3..9)] {
+            let mut a = set(ours.clone());
+            let b = set(theirs.clone());
+            a.union(&b);
+            assert!(a.insert(Loc(1000)));
+            let expected = ours.start.min(theirs.start)..theirs.end;
+            assert_eq!(indices(&a), expected.chain([1000]).collect::<Vec<u32>>());
+            assert_eq!(indices(&b), theirs.collect::<Vec<u32>>());
         }
     }
 

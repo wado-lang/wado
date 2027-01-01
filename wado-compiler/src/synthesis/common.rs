@@ -1073,6 +1073,7 @@ pub fn make_synthetic_free_function(
         local_count,
         locals,
         address_taken_locals: address_taken,
+        walks: false,
         is_cm_binding: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,

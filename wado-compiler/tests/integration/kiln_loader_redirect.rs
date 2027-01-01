@@ -12,7 +12,7 @@ use wado_compiler::{
 /// shape of `Engine::snapshot`'s build path.
 fn build_with_invocations(
     source: &str,
-    filename: &str,
+    filename: &'static str,
     host: &impl CompilerHost,
     invocations: InvocationIndex,
 ) -> Semantics {

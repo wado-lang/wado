@@ -1,0 +1,32 @@
+// A walk that yields by `&mut` lends each place to be written.
+
+struct Named { n: i32, name: String }
+
+fn each<T>(xs: &mut List<T>) -> yield &mut T {
+    for let x of &mut xs { yield &mut x; }
+}
+
+fn twice(n: &mut i32) -> yield &mut i32 {
+    yield &mut n;
+    yield &mut n;
+}
+
+test "structs, in place" {
+    let mut xs: List<Named> = [Named { n: 1, name: "a" }, Named { n: 2, name: "b" }];
+    for let x of each(&mut xs) { x.n += 10; x.name.push_str("!"); }
+    assert xs[0].n == 11 && xs[1].name == "b!";
+}
+
+test "scalars, a `break` included" {
+    let mut xs: List<i32> = [1, 2];
+    for let x of each(&mut xs) { x *= 2; }
+    assert xs == [2, 4] as List<i32>;
+    for let x of each(&mut xs) { x *= 2; break; }
+    assert xs == [4, 4] as List<i32>;
+}
+
+test "one place, twice" {
+    let mut n = 1;
+    for let x of twice(&mut n) { x += 1; }
+    assert n == 3;
+}

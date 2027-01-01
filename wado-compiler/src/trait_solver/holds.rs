@@ -1800,24 +1800,15 @@ fn reached_by(
     }
     any_of(
         program
-            .impls_for(trait_, ty)
-            .filter(|(_, def)| at_self(program, def, trait_, origins))
+            .impls_from(origins, trait_, ty)
+            .filter(|(_, def)| at_self(program, def))
             .map(|(_, def)| reaches_target(program, asking.clone(), def, ty)),
     )
 }
 
-/// Whether `def` is an impl of `trait_` at its defaults from one of `origins`,
-/// targeting a declaration.
-pub(super) fn at_self(
-    program: &Program,
-    def: &ImplDef,
-    trait_: TraitDeclId,
-    origins: &[ImplOrigin],
-) -> bool {
-    def.trait_ == Some(trait_)
-        && origins.contains(&def.origin)
-        && matches!(def.target, SolverType::Decl(..))
-        && at_defaults(program, def)
+/// Whether `def` targets a declaration, at its trait's defaults.
+pub(super) fn at_self(program: &Program, def: &ImplDef) -> bool {
+    matches!(def.target, SolverType::Decl(..)) && at_defaults(program, def)
 }
 
 /// The trait `ty` has none of, whatever answers it: `Ord`, where a written `eq`
@@ -1986,8 +1977,8 @@ fn comparison_row_at(
     };
     let written = |trait_| -> Verdict<ImplId> {
         let mut reaching = Vec::new();
-        for (id, def) in program.impls_for(trait_, ty) {
-            if !at_self(program, def, trait_, &[ImplOrigin::Written]) {
+        for (id, def) in program.impls_from(&[ImplOrigin::Written], trait_, ty) {
+            if !at_self(program, def) {
                 continue;
             }
             match reaches_target(program, asking.clone(), def, ty) {

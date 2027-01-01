@@ -16,6 +16,7 @@ use crate::elaborator::call::DefaultTypeBinding;
 use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
 use crate::elaborator::sem::types::{ClosureLend, LendReason};
+use crate::elaborator::sig::HandsOver;
 use crate::elaborator::trait_query::BoundUnmet;
 use crate::elaborator::typecheck::LendHint;
 use crate::elaborator::tysys::TypeSystem;
@@ -1692,12 +1693,18 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// A method that lends its result where the trait's declaration returns it,
-    /// or the other way round.
-    LendsUnlikeTrait {
+    /// A call of a walk that is not what a `for` iterates.
+    WalkOutsideFor {
+        span: Span,
+    },
+
+    /// A method that hands its result over another way than the trait's
+    /// declaration does.
+    HandsOverUnlikeTrait {
         trait_name: String,
         method_name: String,
-        lends: bool,
+        expected: HandsOver,
+        found: HandsOver,
         span: Span,
     },
 
@@ -3532,8 +3539,8 @@ impl TypeError {
                     ),
                     ReturnKeyword::Yield => (
                         Code::ProjectionInvalid,
-                        "a projection, a function whose return type is a `&` or `&mut`",
-                        "each path ends past its `yield`",
+                        "a function whose result is a `&` or `&mut`",
+                        "lend the place with `yield` instead",
                     ),
                     ReturnKeyword::Return => {
                         unreachable!("a body that delivers with `return` takes it and `?`")
@@ -3566,16 +3573,27 @@ impl TypeError {
                     *span,
                 ),
             },
-            TypeError::LendsUnlikeTrait {
+            TypeError::WalkOutsideFor { span } => (
+                Code::ProjectionInvalid,
+                "a walk is called where a `for` walks it, and nowhere else".to_string(),
+                *span,
+            ),
+            TypeError::HandsOverUnlikeTrait {
                 trait_name,
                 method_name,
-                lends,
+                expected,
+                found,
                 span,
             } => {
-                let (does, declares) = if *lends {
-                    ("lends its result", "returns it")
-                } else {
-                    ("returns its result", "lends it")
+                let does = match found {
+                    HandsOver::Returned => "returns its result",
+                    HandsOver::Lent => "lends its result",
+                    HandsOver::Each => "yields each result",
+                };
+                let declares = match expected {
+                    HandsOver::Returned => "returns it",
+                    HandsOver::Lent => "lends it",
+                    HandsOver::Each => "yields each",
                 };
                 (
                     Code::ProjectionInvalid,
@@ -4011,6 +4029,8 @@ pub(super) struct FunctionContext {
     /// The keyword the body hands its result over with: `resume` in a method of
     /// an `impl Effect for Type` block, `yield` in a projection.
     pub(super) delivers: ReturnKeyword,
+    /// Whether the body is a walk's, which a bare `return` ends.
+    pub(super) walks: bool,
     /// One per-function serial behind every name a desugaring step mints: an
     /// `assert` label, a `for` body, an iterator local, a template's holes. Read
     /// through [`FunctionContext::fresh_serial`].
@@ -4326,6 +4346,7 @@ impl FunctionContext {
             active_labels: Vec::new(),
             function_name,
             delivers: ReturnKeyword::Return,
+            walks: false,
             next_internal: 0,
             for_continue_labels: Vec::new(),
             must_bind: None,
@@ -4370,6 +4391,7 @@ impl FunctionContext {
             function_name,
             // A closure returns, in a handler method and in a projection too.
             delivers: ReturnKeyword::Return,
+            walks: false,
             next_internal: 0,
             for_continue_labels: Vec::new(),
             must_bind: None,

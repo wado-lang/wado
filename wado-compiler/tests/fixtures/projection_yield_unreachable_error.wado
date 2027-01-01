@@ -1,0 +1,22 @@
+// A `yield` inside an expression is an error whether or not a path reaches it.
+
+struct Row { cells: List<i32> }
+
+impl Row {
+    fn first(&self) -> &i32 {
+        yield &self.cells[0];
+        loop {}
+        let n = if true { yield &self.cells[1]; 1 } else { 2 };
+    }
+}
+
+test {
+    let row = Row { cells: [1, 2] };
+    let _ = row.first();
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":9:27: analysis error: a `yield` cannot stand inside an expression whose value is used"
+}

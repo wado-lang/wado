@@ -20,7 +20,9 @@ use wado_compiler::kiln::{
 use wado_compiler::pgo::{self, Profile};
 use wado_compiler::remote::is_remote;
 use wado_compiler::world_registry::{DEFAULT_WORLD, TEST_WORLD};
-use wado_compiler::{CodegenFlags, CompilerHost as _, Diagnostic, LogLevel, Logger, wit_bundle};
+use wado_compiler::{
+    CodegenFlags, CompilerHost as _, Diagnostic, EntryName, LogLevel, Logger, wit_bundle,
+};
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, RootLock, keyed_lib_entry, normalize_path, relative_path,
 };
@@ -412,6 +414,7 @@ pub(crate) async fn try_compile_with_run_cache(
     memory: Option<&Arc<MemoryGate>>,
 ) -> Result<wado_compiler::CompileResult, TryCompileError> {
     let path = Path::new(filename);
+    let entry = entry_name(path).map_err(TryCompileError::reported)?;
 
     let source = Disk.read(path).map_err(|e| {
         TryCompileError::reported(format!("Error reading '{}': {e}", path.display()))
@@ -450,7 +453,7 @@ pub(crate) async fn try_compile_with_run_cache(
     let options = compiler_options(path, flags, pipeline_outcome.invocations, &host)
         .map_err(TryCompileError::reported)?;
 
-    wado_compiler::compile_with_options(&source, &host, Some(filename), options)
+    wado_compiler::compile_with_options(&source, &host, entry, options)
         .await
         .map_err(|failure| TryCompileError {
             is_todo_module: failure.is_todo_module,
@@ -1193,7 +1196,7 @@ pub(crate) type Settled = IndexSet<String>;
 /// nothing new. `own` is the entry's package.
 pub(crate) async fn walk_acquiring(
     entry_file: &Path,
-    entry_identity: Option<&str>,
+    entry_identity: Option<&EntryName>,
     manifest_root: &Path,
     own: &ClausePackage,
     host: &FilesystemCompilerHost,
@@ -1237,7 +1240,7 @@ pub(crate) async fn walk_acquiring(
 /// through one identical setup.
 async fn prepare_kiln(
     entry_file: &Path,
-    entry_identity: Option<&str>,
+    entry_identity: Option<&EntryName>,
     host: &FilesystemCompilerHost,
     run: &KilnRun,
     settled: &mut Settled,
@@ -1485,7 +1488,7 @@ pub(crate) async fn maybe_run_pipeline(
 /// `entry_identity` rather than by its path, past the modules in `settled`.
 pub(crate) async fn maybe_run_pipeline_for(
     entry_file: &Path,
-    entry_identity: Option<&str>,
+    entry_identity: Option<&EntryName>,
     host: &FilesystemCompilerHost,
     no_cache: bool,
     project: Option<manifest::ProjectManifest>,
@@ -1513,7 +1516,7 @@ pub(crate) async fn run_member_pipeline(
     // The walk names what the member imports from the member's directory, so
     // the host placing those modules in packages must stand there too.
     let member_dir = file.parent().expect("a member names a file");
-    let identity = package.member_identity(member);
+    let identity = package.member_entry(member);
     let outcome = Box::pin(maybe_run_pipeline_for(
         file,
         Some(&identity),
@@ -1532,7 +1535,7 @@ pub(crate) async fn run_member_pipeline(
 /// walk finds none. `settled` ends holding the modules the last walk reached.
 async fn generate(
     entry_file: &Path,
-    entry_identity: Option<&str>,
+    entry_identity: Option<&EntryName>,
     host: &FilesystemCompilerHost,
     run: &KilnRun,
     settled: &mut Settled,
@@ -1607,6 +1610,15 @@ pub(crate) async fn build_load(
     Ok((host, outcome.invocations))
 }
 
+/// What a compile calls the entry module at `path`.
+///
+/// # Errors
+///
+/// `path` spells no Wado path.
+pub(crate) fn entry_name(path: &Path) -> Result<EntryName, String> {
+    EntryName::of_host(path).map_err(|reason| format!("{}: {reason}", path.display()))
+}
+
 /// The source of the entry module `path` names.
 ///
 /// # Errors
@@ -1668,7 +1680,7 @@ pub(crate) fn pipeline_exit(error: PipelineError, subcommand: &str) -> CliExit {
 /// an empty index when the generator declares none.
 pub(crate) async fn run_nested_pipeline(
     entry_file: &Path,
-    entry_identity: &str,
+    entry_identity: &EntryName,
     host: &FilesystemCompilerHost,
     outer: &KilnRun,
 ) -> Result<wado_compiler::kiln::InvocationIndex, PipelineError> {
@@ -1860,18 +1872,27 @@ pub fn empty_manifest() -> wado_manifest::Manifest {
 /// whether the entry is compiled on its own behalf or as a generator.
 async fn collect_inline_invocations_for_entry_with_identities(
     entry_file: &Path,
-    entry_identity: Option<&str>,
+    entry_identity: Option<&EntryName>,
     manifest_root: &Path,
     own: &ClausePackage,
     host: &FilesystemCompilerHost,
     settled: &mut Settled,
     redirects: &wado_compiler::kiln::InvocationIndex,
 ) -> Harvested {
-    // The identity must be byte-identical to the name the compile that follows
-    // gives its entry, since that is what the loader interns the redirect under.
-    let entry_identity = entry_identity
-        .map(str::to_string)
-        .unwrap_or_else(|| entry_file.to_string_lossy().to_string());
+    // The identity must be the name the compile that follows gives its entry,
+    // since that is what the loader interns the redirect under.
+    let entry_identity = match entry_identity
+        .cloned()
+        .map_or_else(|| entry_name(entry_file), Ok)
+    {
+        Ok(identity) => identity,
+        Err(refused) => {
+            return Harvested {
+                unread: vec![refused],
+                ..Harvested::default()
+            };
+        }
+    };
     let entry_key = relative_path(&absolute(manifest_root), &absolute(entry_file));
     // An unreadable entry harvests nothing; the compile that follows reports it.
     let Ok(entry_source) = Disk.read(entry_file) else {

@@ -576,6 +576,13 @@ impl TirRefVisitor for Walk<'_> {
             TirStmtKind::Loop { body } | TirStmtKind::LabeledBlock { block: body, .. } => {
                 self.maybe_block(body);
             }
+            TirStmtKind::WalkLoop { call, lent, body } => {
+                self.visit_expr(call);
+                self.maybe(|walk| {
+                    walk.take(*lent, call);
+                    walk.visit_block(body);
+                });
+            }
             _ => self.walk_stmt(stmt),
         }
     }

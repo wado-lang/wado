@@ -1,0 +1,67 @@
+// Leaving the use of a lent place finishes the projection before what it was
+// lent from drops, and after what the use declared does.
+
+global mut LOG: String = "";
+
+affine struct Guard { n: i32, held: Option<i32> = Option::Some(3), uses: i32 = 0 }
+
+impl Drop for Guard {
+    fn drop(self) { LOG.push_str(`drop${self.n}/${self.uses};`); }
+}
+
+impl Guard {
+    fn lend(&mut self) -> &mut Option<i32> {
+        yield &mut self.held;
+        self.uses += 1;
+        LOG.push_str("fin;");
+    }
+}
+
+fn by_return() -> i32 {
+    let mut g = Guard { n: 7 };
+    match g.lend() {
+        Some(x) => {
+            let _inner = Guard { n: 1 };
+            return x;
+        },
+        null => { return 0; }
+    }
+}
+
+fn by_break(leaves: bool) {
+    loop {
+        let mut g = Guard { n: 7 };
+        if let Some(_) = g.lend() {
+            if leaves { break; }
+            LOG.push_str("on;");
+        }
+        break;
+    }
+}
+
+fn nested() -> i32 {
+    let mut a = Guard { n: 1 };
+    if let Some(x) = a.lend() {
+        let mut b = Guard { n: 2 };
+        if let Some(y) = b.lend() { return x + y; }
+    }
+    return 0;
+}
+
+test {
+    assert by_return() == 3;
+    assert LOG == "drop1/0;fin;drop7/1;";
+}
+
+test {
+    by_break(true);
+    assert LOG == "fin;drop7/1;";
+    LOG = "";
+    by_break(false);
+    assert LOG == "on;fin;drop7/1;";
+}
+
+test {
+    assert nested() == 6;
+    assert LOG == "fin;drop2/1;fin;drop1/1;";
+}

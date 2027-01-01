@@ -1,0 +1,41 @@
+// A walk is handed its arguments as any call is: evaluated once and in order,
+// its lends started once all are, and a default reading an earlier parameter.
+
+fn both(a: &i32, n: i32) -> yield &i32 { yield &a; yield &n; }
+
+fn bump(n: &mut i32) -> i32 { n += 1; return n; }
+
+test {
+    let mut m = 1;
+    let mut seen: List<i32> = [];
+    for let x of both(&m, bump(&mut m)) { seen.push(x); }
+    assert seen == [2, 2] as List<i32>;
+}
+
+affine struct Bag { items: List<i32> }
+
+global mut DROPS: i32 = 0;
+
+impl Drop for Bag {
+    fn drop(self) { DROPS += 1; }
+}
+
+impl Bag {
+    fn len(&self) -> i32 { return self.items.len(); }
+    fn front(&self, count: i32 = self.len()) -> yield &i32 {
+        for let i of 0..<count { yield &self.items[i]; }
+    }
+}
+
+test {
+    let mut sum = 0;
+    for let x of (Bag { items: [1, 2, 3] }).front() {
+        assert DROPS == 0;
+        sum += x;
+    }
+    assert sum == 6 && DROPS == 1;
+    let bag = Bag { items: [4, 5] };
+    for let x of bag.front() { sum += x; }
+    for let x of bag.front(1) { sum += x; }
+    assert sum == 19;
+}

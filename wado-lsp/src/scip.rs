@@ -764,7 +764,7 @@ mod tests {
     }
 
     /// The document of `source` at `path`, indexed from `root`.
-    async fn doc_at(path: &str, source: &str, root: &str) -> ScipDocument {
+    async fn doc_at(path: &'static str, source: &str, root: &str) -> ScipDocument {
         let host = in_memory_host(&[(path, source)]);
         let sem = wado_compiler::semantics(source, &host, Some(path)).await;
         let uri = format!("file://{path}");

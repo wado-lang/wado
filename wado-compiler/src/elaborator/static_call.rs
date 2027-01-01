@@ -19,13 +19,14 @@ use super::call::InheritedStatic;
 use super::callee::StaticMethodRef;
 use super::infer_hole::Obligation;
 use super::method_call::{MethodSignatureFacts, StaticReceiver, primitive_receiver_type};
-use super::method_lookup::narrow_to_reaching;
+use super::method_lookup::{BlockFit, narrow_to_reaching};
+use super::named_method::ChainLink;
 use super::scope::Scope;
 use super::sem::types::CalleeParams;
 use super::sig::MethodSig;
 use super::solver_bridge::{ImplAsk, Ordered};
 use super::synth::ArgClass;
-use super::trait_env::{ImplMethodEntry, ImplTargetKey};
+use super::trait_env::ImplTargetKey;
 use super::trait_query::DerivedAt;
 use super::types::{OverloadedCallForm, TraitMethodMatch, TypeError};
 use super::tysys::TypeSystem;
@@ -331,17 +332,29 @@ impl Candidate {
 struct StaticOwner {
     /// The link, at its type where the call knows the head's.
     receiver: ReceiverId,
+    /// The link at the instance the walk read, and how its blocks had to fit
+    /// that instance to answer.
+    written: ReceiverId,
+    fit: BlockFit,
     /// The spelled head's type, where the owner is a link below it.
     head: Option<TypeId>,
-    /// The link's type as the chain declares it, below the head: the instance
-    /// whose impls own the name where the call knows no type.
-    declared: Option<TypeId>,
     /// Where no link answers the name and the owner is the head: the nearest
     /// link that left traits out of scope, which the report names.
     nearest: Option<(ReceiverId, Vec<Candidate>)>,
 }
 
 impl StaticOwner {
+    /// The spelled head of `query` itself.
+    fn at_head(query: &StaticQuery<'_>, fit: BlockFit) -> Self {
+        Self {
+            receiver: query.receiver.clone(),
+            written: query.receiver.clone(),
+            fit,
+            head: None,
+            nearest: None,
+        }
+    }
+
     /// `query` asked of this link. The receiver's arguments stay: they are the
     /// declaring block's, which the call settled at the link that owns it.
     fn query<'q>(&'q self, query: &StaticQuery<'q>) -> StaticQuery<'q> {
@@ -519,7 +532,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// ask its own question.
     pub(super) fn resolve_static_callee(&mut self, query: StaticQuery<'_>) -> StaticLookup {
         let owner = self.static_owner(&query);
-        let offer = self.link_offer(&owner.query(&query));
+        let offer = self.link_offer(&owner.query(&query), &owner.written, owner.fit);
         // The arguments and the expected type read the head as the owner, and a
         // callee the owner declares reads the owner as the spelled head; no
         // other link is rewritten either way (`spec-types`, "Method Signature
@@ -576,80 +589,94 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The link of the newtype chain `query`'s receiver heads that the call
-    /// belongs to: the first, from the head down, whose own impls, cases or
-    /// derivations, or blankets whose bounds hold there, answer the name; else
-    /// the head. Read without the arguments, and at the instance the spelling
-    /// wrote and the chain declares rather than one the call infers, so every
-    /// site asking reads one owner, the one the resolution then selects in. An
-    /// impl on another instance of a link answers nothing there. A link the
-    /// name reaches owns the call even where no declaration there admits the
+    /// belongs to: the first, from the head down, whose cases, derivations or
+    /// impls that apply there answer the name; else the first with an impl
+    /// whose bounds alone are missed, for the call to report; else the head.
+    /// Read without the arguments, and at the instance the spelling wrote and
+    /// the chain declares rather than one the call infers, so every site asking
+    /// reads one owner, the one the resolution then selects in. An impl on
+    /// another instance of a link answers nothing there. A link the name
+    /// reaches owns the call even where no declaration there admits the
     /// arguments (`spec-types`, "Inherited Associated Functions and Traits").
     fn static_owner(&mut self, query: &StaticQuery<'_>) -> StaticOwner {
-        let at_head = || StaticOwner {
-            receiver: query.receiver.clone(),
-            head: None,
-            declared: None,
-            nearest: None,
-        };
-        let mut owner = at_head();
-        let mut nearest = None;
-        loop {
-            let written_at = owner.receiver.at_type(owner.receiver.ty.or(owner.declared));
-            let written = StaticQuery {
-                receiver: &written_at,
-                receiver_args: &[],
-                ..*query
-            };
-            let out_of_scope = match self.link_offer(&written) {
-                // Whether a link derives the name is its declaration's to
-                // say: an instance still open in the head's parameters cannot.
-                LinkOffer::Nothing { .. }
-                    if self
-                        .derived_callee(&StaticQuery {
-                            receiver: &owner.receiver.at_type(None),
+        for fit in BlockFit::OF_CALL {
+            let mut link = ChainLink::head(query.receiver);
+            let mut below = false;
+            let mut nearest = None;
+            loop {
+                let at_instance = link.at_instance();
+                let written = StaticQuery {
+                    receiver: &at_instance,
+                    receiver_args: &[],
+                    ..*query
+                };
+                let owns = match self.link_offer(&written, &at_instance, fit) {
+                    LinkOffer::NotStatic | LinkOffer::Candidates { .. } | LinkOffer::Derived(_) => {
+                        true
+                    }
+                    LinkOffer::Nothing { out_of_scope } => {
+                        if nearest.is_none() && !out_of_scope.is_empty() {
+                            nearest = Some((link.receiver.clone(), out_of_scope));
+                        }
+                        // Whether a link derives the name is its declaration's
+                        // to say: an instance still open in the head's
+                        // parameters cannot.
+                        self.derived_callee(&StaticQuery {
+                            receiver: &link.receiver.at_type(None),
                             ..written
                         })
-                        .is_some() =>
-                {
-                    return owner;
+                        .is_some()
+                    }
+                };
+                if owns {
+                    return StaticOwner {
+                        receiver: link.receiver,
+                        written: at_instance,
+                        fit,
+                        head: query.receiver.ty.filter(|_| below),
+                        nearest: None,
+                    };
                 }
-                LinkOffer::Nothing { out_of_scope } => out_of_scope,
-                LinkOffer::NotStatic | LinkOffer::Candidates { .. } | LinkOffer::Derived(_) => {
-                    return owner;
-                }
-            };
-            if nearest.is_none() && !out_of_scope.is_empty() {
-                nearest = Some((owner.receiver.clone(), out_of_scope));
+                let Some(next) = self.link_below(&link) else {
+                    break;
+                };
+                link = next;
+                below = true;
             }
-            // A newtype reaches what it wraps, one link of a chain at a time,
-            // so a link's own impls answer before its base's. Read from the
-            // alias's declaration, since a namespaced `lib::Q::twice()` leaves
-            // the caller's frame no `Q` to look one up by. With no link owning
-            // the name, the call stays the head's.
-            let Some((link_key, declared)) = self.newtype_link_target(&owner.receiver.key) else {
+            if nearest.is_some() {
                 return StaticOwner {
                     nearest,
-                    ..at_head()
+                    ..StaticOwner::at_head(query, fit)
                 };
-            };
-            let link_type = owner
-                .receiver
-                .ty
-                .and_then(|ty| self.tysys.type_table.borrow().get_newtype_base(ty));
-            // A link keyed by no declaration (`&Point`) is told apart from the
-            // key's other blocks by its whole type alone, which the chain
-            // writes where the call knows none.
-            let shaped = link_key.decl().is_none().then_some(declared);
-            owner.head = query.receiver.ty;
-            owner.declared = Some(declared);
-            owner.receiver =
-                ReceiverId::keyed(link_key, link_type.or(owner.receiver.ty).or(shaped));
+            }
         }
+        // With no link owning the name, the call stays the head's.
+        StaticOwner::at_head(query, BlockFit::Reaches)
     }
 
-    /// Every declaration of `query`'s method its receiver supplies, its own and
-    /// its traits', split into those the call reaches and those whose trait is
-    /// out of its scope.
+    /// What the trait impls of the link owning `query`'s call offer its name,
+    /// by block, with that link. `None` where the link answers it otherwise: a
+    /// declaration of its own, a case, or a derivation.
+    pub(super) fn trait_offers(
+        &mut self,
+        query: &StaticQuery<'_>,
+    ) -> Option<(ReceiverId, Vec<(DefId, Selector, TypeId)>)> {
+        let owner = self.static_owner(query);
+        let LinkOffer::Candidates { reached, .. } =
+            self.link_offer(&owner.query(query), &owner.written, owner.fit)
+        else {
+            return None;
+        };
+        let offers: Option<Vec<_>> = reached
+            .into_iter()
+            .map(|c| Some((c.supply?.impl_def, c.selector, c.return_type)))
+            .collect();
+        Some((owner.receiver, offers?))
+    }
+
+    /// Every declaration of `query`'s method its receiver supplies from a block
+    /// fitting `written` as `fit` asks, its own and its traits', split into
+    /// those the call reaches and those whose trait is out of its scope.
     ///
     /// A qualified spelling names a trait, so the receiver's own declaration
     /// is not what it asks for.
@@ -657,14 +684,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &self,
         query: &StaticQuery<'_>,
         declaring_args: &[TypeId],
+        written: &ReceiverId,
+        fit: BlockFit,
     ) -> (Vec<Candidate>, Vec<Candidate>) {
         let receiver = query.receiver;
         let mut candidates = if query.required_trait.is_some() {
             Vec::new()
         } else {
-            self.own_candidates(&receiver.key, query.method_name, declaring_args)
+            self.own_candidates(receiver, query.method_name, declaring_args)
         };
         candidates.extend(self.trait_candidates(receiver, query.method_name, declaring_args));
+        let written_args = (self.tysys)
+            .receiver_declaring_args(written.ty, &[], written.key.decl())
+            .unwrap_or_default();
+        candidates.retain(|c| match &c.supply {
+            Some(supply) => self.block_fits(supply.impl_def, Some(&written_args), fit),
+            None => self.declaration_fits(c.method_id, &written_args, fit),
+        });
         candidates.extend(self.blanket_candidates(query.method_name, receiver.ty));
         // As a method call's, a trait's declarations answer only where the
         // trait is in scope (WEP 2026-09-01, "Scope"). A qualified spelling
@@ -684,23 +720,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             return (candidates, Vec::new());
         }
-        let frame = self.frame_module();
-        let resolutions = &self.tysys.resolutions;
-        candidates.into_iter().partition(|c| {
-            c.supply
-                .as_ref()
-                .is_none_or(|s| resolutions.decl_in_scope(frame, s.trait_decl))
-        })
+        candidates
+            .into_iter()
+            .partition(|c| (c.supply.as_ref()).is_none_or(|s| self.answers_unqualified(s.impl_def)))
     }
 
-    /// What `query`'s receiver offers its name, read without the arguments.
-    fn link_offer(&mut self, query: &StaticQuery<'_>) -> LinkOffer {
+    /// What `query`'s receiver offers its name, read without the arguments, in
+    /// the blocks that fit it at `written`, the instance the spelling gives, as
+    /// `fit` asks. A bound is never read at the instance the call infers, which
+    /// some spellings of one call know sooner than others.
+    fn link_offer(
+        &mut self,
+        query: &StaticQuery<'_>,
+        written: &ReceiverId,
+        fit: BlockFit,
+    ) -> LinkOffer {
         let key = &query.receiver.key;
         let declaring_args = self
             .tysys
             .receiver_declaring_args(query.receiver.ty, query.receiver_args, key.decl())
             .unwrap_or_default();
-        let (reached, out_of_scope) = self.link_candidates(query, &declaring_args);
+        let (reached, out_of_scope) = self.link_candidates(query, &declaring_args, written, fit);
 
         // A case or member the receiver declares is written on the type, and
         // shadows a static it only *inherits*: its own arm builds the
@@ -887,26 +927,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         (owner.receiver.key != *key).then_some(owner.receiver)
     }
 
-    /// The index entry of the inherent `method_name` a call on `receiver`
-    /// reaches: at the link owning the static, in the block written for the
-    /// instance the call names: `receiver_args` where it inferred them, else
-    /// the receiver's own. Blocks for two instances of one generic type share
-    /// a key, and each declares a visibility of its own.
-    pub(super) fn reached_static_entry(
+    /// The inherent static `method_name` a call on `receiver` reaches: at the
+    /// link owning the static, in the block that applies to the instance the
+    /// call names: `receiver_args` where it inferred them, else the receiver's
+    /// own. Blocks for two instances of one generic type share a key, and each
+    /// declares a visibility of its own.
+    pub(super) fn reached_inherent_static(
         &mut self,
         receiver: &ReceiverId,
         receiver_args: &[TypeId],
         method_name: &str,
-    ) -> Option<&ImplMethodEntry> {
+    ) -> Option<DefId> {
         let owner = self
             .newtype_static_link(receiver, method_name)
             .unwrap_or_else(|| receiver.clone());
-        let instance = self
-            .tysys
+        let args = (self.tysys)
             .receiver_declaring_args(owner.ty, receiver_args, owner.key.decl())
             .unwrap_or_default();
-        self.impl_method_entries(&owner.key, method_name)
-            .find(|entry| self.declaration_reaches(entry.method_id, &instance))
+        self.inherent_entries(&owner, &args, method_name, BlockFit::Applies)
+            .find(|entry| !entry.has_self)
+            .map(|entry| entry.method_id)
     }
 
     /// The key of the link a static named `method_name` on `receiver` belongs
@@ -918,21 +958,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> ImplTargetKey {
         self.newtype_static_target(receiver, method_name)
             .unwrap_or_else(|| receiver.key.clone())
-    }
-
-    /// The link of the newtype `head`'s chain that `owner` declares, where the
-    /// call knows `head`'s type, and `arg_types` as
-    /// [`Self::at_inherited_base`] reads them there.
-    pub(super) fn at_owner_link(
-        &self,
-        head: &ReceiverId,
-        owner: &ImplTargetKey,
-        arg_types: &[TypeId],
-    ) -> (Option<TypeId>, Vec<TypeId>) {
-        let link = owner.decl();
-        let link_type = (head.ty).map(|ty| self.tysys.type_table.borrow().inherited_base(ty, link));
-        let (at_link, _) = self.at_inherited_base(head.key.decl(), link, arg_types, None);
-        (link_type, at_link)
     }
 
     /// The arguments and the expected result of a static the newtype `newtype`
@@ -1115,16 +1140,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// a `resource`'s statics, and one it inherits along its chain.
     fn own_candidates(
         &self,
-        key: &ImplTargetKey,
+        receiver: &ReceiverId,
         method_name: &str,
         receiver_args: &[TypeId],
     ) -> Vec<Candidate> {
+        let key = &receiver.key;
         let inherent = self
-            .impl_method_entries(key, method_name)
-            .filter(|entry| entry.inherent)
-            .map(|entry| entry.method_id)
-            .filter(|&method| self.declaration_reaches(method, receiver_args))
-            .collect::<Vec<_>>();
+            .inherent_entries(receiver, receiver_args, method_name, BlockFit::Reaches)
+            .map(|entry| entry.method_id);
         let resource_static = self
             .tysys
             .static_operation_sig(key, method_name)
@@ -1137,7 +1160,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             _ => None,
         };
         inherent
-            .into_iter()
             .chain(resource_static)
             .chain(inherited)
             .filter_map(|method_id| {
@@ -1228,7 +1250,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if resolution.selected.is_none()
             && let Some(arg_types) = arg_types
             && !arg_types.is_empty()
-            && !self.has_inherent_static_method(&receiver.key, method_name)
             && self.report_unmatched_static_arg(recv, method_name, arg_types, span)
         {
             return Err(Reported);
@@ -1660,7 +1681,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         receiver_args: &[TypeId],
     ) -> Vec<Candidate> {
-        self.trait_impls_for_receiver(receiver, receiver_args)
+        self.trait_impls_for_receiver(receiver, receiver_args, BlockFit::Reaches)
             .into_iter()
             .filter_map(|impl_def| {
                 let header = &self.tysys.trait_env.impl_headers[&impl_def];

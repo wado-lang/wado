@@ -1,0 +1,13 @@
+// A walk may be a template's tag, as any function may.
+
+global ROWS: List<i32> = [1, 2];
+
+fn rows<T: ReflectTemplate>(_t: T) -> yield &i32 {
+    for let row of &ROWS { yield &row; }
+}
+
+test {
+    let mut sum = 0;
+    for let row of rows`only ${1}` { sum += row; }
+    assert sum == 3;
+}

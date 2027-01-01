@@ -8,7 +8,7 @@ use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner, is_b
 use crate::path::is_cwd_relative;
 use crate::remote::{is_remote, resolve_url};
 use wado_path_pattern::WadoPath;
-use wado_path_pattern::wado_path::PathError;
+use wado_path_pattern::wado_path::{PathError, split_root};
 
 /// Validate that a string can name a module.
 ///
@@ -165,10 +165,17 @@ pub fn entry_dir_of(entry_module: Option<&ModuleSource>) -> String {
 }
 
 /// The parent directory of a module path: everything before the last `/`, or
-/// empty if none. Every [`canonical_local_path`] anchor comes from here.
+/// empty if none. Only a root ends in its `/`, as a [`WadoPath`] does. Every
+/// [`canonical_local_path`] anchor comes from here.
 #[must_use]
 pub fn module_parent_dir(path: &str) -> &str {
-    path.rfind('/').map_or("", |pos| &path[..pos])
+    let Some(pos) = path.rfind('/') else {
+        return "";
+    };
+    match split_root(path) {
+        Ok((Some(root), _)) if root.len() == pos => &path[..=pos],
+        Ok(_) | Err(_) => &path[..pos],
+    }
 }
 
 /// The loader identity of `import_source` imported from the local module
@@ -509,6 +516,23 @@ mod tests {
     fn test_module_parent_dir() {
         assert_eq!(module_parent_dir("sub/file.wado"), "sub");
         assert_eq!(module_parent_dir("file.wado"), "");
+        assert_eq!(module_parent_dir("/sub/file.wado"), "/sub");
+        assert_eq!(module_parent_dir("D:/sub/file.wado"), "D:/sub");
+        // A root keeps its `/`: `D:` alone is relative to a drive.
+        assert_eq!(module_parent_dir("/file.wado"), "/");
+        assert_eq!(module_parent_dir("D:/file.wado"), "D:/");
+        assert_eq!(module_parent_dir("//srv/share/file.wado"), "//srv/share/");
+    }
+
+    #[test]
+    fn a_file_in_a_root_imports_its_neighbour() {
+        for entry in ["/main.wado", "D:/main.wado", "//srv/share/main.wado"] {
+            assert_eq!(
+                resolve_local_identity(module_parent_dir(entry), None, "./util.wado").unwrap(),
+                "./util.wado",
+                "from {entry}"
+            );
+        }
     }
 
     #[test]

@@ -24,7 +24,8 @@ use std::ops::Range;
 
 mod loc_set;
 
-use loc_set::{Loc, LocSet};
+pub use loc_set::{Loc, LocSet};
+use std::sync::OnceLock;
 
 use super::analyze::collect_pattern_bindings;
 use super::funcset::FuncIndex;
@@ -54,15 +55,15 @@ type Frame = u32;
 /// takes.
 pub struct PointsTo {
     functions: FuncIndex,
-    locals: IndexMap<(Frame, u32), u32>,
-    /// The frame and local each location node is, the inverse of `locals`.
-    owners: IndexMap<u32, (Frame, u32)>,
-    /// Each node's set, holding locations by their index in `locations`.
+    locals: IndexMap<(Frame, u32), Loc>,
+    /// Each node's set.
     pts: Vec<LocSet>,
-    /// The node of each location, ascending.
+    /// The node of each location.
     locations: Vec<u32>,
     /// The node whose entry in `pts` each node's set is, flattened.
     rep: DisjointSets,
+    /// [`Self::reach`]'s answer for each set asked of, by the set's node.
+    reaches: Vec<OnceLock<Box<LocSet>>>,
     /// The node the value each call argument hands its callee flows from, and
     /// the argument's span, keyed by the argument expression's address. Valid
     /// while no body is rewritten, as the fold, which computes and reads it,
@@ -72,10 +73,10 @@ pub struct PointsTo {
     /// keyed as `handed` is.
     written: IndexMap<usize, (u32, Span)>,
     /// The location of each global's storage.
-    globals: IndexMap<(ModuleSource, String), u32>,
+    globals: IndexMap<(ModuleSource, String), Loc>,
     /// What a call writing beyond what it is handed may write:
     /// [`Self::global_reach`].
-    global_reach: IndexSet<u32>,
+    global_reach: LocSet,
 }
 
 /// Record `node` for `expr` in `sites`, keyed by the expression's address.
@@ -95,25 +96,52 @@ fn site_of(sites: &IndexMap<usize, (u32, Span)>, expr: &TirExpr) -> u32 {
     node
 }
 
-/// A node's set: the location nodes it holds, ascending.
-#[derive(Clone, Copy)]
-pub struct Locations<'a> {
-    set: &'a LocSet,
-    nodes: &'a [u32],
-}
-
-impl<'a> Locations<'a> {
-    pub fn iter(self) -> impl Iterator<Item = u32> + 'a {
-        self.set.iter().map(|Loc(index)| self.nodes[index as usize])
-    }
-}
+/// A set of the solved analysis, by the node it is held at.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SetId(u32);
 
 impl PointsTo {
-    fn set(&self, node: u32) -> Locations<'_> {
-        Locations {
-            set: &self.pts[self.rep.root(node) as usize],
-            nodes: &self.locations,
-        }
+    fn set_id(&self, node: u32) -> SetId {
+        SetId(self.rep.root(node))
+    }
+
+    /// The set of what the storage at `loc` holds.
+    fn held_in(&self, Loc(index): Loc) -> SetId {
+        self.set_id(self.locations[index as usize])
+    }
+
+    /// The locations in `set`.
+    #[must_use]
+    pub fn locations(&self, SetId(root): SetId) -> &LocSet {
+        &self.pts[root as usize]
+    }
+
+    /// The locations in `set` and every one reachable from them: what a write
+    /// through any of it may reach.
+    #[must_use]
+    pub fn reach(&self, set: SetId) -> &LocSet {
+        self.reaches[set.0 as usize].get_or_init(|| {
+            let mut reached = self.locations(set).clone();
+            let mut walked: IndexSet<SetId> = IndexSet::from_iter([set]);
+            let mut work = vec![reached.clone()];
+            while let Some(locs) = work.pop() {
+                for held in locs.iter().map(|loc| self.held_in(loc)) {
+                    if !walked.insert(held) {
+                        continue;
+                    }
+                    if let Some(known) = self.reaches[held.0 as usize].get() {
+                        reached.union(known);
+                        continue;
+                    }
+                    let mut added = LocSet::default();
+                    reached.union_into(self.locations(held), &mut added);
+                    if !added.is_empty() {
+                        work.push(added);
+                    }
+                }
+            }
+            Box::new(reached)
+        })
     }
 
     /// The frame of the function `module`/`name`, `None` for one the analysis
@@ -125,25 +153,16 @@ impl PointsTo {
 
     /// The location of `local`'s storage in `frame`.
     #[must_use]
-    pub fn location(&self, frame: Frame, local: u32) -> Option<u32> {
+    pub fn location(&self, frame: Frame, local: u32) -> Option<Loc> {
         self.locals.get(&(frame, local)).copied()
     }
 
-    /// The local of `frame` whose storage `node` is, if any.
+    /// The storage the value in `local` names, `None` for a local the analysis
+    /// gives no location.
     #[must_use]
-    pub fn local_of(&self, frame: Frame, node: u32) -> Option<u32> {
-        match self.owners.get(&node) {
-            Some(&(f, local)) if f == frame => Some(local),
-            _ => None,
-        }
-    }
-
-    /// The storage the value in `local` can reach.
-    #[must_use]
-    pub fn local_targets(&self, frame: Frame, local: u32) -> IndexSet<u32> {
-        self.location(frame, local)
-            .map(|node| self.set(node).iter().collect())
-            .unwrap_or_default()
+    pub fn local_targets(&self, frame: Frame, local: u32) -> Option<&LocSet> {
+        let loc = self.location(frame, local)?;
+        Some(self.locations(self.held_in(loc)))
     }
 
     /// Whether storage the value in `local` reaches, at any depth, may be
@@ -154,13 +173,17 @@ impl PointsTo {
         &self,
         frame: Frame,
         local: u32,
-        written: &IndexSet<u32>,
+        written: &LocSet,
         beyond_handed: bool,
     ) -> bool {
-        let Some(node) = self.location(frame, local) else {
-            return false;
-        };
-        self.any_written(self.set(node).iter().collect(), written, beyond_handed)
+        self.location(frame, local)
+            .is_some_and(|loc| self.value_reaches_written(loc, written, beyond_handed))
+    }
+
+    /// [`Self::reaches_written`], of the value in the storage at `loc`.
+    fn value_reaches_written(&self, loc: Loc, written: &LocSet, beyond_handed: bool) -> bool {
+        let reach = self.reach(self.held_in(loc));
+        reach.meets(written) || beyond_handed && reach.meets(&self.global_reach)
     }
 
     /// Whether the storage of global `module`/`name`, or what it reaches, may
@@ -170,130 +193,41 @@ impl PointsTo {
         &self,
         module: &ModuleSource,
         name: &str,
-        written: &IndexSet<u32>,
+        written: &LocSet,
         beyond_handed: bool,
     ) -> bool {
-        let node = self.globals[&(module.clone(), name.to_string())];
-        self.any_written(vec![node], written, beyond_handed)
+        let loc = self.globals[&(module.clone(), name.to_string())];
+        beyond_handed
+            || written.contains(loc)
+            || self.value_reaches_written(loc, written, beyond_handed)
     }
 
     /// Whether the storage of any global, or what it reaches, may be written,
     /// as [`Self::global_reaches_written`] asks of one.
     #[must_use]
-    pub fn globals_written(&self, written: &IndexSet<u32>, beyond_handed: bool) -> bool {
-        beyond_handed || written.iter().any(|l| self.global_reach.contains(l))
-    }
-
-    /// Whether any of `work`, or what it reaches, meets `written`, or, where
-    /// `beyond_handed`, [`Self::global_reach`].
-    fn any_written(
-        &self,
-        mut work: Vec<u32>,
-        written: &IndexSet<u32>,
-        beyond_handed: bool,
-    ) -> bool {
-        let mut walked: IndexSet<u32> = IndexSet::default();
-        while let Some(loc) = work.pop() {
-            if written.contains(&loc) || beyond_handed && self.global_reach.contains(&loc) {
-                return true;
-            }
-            if walked.insert(self.rep.root(loc)) {
-                work.extend(self.set(loc).iter());
-            }
-        }
-        false
+    pub fn globals_written(&self, written: &LocSet, beyond_handed: bool) -> bool {
+        beyond_handed || written.meets(&self.global_reach)
     }
 
     /// The storage the call argument `arg` lets its callee write: what its
     /// value reaches where that holds a writable handle, and its own where a
     /// `&mut` parameter references it.
     #[must_use]
-    pub fn handed(&self, arg: &TirExpr) -> Locations<'_> {
-        self.set(site_of(&self.handed, arg))
+    pub fn handed(&self, arg: &TirExpr) -> SetId {
+        self.set_id(site_of(&self.handed, arg))
     }
 
     /// The storage an assignment to, or a reference to, `place` denotes.
     #[must_use]
-    pub fn written(&self, place: &TirExpr) -> Locations<'_> {
-        self.set(site_of(&self.written, place))
-    }
-
-    /// `from` and every location reachable from it: what a write through any
-    /// of it may reach. Where `beyond_handed`, a reader of the set consults
-    /// [`Self::global_reach`] as well, so the walk stops short of it.
-    #[must_use]
-    pub fn reach_written(
-        &self,
-        from: impl IntoIterator<Item = u32>,
-        beyond_handed: bool,
-    ) -> IndexSet<u32> {
-        if beyond_handed {
-            self.reach_until(from, &self.global_reach)
-        } else {
-            self.reach_until(from, &IndexSet::default())
-        }
-    }
-
-    /// `from` and every location reachable from it, not walking into `known`.
-    fn reach_until(
-        &self,
-        from: impl IntoIterator<Item = u32>,
-        known: &IndexSet<u32>,
-    ) -> IndexSet<u32> {
-        let mut out: IndexSet<u32> = IndexSet::default();
-        // Locations merged into one node share its set, walked once.
-        let mut walked: IndexSet<u32> = IndexSet::default();
-        let mut work: Vec<u32> = from.into_iter().filter(|l| !known.contains(l)).collect();
-        while let Some(loc) = work.pop() {
-            if out.insert(loc) && walked.insert(self.rep.root(loc)) {
-                work.extend(self.set(loc).iter().filter(|l| !known.contains(l)));
-            }
-        }
-        out
-    }
-
-    /// What [`Self::reaches_written`] walks from `local`, for asking it of
-    /// many writes.
-    #[must_use]
-    pub fn local_reach(&self, frame: Frame, local: u32) -> LocalReach {
-        let locations = match self.location(frame, local) {
-            Some(node) => self.reach_until(self.set(node).iter(), &IndexSet::default()),
-            None => IndexSet::default(),
-        };
-        let meets_globals = locations.iter().any(|l| self.global_reach.contains(l));
-        LocalReach {
-            locations,
-            meets_globals,
-        }
+    pub fn written(&self, place: &TirExpr) -> SetId {
+        self.set_id(site_of(&self.written, place))
     }
 
     /// What a call writing beyond what it is handed may write: the storage the
     /// globals reach, and what escaped to code the analysis cannot see.
     #[must_use]
-    pub fn global_reach(&self) -> &IndexSet<u32> {
+    pub fn global_reach(&self) -> &LocSet {
         &self.global_reach
-    }
-}
-
-/// The storage a local's value reaches, at any depth.
-pub struct LocalReach {
-    locations: IndexSet<u32>,
-    meets_globals: bool,
-}
-
-impl LocalReach {
-    /// [`PointsTo::reaches_written`]'s answer for this local.
-    #[must_use]
-    pub fn meets(&self, written: &IndexSet<u32>, beyond_handed: bool) -> bool {
-        if beyond_handed && self.meets_globals {
-            return true;
-        }
-        let (small, large) = if written.len() < self.locations.len() {
-            (written, &self.locations)
-        } else {
-            (&self.locations, written)
-        };
-        small.iter().any(|l| large.contains(l))
     }
 }
 
@@ -691,12 +625,18 @@ impl Graph {
 
     /// The location nodes in the set of `node`, a representative.
     fn locations_in(&self, node: u32) -> Vec<u32> {
-        Locations {
-            set: &self.pts[node as usize],
-            nodes: &self.locations,
-        }
-        .iter()
-        .collect()
+        self.pts[node as usize]
+            .iter()
+            .map(|Loc(index)| self.locations[index as usize])
+            .collect()
+    }
+
+    /// The index of `node` in `locations`, which gains it where it has none.
+    fn number(&mut self, node: u32) -> Loc {
+        *self.location_of[node as usize].get_or_insert_with(|| {
+            self.locations.push(node);
+            Loc(u32::try_from(self.locations.len() - 1).expect("location count fits u32"))
+        })
     }
 
     pub(super) fn add(&mut self, node: u32, loc: u32) {
@@ -704,14 +644,11 @@ impl Graph {
         if self.inert.contains(&node) {
             return;
         }
-        let loc = *self.location_of[loc as usize].get_or_insert_with(|| {
-            assert!(
-                !self.numbered,
-                "every location must be met before solve numbers them"
-            );
-            self.locations.push(loc);
-            Loc(u32::try_from(self.locations.len() - 1).expect("location count fits u32"))
-        });
+        assert!(
+            !self.numbered || self.location_of[loc as usize].is_some(),
+            "every location must be met before solve numbers them"
+        );
+        let loc = self.number(loc);
         if self.pts[node as usize].insert(loc) {
             if self.delta[node as usize].is_empty() {
                 self.work.push(node);
@@ -1370,27 +1307,42 @@ pub fn compute(flat: &FlatPackage, fields: &StructFields, functors: &[ClosureFun
         }
     }
     b.g.solve();
+    let locals = std::mem::take(&mut b.locals)
+        .into_iter()
+        .map(|(local, node)| (local, b.g.number(node)))
+        .collect();
+    let globals: IndexMap<_, _> = std::mem::take(&mut b.globals)
+        .into_iter()
+        .map(|(global, node)| (global, b.g.number(node)))
+        .collect();
     // Code the analysis cannot see may run under a call writing beyond what
     // it is handed, and write what escaped to it, as it may what a global
     // reaches.
-    let global_nodes: Vec<u32> = b.globals.values().copied().chain([b.escape]).collect();
+    let unconfined: Vec<Loc> = globals
+        .values()
+        .copied()
+        .chain([b.g.number(b.escape)])
+        .collect();
     let mut rep = std::mem::take(&mut b.g.rep);
     rep.flatten();
-    let locals = std::mem::take(&mut b.locals);
-    let owners = locals.iter().map(|(&key, &node)| (node, key)).collect();
+    let pts = std::mem::take(&mut b.g.pts);
     let mut result = PointsTo {
         functions: FuncIndex::default(),
         locals,
-        owners,
-        pts: std::mem::take(&mut b.g.pts),
+        reaches: vec![OnceLock::new(); pts.len()],
+        pts,
         locations: std::mem::take(&mut b.g.locations),
         rep,
         handed: std::mem::take(&mut b.handed),
         written: std::mem::take(&mut b.written),
-        globals: std::mem::take(&mut b.globals),
-        global_reach: IndexSet::default(),
+        globals,
+        global_reach: LocSet::default(),
     };
-    result.global_reach = result.reach_until(global_nodes, &IndexSet::default());
+    let mut global_reach: LocSet = unconfined.iter().copied().collect();
+    for loc in unconfined {
+        global_reach.union(result.reach(result.held_in(loc)));
+    }
+    result.global_reach = global_reach;
     drop(b);
     result.functions = functions;
     result
@@ -1789,7 +1741,7 @@ impl Builder<'_> {
                 }
                 None
             }
-            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value } => {
+            TirStmtKind::TaskReturn { value } | TirStmtKind::Yield { value, .. } => {
                 if let Some(v) = self.eval(value) {
                     self.g.copy(v, self.return_to);
                 }
@@ -1834,6 +1786,9 @@ impl Builder<'_> {
                 self.eval(iterable);
                 self.block_value(body);
                 None
+            }
+            TirStmtKind::WalkLoop { .. } | TirStmtKind::LeaveWalk { .. } => {
+                unreachable!("`walk` runs before this phase")
             }
         }
     }

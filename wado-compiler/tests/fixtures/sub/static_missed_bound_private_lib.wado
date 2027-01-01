@@ -1,0 +1,29 @@
+pub struct Bag<T> {
+    pub item: T,
+}
+
+trait Low with () {
+    fn low(&self) -> i32;
+}
+
+impl Low for i32 {
+    fn low(&self) -> i32 {
+        return 1;
+    }
+}
+
+pub trait Weigh with () {
+    fn weigh(n: i32) -> i32;
+}
+
+impl<T: Low> Bag<T> {
+    fn weigh(text: String) -> i32 {
+        return text.len();
+    }
+}
+
+impl<T> Weigh for Bag<T> {
+    fn weigh(n: i32) -> i32 {
+        return n;
+    }
+}

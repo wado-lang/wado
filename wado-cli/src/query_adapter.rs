@@ -398,9 +398,10 @@ async fn run_module_generators(
         let host = entry_host(&file, project.as_ref(), env.host.run_cache());
         let settled = settled.entry(root).or_default();
         let walked = settled.clone();
+        let entry = package.member_entry(module);
         let run = Box::pin(maybe_run_pipeline_for(
             &file,
-            Some(&identity),
+            Some(&entry),
             &host,
             false,
             project,
@@ -410,7 +411,7 @@ async fn run_module_generators(
             Ok(outcome) => {
                 package.adopt_member_invocations(
                     module,
-                    &identity,
+                    &entry,
                     &outcome.invocations,
                     &mut invocations,
                 );

@@ -1,0 +1,17 @@
+// A closure lent to a walk runs between the turns, so the loop holds what the
+// closure writes.
+
+fn noting(xs: &List<i32>, f: &mut fn(i32)) -> yield &i32 {
+    for let x of xs { f(x); yield &x; }
+}
+
+export fn run() {
+    let xs: List<i32> = [1, 2];
+    let mut sum = 0;
+    for let _ of noting(&xs, &mut |x| sum += x) {
+        assert sum > 0;
+    }
+}
+
+__DATA__
+{"compile_error": ":12:16: analysis error: `sum` is used while `&mut sum` is lent, until the loop ends", "compile_error_codes": ["LENT_PLACE_USE"]}

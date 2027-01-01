@@ -834,6 +834,8 @@ pub(super) struct Scope {
     /// expects of it names the function's error type, which `?` converts
     /// into rather than requires, so its call hints no closure argument.
     pub(super) question_mark_operand: Option<ast::AstId>,
+    /// What the `for` being resolved iterates, the one place a walk is called.
+    pub(super) iterable: Option<ast::AstId>,
 }
 
 impl Scope {

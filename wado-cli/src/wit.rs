@@ -15,7 +15,8 @@ use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit, OptSpec};
 use crate::compile::{
-    attach_manifest_and_component_deps, load_nearest_manifest, maybe_run_pipeline, read_entry,
+    attach_manifest_and_component_deps, entry_name, load_nearest_manifest, maybe_run_pipeline,
+    read_entry,
 };
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
@@ -205,7 +206,7 @@ async fn world_snapshot_and_surface(
         embed_wit_contract: Some(contract),
         ..Default::default()
     };
-    compile_wit_snapshot(&source, &host, &input, options).await
+    compile_wit_snapshot(&source, &host, path, options).await
 }
 
 /// The analysis host seeded with the same dependency index the main compile
@@ -243,7 +244,6 @@ async fn lib_snapshot_and_surface(
 ) -> Result<(WitEmitSnapshot, WorldSurface), CliExit> {
     let (project, target) = manifest::resolve_lib_project(input, usage)?;
 
-    let entry_str = target.entry.to_string_lossy().into_owned();
     let source = read_entry(&target.entry)?;
     let base_path = target
         .entry
@@ -266,17 +266,18 @@ async fn lib_snapshot_and_surface(
         embed_wit_contract: Some(contract),
         ..Default::default()
     };
-    compile_wit_snapshot(&source, &host, &entry_str, options).await
+    compile_wit_snapshot(&source, &host, &target.entry, options).await
 }
 
 /// Run the compile and pull out the retained WIT subset and world surface.
 async fn compile_wit_snapshot(
     source: &str,
     host: &FilesystemCompilerHost,
-    input: &str,
+    entry: &Path,
     options: CompilerOptions,
 ) -> Result<(WitEmitSnapshot, WorldSurface), CliExit> {
-    let result = wado_compiler::compile_with_options(source, host, Some(input), options)
+    let entry = entry_name(entry).map_err(CliExit::error)?;
+    let result = wado_compiler::compile_with_options(source, host, entry, options)
         .await
         // Diagnostics are already on the loud host; exit quietly.
         .map_err(|_| CliExit::silent_failure(1))?;

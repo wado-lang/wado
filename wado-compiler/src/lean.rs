@@ -1177,6 +1177,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             TirStmtKind::VariadicForOf { .. } => {
                 return Err(self.refuse("a `for` over a tuple is not translated yet"));
             }
+            TirStmtKind::WalkLoop { .. } | TirStmtKind::LeaveWalk { .. } => {
+                unreachable!("`walk` runs before this phase")
+            }
         }
         Ok(())
     }

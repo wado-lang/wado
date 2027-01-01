@@ -165,7 +165,7 @@ theorem decode_piece_gzip {data piece : ByteArray} {gp : GP} {c Q : Nat} {o : Ou
         .Body z.header)
       hfz rfl hcd (by omega) (Nat.le_refl 0) hpQ hFo (fun x s' hx' y => ?_) a).mono
       (fun mem h => hrun ▸ h.1 q hx) (fun r mem h => ?_)
-    · have := Zlib.Resume.rest_ext (data ++ x) y W ⟨q * 8, .empty⟩ () s' hx'
+    · have := Zlib.Resume.rest_ext.ok (more := y) hx'
       rwa [ByteArray.append_assoc] at this
     · obtain ⟨r, z'⟩ := r
       refine ⟨fun g q' hp => ?_, fun hp => ?_, fun p' hp => ?_⟩ <;> rw [hsc, hx] at hp

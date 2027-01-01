@@ -22,8 +22,9 @@ use super::expr::BareCase;
 use super::infer::unify;
 use super::infer_hole::{BoundRows, BoundSite, uninferable_type_param};
 use super::instantiate::{InstanceKind, Instantiated, Instantiation, SlotLinks, static_slot_owner};
-use super::method_call::{PreselectedArg, QualifiedAnswer, Qualifier, StaticReceiver};
+use super::method_call::{PreselectedArg, Qualifier, StaticReceiver};
 use super::method_lookup::settled_args;
+use super::named_method::QualifiedAnswer;
 use super::scope::{BinderInScope, BoundsOf, ParamRef, Scope, ScopeParams};
 use super::sem::types::{
     DefaultSite, IndirectCallee, LendReason, ListViewConversion, StaticMethodDispatch,
@@ -3035,12 +3036,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let key = receiver.key();
                 let link = self.newtype_static_link(receiver, method_name);
                 let owner = link.as_ref().map_or(key, ReceiverId::key);
-                if let Some(sig) =
+                // The selection first: the name's only declaration may be one
+                // the spelled instance has not.
+                let sig = self.sig_before_args(receiver, method_name).or_else(|| {
                     self.static_call_sig_or_inherited(owner, method_name, SigChoice::Unique, &[])
-                {
-                    // Naming a newtype that takes no arguments writes the
-                    // instance its link is.
-                    let named = link.filter(|_| self.receiver_generic_arity(receiver).is_none());
+                });
+                if let Some(sig) = sig {
+                    // Naming a newtype that takes no arguments, or one whose
+                    // arguments the call knows (`Self`), writes the instance
+                    // its link is.
+                    let named = link.filter(|_| {
+                        receiver.ty().is_some() || self.receiver_generic_arity(receiver).is_none()
+                    });
                     let settled = (named.and_then(|link| link.ty()))
                         .map(|link| self.settled_by_spelling(&sig, link, method_name, &[], 0));
                     let slot_decls = self.slot_decls(&sig);

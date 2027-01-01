@@ -592,7 +592,7 @@ Where the pieces live:
   the order keeps to. No parser change: both `Greet::greet(&p)` and
   `Take::<A>::take(&f, x)` already parse, and the AST retains the turbofish.
 - Conversions: no path of their own. `preselect_static_args` and
-  `static_arg_survey` (`elaborator/method_call.rs`) answer `from` as they answer
+  `static_arg_survey` (`elaborator/static_args.rs`) answer `from` as they answer
   every other static.
 - Argument synthesis: `elaborator/synth.rs` — `ArgClass`, the admissibility
   table, the judgement, and `ArgProbe`, the per-call handle holding the

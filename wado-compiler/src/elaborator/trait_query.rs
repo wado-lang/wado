@@ -642,11 +642,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 )))
                 .chain(closure_bounds);
             self.report_signature_mismatches(&header.name, method, positions);
-            if declared.sig.decl.lends.is_some() != written.decl.lends.is_some() {
-                let _ = self.emit(TypeError::LendsUnlikeTrait {
+            let (expected, found) = (declared.sig.decl.hands_over(), written.decl.hands_over());
+            if expected != found {
+                let _ = self.emit(TypeError::HandsOverUnlikeTrait {
                     trait_name: header.name.clone(),
                     method_name: method.name.clone(),
-                    lends: written.decl.lends.is_some(),
+                    expected,
+                    found,
                     span: method.name_span,
                 });
             }

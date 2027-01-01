@@ -209,9 +209,14 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 }
             }
             TirStmtKind::LetDestructure { value, .. }
-            | TirStmtKind::Yield { value }
+            | TirStmtKind::Yield { value, .. }
             | TirStmtKind::TaskReturn { value } => self.expr(value, Mode::Consume),
             TirStmtKind::Expr(value) => self.expr(value, Mode::Discard),
+            TirStmtKind::WalkLoop { call, body, .. } => {
+                self.expr(call, Mode::Consume);
+                self.valued_block(body, Mode::Discard);
+            }
+            TirStmtKind::LeaveWalk { .. } => unreachable!("drops are elaborated after this"),
             TirStmtKind::Break { label, value } => {
                 if let Some(value) = value {
                     let target = self

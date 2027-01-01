@@ -1377,6 +1377,9 @@ pub(crate) enum DesugarKind {
     /// `for let v of expr { body }` over a `!` iterable → `expr;`. No value
     /// reaches the loop, so it never starts.
     ForOfNever,
+    /// `for let v of walk() { body }`, which stays a loop over the call until
+    /// `crate::walk` puts the walk's body in its place.
+    ForOfWalk,
     /// `for (init; cond; update) { body }` → labeled-block + loop with
     /// init, conditional break, body, update (the C-style for desugar).
     CStyleFor,

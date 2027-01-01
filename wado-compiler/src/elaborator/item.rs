@@ -1643,6 +1643,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .insert(func.id, affine_params);
         if ctx.delivers == ReturnKeyword::Return && func.lends().is_some() {
             ctx.delivers = ReturnKeyword::Yield;
+            ctx.walks = func.walks;
         }
         if let Some(b) = func.body.as_ref() {
             self.settling_selections(Undecided::Report, |this| this.resolve_block(b, ctx, None));
@@ -1773,6 +1774,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         param_types,
                         return_type,
                         lends,
+                        walks: method.walks,
                         own_effects: own_effect_params(&method.type_params),
                     },
                     self_kind,
@@ -2476,6 +2478,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                             param_types,
                             return_type,
                             lends,
+                            walks: method.walks,
                             own_effects: own_effect_params(&method.type_params),
                         },
                         self_kind: method
@@ -2694,6 +2697,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         return_type: method.return_type.as_ref().map(|_| return_type),
                         // An operation is answered by `resume`, so it returns.
                         lends: None,
+                        walks: false,
                         own_effects: own_effect_params(&method.type_params),
                     },
                     self_kind,
@@ -2754,7 +2758,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         .find(|p| p.self_kind != ast::SelfKind::None)
                 })
                 .flatten();
-            let rejections: [(Option<Span>, &'static str); 7] = [
+            let rejections: [(Option<Span>, &'static str); 8] = [
                 (
                     method.body.as_ref().filter(|_| cm_backed).map(|b| b.span),
                     "cannot carry a default implementation: a Component Model import backs it, \
@@ -2801,6 +2805,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         .then_some(method.span),
                     "cannot declare type parameters: dispatch holds one slot per operation, \
                      not one per instantiation",
+                ),
+                (
+                    method.walks.then_some(method.span),
+                    "cannot be a walk: a handler answers it with one `resume`",
                 ),
             ];
             for (span, detail) in rejections {
@@ -2971,6 +2979,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 param_types,
                 return_type,
                 lends,
+                walks: func.walks,
                 own_effects: own_effect_params(&func.type_params),
             },
             params: func
