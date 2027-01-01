@@ -4,7 +4,7 @@ use super::Elaborator;
 use super::infer::{infer_var_answers, unify};
 use super::instantiate::Instantiated;
 use super::scope::Scope;
-use super::synth::ArgClass;
+use super::synth::{ArgClass, NumberForm};
 use super::types::{FunctionContext, LendTaken, TypeError};
 use super::tysys::TypeSystem;
 use super::util;
@@ -407,10 +407,15 @@ fn shared_literal_default(literals: &[Expr]) -> TypeId {
 
 /// The class `literals` take together.
 fn literals_class(literals: &[Expr]) -> ArgClass {
-    if shared_literal_default(literals) == TypeTable::F64 {
-        ArgClass::FloatLit
+    let form = if literals.iter().all(is_numeric_literal_expr) {
+        NumberForm::Written
     } else {
-        ArgClass::IntLit
+        NumberForm::Computed
+    };
+    if shared_literal_default(literals) == TypeTable::F64 {
+        ArgClass::FloatLit(form)
+    } else {
+        ArgClass::IntLit(form)
     }
 }
 
@@ -432,22 +437,24 @@ fn holds_byte_literal(expr: &Expr) -> bool {
     })
 }
 
-/// Whether a numeric literal can be `target`, i.e. whether handing it down as
-/// an expected type says anything. The type surrounding an operation is not
-/// the type of its operands: a comparison's is `bool`, which types neither
-/// side of `b'\n' == 10`.
+/// Whether a numeric literal can be `target`: a number, or a `NumberLiteral`.
 pub(super) fn is_numeric_literal_target(tt: &TypeTable, target: TypeId) -> bool {
-    // `i128`, `u128` and `NumberLiteral` are structs, which no primitive test
-    // sees.
-    is_primitive_literal_target(tt, target)
-        || tt.wide_int_item(target).is_some()
-        || tt.is_number_literal(target)
+    is_number_target(tt, target) || tt.is_number_literal(target)
 }
 
-/// Whether a literal written with a `.` or an exponent can be `target`, as
-/// argument selection and a cast ask.
-pub(super) fn is_float_literal_target(tt: &TypeTable, target: TypeId) -> bool {
-    tt.is_float(target) || tt.is_half(target) || tt.is_number_literal(target)
+/// Whether `target` is a number, which arithmetic over literals can be as a
+/// literal can: handing it down to one as an expected type says something. The
+/// type surrounding an operation is not the type of its operands: a
+/// comparison's is `bool`, which types neither side of `b'\n' == 10`.
+pub(super) fn is_number_target(tt: &TypeTable, target: TypeId) -> bool {
+    // `i128` / `u128` are structs, which no primitive test sees.
+    is_primitive_literal_target(tt, target) || tt.wide_int_item(target).is_some()
+}
+
+/// Whether `target` is a number with a fraction, which a literal written with a
+/// `.` or an exponent can be.
+pub(super) fn is_fractional_target(tt: &TypeTable, target: TypeId) -> bool {
+    tt.is_float(target) || tt.is_half(target)
 }
 
 /// Whether `operand` is a primitive a numeric literal can be. A literal beside
@@ -520,7 +527,7 @@ pub(super) fn numeric_literal_pair_order(
     right: &Expr,
     context: Option<TypeId>,
 ) -> LiteralPairOrder {
-    let hint = context.filter(|&t| is_numeric_literal_target(tt, t));
+    let hint = context.filter(|&t| is_number_target(tt, t));
     if hint.is_some() {
         return LiteralPairOrder::Together(hint);
     }

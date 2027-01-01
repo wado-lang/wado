@@ -15,7 +15,9 @@ use crate::type_table::TypeTable;
 
 use super::Elaborator;
 use super::callee::CalleeRef;
-use super::coercion::{PendingLiterals, is_float_literal_target, is_numeric_literal_target};
+use super::coercion::{
+    PendingLiterals, is_fractional_target, is_number_target, is_numeric_literal_expr,
+};
 use super::infer::{infer_var_answers, unify};
 use super::named_method::{MethodAnswer, MethodAsk};
 use super::stmt::collect_ast_pattern_binding_ids;
@@ -39,8 +41,11 @@ pub(super) enum ArgClass {
     /// `0..<n` is a `RangeExclusive` of *something*. Admits any parameter with
     /// that head, and any newtype over one.
     Head(FqTypeName),
-    IntLit,
-    FloatLit,
+    /// A numeric literal, or arithmetic over such: any number.
+    IntLit(NumberForm),
+    /// As [`Self::IntLit`], written with a `.` or an exponent: any number with a
+    /// fraction.
+    FloatLit(NumberForm),
     StrLit,
     /// A `char` or `bool` literal: its own type, or a type that converts one
     /// through `From`.
@@ -51,6 +56,14 @@ pub(super) enum ArgClass {
     /// No type was produced; admits every parameter. The reason is carried so
     /// the ambiguity diagnostic can say what defeated selection.
     Opaque(OpaqueReason),
+}
+
+/// Whether an argument typed by its numeric literals is one itself. `1` can be a
+/// `NumberLiteral`, and `1 + 2` is only ever a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum NumberForm {
+    Computed,
+    Written,
 }
 
 /// What the impls a subscript may dispatch to make of a key whose own type is
@@ -105,6 +118,13 @@ pub(super) enum OpaqueReason {
     Unresolved,
 }
 
+impl NumberForm {
+    /// Whether `param` takes this beside what takes a number.
+    fn admits(self, tt: &TypeTable, param: TypeId) -> bool {
+        self == Self::Written && tt.is_number_literal(param)
+    }
+}
+
 impl ArgClass {
     /// The greatest lower bound — what a primitive binary operator knows from
     /// its operands. Sharpening is admissible only because both operands and
@@ -113,9 +133,21 @@ impl ArgClass {
         match (&self, &other) {
             (Self::Exact(_), _) => self,
             (_, Self::Exact(_)) => other,
-            (Self::IntLit, Self::FloatLit) | (Self::FloatLit, Self::IntLit) => Self::FloatLit,
+            (Self::IntLit(a), Self::IntLit(b)) => Self::IntLit(*a.min(b)),
+            (Self::IntLit(a) | Self::FloatLit(a), Self::IntLit(b) | Self::FloatLit(b)) => {
+                Self::FloatLit(*a.min(b))
+            }
             _ if self == other => self,
             _ => Self::Opaque(OpaqueReason::Inference),
+        }
+    }
+
+    /// What arithmetic over this is: of its type, and no literal.
+    fn computed(self) -> Self {
+        match self {
+            Self::IntLit(_) => Self::IntLit(NumberForm::Computed),
+            Self::FloatLit(_) => Self::FloatLit(NumberForm::Computed),
+            class => class,
         }
     }
 
@@ -123,15 +155,15 @@ impl ArgClass {
     /// would choose: it admits an impl writing a width and one leaving a slot
     /// open alike, and selects between neither (WEP 2026-07-31).
     pub(super) fn leaves_width_open(&self) -> bool {
-        matches!(self, Self::IntLit | Self::FloatLit)
+        matches!(self, Self::IntLit(_) | Self::FloatLit(_))
     }
 
     /// Whether this is a literal's class, which admits more than the type the
     /// literal defaults to where its call is walked.
     pub(super) fn is_literal(&self) -> bool {
         match self {
-            Self::IntLit
-            | Self::FloatLit
+            Self::IntLit(_)
+            | Self::FloatLit(_)
             | Self::StrLit
             | Self::Literal(_)
             | Self::BytesLit
@@ -519,8 +551,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 tt.fq_base_type_name(param) == *head
                     || tt.fq_base_type_name(tt.representation_head(param)) == *head
             }
-            ArgClass::IntLit => {
-                if is_numeric_literal_target(&tt, param) {
+            ArgClass::IntLit(form) => {
+                if is_number_target(&tt, param) || form.admits(&tt, param) {
                     return true;
                 }
                 drop(tt);
@@ -528,8 +560,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.literal_converts_to(TypeTable::I32, param)
                     || self.literal_converts_to(TypeTable::U8, param)
             }
-            ArgClass::FloatLit => {
-                if is_float_literal_target(&tt, param) {
+            ArgClass::FloatLit(form) => {
+                if is_fractional_target(&tt, param) || form.admits(&tt, param) {
                     return true;
                 }
                 drop(tt);
@@ -614,6 +646,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // resolved against a type the classifier does not mint.
             Expr::TaggedTemplate(_) => ArgClass::Opaque(OpaqueReason::Inference),
             Expr::Ident(id) => self.synth_ident(id, scope),
+            // `-1` is a literal as `1` is.
+            Expr::Unary(u) if is_numeric_literal_expr(expr) => self.synth(&u.expr, scope),
             Expr::Unary(u) => self.synth_unary(u, scope),
             Expr::Binary(b) => self.synth_binary(b, scope),
             Expr::ComparisonChain(_) | Expr::Matches(_) => ArgClass::Exact(TypeTable::BOOL),
@@ -659,12 +693,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         match lit {
             ast::Literal::Number(raw) => {
                 if defaults_to_float(raw) {
-                    ArgClass::FloatLit
+                    ArgClass::FloatLit(NumberForm::Written)
                 } else {
-                    ArgClass::IntLit
+                    ArgClass::IntLit(NumberForm::Written)
                 }
             }
-            ast::Literal::Byte(_) | ast::Literal::LocationLine => ArgClass::IntLit,
+            ast::Literal::Byte(_) => ArgClass::IntLit(NumberForm::Written),
+            ast::Literal::LocationLine => ArgClass::IntLit(NumberForm::Computed),
             ast::Literal::String(..)
             | ast::Literal::IncludeStr(_)
             | ast::Literal::LocationFile
@@ -808,7 +843,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn synth_unary_op_output(&mut self, operand: ArgClass, item: CompilerItem) -> ArgClass {
         let open = ArgClass::Opaque(OpaqueReason::Inference);
         match operand {
-            ArgClass::IntLit | ArgClass::FloatLit => operand,
+            ArgClass::IntLit(_) | ArgClass::FloatLit(_) => operand.computed(),
             ArgClass::Exact(t) => {
                 if self.tysys.type_table.borrow().is_numeric(t) {
                     return ArgClass::Exact(t);
@@ -870,7 +905,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // Which impl decides the result depends on both operands, not on
             // this position alone.
             ArgClass::Exact(t) if !self.tysys.type_table.borrow().is_numeric(t) => open,
-            ArgClass::IntLit | ArgClass::FloatLit | ArgClass::Exact(_) => class,
+            ArgClass::IntLit(_) | ArgClass::FloatLit(_) | ArgClass::Exact(_) => class.computed(),
             ArgClass::Head(_)
             | ArgClass::StrLit
             | ArgClass::Literal(_)
@@ -1157,8 +1192,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> (Option<TypeId>, Option<Vec<KeyCandidate>>) {
         let default = match key {
             ArgClass::Exact(t) | ArgClass::Literal(t) => return (Some(*t), None),
-            ArgClass::IntLit => TypeTable::I32,
-            ArgClass::FloatLit => TypeTable::F64,
+            ArgClass::IntLit(_) => TypeTable::I32,
+            ArgClass::FloatLit(_) => TypeTable::F64,
             ArgClass::StrLit => return (Some(self.get_string_struct_type()), None),
             ArgClass::BytesLit => {
                 return (
@@ -1412,8 +1447,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     && self.class_admits(*t, outer)
             }
             // An integer literal admits the float types too, so its set is the
-            // wider of the two.
-            (ArgClass::IntLit, ArgClass::FloatLit) => true,
+            // wider of the two, and a written one's is wider than a computed
+            // one's.
+            (ArgClass::IntLit(a), ArgClass::IntLit(b) | ArgClass::FloatLit(b))
+            | (ArgClass::FloatLit(a), ArgClass::FloatLit(b)) => a >= b,
             _ => false,
         }
     }
@@ -1520,10 +1557,10 @@ impl TypeSystem {
                 "is a `{}` whose type arguments are not pinned here",
                 head.to_display()
             ),
-            ArgClass::IntLit => {
+            ArgClass::IntLit(_) => {
                 "is an integer literal, which admits every numeric parameter".to_string()
             }
-            ArgClass::FloatLit => {
+            ArgClass::FloatLit(_) => {
                 "is a float literal, which admits every float parameter".to_string()
             }
             ArgClass::StrLit => {

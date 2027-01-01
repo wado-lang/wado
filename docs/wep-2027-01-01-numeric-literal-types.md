@@ -117,6 +117,7 @@ The value is the text, so no type is too wide or too precise to read it. An
 - Any other literal is the text as written, without its `_`. So `1`, `1.0` and
   `1.50` stay apart for a type that tells them apart.
 - A leading `-` is part of the literal.
+- Arithmetic over literals, such as `1 + 2`, is a number and no literal.
 
 It is a `struct` because a newtype over `String` would let text and numbers mix.
 A string literal takes any newtype over `String`, so `i32::from("abc")` would

@@ -481,6 +481,14 @@ assert text(0xFF) == "255" && text(0b101) == "5" && text(0o17) == "15";
 assert text(1.50) == "1.50" && text(1_000.5) == "1000.5" && text(-0.0) == "-0.0";
 ```
 
+Only a literal is one. Arithmetic over literals, such as `1 + 2`, is a number:
+
+<!-- {"fixture":"error_number_literal_arithmetic.wado"} -->
+
+```wado
+let sum: NumberLiteral = 1 + 2;   // compile error: expected 'NumberLiteral', found 'i32'
+```
+
 Every built-in number type implements `From<NumberLiteral>`, and the result is
 what the type makes of the literal itself. An integer type takes any whole
 number, `1.0` included. The conversion traps on a value the type cannot hold: a

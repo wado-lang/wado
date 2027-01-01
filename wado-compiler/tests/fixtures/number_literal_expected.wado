@@ -77,3 +77,47 @@ test "beside an impl for a type parameter" {
     assert Decimal::from(1.50).text == "literal 1.50";
     assert Decimal::from("1.50").text == "string 1.50";
 }
+
+trait Marked with () { fn mark(&self) -> String; }
+
+impl Marked for i32 {
+    fn mark(&self) -> String { return `marked ${self}`; }
+}
+
+struct Either { from: String }
+
+impl From<NumberLiteral> for Either {
+    fn from(value: NumberLiteral) -> Self { return Either { from: `literal ${text(value)}` }; }
+}
+
+impl<T: Marked> From<T> for Either {
+    fn from(value: T) -> Self { return Either { from: value.mark() }; }
+}
+
+test "arithmetic over literals is a number" {
+    assert Either::from(3).from == "literal 3" && Either::from(-3).from == "literal -3";
+    assert Either::from(1 + 2).from == "marked 3" && Either::from(1 << 2).from == "marked 4";
+    assert Either::from(-(1 + 2)).from == "marked -3" && Either::from(~0).from == "marked -1";
+    assert Either::from(#line).from == `marked ${#line}`;
+}
+
+trait Make<S> with () { fn make(value: S, radix: i32) -> Self; }
+
+impl Make<NumberLiteral> for Decimal {
+    fn make(value: NumberLiteral, radix: i32) -> Self {
+        return Decimal { text: `literal ${text(value)} in ${radix}` };
+    }
+}
+
+impl<S: AsStrSlice> Make<S> for Decimal {
+    fn make(value: S, radix: i32) -> Self {
+        return Decimal { text: `string ${value.as_str_slice()} in ${radix}` };
+    }
+}
+
+test "each argument is compared with the same argument" {
+    let radix = 10;
+    assert Decimal::make(1.50, 10).text == "literal 1.50 in 10";
+    assert Decimal::make(1.50, radix).text == "literal 1.50 in 10";
+    assert Decimal::make("1.50", 10).text == "string 1.50 in 10";
+}

@@ -12,7 +12,7 @@ use super::call::SettledFrame;
 use super::call::SigChoice;
 use super::call::StaticCallee;
 use super::call::StaticTypeArgs;
-use super::coercion::is_numeric_literal_target;
+use super::coercion::is_number_target;
 use super::infer_hole::{BoundRows, BoundSite};
 use super::instantiate::InstanceKind;
 use super::instantiate::Instantiation;
@@ -1039,26 +1039,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ControlFlow::Continue(Some(resolved.args))
     }
 
-    /// Where a candidate takes a numeric literal as a `NumberLiteral`, its own
-    /// type, keep only such candidates. One taking it as a number comes first
-    /// even so: the literal converts for that one at compile time, and for a
-    /// `NumberLiteral` only when the program runs.
+    /// At each numeric literal, drop the candidates taking it as a
+    /// `NumberLiteral` where another takes it as a number: the literal converts
+    /// for that one at compile time, and for a `NumberLiteral` only when the
+    /// program runs. Where none does, keep only those, the literal's own type.
     fn prefer_literal_types(&self, admitted: &mut Vec<ArgCandidate>, classes: &[ArgClass]) {
         let table = self.tysys.type_table.borrow();
-        let takes_literal_at = |c: &ArgCandidate, wanted: &dyn Fn(TypeId) -> bool| {
-            (c.params.iter().zip(classes))
-                .any(|(&param, class)| class.leaves_width_open() && wanted(param))
-        };
-        let as_itself = |c: &ArgCandidate| takes_literal_at(c, &|t| table.is_number_literal(t));
-        let as_number = |c: &ArgCandidate| {
-            takes_literal_at(c, &|t| {
-                is_numeric_literal_target(&table, t) && !table.is_number_literal(t)
-            })
-        };
-        if admitted.iter().any(as_number) {
-            admitted.retain(|c| !as_itself(c));
-        } else if admitted.iter().any(as_itself) {
-            admitted.retain(as_itself);
+        let open = (classes.iter().enumerate()).filter(|(_, class)| class.leaves_width_open());
+        for (i, _) in open {
+            let as_itself = |c: &ArgCandidate| table.is_number_literal(c.params[i]);
+            if admitted
+                .iter()
+                .any(|c| is_number_target(&table, c.params[i]))
+            {
+                admitted.retain(|c| !as_itself(c));
+            } else if admitted.iter().any(as_itself) {
+                admitted.retain(as_itself);
+            }
         }
     }
 

@@ -19,8 +19,8 @@ use crate::type_table::TypeTable;
 use super::Elaborator;
 use super::call::{CaseSite, DefaultCallee, DefaultsAt, slot_type_bindings};
 use super::coercion::{
-    OpenStructLiteral, is_float_literal_target, is_numeric_literal_expr, is_numeric_literal_target,
-    range_endpoint_order,
+    OpenStructLiteral, is_fractional_target, is_number_target, is_numeric_literal_expr,
+    is_numeric_literal_target, range_endpoint_order,
 };
 use super::exhaustiveness::{self, Case, DomainKind, IntDomain, Pat, Witness};
 use super::infer_hole::WrittenHole;
@@ -1118,12 +1118,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if head == TypeTable::CHAR {
             return integer.then_some(TypeTable::U8);
         }
-        let admits = if integer {
-            is_numeric_literal_target(&tt, head)
+        let is_number = if integer {
+            is_number_target(&tt, head)
         } else {
-            is_float_literal_target(&tt, head)
+            is_fractional_target(&tt, head)
         };
-        admits.then_some(head)
+        (is_number || tt.is_number_literal(head)).then_some(head)
     }
 
     /// Parse an integer literal, reporting a malformed or wider-than-`u128`
