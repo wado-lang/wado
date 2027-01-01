@@ -140,7 +140,7 @@ struct Flow<'a, 'c, T, C: Check> {
     targets: Vec<Target<'a, C::Fact>>,
 }
 
-impl<'a, 'c, T: ExprTypes, C: Check> Flow<'a, 'c, T, C> {
+impl<'a, T: ExprTypes, C: Check> Flow<'a, '_, T, C> {
     fn join(&mut self, other: Option<C::Fact>) {
         self.at = meet(self.at.take(), other);
     }

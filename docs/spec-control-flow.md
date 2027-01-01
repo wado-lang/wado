@@ -623,6 +623,13 @@ fn abs_or_zero(n: Option<i32>) -> i32 {
     let v: i32 = if let Some(n) = n { i32::abs(n) } else { loop { return 0; } };
     return v;
 }
+
+test "a path ends" {
+    assert parse_digit('7') == 7;
+    assert first_square_past(50) == 64;
+    assert abs_or_zero(Some(-3)) == 3;
+    assert abs_or_zero(null) == 0;
+}
 ```
 
 ## Jumps Stay Inside a Detached Expression
