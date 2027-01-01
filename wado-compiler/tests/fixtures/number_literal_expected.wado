@@ -101,6 +101,18 @@ test "arithmetic over literals is a number" {
     assert Either::from(#line).from == `marked ${#line}`;
 }
 
+test "branches are a literal where each of them is" {
+    let first = #line > 0;
+    let two = 1 + 1;
+    let literal: NumberLiteral = 7;
+    assert Either::from(if first { 1 } else { 2 }).from == "literal 1";
+    assert Either::from(if first { literal } else { 1 }).from == "literal 7";
+    assert Either::from(if first { 1 } else { 1 + 2 }).from == "marked 1";
+    assert Either::from(match first { true => 1 + 2, false => 1 }).from == "marked 3";
+    assert Either::from(if first { 1 } else { two }).from == "marked 1";
+    assert Either::from(if first { two } else { 1 }).from == "marked 2";
+}
+
 trait Make<S> with () { fn make(value: S, radix: i32) -> Self; }
 
 impl Make<NumberLiteral> for Decimal {

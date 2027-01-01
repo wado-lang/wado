@@ -1403,7 +1403,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 [] | [_] => None,
             }
             && self
-                .lookup_function_signature(&ident.name, receiver.as_ref(), None, Some(ident.id))
+                .lookup_function_signature(
+                    &ident.name,
+                    receiver.as_ref(),
+                    None,
+                    Some(ident.id),
+                    None,
+                )
                 .is_some()
         {
             let _ = self.emit(TypeError::CallableAsValue {

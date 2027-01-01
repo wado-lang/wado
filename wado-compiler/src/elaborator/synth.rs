@@ -1413,8 +1413,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// disagree. Widening keeps the invariant: the result's set contains both
     /// branches' sets. When neither side contains the other, two exact types
     /// sharing a head widen to that head, and everything else widens to the
-    /// top.
+    /// top. Numbers join as a `NumberLiteral` only where each branch can be one.
     fn join_classes(&self, left: ArgClass, right: ArgClass) -> ArgClass {
+        let (left, right) =
+            if self.can_be_number_literal(&left) && self.can_be_number_literal(&right) {
+                (left, right)
+            } else {
+                (left.computed(), right.computed())
+            };
         if self.class_contains(&left, &right) {
             return left;
         }
@@ -1429,6 +1435,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
         }
         ArgClass::Opaque(OpaqueReason::Inference)
+    }
+
+    fn can_be_number_literal(&self, class: &ArgClass) -> bool {
+        match class {
+            ArgClass::IntLit(form) | ArgClass::FloatLit(form) => *form == NumberForm::Written,
+            ArgClass::Exact(t) => self.tysys.type_table.borrow().is_number_literal(*t),
+            ArgClass::Opaque(_) => true,
+            ArgClass::Head(_)
+            | ArgClass::StrLit
+            | ArgClass::Literal(_)
+            | ArgClass::BytesLit
+            | ArgClass::NullLit => false,
+        }
     }
 
     /// Whether `outer`'s denoted set contains `inner`'s — the ordering the
@@ -1447,10 +1466,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     && self.class_admits(*t, outer)
             }
             // An integer literal admits the float types too, so its set is the
-            // wider of the two, and a written one's is wider than a computed
-            // one's.
+            // wider of the two.
             (ArgClass::IntLit(a), ArgClass::IntLit(b) | ArgClass::FloatLit(b))
-            | (ArgClass::FloatLit(a), ArgClass::FloatLit(b)) => a >= b,
+            | (ArgClass::FloatLit(a), ArgClass::FloatLit(b)) => a == b,
             _ => false,
         }
     }
