@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798816973226,
+  "lastUpdate": 1798821612795,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109705,6 +109705,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a00fccb320341be9da7222c721300ba53f20d7f6"
         },
         "date": 1798816972083,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3844575d7a29555ce3ec6fca5e9dfc8ae0f0368a",
+          "message": "Merge pull request #3479 from wado-lang/gfx/eager-euler-hsl3j1\n\nfeat(host): make TLS key exchange quantum-resistant",
+          "timestamp": "2027-01-01T15:02:59Z",
+          "tree_id": "b139605d4becf64758b3d41a232e9701fdc6db49",
+          "url": "https://github.com/wado-lang/wado/commit/3844575d7a29555ce3ec6fca5e9dfc8ae0f0368a"
+        },
+        "date": 1798821612215,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
