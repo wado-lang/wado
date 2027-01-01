@@ -11,7 +11,6 @@ pub mod flow;
 pub mod funcset;
 pub mod last_use;
 pub mod modref;
-pub mod observed;
 pub mod ownership;
 pub mod place;
 pub mod points_to;
@@ -29,23 +28,28 @@ use crate::module_source::ModuleSource;
 use crate::parallel::Executor;
 use crate::tir;
 use crate::tir::{
-    BuiltinDeclarations, ResolvedType, TemplateId, TirExpr, TirExprKind, TirFunction, TypeId,
-    TypeParamId,
+    BuiltinDeclarations, ResolvedType, TirExpr, TirExprKind, TirFunction, TypeId, TypeParamId,
 };
 use crate::type_table::{TypeMemo, TypeTable};
 use funcset::{FuncKeyMap, FuncKeySet};
 
-/// The `T` of a `builtin::copy_value::<T>` callee, which is the helper the fold
+/// The `T` of a `builtin::copy_value::<T>` call, which is the helper the fold
 /// rewrites the marker into. The seed and the rewrite must name the same one.
-pub fn copy_value_type_arg(func: &tir::FunctionRef) -> Option<TypeId> {
-    if !func.is_intrinsic(Intrinsic::CopyValue) {
+pub fn copy_value_type_arg(func: &tir::FunctionRef, type_args: &[TypeId]) -> Option<TypeId> {
+    func.is_intrinsic(Intrinsic::CopyValue)
+        .then(|| type_args[0])
+}
+
+/// The `T` of a `copy_value::<T>` call the source wrote, or `None` for any other
+/// expression.
+fn copy_marker_type_arg(expr: &TirExpr) -> Option<TypeId> {
+    let TirExprKind::Call {
+        func, type_args, ..
+    } = &expr.kind
+    else {
         return None;
-    }
-    let mono = func.monomorph_info.as_ref()?;
-    mono.impl_type_args
-        .first()
-        .or(mono.method_type_args.first())
-        .copied()
+    };
+    copy_value_type_arg(func, type_args)
 }
 
 /// Whether the builtin `intrinsic` copies its array's elements as values, so
@@ -64,15 +68,16 @@ pub fn copies_array_elements(intrinsic: Intrinsic) -> bool {
 /// The element type `T` of a builtin call [`copies_array_elements`] holds of,
 /// or `None` for any other expression.
 fn copied_element_type_arg(expr: &TirExpr) -> Option<TypeId> {
-    let TirExprKind::Call { func, .. } = &expr.kind else {
+    let TirExprKind::Call {
+        func, type_args, ..
+    } = &expr.kind
+    else {
         return None;
     };
     if !func.intrinsic().is_some_and(copies_array_elements) {
         return None;
     }
-    func.monomorph_info
-        .as_ref()
-        .and_then(|mi| mi.impl_type_args.first().copied())
+    type_args.first().copied()
 }
 
 /// Which helper copies a type, keyed by the structural mangle that is the
@@ -128,9 +133,6 @@ pub struct ValueCopyPlan {
     /// What each call writes into its receiver, as fields of the receiver's
     /// type: a read of one field is undisturbed by a call that writes another.
     pub mod_ref: modref::ModRef,
-    /// The fields a reference may observe from outside the body assigning them, so
-    /// an assignment through a parameter or a reference writes in place.
-    pub observed_fields: observed::ObservedFields,
     /// What a `fn` value of each shape can hold, for `reach::StorageReach`.
     pub closure_captures: reach::ClosureCaptures,
     /// The projection each accessor returns out of its receiver, so a name
@@ -159,9 +161,6 @@ pub struct ValueCopyPlan {
     /// treats such a call's receiver as a sibling mutation, so a by-value
     /// argument aliasing it keeps its copy.
     pub mut_receiver_methods: FuncKeySet,
-    /// The instances of `List`'s `index_assign`: a call to one is `xs[i] = v`,
-    /// an assignment to an element (WEP 2026-10-13).
-    pub list_element_assigns: FuncKeySet,
     /// `String::capacity` and the instances of `List::capacity`, the reads that
     /// tell a right-sized copy from a share.
     pub capacity_reads: FuncKeySet,
@@ -267,32 +266,19 @@ pub fn plan(
     conventions
         .returns_owned
         .retain(|module, name| flow.returns_owned(module, name));
-    let list_index_assign = match flat
-        .type_table
-        .borrow()
-        .compiler_items()
-        .template(CompilerItem::ListIndexAssign)
-    {
-        Some(TemplateId::Declared { def, .. }) => Some(def),
-        _ => None,
-    };
     let mut mut_receiver_methods = FuncKeySet::default();
     let mut ref_receiver_methods = FuncKeySet::default();
-    let mut list_element_assigns = FuncKeySet::default();
     let mut capacity_reads = FuncKeySet::default();
     let mut_ref_params = mut_ref_params(flat);
     let type_table = flat.type_table.borrow();
     for f in &flat.functions {
         let f = f.borrow();
         let receiver = f.params.first().map(|p| p.type_id);
-        if receiver.is_some_and(|ty| type_table.is_spelled_mut_ref(ty)) {
+        if receiver.is_some_and(|ty| type_table.is_mut_ref(ty)) {
             mut_receiver_methods.insert(f.module_source.clone(), f.name.clone());
         }
-        if receiver.is_some_and(|ty| type_table.is_spelled_reference(ty)) {
+        if receiver.is_some_and(|ty| type_table.is_reference(ty)) {
             ref_receiver_methods.insert(f.module_source.clone(), f.name.clone());
-        }
-        if f.def_id.is_some() && f.def_id == list_index_assign {
-            list_element_assigns.insert(f.module_source.clone(), f.name.clone());
         }
         if matches!(
             f.compiler_item,
@@ -332,20 +318,10 @@ pub fn plan(
             &builtins,
         )
     });
-    let observed_fields = in_span(profiler, "lower/value_copy/observed", || {
-        observed::compute(
-            flat,
-            &retained.calls,
-            &mod_ref,
-            &ref_receiver_methods,
-            &closure_captures,
-        )
-    });
     ValueCopyPlan {
         helpers,
         flow,
         mod_ref,
-        observed_fields,
         closure_captures,
         return_paths,
         returns_owned: conventions.returns_owned,
@@ -354,7 +330,6 @@ pub fn plan(
         retention: retained.calls,
         functor_rows: retained.rows,
         mut_receiver_methods,
-        list_element_assigns,
         capacity_reads,
         confined_params,
         mut_ref_params,
@@ -373,7 +348,7 @@ pub fn mut_ref_params(flat: &FlatPackage) -> FuncKeyMap<Vec<bool>> {
         let row = f
             .params
             .iter()
-            .map(|p| type_table.is_spelled_mut_ref(p.type_id))
+            .map(|p| type_table.is_mut_ref(p.type_id))
             .collect();
         rows.insert(f.module_source.clone(), f.name.clone(), row);
     }
@@ -523,7 +498,7 @@ fn resolve_projection_in_env(
         )
     };
     let concrete = resolve_param_in_env(*param_id, env, type_table)?;
-    let concrete = type_table.peel_spelled_refs(concrete);
+    let concrete = type_table.peel_refs(concrete);
     if let Some(resolved) = answered(concrete) {
         return Some(resolved);
     }

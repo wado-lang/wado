@@ -174,14 +174,6 @@ pub enum SymbolResolveError {
     SymbolNotFound,
 }
 
-/// Where a call may put what it was handed: its result, or what the `&mut`
-/// parameter at an index points to, the parameters counted the receiver first.
-#[derive(Clone, Copy)]
-pub(crate) enum ParamDestination {
-    Result,
-    Through(usize),
-}
-
 /// What [`Semantics::write_target`] answers for a write.
 pub(crate) struct WriteTarget<'e> {
     /// Where the write lands.
@@ -736,17 +728,6 @@ impl Semantics {
         self.facts_at(ModuleSemantics::METHOD_DISPATCH, id)
     }
 
-    /// Whether an argument of the call at `id` settled a type parameter of the
-    /// callee to a reference.
-    pub(crate) fn binds_reference(&self, id: AstId) -> bool {
-        let calls = self.facts_at(ModuleSemantics::GENERIC_INSTANTIATIONS, id);
-        let methods = self.method_dispatches_at(id);
-        calls
-            .flat_map(|made| &made.type_args)
-            .chain(methods.flat_map(|dispatch| &dispatch.method_type_args))
-            .any(|&arg| self.types.is_reference(arg))
-    }
-
     /// The parameter types the callee of the call at `id` takes, one list per
     /// walk that resolved it, with this call's type arguments substituted.
     /// A list may lead with the receiver where the call spells it as an
@@ -824,20 +805,6 @@ impl Semantics {
             .is_affine(type_id, affine_params)
     }
 
-    /// Whether dropping a value of `type_id` acts on something.
-    pub(crate) fn carries_drop_glue(
-        &self,
-        type_id: TypeId,
-        affine_params: &[TypeId],
-        implements_drop: &dyn Fn(DefId) -> bool,
-    ) -> bool {
-        self.state
-            .as_ref()
-            .expect("the move check runs on annotated semantics")
-            .tysys
-            .carries_drop_glue(type_id, affine_params, implements_drop)
-    }
-
     /// The `affine` binders the body, or the defaults, of the declaration at
     /// `decl` see. `None` for one no walk reached, as in the partial semantics
     /// the language service reads after an analysis phase bailed.
@@ -895,33 +862,6 @@ impl Semantics {
             at = base;
         }
         WriteTarget { place: at, indexes }
-    }
-
-    /// Whether a value of `type_id` may hold a reference.
-    pub(crate) fn may_hold_reference(&self, type_id: TypeId) -> bool {
-        self.state
-            .as_ref()
-            .expect("the move check runs on annotated semantics")
-            .tysys
-            .may_hold_reference(type_id)
-    }
-
-    /// Whether a borrow at parameter `operand` of a call of `callee` may reach
-    /// `destination`, counting the parameters as a TIR call lists its
-    /// arguments, the receiver first. A callee with no declaration, a closure
-    /// or a fn value, may.
-    pub(crate) fn borrow_reaches_param(
-        &self,
-        callee: Option<DefId>,
-        operand: usize,
-        destination: ParamDestination,
-    ) -> bool {
-        let tysys = &self
-            .state
-            .as_ref()
-            .expect("the move check runs on annotated semantics")
-            .tysys;
-        callee.is_none_or(|def| tysys.borrow_reaches_param(def, operand, destination))
     }
 
     /// Whether a call of `func` takes its receiver `&mut`: the declaration

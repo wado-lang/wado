@@ -525,7 +525,7 @@ pub(super) fn synthesize_adapter(
     type_table: &RefCell<TypeTable>,
     interner: &RefCell<ModuleSourceInterner>,
     effects: Vec<EffectRef>,
-    entry_source: &ModuleSource,
+    home: &ModuleSource,
 ) -> AdapterArtifacts {
     let lower_ctx = LowerContext {
         cm_interface_registry,
@@ -536,7 +536,7 @@ pub(super) fn synthesize_adapter(
         func_info,
         lower_ctx,
         interner,
-        entry_source,
+        home,
         next_local: 0,
         params: Vec::new(),
         locals: Vec::new(),
@@ -854,7 +854,8 @@ struct AdapterBuilder<'a> {
     func_info: &'a CmFunctionInfo,
     lower_ctx: LowerContext<'a>,
     interner: &'a RefCell<ModuleSourceInterner>,
-    entry_source: &'a ModuleSource,
+    /// The module the functions built here belong to.
+    home: &'a ModuleSource,
     next_local: u32,
     params: Vec<TirParam>,
     locals: Vec<TirLocal>,
@@ -1193,7 +1194,7 @@ impl<'a> AdapterBuilder<'a> {
     /// A `FuncRef` to a function this adapter synthesizes beside itself.
     fn func_ref(&self, name: String, fn_type: TypeId) -> TirExpr {
         TirExpr::new(
-            TirExprKind::func_ref(self.entry_source.clone(), name, Vec::new(), None),
+            TirExprKind::func_ref(self.home.clone(), name, Vec::new(), None),
             fn_type,
             synth_span(),
         )

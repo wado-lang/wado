@@ -220,7 +220,7 @@ functions. It anchors to the statement and adds a note that names the cause:
 
 - the right side is not a permutation of the targets (`[a, b] = [b, b]`,
   `[a, b] = [c, a]`);
-- a reference to a copyable owned target is readable after the statement;
+- a closure is lent a copyable owned target;
 - a target is not owned, and the statement is not a transposition within one
   container;
 - the two subscripts name different containers, or a container the compiler
@@ -285,14 +285,9 @@ of a name the closure does not bind itself. A transposition indexed by `i`
 falls back where the same item calls `i.abs()`, or binds an unrelated `i` that
 a closure reads without binding it.
 
-### A permutation of owned targets with a readable reference copies
+### A permutation of variables a closure is lent copies
 
-Where a reference to an owned target is readable after the statement, an
-assignment to that target writes in place
-([WEP: Reference Liveness § An assignment to a referenced place writes in place](./wep-2026-10-13-referenced-places.md#an-assignment-to-a-referenced-place-writes-in-place)).
-The desugaring then makes a value copy of the target's old value before writing
-over it. The reference reads the new value, so the result is correct. The cost
-is that one value copy. An affine target is not copied but moved, so the move
-check refuses a read of a reference taken before the statement, as it refuses
-one after any move
-([WEP: Affine Types § A reference is read only while its local holds the value](./wep-2026-10-17-affine-types.md#a-reference-is-read-only-while-its-local-holds-the-value)).
+An assignment to a variable a closure is lent writes in place, so that the
+closure reads the new value at its next call. The desugaring then makes a value
+copy of the variable's old value before writing over it. An affine variable is
+moved, not copied.

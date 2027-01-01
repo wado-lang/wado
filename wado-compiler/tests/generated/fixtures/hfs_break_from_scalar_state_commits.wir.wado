@@ -54,7 +54,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(21)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(22)
 
-type "functype//./hfs_break_from_scalar_state_commits.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -70,10 +70,6 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global mut global:./hfs_break_from_scalar_state_commits.wado::BASE_SEED: i32 = 0;
-
-fn "./hfs_break_from_scalar_state_commits.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./hfs_break_from_scalar_state_commits.wado/$cm_export__run"() {
     let $sroa_t_h0_132: i32;
@@ -184,7 +180,7 @@ fn "./hfs_break_from_scalar_state_commits.wado/$cm_export__run"() {
     };
     $sroa_t_h0_132 = builtin::i32_wrap_i64(local.tee x("wasi/stream-new"()));
     is_negative_94 = builtin::i32_wrap_i64(x >> 32_i64);
-    $sroa_t_h0_132 = "./hfs_break_from_scalar_state_commits.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_132);
+    $sroa_t_h0_132 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_132);
     builtin::array_copy<u8>(local.tee line_19(builtin::array_new<u8>($sroa_out_used_521 + 1)), 0, $sroa_out_repr_520, 0, $sroa_out_used_521);
     builtin::array_set<u8>(line_19, $sroa_out_used_521, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(is_negative_94, line_19, $sroa_out_used_521 + 1);
@@ -239,6 +235,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

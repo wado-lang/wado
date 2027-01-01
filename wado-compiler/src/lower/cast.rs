@@ -13,8 +13,8 @@ use crate::lower::wide_int_literal::{create_conversion, method_ref};
 use crate::primitive::PrimitiveType;
 use crate::synthesis::common::{bare_cast, rt_call, unary_call};
 use crate::tir::{
-    ResolvedType, TirExpr, TirExprKind, TirUnaryOp, TypeId, reinterpret, reinterpreted_value,
-    to_layers_of,
+    ResolvedType, TirExpr, TirExprKind, TypeId, deref_to_held, lent_as, reinterpret,
+    reinterpreted_value,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -56,22 +56,14 @@ pub(crate) fn widen_half(
     )
 }
 
-/// `operand` dereferenced through what a cast to `target` reads through.
+/// What a cast of `operand` to `target` converts: a value of
+/// [`TypeTable::cast_operand_type`].
 fn read_through(type_table: &TypeTable, operand: TirExpr, target: TypeId) -> TirExpr {
-    type_table
-        .cast_read_through(operand.type_id, target)
-        .into_iter()
-        .fold(operand, |operand, referent| {
-            let span = operand.span;
-            TirExpr::new(
-                TirExprKind::Unary {
-                    op: TirUnaryOp::Deref,
-                    expr: Box::new(operand),
-                },
-                referent,
-                span,
-            )
-        })
+    if type_table.is_reference(target) {
+        operand
+    } else {
+        deref_to_held(operand, type_table)
+    }
 }
 
 /// `inner as target`, `inner` already read through its references.
@@ -254,7 +246,7 @@ fn wide_int_source_cast(
         let ref_type = type_table
             .borrow_mut()
             .intern(ResolvedType::Ref(source_base));
-        let receiver = to_layers_of(inner, ref_type, &type_table.borrow());
+        let receiver = lent_as(inner, ref_type, &type_table.borrow());
         TirExpr::new(
             TirExprKind::method_call(receiver, func, vec![], vec![]),
             result_type,

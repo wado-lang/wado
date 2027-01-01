@@ -17,9 +17,9 @@ struct core:prelude/string.wado//String {  // TypeId(2)
     used: i32,
 }
 
-struct ./opt_unwritten_struct_shared.wado//$Closure_0 {}  // TypeId(3)
+struct ./opt_unwritten_struct_shared.wado//$Closure_0@run {}  // TypeId(3)
 
-struct ./opt_unwritten_struct_shared.wado//$Closure_1 {}  // TypeId(4)
+struct ./opt_unwritten_struct_shared.wado//$Closure_1@run {}  // TypeId(4)
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(5)
 
@@ -79,9 +79,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::reallo
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(28)
 
-type "functype//./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_0::$call$dae[self]" = fn(i32, i32, i32) -> bool;  // TypeId(29)
+type "functype//./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_0@run::$call$dae[self]" = fn(i32, i32, i32) -> bool;  // TypeId(29)
 
-type "functype//./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_1::$call$dae[self]" = fn(ref "./opt_unwritten_struct_shared.wado//Counted") -> i32;  // TypeId(30)
+type "functype//./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_1@run::$call$dae[self]" = fn(ref "./opt_unwritten_struct_shared.wado//Counted") -> i32;  // TypeId(30)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_unwritten_struct_shared.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(31)
 
@@ -97,7 +97,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(36)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(37)
 
-type "functype//./opt_unwritten_struct_shared.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(38)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(38)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -114,8 +114,8 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./opt_unwritten_struct_shared.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(3, 30, 4);
 global global:core:builtin::$shared$./opt_unwritten_struct_shared.wado//Fixed$0: ref "./opt_unwritten_struct_shared.wado//Fixed" = struct.new "./opt_unwritten_struct_shared.wado//Fixed" { low: 0, high: 10 };
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./opt_unwritten_struct_shared.wado//$Closure_0" {}, func: ref.as_non_null(ref.func "closure/./opt_unwritten_struct_shared.wado/$closure_wrapper_0") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_1$2: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./opt_unwritten_struct_shared.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/./opt_unwritten_struct_shared.wado/$closure_wrapper_1") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./opt_unwritten_struct_shared.wado//$Closure_0@run" {}, func: ref.as_non_null(ref.func "closure/./opt_unwritten_struct_shared.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_1$2: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./opt_unwritten_struct_shared.wado//$Closure_1@run" {}, func: ref.as_non_null(ref.func "closure/./opt_unwritten_struct_shared.wado/$closure_wrapper_1") };
 
 fn "./opt_unwritten_struct_shared.wado/classify"(n, within, hit) {
     let $indirect_call_2: ref null "canonical//CanonicalClosure_1";
@@ -149,10 +149,6 @@ fn "./opt_unwritten_struct_shared.wado/run"() with Stdout {
     };
 }
 
-fn "./opt_unwritten_struct_shared.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./opt_unwritten_struct_shared.wado/$cm_export__run"() {
     "./opt_unwritten_struct_shared.wado/run"();
     "wasi/task-return"(0);
@@ -165,7 +161,7 @@ fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
     let $cm_pair_7: i64;
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./opt_unwritten_struct_shared.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
     builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
     builtin::array_set<u8>(line_18, $mv$message$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_18, $mv$message$used + 1);
@@ -219,6 +215,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {
@@ -278,11 +278,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, min_ca
     "core:prelude/string.wado/core:prelude/string.wado/String::realloc_to"(self, "core:prelude/array.wado/grown_capacity"(capacity, select i32(min_capacity > 8, min_capacity, 8)));
 }
 
-fn "./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_0::$call$dae[self]"($mv$bounds$low, $mv$bounds$high, n) {
+fn "./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_0@run::$call$dae[self]"($mv$bounds$low, $mv$bounds$high, n) {
     return ($mv$bounds$low <= n) & (n < $mv$bounds$high);
 }
 
-fn "./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_1::$call$dae[self]"(counted) {
+fn "./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_1@run::$call$dae[self]"(counted) {
     let $load_1: i32;
     counted.hits = local.tee $load_1(counted.hits + counted.step);
     return $load_1;
@@ -394,11 +394,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./opt_unwri
 }
 
 fn "closure/./opt_unwritten_struct_shared.wado/$closure_wrapper_0"($env, $p_0, $p_1) {
-    return "./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_0::$call$dae[self]"($p_0.low, $p_0.high, $p_1);
+    return "./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_0@run::$call$dae[self]"($p_0.low, $p_0.high, $p_1);
 }
 
 fn "closure/./opt_unwritten_struct_shared.wado/$closure_wrapper_1"($env, $p_0) {
-    return "./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_1::$call$dae[self]"($p_0);
+    return "./opt_unwritten_struct_shared.wado/./opt_unwritten_struct_shared.wado/$Closure_1@run::$call$dae[self]"($p_0);
 }
 
 export fn "./opt_unwritten_struct_shared.wado/$cm_export__run" as "run"

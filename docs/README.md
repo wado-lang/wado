@@ -252,6 +252,7 @@
 - [Layered Indexes](./wep-2026-12-30-layered-indexes.md)
 - [Mutation Testing](./wep-2026-12-30-mutation-testing.md)
 - [Specifications That Run](./wep-2026-12-30-specifications-that-run.md)
+- [The Lowered Standard Library](./wep-2026-12-31-lowered-standard-library.md)
 
 ## Standard Library
 

@@ -26,8 +26,8 @@ pub use holds::{
 pub use program::{
     ArgDefault, Asked, AssocId, CLAUSE_SELF, Declaration, DerivationRequest, Env, Fact, ImplDef,
     ImplId, ImplOrigin, MemberBound, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound,
-    ParamDef, Program, RefRule, Said, SolverType, Source, TraitDeclId, TraitDef, TypeDeclId,
-    TypeDef, Var, WrittenArgs, args_per_param, param_runs,
+    ParamDef, Program, Said, SolverType, Source, TraitDeclId, TraitDef, TypeDeclId, TypeDef, Var,
+    WrittenArgs, args_per_param, param_runs,
 };
 pub use rank::{Candidate, Generality, Selection, rank, rank_open};
 pub use type_list::TypeList;

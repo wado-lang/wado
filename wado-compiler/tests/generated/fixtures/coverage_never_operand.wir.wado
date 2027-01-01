@@ -10,11 +10,11 @@ type "functype//wasi/$core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // Type
 
 type "functype//wasi/$core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(3)
 
-type "functype//./coverage_never_operand.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(4)
+type "functype//./coverage_never_operand.wado/$cm_export__$test_0_no_operand_diverges" = fn();  // TypeId(4)
 
-type "functype//./coverage_never_operand.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(5)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit" = fn(i32);  // TypeId(5)
 
-type "functype//./coverage_never_operand.wado/$cm_export__$test_0_no_operand_diverges" = fn();  // TypeId(6)
+type "functype//core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(6)
 
 type "functype//core:rt/$initialize_module" = fn();  // TypeId(7)
 
@@ -39,14 +39,6 @@ import fn wasi/task-return from "wasi/task-return";
 global mut global:core:rt::COVERAGE_COUNTS: ref null Array<i64> = ref.null none;
 global mut global:./coverage_never_operand.wado::$modules_initialized: bool = 0;
 
-fn "./coverage_never_operand.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
-}
-
-fn "./coverage_never_operand.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
-    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
-}
-
 fn "./coverage_never_operand.wado/$cm_export__$test_0_no_operand_diverges"() {
     let id: i32;
     let len: i32;
@@ -67,13 +59,21 @@ fn "./coverage_never_operand.wado/$cm_export__$test_0_no_operand_diverges"() {
         l1: loop {
             break_if b0 id >= len;
             if local.tee runs(builtin::array_get_value<i64>(global:core:rt::COVERAGE_COUNTS, id)) > 1_i64 {
-                "./coverage_never_operand.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
+                "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs);
             }
             id = id + 1;
             continue l1;
         };
     };
     "wasi/task-return"(0);
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
+}
+
+fn "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(id, runs) with CoverageHost {
+    "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
 }
 
 fn "core:rt/$initialize_module"() {
@@ -87,7 +87,7 @@ fn "core:rt/coverage_probe$cold0"(id, len) {
         global:core:rt::COVERAGE_COUNTS = grown;
     }
     builtin::array_set<i64>(global:core:rt::COVERAGE_COUNTS, id, 1_i64);
-    "./coverage_never_operand.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
+    "core:coverage/coverage_host.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id);
 }
 
 fn "core:rt/coverage_probe$specialized0$dae[id]"() {

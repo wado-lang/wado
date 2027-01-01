@@ -2004,7 +2004,7 @@ impl FunctionTranslator<'_, '_> {
     /// reference to it, which lowers as a `borrow`.
     fn is_owned_handle_box(&self, op: Operand) -> bool {
         let type_id = self.operand_type_id(op);
-        self.is_handle_box(type_id) && !self.type_table.is_spelled_reference(type_id)
+        self.is_handle_box(type_id) && !self.type_table.is_reference(type_id)
     }
 
     /// Empty the box `resource`: 0, which the Component Model never issues as a
@@ -3133,12 +3133,6 @@ impl FunctionTranslator<'_, '_> {
                 // The callee descriptor comes from the function record by
                 // `func_id` (Phase 5); the call node carries no `FunctionRef`.
                 let func = &self.callee_descriptor(*func_id);
-                let type_args = nir::builtin_type_args(
-                    type_args,
-                    func.monomorph_info
-                        .as_ref()
-                        .map(|mi| mi.method_type_args.as_slice()),
-                );
                 if let Some(intrinsic) = func.intrinsic()
                     && let Some(instr) =
                         self.translate_builtin_call(intrinsic, args, type_args, expr.type_id)

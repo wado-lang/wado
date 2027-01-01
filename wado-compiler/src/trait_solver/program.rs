@@ -1235,19 +1235,6 @@ impl ArgDefault {
     }
 }
 
-/// How a reference answers a bound its pointee holds.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum RefRule {
-    /// `&T` holds the bound when `T` does, by auto-deref at the call.
-    #[default]
-    Inherits,
-    /// `&T` holds it of itself: `Copyable`.
-    Always,
-    /// `&T` never inherits it: `Ord`, or a trait with a method that names
-    /// `Self` where a deref cannot stand in for it.
-    Never,
-}
-
 /// A trait declaration, reduced to what the rules read.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TraitDef {
@@ -1263,7 +1250,6 @@ pub struct TraitDef {
     /// Derived over a declaration's members, so a body derived or asked for
     /// by a marker calls it on each member. Set by [`super::derive`].
     pub structural: bool,
-    pub on_ref: RefRule,
     /// Per type parameter, its declared default, if any. A bound spells no
     /// arguments (WEP 2026-07-31), so it asks for the trait at its defaults.
     pub arg_defaults: Vec<Option<ArgDefault>>,

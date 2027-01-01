@@ -106,7 +106,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(43)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(44)
 
-type "functype//./ref_elim_handle_call_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(45)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(45)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -207,16 +207,12 @@ fn "./ref_elim_handle_call_arg.wado/run"() with Stdout {
     }; "core:prelude/string.wado/core:prelude/string.wado/String::format<./ref_elim_handle_call_arg.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>$specialized0$specialized0"($mv$xs$used, builtin::array_get_value<i32>($mv$xs$repr, 0), builtin::array_get_value<i32>($mv$xs$repr, 1), builtin::array_get_value<i32>($mv$xs$repr, 99), sum));
     sum = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$iter_0_index_78 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    sum = "./ref_elim_handle_call_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
+    sum = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(sum);
     builtin::array_copy<u8>(local.tee line_66(builtin::array_new<u8>($mv$xs$used + 1)), 0, $mv$message_26$repr, 0, $mv$xs$used);
     builtin::array_set<u8>(line_66, $mv$xs$used, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$iter_0_index_78, line_66, $mv$xs$used + 1);
     "wasi/stream-drop-writable"($sroa_$iter_0_index_78);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(sum);
-}
-
-fn "./ref_elim_handle_call_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./ref_elim_handle_call_arg.wado/$cm_export__run"() {
@@ -409,6 +405,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

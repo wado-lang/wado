@@ -136,7 +136,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(53)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(54)
 
-type "functype//./allocator_freelist_zero_free.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(55)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(55)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -164,10 +164,6 @@ fn "./allocator_freelist_zero_free.wado/$hole_fmt$./allocator_freelist_zero_free
     }
 }
 
-fn "./allocator_freelist_zero_free.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./allocator_freelist_zero_free.wado/$cm_export__run"() {
     let ptr: i32;
     let ptr2: i32;
@@ -187,7 +183,7 @@ fn "./allocator_freelist_zero_free.wado/$cm_export__run"() {
     }
     ptr = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     ptr2 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    ptr = "./allocator_freelist_zero_free.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(ptr);
+    ptr = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(ptr);
     builtin::array_copy<u8>(local.tee line_23(builtin::array_new<u8>(3)), 0, global:./allocator_freelist_zero_free.wado::$const_obj_0, 0, 2);
     builtin::array_set<u8>(line_23, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"(ptr2, line_23);
@@ -416,6 +412,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

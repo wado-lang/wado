@@ -19,10 +19,10 @@ use crate::name::{
     WEB_CONTEXT, dependency_context_name,
 };
 use crate::synthesis::common::{
-    assign, block, break_stmt, entry_call, expr_stmt, if_stmt, is_some, let_mut_stmt, let_stmt,
-    local_ref, loop_stmt, make_synthetic_free_function, mut_ref_expr, not_expr, option_none,
-    option_some, param_local, return_stmt, some_payload, struct_literal, synth_param, synth_span,
-    synthetic_record,
+    assign, block, break_stmt, expr_stmt, if_stmt, is_some, let_mut_stmt, let_stmt, local_ref,
+    loop_stmt, make_synthetic_free_function, mut_ref_expr, not_expr, option_none, option_some,
+    param_local, return_stmt, some_payload, struct_literal, synth_param, synth_span,
+    synthesized_call, synthetic_record,
 };
 use crate::synthesis::handler_context::Context;
 use crate::tir::{
@@ -206,7 +206,7 @@ impl HostCalls {
             let_stmt(WAIT, local, waits.wait, made),
             self.set(WAITS_GLOBAL, latest),
         ];
-        let leave = entry_call(
+        let leave = synthesized_call(
             LEAVE_WAIT,
             vec![wait()],
             TypeTable::UNIT,
@@ -217,7 +217,7 @@ impl HostCalls {
 
     /// The context `entry` starts in.
     pub(super) fn start(&self, entry: Entry) -> TirExpr {
-        entry_call(
+        synthesized_call(
             &start_name(entry),
             Vec::new(),
             self.context,

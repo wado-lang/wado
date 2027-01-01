@@ -98,7 +98,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(40)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(41)
 
-type "functype//./scalar_forward.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(42)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(42)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -263,16 +263,12 @@ fn "./scalar_forward.wado/run"() with Stdout {
     s_0 = struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1406, used: start_78 };
     c_43 = builtin::i32_wrap_i64(local.tee x_411("wasi/stream-new"()));
     start_52 = builtin::i32_wrap_i64(x_411 >> 32_i64);
-    c_43 = "./scalar_forward.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(c_43);
+    c_43 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(c_43);
     builtin::array_copy<u8>(local.tee $sroa_out_repr_1406(builtin::array_new<u8>(start_78 + 1)), 0, s_0.repr, 0, start_78);
     builtin::array_set<u8>($sroa_out_repr_1406, start_78, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(start_52, $sroa_out_repr_1406, start_78 + 1);
     "wasi/stream-drop-writable"(start_52);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(c_43);
-}
-
-fn "./scalar_forward.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "./scalar_forward.wado/$cm_export__run"() {
@@ -480,6 +476,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {

@@ -905,7 +905,7 @@ fn array_read_of_candidate(
         | CtfeBuiltin::HeapBase(_)
         | CtfeBuiltin::IsMoved
         | CtfeBuiltin::BitCount(_)
-        | CtfeBuiltin::SizeOf(_) => None,
+        | CtfeBuiltin::SizeOf => None,
     }
 }
 
@@ -1167,7 +1167,7 @@ impl SoftCtx<'_> {
                 match leaving.and_then(Operand::as_expr) {
                     Some(value) => {
                         let ty = body.exprs[value].type_id;
-                        let soft = soft || !self.type_table.is_spelled_reference(ty);
+                        let soft = soft || !self.type_table.is_reference(ty);
                         self.expr(body, value, soft, escapes);
                     }
                     None => body.for_each_child(node, |c| self.walk(body, c, escapes)),

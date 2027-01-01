@@ -51,7 +51,7 @@ type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(21)
 
 type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(22)
 
-type "functype//./value_copy_callee_writes_other_argument.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -67,10 +67,6 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./value_copy_callee_writes_other_argument.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
-
-fn "./value_copy_callee_writes_other_argument.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
 
 fn "./value_copy_callee_writes_other_argument.wado/$cm_export__run"() {
     let digit_count_95: i32;
@@ -118,7 +114,7 @@ fn "./value_copy_callee_writes_other_argument.wado/$cm_export__run"() {
     $sroa_write_back_920 = struct.new "core:prelude/string.wado//String" { repr: bytes, used: digit_count_95 };
     new_used_125 = builtin::i32_wrap_i64(local.tee moved("wasi/stream-new"()));
     start_126 = builtin::i32_wrap_i64(moved >> 32_i64);
-    new_used_125 = "./value_copy_callee_writes_other_argument.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(new_used_125);
+    new_used_125 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(new_used_125);
     builtin::array_copy<u8>(local.tee bytes(builtin::array_new<u8>(digit_count_95 + 1)), 0, $sroa_write_back_920.repr, 0, digit_count_95);
     builtin::array_set<u8>(bytes, digit_count_95, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(start_126, bytes, digit_count_95 + 1);
@@ -255,6 +251,10 @@ fn "core:rt/gc_array_to_memory$dae[src_start]"(arr, ptr, len) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) with WaitableSet {

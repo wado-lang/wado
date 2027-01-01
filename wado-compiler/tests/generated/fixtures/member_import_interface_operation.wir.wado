@@ -67,9 +67,9 @@ struct ./member_import_interface_operation.wado//$Context {  // TypeId(10)
     ./sub/member_import_op_iface.wado/Greeting: ref null "./member_import_interface_operation.wado//$Dispatch_./sub/member_import_op_iface.wado/Greeting",
 }
 
-struct ./member_import_interface_operation.wado//$Closure_0 {}  // TypeId(11)
+struct ./member_import_interface_operation.wado//$Closure_0@run {}  // TypeId(11)
 
-struct ./member_import_interface_operation.wado//$Closure_1 {}  // TypeId(12)
+struct ./member_import_interface_operation.wado//$Closure_1@run {}  // TypeId(12)
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(13)
 
@@ -135,13 +135,13 @@ type "functype//./member_import_interface_operation.wado/greet" = fn(ref "./memb
 
 type "functype//./member_import_interface_operation.wado/$cm_export__run" = fn();  // TypeId(34)
 
-type "functype//./member_import_interface_operation.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>" = fn(i32) -> ref null "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>";  // TypeId(35)
+type "functype//./member_import_interface_operation.wado/$initialize_modules$cold0" = fn();  // TypeId(35)
 
-type "functype//./member_import_interface_operation.wado/$initialize_modules$cold0" = fn();  // TypeId(36)
+type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(36)
 
-type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(37)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(37)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(38)
+type "functype//core:prelude/async.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>" = fn(i32) -> ref null "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>";  // TypeId(38)
 
 type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(39)
 
@@ -203,9 +203,9 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(68)
 
-type "functype//./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_0::$call$dae[self,$context]" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(69)
+type "functype//./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_0@run::$call$dae[self,$context]" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(69)
 
-type "functype//./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_1::$call$dae[self,$context]" = fn() -> ref "core:prelude/string.wado//String";  // TypeId(70)
+type "functype//./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_1@run::$call$dae[self,$context]" = fn() -> ref "core:prelude/string.wado//String";  // TypeId(70)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(71)
 
@@ -219,15 +219,15 @@ type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(75)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(76)
 
-type "functype//wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32, i32) -> i32;  // TypeId(77)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(77)
 
-type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(78)
+type "functype//wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32, i32) -> i32;  // TypeId(78)
 
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(79)
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(79)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(80)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(80)
 
-type "functype//./member_import_interface_operation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(81)
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(81)
 
 type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0" = fn(i32, ref Array<u8>, i32);  // TypeId(82)
 
@@ -241,10 +241,10 @@ import memory (1) from "mem/memory";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/task-return from "wasi/task-return";
+import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
-import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global mut global:core:prelude/async.wado::SETTLED_COPIES: ref null "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>" = ref.null none;
 global mut global:./member_import_interface_operation.wado::$modules_initialized: bool = 0;
@@ -252,7 +252,7 @@ global global:./member_import_interface_operation.wado::$const_obj_0: ref Array<
 global global:./member_import_interface_operation.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(103, 111, 111, 100, 32, 100, 97, 121, 44, 32);
 global global:core:prelude/string.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(104, 101, 108, 108, 111, 32);
 global global:core:builtin::$shared$./member_import_interface_operation.wado//$Context$0: ref "./member_import_interface_operation.wado//$Context" = struct.new "./member_import_interface_operation.wado//$Context" { ./sub/member_import_op_iface.wado/Greeting: ref.null none };
-global global:core:builtin::$shared$./member_import_interface_operation.wado//$Context$1: ref "./member_import_interface_operation.wado//$Context" = struct.new "./member_import_interface_operation.wado//$Context" { ./sub/member_import_op_iface.wado/Greeting: struct.new "./member_import_interface_operation.wado//$Dispatch_./sub/member_import_op_iface.wado/Greeting" { op_hello: ref.as_non_null(struct.new "canonical//CanonicalClosure_1" { env: struct.new "./member_import_interface_operation.wado//$Closure_0" {}, func: ref.as_non_null(ref.func "closure/./member_import_interface_operation.wado/$closure_wrapper_0") }), op_bye: ref.as_non_null(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./member_import_interface_operation.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/./member_import_interface_operation.wado/$closure_wrapper_1") }) } };
+global global:core:builtin::$shared$./member_import_interface_operation.wado//$Context$1: ref "./member_import_interface_operation.wado//$Context" = struct.new "./member_import_interface_operation.wado//$Context" { ./sub/member_import_op_iface.wado/Greeting: struct.new "./member_import_interface_operation.wado//$Dispatch_./sub/member_import_op_iface.wado/Greeting" { op_hello: ref.as_non_null(struct.new "canonical//CanonicalClosure_1" { env: struct.new "./member_import_interface_operation.wado//$Closure_0@run" {}, func: ref.as_non_null(ref.func "closure/./member_import_interface_operation.wado/$closure_wrapper_0") }), op_bye: ref.as_non_null(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./member_import_interface_operation.wado//$Closure_1@run" {}, func: ref.as_non_null(ref.func "closure/./member_import_interface_operation.wado/$closure_wrapper_1") }) } };
 global global:core:builtin::$shared$core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>$2: ref "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$3: ref "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" { 0 };
 
@@ -372,10 +372,6 @@ fn "./member_import_interface_operation.wado/greet"($context) with Greeting {
     return $sroa_out_repr_1721, $sroa_out_used_1722;
 }
 
-fn "./member_import_interface_operation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
 fn "./member_import_interface_operation.wado/$cm_export__run"() {
     let $mv_used_2: i32;
     let tx: i32;
@@ -399,15 +395,40 @@ fn "./member_import_interface_operation.wado/$cm_export__run"() {
     "core:cli/println"($mv_repr_1, $mv_used_2);
     $mv_used_2 = builtin::i32_wrap_i64(local.tee $cm_pair_9("wasi/stream-new"()));
     tx = builtin::i32_wrap_i64($cm_pair_9 >> 32_i64);
-    $mv_used_2 = "./member_import_interface_operation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv_used_2);
+    $mv_used_2 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv_used_2);
     "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0"(tx, array.new_data<u8>("streamed
 "), 9);
     "wasi/stream-drop-writable"(tx);
-    drop("./member_import_interface_operation.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"($mv_used_2));
+    drop("core:prelude/async.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"($mv_used_2));
     "wasi/task-return"(0);
 }
 
-fn "./member_import_interface_operation.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"(handle) {
+fn "./member_import_interface_operation.wado/$initialize_modules$cold0"() {
+    "core:prelude/async.wado/$initialize_module"();
+    global:./member_import_interface_operation.wado::$modules_initialized = 1;
+}
+
+fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
+    let $sroa_$pattern_temp_0_0_28: i32;
+    let $sroa_$pattern_temp_0_1_29: i32;
+    let line_18: ref Array<u8>;
+    let $cm_pair_7: i64;
+    $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$pattern_temp_0_0_28 = "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
+    builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
+    builtin::array_set<u8>(line_18, $mv$message$used, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_18, $mv$message$used + 1);
+    "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29);
+    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28);
+}
+
+fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
+    let a_4: i64;
+    return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
+}
+
+fn "core:prelude/async.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"(handle) {
     let packed_9: i32;
     let ptr: i32;
     let record: i32;
@@ -445,31 +466,6 @@ fn "./member_import_interface_operation.wado/$cm_future_read_core:prelude/option
     drop("mem/realloc"(ptr, 2, 1, 0));
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(handle);
     return result;
-}
-
-fn "./member_import_interface_operation.wado/$initialize_modules$cold0"() {
-    "core:prelude/async.wado/$initialize_module"();
-    global:./member_import_interface_operation.wado::$modules_initialized = 1;
-}
-
-fn "core:cli/println"($mv$message$repr, $mv$message$used) with Stdout {
-    let $sroa_$pattern_temp_0_0_28: i32;
-    let $sroa_$pattern_temp_0_1_29: i32;
-    let line_18: ref Array<u8>;
-    let $cm_pair_7: i64;
-    $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_28 = "./member_import_interface_operation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
-    builtin::array_copy<u8>(local.tee line_18(builtin::array_new<u8>($mv$message$used + 1)), 0, $mv$message$repr, 0, $mv$message$used);
-    builtin::array_set<u8>(line_18, $mv$message$used, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"($sroa_$pattern_temp_0_1_29, line_18, $mv$message$used + 1);
-    "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29);
-    "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28);
-}
-
-fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
-    let a_4: i64;
-    return select i32(capacity > needed, local.tee capacity(builtin::i32_wrap_i64(select i64(a_4 < 2147483647_i64, local.tee a_4(builtin::i64_extend_i32_s(capacity) * 2_i64), 2147483647_i64))), needed);
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {
@@ -651,6 +647,10 @@ fn "core:rt/assert_slot"(text, slot, after) {
 fn "core:rt/unreachable"() {
     cold_path;
     unreachable;
+}
+
+fn "wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
@@ -1045,7 +1045,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
 }
 
-fn "./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_0::$call$dae[self,$context]"($mv$name$repr, $mv$name$used) {
+fn "./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_0@run::$call$dae[self,$context]"($mv$name$repr, $mv$name$used) {
     let $sroa_out_repr_529: ref Array<u8>;
     let $sroa_out_used_530: i32;
     let $sroa_write_back_532: ref "core:prelude/string.wado//String";
@@ -1073,7 +1073,7 @@ fn "./member_import_interface_operation.wado/./member_import_interface_operation
     return struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_529, used: $sroa_out_used_530 };
 }
 
-fn "./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_1::$call$dae[self,$context]"() {
+fn "./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_1@run::$call$dae[self,$context]"() {
     return struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("farewell"), used: 8 };
 }
 
@@ -1187,11 +1187,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./sub/membe
 }
 
 fn "closure/./member_import_interface_operation.wado/$closure_wrapper_0"($env, $p_0, $p_1) {
-    return "./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_0::$call$dae[self,$context]"($p_0.repr, $p_0.used);
+    return "./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_0@run::$call$dae[self,$context]"($p_0.repr, $p_0.used);
 }
 
 fn "closure/./member_import_interface_operation.wado/$closure_wrapper_1"($env, $p_0) {
-    return "./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_1::$call$dae[self,$context]"();
+    return "./member_import_interface_operation.wado/./member_import_interface_operation.wado/$Closure_1@run::$call$dae[self,$context]"();
 }
 
 export fn "./member_import_interface_operation.wado/$cm_export__run" as "run"

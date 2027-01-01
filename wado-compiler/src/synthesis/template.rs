@@ -12,12 +12,12 @@ use std::sync::Arc;
 
 use crate::compiler_item::{CompilerItem, FormatterField};
 use crate::defs::DefId;
-use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
+use crate::elaborator::trait_env::{BlanketImpl, TraitEnv};
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::format_spec;
 use crate::format_spec::{Align, FormatKind, TemplateFormatSpec};
 use crate::module_source::ModuleSource;
-use crate::name::{FqTraitName, FqTypeName, LocalMethodName, MarkerBridge, RefKind};
+use crate::name::{FqTraitName, LocalMethodName, MarkerBridge};
 use crate::synthesis::common::{
     alloc_named_local, assign, expr_stmt, int_literal, let_mut_stmt, let_taken_stmt, local_ref,
     locals_from_params, make_synthetic_free_function, mut_ref_expr, ref_expr,
@@ -26,7 +26,7 @@ use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
     CallArg, FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TirBlock, TirExpr,
     TirExprKind, TirFunction, TirModule, TirParam, TirStmt, TirStmtKind, TirStruct, TirStructField,
-    TypeArgMap, TypeId, TypeParamId, deref_to_depth, field_access, reinterpret,
+    TypeArgMap, TypeId, TypeParamId, deref_to_held, field_access, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -246,11 +246,7 @@ fn build_hole_fmt_helper(
             .map_or(FormatKind::Display, |spec| spec.kind);
         let (dispatch, value) = {
             let tt = ctx.tt.borrow();
-            let dispatch = interpolation_dispatch_type(hole.hole_type, kind, ctx.trait_env, &tt);
-            (
-                dispatch,
-                deref_to_depth(field, tt.reference_path(dispatch).0.len(), &tt),
-            )
+            (tt.peel_refs(hole.hole_type), deref_to_held(field, &tt))
         };
         let render = |formatter| trait_fmt_call(dispatch, value, formatter, kind, span, ctx);
         let stmts = match own_formatter {
@@ -382,36 +378,6 @@ fn build_formatter_literal(
     )
 }
 
-/// The type an interpolation dispatches its format trait on, which the
-/// elaborator's hole check asks the trait of too. A reference renders as its
-/// referent unless an impl is written on the reference itself, or on a
-/// newtype over it; under `Inspect`, `&x` renders as `&42` through the ref
-/// blanket.
-pub(crate) fn interpolation_dispatch_type(
-    type_id: TypeId,
-    kind: FormatKind,
-    trait_env: &TraitEnv,
-    tt: &TypeTable,
-) -> TypeId {
-    if kind == FormatKind::Inspect {
-        return type_id;
-    }
-    let items = tt.compiler_items();
-    let trait_ = items
-        .trait_def(kind.trait_item())
-        .expect("every format kind names a prelude trait");
-    let trait_fq = items.trait_fq(kind.trait_item());
-    let mut dispatch = type_id;
-    while let Some(referent) = tt.referent(dispatch)
-        && !ref_impl_written(trait_env, trait_, dispatch, tt)
-        && (tt.is_spelled_reference(dispatch)
-            || written_newtype_link(trait_env, &trait_fq, dispatch, tt).is_none())
-    {
-        dispatch = referent;
-    }
-    dispatch
-}
-
 /// Peel a newtype receiver to its base type so a format call targets the
 /// inherited impl — a newtype renders its underlying value for every format
 /// kind except `Inspect` (which overrides it with the ` as Name` tag). A manual
@@ -426,8 +392,6 @@ fn peel_transparent_newtype(
         return type_id;
     }
     let tt = ctx.tt.borrow();
-    // A reference is not a chain: `&Meters` formats through the ref impl, so
-    // the walk — which steps over references — is asked only of a newtype.
     if !matches!(tt.get(type_id), ResolvedType::Newtype { .. }) {
         return type_id;
     }
@@ -496,125 +460,31 @@ struct MethodCallInfo {
     template: Option<TemplateId>,
 }
 
-/// Build `MethodCallInfo` for a trait method call on `type_id`.
-///
-/// Combines name mangling, module resolution, and monomorphization metadata into
-/// one place. For `Ref(T)` / `MutRef(T)`, this produces the `MonomorphInfo` needed
-/// to instantiate the generic blanket impl (`impl<T: Trait> Trait for &T`) — no
-/// type-specific logic is needed at the call site.
+/// Build `MethodCallInfo` for a trait method call on `type_id`: its name, the
+/// module and template of the body it reaches, and what instantiates that.
 fn method_call_info_for_type(
     type_id: TypeId,
     trait_name: &FqTraitName,
     method: DefId,
     ctx: &TemplateCtx,
 ) -> MethodCallInfo {
-    let tt = ctx.tt;
     let method_name = ctx.trait_env.defs.name(method);
-    let resolved = tt.borrow().get(type_id).clone();
-    match resolved {
-        // An impl written on the reference answers before the blanket does.
-        ResolvedType::Ref(inner) | ResolvedType::MutRef(inner)
-            if !ref_impl_written(
-                ctx.trait_env,
-                trait_name.called_decl(),
-                type_id,
-                &tt.borrow(),
-            ) =>
-        {
-            let ref_kind = RefKind::from_resolved(&resolved).expect("ref classify");
-            let (local_name, monomorph_info) = ref_blanket_call(
-                ref_kind,
-                trait_name,
-                method_name,
-                inner,
-                vec![],
-                &tt.borrow(),
-            );
-            MethodCallInfo {
-                local_name,
-                monomorph_info: Some(monomorph_info),
-                impl_module: ModuleSource::format(),
-                template: trait_method_template(
-                    ctx.trait_env,
-                    trait_name,
-                    method,
-                    type_id,
-                    &tt.borrow(),
-                ),
-            }
-        }
-        _ => {
-            let local_name = method_name_for_type(type_id, trait_name, method_name, ctx.tt);
-            if let Some(info) = blanket_method_call_info(&local_name, type_id, method, ctx) {
-                return info;
-            }
-            let tt = tt.borrow();
-            let template =
-                trait_call_template(ctx.trait_env, &local_name, type_id, &ctx.module_src, &tt);
-            MethodCallInfo {
-                local_name,
-                monomorph_info: None,
-                impl_module: template
-                    .as_ref()
-                    .map_or_else(|| ctx.module_src.clone(), |t| t.home(tt.defs())),
-                template,
-            }
-        }
+    // A format trait takes no arguments.
+    let local_name =
+        (ctx.tt.borrow()).method_name_on(type_id, trait_name, &[], method_name.to_string());
+    if let Some(info) = blanket_method_call_info(&local_name, type_id, method, ctx) {
+        return info;
     }
-}
-
-/// The name and record of a call through the universal `&T` blanket: both
-/// name its pointee, from which monomorphization fills the instance's slots.
-pub(crate) fn ref_blanket_call(
-    ref_kind: RefKind,
-    trait_name: &FqTraitName,
-    method_name: &str,
-    pointee: TypeId,
-    method_type_args: Vec<TypeId>,
-    tt: &TypeTable,
-) -> (LocalMethodName, MonomorphInfo) {
-    let generic =
-        LocalMethodName::new_ref(ref_kind, Some(trait_name.clone()), method_name.to_string());
-    ref_blanket_instance(generic, pointee, vec![], method_type_args, tt)
-}
-
-/// [`ref_blanket_call`] for the call `generic` names, which may be marked
-/// `vouched`, at the trait arguments it names: they settle the blanket's
-/// parameters the pointee does not (`A` in `impl<A, T: Src<A>> Tag<A> for &T`).
-pub(crate) fn ref_blanket_instance(
-    generic: LocalMethodName,
-    pointee: TypeId,
-    trait_type_args: Vec<TypeId>,
-    method_type_args: Vec<TypeId>,
-    tt: &TypeTable,
-) -> (LocalMethodName, MonomorphInfo) {
-    let generic_name = generic.to_mangled_name();
-    let method_type_arg_names: Vec<FqTypeName> = method_type_args
-        .iter()
-        .map(|&arg| tt.fq_type_name(arg))
-        .collect();
-    let mut local_name =
-        generic.with_type_args(&[tt.fq_type_name(pointee)], &method_type_arg_names);
-    local_name.trait_type_args = trait_type_args;
-    let monomorph_info = MonomorphInfo {
-        generic_name,
-        impl_type_args: vec![pointee],
-        method_type_args,
-    };
-    (local_name, monomorph_info)
-}
-
-/// The template `receiver.method()` of `trait_` instantiates: a written block,
-/// a blanket, else a newtype's base's; `None` where a derived body answers.
-pub(crate) fn trait_method_template(
-    trait_env: &TraitEnv,
-    trait_name: &FqTraitName,
-    method: DefId,
-    receiver: TypeId,
-    tt: &TypeTable,
-) -> Option<TemplateId> {
-    let (_, body) = answering_instance(trait_name, receiver, tt)?;
-    instance_template(body, tt, |block| trait_env.method_template(block, method))
+    let tt = ctx.tt.borrow();
+    let template = trait_call_template(ctx.trait_env, &local_name, type_id, &ctx.module_src, &tt);
+    MethodCallInfo {
+        local_name,
+        monomorph_info: None,
+        impl_module: template
+            .as_ref()
+            .map_or_else(|| ctx.module_src.clone(), |t| t.home(tt.defs())),
+        template,
+    }
 }
 
 /// The link of `receiver`'s newtype chain whose answer to `trait_name` a call
@@ -659,22 +529,13 @@ fn instance_template(
 }
 
 /// The type a call answered at `depth` along the chain the solver walks from
-/// `receiver` is named by. A call through a reference is named by the
-/// reference, whichever level of its pointee's chain answers.
+/// `receiver` is named by.
 fn chain_link(receiver: TypeId, depth: u32, tt: &TypeTable) -> TypeId {
-    let (steps, mut level) = match tt.get(receiver) {
-        ResolvedType::Ref(_) | ResolvedType::MutRef(_) if depth.is_multiple_of(2) => {
-            return receiver;
-        }
-        ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => (depth / 2, *inner),
-        _ => (depth, receiver),
-    };
-    for _ in 0..steps {
+    let mut level = receiver;
+    for _ in 0..depth {
         level = match tt.get(level) {
             ResolvedType::Newtype { base_type, .. } => *base_type,
             ResolvedType::Flags { .. } => TypeTable::U32,
-            // Only a newtype over a reference goes on through one.
-            ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => *inner,
             _ => unreachable!("the solver's chain from `{receiver:?}` has no level {depth}"),
         };
     }
@@ -711,8 +572,7 @@ pub(crate) fn trait_call_template(
 }
 
 /// The template a call of `info` on the concrete `receiver` instantiates, a
-/// derived body included; `None` for an inherent method no block writes. Only a
-/// reference impl keeps the `&`.
+/// derived body included; `None` for an inherent method no block writes.
 pub(crate) fn method_template_at(
     trait_env: &TraitEnv,
     info: &LocalMethodName,
@@ -720,11 +580,7 @@ pub(crate) fn method_template_at(
     using: &ModuleSource,
     tt: &TypeTable,
 ) -> Option<TemplateId> {
-    let receiver = if info.ref_receiver().is_some() {
-        tt.spelled_ref_layers(receiver, 1)
-    } else {
-        tt.peel_spelled_refs(receiver)
-    };
+    let receiver = tt.peel_refs(receiver);
     if info.trait_name.is_some() {
         return trait_call_template(trait_env, info, receiver, using, tt);
     }
@@ -764,14 +620,6 @@ pub(crate) fn written_impl_reaches(
     tt: &TypeTable,
 ) -> bool {
     written_impl_reaches_where(trait_env, trait_, receiver, tt, |_| true)
-}
-
-/// Whether an impl written for this reference's own referent (`&R`) reaches
-/// `receiver`, which the universal `&T` blanket does not count as.
-fn ref_impl_written(trait_env: &TraitEnv, trait_: DefId, receiver: TypeId, tt: &TypeTable) -> bool {
-    written_impl_reaches_where(trait_env, trait_, receiver, tt, |block| {
-        trait_env.blanket_of_block(block).is_none()
-    })
 }
 
 /// [`written_impl_reaches_by`] as the solver answers each block's reach,
@@ -851,43 +699,19 @@ pub(crate) fn has_reflect_kind(type_id: TypeId, tt: &TypeTable) -> bool {
     tt.reflect_kind(type_id).is_some()
 }
 
-/// The value blanket the order selects for `receiver`, at whichever level of
-/// its newtype chain answers (WEP 2026-09-01).
-pub(crate) fn ranked_value_blanket<'a>(
+/// The blanket the order selects for `receiver`, at whichever level of its
+/// newtype chain answers (WEP 2026-09-01).
+pub(crate) fn ranked_blanket<'a>(
     trait_env: &'a TraitEnv,
     trait_name: &FqTraitName,
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<&'a BlanketImpl> {
-    value_blanket_link(trait_env, trait_name, receiver, tt).map(|(blanket, _)| blanket)
+    blanket_link(trait_env, trait_name, receiver, tt).map(|(blanket, _)| blanket)
 }
 
-/// [`ranked_value_blanket`] with the link of `receiver`'s chain it answers.
-fn value_blanket_link<'a>(
-    trait_env: &'a TraitEnv,
-    trait_name: &FqTraitName,
-    receiver: TypeId,
-    tt: &TypeTable,
-) -> Option<(&'a BlanketImpl, TypeId)> {
-    ranked_blanket(trait_env, trait_name, receiver, tt)
-        .filter(|(blanket, _)| blanket.receiver == BlanketReceiver::Value)
-}
-
-/// The `&T` blanket the order selects for `receiver`, with the reference it
-/// answers: `receiver` itself, or the one a newtype over a reference names.
-pub(crate) fn ranked_ref_blanket<'a>(
-    trait_env: &'a TraitEnv,
-    trait_name: &FqTraitName,
-    receiver: TypeId,
-    tt: &TypeTable,
-) -> Option<(&'a BlanketImpl, TypeId)> {
-    ranked_blanket(trait_env, trait_name, receiver, tt)
-        .filter(|(blanket, _)| matches!(blanket.receiver, BlanketReceiver::Ref { .. }))
-}
-
-/// The blanket the order selects for `receiver`, with the link of its chain
-/// the blanket answers.
-fn ranked_blanket<'a>(
+/// [`ranked_blanket`] with the link of `receiver`'s chain it answers.
+fn blanket_link<'a>(
     trait_env: &'a TraitEnv,
     trait_name: &FqTraitName,
     receiver: TypeId,
@@ -955,7 +779,7 @@ pub(crate) fn written_newtype_link(
     receiver: TypeId,
     tt: &TypeTable,
 ) -> Option<TypeId> {
-    written_impl_link(trait_env, trait_name, tt.peel_spelled_refs(receiver), tt)
+    written_impl_link(trait_env, trait_name, tt.peel_refs(receiver), tt)
         .map(|(link, _)| link)
         .filter(|&link| matches!(tt.get(link), ResolvedType::Newtype { .. }))
 }
@@ -980,7 +804,7 @@ pub(crate) fn blanket_dispatch_for(
     tt: &mut TypeTable,
 ) -> Option<(MonomorphInfo, ModuleSource, TemplateId)> {
     let method_name = trait_env.defs.name(method);
-    let (blanket, link) = value_blanket_link(trait_env, trait_name, type_id, tt)?;
+    let (blanket, link) = blanket_link(trait_env, trait_name, type_id, tt)?;
     if link != type_id {
         return None;
     }
@@ -1030,21 +854,16 @@ pub(crate) fn blanket_impl_args(
         .collect()
 }
 
-/// The slots of `blanket` that `receiver`, the type its parameter stands for,
-/// and `trait_args` settle, as the solver binds them: the receiver's own, what
-/// the trait arguments bind, and what its bounds project off those. None
-/// where the blanket's target or trait arguments miss them.
+/// The slots of `blanket` that `receiver` and `trait_args` settle, as the
+/// solver binds them: the receiver's own, what the trait arguments bind, and
+/// what its bounds project off those. None where the blanket's target or trait
+/// arguments miss them.
 pub(crate) fn blanket_settled_slots(
     blanket: &BlanketImpl,
     receiver: TypeId,
     trait_args: &[TypeId],
     tt: &mut TypeTable,
 ) -> TypeArgMap {
-    let receiver = match blanket.receiver {
-        BlanketReceiver::Value => receiver,
-        BlanketReceiver::Ref { is_mut: false } => tt.make_ref(receiver),
-        BlanketReceiver::Ref { is_mut: true } => tt.make_mut_ref(receiver),
-    };
     let ask = ImplAsk::Whole {
         receiver: Some(receiver),
         trait_args,
@@ -1055,8 +874,8 @@ pub(crate) fn blanket_settled_slots(
     }
 }
 
-/// The call through the value blanket providing `local_name` where no written
-/// impl does, as the ref-blanket arms build theirs.
+/// The call through the blanket providing `local_name` where no written impl
+/// does.
 fn blanket_method_call_info(
     local_name: &LocalMethodName,
     type_id: TypeId,
@@ -1077,46 +896,4 @@ fn blanket_method_call_info(
         impl_module: blanket_module,
         template: Some(template),
     })
-}
-
-/// The `LocalMethodName` a receiver of `type_id` dispatches under. A head that
-/// still awaits substitution is left for monomorphization to re-derive.
-fn method_name_for_type(
-    type_id: TypeId,
-    trait_name: &FqTraitName,
-    method_name: &str,
-    tt: &Rc<RefCell<TypeTable>>,
-) -> LocalMethodName {
-    let tt_ref = tt.borrow();
-    // A generic container dispatches by its head with the type arguments beside
-    // it. The `_` fallback below would instead mangle the full `Array<i32>` /
-    // `List<i32>` spelling and trip `LocalMethodName::new`'s no-`<` invariant.
-    if let Some(type_args) = tt_ref.nominal_type_args(type_id) {
-        let arg_names: Vec<FqTypeName> =
-            type_args.iter().map(|t| tt_ref.fq_type_name(*t)).collect();
-        return LocalMethodName::new(
-            tt_ref.fq_base_type_name(type_id),
-            Some(trait_name.clone()),
-            method_name.to_string(),
-        )
-        .with_struct_type_args(&arg_names);
-    }
-    let resolved = tt_ref.get(type_id).clone();
-    let head = match resolved {
-        ResolvedType::TypeParam { .. } | ResolvedType::TypePack { .. } => {
-            tt_ref.fq_type_name(type_id)
-        }
-        // A `fn(..)` receiver is named by the type itself, the same spelling
-        // its dispatch stubs are registered under.
-        ResolvedType::Function { .. } => tt_ref.fn_receiver_name(&resolved),
-        // An impl written for `&X` registers under the reference.
-        ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => tt_ref
-            .fq_base_type_name(inner)
-            .with_reference(RefKind::from_resolved(&resolved).expect("ref classify")),
-        _ => tt_ref.fq_base_type_name(type_id),
-    };
-    let mut info = LocalMethodName::new(head, Some(trait_name.clone()), method_name.to_string());
-    // A format trait takes no arguments.
-    tt_ref.mark_receiver(&mut info, type_id, &[]);
-    info
 }
