@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798821612795,
+  "lastUpdate": 1798822865011,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109749,6 +109749,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3844575d7a29555ce3ec6fca5e9dfc8ae0f0368a"
         },
         "date": 1798821612215,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "91eb17f4359f4f36b1bf450fbd10500e12b1ec6d",
+          "message": "Merge pull request #3476 from wado-lang/gfx/optimistic-meitner-fwd993\n\nfeat(xml): read XML 1.0 documents, as a tree or as events",
+          "timestamp": "2027-01-01T15:03:37Z",
+          "tree_id": "aca12f9bd655f1db9686e4c6201042b75fb1704c",
+          "url": "https://github.com/wado-lang/wado/commit/91eb17f4359f4f36b1bf450fbd10500e12b1ec6d"
+        },
+        "date": 1798822864393,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
