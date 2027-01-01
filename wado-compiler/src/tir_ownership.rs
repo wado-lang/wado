@@ -1,13 +1,11 @@
 //! Whether each read a body evaluates takes ownership of its value (WEP:
 //! Affine Types), decided over the TIR reify emits. A read of an affine place
-//! in a position that takes ownership is wrapped in [`TirExprKind::Move`], and
-//! a temporary a `let` keeps borrowed is marked `extended`.
+//! in a position that takes ownership is wrapped in [`TirExprKind::Move`].
 
 use crate::hashmap::IndexMap;
 use crate::intrinsic::Intrinsic;
-use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
-use crate::tir_place::{Step, field_root, past_deref, past_deref_mut, step, take_reborrowed};
-use crate::tir_visitor::TirMutVisitor;
+use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TypeId};
+use crate::tir_place::{Step, field_root, past_deref, past_deref_mut, step};
 use crate::type_table::TypeTable;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,65 +31,24 @@ enum Yield {
     Operand,
 }
 
-/// What the position a lone expression stands in is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Root {
-    /// It takes the value: a global's initializer.
-    Takes,
-    /// Its type is stated, so a `&mut` reborrows: a parameter's default.
-    Stated,
-}
-
 /// What the marks of a body read from its types.
 pub(crate) trait OwnershipFacts {
     /// Whether a value of `ty` is move-only in the body.
     fn affine(&self, ty: TypeId) -> bool;
-    /// Whether a value of `ty` is a `&mut`.
-    fn mut_ref(&self, ty: TypeId) -> bool;
-    /// Whether a value of `ty` is a `&`.
-    fn shared_ref(&self, ty: TypeId) -> bool;
     /// Whether `ty` is a template, whose literal borrows its holes.
     fn template(&self, ty: TypeId) -> bool;
 }
 
-/// Mark the moves and extended temporaries of `body`, a function's or a
-/// test's, closures included.
+/// Mark the moves of `body`, a function's or a test's, closures included.
 pub(crate) fn mark_body(body: &mut TirBlock, facts: &impl OwnershipFacts) {
     Walk::new(facts).valued_block(body, Mode::Discard);
-    Reborrows.visit_block(body);
 }
 
 /// Mark `expr`, evaluated where no body is: a parameter's default, a global's
 /// initializer. A field's default and an associated constant are reified where
 /// a body reads them, and marked with it.
-pub(crate) fn mark_expr(expr: &mut TirExpr, root: Root, facts: &impl OwnershipFacts) {
-    let mut walk = Walk::new(facts);
-    let mode = match root {
-        Root::Takes => Mode::Consume,
-        Root::Stated => walk.expected(expr),
-    };
-    walk.expr(expr, mode);
-    Reborrows.visit_expr(expr);
-}
-
-/// The reborrows `&*r` the source wrote, each folded to the `r` it names once
-/// the marks have read it as a borrow. Lowering takes a `&mut *p` it meets for
-/// a fresh box of `*p`, which a write through it is stored back from. The `r`
-/// stands for the whole reborrow, so it spans it, and is the operand a binding
-/// reify made holds where the reborrow was.
-struct Reborrows;
-
-impl TirMutVisitor for Reborrows {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        self.walk_expr(expr);
-        let operand = expr.marks().operand;
-        if let Some(reference) = take_reborrowed(expr) {
-            let span = expr.span;
-            *expr = reference;
-            expr.span = span;
-            expr.mark(|marks| marks.operand |= operand);
-        }
-    }
+pub(crate) fn mark_expr(expr: &mut TirExpr, facts: &impl OwnershipFacts) {
+    Walk::new(facts).expr(expr, Mode::Consume);
 }
 
 /// A local, a closure's capture, a global, or a field path into one.
@@ -100,6 +57,15 @@ fn is_place(expr: &TirExpr) -> bool {
         field_root(expr).kind,
         TirExprKind::Local { .. } | TirExprKind::Capture { .. } | TirExprKind::GlobalVarGet { .. }
     )
+}
+
+/// The mode the tail of a construct evaluated in `mode` stands in: it makes a
+/// value of its own, so it takes one even where that value is only borrowed.
+fn tail_mode(mode: Mode) -> Mode {
+    match mode {
+        Mode::Consume | Mode::Borrow => Mode::Consume,
+        Mode::Discard => Mode::Discard,
+    }
 }
 
 /// The mode a field read in `mode` reads its base in: taking an affine field
@@ -118,23 +84,14 @@ fn binds_operand(stmt: &TirStmt) -> bool {
     )
 }
 
-/// What the reads of an operand's local ask of the operand bound to it.
-#[derive(Default, Clone, Copy)]
-struct Demand {
-    /// `Consume` where any read takes it, `None` where nothing reads it.
-    mode: Option<Mode>,
-    /// Whether a kept borrow reaches a read, and with what `place`
-    /// ([`Walk::extend`]).
-    extended: Option<bool>,
-}
-
 struct Walk<'f, F> {
     facts: &'f F,
     /// The labeled blocks around the walk, innermost last, each with the mode
     /// its value is evaluated in, which a `break` to it yields in.
     labels: Vec<(String, Mode)>,
-    /// What the reads walked so far ask of each operand's local, by index.
-    demands: IndexMap<u32, Demand>,
+    /// What the reads walked so far ask of each operand's local, by index:
+    /// `Consume` where any takes it.
+    demands: IndexMap<u32, Mode>,
 }
 
 impl<'f, F: OwnershipFacts> Walk<'f, F> {
@@ -148,34 +105,6 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
 
     fn affine(&self, expr: &TirExpr) -> bool {
         self.facts.affine(expr.type_id)
-    }
-
-    /// The mode of a position whose type is stated: a `&mut` is reborrowed
-    /// there, so the original stays usable.
-    fn expected(&self, operand: &TirExpr) -> Mode {
-        if self.facts.mut_ref(operand.type_id) {
-            Mode::Borrow
-        } else {
-            Mode::Consume
-        }
-    }
-
-    /// Whether the field path `expr` passes through a `&`.
-    fn through_shared(&self, expr: &TirExpr) -> bool {
-        match &expr.kind {
-            TirExprKind::FieldAccess { expr: base, .. } => {
-                let base = past_deref(base);
-                self.facts.shared_ref(base.type_id) || self.through_shared(base)
-            }
-            _ => false,
-        }
-    }
-
-    fn tail(&self, value: &TirExpr, mode: Mode) -> Mode {
-        match mode {
-            Mode::Borrow => self.expected(value),
-            Mode::Consume | Mode::Discard => mode,
-        }
     }
 
     /// A block whose last statement is its value, evaluated in `mode`.
@@ -198,9 +127,9 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             }
         }
         match &mut tail.kind {
-            TirStmtKind::Expr(value) if !value.marks().kept => {
+            TirStmtKind::Expr(value) => {
                 let mode = match yields {
-                    Yield::Value => self.tail(value, mode),
+                    Yield::Value => tail_mode(mode),
                     Yield::Operand => mode,
                 };
                 self.expr(value, mode);
@@ -228,13 +157,9 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
         else {
             unreachable!("`binds_operand` holds")
         };
-        let demand = self.demands.swap_remove(local_index).unwrap_or_default();
-        if let Some(place) = demand.extended {
-            self.extend(value, place);
-        }
-        let mode = match demand.mode {
+        let mode = match self.demands.swap_remove(local_index) {
             Some(Mode::Borrow) => Mode::Borrow,
-            Some(Mode::Consume | Mode::Discard) | None => self.expected(value),
+            Some(Mode::Consume | Mode::Discard) | None => Mode::Consume,
         };
         self.expr(value, mode);
     }
@@ -244,11 +169,10 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
     fn demand(&mut self, place: &TirExpr, mode: Mode) {
         match &place.kind {
             TirExprKind::Local { index, .. } => {
-                let demand = self.demands.entry(*index).or_default();
-                demand.mode = Some(match (demand.mode, mode) {
-                    (None | Some(Mode::Borrow), Mode::Borrow) => Mode::Borrow,
-                    _ => Mode::Consume,
-                });
+                let demand = self.demands.entry(*index).or_insert(Mode::Borrow);
+                if mode != Mode::Borrow {
+                    *demand = Mode::Consume;
+                }
             }
             TirExprKind::FieldAccess { expr: base, .. } => {
                 self.demand(past_deref(base), field_base_mode(self.affine(place), mode));
@@ -279,36 +203,15 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
 
     fn stmt(&mut self, stmt: &mut TirStmt) {
         match &mut stmt.kind {
-            TirStmtKind::Let { value, .. } => {
+            TirStmtKind::Let { value, .. } | TirStmtKind::Return { value } => {
                 if let Some(value) = value {
-                    let mode = self.expected(value);
-                    self.expr(value, mode);
+                    self.expr(value, Mode::Consume);
                 }
             }
-            TirStmtKind::LetDestructure { value, .. } => {
-                let mode = self.expected(value);
-                self.expr(value, mode);
-            }
-            // `let _ = value` discards what a statement would take.
-            TirStmtKind::Expr(value) => {
-                let mode = if value.marks().kept {
-                    self.expected(value)
-                } else {
-                    Mode::Discard
-                };
-                self.expr(value, mode);
-            }
-            TirStmtKind::Return { value } => {
-                if let Some(value) = value {
-                    let mode = self.expected(value);
-                    self.expr(value, mode);
-                }
-            }
-            TirStmtKind::Yield { value } => {
-                let mode = self.expected(value);
-                self.expr(value, mode);
-            }
-            TirStmtKind::TaskReturn { value } => self.expr(value, Mode::Consume),
+            TirStmtKind::LetDestructure { value, .. }
+            | TirStmtKind::Yield { value }
+            | TirStmtKind::TaskReturn { value } => self.expr(value, Mode::Consume),
+            TirStmtKind::Expr(value) => self.expr(value, Mode::Discard),
             TirStmtKind::Break { label, value } => {
                 if let Some(value) = value {
                     let target = self
@@ -317,8 +220,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                         .rev()
                         .find(|(name, _)| Some(name) == label.as_ref())
                         .map_or(Mode::Consume, |&(_, mode)| mode);
-                    let mode = self.tail(value, target);
-                    self.expr(value, mode);
+                    self.expr(value, tail_mode(target));
                 }
             }
             TirStmtKind::If {
@@ -334,134 +236,15 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             TirStmtKind::Loop { body } => self.valued_block(body, Mode::Discard),
             TirStmtKind::LabeledBlock { label, block } => self.labeled(label, block, Mode::Discard),
             TirStmtKind::VariadicForOf { iterable, body, .. } => {
-                let mode = self.expected(iterable);
-                self.expr(iterable, mode);
+                self.expr(iterable, Mode::Consume);
                 self.valued_block(body, Mode::Discard);
             }
             TirStmtKind::Continue => {}
         }
     }
 
-    /// Mark the temporaries `expr`, a `let`'s initializer or an operand it
-    /// keeps, borrows where the `let` keeps the borrow. `place`: `expr` is a
-    /// kept borrow's operand.
-    fn extend(&mut self, expr: &mut TirExpr, place: bool) {
-        if expr.marks().element {
-            return;
-        }
-        let names_place = is_place(expr);
-        let folded_literal = expr.marks().folded_literal;
-        match &mut expr.kind {
-            TirExprKind::Unary {
-                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                expr: operand,
-            } => self.extend(operand, true),
-            TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr: operand,
-            } if place => self.extend(operand, true),
-            TirExprKind::FieldAccess { expr: base, .. } if place => self.extend(base, true),
-            TirExprKind::Convert { expr: operand, .. }
-            | TirExprKind::Reinterpret { expr: operand }
-                if !self.facts.mut_ref(operand.type_id) =>
-            {
-                self.extend(operand, false);
-                if place {
-                    expr.mark(|marks| marks.extended = true);
-                }
-            }
-            TirExprKind::Convert { expr: operand, .. }
-            | TirExprKind::Reinterpret { expr: operand }
-            | TirExprKind::Widen { value: operand } => {
-                self.extend(operand, place);
-            }
-            TirExprKind::StructLiteral { fields, .. } => {
-                for field in fields {
-                    self.extend(&mut field.value, false);
-                }
-                if place {
-                    expr.mark(|marks| marks.extended = true);
-                }
-            }
-            TirExprKind::TupleLiteral { elements } | TirExprKind::ArrayLiteral { elements } => {
-                for element in elements {
-                    self.extend(element, false);
-                }
-                if place {
-                    expr.mark(|marks| marks.extended = true);
-                }
-            }
-            // A sequence literal is a `from` over the array of its elements,
-            // and only a literal builds an array.
-            TirExprKind::Call { args, .. }
-                if args
-                    .iter()
-                    .any(|arg| matches!(arg.expr.kind, TirExprKind::ArrayLiteral { .. })) =>
-            {
-                for arg in args.iter_mut() {
-                    self.extend(&mut arg.expr, false);
-                }
-                if place {
-                    expr.mark(|marks| marks.extended = true);
-                }
-            }
-            // Only reify builds an unlabeled block in value position, around
-            // an operand whose own operands it binds first; a kept borrow
-            // reaches those through the reads of their locals.
-            // Drop elaboration spills the block, not its tail, so a kept
-            // borrow of a temporary the block yields marks the block too.
-            TirExprKind::Block(block) => {
-                if let Some(TirStmtKind::Expr(value)) =
-                    block.stmts.last_mut().map(|tail| &mut tail.kind)
-                {
-                    let yields_temporary = place && !is_place(value);
-                    self.extend(value, place);
-                    if yields_temporary {
-                        expr.mark(|marks| marks.extended = true);
-                    }
-                }
-            }
-            TirExprKind::LabeledBlock { block, .. } if folded_literal => {
-                for stmt in &mut block.stmts {
-                    match &mut stmt.kind {
-                        TirStmtKind::Let {
-                            value: Some(member),
-                            ..
-                        } => self.extend(member, false),
-                        TirStmtKind::Expr(TirExpr {
-                            kind: TirExprKind::Call { args, .. },
-                            ..
-                        }) => {
-                            for member in args.split_mut().1 {
-                                self.extend(&mut member.expr, false);
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                if place {
-                    expr.mark(|marks| marks.extended = true);
-                }
-            }
-            TirExprKind::Local { index, .. } => {
-                let demand = self.demands.entry(*index).or_default();
-                demand.extended = Some(demand.extended.unwrap_or(false) || place);
-            }
-            TirExprKind::Index { .. } => {}
-            _ if place && !names_place => expr.mark(|marks| marks.extended = true),
-            _ => {}
-        }
-    }
-
     fn expr(&mut self, expr: &mut TirExpr, mode: Mode) {
-        if expr.marks().kept {
-            self.extend(expr, false);
-        }
-        let marks = expr.marks();
-        let mode = if self.facts.mut_ref(expr.type_id) && self.through_shared(expr) {
-            // A `&mut` behind a `&` reads as a `&`, which nothing takes.
-            Mode::Borrow
-        } else if marks.taken {
+        let mode = if expr.marks().taken {
             Mode::Consume
         } else {
             mode
@@ -497,14 +280,11 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
     }
 
     /// Whether `expr` is a cast taking its affine operand: a cast makes a
-    /// value of its own, and a `&mut` it passes on is reborrowed where its
-    /// result is.
+    /// value of its own.
     fn casts_affine(&self, expr: &TirExpr) -> bool {
         match &expr.kind {
             TirExprKind::Convert { expr: operand, .. }
-            | TirExprKind::Reinterpret { expr: operand } => {
-                self.affine(operand) && !self.facts.mut_ref(operand.type_id)
-            }
+            | TirExprKind::Reinterpret { expr: operand } => self.affine(operand),
             _ => false,
         }
     }
@@ -528,10 +308,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             | TirExprKind::GlobalVarGet { .. } => {}
             // Reify moves out of a binding of its own making, read once.
             TirExprKind::Move { .. } => {}
-            TirExprKind::GlobalVarSet { value, .. } => {
-                let mode = self.expected(value);
-                self.expr(value, mode);
-            }
+            TirExprKind::GlobalVarSet { value, .. } => self.expr(value, Mode::Consume),
             TirExprKind::Binary { left, right, .. } => {
                 self.expr(left, Mode::Borrow);
                 self.expr(right, Mode::Borrow);
@@ -542,8 +319,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             | TirExprKind::VariantTest { expr: operand, .. } => self.expr(operand, Mode::Borrow),
             TirExprKind::Assign { target, value } => {
                 self.expr(target, Mode::Borrow);
-                let mode = self.expected(value);
-                self.expr(value, mode);
+                self.expr(value, Mode::Consume);
             }
             TirExprKind::Convert { expr: operand, .. }
             | TirExprKind::Reinterpret { expr: operand }
@@ -558,27 +334,24 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             | TirExprKind::VariantPayload { expr: operand, .. } => self.expr(operand, mode),
             // `is_moved` asks whether its place still holds a value.
             TirExprKind::Call { func, args, .. } => {
-                let asks = func.is_intrinsic(Intrinsic::IsMoved);
+                let mode = if func.is_intrinsic(Intrinsic::IsMoved) {
+                    Mode::Borrow
+                } else {
+                    Mode::Consume
+                };
                 for arg in args.iter_mut() {
-                    let mode = if asks {
-                        Mode::Borrow
-                    } else {
-                        self.expected(&arg.expr)
-                    };
                     self.expr(&mut arg.expr, mode);
                 }
             }
             TirExprKind::CmRawCall { args, .. } => {
                 for arg in args {
-                    let mode = self.expected(arg);
-                    self.expr(arg, mode);
+                    self.expr(arg, Mode::Consume);
                 }
             }
             TirExprKind::IndirectCall { callee, args } => {
                 self.expr(callee, Mode::Borrow);
                 for arg in args {
-                    let mode = self.expected(arg);
-                    self.expr(arg, mode);
+                    self.expr(arg, Mode::Consume);
                 }
             }
             TirExprKind::FieldAccess { expr: base, .. } => {
@@ -600,7 +373,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             } => {
                 // A `matches` enters no arm that consumes.
                 let scrutinee_mode = if arms.iter().any(|arm| arm.consumes) {
-                    self.expected(scrutinee)
+                    Mode::Consume
                 } else {
                     Mode::Borrow
                 };
@@ -609,8 +382,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                     if let Some(guard) = &mut arm.guard {
                         self.expr(guard, Mode::Borrow);
                     }
-                    let body_mode = self.tail(&arm.body, mode);
-                    self.expr(&mut arm.body, body_mode);
+                    self.expr(&mut arm.body, tail_mode(mode));
                 }
             }
             TirExprKind::StructLiteral {
@@ -618,26 +390,21 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 fields,
                 ..
             } => {
-                let holes = self.facts.template(*struct_type);
+                let mode = if self.facts.template(*struct_type) {
+                    Mode::Borrow
+                } else {
+                    Mode::Consume
+                };
                 for field in fields {
-                    let mode = if holes {
-                        Mode::Borrow
-                    } else {
-                        self.expected(&field.value)
-                    };
                     self.expr(&mut field.value, mode);
                 }
             }
             TirExprKind::TupleLiteral { elements } | TirExprKind::ArrayLiteral { elements } => {
                 for element in elements {
-                    let mode = self.expected(element);
-                    self.expr(element, mode);
+                    self.expr(element, Mode::Consume);
                 }
             }
-            TirExprKind::TupleZip { expr: operand } => {
-                let mode = self.expected(operand);
-                self.expr(operand, mode);
-            }
+            TirExprKind::TupleZip { expr: operand } => self.expr(operand, Mode::Consume),
             TirExprKind::ListViewOf { value: operand, .. } => self.expr(operand, Mode::Borrow),
             TirExprKind::TypePackExpansion { call_expr, .. } => {
                 self.expr(call_expr, Mode::Consume);
@@ -654,8 +421,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             }
             TirExprKind::VariantConstruct { payload, .. } => {
                 if let Some(payload) = payload {
-                    let mode = self.expected(payload);
-                    self.expr(payload, mode);
+                    self.expr(payload, Mode::Consume);
                 }
             }
             TirExprKind::LabeledBlock { label, block, .. } => self.labeled(label, block, mode),
@@ -663,21 +429,17 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 for binding in bindings {
                     self.expr(&mut binding.handler, Mode::Consume);
                 }
-                let mode = match mode {
-                    // Its body's value would outlive the handlers, and a lent
-                    // place may not: the body ends in `()` instead.
-                    Mode::Discard => {
-                        if ![TypeTable::UNIT, TypeTable::NEVER].contains(&expr.type_id) {
-                            expr.type_id = TypeTable::UNIT;
-                            let unit = TirExprKind::Unit;
-                            let unit = TirExpr::new(unit, TypeTable::UNIT, body.span);
-                            let unit = TirStmtKind::Expr(unit);
-                            body.stmts.push(TirStmt::new(unit, body.span));
-                        }
-                        Mode::Discard
-                    }
-                    Mode::Consume | Mode::Borrow => Mode::Consume,
-                };
+                let mode = tail_mode(mode);
+                // Its body's value would outlive the handlers, and a lent
+                // place may not: a discarded one ends in `()` instead.
+                if mode == Mode::Discard
+                    && ![TypeTable::UNIT, TypeTable::NEVER].contains(&expr.type_id)
+                {
+                    expr.type_id = TypeTable::UNIT;
+                    let unit = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, body.span);
+                    body.stmts
+                        .push(TirStmt::new(TirStmtKind::Expr(unit), body.span));
+                }
                 self.valued_block(body, mode);
             }
             TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
@@ -718,28 +480,18 @@ fn wrap_moved(expr: &mut TirExpr) {
 #[cfg(test)]
 mod tests {
     use super::{OwnershipFacts, mark_body};
-    use crate::tir::{
-        LetStorage, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
-    };
+    use crate::tir::{LetStorage, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TypeId};
     use crate::token::Span;
 
     const INT: TypeId = TypeId(1);
-    /// `affine struct Holder { r: &mut Int, n: i32 }`
+    /// `affine struct Holder { conn: Conn, n: i32 }`
     const HOLDER: TypeId = TypeId(2);
-    const MUT_INT: TypeId = TypeId(3);
-    const SHARED_HOLDER: TypeId = TypeId(4);
 
     struct Facts;
 
     impl OwnershipFacts for Facts {
         fn affine(&self, ty: TypeId) -> bool {
-            ty == HOLDER || ty == MUT_INT
-        }
-        fn mut_ref(&self, ty: TypeId) -> bool {
-            ty == MUT_INT
-        }
-        fn shared_ref(&self, ty: TypeId) -> bool {
-            ty == SHARED_HOLDER
+            ty == HOLDER
         }
         fn template(&self, _: TypeId) -> bool {
             false
@@ -755,14 +507,6 @@ mod tests {
         let kind = TirExprKind::FieldAccess {
             expr: Box::new(base),
             field_index,
-        };
-        TirExpr::new(kind, type_id, Span::default())
-    }
-
-    fn deref(reference: TirExpr, type_id: TypeId) -> TirExpr {
-        let kind = TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: Box::new(reference),
         };
         TirExpr::new(kind, type_id, Span::default())
     }
@@ -798,15 +542,6 @@ mod tests {
 
     fn is_move(expr: &TirExpr) -> bool {
         matches!(expr.kind, TirExprKind::Move { .. })
-    }
-
-    /// `let y = h.r;` with `h: &Holder` copies the `&mut` out as a `&`.
-    #[test]
-    fn taken_mut_ref_behind_shared_ref_is_borrowed() {
-        let read = field(deref(local(0, SHARED_HOLDER), HOLDER), 0, MUT_INT);
-        read.mark(|marks| marks.taken = true);
-        let body = marked(vec![bind(1, read)]);
-        assert!(!is_move(bound_value(&body, 0)));
     }
 
     /// `let $op = h; let n = $op.n;` reads a copy out of the operand's

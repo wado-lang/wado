@@ -34,6 +34,26 @@ jobs:
           fetch-depth: 0
           token: "${{ steps.app-token.outputs.token }}"
 
+      # tagpr opens a release pull request whenever it finds none open. The merge
+      # queue can merge one together with other pull requests. A run for a commit
+      # before the release's merge then finds none open and no tag yet, and would
+      # open the same version's again. Only main's head and a release's merge need
+      # tagpr. The check follows the checkout because main can move during it.
+      - name: Decide whether this commit needs tagpr
+        id: need
+        env:
+          GH_TOKEN: "${{ steps.app-token.outputs.token }}"
+        run: |
+          head="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          releases="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq "map(select(.merge_commit_sha == \"$GITHUB_SHA\" and (.head.ref | startswith(\"tagpr-from-\")))) | length")"
+          if [ "$head" = "$GITHUB_SHA" ] || [ "$releases" -gt 0 ]; then
+            echo "run=true" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "run=false" | tee -a "$GITHUB_OUTPUT"
+          fi
+
       - uses: Songmu/tagpr@v1.22.0
+        if: steps.need.outputs.run == 'true'
         env:
           GITHUB_TOKEN: "${{ steps.app-token.outputs.token }}"

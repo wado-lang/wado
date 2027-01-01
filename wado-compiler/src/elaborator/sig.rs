@@ -265,7 +265,7 @@ pub(crate) fn call_type(
 ) -> Option<TypeId> {
     lends
         .and(written)
-        .and_then(|written| table.spelled_ref_pointee(written))
+        .and_then(|written| table.referent(written))
         .or(written)
 }
 

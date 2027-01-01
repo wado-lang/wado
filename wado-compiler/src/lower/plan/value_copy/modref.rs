@@ -113,18 +113,6 @@ impl Writes {
             .map(|(_, _, field)| *field)
     }
 
-    /// Whether field `field` of an `owner` the caller can observe may be
-    /// written, through whichever handle.
-    #[must_use]
-    pub fn may_write_field(&self, owner: TypeId, field: u32) -> bool {
-        self.opaque
-            || self.whole.iter().any(|(_, ty)| *ty == owner)
-            || self
-                .fields
-                .iter()
-                .any(|(_, ty, f)| *ty == owner && *f == field)
-    }
-
     /// Absorb the writes of a call `site`, each re-tagged with the handle this
     /// caller passed in that position. A call that never returns writes
     /// nothing a reader after it sees, so it carries no write beyond what it
@@ -162,10 +150,6 @@ impl Writes {
 pub struct ModRef {
     per_func: FuncKeyMap<Writes>,
     unknown: Writes,
-    /// The body-less functions whose declaration says they write no struct
-    /// field (`BuiltinDeclaration::writes_no_field`). Their writes into the
-    /// arrays they are handed stay opaque to every other question.
-    write_no_field: FuncKeySet,
 }
 
 impl ModRef {
@@ -185,19 +169,6 @@ impl ModRef {
     #[must_use]
     pub fn writes(&self, module: &ModuleSource, name: &str) -> &Writes {
         self.per_func.get(module, name).unwrap_or(&self.unknown)
-    }
-
-    /// Whether calling `(module, name)` may write field `field` of an `owner`.
-    #[must_use]
-    pub fn may_write_field(
-        &self,
-        module: &ModuleSource,
-        name: &str,
-        owner: TypeId,
-        field: u32,
-    ) -> bool {
-        !self.write_no_field.contains(module, name)
-            && self.writes(module, name).may_write_field(owner, field)
     }
 }
 
@@ -266,13 +237,10 @@ pub fn compute_mod_ref(
     // A body this scan reads. One without reaches the caller only through what
     // it is handed, which the call site answers for.
     let mut defined = FuncKeySet::default();
-    let mut write_no_field = FuncKeySet::default();
     for func_rc in &flat.functions {
         let func = func_rc.borrow();
         if func.body.is_some() {
             defined.insert(func.module_source.clone(), func.name.clone());
-        } else if builtins.writes_no_field(&*func) {
-            write_no_field.insert(func.module_source.clone(), func.name.clone());
         }
     }
 
@@ -351,7 +319,6 @@ pub fn compute_mod_ref(
             opaque: true,
             ..Writes::default()
         },
-        write_no_field,
     }
 }
 
@@ -476,7 +443,7 @@ impl Walker<'_> {
     /// Record a writable handle escaping into an aggregate as a write to what
     /// it references: the aggregate carries it past the expression that took it.
     fn record_handle_escape(&mut self, value: &TirExpr) {
-        if self.type_table.is_spelled_mut_ref(value.type_id) {
+        if self.type_table.is_mut_ref(value.type_id) {
             let names = self.resolver.names(value);
             self.record(&names, WholeOf::Handed(value.type_id));
         }
@@ -553,7 +520,7 @@ impl TirRefVisitor for Walker<'_> {
             // Re-seating a reference writes no storage.
             TirExprKind::Assign { target, .. } => {
                 let reseats = matches!(target.kind, TirExprKind::Local { .. })
-                    && self.type_table.is_spelled_reference(target.type_id);
+                    && self.type_table.is_reference(target.type_id);
                 if !reseats {
                     let names = self.resolver.names(target);
                     self.record(&names, WholeOf::CallerStorage);
@@ -588,7 +555,7 @@ impl TirRefVisitor for Walker<'_> {
                     for (position, arg) in args
                         .iter()
                         .enumerate()
-                        .filter(|(_, a)| self.type_table.is_spelled_mut_ref(a.expr.type_id))
+                        .filter(|(_, a)| self.type_table.is_mut_ref(a.expr.type_id))
                     {
                         let names = self.resolver.names(&arg.expr);
                         if known {
@@ -610,7 +577,7 @@ impl TirRefVisitor for Walker<'_> {
                 self.record(&names, WholeOf::Handed(callee.type_id));
                 for arg in args
                     .iter()
-                    .filter(|a| self.type_table.is_spelled_mut_ref(a.type_id))
+                    .filter(|a| self.type_table.is_mut_ref(a.type_id))
                 {
                     let names = self.resolver.names(arg);
                     self.record(&names, WholeOf::Handed(arg.type_id));

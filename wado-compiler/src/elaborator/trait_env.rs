@@ -66,9 +66,7 @@ use crate::trait_solver::{CoherenceError, ImplId};
 
 /// Identity of an impl's target type. A named type keys by the declaration it
 /// names, so two modules' same-named structs — and one type reached under an
-/// alias — are the same key exactly when they are the same declaration. A
-/// `&T` / `&mut T` target is universal and declares nothing, so it keys by
-/// reference kind alone.
+/// alias — are the same key exactly when they are the same declaration.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum ImplTargetKey {
     Decl(DefId),
@@ -79,7 +77,6 @@ pub(crate) enum ImplTargetKey {
     /// are one type on purpose; for an unresolved name the writing module is
     /// the only vantage left.
     Undeclared(ModuleSource, String),
-    Ref(name::RefKind),
     /// A blanket impl's bare type parameter (`impl<T> Display for T`): the
     /// impl declaring it and the name it declares, the identity
     /// [`name::FqTypeName::binder_of`] gives a parameter. It indexes under that
@@ -130,23 +127,19 @@ impl ImplTargetKey {
     /// The receiver this target indexes under. Built from the same declaration
     /// `TypeTable::impl_receiver_key` reads off a resolved type, so a
     /// definition and a lookup agree by construction.
-    pub(crate) fn receiver(&self, defs: &DefTable) -> name::Receiver {
+    pub(crate) fn receiver(&self, defs: &DefTable) -> name::FqTypeName {
         match self {
-            ImplTargetKey::Decl(def) => name::Receiver::Type(name::FqTypeName::of_head(defs, *def)),
-            ImplTargetKey::Undeclared(module, name) => {
-                name::Receiver::Type(name::FqTypeName::shape(module, name))
-            }
+            ImplTargetKey::Decl(def) => name::FqTypeName::of_head(defs, *def),
+            ImplTargetKey::Undeclared(module, name) => name::FqTypeName::shape(module, name),
             ImplTargetKey::TypeParam { owner, name } => {
-                name::Receiver::Type(name::FqTypeName::binder_of(defs, *owner, name))
+                name::FqTypeName::binder_of(defs, *owner, name)
             }
-            ImplTargetKey::Ref(kind) => name::Receiver::Ref(*kind),
-            ImplTargetKey::Builtin(name) => name::Receiver::Type(name::FqTypeName::builtin(name)),
-            ImplTargetKey::Function { name, .. } => name::Receiver::Type(name.clone()),
+            ImplTargetKey::Builtin(name) => name::FqTypeName::builtin(name),
+            ImplTargetKey::Function { name, .. } => name.clone(),
         }
     }
 
-    /// How to spell this target in a diagnostic — the declaration name, or the
-    /// reference prefix for a `&T` / `&mut T` target.
+    /// How to spell this target in a diagnostic.
     pub(crate) fn display_name<'a>(&'a self, defs: &'a DefTable) -> &'a str {
         match self {
             ImplTargetKey::Decl(def) => defs.name(*def),
@@ -154,19 +147,6 @@ impl ImplTargetKey {
             | ImplTargetKey::TypeParam { name, .. }
             | ImplTargetKey::Builtin(name)
             | ImplTargetKey::Function { display: name, .. } => name,
-            ImplTargetKey::Ref(kind) => kind.prefix(),
-        }
-    }
-
-    /// The reference kind of a `&T` / `&mut T` target; `None` for any other.
-    pub(crate) fn ref_kind(&self) -> Option<name::RefKind> {
-        match self {
-            ImplTargetKey::Ref(kind) => Some(*kind),
-            ImplTargetKey::Decl(_)
-            | ImplTargetKey::Undeclared(..)
-            | ImplTargetKey::TypeParam { .. }
-            | ImplTargetKey::Builtin(_)
-            | ImplTargetKey::Function { .. } => None,
         }
     }
 }
@@ -187,15 +167,13 @@ pub(crate) fn render_decl_name(defs: &DefTable, def: DefId) -> String {
 /// loaded modules so a method call costs a lookup rather than a scan.
 pub(super) type TraitImplIndex = LayeredMap<ImplTargetKey, Vec<DefId>>;
 
-type ReceiverImplIndex = LayeredMap<name::Receiver, Vec<DefId>>;
+type ReceiverImplIndex = LayeredMap<name::FqTypeName, Vec<DefId>>;
 
 /// Each entry of `index`'s top layer under its target's receiver, in a layer
-/// over `beneath`. A `&X` block is also under `&X` itself, beside the bucket of
-/// its kind every reference block shares.
+/// over `beneath`.
 fn index_by_receiver(
     beneath: &ReceiverImplIndex,
     index: &TraitImplIndex,
-    headers: &LayeredMap<DefId, ImplHeader>,
     defs: &DefTable,
 ) -> ReceiverImplIndex {
     let mut out = LayeredMap::over(beneath);
@@ -203,9 +181,6 @@ fn index_by_receiver(
         let receiver = key.receiver(defs);
         for &entry in entries {
             out.gather(receiver.clone(), entry);
-            if let Some(referent) = headers[&entry].ref_receiver() {
-                out.gather(referent, entry);
-            }
         }
     }
     out
@@ -315,12 +290,6 @@ impl ImplHeader {
 
     pub(super) fn trait_arg_ids(&self) -> &[name::FqTypeName] {
         self.trait_.as_ref().map_or(&[], |t| t.arg_ids.as_slice())
-    }
-
-    /// The receiver a `&X` / `&mut X` block registers under, naming `X`'s head;
-    /// `None` for a `&T` blanket and any other target.
-    pub(super) fn ref_receiver(&self) -> Option<name::Receiver> {
-        name::Receiver::ref_to(&self.target_id)
     }
 }
 
@@ -450,17 +419,7 @@ fn method_headers(
         .collect()
 }
 
-/// The receiver shape of a blanket impl.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum BlanketReceiver {
-    /// `impl<T: Bound> Trait for T` — applies to any value receiver.
-    Value,
-    /// `impl<T: Bound> Trait for &T` (`is_mut` selects `&mut T`) — applies to
-    /// any reference receiver.
-    Ref { is_mut: bool },
-}
-
-/// A reified blanket impl `impl<Param: Bounds, ..> Trait for <receiver>`.
+/// A reified blanket impl `impl<Param: Bounds, ..> Trait for Param`.
 ///
 /// The single source of truth for "what kind of blanket is this": the queries
 /// that once re-derived it per call site are now selections over this
@@ -471,7 +430,6 @@ pub(crate) struct BlanketImpl {
     /// The impl block's identity, and the key into `impl_headers` for
     /// consumers needing the full header (associated types, bound constraints).
     pub(crate) def: DefId,
-    pub(crate) receiver: BlanketReceiver,
     /// Receiver param name (`T` in `impl<T: Bound> Trait for T`).
     pub(crate) param: String,
     /// The traits the receiver param's bounds name. Whether a type meets the
@@ -489,34 +447,17 @@ impl BlanketImpl {
     }
 }
 
-/// Classify a blanket impl's receiver, or `None` for a concrete/shape impl
-/// (`impl Display for String`, `impl<T> IntoIterator for &List<T>`). A blanket
-/// receiver is a *bounded* type param (`impl<T: B> Trait for T`) or a reference
-/// to a type param (`impl<T: B> Trait for &T`). Returns the receiver kind and
-/// the param name.
-fn classify_blanket_receiver(
-    ty: &ast::Type,
-    type_params: &[ast::GenericParam],
-) -> Option<(BlanketReceiver, String)> {
-    let is_param = |name: &str| type_params.iter().any(|p| p.name == name);
+/// The *bounded* type parameter a blanket impl is written for
+/// (`impl<T: B> Trait for T`), or `None` for a concrete/shape impl
+/// (`impl Display for String`).
+fn blanket_receiver(ty: &ast::Type, type_params: &[ast::GenericParam]) -> Option<String> {
     let is_bounded_param = |name: &str| {
         type_params
             .iter()
             .any(|p| p.name == name && !p.bounds.is_empty())
     };
     match ty {
-        Type::Named(named) if is_bounded_param(&named.name) => {
-            Some((BlanketReceiver::Value, named.name.clone()))
-        }
-        Type::Reference(inner) | Type::MutReference(inner) => {
-            let is_mut = matches!(ty, Type::MutReference(_));
-            match inner.as_ref() {
-                Type::Named(named) if is_param(&named.name) => {
-                    Some((BlanketReceiver::Ref { is_mut }, named.name.clone()))
-                }
-                _ => None,
-            }
-        }
+        Type::Named(named) if is_bounded_param(&named.name) => Some(named.name.clone()),
         _ => None,
     }
 }
@@ -905,9 +846,7 @@ impl TraitEnv {
                 // order matches `impl_headers`'s global insertion order.
                 all_impl_index.gather(type_key.clone(), impl_def);
                 if impl_block.trait_type.is_some() {
-                    if let Some((receiver, param)) =
-                        classify_blanket_receiver(&impl_block.ty, &impl_block.type_params)
-                    {
+                    if let Some(param) = blanket_receiver(&impl_block.ty, &impl_block.type_params) {
                         let bound_traits = (impl_block.type_params.iter())
                             .filter(|p| p.name == param)
                             .flat_map(|p| &p.bounds)
@@ -927,7 +866,6 @@ impl TraitEnv {
                                 BlanketImpl {
                                     module: module_source.clone(),
                                     def: impl_def,
-                                    receiver,
                                     param,
                                     bound_traits,
                                     param_sources,
@@ -990,13 +928,8 @@ impl TraitEnv {
             check_bounds_name_traits(judged_modules(modules, served), &resolve_trait);
 
         let env = Arc::new(Self {
-            by_receiver: index_by_receiver(&beneath.by_receiver, &impl_index, &impl_headers, defs),
-            all_by_receiver: index_by_receiver(
-                &beneath.all_by_receiver,
-                &all_impl_index,
-                &impl_headers,
-                defs,
-            ),
+            by_receiver: index_by_receiver(&beneath.by_receiver, &impl_index, defs),
+            all_by_receiver: index_by_receiver(&beneath.all_by_receiver, &all_impl_index, defs),
             impl_index,
             all_impl_index,
             defs: resolutions.defs().clone(),
@@ -1223,21 +1156,21 @@ impl TraitEnv {
     /// context. Prefer a keyed lookup wherever a module is known.
     pub(crate) fn entries_by_receiver<'a>(
         &'a self,
-        receiver: &'a name::Receiver,
+        receiver: &'a name::FqTypeName,
     ) -> impl Iterator<Item = DefId> + 'a {
         self.by_receiver.gathered(receiver).copied()
     }
 
     /// Collected form of [`Self::entries_by_receiver`], for callers that need
     /// to iterate the widened match more than once.
-    pub(crate) fn entries_by_receiver_vec(&self, receiver: &name::Receiver) -> Vec<DefId> {
+    pub(crate) fn entries_by_receiver_vec(&self, receiver: &name::FqTypeName) -> Vec<DefId> {
         self.entries_by_receiver(receiver).collect()
     }
 
     /// Every impl on `receiver` that implements `trait_` with methods.
     pub(crate) fn methodful_impls_by_receiver<'a>(
         &'a self,
-        receiver: &'a name::Receiver,
+        receiver: &'a name::FqTypeName,
         trait_: DefId,
     ) -> impl Iterator<Item = DefId> + 'a {
         self.entries_by_receiver(receiver)
@@ -1282,22 +1215,12 @@ impl TraitEnv {
         Some(TemplateId::in_block(own, block))
     }
 
-    /// [`Self::named_template`] as the call `info` reaches it.
-    pub(crate) fn call_template(
-        &self,
-        block: DefId,
-        info: &name::LocalMethodName,
-    ) -> Option<TemplateId> {
-        self.named_template(block, info.declared_method_name())
-            .map(|template| template.called_by(info))
-    }
-
     /// The block on `receiver` whose body answers `method` of `trait_<wanted>`
     /// where `reaches` admits, a concrete one before a generic one (coherence
     /// Rule 1). An inherent block answers with no `trait_` and no `wanted`.
     pub(crate) fn answering_template(
         &self,
-        receiver: &name::Receiver,
+        receiver: &name::FqTypeName,
         trait_: Option<DefId>,
         wanted: &[name::FqTypeName],
         method: &str,
@@ -1317,7 +1240,7 @@ impl TraitEnv {
     /// one (coherence Rule 1).
     fn answering<T>(
         &self,
-        receiver: &name::Receiver,
+        receiver: &name::FqTypeName,
         trait_: Option<DefId>,
         wanted: &[name::FqTypeName],
         answer: impl Fn(DefId) -> Option<T>,
@@ -1347,7 +1270,7 @@ impl TraitEnv {
     /// the impl a derived one would duplicate.
     pub(crate) fn has_covering_methodful_impl_by_receiver(
         &self,
-        receiver: &name::Receiver,
+        receiver: &name::FqTypeName,
         trait_: DefId,
         module_source: Option<&ModuleSource>,
         covers: impl Fn(DefId) -> bool,
@@ -1363,7 +1286,7 @@ impl TraitEnv {
     /// Whether an inherent `impl` on `receiver` declares `method_name`.
     pub(crate) fn has_inherent_method_by_receiver(
         &self,
-        receiver: &name::Receiver,
+        receiver: &name::FqTypeName,
         method_name: &str,
     ) -> bool {
         self.all_by_receiver.gathered(receiver).any(|key| {
@@ -1373,7 +1296,11 @@ impl TraitEnv {
     }
 
     /// Whether a marker on `receiver` asks for `trait_`'s derived impl.
-    pub(crate) fn has_marker_by_receiver(&self, receiver: &name::Receiver, trait_: DefId) -> bool {
+    pub(crate) fn has_marker_by_receiver(
+        &self,
+        receiver: &name::FqTypeName,
+        trait_: DefId,
+    ) -> bool {
         self.entries_by_receiver(receiver).any(|entry| {
             let header = &self.impl_headers[&entry];
             header.is_synthesize_request && header.trait_def() == Some(trait_)
@@ -1578,11 +1505,6 @@ fn impl_target_key_at(
 /// could not resolve, or a position with no head at all. Those keep
 /// [`impl_target_key_at`], whose fallback keys them to the impl's own module.
 fn sited_impl_target_key(ty: &ast::Type, resolutions: &Resolutions) -> Option<ImplTargetKey> {
-    // A reference target buckets by kind alone: the table resolves `&List<T>`
-    // to `List`, which is the referent, not the bucket.
-    if let Some(kind) = name::RefKind::from_ast(ty) {
-        return Some(ImplTargetKey::Ref(kind));
-    }
     let site = head_site(ty)?;
     match resolutions.get(site) {
         // The impl's own binder, which shadows any declaration of that name —
@@ -1654,8 +1576,6 @@ enum PositionKind {
 /// RFC 2451 sequence rule: walk `[self_type, trait_arg1, ...]` left-to-right.
 /// - `LocalType` at position i, with no `UncoveredTypeParam` seen before i → **allowed**.
 /// - `UncoveredTypeParam` before any `LocalType` → **forbidden**.
-///
-/// References (`&T`, `&mut T`) are *fundamental* and are looked through.
 fn classify_position(
     ty: &Type,
     header: &ImplHeader,
@@ -1663,10 +1583,6 @@ fn classify_position(
     resolve: ResolveWritten<'_>,
 ) -> PositionKind {
     match ty {
-        // Fundamental: look through references
-        Type::Reference(inner) | Type::MutReference(inner) => {
-            classify_position(inner, header, local, resolve)
-        }
         // Asked of the impl's own binders, not of `ImplTargetKey::TypeParam`,
         // which also covers a name reaching no declaration: reading that as
         // uncovered loses the coherence error `impl Undeclared { … }` deserves
@@ -1681,7 +1597,6 @@ fn classify_position(
             match resolve(&header.module, ty, &header.type_params) {
                 ImplTargetKey::Decl(key) if local.owns(key) => PositionKind::LocalType,
                 ImplTargetKey::Decl(_)
-                | ImplTargetKey::Ref(_)
                 | ImplTargetKey::TypeParam { .. }
                 | ImplTargetKey::Builtin(_)
                 | ImplTargetKey::Undeclared(..) => PositionKind::ForeignType,
@@ -1692,6 +1607,8 @@ fn classify_position(
         Type::Tuple(_) if local.tuple => PositionKind::LocalType,
         Type::Tuple(_)
         | Type::Function(_)
+        | Type::Reference(_)
+        | Type::MutReference(_)
         | Type::TypePackSpread(..)
         | Type::Infer(_)
         | Type::Error(_) => PositionKind::ForeignType,
@@ -1896,29 +1813,6 @@ fn report_supertrait_cycle(
     ));
 }
 
-/// Whether an impl target spreads a type pack anywhere but as the whole of a
-/// tuple (`[..T]`). Only a tuple can carry one.
-fn is_unsupported_variadic_target(ty: &ast::Type) -> bool {
-    match ty {
-        ast::Type::Tuple(elems) => elems.len() > 1 && spreads_pack(ty),
-        // A pack under a reference never reaches the impl's type-param scope,
-        // so type resolution would report the declared pack as unknown.
-        ast::Type::Reference(inner) | ast::Type::MutReference(inner) => spreads_pack(inner),
-        _ => false,
-    }
-}
-
-/// Whether `ty` is a tuple spreading a type pack.
-fn spreads_pack(ty: &ast::Type) -> bool {
-    match ty {
-        ast::Type::Tuple(elems) => elems
-            .iter()
-            .any(|e| matches!(e, ast::Type::TypePackSpread(..))),
-        ast::Type::Reference(inner) | ast::Type::MutReference(inner) => spreads_pack(inner),
-        _ => false,
-    }
-}
-
 /// How a finding names the impl at `conflict`, reported at `here`.
 fn conflicting_impl_location(conflict: &ModuleSource, here: &ModuleSource) -> String {
     if conflict == here {
@@ -1990,8 +1884,8 @@ pub(super) fn impl_coherence_violations(
 }
 
 /// The variadic trait impls the compiler cannot implement: a pack beside other
-/// elements (`[i32, ..T]`) or under a reference, or a type parameter beside the
-/// pack. Only the bare `[..T]` over its pack alone is implemented.
+/// elements (`[i32, ..T]`), or a type parameter beside the pack. Only the bare
+/// `[..T]` over its pack alone is implemented.
 fn check_variadic_impl_targets(
     impl_headers: &IndexMap<DefId, ImplHeader>,
 ) -> Vec<(ModuleSource, TypeError)> {
@@ -1999,9 +1893,18 @@ fn check_variadic_impl_targets(
         .values()
         .filter(|header| header.is_trait_impl() && is_user_local(&header.module))
         .filter_map(|header| {
-            let error = if is_unsupported_variadic_target(&header.ty) {
+            let ast::Type::Tuple(elems) = &header.ty else {
+                return None;
+            };
+            if !elems
+                .iter()
+                .any(|e| matches!(e, ast::Type::TypePackSpread(..)))
+            {
+                return None;
+            }
+            let error = if elems.len() > 1 {
                 TypeError::UnsupportedVariadicImplTarget { span: header.span }
-            } else if spreads_pack(&header.ty) {
+            } else {
                 let beside = header
                     .type_params
                     .iter()
@@ -2010,8 +1913,6 @@ fn check_variadic_impl_targets(
                     param: beside.name.clone(),
                     span: header.span,
                 }
-            } else {
-                return None;
             };
             Some((header.module.clone(), error))
         })
@@ -2025,17 +1926,16 @@ pub(super) fn inherent_impl_overlaps(
     impl_headers: &LayeredMap<DefId, ImplHeader>,
     type_table: &mut TypeTable,
 ) -> Vec<(ModuleSource, TypeError)> {
-    let mut by_target: IndexMap<name::Receiver, Vec<(&ImplHeader, TypeId)>> = IndexMap::default();
+    let mut by_target: IndexMap<name::FqTypeName, Vec<(&ImplHeader, TypeId)>> = IndexMap::default();
     for (def, header) in impl_headers.iter() {
         if header.trait_.is_some() {
             continue;
         }
-        // An `impl &T` defines its methods on `T`, so it keys by the pointee.
-        let pointee = type_table.peel_spelled_refs(type_table.impl_target_whole(*def));
+        let target = type_table.impl_target_whole(*def);
         by_target
-            .entry(type_table.impl_receiver_key(pointee))
+            .entry(type_table.impl_receiver_key(target))
             .or_default()
-            .push((header, pointee));
+            .push((header, target));
     }
     let mut violations = Vec::new();
     for blocks in by_target.values() {
@@ -2055,12 +1955,7 @@ pub(super) fn inherent_impl_overlaps(
                         violations.push((
                             later.module.clone(),
                             TypeError::DuplicateInherentMethod {
-                                self_type_name: match &later.ty {
-                                    Type::Reference(_) | Type::MutReference(_) => {
-                                        written_type_source(&later.ty)
-                                    }
-                                    _ => later.target.display_name(defs).to_string(),
-                                },
+                                self_type_name: later.target.display_name(defs).to_string(),
                                 method_name: method.name.clone(),
                                 span: method.span,
                             },
@@ -2197,7 +2092,6 @@ impl LayerDecls<'_> {
     fn declares_head(&self, ty: &Type) -> bool {
         match ty {
             Type::Tuple(_) => self.declares_tuple,
-            Type::Reference(inner) | Type::MutReference(inner) => self.declares_head(inner),
             _ => self
                 .resolutions
                 .head_decl(ty)

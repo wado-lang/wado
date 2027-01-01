@@ -3,7 +3,6 @@
 //! `docs/spec-diagnostics.md`.
 
 use crate::Lints;
-use crate::affine_move_check::Drops;
 use crate::ast::{
     AstId, AstVisitor, Attribute, Expr, Function, Item, Pattern, SelfKind, attrs_allow,
     inner_attrs_allow, lint, walk_expr, walk_function, walk_item, walk_pattern,
@@ -22,11 +21,9 @@ use crate::token::Span;
 pub fn unused_variable_diagnostics(sem: &Semantics, lints: Lints) -> Vec<Diagnostic> {
     let mut binders = Vec::new();
     let mut writes = IndexSet::default();
-    let drops = Drops::of(sem);
     for (src, module) in lints.modules(&sem.modules) {
         let mut walk = Binders {
             sem,
-            drops: &drops,
             module: src,
             waived: inner_attrs_allow(&module.inner_attributes, lint::UNUSED_VARIABLES),
             signatures_imposed: false,
@@ -126,7 +123,6 @@ impl Binder<'_> {
 /// The binders of one module, and the names it assigns to.
 struct Binders<'a> {
     sem: &'a Semantics,
-    drops: &'a Drops,
     module: &'a ModuleSource,
     waived: bool,
     /// Inside a trait, an interface, or an implementation of one. Each names
@@ -166,7 +162,7 @@ impl<'a> Binders<'a> {
             .sem
             .expr_types(target.place)
             .into_iter()
-            .any(|ty| self.drops.carried_by(self.sem, ty, self.affine_params));
+            .any(|ty| self.sem.is_affine(ty, self.affine_params));
         if !target.indexes && !dropped_with_it {
             self.writes.insert(ident.id);
         }

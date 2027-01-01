@@ -78,21 +78,14 @@ pub fn candidates(
     answered
 }
 
-/// The link of `receiver`'s chain that `candidates` answer at, the nearest any
+/// The link of a receiver's chain that `candidates` answer at, the nearest any
 /// of them sits on, which is where rank 1 stops, and the indices of those
 /// sitting there. `None` where there are none.
 #[must_use]
-pub fn answering_link(
-    program: &Program,
-    env: &Env,
-    receiver: &SolverType,
-    candidates: &[Candidate],
-) -> Option<(u32, Vec<usize>)> {
-    let levels = linked_chain(program, env, receiver);
-    let link_of = |c: &Candidate| levels[c.depth as usize].1;
-    let link = candidates.iter().map(link_of).min()?;
+pub fn answering_link(candidates: &[Candidate]) -> Option<(u32, Vec<usize>)> {
+    let link = candidates.iter().map(|c| c.depth).min()?;
     let at = (0..candidates.len())
-        .filter(|&i| link_of(&candidates[i]) == link)
+        .filter(|&i| candidates[i].depth == link)
         .collect();
     Some((link, at))
 }
@@ -223,7 +216,6 @@ fn collect(
         Verdict::Unknown => maybe_withheld.extend(unknown),
         Verdict::Fails => {}
     };
-    let own_levels = own_levels(receiver);
     // Each is a question of its own: one that ran too deep refutes no other.
     let asking = || Asking::first(env);
     for (depth, ty) in chain(program, env, receiver).iter().enumerate() {
@@ -243,7 +235,7 @@ fn collect(
             let Some(trait_) = def.trait_ else {
                 continue;
             };
-            if depth >= own_levels && program.not_inherited.contains(&impl_) {
+            if depth > 0 && program.not_inherited.contains(&impl_) {
                 continue;
             }
             let own = program
@@ -323,83 +315,18 @@ fn is_marker(program: &Program, c: &Candidate) -> bool {
     program.impls()[&c.impl_].origin == ImplOrigin::Marker
 }
 
-/// How many of [`chain`]'s levels are the receiver's own, before any newtype
-/// base: `&W` and `W` under a reference, else the receiver alone.
-fn own_levels(receiver: &SolverType) -> u32 {
-    if matches!(receiver, SolverType::Ref { .. }) {
-        2
-    } else {
-        1
-    }
-}
-
-/// The levels of the receiver, nearest first. The index of a type here is the
-/// depth rank 1 reads.
-///
-/// A newtype is a type distinct from its base, so the walk finishes with the
-/// newtype before it reaches the base at all: under a reference, `&W` and `W`
-/// both come before `&Inner`. Within one level a reference precedes its
-/// pointee, which is what ranks a `&T` impl ahead of the pointee's.
-///
-/// A newtype over a reference (`type W = &mut T`) is called as that reference
-/// is, so the walk goes on from `&mut T` to `T`. Any other reference ends it:
-/// the receiver's own is the caller's to peel, in a pass of its own.
+/// The receiver and each newtype base under it, nearest first. The index of a
+/// type here is its link, the depth rank 1 reads.
 fn chain(program: &Program, env: &Env, receiver: &SolverType) -> Vec<SolverType> {
-    linked_chain(program, env, receiver)
-        .into_iter()
-        .map(|(ty, _)| ty)
-        .collect()
-}
-
-/// [`chain`]'s levels, each with its link: the newtype of the receiver's chain
-/// it belongs to, counted from the receiver's own as 0. A reference shares its
-/// pointee's link, and so does the pointee a newtype over a reference reaches,
-/// so a link is everything one newtype declaration's inherent impls answer
-/// beside.
-fn linked_chain(program: &Program, env: &Env, receiver: &SolverType) -> Vec<(SolverType, u32)> {
-    let (through_ref, mut level) = match receiver {
-        SolverType::Ref { is_mut, inner } => (Some(*is_mut), Some((**inner).clone())),
-        SolverType::Decl(..)
-        | SolverType::Param(_)
-        | SolverType::Pack(_)
-        | SolverType::Element(..)
-        | SolverType::MappedPack(..)
-        | SolverType::Tuple(_)
-        | SolverType::Projection { .. }
-        | SolverType::OpenRow(_)
-        | SolverType::Var(_) => (None, Some(receiver.clone())),
-    };
-    let mut chain: Vec<(SolverType, u32)> = Vec::new();
-    let mut wrapped = false;
-    let mut link = 0;
+    let mut chain: Vec<SolverType> = Vec::new();
+    let mut level = Some(receiver.clone());
     let mut asking = Asking::first(env);
-    while let Some(ty) = level {
-        // A newtype cycle is rejected where it is declared; refusing to walk one
-        // twice keeps a malformed program from hanging the query.
-        if chain.iter().any(|(seen, _)| *seen == ty) {
-            break;
-        }
-        let base = newtype_base(program, asking.clone(), &ty);
+    // A newtype cycle is rejected where it is declared; refusing to walk one
+    // twice keeps a malformed program from hanging the query.
+    while let Some(ty) = level.filter(|ty| !chain.contains(ty)) {
+        level = newtype_base(program, asking.clone(), &ty);
         asking = asking.under();
-        level = match (&base, &ty) {
-            (Some(base), _) => Some(base.clone()),
-            (None, SolverType::Ref { inner, .. }) if wrapped => Some((**inner).clone()),
-            (None, _) => None,
-        };
-        wrapped = base.is_some();
-        if let Some(is_mut) = through_ref {
-            chain.push((
-                SolverType::Ref {
-                    is_mut,
-                    inner: Box::new(ty.clone()),
-                },
-                link,
-            ));
-        }
-        chain.push((ty, link));
-        if wrapped {
-            link += 1;
-        }
+        chain.push(ty);
     }
     chain
 }
@@ -458,7 +385,7 @@ mod tests {
         TypeDeclId, TypeDef,
     };
     use super::super::rank::{Selection, rank};
-    use super::super::testing::{Builder, concrete, decl, generic, ref_to};
+    use super::super::testing::{Builder, concrete, decl, generic};
     use super::*;
 
     const M: MethodId = MethodId(0);
@@ -587,73 +514,6 @@ mod tests {
         assert_eq!(ask(&p, &decl(POINT)), Candidates::default());
     }
 
-    /// The WEP's third list. A reference blanket answers a reference receiver,
-    /// which no dispatch path reached before.
-    #[test]
-    fn a_reference_blanket_is_a_candidate_for_a_reference_receiver() {
-        let p = program(Builder::default().concrete(LIMIT, decl(POINT)).bounded(
-            TR,
-            ref_to(SolverType::Param(0)),
-            vec![LIMIT],
-        ));
-        let found = ask(&p, &ref_to(decl(POINT)));
-        assert_eq!(selected(&found), Some(ImplId(1)));
-        assert_eq!(found.in_scope[0].depth, 0);
-        assert_eq!(found.in_scope[0].generality, Generality::Head);
-    }
-
-    /// It ranks below a concrete `&T` impl.
-    #[test]
-    fn a_concrete_reference_impl_beats_a_reference_blanket() {
-        let p = program(
-            Builder::default()
-                .concrete(LIMIT, decl(POINT))
-                .bounded(TR, ref_to(SolverType::Param(0)), vec![LIMIT])
-                .concrete(TR, ref_to(decl(POINT))),
-        );
-        assert_eq!(selected(&ask(&p, &ref_to(decl(POINT)))), Some(ImplId(2)));
-    }
-
-    /// A newtype is always preferred to its base, so a reference to one visits
-    /// `&W` and `W` before it reaches the base at all. Only then does the base's
-    /// own reference impl answer — which is how `for let b of &bag` over a
-    /// newtype of `List<u8>` reaches `impl<T> IntoIterator for &List<T>`
-    /// (`newtype_for_of_iteration.wado`).
-    #[test]
-    fn a_reference_to_a_newtype_finishes_the_newtype_before_the_base() {
-        let mut p = program(
-            Builder::default()
-                .concrete(TR, ref_to(decl(POINT)))
-                .concrete(TR, decl(WRAPPER)),
-        );
-        p.types.insert(
-            WRAPPER,
-            TypeDef {
-                newtype_base: Some(decl(POINT)),
-            },
-        );
-        let found = ask(&p, &ref_to(decl(WRAPPER)));
-        // &Wrapper, Wrapper, &Point, Point — the newtype's own impl at 1, the
-        // base's reference impl at 2.
-        assert_eq!(found.in_scope[0].depth, 1);
-        assert_eq!(found.in_scope[1].depth, 2);
-        assert_eq!(selected(&found), Some(ImplId(1)));
-    }
-
-    /// And above any impl on the base type, which sits one level down.
-    #[test]
-    fn a_reference_blanket_beats_an_impl_on_the_pointee() {
-        let p = program(
-            Builder::default()
-                .concrete(LIMIT, decl(POINT))
-                .bounded(TR, ref_to(SolverType::Param(0)), vec![LIMIT])
-                .concrete(TR, decl(POINT)),
-        );
-        let found = ask(&p, &ref_to(decl(POINT)));
-        assert_eq!(found.in_scope[1].depth, 1);
-        assert_eq!(selected(&found), Some(ImplId(1)));
-    }
-
     /// Rank 1's question. A newtype's own impl sits at 0 and its base's at 1,
     /// so the newtype answers whatever the base carries.
     #[test]
@@ -696,53 +556,6 @@ mod tests {
             &vec![decl(WRAPPER)].into(),
         );
         assert_eq!(found.len(), 1);
-    }
-
-    /// `type Wrapper = &Point`: a call through the newtype is the reference's,
-    /// so `Point`'s impl answers it, as it answers a call on `&Point`.
-    #[test]
-    fn a_newtype_over_a_reference_reaches_the_pointee_s_impl() {
-        let mut p = program(Builder::default().concrete(TR, decl(POINT)));
-        p.types.insert(
-            WRAPPER,
-            TypeDef {
-                newtype_base: Some(ref_to(decl(POINT))),
-            },
-        );
-        let found = ask(&p, &decl(WRAPPER));
-        assert_eq!(selected(&found), Some(ImplId(0)));
-        assert_eq!(found.in_scope[0].depth, 2);
-    }
-
-    /// The order down a newtype over a reference: the newtype's own impl, then
-    /// the reference's, then the pointee's.
-    #[test]
-    fn a_newtype_over_a_reference_ranks_its_own_then_the_reference_s_impl() {
-        let build = |impls: &[SolverType]| {
-            let mut p = program(impls.iter().fold(Builder::default(), |b, target| {
-                b.concrete(TR, target.clone())
-            }));
-            p.types.insert(
-                WRAPPER,
-                TypeDef {
-                    newtype_base: Some(ref_to(decl(POINT))),
-                },
-            );
-            p
-        };
-        let all = build(&[decl(POINT), ref_to(decl(POINT)), decl(WRAPPER)]);
-        assert_eq!(selected(&ask(&all, &decl(WRAPPER))), Some(ImplId(2)));
-        let below = build(&[decl(POINT), ref_to(decl(POINT))]);
-        assert_eq!(selected(&ask(&below, &decl(WRAPPER))), Some(ImplId(1)));
-    }
-
-    /// Only a reference a newtype wraps leads on to its pointee: in `&&Point`
-    /// the inner `&` is a plain one, so `Point`'s impl stays out of reach.
-    #[test]
-    fn a_plain_reference_is_not_walked_to_its_pointee() {
-        let p = program(Builder::default().concrete(TR, decl(POINT)));
-        let found = ask(&p, &ref_to(ref_to(decl(POINT))));
-        assert_eq!(found, Candidates::default());
     }
 
     /// A trait the newtype withholds, by writing the other comparison trait
