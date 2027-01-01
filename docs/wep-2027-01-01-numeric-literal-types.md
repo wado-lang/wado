@@ -120,9 +120,19 @@ Every built-in number type converts from the literals it reads:
 - Each integer type implements `From<IntLiteral>`.
 - Each float type implements `From<IntLiteral>` and `From<FloatLiteral>`.
 
-Where nothing is expected, an integer literal is an `i32` and a float literal an
-`f64`. So `let x = 42` is an `i32`, and no type parameter is ever solved to a
-literal type.
+### A variable never takes a literal type
+
+> No type variable is solved to `IntLiteral` or `FloatLiteral` by a literal.
+> Where nothing else settles it, it is `i32` or `f64`.
+
+This is the one rule numbers keep for themselves. Without it `let x = 42` would
+be a text, and `x + 1` an error. Each of these follows from it:
+
+| Written                                              | Settled         |
+| ---------------------------------------------------- | --------------- |
+| `let x = 42`                                         | `x` is an `i32` |
+| `id(42)`, with `fn id<T>(x: T) -> T`                 | `T` is `i32`    |
+| `W::from(42)`, with `impl<T: Display> From<T> for W` | `T` is `i32`    |
 
 ### The literal's own type comes first
 
@@ -170,6 +180,13 @@ compile time:
 A conversion to any other type is an ordinary call of its `from`. The optimizer
 may fold it. Nothing promises that it does, so at `-O0` the text is read at run
 time, and a literal the type refuses traps.
+
+### A literal in a pattern
+
+A numeric literal in a pattern is converted to the scrutinee's type at compile
+time, by the same conversion. The scrutinee is a built-in number type or a
+newtype over one, and any other type is a compile error, as today. So a `match`
+never calls a `from` that the program wrote.
 
 ### Two implementations, held together by a test
 
@@ -237,9 +254,5 @@ Once the roadmap lands:
   of suffixes stay.
 - [Literal Coercion](./wep-2026-08-24-literal-from-array.md): that a number is
   typed before `From` is asked, and takes its default type on the way.
-
-## Known gaps
-
-- What a literal is at a blanket `impl<T: Display> From<T> for W`. `T` is never a
-  literal type, and nothing says whether it takes the default.
-- How a literal behaves in a pattern, where no `from` is written.
+- [Argument Selection](./wep-2026-12-26-argument-selection.md): that nothing
+  ranks one argument list above another, for a literal's own type alone.
