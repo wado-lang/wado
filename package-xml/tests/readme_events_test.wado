@@ -1,0 +1,12 @@
+use { Reader } from "wado-lang:xml";
+
+test {
+    let mut reader = Reader::new("<list><item>1</item><item>2</item></list>").unwrap();
+    let mut items = 0;
+    for let event of reader {
+        if let StartElement(e) = event.unwrap() && e.name.local == "item" {
+            items += 1;
+        }
+    }
+    assert items == 2;
+}

@@ -1,0 +1,89 @@
+//! What a document is made of, as the events and the tree both hand it over.
+
+/// The namespace the prefix `xml` is bound to.
+internal global XML_NAMESPACE: StrSlice = "http://www.w3.org/XML/1998/namespace";
+
+/// The namespace of the attributes that declare namespaces.
+internal global XMLNS_NAMESPACE: StrSlice = "http://www.w3.org/2000/xmlns/";
+
+/// The name of an element or an attribute. Two names are equal when their
+/// namespace and local part are, whatever their prefixes.
+pub struct Name {
+    /// The namespace name, or empty for none.
+    pub namespace: StrSlice,
+    pub local: StrSlice,
+    /// The prefix as written, or empty for none.
+    pub prefix: StrSlice,
+}
+
+impl Name {
+    pub fn is<N: AsStrSlice, L: AsStrSlice>(&self, namespace: N, local: L) -> bool {
+        return self.local.eq_str(local) && self.namespace.eq_str(namespace);
+    }
+}
+
+impl Eq for Name {
+    fn eq(&self, other: &Self) -> bool {
+        return self.local == other.local && self.namespace == other.namespace;
+    }
+}
+
+impl Hash for Name {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        self.namespace.hash(&mut h);
+        self.local.hash(&mut h);
+    }
+}
+
+/// The name as written.
+impl Display for Name {
+    fn fmt(&self, f: &mut Formatter) {
+        if !self.prefix.is_empty() {
+            f.write_str(self.prefix);
+            f.write_str(":");
+        }
+        f.write_str(self.local);
+    }
+}
+
+/// An attribute, a namespace declaration included, its value normalized.
+pub struct Attribute {
+    pub name: Name,
+    pub value: StrSlice,
+}
+
+pub struct ProcessingInstruction {
+    pub target: StrSlice,
+    /// What follows the target and the white space after it.
+    pub data: StrSlice,
+}
+
+/// Where something outside the document is. Nothing is read from there.
+pub struct ExternalId {
+    pub public_id: Option<StrSlice> = null,
+    /// A URI reference. Only a notation may leave it out.
+    pub system_id: Option<StrSlice> = null,
+}
+
+/// A document type declaration.
+pub struct Doctype {
+    /// The name of the root element, as a valid document has it.
+    pub name: StrSlice,
+    pub external_id: Option<ExternalId>,
+    pub notations: List<Notation>,
+    pub unparsed_entities: List<UnparsedEntity>,
+    /// The processing instructions of the internal subset.
+    pub processing_instructions: List<ProcessingInstruction>,
+}
+
+pub struct Notation {
+    pub name: StrSlice,
+    pub external_id: ExternalId,
+}
+
+/// A resource an attribute names, such as an image, and the notation it is in.
+pub struct UnparsedEntity {
+    pub name: StrSlice,
+    pub external_id: ExternalId,
+    pub notation: StrSlice,
+}

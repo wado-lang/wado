@@ -223,6 +223,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-web/` — `wado-lang:web`: the web platform bindings, their browser glue, and `SurfaceDom`, a DOM without a browser engine that serves them under `wado test`, `wado run` and `wado serve`.
 - `package-websocket/` — a WebSocket server for `ws://` on a `wasi:sockets` TCP listener.
 - `package-unidiff/` — reads a unified diff, such as `git diff` prints: what each line is, the files it touches, and the lines it adds or replaces.
+- `package-xml/` — reads XML 1.0 with namespaces, as a tree or as events.
 - `package-cm-catalog/` — a catalog of Wasm Component Model modules for demo and testing purposes.
 - `lean/` — Lean 4 models of what parts of Wado must do, and proofs about them; first `core:deflate`, judged by a decoder written from the RFCs.
 - `rules/` — rules of the language as Wado functions, which the specification quotes or a WEP proposes, and what holds the compiler to them: generated e2e fixtures and tests. `wado test rules` runs them, and `docs/AGENTS.md` § Rules as Functions says how to write one.

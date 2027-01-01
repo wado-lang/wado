@@ -1,0 +1,343 @@
+//! The document type declaration and its internal subset. External entities
+//! and parameter entities are not read.
+
+use { HashMap } from "core:collections";
+use { Cursor } from "./cursor.wado";
+use { Entities, Entity } from "./entities.wado";
+use { Fault } from "./error.wado";
+use { Doctype, UnparsedEntity } from "./model.wado";
+
+/// The attributes declared of an element type.
+internal struct AttributeRules {
+    /// Whether the type of each is another than CDATA.
+    internal tokenized: HashMap<StrSlice, bool> = HashMap::new(),
+    /// Those with a default value, and the value.
+    internal defaults: List<[StrSlice, StrSlice]> = [],
+}
+
+internal struct DoctypeReader {
+    internal c: Cursor,
+    internal entities: Entities,
+    /// By element type. Shared, so that no start tag copies what is declared.
+    internal rules: HashMap<StrSlice, Shared<AttributeRules>> = HashMap::new(),
+    internal standalone: bool,
+    /// Whether entity and attribute declarations still count. "They MUST NOT
+    /// process entity declarations or attribute-list declarations encountered
+    /// after a reference to a parameter entity that is not read", except when
+    /// standalone.
+    processing: bool = true,
+}
+
+impl DoctypeReader {
+    /// The rest of a declaration, its `<!DOCTYPE` already read.
+    ///
+    /// doctypedecl ::= '<!DOCTYPE' S Name (S ExternalID)? S? ('[' intSubset ']' S?)? '>'
+    internal fn doctype(&mut self) -> Result<Doctype, Fault> {
+        self.c.expect_space()?;
+        let mut doctype = Doctype {
+            name: self.c.qualified_name()?,
+            external_id: null,
+            notations: [],
+            unparsed_entities: [],
+            processing_instructions: [],
+        };
+        if self.c.skip_space() {
+            doctype.external_id = self.c.external_id(false)?;
+            self.c.skip_space();
+        }
+        if doctype.external_id matches { Some(_) } {
+            self.entities.complete = self.standalone;
+        }
+        if self.c.eat(&"[") {
+            self.subset(&mut doctype)?;
+            self.c.skip_space();
+        }
+        self.c.expect(">")?;
+        return Result::Ok(doctype);
+    }
+
+    /// intSubset ::= (markupdecl | PEReference | S)*
+    fn subset(&mut self, doctype: &mut Doctype) -> Result<(), Fault> {
+        loop {
+            self.c.skip_space();
+            if self.c.eat(&"]") {
+                return Result::Ok(());
+            }
+            if self.c.eat(&"<!--") {
+                self.c.comment()?;
+            } else if self.c.eat(&"<?") {
+                doctype.processing_instructions.push(self.c.processing_instruction()?);
+            } else if self.c.eat(&"<!ENTITY") {
+                self.entity(&mut doctype)?;
+            } else if self.c.eat(&"<!ATTLIST") {
+                self.attribute_list()?;
+            } else if self.c.eat(&"<!ELEMENT") {
+                self.element()?;
+            } else if self.c.eat(&"<!NOTATION") {
+                self.c.expect_space()?;
+                let name = self.c.unprefixed_name()?;
+                self.c.expect_space()?;
+                let Some(external_id) = self.c.external_id(true)? else {
+                    return self.c.fail("expected `SYSTEM` or `PUBLIC`");
+                };
+                self.end()?;
+                doctype.notations.push({ name, external_id });
+            } else if self.c.eat(&"%") {
+                self.c.unprefixed_name()?;
+                self.c.expect(";")?;
+                self.processing = self.standalone;
+                self.entities.complete = self.standalone;
+            } else {
+                return self.c.fail("expected a declaration or `]`");
+            }
+        }
+    }
+
+    fn end(&mut self) -> Result<(), Fault> {
+        self.c.skip_space();
+        return self.c.expect(">");
+    }
+
+    /// EntityDecl ::= '<!ENTITY' S Name S EntityDef S? '>' | '<!ENTITY' S '%' S Name S PEDef S? '>'
+    fn entity(&mut self, doctype: &mut Doctype) -> Result<(), Fault> {
+        self.c.expect_space()?;
+        let parameter = self.c.eat(&"%");
+        if parameter {
+            self.c.expect_space()?;
+        }
+        let name = self.c.unprefixed_name()?;
+        self.c.expect_space()?;
+        let Some(external_id) = self.c.external_id(false)? else {
+            let text = self.entity_value()?;
+            self.end()?;
+            if !parameter {
+                self.declare(name, Entity::Internal(text));
+            }
+            return Result::Ok(());
+        };
+        let spaced = self.c.skip_space();
+        if spaced && !parameter && self.c.eat(&"NDATA") {
+            self.c.expect_space()?;
+            let notation = self.c.unprefixed_name()?;
+            self.end()?;
+            if self.declare(name, Entity::Unparsed) {
+                doctype.unparsed_entities.push(UnparsedEntity { name, external_id, notation });
+            }
+            return Result::Ok(());
+        }
+        self.end()?;
+        if !parameter {
+            self.declare(name, Entity::External(external_id));
+        }
+        return Result::Ok(());
+    }
+
+    /// Whether the declaration counts. "If the same entity is declared more
+    /// than once, the first declaration encountered is binding."
+    fn declare(&mut self, name: StrSlice, entity: Entity) -> bool {
+        return self.processing && self.entities.declared.try_insert(name, entity);
+    }
+
+    /// The replacement text of a literal entity value: "the content of the
+    /// entity, after replacement of character references and parameter-entity
+    /// references". The internal subset allows none of the latter here.
+    fn entity_value(&mut self) -> Result<StrSlice, Fault> {
+        let quote = self.c.peek();
+        if quote != b'"' && quote != b'\'' {
+            return self.c.fail("expected a quoted value, `SYSTEM` or `PUBLIC`");
+        }
+        self.c.at += 1;
+        let start = self.c.at;
+        let mut out = "";
+        // Where the text not yet in `out` begins.
+        let mut from = start;
+        loop {
+            let b = self.c.peek();
+            if self.c.at_end() {
+                self.c.at = start;
+                return self.c.fail("a quoted value has no end");
+            }
+            if b == quote {
+                let last = self.c.since(from);
+                self.c.at += 1;
+                if out.is_empty() {
+                    return Result::Ok(last);
+                }
+                out.push_str(last);
+                return Result::Ok(out.as_str_slice());
+            }
+            if b == b'%' {
+                return self.c.fail("the internal subset allows no parameter entity within a declaration");
+            }
+            if b != b'&' {
+                self.c.at += 1;
+                continue;
+            }
+            let before = self.c.since(from);
+            self.c.at += 1;
+            // "When a general entity reference appears in the EntityValue in an
+            // entity declaration, it MUST be bypassed and left as is."
+            if let Character(c) = self.c.reference()? {
+                out.push_str(before);
+                out.push(c);
+                from = self.c.at;
+            }
+        }
+    }
+
+    /// AttlistDecl ::= '<!ATTLIST' S Name AttDef* S? '>'
+    fn attribute_list(&mut self) -> Result<(), Fault> {
+        self.c.expect_space()?;
+        let element = self.c.qualified_name()?;
+        let rules = self.rules.get_or_insert(element, Shared::new(AttributeRules {}));
+        loop {
+            let spaced = self.c.skip_space();
+            if self.c.eat(&">") {
+                return Result::Ok(());
+            }
+            if !spaced {
+                return self.c.fail("expected white space");
+            }
+            let name = self.c.qualified_name()?;
+            self.c.expect_space()?;
+            let tokenized = self.attribute_type()?;
+            self.c.expect_space()?;
+            let default = self.default_value(tokenized)?;
+            // "The first declaration is binding and later declarations are
+            // ignored."
+            if self.processing && rules.value.tokenized.try_insert(name, tokenized) && let Some(value) = default {
+                rules.value.defaults.push([name, value]);
+            }
+        }
+    }
+
+    /// Reads an AttType, and answers whether it is another than CDATA.
+    fn attribute_type(&mut self) -> Result<bool, Fault> {
+        if self.c.eat(&"(") {
+            self.names_to_close(&|c| c.nmtoken())?;
+            return Result::Ok(true);
+        }
+        let at = self.c.at;
+        match self.c.name()? {
+            "CDATA" => {
+                return Result::Ok(false);
+            },
+            "ID" | "IDREF" | "IDREFS" | "ENTITY" | "ENTITIES" | "NMTOKEN" | "NMTOKENS" => {
+                return Result::Ok(true);
+            },
+            "NOTATION" => {
+                self.c.expect_space()?;
+                self.c.expect("(")?;
+                self.names_to_close(&|c| c.unprefixed_name())?;
+                return Result::Ok(true);
+            },
+            _ => {
+                self.c.at = at;
+                return self.c.fail("expected the type of an attribute");
+            },
+        }
+    }
+
+    /// The rest of a list parted by `|`, its `(` already read.
+    fn names_to_close(&mut self, read: &fn(&mut Cursor) -> Result<StrSlice, Fault>) -> Result<(), Fault> {
+        loop {
+            self.c.skip_space();
+            read(&mut self.c)?;
+            self.c.skip_space();
+            if self.c.eat(&")") {
+                return Result::Ok(());
+            }
+            self.c.expect("|")?;
+        }
+    }
+
+    /// DefaultDecl ::= '#REQUIRED' | '#IMPLIED' | (('#FIXED' S)? AttValue)
+    fn default_value(&mut self, tokenized: bool) -> Result<Option<StrSlice>, Fault> {
+        if self.c.eat(&"#REQUIRED") || self.c.eat(&"#IMPLIED") {
+            return Result::Ok(null);
+        }
+        if self.c.eat(&"#FIXED") {
+            self.c.expect_space()?;
+        }
+        return Result::Ok(Some(self.entities.attribute_value(&mut self.c, tokenized)?));
+    }
+
+    /// elementdecl ::= '<!ELEMENT' S Name S contentspec S? '>'
+    fn element(&mut self) -> Result<(), Fault> {
+        self.c.expect_space()?;
+        self.c.qualified_name()?;
+        self.c.expect_space()?;
+        if !self.c.eat(&"EMPTY") && !self.c.eat(&"ANY") {
+            self.c.expect("(")?;
+            self.c.skip_space();
+            if self.c.eat(&"#PCDATA") {
+                self.mixed()?;
+            } else {
+                self.children()?;
+            }
+        }
+        return self.end();
+    }
+
+    /// The rest of a Mixed, its `#PCDATA` already read.
+    ///
+    /// Mixed ::= '(' S? '#PCDATA' (S? '|' S? Name)* S? ')*' | '(' S? '#PCDATA' S? ')'
+    fn mixed(&mut self) -> Result<(), Fault> {
+        let mut names = false;
+        loop {
+            self.c.skip_space();
+            if self.c.eat(&")") {
+                break;
+            }
+            self.c.expect("|")?;
+            self.c.skip_space();
+            self.c.qualified_name()?;
+            names = true;
+        }
+        if !self.c.eat(&"*") && names {
+            return self.c.fail("expected `*`");
+        }
+        return Result::Ok(());
+    }
+
+    /// The rest of a children, its first `(` already read.
+    ///
+    /// cp ::= (Name | choice | seq) ('?' | '*' | '+')?
+    /// choice ::= '(' S? cp ( S? '|' S? cp )+ S? ')'
+    /// seq ::= '(' S? cp ( S? ',' S? cp )* S? ')'
+    fn children(&mut self) -> Result<(), Fault> {
+        // What parts the particles of each list open, or 0 while it has one.
+        let mut open: List<u8> = [0];
+        loop {
+            self.c.skip_space();
+            if self.c.eat(&"(") {
+                open.push(0);
+                continue;
+            }
+            self.c.qualified_name()?;
+            self.occurrence();
+            loop {
+                self.c.skip_space();
+                if !self.c.eat(&")") {
+                    break;
+                }
+                open.pop();
+                self.occurrence();
+                if open.is_empty() {
+                    return Result::Ok(());
+                }
+            }
+            let b = self.c.peek();
+            let list = open[open.len() - 1];
+            if b != b'|' && b != b',' || list != 0 && list != b {
+                return self.c.fail("expected `)` or what parts this list");
+            }
+            open[open.len() - 1] = b;
+            self.c.at += 1;
+        }
+    }
+
+    fn occurrence(&mut self) {
+        let _ = self.c.eat(&"?") || self.c.eat(&"*") || self.c.eat(&"+");
+    }
+}

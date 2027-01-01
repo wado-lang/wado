@@ -1,0 +1,235 @@
+//! A document as a tree.
+
+use { XmlError } from "./error.wado";
+use { Attribute, Doctype, Name, ProcessingInstruction } from "./model.wado";
+use { Options, Reader, SkippedEntity } from "./reader.wado";
+
+/// A document read whole. It never changes once read, so a copy of it, and each
+/// `Element` of it, shares the one it was read into.
+pub struct Document {
+    tree: Shared<Tree>,
+    doctype: Option<Doctype>,
+    root: i32,
+}
+
+/// The nodes in document order, an element's followed by those of its content.
+struct Tree {
+    items: List<Item> = [],
+    /// The index one past each node's content.
+    ends: List<i32> = [],
+}
+
+variant Item {
+    Element(ElementItem),
+    Text(StrSlice),
+    Comment(StrSlice),
+    ProcessingInstruction(ProcessingInstruction),
+    SkippedEntity(SkippedEntity),
+}
+
+struct ElementItem {
+    name: Name,
+    attributes: List<Attribute>,
+}
+
+/// What an element, or a document, holds.
+pub variant Node {
+    Element(Element),
+    /// Never empty, and never next to another.
+    Text(StrSlice),
+    Comment(StrSlice),
+    ProcessingInstruction(ProcessingInstruction),
+    SkippedEntity(SkippedEntity),
+}
+
+impl Document {
+    /// Reads `text`, as `Reader::new` does.
+    pub fn parse<S: AsStrSlice>(text: S, options: Options = {}) -> Result<Document, XmlError> {
+        return build(Reader::new(text, options)?);
+    }
+
+    /// Reads `bytes`, as `Reader::from_bytes` does.
+    pub fn parse_bytes<B: AsByteSlice>(bytes: B, options: Options = {}) -> Result<Document, XmlError> {
+        return build(Reader::from_bytes(bytes, options)?);
+    }
+
+    pub fn doctype(&self) -> Option<Doctype> {
+        return self.doctype;
+    }
+
+    pub fn root(&self) -> Element {
+        return Element { tree: self.tree, at: self.root };
+    }
+
+    /// The root element, and the comments and processing instructions around
+    /// it.
+    pub fn children(&self) -> Nodes {
+        return Nodes { tree: self.tree, at: 0, end: self.tree.value.items.len() };
+    }
+}
+
+fn build(mut reader: Reader) -> Result<Document, XmlError> {
+    let tree = Shared::new(Tree {});
+    let mut doctype: Option<Doctype> = null;
+    let mut open: List<i32> = [];
+    let mut root = 0;
+    for let event of reader {
+        let item = match event? {
+            Doctype(d) => {
+                doctype = Some(d);
+                continue;
+            },
+            EndElement(_) => {
+                let at = open.pop().unwrap();
+                tree.value.ends[at] = tree.value.items.len();
+                continue;
+            },
+            StartElement(element) => {
+                let at = tree.value.items.len();
+                if open.is_empty() {
+                    root = at;
+                }
+                open.push(at);
+                Item::Element({ name: element.name, attributes: element.attributes });
+            },
+            Text(text) => Item::Text(text),
+            Comment(text) => Item::Comment(text),
+            ProcessingInstruction(instruction) => Item::ProcessingInstruction(instruction),
+            SkippedEntity(entity) => Item::SkippedEntity(entity),
+        };
+        tree.value.items.push(item);
+        tree.value.ends.push(tree.value.items.len());
+    }
+    return Result::Ok(Document { tree, doctype, root });
+}
+
+/// An element of a `Document`.
+pub struct Element {
+    tree: Shared<Tree>,
+    at: i32,
+}
+
+impl Element {
+    pub fn name(&self) -> Name {
+        return match &self.tree.value.items[self.at] {
+            Element(item) => item.name,
+            _ => unreachable(),
+        };
+    }
+
+    pub fn attributes(&self) -> List<Attribute> {
+        return match &self.tree.value.items[self.at] {
+            Element(item) => item.attributes,
+            _ => unreachable(),
+        };
+    }
+
+    /// The value of the attribute `local`, which has no namespace, as an
+    /// attribute without a prefix has none.
+    pub fn attribute<S: AsStrSlice>(&self, local: S) -> Option<StrSlice> {
+        return self.attribute_in("", local);
+    }
+
+    /// The value of the attribute `local` of `namespace`.
+    pub fn attribute_in<N: AsStrSlice, L: AsStrSlice>(&self, namespace: N, local: L) -> Option<StrSlice> {
+        if let Element(item) = &self.tree.value.items[self.at] {
+            for let attribute of &item.attributes {
+                if attribute.name.is(namespace, local) {
+                    return Some(attribute.value);
+                }
+            }
+        }
+        return null;
+    }
+
+    pub fn children(&self) -> Nodes {
+        return Nodes { tree: self.tree, at: self.at + 1, end: self.tree.value.ends[self.at] };
+    }
+
+    /// The elements among the children.
+    pub fn elements(&self) -> Elements {
+        return Elements { nodes: self.children(), wanted: null };
+    }
+
+    /// The elements `local` of `namespace` among the children. An empty
+    /// `namespace` is none.
+    pub fn elements_named<N: AsStrSlice, L: AsStrSlice>(&self, namespace: N, local: L) -> Elements {
+        let wanted = Name {
+            namespace: namespace.as_str_slice(),
+            local: local.as_str_slice(),
+            prefix: "",
+        };
+        return Elements {
+            nodes: self.children(),
+            wanted: Some(wanted),
+        };
+    }
+
+    /// The first of `elements_named`.
+    pub fn element<N: AsStrSlice, L: AsStrSlice>(&self, namespace: N, local: L) -> Option<Element> {
+        return self.elements_named(namespace, local).next();
+    }
+
+    /// All the text in the element, at any depth.
+    pub fn text(&self) -> String {
+        let mut out = "";
+        for let i of self.at + 1..<self.tree.value.ends[self.at] {
+            if let Text(text) = &self.tree.value.items[i] {
+                out.push_str(text);
+            }
+        }
+        return out;
+    }
+}
+
+/// The nodes directly in an element or a document.
+pub struct Nodes {
+    tree: Shared<Tree>,
+    at: i32,
+    end: i32,
+}
+
+impl Iterator for Nodes {
+    type Item = Node;
+
+    fn next(&mut self) -> Option<Node> {
+        if self.at >= self.end {
+            return null;
+        }
+        let at = self.at;
+        self.at = self.tree.value.ends[at];
+        return Some(match &self.tree.value.items[at] {
+            Element(_) => Node::Element(Element { tree: self.tree, at }),
+            Text(text) => Node::Text(text),
+            Comment(text) => Node::Comment(text),
+            ProcessingInstruction(instruction) => Node::ProcessingInstruction(instruction),
+            SkippedEntity(entity) => Node::SkippedEntity(entity),
+        });
+    }
+}
+
+/// The elements directly in an element.
+pub struct Elements {
+    nodes: Nodes,
+    wanted: Option<Name>,
+}
+
+impl Iterator for Elements {
+    type Item = Element;
+
+    fn next(&mut self) -> Option<Element> {
+        while let Some(node) = self.nodes.next() {
+            let Element(element) = node else {
+                continue;
+            };
+            let fits = match self.wanted {
+                Some(name) => element.name() == name,
+                null => true,
+            };
+            if fits {
+                return Some(element);
+            }
+        }
+        return null;
+    }
+}

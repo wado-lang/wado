@@ -1,0 +1,169 @@
+//! The general entities a document declares, and what a reference to one
+//! stands for.
+
+use { HashMap } from "core:collections";
+use { collapse, Cursor, is_space } from "./cursor.wado";
+use { Fault } from "./error.wado";
+use { ExternalId } from "./model.wado";
+
+/// How deep entities may refer to one another.
+global MAX_DEPTH: i32 = 64;
+
+internal variant Entity {
+    /// Its replacement text.
+    Internal(StrSlice),
+    External(ExternalId),
+    Unparsed,
+}
+
+internal struct Entities {
+    internal declared: HashMap<StrSlice, Entity> = HashMap::new(),
+    /// Whether every declaration was read, so a name without one is an error.
+    /// An external subset or a parameter entity may hold others, unless the
+    /// document declares itself `standalone`.
+    internal complete: bool = true,
+    internal max_expansion: i32,
+    /// How many bytes entities and default attributes have added.
+    internal expansion: i32 = 0,
+}
+
+/// What a reference to an entity puts in its place.
+internal variant Replacement {
+    Character(char),
+    Text(StrSlice),
+    /// An entity that was not read, and where it is if that was declared.
+    Skipped(Option<ExternalId>),
+}
+
+impl Entities {
+    /// Counts `bytes` of text no byte of the document holds. Entities that
+    /// refer to one another can otherwise grow a short document without bound.
+    internal fn charge(&mut self, bytes: i32, at: i32) -> Result<(), Fault> {
+        if bytes > self.max_expansion - self.expansion {
+            return Result::Err(Fault {
+                message: `entities and default attributes add more than ${self.max_expansion} bytes`,
+                at,
+            });
+        }
+        self.expansion += bytes;
+        return Result::Ok(());
+    }
+
+    /// What the reference at `at` to `name` stands for, within the entities
+    /// `open`.
+    internal fn resolve(&mut self, name: StrSlice, open: &List<StrSlice>, at: i32) -> Result<Replacement, Fault> {
+        // "All XML processors MUST recognize these entities whether they are
+        // declared or not."
+        let predefined: Option<char> = match name {
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "amp" => Some('&'),
+            "apos" => Some('\''),
+            "quot" => Some('"'),
+            _ => null,
+        };
+        if let Some(c) = predefined {
+            return Result::Ok(Replacement::Character(c));
+        }
+        let message = match self.declared.get(name) {
+            Some(Internal(text)) => if open.contains(&name) {
+                `the entity \`${name}\` refers to itself`;
+            } else if open.len() >= MAX_DEPTH {
+                `entities refer to one another more than ${MAX_DEPTH} deep`;
+            } else {
+                self.charge(text.len(), at)?;
+                return Result::Ok(Replacement::Text(text));
+            },
+            Some(External(id)) => {
+                return Result::Ok(Replacement::Skipped(Some(id)));
+            },
+            Some(_::Unparsed) => `\`${name}\` is an unparsed entity, which only an attribute may name`,
+            null => {
+                if !self.complete {
+                    return Result::Ok(Replacement::Skipped(null));
+                }
+                `the entity \`${name}\` is not declared`;
+            },
+        };
+        return Result::Err(Fault { message, at });
+    }
+
+    /// Reads a quoted attribute value and normalizes it. `tokenized` says its
+    /// type is declared, and not as CDATA.
+    internal fn attribute_value(&mut self, c: &mut Cursor, tokenized: bool) -> Result<StrSlice, Fault> {
+        let at = c.at;
+        let raw = c.quoted()?;
+        let plain = !raw.bytes().any(&|b| b == b'&' || b == b'<' || b < b' ');
+        let value = if plain {
+            raw;
+        } else {
+            let mut out = String::with_capacity(raw.len());
+            self.append_value(&mut out, raw, &[], c.namespaces).map_err(&|e| Fault { message: e.message, at })?;
+            out.as_str_slice();
+        };
+        if !tokenized {
+            return Result::Ok(value);
+        }
+        // "Discarding any leading and trailing space (#x20) characters, and …
+        // replacing sequences of space (#x20) characters by a single space."
+        return Result::Ok(collapse(value, &|b| b == b' ').as_str_slice());
+    }
+
+    /// Appends the normalized `text`, which the entities `open` led to.
+    fn append_value(
+        &mut self,
+        out: &mut String,
+        text: StrSlice,
+        open: &List<StrSlice>,
+        namespaces: bool,
+    ) -> Result<(), Fault> {
+        let mut c = Cursor { text, namespaces };
+        while !c.at_end() {
+            let start = c.at;
+            let b = c.peek();
+            c.at += 1;
+            if b == b'<' {
+                return c.fail("an attribute value holds `<`");
+            }
+            if is_space(b) {
+                out.push(' ');
+                continue;
+            }
+            if b != b'&' {
+                while !c.at_end() {
+                    let next = c.peek();
+                    if next == b'<' || next == b'&' || is_space(next) {
+                        break;
+                    }
+                    c.at += 1;
+                }
+                out.push_str(c.since(start));
+                continue;
+            }
+            let name = match c.reference()? {
+                Character(referred) => {
+                    out.push(referred);
+                    continue;
+                },
+                Entity(name) => name,
+            };
+            match self.resolve(name, &open, start)? {
+                Character(referred) => out.push(referred),
+                Text(replacement) => {
+                    let mut inner = open;
+                    inner.push(name);
+                    self.append_value(&mut out, replacement, &inner, namespaces)?;
+                },
+                Skipped(Some(_)) => {
+                    return c.fail(`an attribute value refers to the external entity \`${name}\``);
+                },
+                // "It is an error if an attribute value contains a reference to
+                // an entity for which no declaration has been read."
+                Skipped(null) => {
+                    return c.fail(`no declaration of the entity \`${name}\` was read`);
+                },
+            }
+        }
+        return Result::Ok(());
+    }
+}
