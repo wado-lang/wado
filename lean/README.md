@@ -538,14 +538,20 @@ toolchain that the libraries the task builds import, those included.
   header a stream is `PausedH`, past it `Fed` (`FedZ`). Where the calls end the
   stream, none failing, all they returned is what `zlibAt` writes from all the
   pieces, wherever the header declares a window the stream allows, as it always
-  does under a `window_bits` of 15.
+  does under a `window_bits` of 15. Where `zlibAt` decodes all the pieces under
+  such a window, and each call's `max_output` allows all it writes, no call
+  fails and the calls end the stream.
 - `TranslatedInflateFeedGzip.update_split_gzip`: the same for a gzip member
   `InflateStream::new` opens. A gzip header has no bound on its length, so the
   calls may read it across any number of pieces. The spec's run is `grun`: the
   scan of the header so far (`gloop`), and past it the blocks under the window
   the stream allows. In its header a member is `PausedG`, past it `Fed`
   (`FedG`). Where the calls end the member, none failing, under a `window_bits`
-  of 15, all they returned is what `gzipAt` writes from all the pieces.
+  of 15, all they returned is what `gzipAt` writes from all the pieces. Where
+  `gzipAt` decodes all the pieces, and each call's `max_output` allows all it
+  writes, no call fails and the calls end the member, under that window too.
+  `TranslatedInflateGzipScan.gloop_whole`: a header the spec reads within the
+  input, the scan reads whole.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),

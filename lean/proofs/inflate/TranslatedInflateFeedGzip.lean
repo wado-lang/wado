@@ -179,6 +179,17 @@ theorem FedG.going {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArr
   · rw [hp]; cases g <;> rfl
   · exact hF.going
 
+/-- A gzip member fed `P` and not ended holds no whole member: where `grun`
+ends on `P`, `P` holds only part of the trailer. -/
+theorem FedG.short {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArray} {z : IS} {mem : Mem}
+    {st : Zlib.State} (h : FedG w E Q fb P Y z mem) (hst : grun w P = .ok () st) :
+    «core:deflate/Format».Gzip ≠ .Raw ∧ P.size < (st.pos + 7) / 8 + trLen .Gzip := by
+  rcases h with ⟨-, _, _, _, _, -, _, hp, -⟩ | ⟨_, -, hF⟩
+  · unfold grun at hst
+    rw [hp] at hst
+    cases hst
+  · exact hF.short hst
+
 /-- A call of `update` on a nonempty piece `p` keeps `FedG` as `FedOut` says,
 where `Room` holds of it under the window `w`. -/
 theorem FedG.update {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y p : ByteArray} {z : IS} {mem : Mem}
@@ -243,7 +254,9 @@ theorem new_gzip_ok (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk}
 it is split: each call returns what the spec writes past what the calls before
 it returned, under the window `wb` allows. Where the calls end the member, with
 none failing, under the window of 32 KiB (`wb` 15), all they returned is what
-`gzipAt` writes from all the pieces. `Fits` counts the heap as `update_split`
+`gzipAt` writes from all the pieces. Where `gzipAt` decodes all the pieces, and
+each call's `max_output` allows all it writes, no call fails and the calls end
+the member, under that window too. `Fits` counts the heap as `update_split`
 does. -/
 theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat}
     {fr : Nat} (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFo : 2 ^ 31 < F)
@@ -255,14 +268,21 @@ theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
       FeedOut .Gzip (grun (2 ^ wb)) (FedG (2 ^ wb) E Q) (nextFb (2 ^ wb) (grun (2 ^ wb))) (fr + wide 5800) .empty
         .empty ps (rs, z') mem2 ∧
       (wb = 15 → z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) →
-        ∃ n, gzipAt (joined ps) 0 = .ok (returned rs, n)) := by
+        ∃ n, gzipAt (joined ps) 0 = .ok (returned rs, n)) ∧
+      (wb = 15 → ∀ out n, gzipAt (joined ps) 0 = .ok (out, n) → (∀ q ∈ ps, out.size ≤ q.2) →
+        z'.part = .End ∧ ∀ r ∈ rs, ∃ o, r = .Ok o) := by
   obtain ⟨mem1, Q, fr', hfr, e, hP⟩ := new_gzip_ok wb h8 h15 mem F h hF (by omega) hroom hall
   have hW : 2 ^ wb ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) h15
   have h0 : FedG (2 ^ wb) E Q (fr + wide 5800) .empty .empty (openStream .Gzip Q (winOut wb)) mem1 :=
     .inl ⟨rfl, winOut wb, 0, .head, 0, winOut_outq h15, hP.base_le hfr⟩
   obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok (fun hz hr => FedG.update hW hFo hz hr) (fun hz => hz.going) ps
     h0 hfits
-  refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hwb hend hok => ?_⟩
+  refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hwb hend hok => ?_, fun hwb out n hz hbound => ?_⟩
+  rotate_left
+  · subst hwb
+    obtain ⟨st, hrun, hout, htr⟩ := gzipAt_grun hz
+    subst hout
+    exact FeedOut.whole (grun_ext _) (grun_settled _) (grun_pre _) (fun hz h => hz.short h) hfo hrun htr hbound
   obtain ⟨st, hrun, hst, hD⟩ := FeedOut.ends (grun_ext _) (fun hz => hz.going) ps hfo hend hok
   rw [ByteArray.empty_append] at hrun hst hD
   subst hwb

@@ -571,6 +571,144 @@ theorem gloop_fail {D : ByteArray} (h : gloop D .head 0 = .fail) (x) : gzipHeade
     · simp [bind, Except.bind]
     · exact absurd hf (gzipFlags_bad D 0 (by omega) hm f)
 
+/-! ## Where the spec's header ends within the input, a scan does -/
+
+theorem gzipFlags_inv {D : ByteArray} {t f : Nat} (h : gzipFlags D t = .ok f) :
+    t + 4 ≤ D.size ∧ MemberOk D t ∧ f = D[t + 3]!.toNat := by
+  by_cases ht : t + 4 ≤ D.size
+  · by_cases hm : MemberOk D t
+    · rw [gzipFlags_ok D t ht hm] at h
+      cases h
+      exact ⟨ht, hm, rfl⟩
+    · exact absurd h (gzipFlags_bad D t ht hm f)
+  · have : ¬ t < D.size ∨ (t < D.size ∧ ¬ t + 1 < D.size) ∨ (t < D.size ∧ t + 1 < D.size ∧ ¬ t + 2 < D.size) ∨
+        (t < D.size ∧ t + 1 < D.size ∧ t + 2 < D.size ∧ ¬ t + 3 < D.size) := by omega
+    rcases this with h0 | ⟨h0, h1⟩ | ⟨h0, h1, h2⟩ | ⟨h0, h1, h2, h3⟩ <;>
+      simp [gzipFlags, byteAt, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, *] at h <;>
+      repeat' (first | (cases h; done) | split at h)
+
+/-- FNAME or FCOMMENT that the spec reads from `p` ends at its zero byte. -/
+theorem whole_term {D : ByteArray} {p j : Nat} {v : Option ByteArray} (hp : p ≤ D.size)
+    (h : zeroTerminated D true p = .ok (v, j)) : zeroFrom D p < D.size ∧ j = zeroFrom D p + 1 := by
+  obtain ⟨a, b, c, d⟩ := zeroFrom_spec D _ p rfl hp
+  by_cases hz : zeroFrom D p < D.size
+  · rw [(zt_on D a b c d).1 hz] at h
+    cases h
+    exact ⟨hz, rfl⟩
+  · exact absurd h ((zt_on D a b c d).2 (by omega) _)
+
+theorem zt_off {D : ByteArray} {p j : Nat} {v : Option ByteArray} (h : zeroTerminated D false p = .ok (v, j)) :
+    j = p := by
+  simp only [zeroTerminated, Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+  exact h.2.symm
+
+/-- FHCRC, past the other fields, where it ends within `D`. -/
+theorem whole_crc {D : ByteArray} {fl : UInt8} {p : Nat} (h4 : fl.toNat &&& 4 = 0) (h8 : fl.toNat &&& 8 = 0)
+    (h16 : fl.toNat &&& 16 = 0) (hi : (if fl.toNat &&& 0x02 != 0 then p + 2 else p) ≤ D.size) :
+    gloop D (.fields fl) p = .body (if fl.toNat &&& 0x02 != 0 then p + 2 else p) := by
+  by_cases h2 : fl.toNat &&& 2 = 0
+  · rw [gloop_stop (show gpass D (.fields fl) p = .inl (.body p) by simp [gpass, h4, h8, h16, h2])]
+    simp [h2]
+  · obtain ⟨c4, c8, c16, c2⟩ := bits2 fl
+    have hp : p + 2 ≤ D.size := by simpa [h2] using hi
+    rw [gloop_step (show gpass D (.fields fl) p = .inr (.counted 2 2 (fl &&& ~~~2), p) by
+        simp [gpass, h4, h8, h16, h2]),
+      gloop_step (show gpass D (.counted 2 2 (fl &&& ~~~2)) p = .inr (.fields (fl &&& ~~~2), p + 2) by
+        simp [gpass, hp]),
+      gloop_stop (show gpass D (.fields (fl &&& ~~~2)) (p + 2) = .inl (.body (p + 2)) by
+        simp only [gpass, c4, c8, c16, c2, h4, h8, h16, ne_eq, not_true_eq_false, ↓reduceIte])]
+    simp [h2]
+
+/-- FCOMMENT, then FHCRC, where they end within `D`. -/
+theorem whole_comment {D : ByteArray} {fl : UInt8} {p p3 : Nat} {v3 : Option ByteArray} (hp : p ≤ D.size)
+    (h4 : fl.toNat &&& 4 = 0) (h8 : fl.toNat &&& 8 = 0)
+    (hC : zeroTerminated D (fl.toNat &&& 0x10 != 0) p = .ok (v3, p3))
+    (hi : (if fl.toNat &&& 0x02 != 0 then p3 + 2 else p3) ≤ D.size) :
+    gloop D (.fields fl) p = .body (if fl.toNat &&& 0x02 != 0 then p3 + 2 else p3) := by
+  by_cases h16 : fl.toNat &&& 16 = 0
+  · rw [show (fl.toNat &&& 0x10 != 0) = false by simpa using h16] at hC
+    rw [zt_off hC] at hi ⊢
+    exact whole_crc h4 h8 h16 hi
+  · obtain ⟨c4, c8, c16, c2⟩ := bits16 fl
+    rw [show (fl.toNat &&& 0x10 != 0) = true by simpa using h16] at hC
+    obtain ⟨hz, rfl⟩ := whole_term hp hC
+    rw [gloop_step (show gpass D (.fields fl) p = .inr (.term 16 (fl &&& ~~~16), p) by simp [gpass, h4, h8, h16]),
+      gloop_step (show gpass D (.term 16 (fl &&& ~~~16)) p = .inr (.fields (fl &&& ~~~16), zeroFrom D p + 1) by
+        simp [gpass, hz])]
+    rw [← c2] at hi ⊢
+    exact whole_crc (by rw [c4, h4]) (by rw [c8, h8]) c16 hi
+
+/-- FNAME, then FCOMMENT and FHCRC, where they end within `D`. -/
+theorem whole_name {D : ByteArray} {fl : UInt8} {p p2 p3 : Nat} {v2 v3 : Option ByteArray} (hp : p ≤ D.size)
+    (h4 : fl.toNat &&& 4 = 0) (hN : zeroTerminated D (fl.toNat &&& 0x08 != 0) p = .ok (v2, p2))
+    (hC : zeroTerminated D (fl.toNat &&& 0x10 != 0) p2 = .ok (v3, p3))
+    (hi : (if fl.toNat &&& 0x02 != 0 then p3 + 2 else p3) ≤ D.size) :
+    gloop D (.fields fl) p = .body (if fl.toNat &&& 0x02 != 0 then p3 + 2 else p3) := by
+  by_cases h8 : fl.toNat &&& 8 = 0
+  · rw [show (fl.toNat &&& 0x08 != 0) = false by simpa using h8] at hN
+    rw [zt_off hN] at hC
+    exact whole_comment hp h4 h8 hC hi
+  · obtain ⟨c4, c8, c16, c2⟩ := bits8 fl
+    rw [show (fl.toNat &&& 0x08 != 0) = true by simpa using h8] at hN
+    obtain ⟨hz, rfl⟩ := whole_term hp hN
+    rw [gloop_step (show gpass D (.fields fl) p = .inr (.term 8 (fl &&& ~~~8), p) by simp [gpass, h4, h8]),
+      gloop_step (show gpass D (.term 8 (fl &&& ~~~8)) p = .inr (.fields (fl &&& ~~~8), zeroFrom D p + 1) by
+        simp [gpass, hz])]
+    rw [← c16] at hC
+    rw [← c2] at hi ⊢
+    exact whole_comment (by omega) (by rw [c4, h4]) c8 hC hi
+
+/-- FEXTRA, then the rest, where they end within `D`. -/
+theorem whole_extra {D : ByteArray} {fl : UInt8} {p p1 p2 p3 : Nat} {v1 v2 v3 : Option ByteArray} (hp : p ≤ D.size)
+    (hE : extraField D (fl.toNat &&& 0x04 != 0) p = .ok (v1, p1))
+    (hN : zeroTerminated D (fl.toNat &&& 0x08 != 0) p1 = .ok (v2, p2))
+    (hC : zeroTerminated D (fl.toNat &&& 0x10 != 0) p2 = .ok (v3, p3))
+    (hi : (if fl.toNat &&& 0x02 != 0 then p3 + 2 else p3) ≤ D.size) :
+    gloop D (.fields fl) p = .body (if fl.toNat &&& 0x02 != 0 then p3 + 2 else p3) := by
+  by_cases h4 : fl.toNat &&& 4 = 0
+  · simp only [show (fl.toNat &&& 0x04 != 0) = false by simpa using h4, extraField, Bool.false_eq_true,
+      ↓reduceIte, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hE
+    rw [← hE.2] at hN
+    exact whole_name hp h4 hN hC hi
+  · obtain ⟨c4, c8, c16, c2⟩ := bits4 fl
+    rw [show (fl.toNat &&& 0x04 != 0) = true by simpa using h4] at hE
+    have hp2 : p + 2 ≤ D.size := by
+      refine Nat.le_of_not_lt fun hs => ?_
+      by_cases h0 : p < D.size <;>
+        simp [extraField, byteAt, h0, show ¬ p + 1 < D.size by omega, bind, Except.bind] at hE
+    rw [extra_on D p hp2] at hE
+    cases hE
+    have := zt_le _ _ _ hN
+    have := zt_le _ _ _ hC
+    have hl : p + 2 + lev D p 2 ≤ D.size := by split at hi <;> omega
+    rw [gloop_step (show gpass D (.fields fl) p = .inr (.counted 4 (lev D p 2) (fl &&& ~~~4), p + 2) by
+        simp [gpass, h4, show ¬ D.size < p + 2 by omega]),
+      gloop_step (show gpass D (.counted 4 (lev D p 2) (fl &&& ~~~4)) (p + 2) =
+        .inr (.fields (fl &&& ~~~4), p + 2 + lev D p 2) by simp [gpass, hl])]
+    rw [← c8] at hN
+    rw [← c16] at hC
+    rw [← c2] at hi ⊢
+    exact whole_name (by omega) c4 hN hC hi
+
+/-- A header the spec reads from byte 0 and ends within `D`, a scan from byte 0
+reads whole, reaching the blocks where it ends. -/
+theorem gloop_whole {D : ByteArray} {hd : GzipHeader} {i : Nat} (h : gzipHeader D 0 = .ok (hd, i))
+    (hi : i ≤ D.size) : gloop D .head 0 = .body i := by
+  have h10 := TranslatedDecompress.gzipHeader_end h
+  simp only [gzipHeader, bind, Except.bind] at h
+  rcases hF : gzipFlags D 0 with _ | flg <;> simp only [hF, reduceCtorEq] at h
+  rcases hE : extraField D (flg &&& 0x04 != 0) (0 + 10) with _ | ⟨v1, p1⟩ <;> simp only [hE, reduceCtorEq] at h
+  rcases hN : zeroTerminated D (flg &&& 0x08 != 0) p1 with _ | ⟨v2, p2⟩ <;> simp only [hN, reduceCtorEq] at h
+  rcases hC : zeroTerminated D (flg &&& 0x10 != 0) p2 with _ | ⟨v3, p3⟩ <;>
+    simp only [hC, reduceCtorEq, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨h4, hm, rfl⟩ := gzipFlags_inv hF
+  rw [← h.2] at hi ⊢
+  rw [gloop_step (show gpass D .head 0 = .inr (.counted 0 6 D[0 + 3]!, 0 + 4) by
+      simp [gpass, show ¬ D.size < 0 + 4 by omega, hm]),
+    gloop_step (show gpass D (.counted 0 6 D[0 + 3]!) (0 + 4) = .inr (.fields D[0 + 3]!, 0 + 4 + 6) by
+      simp [gpass, show 0 + 4 + 6 ≤ D.size by omega])]
+  exact whole_extra (by omega) hE hN hC hi
+
 /-! ## The spec's run of a gzip member -/
 
 /-- The spec's run of a gzip member at byte 0 of `x`, under the window `W`: the
@@ -628,5 +766,45 @@ theorem grun_gzipAt {x : ByteArray} {st : Zlib.State} {z : TranslatedInflateBloc
       · simp [h1, h2] at hck
     · simp [h1] at hck
   all_goals cases h
+
+/-- A run of `grun` that fails within `x` for a reason other than running out
+of it fails within `x` followed by any more. -/
+theorem grun_settled (W : Nat) (x y : ByteArray) (e : Error) (s : Zlib.State) (h : grun W x = .error e s)
+    (ht : e ≠ .truncated) (s' : Zlib.State) : grun W (x ++ y) ≠ .ok () s' := by
+  intro h'
+  obtain ⟨-, hset⟩ := gloop_append x y .head 0 (Nat.zero_le _)
+  unfold grun at h h'
+  rcases hx : gloop x .head 0 with ⟨g, q⟩ | p | _ <;> rw [hx] at h
+  · cases h
+    exact ht rfl
+  · rw [hset (by rw [hx]; intro g q e; cases e), hx] at h'
+    dsimp only at h h'
+    have hf : e ≠ .outOfFuel := fun hf => (Zlib.Fuel.inflateAt_fuel x p W).1
+      (by simp [inflateAt, Zlib.Resume.inflateRun_rest, h, hf])
+    rw [Zlib.Resume.rest_ext x y _ _ (by rw [h]; exact ⟨ht, hf⟩), h] at h'
+    cases h'
+  · rw [hset (by rw [hx]; intro g q e; cases e), hx] at h'
+    cases h'
+
+/-- Where the spec's gzip member at byte 0 of `x` decodes, `grun` under its
+window ends on `x` with what it wrote and the trailer past it whole and
+checking. -/
+theorem gzipAt_grun {x out : ByteArray} {n : Nat} (h : gzipAt x 0 = .ok (out, n)) :
+    ∃ st, grun 32768 x = .ok () st ∧ st.out = out ∧ TrOk .Gzip x st := by
+  rcases hh : gzipHeader x 0 with e | ⟨hd, i⟩
+  · simp [gzipAt, gzipHeaderEnd_eq, hh, bind, Except.bind] at h
+  have hi : i ≤ x.size := Nat.le_of_not_lt fun hlt =>
+    gzipAt_past x 0 (fun hd' i' h' => by rw [hh] at h'; cases h'; exact hlt) _ h
+  rw [gzipAt_run x 0 hh hi] at h
+  rcases hR : inflateRun x i with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;> simp only [hR, reduceCtorEq] at h
+  obtain ⟨h1, h2, h3⟩ := tail_ok x st.out _ _ h
+  have h8 := TranslatedDecompress.u32le_end h2
+  rw [u32le_ok x _ (by omega), Except.ok.injEq] at h1 h2
+  refine ⟨st, ?_, (Prod.mk.inj h3).1.symm, .inr ⟨by simp only [trLen]; omega, ?_⟩⟩
+  · unfold grun
+    rw [gloop_whole hh hi]
+    rw [Zlib.Resume.inflateRun_rest] at hR
+    exact hR
+  · simp [trRes, chkOf, h1, h2]
 
 end TranslatedInflateGzipScan

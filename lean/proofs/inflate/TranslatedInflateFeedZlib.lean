@@ -115,6 +115,54 @@ theorem zrun_zlibAt {W : Nat} {x : ByteArray} {st : Zlib.State} {z : IS} (h : zr
   simp only [Nat.zero_add, h, u32be_ok x _ hq, chkOf] at hck ⊢
   simp [← hck, bind, Except.bind, pure, Except.pure]
 
+/-- A run of `zrun` that fails within `x` for a reason other than running out
+of it fails within `x` followed by any more. -/
+theorem zrun_settled (W : Nat) (x y : ByteArray) (e : Error) (s : Zlib.State) (h : zrun W x = .error e s)
+    (ht : e ≠ .truncated) (s' : Zlib.State) : zrun W (x ++ y) ≠ .ok () s' := by
+  intro h'
+  obtain ⟨hr', -, h'⟩ := zrun_ok h'
+  unfold zrun at h
+  split at h
+  · rename_i hr
+    exact hr' ((rejects_append _ _ hr.1).mpr hr)
+  · by_cases hx : x.size ≤ 2
+    · rw [zrest, rest_short _ hx] at h
+      cases h
+      exact ht rfl
+    rw [zrest] at h
+    have hi : inflateRun x 2 (hdrWin x W) = .error e s := by rw [Zlib.Resume.inflateRun_rest]; exact h
+    have hf : e ≠ .outOfFuel := fun hf => (Zlib.Fuel.inflateAt_fuel x 2 (hdrWin x W)).1 (by simp [inflateAt, hi, hf])
+    rw [zrest, hdrWin_append _ _ _ (by omega), Zlib.Resume.rest_ext x y _ _ (by rw [h]; exact ⟨ht, hf⟩), h] at h'
+    cases h'
+
+/-- Where the spec's zlib stream at byte 0 of `x` decodes, under a window its
+header declares within `W`, `zrun` ends on `x` with what it wrote and the
+trailer past it whole and checking. -/
+theorem zlibAt_zrun {W : Nat} {x out : ByteArray} {n : Nat} (h : zlibAt x 0 = .ok (out, n))
+    (hw : 2 ^ (x[0]!.toNat / 16 + 8) ≤ W) : ∃ st, zrun W x = .ok () st ∧ st.out = out ∧ TrOk .Zlib x st := by
+  have h2 : 0 + 2 ≤ x.size := by have := TranslatedDecompress.zlibAt_bounds h; omega
+  have hh : HdrOk x[0]!.toNat x[0 + 1]!.toNat := Classical.byContradiction fun hb => zlibAt_bad x 0 h2 hb _ h
+  rw [zlibAt_run x 0 h2 hh] at h
+  rcases hR : inflateRun x (0 + 2) (2 ^ (x[0]!.toNat / 16 + 8)) with ⟨⟨⟩, st⟩ | ⟨e, st⟩ <;>
+    simp only [hR, reduceCtorEq] at h
+  simp only [bind, Except.bind] at h
+  rcases hu : u32be x ((st.pos + 7) / 8) with e | v <;> simp only [hu, reduceCtorEq] at h
+  have h4 := TranslatedDecompress.u32be_end hu
+  rw [u32be_ok x _ h4] at hu
+  cases hu
+  split at h
+  · cases h
+  rename_i hc
+  cases h
+  refine ⟨st, ?_, rfl, .inr ⟨h4, ?_⟩⟩
+  · unfold zrun
+    simp only [show ¬ Rejects x from fun hr => hr.2 hh, ↓reduceIte]
+    rw [Nat.zero_add, Zlib.Resume.inflateRun_rest] at hR
+    rw [zrest, hdrWin, Nat.min_eq_left hw]
+    exact hR
+  · simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hc
+    simp [trRes, chkOf, hc]
+
 /-! ## A stream before and past its header -/
 
 theorem _root_.TranslatedInflatePiece.PausedH.base_le {data : ByteArray} {Q : Nat} {o : Output} {base base' W : Nat}
@@ -137,6 +185,16 @@ theorem FedZ.going {W : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArr
   rcases h with ⟨-, _, _, -, _, _, _, _, hp, -⟩ | ⟨-, -, hF⟩
   · rw [hp]; rfl
   · exact hF.going
+
+/-- A zlib stream fed `P` and not ended holds no whole stream: where `zrun` ends
+on `P`, `P` holds only part of the trailer. -/
+theorem FedZ.short {W : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArray} {z : IS} {mem : Mem}
+    {st : Zlib.State} (h : FedZ W E Q fb P Y z mem) (hst : zrun W P = .ok () st) :
+    «core:deflate/Format».Zlib ≠ .Raw ∧ P.size < (st.pos + 7) / 8 + trLen .Zlib := by
+  rcases h with ⟨-, _, _, -, _, hs, -⟩ | ⟨-, -, hF⟩
+  · have := (zrun_ok hst).2.1
+    omega
+  · exact hF.short hst
 
 theorem unshift_prepend_empty (r : Zlib.Result Unit) : Result.unshift .empty (Result.prepend .empty r) = r := by
   cases r <;> simp [Result.unshift, Result.prepend]
@@ -206,8 +264,9 @@ theorem FedZ.update {W : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y p : Byte
 it is split: each call returns what the spec writes past what the calls before
 it returned, and where the calls end the stream, with none failing, all they
 returned is what `zlibAt` writes from all the pieces, wherever the window the
-header declares is one `wb` allows. `Fits` counts the heap as `update_split`
-does. -/
+header declares is one `wb` allows. Where `zlibAt` decodes all the pieces under
+such a window, and each call's `max_output` allows all it writes, no call fails
+and the calls end the stream. `Fits` counts the heap as `update_split` does. -/
 theorem update_split_zlib (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat}
     {fr : Nat} (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFo : 2 ^ 31 < F)
     (hroom : fr + wide 5800 < 2 ^ 32) {E : List (Nat × Nat)} (hall : ∀ x ∈ mem.blocks, x ∈ E)
@@ -218,14 +277,20 @@ theorem update_split_zlib (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
       FeedOut .Zlib (zrun (2 ^ wb)) (FedZ (2 ^ wb) E Q) (nextFb (2 ^ wb) (zrun (2 ^ wb))) (fr + wide 5800) .empty
         .empty ps (rs, z') mem2 ∧
       (z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) → (joined ps)[0]!.toNat / 16 + 8 ≤ wb →
-        ∃ n, zlibAt (joined ps) 0 = .ok (returned rs, n)) := by
+        ∃ n, zlibAt (joined ps) 0 = .ok (returned rs, n)) ∧
+      (∀ out n, zlibAt (joined ps) 0 = .ok (out, n) → (joined ps)[0]!.toNat / 16 + 8 ≤ wb →
+        (∀ q ∈ ps, out.size ≤ q.2) → z'.part = .End ∧ ∀ r ∈ rs, ∃ o, r = .Ok o) := by
   obtain ⟨mem1, Q, fr', hfr, e, hP⟩ := new_zlib_ok wb h8 h15 mem F h hF (by omega) hroom hall
   have hW : 2 ^ wb ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) h15
   have h0 : FedZ (2 ^ wb) E Q (fr + wide 5800) .empty .empty (TranslatedDecompress.newStream .Zlib Q (winOut wb))
       mem1 := .inl ⟨rfl, winOut wb, 0, winOut_outq h15, hP.base_le hfr⟩
   obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok (fun hz hr => FedZ.update hW hFo hz hr) (fun hz => hz.going) ps
     h0 hfits
-  refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok hwb => ?_⟩
+  refine ⟨Q, _, mem1, rs, z', mem2, e, e', hfo, fun hend hok hwb => ?_, fun out n hz hwb hbound => ?_⟩
+  rotate_left
+  · obtain ⟨st, hrun, hout, htr⟩ := zlibAt_zrun hz (Nat.pow_le_pow_right (by decide) hwb)
+    subst hout
+    exact FeedOut.whole (zrun_ext _) (zrun_settled _) (zrun_pre _) (fun hz h => hz.short h) hfo hrun htr hbound
   obtain ⟨st, hrun, hst, hD⟩ := FeedOut.ends (zrun_ext _) (fun hz => hz.going) ps hfo hend hok
   rw [ByteArray.empty_append] at hrun hst hD
   exact ⟨_, by rw [zrun_zlibAt hrun hD (Nat.pow_le_pow_right (by decide) hwb), hst]⟩
