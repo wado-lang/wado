@@ -103,19 +103,17 @@ impl Uri {
             .map_or_else(|| self.0.clone(), percent_decode)
     }
 
-    /// What an analysis of this document calls it: its file, or the URI itself
-    /// where it names none a Wado path can.
+    /// What an analysis of this document calls it: its file, or
+    /// [`Self::to_filename`] as it is where that names no file.
     #[must_use]
     pub fn entry_name(&self) -> EntryName {
         let name = self.to_filename();
-        match self.scheme() {
-            UriScheme::File => {
-                EntryName::of_host(Path::new(&name)).unwrap_or(EntryName::Opaque(name))
-            }
-            UriScheme::Core | UriScheme::Wasi | UriScheme::Kiln | UriScheme::Other => {
-                EntryName::Opaque(name)
-            }
+        if self.scheme() == UriScheme::File
+            && let Ok(file) = EntryName::of_host(Path::new(&name))
+        {
+            return file;
         }
+        EntryName::Opaque(name)
     }
 
     /// [`Self::to_filename`] as a path, `.` and `..` folded out: one key for

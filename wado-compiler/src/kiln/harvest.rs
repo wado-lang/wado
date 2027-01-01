@@ -802,7 +802,7 @@ mod tests {
     /// answered with `/out/calc.wado`.
     fn walk_from_calc(sources: &'static [(&'static str, &'static str)]) -> Harvest {
         let mut redirects = InvocationIndex::default();
-        redirects.insert("./main.wado", "./Calc.g4", "kiln:/out/calc.wado");
+        redirects.insert("main.wado", "./Calc.g4", "kiln:/out/calc.wado");
         block_on(harvest_module_graph(
             "./src/main.wado",
             &EntryName::from(Some("./main.wado")),
@@ -885,7 +885,7 @@ mod tests {
 
         assert_eq!(harvest.modules.len(), 2);
         // The back-reference keeps the entry's pinned identity.
-        assert_eq!(harvest.identities.get("./src/a.wado").unwrap(), "./a.wado");
+        assert_eq!(harvest.identities.get("./src/a.wado").unwrap(), "a.wado");
     }
 
     #[test]
