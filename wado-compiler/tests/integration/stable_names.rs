@@ -8,7 +8,7 @@ use wado_compiler::{OptLevel, dump_with_host};
 
 /// The bodied functions of `source`, compiled as `file`, that name nothing of
 /// the program: each header with its body.
-fn library_functions(file: &str, source: &str) -> BTreeMap<String, String> {
+fn library_functions(file: &'static str, source: &str) -> BTreeMap<String, String> {
     let host = in_memory_host(&[]);
     let dump =
         block_on(dump_with_host(source, &host, Some(file), OptLevel::O0)).expect("dump succeeds");

@@ -17,7 +17,7 @@ use wado_compiler::kiln::{
     ClausePackage, Invocation, InvocationIndex, InvocationPath, Unloaded, harvest_module_graph,
     remap_decl_files,
 };
-use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
+use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, EntryName, Severity};
 
 use crate::host::discovery::absolute;
 
@@ -29,16 +29,16 @@ use crate::host::discovery::absolute;
 /// resolved from the outputs on disk. The checks cover every clause: they
 /// describe the source the user is editing, whoever produced its redirect.
 ///
-/// **Contract**: `entry_filename` and `entry_ast` must be the same filename and
+/// **Contract**: `entry_name` and `entry_ast` must be the same name and
 /// bytes the caller then passes to `wado_compiler::load` — otherwise the
 /// redirect lookup misses and the spans emitted here name nothing.
 pub async fn prepare_invocations<H: CompilerHost>(
-    entry_filename: &str,
+    entry_name: &EntryName,
     entry_ast: &Module,
     supplied: InvocationIndex,
     host: &H,
 ) -> InvocationIndex {
-    let entry_path = Path::new(entry_filename);
+    let entry_path = Path::new(entry_name.text().expect("a document is named"));
     let Some(manifest_root) = nearest_manifest_dir(entry_path, host).await else {
         return supplied;
     };
@@ -51,7 +51,7 @@ pub async fn prepare_invocations<H: CompilerHost>(
     let mut index = supplied.clone();
     loop {
         let round = walk_round(
-            entry_filename,
+            entry_name,
             entry_ast,
             &manifest_root,
             &supplied,
@@ -83,7 +83,7 @@ struct Round {
 }
 
 async fn walk_round<H: CompilerHost>(
-    entry_filename: &str,
+    entry_name: &EntryName,
     entry_ast: &Module,
     manifest_root: &Path,
     supplied: &InvocationIndex,
@@ -93,8 +93,8 @@ async fn walk_round<H: CompilerHost>(
     // The entry's tree comes from the editor buffer; every module it imports is
     // read through the host, under the identity the loader will read it by.
     let harvest = harvest_module_graph(
-        entry_filename,
-        entry_filename,
+        entry_name.text().expect("a document is named"),
+        entry_name,
         entry_ast.clone(),
         &wado_compiler::hashmap::IndexSet::default(),
         index,

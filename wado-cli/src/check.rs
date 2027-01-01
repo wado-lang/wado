@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 use lexopt::Arg::Value;
-use wado_compiler::Code;
 use wado_compiler::kiln::{ClausePackage, GENERATOR_WORLD_FQ, InvocationIndex};
+use wado_compiler::{Code, EntryName};
 use wado_lsp::host::discovery::{Disk, PackageFiles};
 use wado_manifest::DevDependencies;
 use wado_path_pattern::WadoPath;
@@ -19,8 +19,8 @@ use wado_path_pattern::WadoPath;
 use crate::args::{self, CliExit};
 use crate::build;
 use crate::compile::{
-    Settled, attach_manifest_and_component_deps, load_nearest_manifest, load_source, pipeline_exit,
-    run_member_pipeline, walk_acquiring,
+    Settled, attach_manifest_and_component_deps, entry_name, load_nearest_manifest, load_source,
+    pipeline_exit, run_member_pipeline, walk_acquiring,
 };
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
@@ -271,13 +271,13 @@ async fn check_package(
     }
     // Each entry's first check, by the folded path its member is matched by: the
     // name its check gave it, and what its generators recorded.
-    let mut runs: IndexMap<String, (String, InvocationIndex)> = IndexMap::new();
+    let mut runs: IndexMap<String, (EntryName, InvocationIndex)> = IndexMap::new();
     let mut given_worlds: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (target, run) in targets.iter().zip(entry_runs) {
         if let Some(entry) = relative(&target.entry)? {
             give(&mut given_worlds, &entry, target.world());
-            runs.entry(entry)
-                .or_insert_with(|| (target.entry.to_string_lossy().into_owned(), run.clone()));
+            let name = entry_name(&target.entry).map_err(CliExit::error)?;
+            runs.entry(entry).or_insert_with(|| (name, run.clone()));
         }
     }
     for entry in runs.keys() {
@@ -336,7 +336,8 @@ async fn check_package(
         let mut walked = Settled::default();
         let run = check_entry(file, world, entry_project, false, opts, &mut walked).await?;
         settled.extend(walked);
-        runs.insert(member.clone(), (file.to_string_lossy().into_owned(), run));
+        let name = entry_name(file).map_err(CliExit::error)?;
+        runs.insert(member.clone(), (name, run));
     }
     let package = wado_compiler::PackageSources {
         root: WadoPath::of_host(root)
@@ -365,7 +366,7 @@ async fn check_package(
             let member_host = host.rebased(member_dir.to_path_buf());
             walk_acquiring(
                 file,
-                Some(run_name.as_str()),
+                Some(run_name),
                 root,
                 &ClausePackage::default(),
                 &member_host,
@@ -435,7 +436,7 @@ async fn check_entry(
 
     let failed = analyze(
         &source,
-        path,
+        entry_name(path).map_err(CliExit::error)?,
         &host,
         world,
         wado_compiler::CompilerOptions {
@@ -453,17 +454,16 @@ async fn check_entry(
     Ok(invocations)
 }
 
-/// Compile `source`, the entry at `path` that `host` loaded, under `world` and
+/// Compile `source`, the entry `entry` that `host` loaded, under `world` and
 /// `options` as far as a build reads and reports, its component discarded.
 pub(crate) async fn analyze(
     source: &str,
-    path: &Path,
+    entry: EntryName,
     host: &FilesystemCompilerHost,
     world: CheckWorld,
     options: wado_compiler::CompilerOptions,
 ) -> Result<(), wado_compiler::CompileFailure> {
-    let entry_name = path.to_string_lossy().into_owned();
-    wado_compiler::compile_with_options(source, host, Some(&entry_name), analysis(world, options))
+    wado_compiler::compile_with_options(source, host, entry, analysis(world, options))
         .await
         .map(drop)
 }

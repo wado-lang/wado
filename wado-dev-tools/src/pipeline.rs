@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 
 use wado_compiler::parallel::join_own_pool;
-use wado_compiler::{Diagnostic, OptLevel};
+use wado_compiler::{Diagnostic, EntryName, OptLevel};
 use wado_host::StubHost;
 use wado_host::kiln::local::run_local_generators;
 use wado_host::sync::current_thread_runtime;
@@ -523,7 +523,8 @@ async fn render_phases(
     // On the stubs the e2e harness runs it with, so a golden records the
     // program its test runs.
     let kiln_host = StubHost::new(base_path.clone()).with_stubs(inputs.host_stubs());
-    let Some(invocations) = run_local_generators(path, source, input_path, &kiln_host).await else {
+    let entry = EntryName::of_host(path).unwrap_or_else(|e| panic!("{input_path}: {e}"));
+    let Some(invocations) = run_local_generators(path, source, &entry, &kiln_host).await else {
         let e = diagnostics_summary(&kiln_host, "kiln failed");
         for p in phases {
             out.insert(*p, Err(e.clone()));
@@ -547,14 +548,9 @@ async fn render_phases(
 
     if needs_dump {
         let host = StubHost::new(base_path.clone()).with_stubs(inputs.host_stubs());
-        let dumped = wado_compiler::dump_with_options(
-            source,
-            &host,
-            Some(input_path),
-            options.clone(),
-            None,
-        )
-        .await;
+        let dumped =
+            wado_compiler::dump_with_options(source, &host, entry.clone(), options.clone(), None)
+                .await;
 
         match dumped {
             Err(_) => {
@@ -611,7 +607,7 @@ async fn render_phases(
 
     if needs_compile {
         let host = StubHost::new(base_path).with_stubs(inputs.host_stubs());
-        match wado_compiler::compile_with_options(source, &host, Some(input_path), options).await {
+        match wado_compiler::compile_with_options(source, &host, entry, options).await {
             Err(_) => {
                 let e = diagnostics_summary(&host, "compilation failed");
                 for p in phases {
