@@ -332,7 +332,8 @@ theorem fb_31 {fb T M : Nat} (h : 2 * (fb + 4 * T + 1024) + M + 1024 < 2 ^ 32) :
 /-- What `update` needs of a call on `p`, allowed `m`, from a stream fed `P`
 under the run `S`: all the input so far within `T`, under 1 GiB, and room under
 4 GiB for the stream's heap past `fb`, which holds eight bytes for each byte the
-stream's output may hold once the call returns. -/
+stream's output may hold once the call returns. `fb` is itself at least those
+eight bytes per byte, the room `keep_window` asks of the output's base. -/
 def Room (w F : Nat) (S : Run) (fb T : Nat) (P p : ByteArray) (m : Nat) : Prop :=
   0 < p.size ∧ (P ++ p).size ≤ T ∧ m < 2 ^ 31 ∧
     2 * (fb + 4 * T + 1024) + 8 * (peak w S P p m + 273) + 1024 < 2 ^ 32 ∧ 8 * (peak w S P p m + 273) ≤ fb ∧
@@ -601,9 +602,9 @@ the stream within all the pieces and each call's `max_output` allows all it
 writes, no call fails and the calls end the stream. `Room` asks, under 4
 GiB, a heap past `fb` of eight bytes for each byte the output may hold after
 any call: the window it kept, and the fewer of what the call's `max_output`
-allows and what the spec writes from all the input so far. It admits any
-`max_output`, `update`'s default of `i32::MAX` among them. All the input is
-within `T`, under 1 GiB. -/
+allows and what the spec writes from all the input so far. `fb` is at least
+those eight bytes per byte too. It admits any `max_output`, `update`'s default
+of `i32::MAX` among them. All the input is within `T`, under 1 GiB. -/
 theorem update_split (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat}
     {fr fb T : Nat} (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFo : 2 ^ 31 < F)
     (hroom : fr + wide 5800 < 2 ^ 32) (hfb : fr + wide 5800 ≤ fb) (hT : T < 2 ^ 30) {E : List (Nat × Nat)}

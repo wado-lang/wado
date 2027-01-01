@@ -500,8 +500,9 @@ toolchain that the libraries the task builds import, those included.
   `Bad` allows. It needs room under 4 GiB for the staging array, sized by all
   the stream's input so far (`T`, under 2^30 bytes), and for eight bytes per
   byte it may write: the fewer of the bytes `max_output` allows and the bytes
-  the spec writes from all the input. The frontier's base stays where the
-  stream opened it, since `keep_window` keeps the output's block.
+  the spec writes from all the input. The frontier's base, at least those eight
+  bytes per byte, stays where the stream opened it, since `keep_window` keeps
+  the output's block.
 - `TranslatedInflateHeader.update_header_ok`: one call of `update` on a
   nonempty input, from a zlib stream paused before its header, reads the header
   in its first pass, then goes as `update_ok` does under the window the header
@@ -535,7 +536,8 @@ toolchain that the libraries the task builds import, those included.
   under 4 GiB past one frontier base `fb` (`Room`, for every call: `Fits`).
   `Room` counts the staging array, sized by `T`, and eight bytes for each byte
   the call may hold: twice the window, and the fewer of what its `max_output`
-  allows and what the spec writes from all the input so far (`peak`). So it
+  allows and what the spec writes from all the input so far (`peak`). `fb` is
+  at least eight bytes for each of those too. So it
   covers any `max_output`, the default of `i32::MAX` included, and any number
   of calls.
 - `TranslatedInflateFeedZlib.update_split_zlib`: the same for a zlib stream

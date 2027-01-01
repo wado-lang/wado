@@ -12,7 +12,10 @@ fn take_held(h: &mut Holder) -> List<i32> {
 }
 
 test "replace hands back what a field held, and the field holds the new value" {
-    let mut h = Holder { held: [1, 2], count: 3 };
+    let mut h = Holder {
+        held: [1, 2],
+        count: 3,
+    };
     let old = take_held(&mut h);
     assert old.len() == 2 && old[1] == 2;
     assert h.held.len() == 0;
