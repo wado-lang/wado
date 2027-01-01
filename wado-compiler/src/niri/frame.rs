@@ -23,7 +23,7 @@ use super::place::{
 use super::region::{RegionNeeds, block_shape, region_needs, region_shape, value_block_shape};
 use super::rewrite::{Dropped, is_discardable_operand, read_outside};
 use super::trackability::{Trackability, leading_call};
-use super::{CallRun, CtfeBuiltin, FrameState, Interpreter, Lattice};
+use super::{CallRun, CtfeBuiltin, EditSink, FrameState, Interpreter, Lattice};
 use crate::{compiler_trace, niri};
 
 impl FrameState {
@@ -1599,7 +1599,12 @@ impl Interpreter<'_> {
     /// each local it writes. Each such local must hold a scalar here, which the
     /// run starts from. Dropping the region drops its writes, so nothing
     /// outside it may read one of those locals.
-    pub(super) fn try_entry_region_fold(&mut self, body: &Body, e: ExprId) -> Option<Value> {
+    pub(super) fn try_entry_region_fold<S: EditSink>(
+        &mut self,
+        sink: &S,
+        e: ExprId,
+    ) -> Option<Value> {
+        let body = sink.body();
         let (block, label) = region_shape(body, e, self.type_table)?;
         if self.type_table.is_reference(body.exprs[e].type_id) {
             return None;
@@ -1627,7 +1632,7 @@ impl Interpreter<'_> {
             }
         }
         let written = seeds.iter().map(|(index, _)| *index).collect();
-        if read_outside(body, e, None, &written, Dropped::Writes) {
+        if read_outside(sink, e, None, &written, Dropped::Writes) {
             compiler_trace!(
                 "region_seed",
                 "region {e:?}: a written local is read outside"
@@ -1689,9 +1694,9 @@ impl Interpreter<'_> {
         if self.step_budget == 0 {
             return None;
         }
-        let arena = self.arena_reads(body);
         let mut scratch = body.nodes_only_clone();
         scratch.set_root(block);
+        let arena = self.arena_reads(&scratch);
         let track = Trackability::in_frame(&scratch, self.facts, &arena, self.type_table, &[]);
         let value = self.attempt(FrameState::for_call(track, seeds), |engine| {
             let flow = engine.exec_block(&mut scratch, block);
