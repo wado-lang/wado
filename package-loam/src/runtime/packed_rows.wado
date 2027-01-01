@@ -113,7 +113,6 @@ impl<E: Float> PackedRows<E> {
         // A row may end within a step, whose load would run past the weight.
         let mut packed = LinearArray::<u8>::filled(padded(count) / 8 * bits + 16, 0);
         packed.copy_from(0, &bytes, row * self.width, i32::min(self.width, padded(count) / 8 * bits));
-        let rounds = E::kind() == ElementKind::BF16;
         for let mut first = 0; first < count; first += block {
             let b = first / block;
             let zero = match zero_points {
@@ -127,24 +126,29 @@ impl<E: Float> PackedRows<E> {
                 let q = spread(vouched packed.load_at::<v128>(i / 8 * bits) as u8x16, bits);
                 let low = i16x8::extend_low_i8x16_u(q as i8x16);
                 let high = i16x8::extend_high_i8x16_u(q as i8x16);
-                let value = |lanes: i32x4| {
-                    let v = f32x4::convert_i32x4_s(lanes - middle) * scale;
-                    return (if rounds { rounded_to_bf16(v) } else { v }) as v128;
-                };
+                let value = |lanes: i32x4| (f32x4::convert_i32x4_s(lanes - middle) * scale) as v128;
                 vouched into.store_at::<v128>(4 * i, value(i32x4::extend_low_i16x8_u(low)));
                 vouched into.store_at::<v128>(4 * i + 16, value(i32x4::extend_high_i16x8_u(low)));
                 vouched into.store_at::<v128>(4 * i + 32, value(i32x4::extend_low_i16x8_u(high)));
                 vouched into.store_at::<v128>(4 * i + 48, value(i32x4::extend_high_i16x8_u(high)));
             }
         }
+        if E::kind() == ElementKind::BF16 {
+            round_to_bf16(&mut into, count);
+        }
     }
 }
 
-/// Each lane rounded to a bf16, the high 16 bits of an f32, ties to even.
-fn rounded_to_bf16(v: f32x4) -> f32x4 {
-    let bits = v as v128 as i32x4;
-    let is_odd = bits >> 16 & i32x4::splat(1);
-    return (bits + i32x4::splat(0x7fff) + is_odd & i32x4::splat(-0x10000)) as v128 as f32x4;
+/// The first `count` f32s of `values` each rounded to a bf16, the high 16 bits of
+/// an f32, ties to even.
+fn round_to_bf16(values: &mut LinearArray<u8>, count: i32)
+    contract values.len() >= 4 * padded(count)
+{
+    for let mut at = 0; at < 4 * count; at += 16 {
+        let bits = vouched values.load_at::<v128>(at) as i32x4;
+        let is_odd = bits >> 16 & i32x4::splat(1);
+        vouched values.store_at::<v128>(at, (bits + i32x4::splat(0x7fff) + is_odd & i32x4::splat(-0x10000)) as v128);
+    }
 }
 
 /// `count` rounded up to whole steps.

@@ -25,7 +25,7 @@ onnxruntime's tokens:
 
 | Run                               | A token, "Hello, my name is" | A token, the France prompt |
 | --------------------------------- | ---------------------------- | -------------------------- |
-| `cpu.wado`, as above              | 3,043 ms                     | 3,014 ms                   |
+| `cpu.wado`, as above              | 3,079 ms                     | 3,044 ms                   |
 | `webgpu.wado`, as above           | 80.7 ms                      | 66.0 ms                    |
 | onnxruntime on the CPU            | 1,962 ms                     | 2,134 ms                   |
 | onnxruntime on its WebGPU backend | 41.0 ms                      | 30.6 ms                    |
