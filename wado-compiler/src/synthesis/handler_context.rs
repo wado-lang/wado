@@ -516,7 +516,7 @@ impl Context {
 
     /// `&$Context { fields }`.
     fn built(&self, fields: impl IntoIterator<Item = TirExpr>) -> TirExpr {
-        let record = struct_literal(self.record, CONTEXT_STRUCT, fields);
+        let record = struct_literal(self.record, fields);
         ref_expr(record, self.ty, synth_span())
     }
 

@@ -10,8 +10,6 @@
 
 ## `core:deflate`
 
-- [ ] A run of `update` calls is proved only where every call's input is
-  nonempty: an empty call is not shown to keep the stream as it was.
 - [ ] A gzip member streamed under a `window_bits` below 15 is not shown to
   end with no call failing, even where no distance in it reaches past that
   window.
@@ -25,7 +23,6 @@
   `lean-oracle-deflate` compares the Wasm build of `core:deflate` with the spec
   on random streams, and a miscompilation no stream reaches goes unseen.
 - [ ] Translate a `Shared` cell of an aggregate
-- [ ] Revisit how the translation handles `&`, `&mut` and `Shared` once
-  [WEP: Second-Class References](../docs/wep-2026-12-22-second-class-references.md)
-  is complete. Until then the translation's refusals stand.
+- [ ] Revisit what the translation refuses of `&`, `&mut` and `Shared`, now that
+  [a `&` lends and is no type](../docs/wep-2026-12-22-second-class-references.md)
 - [ ] Translate recursion

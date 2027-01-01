@@ -5456,7 +5456,6 @@ impl<'a> TirUnparser<'a> {
             }
             TirExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields,
             } => {
                 // Functor structs are rendered as `&Name { ... }` to mirror the
@@ -5464,7 +5463,7 @@ impl<'a> TirUnparser<'a> {
                 if matches!(self.type_table.get(expr.type_id), ResolvedType::Ref(_)) {
                     self.output.push('&');
                 }
-                self.output.push_str(struct_name);
+                self.output.push_str(&self.type_spelling(*struct_type));
                 self.output.push(' ');
                 self.braced(fields, |s, field| {
                     s.push_field_name(*struct_type, field.field_index);

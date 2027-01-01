@@ -249,7 +249,7 @@ impl NirUnaryOp {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub enum NirLiteralPattern {
     /// Signed integer literal (covers i8, i16, i32, i64, i128)
     I128(i128),
@@ -1015,7 +1015,7 @@ impl NirFunction {
 /// `FunctionContext::locals` is the single source of truth, projected onto
 /// `NirFunction::locals` / `NirGlobal::locals` (keyed by Wasm local index) and
 /// onto a closure's `params + body_locals`, which do not overlap.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct NirLocal {
     /// Source-level name of the binding (or a synthesised `$name` for
     /// elaborator-generated temporaries that have no surface syntax).

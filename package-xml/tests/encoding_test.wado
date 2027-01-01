@@ -1,0 +1,62 @@
+//! Documents as bytes.
+
+use { Document } from "../src/lib.wado";
+
+fn read(bytes: ByteList) -> String {
+    return match Document::parse_bytes(bytes) {
+        Ok(doc) => doc.root().text(),
+        Err(e) => `error ${e.message}`,
+    };
+}
+
+/// `text` in UTF-16, each character being one unit but those given in pairs.
+fn utf16(text: String, little: bool) -> ByteList {
+    let mut out: ByteList = [];
+    let mut push = |unit: u32| if little { out.push_le(unit as u16) } else { out.push_be(unit as u16) };
+    for let c of text.chars() {
+        let code = c as u32;
+        if code < 0x1_0000 {
+            push(code);
+        } else {
+            push(0xD800 + (code - 0x1_0000 >> 10));
+            push(0xDC00 + (code - 0x1_0000 & 0x3FF));
+        }
+    }
+    return out;
+}
+
+test "UTF-8 is what a document is in unless it says otherwise" {
+    assert read(b"<a>\xc3\xa9</a>") == "é";
+    assert read(b"\xef\xbb\xbf<a>\xc3\xa9</a>") == "é";
+    assert read(b"<?xml version='1.0' encoding='utf-8'?><a>\xc3\xa9</a>") == "é";
+    assert read(b"<a>\xe9</a>").starts_with("error ");
+}
+
+test "UTF-16 has a byte order mark" {
+    for let little of [true, false] as List<bool> {
+        assert read(utf16("\u{FEFF}<a>é\u{1F600}</a>", little)) == "é\u{1F600}";
+        assert read(utf16("\u{FEFF}<?xml version='1.0' encoding='UTF-16'?><a>é</a>", little)) == "é";
+        assert read(utf16("<a>é</a>", little)).contains("which it does not declare");
+        assert read(utf16("\u{FEFF}<?xml version='1.0' encoding='UTF-8'?><a/>", little)).contains("does not declare");
+    }
+    assert read(utf16("<?xml version='1.0' encoding='UTF-16LE'?><a>é</a>", true)) == "é";
+    assert read(utf16("<?xml version='1.0' encoding='UTF-16BE'?><a>é</a>", false)) == "é";
+    assert read(b"\xfe\xff\0<\0a\xd8\x00\0>") == "error the document holds half a UTF-16 surrogate pair";
+    assert read(b"\xfe\xff\0<\0") == "error the document ends within a UTF-16 code unit";
+}
+
+test "a declaration names another encoding" {
+    assert read(b"<?xml version='1.0' encoding='ISO-8859-1'?><a>\xe9</a>") == "é";
+    assert read(b"<?xml version='1.0' encoding='US-ASCII'?><a>e</a>") == "e";
+    assert read(b"<?xml version='1.0' encoding='US-ASCII'?><a>\xe9</a>").contains("holds a byte past it");
+    assert read(b"<?xml version='1.0' encoding='EUC-JP'?><a/>") == "error the encoding EUC-JP is not supported";
+    assert read(b"\xef\xbb\xbf<?xml version='1.0' encoding='ISO-8859-1'?><a/>").contains("is in UTF-8");
+}
+
+test "text already decoded passes its declaration over" {
+    assert Document::parse("<?xml version='1.0' encoding='EUC-JP'?><a>é</a>").unwrap().root().text() == "é";
+}
+
+test "no bytes are no document" {
+    assert read([]) == "error expected the root element";
+}

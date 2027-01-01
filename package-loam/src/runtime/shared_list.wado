@@ -1,0 +1,61 @@
+//! A list whose elements another list may hold too. The programs of one graph's
+//! shape classes record and plan nearly alike, and a garbage collection copies
+//! what each holds of its own.
+
+/// Nothing writes an element once it is in, since another list may hold it.
+pub struct SharedList<T> {
+    /// One cell for each element, for a loop that borrows them in turn.
+    internal cells: List<Shared<T>>,
+}
+
+impl<T> SharedList<T> {
+    pub fn of(items: List<T>) -> SharedList<T> {
+        return SharedList { cells: items.into_iter().map(|item| Shared::new(item)).collect() };
+    }
+
+    pub fn len(&self) -> i32 {
+        return self.cells.len();
+    }
+
+    pub fn push(&mut self, item: T) {
+        self.cells.push(Shared::new(item));
+    }
+
+    pub fn to_list(&self) -> List<T> {
+        return self.cells.into_iter().map(|cell| cell.value).collect();
+    }
+}
+
+impl<T: Eq> SharedList<T> {
+    /// Holds each element of `other` that its own in the same place equals in
+    /// place of its own.
+    pub fn share(&mut self, other: &SharedList<T>) {
+        for let at of 0..<i32::min(self.len(), other.len()) {
+            if self.cells[at].value == other.cells[at].value {
+                self.cells[at] = other.cells[at];
+            }
+        }
+    }
+}
+
+impl<T> Index<i32> for SharedList<T> {
+    type Output = T;
+
+    fn index(&self, at: i32) -> &T {
+        yield &self.cells[at].value;
+    }
+}
+
+impl<T: Eq> Eq for SharedList<T> {
+    fn eq(&self, other: &Self) -> bool {
+        if self.len() != other.len() {
+            return false;
+        }
+        for let at of 0..<self.len() {
+            if self.cells[at].value != other.cells[at].value {
+                return false;
+            }
+        }
+        return true;
+    }
+}

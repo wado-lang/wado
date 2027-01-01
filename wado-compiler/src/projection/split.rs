@@ -680,11 +680,7 @@ impl Frames<'_> {
             };
             fields.push(value);
         }
-        struct_literal(
-            self.framed.frame,
-            projection_frame_name(&self.function.name),
-            fields,
-        )
+        struct_literal(self.framed.frame, fields)
     }
 }
 

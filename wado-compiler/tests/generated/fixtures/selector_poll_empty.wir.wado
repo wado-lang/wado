@@ -126,11 +126,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:pr
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(43)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/Subtask>^core:prelude/traits.wado/Drop::drop" = fn(ref null "core:prelude/async.wado//Selector<core:prelude/async.wado/Subtask>");  // TypeId(44)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>::remove$unchecked" = fn(ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>", i32) -> ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>";  // TypeId(44)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>::remove$unchecked" = fn(ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>", i32) -> ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>";  // TypeId(45)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(45)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(46)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/Subtask>^core:prelude/traits.wado/Drop::drop" = fn(ref null "core:prelude/async.wado//Selector<core:prelude/async.wado/Subtask>");  // TypeId(46)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(47)
 
@@ -584,131 +584,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     };
 }
 
-fn "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/Subtask>^core:prelude/traits.wado/Drop::drop"(self) {
-    let $index_3_9: i32;
-    let $end_2_8: i32;
-    let $cm_handle_2: i32;
-    let $slot_4_10: ref null "core:prelude//$Resource";
-    let $moved_1: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Subtask>";
-    let $moved_3: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>";
-    let $slot_4_23: ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>";
-    let $slots_1_7: ref null "Array<core:prelude/async.wado/Subtask>";
-    let $slots_1_20: ref null "Array<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>";
-    $moved_1 = self.members;
-    self.members = ref.null none;
-    $slots_1_7 = $moved_1.repr;
-    $end_2_8 = $moved_1.used;
-    $index_3_9 = 0;
-    b56: block {
-        l57: loop {
-            break_if b56 $index_3_9 >= $end_2_8;
-            if ref.is_null(local.tee $slot_4_10(builtin::array_get_value<ref null "core:prelude//$Resource">($slots_1_7, $index_3_9))) == 0 {
-                if ref.is_null($slot_4_10.backing) == 0 {
-                } else {
-                    $cm_handle_2 = $slot_4_10.value;
-                    $slot_4_10.value = 0;
-                    $slot_4_10.backing = ref.null eq;
-                    "wasi/subtask-drop"($cm_handle_2);
-                }
-            }
-            $index_3_9 = $index_3_9 + 1;
-            continue l57;
-        };
-    };
-    $moved_3 = self.ready;
-    self.ready = ref.null none;
-    $slots_1_20 = $moved_3.repr;
-    $end_2_8 = $moved_3.used;
-    $index_3_9 = 0;
-    b60: block {
-        l61: loop {
-            break_if b60 $index_3_9 >= $end_2_8;
-            if ref.is_null(local.tee $slot_4_23(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>">($slots_1_20, $index_3_9))) == 0 {
-                if ref.is_null(local.tee $slot_4_10($slot_4_23.member)) == 0 {
-                    if ref.is_null($slot_4_10.backing) == 0 {
-                    } else {
-                        $cm_handle_2 = $slot_4_10.value;
-                        $slot_4_10.value = 0;
-                        $slot_4_10.backing = ref.null eq;
-                        "wasi/subtask-drop"($cm_handle_2);
-                    }
-                }
-                $slot_4_23.member = ref.null none;
-            }
-            $index_3_9 = $index_3_9 + 1;
-            continue l61;
-        };
-    };
-    $slot_4_10 = self.set;
-    self.set = ref.null none;
-    if ref.is_null($slot_4_10.backing) == 0 {
-    } else {
-        $end_2_8 = $slot_4_10.value;
-        $slot_4_10.value = 0;
-        $slot_4_10.backing = ref.null eq;
-        "wasi/waitable-set-drop"($end_2_8);
-    }
-    if ref.is_null(self) == 0 {
-        if ref.is_null(local.tee $slot_4_10(self.set)) == 0 {
-            if ref.is_null($slot_4_10.backing) == 0 {
-            } else {
-                $end_2_8 = $slot_4_10.value;
-                $slot_4_10.value = 0;
-                $slot_4_10.backing = ref.null eq;
-                "wasi/waitable-set-drop"($end_2_8);
-            }
-        }
-        self.set = ref.null none;
-        if ref.is_null(local.tee $moved_1(self.members)) == 0 {
-            $slots_1_7 = $moved_1.repr;
-            $end_2_8 = $moved_1.used;
-            $index_3_9 = 0;
-            b70: block {
-                l71: loop {
-                    break_if b70 $index_3_9 >= $end_2_8;
-                    if ref.is_null(local.tee $slot_4_10(builtin::array_get_value<ref null "core:prelude//$Resource">($slots_1_7, $index_3_9))) == 0 {
-                        if ref.is_null($slot_4_10.backing) == 0 {
-                        } else {
-                            $cm_handle_2 = $slot_4_10.value;
-                            $slot_4_10.value = 0;
-                            $slot_4_10.backing = ref.null eq;
-                            "wasi/subtask-drop"($cm_handle_2);
-                        }
-                    }
-                    $index_3_9 = $index_3_9 + 1;
-                    continue l71;
-                };
-            };
-        }
-        self.members = ref.null none;
-        if ref.is_null(local.tee $moved_3(self.ready)) == 0 {
-            $slots_1_20 = $moved_3.repr;
-            $end_2_8 = $moved_3.used;
-            $index_3_9 = 0;
-            b75: block {
-                l76: loop {
-                    break_if b75 $index_3_9 >= $end_2_8;
-                    if ref.is_null(local.tee $slot_4_23(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>">($slots_1_20, $index_3_9))) == 0 {
-                        if ref.is_null(local.tee $slot_4_10($slot_4_23.member)) == 0 {
-                            if ref.is_null($slot_4_10.backing) == 0 {
-                            } else {
-                                $cm_handle_2 = $slot_4_10.value;
-                                $slot_4_10.value = 0;
-                                $slot_4_10.backing = ref.null eq;
-                                "wasi/subtask-drop"($cm_handle_2);
-                            }
-                        }
-                        $slot_4_23.member = ref.null none;
-                    }
-                    $index_3_9 = $index_3_9 + 1;
-                    continue l76;
-                };
-            };
-        }
-        self.ready = ref.null none;
-    }
-}
-
 fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>::remove$unchecked"(self, index) {
     let $arg_13: i32;
     let $arg_14: i32;
@@ -734,9 +609,9 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/R
     $arg_7 = self.repr;
     $arg_13 = index + 1;
     $load_23 = index;
-    b83: block {
-        l84: loop {
-            break_if b83 $load_23 >= $arg_13;
+    b59: block {
+        l60: loop {
+            break_if b59 $load_23 >= $arg_13;
             if ref.is_null(local.tee $slot_20(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>">($arg_7, $load_23))) == 0 {
                 if ref.is_null(local.tee $load_25($slot_20.member)) == 0 {
                     if ref.is_null($load_25.backing) == 0 {
@@ -750,7 +625,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/R
                 $slot_20.member = ref.null none;
             }
             $load_23 = $load_23 + 1;
-            continue l84;
+            continue l60;
         };
     };
     builtin::array_set<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>">($arg_7, index, ref.null none);
@@ -809,6 +684,131 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
             }
             return "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self.buf, digit_count);
         }
+    }
+}
+
+fn "core:prelude/async.wado/core:prelude/async.wado/Selector<core:prelude/async.wado/Subtask>^core:prelude/traits.wado/Drop::drop"(self) {
+    let $index_3_9: i32;
+    let $end_2_8: i32;
+    let $cm_handle_2: i32;
+    let $slot_4_10: ref null "core:prelude//$Resource";
+    let $moved_1: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Subtask>";
+    let $moved_3: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>";
+    let $slot_4_23: ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>";
+    let $slots_1_7: ref null "Array<core:prelude/async.wado/Subtask>";
+    let $slots_1_20: ref null "Array<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>";
+    $moved_1 = self.members;
+    self.members = ref.null none;
+    $slots_1_7 = $moved_1.repr;
+    $end_2_8 = $moved_1.used;
+    $index_3_9 = 0;
+    b73: block {
+        l74: loop {
+            break_if b73 $index_3_9 >= $end_2_8;
+            if ref.is_null(local.tee $slot_4_10(builtin::array_get_value<ref null "core:prelude//$Resource">($slots_1_7, $index_3_9))) == 0 {
+                if ref.is_null($slot_4_10.backing) == 0 {
+                } else {
+                    $cm_handle_2 = $slot_4_10.value;
+                    $slot_4_10.value = 0;
+                    $slot_4_10.backing = ref.null eq;
+                    "wasi/subtask-drop"($cm_handle_2);
+                }
+            }
+            $index_3_9 = $index_3_9 + 1;
+            continue l74;
+        };
+    };
+    $moved_3 = self.ready;
+    self.ready = ref.null none;
+    $slots_1_20 = $moved_3.repr;
+    $end_2_8 = $moved_3.used;
+    $index_3_9 = 0;
+    b77: block {
+        l78: loop {
+            break_if b77 $index_3_9 >= $end_2_8;
+            if ref.is_null(local.tee $slot_4_23(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>">($slots_1_20, $index_3_9))) == 0 {
+                if ref.is_null(local.tee $slot_4_10($slot_4_23.member)) == 0 {
+                    if ref.is_null($slot_4_10.backing) == 0 {
+                    } else {
+                        $cm_handle_2 = $slot_4_10.value;
+                        $slot_4_10.value = 0;
+                        $slot_4_10.backing = ref.null eq;
+                        "wasi/subtask-drop"($cm_handle_2);
+                    }
+                }
+                $slot_4_23.member = ref.null none;
+            }
+            $index_3_9 = $index_3_9 + 1;
+            continue l78;
+        };
+    };
+    $slot_4_10 = self.set;
+    self.set = ref.null none;
+    if ref.is_null($slot_4_10.backing) == 0 {
+    } else {
+        $end_2_8 = $slot_4_10.value;
+        $slot_4_10.value = 0;
+        $slot_4_10.backing = ref.null eq;
+        "wasi/waitable-set-drop"($end_2_8);
+    }
+    if ref.is_null(self) == 0 {
+        if ref.is_null(local.tee $slot_4_10(self.set)) == 0 {
+            if ref.is_null($slot_4_10.backing) == 0 {
+            } else {
+                $end_2_8 = $slot_4_10.value;
+                $slot_4_10.value = 0;
+                $slot_4_10.backing = ref.null eq;
+                "wasi/waitable-set-drop"($end_2_8);
+            }
+        }
+        self.set = ref.null none;
+        if ref.is_null(local.tee $moved_1(self.members)) == 0 {
+            $slots_1_7 = $moved_1.repr;
+            $end_2_8 = $moved_1.used;
+            $index_3_9 = 0;
+            b87: block {
+                l88: loop {
+                    break_if b87 $index_3_9 >= $end_2_8;
+                    if ref.is_null(local.tee $slot_4_10(builtin::array_get_value<ref null "core:prelude//$Resource">($slots_1_7, $index_3_9))) == 0 {
+                        if ref.is_null($slot_4_10.backing) == 0 {
+                        } else {
+                            $cm_handle_2 = $slot_4_10.value;
+                            $slot_4_10.value = 0;
+                            $slot_4_10.backing = ref.null eq;
+                            "wasi/subtask-drop"($cm_handle_2);
+                        }
+                    }
+                    $index_3_9 = $index_3_9 + 1;
+                    continue l88;
+                };
+            };
+        }
+        self.members = ref.null none;
+        if ref.is_null(local.tee $moved_3(self.ready)) == 0 {
+            $slots_1_20 = $moved_3.repr;
+            $end_2_8 = $moved_3.used;
+            $index_3_9 = 0;
+            b92: block {
+                l93: loop {
+                    break_if b92 $index_3_9 >= $end_2_8;
+                    if ref.is_null(local.tee $slot_4_23(builtin::array_get_value<ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>">($slots_1_20, $index_3_9))) == 0 {
+                        if ref.is_null(local.tee $slot_4_10($slot_4_23.member)) == 0 {
+                            if ref.is_null($slot_4_10.backing) == 0 {
+                            } else {
+                                $cm_handle_2 = $slot_4_10.value;
+                                $slot_4_10.value = 0;
+                                $slot_4_10.backing = ref.null eq;
+                                "wasi/subtask-drop"($cm_handle_2);
+                            }
+                        }
+                        $slot_4_23.member = ref.null none;
+                    }
+                    $index_3_9 = $index_3_9 + 1;
+                    continue l93;
+                };
+            };
+        }
+        self.ready = ref.null none;
     }
 }
 

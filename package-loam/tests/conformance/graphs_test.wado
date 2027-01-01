@@ -111,6 +111,11 @@ use last from "./last.onnxtext"
             },
         },
     };
+use positioned from "./positioned.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use ranked from "./ranked.onnxtext"
     with {
         type: "onnxtext",
@@ -540,6 +545,26 @@ fn last_rows(batch: i32, seq: i32) -> List<f32> {
     return rows;
 }
 
+fn positioned_run(length: i32) -> Result<List<f32>, RunError> {
+    let mut cpu = CpuBackend {};
+    let mut model = positioned::Model::new(positioned::Params::embedded(&mut cpu));
+    let y = positioned::compute(
+        &mut cpu,
+        &Tensor::<f32, [positioned::N, positioned::X1]> {
+            data: List::<f32>::filled(length * 2, 1.0),
+            extents: [length, 2],
+        },
+        &mut model,
+    )?;
+    return Result::Ok(y.data);
+}
+
+test "a length a table bounds pads to no more than the table holds" {
+    assert positioned_run(3).unwrap() == [11, 21, 31, 41, 51, 61] as List<f32>;
+    assert positioned_run(5).unwrap() == [11, 21, 31, 41, 51, 61, 71, 81, 91, 101] as List<f32>;
+    assert positioned_run(6) matches { Err(Length(_)) };
+}
+
 fn last_run(batch: i32, seq: i32) -> Result<Tensor<f32, [last::N, last::S, last::W1]>, RunError> {
     let mut cpu = CpuBackend {};
     let mut model = last::Model::new(last::Params::embedded(&mut cpu));
@@ -735,11 +760,11 @@ test "decode picks the same tokens however its steps are split" {
 }
 
 test "decode reaches the last position the graph's tables hold" {
-    assert steps_taken(&mut CpuBackend {}, 14).unwrap() == 14;
+    assert steps_taken(&mut CpuBackend {}, 9).unwrap() == 9;
 }
 
 test "decode refuses steps past what the graph's tables reach" {
-    assert steps_taken(&mut CpuBackend {}, 15) matches { Err(Length(_)) };
+    assert steps_taken(&mut CpuBackend {}, 10) matches { Err(Length(_)) };
 }
 
 test "a row that picks an end token keeps returning the first of the ends" {
@@ -783,14 +808,14 @@ test "a first token that ends a row ends it for the program" {
 
 test "requests in slots each pick the tokens they pick alone" {
     for let sampling of samplers() {
-        for let slots of [1, 2, 4] {
+        for let slots of [1, 5, 11] {
             assert requests_apart(&mut CpuBackend {}, slots, &sampling) == 0.0;
         }
     }
 }
 
 test "a request decodes into the last position of its slot" {
-    let prompt = List::<i64>::filled(15, 3);
+    let prompt = List::<i64>::filled(10, 3);
     let requested = requested_tokens(&mut CpuBackend {}, [prompt], 1, 2, 1, &Sampling {});
     assert requested == [stepped_tokens(&mut CpuBackend {}, prompt, 2, &Sampling {})] as List<List<i64>>;
 }

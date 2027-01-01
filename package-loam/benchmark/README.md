@@ -11,6 +11,8 @@ The models are not in the repository. Fetch them:
 ```sh
 package-loam/example/gpt2-124m/fetch.sh
 package-loam/example/gemma3-270m/fetch.sh
+package-loam/example/gemma4-e2b/fetch.sh
+package-loam/example/gpt-oss-20b/fetch.sh
 ```
 
 The tasks fetch the rest themselves, each pinned by version and SHA-256 and
@@ -38,6 +40,7 @@ mise run gpt2-124m     # GPT-2 (124M) greedy generation
 mise run gemma3-270m   # Gemma 3 (270M) greedy generation
 mise run gemma3-270m-tpu   # the same on a Cloud TPU VM, which costs money
 mise run gemma3-270m-quantized   # its q4 and q4f16 exports
+mise run gemma4-e2b    # Gemma 4 (E2B) greedy generation
 mise run gpt-oss-20b   # gpt-oss-20b greedy generation
 mise run all
 ```
@@ -90,7 +93,7 @@ wado run-webgpu --dir ../example/gemma3-270m gemma3_270m/profile.wado q4
 
 ## Environment
 
-Wado 2026-12-24 (`-O2`), wasmtime 52.0.1, wgpu-core 30, onnxruntime 1.31.1 on
+Wado 2027-01-01 (`-O2`), wasmtime 52.0.1, wgpu-core 30, onnxruntime 1.31.1 on
 CUDA 13.2.2 (cuBLAS 13.4.1.3), onnxruntime-node 1.31.1 on Node 26.15.1,
 llama.cpp b12464, gcc 15.2.0 (`-O2`), AMD Ryzen 7 5700X (8 cores, 16 threads),
 NVIDIA GeForce RTX 4060 Ti (driver 595.112.07, Vulkan), Linux x86_64. `wado`
@@ -102,7 +105,7 @@ runs.
 | Arm                  | Program                                    |
 | -------------------- | ------------------------------------------ |
 | onnxruntime CUDA     | `gpt2_124m/onnxruntime.cpp`                |
-| onnxruntime WebGPU   | `onnxruntime_webgpu.mjs`, Node             |
+| onnxruntime WebGPU   | the oracle's `onnxruntime_webgpu`          |
 | Loam `WebGpuBackend` | `gpt2_124m_webgpu.wado`, `wado run-webgpu` |
 | Loam `CpuBackend`    | `gpt2_124m.wado`, `wado run`               |
 
@@ -113,10 +116,10 @@ writer. I'm a writer. I'm a writer".
 
 | Implementation           |      Throughput |     ms/iter | vs best |
 | ------------------------ | --------------: | ----------: | ------- |
-| onnxruntime CUDA         | 377.88 tokens/s |   84.682 ms | 1.00x   |
-| **Loam** `WebGpuBackend` | 292.62 tokens/s |  109.359 ms | 1.29x   |
-| onnxruntime WebGPU       |  48.58 tokens/s |  658.667 ms | 7.78x   |
-| **Loam** `CpuBackend`    |   7.57 tokens/s | 4229.074 ms | 49.94x  |
+| onnxruntime CUDA         | 378.76 tokens/s |   84.486 ms | 1.00x   |
+| **Loam** `WebGpuBackend` | 310.50 tokens/s |  103.061 ms | 1.22x   |
+| onnxruntime WebGPU       |  50.25 tokens/s |  636.856 ms | 7.54x   |
+| **Loam** `CpuBackend`    |   7.22 tokens/s | 4431.130 ms | 52.45x  |
 
 <!-- END GENERATED -->
 
@@ -129,7 +132,7 @@ Google ships no F16 GGUF and ggml-org only Q8_0, so it is unsloth's conversion.
 | Arm                         | Program                                             |
 | --------------------------- | --------------------------------------------------- |
 | onnxruntime CUDA            | `gemma3_270m/onnxruntime.cpp`                       |
-| onnxruntime WebGPU          | `onnxruntime_webgpu.mjs`, Node                      |
+| onnxruntime WebGPU          | the oracle's `onnxruntime_webgpu`                   |
 | llama.cpp Vulkan            | `llama_cpp.cpp`                                     |
 | Loam `WebGpuBackend`        | `gemma3_270m_webgpu.wado`, `wado run-webgpu`        |
 | Loam `WebGpuBackend` decode | `gemma3_270m_webgpu.wado decode`, `wado run-webgpu` |
@@ -147,12 +150,12 @@ picks other tokens from the 19th on.
 
 | Implementation                  |      Throughput |      ms/iter | vs best |
 | ------------------------------- | --------------: | -----------: | ------- |
-| **Loam** `WebGpuBackend` decode | 283.96 tokens/s |   112.691 ms | 1.00x   |
-| llama.cpp Vulkan                | 264.23 tokens/s |   121.107 ms | 1.07x   |
-| **Loam** `WebGpuBackend`        | 236.46 tokens/s |   135.331 ms | 1.20x   |
-| onnxruntime CUDA                | 161.87 tokens/s |   197.690 ms | 1.75x   |
-| onnxruntime WebGPU              | 108.33 tokens/s |   295.393 ms | 2.62x   |
-| **Loam** `CpuBackend`           |   3.10 tokens/s | 10309.894 ms | 91.49x  |
+| **Loam** `WebGpuBackend` decode | 284.94 tokens/s |   112.306 ms | 1.00x   |
+| llama.cpp Vulkan                | 264.07 tokens/s |   121.181 ms | 1.08x   |
+| **Loam** `WebGpuBackend`        | 264.03 tokens/s |   121.199 ms | 1.08x   |
+| onnxruntime CUDA                | 161.64 tokens/s |   197.976 ms | 1.76x   |
+| onnxruntime WebGPU              | 108.35 tokens/s |   295.335 ms | 2.63x   |
+| **Loam** `CpuBackend`           |   3.18 tokens/s | 10069.576 ms | 89.66x  |
 
 <!-- END GENERATED -->
 
@@ -195,11 +198,11 @@ exports, whose matrices hold 4-bit weights, on WebGPU alone. llama.cpp runs
 GGUF quantized by its own `Q4_0` and `Q4_1` schemes, which hold other weights
 than the exports, so its rows are for reference:
 
-| Arm                         | Program                                                |
-| --------------------------- | ------------------------------------------------------ |
-| onnxruntime WebGPU          | `onnxruntime_webgpu.mjs`, `decoderQ4` / `decoderQ4f16` |
-| llama.cpp Vulkan            | `llama_cpp.cpp`, `Q4_0` / `Q4_1`                       |
-| Loam `WebGpuBackend` decode | `gemma3_270m/q4_webgpu.wado`, `q4f16_webgpu.wado`      |
+| Arm                         | Program                                           |
+| --------------------------- | ------------------------------------------------- |
+| onnxruntime WebGPU          | the oracle's `onnxruntime_webgpu`                 |
+| llama.cpp Vulkan            | `llama_cpp.cpp`, `Q4_0` / `Q4_1`                  |
+| Loam `WebGpuBackend` decode | `gemma3_270m/q4_webgpu.wado`, `q4f16_webgpu.wado` |
 
 Loam picks the tokens `generate_q4.json` and `generate_q4f16.json` record.
 onnxruntime's WebGPU provider picks other tokens from one run to the next on
@@ -209,12 +212,35 @@ both exports.
 
 | Implementation                          |      Throughput |    ms/iter | vs best |
 | --------------------------------------- | --------------: | ---------: | ------- |
-| **Loam** `WebGpuBackend` decode `q4`    | 464.29 tokens/s |  68.922 ms | 1.00x   |
-| **Loam** `WebGpuBackend` decode `q4f16` | 411.08 tokens/s |  77.845 ms | 1.13x   |
-| llama.cpp Vulkan `Q4_0`                 | 363.89 tokens/s |  87.939 ms | 1.28x   |
-| llama.cpp Vulkan `Q4_1`                 | 358.34 tokens/s |  89.302 ms | 1.30x   |
-| onnxruntime WebGPU `q4`                 | 162.05 tokens/s | 197.476 ms | 2.87x   |
-| onnxruntime WebGPU `q4f16`              | 120.70 tokens/s | 265.122 ms | 3.85x   |
+| **Loam** `WebGpuBackend` decode `q4`    | 458.50 tokens/s |  69.792 ms | 1.00x   |
+| **Loam** `WebGpuBackend` decode `q4f16` | 415.19 tokens/s |  77.074 ms | 1.10x   |
+| llama.cpp Vulkan `Q4_0`                 | 362.08 tokens/s |  88.377 ms | 1.27x   |
+| llama.cpp Vulkan `Q4_1`                 | 358.45 tokens/s |  89.274 ms | 1.28x   |
+| onnxruntime WebGPU `q4`                 | 160.41 tokens/s | 199.494 ms | 2.86x   |
+| onnxruntime WebGPU `q4f16`              | 120.82 tokens/s | 264.849 ms | 3.79x   |
+
+<!-- END GENERATED -->
+
+## Gemma 4 (E2B)
+
+`mise run gemma4-e2b` runs the export whose weights are packed in 2, 4 and 8
+bits, `example/gemma4-e2b/fetch.sh`'s, on WebGPU alone. Loam embeds each token
+on the host. Its arm is built at `-O1 -f no-contract-checks`: `-O2` runs no
+faster, and takes minutes and 14 GB to compile.
+
+| Arm                  | Program                                                |
+| -------------------- | ------------------------------------------------------ |
+| onnxruntime WebGPU   | the oracle's `onnxruntime_webgpu`                      |
+| Loam `WebGpuBackend` | `gemma4_e2b/gemma4_e2b_webgpu.wado`, `wado run-webgpu` |
+
+Both arms generated the tokens the example's `generate.json` records.
+
+<!-- BEGIN GENERATED: gemma4-e2b/generate -->
+
+| Implementation                                  |     Throughput |    ms/iter | vs best |
+| ----------------------------------------------- | -------------: | ---------: | ------- |
+| **Loam** `WebGpuBackend`                        | 89.73 tokens/s | 356.644 ms | 1.00x   |
+| onnxruntime WebGPU `decoder_model_merged_q2f16` | 62.60 tokens/s | 511.194 ms | 1.43x   |
 
 <!-- END GENERATED -->
 
@@ -246,9 +272,9 @@ the first 8 that `example/gpt-oss-20b/generate.json` records.
 
 | Implementation                         |     Throughput |     ms/iter | vs best |
 | -------------------------------------- | -------------: | ----------: | ------- |
-| **Loam** `WebGpuBackend`               | 43.90 tokens/s |  728.918 ms | 1.00x   |
-| llama.cpp Vulkan, 10 layers on the CPU | 40.31 tokens/s |  793.843 ms | 1.09x   |
-| llama.cpp Vulkan, 14 layers on the CPU | 33.12 tokens/s |  966.227 ms | 1.33x   |
-| llama.cpp Vulkan, 24 layers on the CPU | 22.20 tokens/s | 1441.538 ms | 1.98x   |
+| **Loam** `WebGpuBackend`               | 42.04 tokens/s |  761.159 ms | 1.00x   |
+| llama.cpp Vulkan, 10 layers on the CPU | 40.10 tokens/s |  798.004 ms | 1.05x   |
+| llama.cpp Vulkan, 14 layers on the CPU | 32.99 tokens/s |  970.049 ms | 1.27x   |
+| llama.cpp Vulkan, 24 layers on the CPU | 22.27 tokens/s | 1436.751 ms | 1.89x   |
 
 <!-- END GENERATED -->

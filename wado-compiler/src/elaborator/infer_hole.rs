@@ -7,7 +7,7 @@
 
 use crate::compiler_host::{CompilerHost, DiagnosticSpan};
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::tir::{EffectRows, InferVarId, ResolvedType, StructDef, TraitRef, TypeId};
+use crate::tir::{EffectRows, InferVarId, ResolvedType, TraitRef, TypeId};
 use crate::token::Span;
 use crate::type_table::{DeclaredBound, TypeTable};
 
@@ -33,7 +33,6 @@ use crate::elaborator::sem::types::{
     OperatorDispatch, SequenceCoercionFacts, StaticMethodDispatch,
 };
 use crate::elaborator::typecheck::{MeetRules, NeverMeets, TypeMismatchPayload, equations};
-use crate::name::mangle_generic_name;
 use crate::tir;
 
 /// What a `_` the source wrote means where it stands.
@@ -1953,11 +1952,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             sub_key_value_coercion(tt, kv, subst);
         }
         for conversion in facts.literal_conversions.values_mut() {
+            conversion.target = sub(tt, conversion.target, subst);
             if let Some(call) = &mut conversion.call {
                 sub_literal_from_call(tt, call, subst);
-            }
-            if let Some(cast) = &mut conversion.newtype_cast_to {
-                *cast = sub(tt, *cast, subst);
             }
         }
         for site in facts.default_sites.values_mut() {
@@ -2090,9 +2087,6 @@ fn sub_monomorph(
     }
 }
 
-/// A struct-literal mangled name (`Wrapper<?0>`) is frozen before the variable
-/// is solved, and reify emits it verbatim, so it is rebuilt from the swept
-/// instance type.
 fn sub_generic_instantiation(
     tt: &mut TypeTable,
     gi: &mut GenericInstantiation,
@@ -2100,19 +2094,6 @@ fn sub_generic_instantiation(
 ) {
     sub_vec(tt, &mut gi.type_args, subst);
     gi.instance_type = sub(tt, gi.instance_type, subst);
-    if let Some(name) = gi.mangled_name.as_mut()
-        && let ResolvedType::Struct {
-            def: StructDef::Decl(def),
-            type_args,
-        } = tt.get(gi.instance_type).clone()
-        && let base = tt.decl_name(def).to_string()
-    {
-        let arg_names: Vec<String> = type_args
-            .iter()
-            .map(|&t| tt.mangle_type_arg_for_generic(t))
-            .collect();
-        *name = mangle_generic_name(&base, &arg_names);
-    }
 }
 
 fn sub_method_dispatch(

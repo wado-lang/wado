@@ -35,7 +35,6 @@ use crate::type_table::TypeTable;
 /// through the [`CompilerItem`] registry.
 #[derive(Clone, Debug)]
 pub(super) struct FormatStdlibNames {
-    pub formatter: String,
     /// In the order [`Align`] names them.
     pub alignment_cases: [EnumCase; 3],
 }
@@ -57,7 +56,6 @@ impl FormatStdlibNames {
             }
         };
         Self {
-            formatter: items.struct_name(CompilerItem::Formatter).to_string(),
             alignment_cases: [
                 case(CompilerItem::AlignmentLeft),
                 case(CompilerItem::AlignmentCenter),
@@ -370,7 +368,6 @@ fn build_formatter_literal(
     TirExpr::new(
         TirExprKind::StructLiteral {
             struct_type: formatter_type,
-            struct_name: names.formatter.clone(),
             fields,
         },
         formatter_type,

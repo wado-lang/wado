@@ -125,9 +125,9 @@ pub(super) struct ArenaReadsKey {
 
 /// What a walk reads wherever in the tree it appears, whatever the walk
 /// performs: the arguments of a builtin that writes nothing, a parameter that
-/// only reads, and every statement's operand. A region's walk reads what its
-/// body's does, so the frames over one body's regions and the runs of one
-/// callee share it while the body is unchanged.
+/// only reads, and every statement's operand. The runs of one callee share it
+/// while the body is unchanged. A region's frame reads its own region alone: a
+/// fold edits the enclosing body, whose reads each region would compute again.
 pub(super) struct ArenaReads {
     /// The arena's size, which a body read against these must share.
     exprs: usize,

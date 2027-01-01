@@ -1227,6 +1227,60 @@ impl<'a> Engine<'a> {
         self.promoted_read_count(local) > 0
     }
 
+    /// Whether a node or a promoted operand outside `e` may name one of
+    /// `locals`; nothing the body runs does where `e` is detached. The promoted
+    /// census is an upper bound once an edit has run, so `true` may be wrong and
+    /// `false` never is.
+    pub fn may_name_outside(&self, e: ExprId, locals: &IndexSet<u32>) -> bool {
+        let e = NodeRef::Expr(e);
+        if !self.is_attached(e) {
+            return false;
+        }
+        let named_outside = |&local: &u32| {
+            self.local_reads(local)
+                .any(|read| !self.lies_under(NodeRef::Expr(read), e))
+        };
+        if locals.iter().any(named_outside) {
+            return true;
+        }
+        let mut outside: IndexMap<u32, usize> = locals
+            .iter()
+            .map(|&local| (local, self.promoted_read_count(local)))
+            .filter(|&(_, count)| count > 0)
+            .collect();
+        if outside.is_empty() {
+            return false;
+        }
+        let mut leaves = IndexSet::default();
+        self.body.for_each_node_under(e, |node| {
+            self.body.for_each_operand(node, |op| {
+                let Some(v) = op.as_value() else {
+                    return;
+                };
+                leaves.clear();
+                self.body.values.collect_opaque_locals(v, &mut leaves);
+                for local in &leaves {
+                    if let Some(count) = outside.get_mut(local) {
+                        *count -= 1;
+                    }
+                }
+            });
+        });
+        outside.values().any(|&count| count > 0)
+    }
+
+    /// Whether `node` is `ancestor` or beneath it.
+    fn lies_under(&self, node: NodeRef, ancestor: NodeRef) -> bool {
+        let mut at = Some(node);
+        while let Some(node) = at {
+            if node == ancestor {
+                return true;
+            }
+            at = self.parent_of(node);
+        }
+        false
+    }
+
     fn promoted_read_counts(&self) -> &IndexMap<u32, usize> {
         self.promoted_reads
             .get_or_init(|| self.body.promoted_read_counts())

@@ -66,7 +66,7 @@ theorem loopN_gzip {data input : ByteArray} {Q : Nat} {o : Output} {base mx L w 
     (hrest : (Zlib.Result.state (grun w (data ++ input))).out.size ≤ L)
     (hroom : 2 * (base + 4 * T + 1024) + 8 * (min mx L + 273) + 1024 < 2 ^ 32)
     (hFd : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) :
-    ∀ G k0 z, k0 < input.size → input.size - k0 < G →
+    ∀ G k0 z, (k0 < input.size ∨ k0 = 0 ∧ input.size = 0) → input.size - k0 < G →
     Reaches F (loopN
         («core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»
           { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) }) G
@@ -89,24 +89,25 @@ theorem loopN_gzip {data input : ByteArray} {Q : Nat} {o : Output} {base mx L w 
     rintro mem ⟨k', hk, hlt, hkk, hret, hM | ⟨p, hp, hM⟩⟩
     · dsimp only at hkk hret
       subst hkk hret
-      exact ih k' z' hlt (by omega) mem hM
+      exact ih k' z' (.inl hlt) (by omega) mem hM
     · dsimp only at hkk hret
       subst hkk hret
       have hrest' : (Zlib.Result.state (bodyRun w data p input)).out.size ≤ L := by
         unfold grun at hrest
         rw [hp] at hrest
         exact hrest
-      exact (loopN_ok r a0 k' G hd hb0 hr hlt hT hT' (by simp) oq hrest' (by rw [Nat.zero_add]; exact hroom) hFd
+      exact (loopN_ok r a0 k' G hd hb0 hr (.inl hlt) hT hT' (by simp) oq hrest' (by rw [Nat.zero_add]; exact hroom) hFd
         hFo (by omega)).mono (fun _ h => h) (fun res _ h => .inr (.inr ⟨p, hp, h⟩)) mem hM
   obtain ⟨g, q, hPa⟩ := hP
-  have hL : 0 < pieceLen k0 input.size ∧ k0 + pieceLen k0 input.size ≤ input.size := by unfold pieceLen; omega
+  have hk0le : k0 ≤ input.size := by omega
+  have hL2 : k0 + pieceLen k0 input.size ≤ input.size := by unfold pieceLen; omega
   have hps : (input.extract k0 (k0 + pieceLen k0 input.size)).size = pieceLen k0 input.size := by simp; omega
   have hj : data ++ input.extract 0 k0 ++ input.extract k0 (k0 + pieceLen k0 input.size) =
       data ++ input.extract 0 (k0 + pieceLen k0 input.size) := by
     rw [ByteArray.append_assoc, extract_join input (by omega)]
   have hwhole : data ++ input.extract 0 k0 ++ input.extract k0 (k0 + pieceLen k0 input.size) ++
       input.extract (k0 + pieceLen k0 input.size) input.size = data ++ input := by
-    rw [hj, ByteArray.append_assoc, extract_join input hL.2, ByteArray.extract_zero_size]
+    rw [hj, ByteArray.append_assoc, extract_join input hL2, ByteArray.extract_zero_size]
   have hD : (data ++ input.extract 0 k0 ++ input.extract k0 (k0 + pieceLen k0 input.size)).size ≤
       (data ++ input).size := by
     have := congrArg ByteArray.size hwhole
@@ -152,14 +153,14 @@ theorem loopN_gzip {data input : ByteArray} {Q : Nat} {o : Output} {base mx L w 
       have hj' := hj
       rw [hps] at hj'
       rw [Nat.add_assoc, hd (k0 + j) (by omega), extract_get! _ _ _ _ hj])
-    (by omega) (by omega) (by rw [hps]; omega) hr (by rw [hps]; exact hL.1) hn (Nat.le_refl T)
+    (by omega) (by omega) (by rw [hps]; omega) hr hn (Nat.le_refl T)
     hT' oq hroom0 (room_mem hroom) hFd' hFo hcap mem hPa
   rw [hps] at e
   obtain ⟨hpause, hfail, hbody⟩ := hpo
   rcases hx : gloop (data ++ input.extract 0 k0 ++ input.extract k0 (k0 + pieceLen k0 input.size)) .head 0 with
     ⟨g', q'⟩ | p | _
   · obtain ⟨rfl, hPa'⟩ := hpause g' q' hx
-    refine ⟨_, mem', pass_eq r a0 k0 hb0 hk0 e, ?_⟩
+    refine ⟨_, mem', pass_eq r a0 k0 hb0 hk0le e, ?_⟩
     have hpart : z'.part = toPart g' := by obtain ⟨_, _, _, _, _, _, h, -⟩ := hPa'; exact h
     rw [passRes_head g' hpart, hps, i32_add, i32_beq _ _ (by omega) (by omega)]
     rw [hj] at hPa'
@@ -168,17 +169,20 @@ theorem loopN_gzip {data input : ByteArray} {Q : Nat} {o : Output} {base mx L w 
       rw [hn'] at hPa'
       exact .inl ⟨rfl, by rw [hn'], rfl, g', q', hPa'⟩
     · rw [decide_eq_false hn', ite_eq_right (by decide)]
+      have hpos : 0 < pieceLen k0 input.size := by
+        unfold pieceLen at hn' ⊢
+        omega
       exact ⟨k0 + pieceLen k0 input.size, by omega, by omega, rfl, rfl, .inl ⟨g', q', hPa'⟩⟩
   · have hw := hsettle (fun g q h => by rw [hx] at h; cases h)
     rw [hx] at hw
-    obtain ⟨res, e', hpo'⟩ := pass_of_piece (ret := default) r a0 k0 hb0 hk0 e (hbody p hx)
+    obtain ⟨res, e', hpo'⟩ := pass_of_piece (ret := default) r a0 k0 hb0 hk0le e (hbody p hx)
     refine ⟨res, mem', e', ?_⟩
     have hrun : (fun more => Zlib.Resume.rest ⟨data ++ input.extract 0 k0 ++ more, w⟩ ⟨p * 8, .empty⟩) =
         fun more => bodyRun w data p (input.extract 0 k0 ++ more) :=
       funext fun _ => by rw [bodyRun, ByteArray.append_assoc]
     rw [hrun] at hpo'
     have hs := pass_step (data := data) (y := .empty) (X := .empty) (t := 0) (out := .empty) (base := base)
-      (run0 := bodyRun w data p) hk0 (by
+      (run0 := bodyRun w data p) hk0le (by
         simp only [ByteArray.append_empty, ByteArray.size_empty, show (0 : UInt32) + UInt32.ofNat 0 = 0 from rfl]
         exact hpo')
     cases res with
@@ -189,7 +193,7 @@ theorem loopN_gzip {data input : ByteArray} {Q : Nat} {o : Output} {base mx L w 
   · have hw := hsettle (fun g q h => by rw [hx] at h; cases h)
     rw [hx] at hw
     obtain ⟨⟨er, rfl, hne⟩, hf, -⟩ := hfail hx
-    refine ⟨_, mem', pass_eq r a0 k0 hb0 hk0 e, ?_⟩
+    refine ⟨_, mem', pass_eq r a0 k0 hb0 hk0le e, ?_⟩
     simp only [passRes]
     exact .inr (.inl ⟨hw, rfl, ⟨er, rfl, hne⟩, hf⟩)
 
@@ -214,12 +218,12 @@ def CallOutG (data input : ByteArray) (Q : Nat) (o : Output) (base mx w T : Nat)
     (∃ p, gloop (data ++ input) .head 0 = .body p ∧
       CallOut .Gzip data input Q o base mx w T E (bodyRun w data p) .empty 0 .empty (res, z') mem)
 
-/-- One call of `update` on a nonempty `input`, from a gzip member paused in
+/-- One call of `update` on `input`, from a gzip member paused in
 its header, lets the output grow by `more` and leaves as `CallOutG` says. -/
 theorem update_gzip_ok {data input : ByteArray} {gp : GP} {c Q : Nat} {o : Output} {base mx L w T more F : Nat}
     {E : List (Nat × Nat)} {z : IS} {mem : Mem} (r : Array UInt8) (a0 : Nat)
     (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
-    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30)
     (hP : PausedG data gp c Q o base T E z mem) (oq : Outq o .empty 0 mx w) (hw : w ≤ 2 ^ 15) (hmore : more < 2 ^ 31)
     (hrest : (Zlib.Result.state (grun w (data ++ input))).out.size ≤ L)
     (hroom : 2 * (base + 4 * T + 1024) + 8 * (min (allowed 0 more) L + 273) + 1024 < 2 ^ 32)
@@ -238,13 +242,14 @@ theorem update_gzip_ok {data input : ByteArray} {gp : GP} {c Q : Nat} {o : Outpu
     rw [ByteArray.extract_eq_empty_iff.mpr (by omega), ByteArray.append_empty]
     exact PausedG.allow hP _
   obtain ⟨⟨ex, z', k', ret'⟩, mem', e, hlo⟩ := reaches_loop (loopN_gzip (L := L) r a0 hd hb0 hr hT hT' oq' hrest
-    hroom hFd hFo F 0 _ hn0 (by omega)) mem hM0
+    hroom hFd hFo F 0 _
+    (if h0 : input.size = 0 then .inr ⟨rfl, h0⟩ else .inl (by omega)) (by omega)) mem hM0
   rcases hlo with ⟨rfl, rfl, rfl, g, q, hPa⟩ | ⟨hf, rfl, ⟨er, rfl, hne⟩, hfl⟩ | ⟨p, hp, hL⟩
   · rw [update_eq r a0 hl (by have := oq.hmx; omega) hmore e]
     simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte]
     rw [ByteArray.extract_zero_size] at hPa
-    obtain ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, Sp, C, kc, hSt, hSQ,
-      hO⟩ := hPa
+    obtain ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, ⟨Sp, C, kc, hSt, hSQ,
+      hO⟩, hfr⟩ := hPa
     have hO' : OutG (base + 2 * C + 32 * kc) 0 .empty (held Q Sp C) E (fun _ => True) bytes
         (ByteArray.empty ++ ByteArray.empty) mem' := by rwa [ByteArray.append_empty]
     have hlist := to_list_of_out (o := { o with max := Int32.ofNat (allowed 0 more) }) hO' (by decide) hFo
@@ -262,7 +267,7 @@ theorem update_gzip_ok {data input : ByteArray} {gp : GP} {c Q : Nat} {o : Outpu
       outWith { o with max := Int32.ofNat (allowed 0 more) } bytes ByteArray.empty.size from rfl,
       bind_ok _ _ _ _ _ _ ek]
     exact ⟨_, _, rfl, .inl ⟨rfl, g, q, bytes, h1, h2, h3, h4, h5, h6, rfl, h8, h9, h10, h11, h12, h13, h14, h15,
-      h16, Sp, C, kc, hSt, hSQ, hO2⟩⟩
+      h16, ⟨Sp, C, kc, hSt, hSQ, hO2⟩, hfr⟩⟩
   · rw [update_eq r a0 hl (by have := oq.hmx; omega) hmore e]
     exact ⟨_, _, rfl, .inr (.inl ⟨hf, ⟨er, rfl, hne⟩, hfl⟩)⟩
   · have hrest' : (Zlib.Result.state (bodyRun w data p input)).out.size ≤ L := by

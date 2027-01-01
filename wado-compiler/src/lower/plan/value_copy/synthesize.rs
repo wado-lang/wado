@@ -360,23 +360,10 @@ fn build_copy_return_expr(
     type_table: &Rc<RefCell<TypeTable>>,
     span: Span,
 ) -> Option<TirExpr> {
-    let mangled = || {
-        type_table
-            .borrow()
-            .struct_list_name(type_id)
-            .expect("struct-shaped type has a stored struct name")
-    };
     let (def, type_args) = match resolved {
         ResolvedType::Struct { def, type_args } => (*def, type_args),
         ResolvedType::Tuple(elems) => {
-            return Some(build_tuple_copy(
-                type_id,
-                &mangled(),
-                elems,
-                v_local,
-                type_table,
-                span,
-            ));
+            return Some(build_tuple_copy(type_id, elems, v_local, type_table, span));
         }
         _ => return None,
     };
@@ -386,7 +373,6 @@ fn build_copy_return_expr(
     let right_size_backing = type_table.borrow().is_seq_container(type_id);
     Some(build_struct_copy(
         type_id,
-        &mangled(),
         struct_def,
         v_local,
         type_table,
@@ -407,7 +393,6 @@ fn single_return_block(value: TirExpr, span: Span) -> TirBlock {
 
 fn build_tuple_copy(
     type_id: TypeId,
-    mangled_name: &str,
     elem_types: &[TypeId],
     v_local: &TirExpr,
     type_table: &Rc<RefCell<TypeTable>>,
@@ -433,7 +418,6 @@ fn build_tuple_copy(
     TirExpr::new(
         TirExprKind::StructLiteral {
             struct_type: type_id,
-            struct_name: mangled_name.to_string(),
             fields,
         },
         type_id,
@@ -472,7 +456,6 @@ fn make_seq_backing_copy(
 
 fn build_struct_copy(
     type_id: TypeId,
-    struct_name: &str,
     struct_def: &TirStruct,
     v_local: &TirExpr,
     type_table: &Rc<RefCell<TypeTable>>,
@@ -497,7 +480,6 @@ fn build_struct_copy(
     TirExpr::new(
         TirExprKind::StructLiteral {
             struct_type: type_id,
-            struct_name: struct_name.to_string(),
             fields,
         },
         type_id,

@@ -195,11 +195,7 @@ impl HostCalls {
             .expect("a wait is crossed only where a dependency may call back during one");
         let local = add(WAIT, waits.wait);
         let wait = || local_ref(local, WAIT, waits.wait);
-        let made = struct_literal(
-            waits.record,
-            WAIT_STRUCT,
-            [held, self.get(WAITS_GLOBAL, waits.chain)],
-        );
+        let made = struct_literal(waits.record, [held, self.get(WAITS_GLOBAL, waits.chain)]);
         let made = mut_ref_expr(made, waits.wait, synth_span());
         let latest = option_some(wait(), waits.chain, table.compiler_items());
         let enter = [

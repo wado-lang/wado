@@ -96,7 +96,8 @@ theorem new_raw_ok (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} 
     ⟨0, 0, Zlib.Resume.rest, rfl, ⟨rfl, rfl, rfl, ⟨⟨_, rfl, by simp⟩, ⟨_, rfl, by simp⟩⟩⟩,
       (fun h => by cases h), by simp [FitsIn], Nat.le_refl _, by decide, rfl,
       fun more => by rw [ByteArray.empty_append]⟩,
-    Nat.zero_le _, OutS.empty hT hO, fun st h => by simp [Zlib.Resume.rest_run, bit] at h⟩
+    Nat.zero_le _, OutS.empty hT hO, fun st h => by simp [Zlib.Resume.rest_run, bit] at h,
+    .inr ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-- `InflateStream::new` opens a zlib stream paused before its header on no
 input, allowing a window of `2 ^ wb` bytes, its table block the one block it
@@ -111,6 +112,6 @@ theorem new_zlib_ok (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk}
   obtain ⟨mem', Q, fr', r2, e, hO⟩ := new_open .Zlib wb h8 h15 mem F h hF hF2 hroom hall
   refine ⟨mem', Q, fr', r2, e, (winOut wb).bytes, by decide, ⟨by simp [newStream], by simp, by simp⟩, rfl, rfl, rfl,
     Nat.pow_le_pow_right (by decide) h15, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, ⟨⟨_, rfl, by simp⟩, ⟨_, rfl, by simp⟩⟩⟩,
-    rfl, rfl, rfl, OutS.empty hT hO⟩
+    rfl, rfl, rfl, OutS.empty hT hO, .inr rfl⟩
 
 end TranslatedInflateOpen

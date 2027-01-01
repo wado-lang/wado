@@ -109,7 +109,7 @@ pub fn translate(
         entry_module_source,
         type_table,
         interner: _,
-        resource_wrappers: _,
+        dispatch_wrappers: _,
         handler_slots: _,
         functions,
         structs,
@@ -2448,7 +2448,6 @@ impl FunctionTranslator<'_, '_> {
             },
             TirExprKind::StructLiteral {
                 struct_type,
-                struct_name: _,
                 fields,
             } => ExprKind::StructLiteral {
                 struct_type: *struct_type,

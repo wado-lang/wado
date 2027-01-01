@@ -2021,7 +2021,6 @@ impl Monomorphizer {
             }
             TirExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields,
             } => {
                 // First substitute field expressions (which will update expr.type_id)
@@ -2039,15 +2038,11 @@ impl Monomorphizer {
                 *struct_type = self.substitute_type(*struct_type, substitution, type_table);
 
                 // Important: expr.type_id has already been substituted at the top
-                // of this function. Use it to get the correct struct type and name
+                // of this function. Use it to get the correct struct type.
                 // This handles the case where struct_type is a plain Struct but expr.type_id
                 // has been properly substituted to the monomorphized version
                 if expr.type_id != *struct_type {
                     *struct_type = expr.type_id;
-                }
-
-                if let ResolvedType::Struct { def, type_args } = type_table.get(*struct_type) {
-                    *struct_name = type_table.struct_mangled_name(*def, type_args);
                 }
             }
             TirExprKind::IndirectCall { callee, args } => {

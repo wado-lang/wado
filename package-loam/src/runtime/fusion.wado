@@ -7,12 +7,13 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Binary, Comparison, Unary } from "./hlo.wado";
-use { Any, Operation, Recorded, RecordedNode, Region } from "./recorded.wado";
-use { BinaryOp, CpuBackend, ElementKind, Expr, HalfFloat, Step, UnaryOp, operand } from "./tensor.wado";
+use { Operation, Recorded, RecordedNode, Region, constants, marked, reading_none } from "./recorded.wado";
+use { SharedList } from "./shared_list.wado";
+use { BinaryOp, CpuBackend, ElementKind, Expr, HalfFloat, Step, UnaryOp, element_count, operand } from "./tensor.wado";
 
 /// What a program runs for one region, in order, and the nodes it yields.
 pub struct Plan {
-    pub launches: List<Launch>,
+    pub launches: SharedList<Launch>,
     pub results: List<i32>,
 }
 
@@ -80,19 +81,11 @@ impl Plan {
     /// within it, reads.
     pub fn reads(&self, recorded: &Recorded) -> List<i32> {
         let mut reads = self.results;
-        for let launch of &self.launches {
+        for let cell of &self.launches.cells {
+            let launch = cell.value;
             match &launch {
                 Node(id) => reads.extend(&recorded.nodes[id].operands),
-                Kernel(k) => reads.extend(&k.reads(&recorded)),
-                Joined(ks) => {
-                    for let k of &ks {
-                        reads.extend(&k.reads(&recorded));
-                    }
-                },
-                Paired(p) => {
-                    reads.extend(&p.first.reads(&recorded));
-                    reads.extend(&p.second.reads(&recorded));
-                },
+                Kernel(_) | Joined(_) | Paired(_) => reads.extend(&launch.kernel_reads(&recorded)),
                 Case([id, first, second]) => {
                     reads.push(recorded.nodes[id].operands[0]);
                     reads.extend(&first.reads(&recorded));
@@ -110,7 +103,7 @@ impl Plan {
     /// Its launches, and those of each branch and loop within it.
     pub fn flattened(&self) -> List<Launch> {
         let mut all: List<Launch> = [];
-        for let launch of self.launches {
+        for let launch of self.launches.to_list() {
             match launch {
                 Case([_, first, second]) => {
                     all.extend(&first.flattened());
@@ -124,6 +117,79 @@ impl Plan {
         }
         return all;
     }
+}
+
+impl Launch {
+    /// The nodes its kernels read, none where it launches none.
+    fn kernel_reads(&self, recorded: &Recorded) -> List<i32> {
+        return match self {
+            Kernel(k) => k.reads(&recorded),
+            Joined(ks) => {
+                let mut reads: List<i32> = [];
+                for let k of ks {
+                    reads.extend(&k.reads(&recorded));
+                }
+                reads;
+            },
+            Paired(p) => {
+                let mut reads = p.first.reads(&recorded);
+                reads.extend(&p.second.reads(&recorded));
+                reads;
+            },
+            Node(_) | Case(_) | Repeat(_) => [],
+        };
+    }
+}
+
+/// The nodes of `recorded` whose values only kernels of `plan` read, past any
+/// node that only views them. A device holds such a value from the moment the
+/// host has computed it, so it crosses once and each view of it is free.
+pub fn read_by_kernels(recorded: &Recorded, plan: &Plan) -> HashSet<i32> {
+    let mut by_kernels = HashSet::<i32>::new();
+    let mut by_others = HashSet::<i32>::new();
+    let add = |to: &mut HashSet<i32>, ids: &List<i32>| {
+        for let id of &ids {
+            to.insert(id);
+        }
+    };
+    let mut nodes: List<i32> = [];
+    add(&mut by_others, &plan.results);
+    for let launch of plan.flattened() {
+        add(&mut by_kernels, &launch.kernel_reads(&recorded));
+        match &launch {
+            Node(id) => nodes.push(id),
+            Case([id, first, second]) => {
+                add(&mut by_others, &recorded.nodes[id].operands);
+                add(&mut by_others, &first.results);
+                add(&mut by_others, &second.results);
+            },
+            Repeat([id, body]) => {
+                add(&mut by_others, &recorded.nodes[id].operands);
+                add(&mut by_others, &body.results);
+            },
+            Kernel(_) | Joined(_) | Paired(_) => {
+            },
+        }
+    }
+    // A node is recorded after those it reads, so its readers are settled first.
+    nodes.sort();
+    nodes.reverse();
+    for let id of nodes {
+        let node = recorded.nodes[id];
+        let viewed = moves_nothing(&recorded, &node) && by_kernels.contains(id) && !by_others.contains(id);
+        if viewed {
+            add(&mut by_kernels, &node.operands);
+        } else {
+            add(&mut by_others, &node.operands);
+        }
+    }
+    let mut read = HashSet::<i32>::new();
+    for let id of by_kernels {
+        if !by_others.contains(id) && held(recorded.nodes[id].kind) {
+            read.insert(id);
+        }
+    }
+    return read;
 }
 
 impl Kernel {
@@ -148,20 +214,45 @@ impl Kernel {
     }
 }
 
-/// Each node `constants` holds, by the one value every element of it holds
-/// where there is one.
-pub fn splats_of(constants: &HashMap<i32, Any<CpuBackend>>) -> HashMap<i32, Option<f32>> {
-    let mut splats = HashMap::<i32, Option<f32>>::new();
-    for let [id, value] of constants.entries() {
-        splats[id] = match value {
-            F32(t) => splat(&t.value().data),
-            F16(t) => splat(&t.value().converted::<f32>().data),
-            BF16(t) => splat(&t.value().converted::<f32>().data),
-            Bool(t) => splat(&t.value().converted::<f32>().data),
-            U8(_) | I8(_) | U16(_) | I16(_) | U32(_) | I64(_) | I32(_) => null,
+/// Each node of `recorded` that reads no argument, by the one value every
+/// element of it holds where there is one. `known` holds some of them already.
+/// A broadcast holds its operand's, which spares computing it.
+pub fn splats_of(
+    recorded: &Recorded,
+    known: HashMap<i32, Option<f32>> = HashMap::<i32, Option<f32>>::new(),
+) -> HashMap<i32, Option<f32>> {
+    let mut splats = known;
+    let mut unknown: List<i32> = [];
+    let mut computed: List<i32> = [];
+    for let id of marked(&reading_none(&recorded)) {
+        if splats.contains_key(id) {
+            continue;
+        }
+        unknown.push(id);
+        if !spreads(&recorded.nodes[id]) {
+            computed.push(id);
+        }
+    }
+    let values = constants(&mut CpuBackend {}, &recorded, &computed);
+    for let id of unknown {
+        splats[id] = if spreads(&recorded.nodes[id]) {
+            splats[recorded.nodes[id].operands[0]];
+        } else {
+            match &values[id].value {
+                F32(t) => splat(&t.value().data),
+                F16(t) => splat(&t.value().converted::<f32>().data),
+                BF16(t) => splat(&t.value().converted::<f32>().data),
+                Bool(t) => splat(&t.value().converted::<f32>().data),
+                U8(_) | I8(_) | U16(_) | I16(_) | U32(_) | I64(_) | I32(_) => null,
+            }
         };
     }
     return splats;
+}
+
+/// Whether `node` holds the elements of its operand alone, and some.
+fn spreads(node: &RecordedNode) -> bool {
+    return node.op matches { BroadcastInDim(_) } && element_count(&node.extents) > 0;
 }
 
 fn splat(values: &List<f32>) -> Option<f32> {
@@ -181,36 +272,41 @@ pub fn planned(recorded: &Recorded, splats: &HashMap<i32, Option<f32>>) -> Plan 
 
 /// `plan`, planned for `was` folding `splats_was`, as `planned` plans `now`
 /// folding `splats`, where `now` records what `was` does at other extents:
-/// `None` where the two may plan apart. Planning reads an extent only to
-/// compare it with 1 or with another, so where each extent of `was` stands for
-/// one of `now`, and 1 for 1, it groups alike, and only the extents differ.
+/// `None` where `plan` may not fit. Planning reads an extent only to compare it
+/// with 1 or with another, so `plan` holds for any recording where each extent
+/// of `was` stands for one of `now`, and 1 alone for 1. Two that differ in `was`
+/// may meet in `now`: `plan` then only leaves apart what planning `now` could
+/// have joined by that chance.
 pub fn replanned(
     was: &Recorded,
     plan: &Plan,
     splats_was: &HashMap<i32, Option<f32>>,
     now: &Recorded,
     splats: &HashMap<i32, Option<f32>>,
-) -> Option<Plan>
-    contract was.nodes.len() == now.nodes.len()
-{
+) -> Option<Plan> {
+    assert was.nodes.len() == now.nodes.len(), "both record one structure";
     if !same_splats(&splats_was, &splats) {
         return null;
     }
     let mut to = HashMap::<i32, i32>::new();
-    let mut from = HashMap::<i32, i32>::new();
     to[1] = 1;
-    from[1] = 1;
     for let i of 0..<now.nodes.len() {
-        let [a, b] = [was.nodes[i], now.nodes[i]];
-        if a.kind != b.kind || a.extents.len() != b.extents.len() || planned_apart(&a.op, &b.op) {
+        if was.nodes[i].kind != now.nodes[i].kind
+            || was.nodes[i].extents.len() != now.nodes[i].extents.len()
+            || planned_apart(&was.nodes[i].op, &now.nodes[i].op) {
             return null;
         }
-        for let [x, y] of a.extents.into_iter().zip(b.extents.into_iter()) {
-            if to.get(x) matches { Some(t) && t != y } || from.get(y) matches { Some(f) && f != x } {
+        for let axis of 0..<was.nodes[i].extents.len() {
+            let [x, y] = [was.nodes[i].extents[axis], now.nodes[i].extents[axis]];
+            if let Some(t) = to.get(x) {
+                if t != y {
+                    return null;
+                }
+            } else if y == 1 {
                 return null;
+            } else {
+                to[x] = y;
             }
-            to[x] = y;
-            from[y] = x;
         }
     }
     return Option::Some(mapped_plan(&plan, &to));
@@ -244,23 +340,27 @@ fn same_splats(a: &HashMap<i32, Option<f32>>, b: &HashMap<i32, Option<f32>>) -> 
 }
 
 fn mapped_plan(plan: &Plan, to: &HashMap<i32, i32>) -> Plan {
-    let launches: List<Launch> = plan.launches.into_iter().map(|launch| match launch {
-        Node(id) => Launch::Node(id),
-        Kernel(k) => Launch::Kernel(mapped_kernel(&k, &to)),
-        Joined(ks) => Launch::Joined(ks.into_iter().map(|k| mapped_kernel(&k, &to)).collect()),
-        Paired(p) => Launch::Paired(Pair {
-            first: mapped_kernel(&p.first, &to),
-            second: mapped_kernel(&p.second, &to),
-            op: p.op,
-            operands: mapped_operands(&p.operands, &to),
-        }),
-        Case([id, first, second]) => Launch::Case([
-            id,
-            mapped_plan(&first, &to),
-            mapped_plan(&second, &to),
-        ]),
-        Repeat([id, body]) => Launch::Repeat([id, mapped_plan(&body, &to)]),
-    }).collect();
+    let mut launches = SharedList::<Launch>::of([]);
+    for let cell of &plan.launches.cells {
+        launches.push(match &cell.value {
+            Node(id) => Launch::Node(id),
+            Kernel(k) => Launch::Kernel(mapped_kernel(&k, &to)),
+            Joined(ks) => Launch::Joined(ks.into_iter().map(|k| mapped_kernel(&k, &to)).collect()),
+            Paired(p) => Launch::Paired(Pair {
+                first: mapped_kernel(&p.first, &to),
+                second: mapped_kernel(&p.second, &to),
+                op: p.op,
+                operands: mapped_operands(&p.operands, &to),
+            }),
+            Case([id, first, second]) => Launch::Case([
+                id,
+                mapped_plan(&first, &to),
+                mapped_plan(&second, &to),
+            ]),
+            Repeat([id, body]) => Launch::Repeat([id, mapped_plan(&body, &to)]),
+        });
+    }
+    launches.share(&plan.launches);
     return Plan { launches, results: plan.results };
 }
 
@@ -388,7 +488,7 @@ fn planned_region(recorded: &Recorded, region: &Region, splats: &HashMap<i32, Op
         }
     }
     let products = joined_products(&recorded, paired_products(&recorded, &readers, &group_of, launches));
-    return Plan { launches: staged(&recorded, &readers, products), results: region.results };
+    return Plan { launches: SharedList::of(staged(&recorded, &readers, products)), results: region.results };
 }
 
 /// `launches` with each product kernel `by_weight` finds whose epilogue reads
@@ -713,10 +813,14 @@ fn shared_group(readers: &HashMap<i32, List<i32>>, group_of: &HashMap<i32, i32>,
     return shared;
 }
 
+/// Whether a kernel reads and writes elements of `kind`, as f32s.
+fn held(kind: ElementKind) -> bool {
+    return kind matches { _::F32 | _::F16 | _::BF16 | _::Bool };
+}
+
 /// Whether a kernel computes `node`: an elementwise step, a view, or a row
 /// fold along the last axis, over elements a device holds as f32.
 fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
-    let held = |kind: ElementKind| kind matches { _::F32 | _::F16 | _::BF16 | _::Bool };
     // A quantized product reads its packed weight itself.
     let values = if node.op matches { QuantizedProduct(_) } { [node.operands[0]] as List<i32> } else { node.operands };
     if !held(node.kind) || !values.into_iter().all(&|o| held(recorded.nodes[o].kind)) {

@@ -190,7 +190,12 @@ fn token_inputs(
         .run(ort::inputs!["input_ids" => ids])
         .expect("onnxruntime must embed the ids");
     let mut inputs: Vec<(&str, DynValue)> = ["inputs_embeds", "per_layer_inputs"]
-        .map(|name| (name, out.remove(name).expect("the embedding must return it")))
+        .map(|name| {
+            (
+                name,
+                out.remove(name).expect("the embedding must return it"),
+            )
+        })
         .into();
     let positions = seen..seen + fresh.len();
     let positions = positions.map(|p| i64::try_from(p).expect("a position fits an i64"));
