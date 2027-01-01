@@ -276,8 +276,9 @@ struct Shared<'t> {
     boxes: IndexMap<Var, Var>,
     /// The value each binding reify made for an operand holds.
     operands: IndexMap<Var, &'t TirExpr>,
-    /// The affine bindings each closure a `let` binds is lent, itself or
-    /// through a closure it names, by the binding holding it.
+    /// The bindings each closure a `let` binds is lent, the affine ones it
+    /// names and the others it writes, itself or through a closure it names, by
+    /// the binding holding it.
     closures: IndexMap<Var, IndexSet<Var>>,
 }
 
@@ -289,8 +290,8 @@ type Moves = IndexMap<(Var, Vec<u32>), Vec<Span>>;
 #[derive(Clone, Default, PartialEq)]
 struct Flow {
     moved: Moves,
-    /// Each binding of a closure lent an affine value that moved since the
-    /// closure was made, with one such move.
+    /// Each binding of a closure lent a value that moved since the closure was
+    /// made, with one such move.
     spent: IndexMap<Var, SpentLend>,
 }
 
@@ -555,8 +556,8 @@ impl<'t, 's> Walker<'t, 's> {
         true
     }
 
-    /// Refuse a use at `span` of the closure `var` binds once an affine value
-    /// it is lent moved.
+    /// Refuse a use at `span` of the closure `var` binds once a value it is
+    /// lent moved.
     fn refuse_spent(&mut self, var: Var, span: Span) {
         if let Some(&SpentLend { lent, moved_at }) = self.flow.spent.get(&var) {
             let closure = self.var_name(var);
@@ -848,7 +849,14 @@ impl<'t, 's> Walker<'t, 's> {
             TirExprKind::Assign { target, value } => {
                 self.walk(value);
                 match self.place_of(target) {
-                    Some(place) => self.assign_place(&place),
+                    Some(place) => {
+                        if let Root::Var(var) = place.root
+                            && self.moved_overlap(var, &place.fields).is_some()
+                        {
+                            expr.mark(|marks| marks.refills = true);
+                        }
+                        self.assign_place(&place);
+                    }
                     None => self.walk(target),
                 }
             }
@@ -1001,8 +1009,9 @@ impl<'t, 's> Walker<'t, 's> {
         self.sub_walker(frame).walk(body);
     }
 
-    /// The affine bindings lent to the closure `value` is, past the block that
-    /// boxes what it writes, or names. None where it is no closure.
+    /// The bindings lent to the closure `value` is, past the block that boxes
+    /// what it writes, or names: those it writes, and each affine one. None
+    /// where it is no closure.
     fn lent_to(&self, value: &TirExpr) -> IndexSet<Var> {
         let mut value = value;
         while let TirExprKind::Block(block) = &value.kind
@@ -1010,8 +1019,8 @@ impl<'t, 's> Walker<'t, 's> {
         {
             value = tail;
         }
-        let named = match &value.kind {
-            TirExprKind::Closure { captures, .. } => self.captured(captures),
+        let captures = match &value.kind {
+            TirExprKind::Closure { captures, .. } => captures,
             TirExprKind::Local { index, .. } => {
                 let named = self.shared.closures.get(&self.local_var(*index));
                 return named.cloned().unwrap_or_default();
@@ -1019,8 +1028,12 @@ impl<'t, 's> Walker<'t, 's> {
             _ => return IndexSet::default(),
         };
         let mut lent = IndexSet::default();
-        for var in named {
-            if self.holds_affine(var) {
+        for (capture, var) in captures.iter().zip(self.captured(captures)) {
+            let written = capture
+                .source
+                .local()
+                .is_some_and(|index| self.shared.boxes.contains_key(&self.own_var(index)));
+            if written || self.holds_affine(var) {
                 lent.insert(var);
             }
             lent.extend(self.shared.closures.get(&var).into_iter().flatten());

@@ -118,9 +118,10 @@ apart.
 
 ### A lend never copies
 
-This is a promise, not an optimization. A lend allocates nothing and copies no
-object. `&T` and `T` therefore say different things for a copyable type too. A
-`p: &T` looks at the caller's value, and a `p: T` receives a value of its own.
+This is a promise, not an optimization. A lend copies nothing of what it lends,
+whatever the type and at every optimization level. `&T` and `T` therefore say
+different things for a copyable type too. A `p: &T` looks at the caller's value,
+and a `p: T` receives a value of its own.
 
 A scrutinee follows the same rule. Written plainly, what the pattern binds is a
 copy. Written with `&` or `&mut`, it is lent. A pattern that binds nothing copies
@@ -167,23 +168,13 @@ handling an affine value does.
 ### Other copies are elided where possible
 
 `f(x)`, `Ctx { names }` and `return self.items` copy in meaning. The compiler
-elides what it can, and the specification promises nothing about it at first.
+elides what it can, and the specification promises nothing about it, a value at
+the last use of its variable included. Wado is a language of values, and only a
+mark says that one is not copied.
 
-The promises then grow:
-
-1. An elision that has proved stable enters the specification as "this does not
-   copy". It qualifies only if a reader can tell from the source that it
-   applies. "Where the analysis can prove it" does not.
-2. A fixture holds each promise. Like any rule, a promise gives way to a better
-   one.
-
-The first candidate is a value at the last use of its variable.
-
-A value that is stored and then still read, with neither side writing it, stays
-best effort. Code that must be certain lends it, moves it or shares it. The
-compiler reports the copies it left as remarks. No attribute turns a remaining
-copy into an error, since the optimizer would then decide which programs
-compile.
+Code that must be certain lends the value, moves it or shares it. The compiler
+reports the copies it left as remarks. No attribute turns a remaining copy into
+an error, since the optimizer would then decide which programs compile.
 
 ### A projection lends a part
 
@@ -495,7 +486,8 @@ examples there quote fixtures that compile.
 - [x] The analyses that existed for stored references are deleted, and so is
   what the compiler did for an `impl` for a reference, a newtype over one, a
   reference to a reference, reborrowing, and the affinity of `&mut`.
-- [ ] The first promises of no copy enter the specification.
+- [x] The specification says that `&`, `&mut` and `move` never copy, and the
+  compiler holds to it at every optimization level.
 
 ## Known gaps
 
@@ -522,14 +514,9 @@ examples there quote fixtures that compile.
 - A function generic over `T` may copy what a `&T` lends it, so
   `fn keep<T>(x: &T) -> T { return x; }` hands back a closure that was only
   lent.
-- `f(&x.v)`, where `v` is a `variant` that is written somewhere in the
-  function, lends `f` a copy of it. Nothing writes `x` during the call, so the
-  place itself could be lent.
 - A `for` over `&xs` reads the length and the storage of `xs` again each turn
   where its body makes a call the optimizer does not see into. Nothing may write
   a variable `xs` there, so the reads could leave the loop.
-- At `-O0`, a `for` over `&xs` copies each element of a type replaced on
-  assignment, such as a `variant`.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.

@@ -11,10 +11,10 @@ use crate::tir::{
     CallArg, FunctionRef, LetStorage, ResolvedType, StructDef, StructFields, TirBinaryOp, TirBlock,
     TirExpr, TirExprKind, TirField, TirFunction, TirLiteralPattern, TirLocal, TirMatchArm,
     TirPattern, TirStmt, TirStmtKind, TirStructPatternField, TirUnaryOp, TypeId, bool_block,
-    bool_op, deref_to_held, struct_fields,
+    bool_op, deref_to_held, for_each_binding, struct_fields,
 };
-use crate::tir_place::step;
-use crate::tir_visitor::for_each_block_result;
+use crate::tir_place::{root_local, step};
+use crate::tir_visitor::{TirRefVisitor, for_each_block_result};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
@@ -159,6 +159,7 @@ impl Lowering {
         let mut lowerer = PatternLowerer::new(
             local_count,
             locals,
+            given_locals(&body),
             &self.text_eq,
             &self.struct_fields_map,
             &self.const_int_globals,
@@ -173,10 +174,28 @@ impl Lowering {
     }
 }
 
+/// The locals a `move` in `body` gives away, whole or in part.
+fn given_locals(body: &TirBlock) -> IndexSet<u32> {
+    struct Scan(IndexSet<u32>);
+    impl TirRefVisitor for Scan {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            if expr.marks().moves {
+                self.0.extend(root_local(expr));
+            }
+            self.walk_expr_in_frame(expr);
+        }
+    }
+    let mut scan = Scan(IndexSet::default());
+    scan.visit_block(body);
+    scan.0
+}
+
 /// Pattern lowering context - tracks local allocation for a function
 struct PatternLowerer<'a> {
     local_count: u32,
     locals: Vec<TirLocal>,
+    /// [`given_locals`] of the function.
+    given: IndexSet<u32>,
     temp_counter: u32,
     text_eq: &'a TextEq,
     /// Map from a struct type's head-and-args to its field definitions.
@@ -382,6 +401,7 @@ impl<'a> PatternLowerer<'a> {
     fn new(
         local_count: u32,
         locals: Vec<TirLocal>,
+        given: IndexSet<u32>,
         text_eq: &'a TextEq,
         struct_fields_map: &'a StructFields,
         const_int_globals: &'a IndexMap<(ModuleSource, String), i128>,
@@ -390,6 +410,7 @@ impl<'a> PatternLowerer<'a> {
         Self {
             local_count,
             locals,
+            given,
             temp_counter: 0,
             text_eq,
             struct_fields_map,
@@ -1372,8 +1393,20 @@ impl<'a> PatternLowerer<'a> {
         ));
     }
 
-    /// An arm binding that takes ownership of a writable place would alias it.
-    /// The temp's `Let` asks the fold for the copy.
+    /// Whether an arm gives away a part of the scrutinee it binds.
+    fn gives_part(&self, arms: &[TirMatchArm]) -> bool {
+        let mut gives = false;
+        for arm in arms {
+            for_each_binding(&arm.pattern, &mut |local, _| {
+                gives |= self.given.contains(&local);
+            });
+        }
+        gives
+    }
+
+    /// An arm binding that takes ownership of a writable place would alias it,
+    /// and so would one the arm gives away of a place the match does not. The
+    /// temp's `Let` asks the fold for the copy.
     fn needs_owned_scrutinee(
         &self,
         scrutinee: &TirExpr,
@@ -1385,10 +1418,11 @@ impl<'a> PatternLowerer<'a> {
         {
             return false;
         }
-        self.place_is_writable(scrutinee, type_table)
-            && arms
-                .iter()
-                .any(|arm| binds_by_value(&arm.pattern, type_table))
+        !scrutinee.marks().moves && self.gives_part(arms)
+            || self.place_is_writable(scrutinee, type_table)
+                && arms
+                    .iter()
+                    .any(|arm| binds_by_value(&arm.pattern, type_table))
     }
 
     /// A projection through a reference is writable whatever it is rooted at:
@@ -1673,7 +1707,8 @@ impl<'a> PatternLowerer<'a> {
                 arms,
             } => {
                 if self.needs_owned_scrutinee(scrutinee, arms, type_table) {
-                    scrutinee_temp = Some(self.bind_scrutinee_to_temp(scrutinee, type_table, span));
+                    scrutinee_temp =
+                        Some(self.bind_scrutinee_to_temp(scrutinee, type_table, span));
                 } else {
                     self.lower_expr(scrutinee, type_table);
                 }

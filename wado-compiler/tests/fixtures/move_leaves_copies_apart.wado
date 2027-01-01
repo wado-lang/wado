@@ -1,0 +1,224 @@
+// What a variable was copied to or from before it is moved keeps its own value,
+// whoever writes the one handed over.
+struct Page { lines: List<i32> }
+struct Book { page: Page, extra: Page }
+
+fn make(n: i32) -> Page {
+    return Page { lines: [n] };
+}
+
+fn grow(page: Page) -> Page {
+    let mut mine = move page;
+    mine.lines.push(0);
+    return move mine;
+}
+
+fn pass(page: Page) -> Page {
+    return move page;
+}
+
+fn first(page: Page, other: Page) -> Page {
+    let kept = page;
+    return if other.lines.len() > 5 { move page } else { move kept };
+}
+
+test "a copy taken before the move" {
+    let page = make(1);
+    let kept = page;
+    let grown = grow(move page);
+    assert kept.lines.len() == 1 && grown.lines.len() == 2;
+}
+
+test "the variable copied from" {
+    let page = make(1);
+    let copy = page;
+    let grown = grow(move copy);
+    assert page.lines.len() == 1 && grown.lines.len() == 2;
+}
+
+test "a parameter given plainly and moved by the callee" {
+    let page = make(1);
+    let mut back = pass(page);
+    back.lines.push(2);
+    let mut other = first(page, back);
+    other.lines.push(3);
+    assert page.lines.len() == 1 && back.lines.len() == 2 && other.lines.len() == 2;
+}
+
+test "a field copied out of what is lent" {
+    let book = Book { page: make(1), extra: make(2) };
+    let mut out: List<Page> = [];
+    let page = book.page;
+    out.push(move page);
+    out[0].lines.push(9);
+    assert book.page.lines.len() == 1;
+}
+
+test "a field read before it moves" {
+    let book = Book { page: make(1), extra: make(2) };
+    let page = book.page;
+    let mut out: List<Page> = [];
+    out.push(move book.page);
+    out[0].lines.push(9);
+    assert page.lines.len() == 1 && book.extra.lines.len() == 1;
+}
+
+test "what a plain match binds" {
+    let slot: Option<Page> = Some(make(1));
+    let mut out: List<Page> = [];
+    if let Some(page) = slot {
+        out.push(move page);
+    }
+    out[0].lines.push(9);
+    assert slot matches { Some(page) && page.lines.len() == 1 };
+}
+
+test "a copy of an option that is then taken" {
+    let mut slot: Option<Page> = Some(make(1));
+    let kept = slot;
+    let Some(page) = slot.take() else { unreachable(); };
+    let grown = grow(move page);
+    assert slot matches { null } && grown.lines.len() == 2;
+    assert kept matches { Some(page) && page.lines.len() == 1 };
+}
+
+fn swap_out(page: &mut Page) -> [Page, Page] {
+    let kept = page;
+    let old = builtin::replace(&mut page, make(5));
+    return [move kept, move old];
+}
+
+test "a copy of a lent place that is then replaced" {
+    let mut page = make(1);
+    let [mut kept, old] = swap_out(&mut page);
+    kept.lines.push(2);
+    assert old.lines.len() == 1 && kept.lines.len() == 2 && page.lines[0] == 5;
+}
+
+test "a variable moved in a loop and assigned again" {
+    let mut out: List<Page> = [];
+    let mut page = make(0);
+    for let i of 1..=3 {
+        let before = page;
+        out.push(move page);
+        out[out.len() - 1].lines.push(9);
+        page = before;
+        page.lines.push(i);
+    }
+    assert out[2].lines.len() == 4 && page.lines.len() == 4;
+}
+
+test "what a closure read before the move" {
+    let mut out: List<Page> = [];
+    let page = make(1);
+    let count = || page.lines.len();     // holds a copy of `page`
+    out.push(move page);                 // `out` receives `page` itself
+    out[0].lines.push(2);
+    assert count() == 1;
+}
+
+fn keep(f: fn() -> i32) -> fn() -> i32 {
+    return f;
+}
+
+test "what a kept closure read before the move" {
+    let mut out: List<Page> = [];
+    let page = make(1);
+    let count = keep(|| page.lines.len());
+    out.push(move page);
+    out[0].lines.push(2);
+    assert count() == 1;
+}
+
+test "a variable a closure wrote, moved and assigned again" {
+    let mut out: List<Page> = [];
+    for let i of 0..<3 {
+        let mut page = make(i);
+        let mut grow = || page.lines.push(9);
+        grow();
+        if i != 1 {
+            out.push(move page);
+        }
+        page = make(7);
+        page.lines.push(1);
+        assert page.lines[0] == 7;
+    }
+    assert out[0].lines[0] == 0 && out[1].lines[0] == 2 && out[1].lines.len() == 2;
+}
+
+fn page_of(book: Book) -> Page {
+    return book.page;
+}
+
+test "a part a call hands back" {
+    let mut out: List<Book> = [];
+    let book = Book { page: make(1), extra: make(2) };
+    let page = page_of(book);
+    out.push(move book);
+    out[0].page.lines.push(2);
+    assert page.lines.len() == 1;
+}
+
+variant Shape { Dot(Page), None }
+
+fn clear(shape: &mut Shape) -> Shape {
+    return builtin::replace(&mut shape, Shape::None);
+}
+
+test "a copy of a variant that is then replaced" {
+    let mut shape = Shape::Dot(make(1));
+    let kept = shape;
+    let old = clear(&mut shape);
+    let Dot(mut page) = old else { unreachable(); };
+    page.lines.push(2);
+    assert kept matches { Dot(p) && p.lines.len() == 1 } && shape matches { _::None };
+}
+
+struct Holder { slot: Option<Page> }
+
+fn slot_of(holder: Holder) -> Option<Page> {
+    return holder.slot;
+}
+
+test "what a pattern binds of a part a call hands back" {
+    let mut out: List<Page> = [];
+    let holder = Holder { slot: Some(make(1)) };
+    if let Some(page) = slot_of(holder) {
+        out.push(move page);
+    }
+    out[0].lines.push(5);
+    assert holder.slot matches { Some(page) && page.lines.len() == 1 };
+}
+
+test "what nested patterns bind" {
+    let mut out: List<Page> = [];
+    let held: Option<Option<[Page, Page]>> = Some(Some([make(1), make(2)]));
+    if let Some(inner) = held {
+        if let Some([a, b]) = inner {
+            out.push(move a);
+            out.push(move b);
+        }
+    }
+    let kept = held;
+    if let Some(Some([a, _])) = move held {
+        out.push(move a);
+    }
+    for let page of &mut out {
+        page.lines.push(5);
+    }
+    assert out.len() == 3 && kept matches { Some(Some([a, _])) && a.lines.len() == 1 };
+}
+
+fn give(slot: Option<Page>, out: &mut List<Page>) {
+    if let Some(page) = slot {
+        out.push(move page);
+    }
+}
+
+test "a parameter whose part the callee moves" {
+    let mut out: List<Page> = [];
+    let slot: Option<Page> = Some(make(1));
+    give(slot, &mut out);
+    out[0].lines.push(2);
+    assert slot matches { Some(page) && page.lines.len() == 1 };
+}

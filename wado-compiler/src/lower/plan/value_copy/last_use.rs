@@ -154,6 +154,7 @@ pub fn analyze_ownership(
         declared_owned: IndexSet::default(),
         share_sources: IndexMap::default(),
         consumed: IndexMap::default(),
+        given: IndexSet::default(),
         taken_unreturned: IndexSet::default(),
         returned_reads: IndexSet::default(),
         taken: IndexSet::default(),
@@ -1101,7 +1102,8 @@ fn can_write_in_place(assign: &TirExpr, type_table: &TypeTable) -> bool {
 /// the closure may have been made already. The closure holds the variable's
 /// object, where its type is an in-place one, so it reads what is assigned after
 /// it was made. No other lend outlasts the syntax that wrote it, so none meets
-/// an assignment to its place.
+/// an assignment to its place. No closure is called once a variable it is lent
+/// moved, so an assignment after the move repoints.
 pub fn mark_in_place_assigns(func: &TirFunction, type_table: &TypeTable) {
     /// The variables a closure is lent, of the code met so far.
     #[derive(Default)]
@@ -1141,7 +1143,10 @@ pub fn mark_in_place_assigns(func: &TirFunction, type_table: &TypeTable) {
             {
                 // The value runs first, and may make the closure.
                 self.visit_expr(value);
-                if self.lent.0.contains(&index) && can_write_in_place(expr, self.type_table) {
+                if self.lent.0.contains(&index)
+                    && !expr.marks().refills
+                    && can_write_in_place(expr, self.type_table)
+                {
                     expr.mark(|marks| marks.in_place = true);
                 }
             } else {
@@ -1442,6 +1447,9 @@ struct Analyzer<'a> {
     /// Locals read in a value position, each with the locals live where that
     /// happens. A projection base and a reference's referent consume nothing.
     consumed: IndexMap<u32, IndexSet<u32>>,
+    /// The locals whose storage a `move` in the source gives away, whole or in
+    /// part, or an arm gives of what it binds out of them.
+    given: IndexSet<u32>,
     /// The locals of `consumed` that a read outside `renamed` takes.
     taken: IndexSet<u32>,
     /// The locals of `taken` taken somewhere other than as the value a
@@ -3095,6 +3103,16 @@ impl<'a> Analyzer<'a> {
         }
         *live = merged;
         let binds: Vec<u32> = arm_binds.into_iter().flatten().collect();
+        // What an arm gives of its binding, it gives of the scrutinee.
+        if record && let Some(root) = scrut_root {
+            for bind in &binds {
+                if self.given.contains(bind) {
+                    let at = self.consumed[bind].clone();
+                    self.give(root, &at);
+                    self.given.insert(root);
+                }
+            }
+        }
         self.walk_scrutinee(scrut, &binds, live, record);
     }
 
@@ -3262,7 +3280,25 @@ impl<'a> Analyzer<'a> {
         }
     }
 
+    /// A `move` gives the storage of `root` away, whole or in part, with `live`
+    /// live after it.
+    fn give(&mut self, root: u32, live: &IndexSet<u32>) {
+        let at = self.consumed.entry(root).or_default();
+        at.extend(live.iter().copied());
+        self.taken.insert(root);
+        self.taken_unreturned.insert(root);
+    }
+
     fn walk_expr(&mut self, expr: &'a TirExpr, live: &mut IndexSet<u32>, record: bool) {
+        // A place the source moves is taken whatever else reads its storage, so
+        // what reads it after this holds a copy.
+        if record
+            && expr.marks().moves
+            && let Some(root) = root_local(expr)
+        {
+            self.give(root, live);
+            self.given.insert(root);
+        }
         match &expr.kind {
             TirExprKind::Local { index, .. } => self.read(*index, expr, live, record),
             TirExprKind::Assign { target, value } => {
@@ -3889,8 +3925,37 @@ impl MoveEligible {
                 },
             };
             sites.visit_block(body);
+            ArmMoves(&mut moved_places).visit_block(body);
         }
         moved_places
+    }
+}
+
+/// Adds the scrutinee of each `match` an arm of which moves a part it binds.
+/// Inner matches come first, as one may move a part an outer one bound.
+struct ArmMoves<'a>(&'a mut MovedPlaces);
+
+impl TirRefVisitor for ArmMoves<'_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        self.walk_expr_in_frame(expr);
+        let TirExprKind::Match {
+            expr: scrutinee,
+            arms,
+        } = &expr.kind
+        else {
+            return;
+        };
+        let Some(root) = place::place_root(scrutinee) else {
+            return;
+        };
+        let mut binds = IndexSet::default();
+        for arm in arms {
+            analyze::collect_pattern_bindings(&arm.pattern, &mut binds);
+        }
+        if binds.iter().any(|&bind| self.0.reaches(bind, &[])) {
+            let chain = place::field_chain(scrutinee);
+            self.0.0.entry(root).or_default().push(chain);
+        }
     }
 }
 

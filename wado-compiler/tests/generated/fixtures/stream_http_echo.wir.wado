@@ -526,7 +526,7 @@ type "functype//wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[constru
 
 type "functype//wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(145)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(146)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all" = fn(i32, ref "core:prelude/list.wado//List<u8>") -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(146)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-read from "wasi/stream-read";
@@ -582,9 +582,9 @@ fn "./stream_http_echo.wado/$cm_task_entry__handle"(request) with Request, Respo
     let body_stream_3: ref null "core:prelude//$Resource";
     let _trailers: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
-    let v_300: ref "core:prelude/list.wado//List<u8>";
     let $cm_pair_203: i64;
     let $sroa_chunks_repr_230: ref "Array<core:prelude/list.wado/List<u8>>";
+    let v_300: ref "core:prelude/list.wado//List<u8>";
     let $array_clone_src_3: ref Array<u8>;
     let $array_clone_dst_4: ref Array<u8>;
     let copy: ref null "core:prelude/async.wado//ReadCopy<u8>";
@@ -663,7 +663,7 @@ fn "./stream_http_echo.wado/$cm_task_entry__handle"(request) with Request, Respo
             break_if b9 $sroa_$pattern_temp_0_0_228 >= request;
             v_300 = builtin::array_get_value<ref "core:prelude/list.wado//List<u8>">($sroa_chunks_repr_230, $sroa_$pattern_temp_0_0_228);
             $sroa_$pattern_temp_0_0_228 = $sroa_$pattern_temp_0_0_228 + 1;
-            drop("core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all"($sroa_slot_25, v_300.repr, v_300.used));
+            drop("core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all"($sroa_slot_25, v_300));
             continue l10;
         };
     };
@@ -1736,31 +1736,31 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
     builtin::array_set<u8>(self.repr, start, byte);
 }
 
-fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all"(self, $mv$data$repr, $mv$data$used) {
+fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all"(self, data) {
     let ptr_21: i32;
+    let self_7: i32;
     let packed_16: i32;
-    let pending: ref "core:prelude/list.wado//List<u8>";
     let self_8: ref null "core:prelude/async.wado//StartedWrite<u8>";
+    let $array_clone_src_1: ref Array<u8>;
     let $array_clone_dst_2: ref Array<u8>;
     let buffer: ref null "core:prelude/async.wado//CopyBuffer";
-    if $mv$data$used == 0 {
+    if data.used == 0 {
         return 0;
     }
-    pending = struct.new "core:prelude/list.wado//List<u8>" { repr: builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($mv$data$used)), 0, $mv$data$repr, 0, $mv$data$used); $array_clone_dst_2, used: $mv$data$used };
     l233: loop {
-        multivalue_bind [pending, ptr_21] = "core:prelude/async.wado/core:prelude/async.wado/take_written<u8>"(local.tee self_8(struct.new "core:prelude/async.wado//StartedWrite<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: self, packed: local.tee packed_16("wasi/stream-write"(self, local.tee ptr_21(builtin::i32_wrap_i64(ptr_21 = "mem/realloc"(0, 0, 1, local.tee $mv$data$used(pending.used)); "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(pending.repr, ptr_21, $mv$data$used); builtin::i64_extend_i32_u(ptr_21) | (builtin::i64_extend_i32_s($mv$data$used) << 32_i64))), select i32($mv$data$used < 268435455, $mv$data$used, 268435455))), ptr: ptr_21, size: $mv$data$used, align: 1, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_waiting_set_11: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
+        multivalue_bind [data, ptr_21] = "core:prelude/async.wado/core:prelude/async.wado/take_written<u8>"(local.tee self_8(struct.new "core:prelude/async.wado//StartedWrite<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: self, packed: local.tee packed_16("wasi/stream-write"(self, local.tee ptr_21(builtin::i32_wrap_i64(ptr_21 = "mem/realloc"(0, 0, 1, local.tee self_7(data.used)); "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(data.repr, ptr_21, self_7); builtin::i64_extend_i32_u(ptr_21) | (builtin::i64_extend_i32_s(self_7) << 32_i64))), select i32(self_7 < 268435455, self_7, 268435455))), ptr: ptr_21, size: self_7, align: 1, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_waiting_set_11: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
             if packed_16 != -1 {
                 break $inline_waiting_set_11: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$0;
             }
             break $inline_waiting_set_11: struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: "wasi/waitable-set-new"(), backing: ref.null eq } };
-        } } }, data: ptr_21 = pending.used; struct.new "core:prelude/list.wado//List<u8>" { repr: $mv$data$repr = pending.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(ptr_21)), 0, $mv$data$repr, 0, ptr_21); $array_clone_dst_2, used: ptr_21 } }).buffer, self_8.data);
+        } } }, data: ptr_21 = data.used; struct.new "core:prelude/list.wado//List<u8>" { repr: $array_clone_src_1 = data.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(ptr_21)), 0, $array_clone_src_1, 0, ptr_21); $array_clone_dst_2, used: ptr_21 } }).buffer, self_8.data);
         if ref.is_null(self_8) == 0 {
             multivalue_bind [_, _] = "core:prelude/async.wado/core:prelude/async.wado/take_written<u8>"(local.tee buffer(self_8.buffer), self_8.data);
             if ref.is_null(buffer) == 0 {
                 "core:prelude/async.wado/core:prelude/async.wado/CopyBuffer^core:prelude/traits.wado/Drop::drop"(buffer);
             }
         }
-        if ((ptr_21 != 0) | (($mv$data$used - local.tee packed_16(pending.used)) <= 0)) | (packed_16 == 0) {
+        if ((ptr_21 != 0) | ((self_7 - local.tee packed_16(data.used)) <= 0)) | (packed_16 == 0) {
             return ptr_21;
         }
         continue l233;

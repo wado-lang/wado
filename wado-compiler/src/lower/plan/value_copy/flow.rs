@@ -1146,9 +1146,13 @@ impl<'p, 'a> Body<'p, 'a> {
 
     /// The storage `expr`'s value is, where that is storage some other
     /// expression may still reach: a place, or what a call hands back
-    /// uncopied. `None` for a value made fresh. Reads what evaluating `expr`
-    /// recorded, so `expr` must have been evaluated.
+    /// uncopied. `None` for a value made fresh, or given away by a `move`.
+    /// Reads what evaluating `expr` recorded, so `expr` must have been
+    /// evaluated.
     fn storage_of(&mut self, expr: &TirExpr) -> Option<u32> {
+        if expr.marks().moves {
+            return None;
+        }
         let tt = self.package.type_table;
         let value_of = |b: &Self, e: &TirExpr| b.values.get(&key(e)).copied().flatten();
         match &expr.kind {

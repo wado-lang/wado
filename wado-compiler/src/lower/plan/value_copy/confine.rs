@@ -10,10 +10,12 @@
 //! Three channels per parameter reach a least fixpoint: `ret` (flows into a
 //! returned value), `side` (written to lasting storage) and `taken` (bound to
 //! an owner the body holds, where sharing it would move the copy into the
-//! callee rather than save it). A parameter is confined iff it is not declared
-//! `mut`, `side` is not raised, and `ret` and `taken` are not both. The
-//! analysis over-approximates escape: unmodelled constructs, a closure's
-//! captures, and a handler body mark the parameters they reach.
+//! callee rather than save it). A `taken` parameter is still confined, and the
+//! callee copies it where it takes it over, unless it is in `ret` too or a
+//! `move`, which never copies, gives it away (`moved`). One declared `mut` or
+//! in `side` never is. The analysis over-approximates escape: unmodelled
+//! constructs, a closure's captures, and a handler body mark the parameters
+//! they reach.
 
 use super::CopyNeeds;
 use super::analyze::{collect_pattern_bindings, passes_through};
@@ -61,6 +63,7 @@ struct ParamEscape {
     ret: Vec<bool>,
     side: Vec<bool>,
     taken: Vec<bool>,
+    moved: Vec<bool>,
     /// A `mut` parameter, which every caller hands a copy of: the callee owns
     /// it whatever it does with it.
     declared_mut: Vec<bool>,
@@ -73,12 +76,14 @@ impl ParamEscape {
             ret: vec![false; n],
             side: vec![false; n],
             taken: vec![false; n],
+            moved: vec![false; n],
             declared_mut: params.iter().map(|p| p.is_mut).collect(),
         }
     }
 
     fn confined_at(&self, i: usize) -> bool {
-        !(self.declared_mut[i] || self.side[i] || self.ret[i] && self.taken[i])
+        let taken_over = self.taken[i] && (self.ret[i] || self.moved[i]);
+        !(self.declared_mut[i] || self.side[i] || taken_over)
     }
 
     fn confined(&self) -> Vec<bool> {
@@ -145,8 +150,57 @@ pub fn compute_confined_params(
         }
     });
 
+    for func in &project.functions {
+        let func = func.borrow();
+        let Some(body) = &func.body else { continue };
+        let pe = funcs.get(&func.module_source, &func.name).unwrap();
+        let shared: Taint = (0u32..)
+            .zip(pe.confined().iter().zip(&pe.moved))
+            .filter(|(_, (confined, moved))| **confined && **moved)
+            .map(|(param, _)| param)
+            .collect();
+        if shared.is_empty() {
+            continue;
+        }
+        let ctx = Ctx {
+            needs: &needs,
+            builtins,
+            kinds: &kinds,
+            funcs: &funcs,
+        };
+        let taint = build_taint(&ctx, body, pe.ret.len() as u32);
+        HandBack {
+            ctx: &ctx,
+            taint: &taint,
+            shared: &shared,
+        }
+        .visit_block(body);
+    }
+
     ConfinedParams {
         map: funcs.map_values(|pe| pe.confined()),
+    }
+}
+
+/// Unmarks each `move` of what a confined parameter holds. Such a `move` only
+/// hands the value back, and whether the storage is given away is the
+/// caller's to say, by how it passed the argument.
+struct HandBack<'a> {
+    ctx: &'a Ctx<'a>,
+    taint: &'a IndexMap<u32, Taint>,
+    shared: &'a Taint,
+}
+
+impl TirRefVisitor for HandBack<'_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if expr.marks().moves
+            && taint_of(self.ctx, self.taint, expr)
+                .iter()
+                .any(|param| self.shared.contains(param))
+        {
+            expr.mark(|marks| marks.moves = false);
+        }
+        self.walk_expr_in_frame(expr);
     }
 }
 
@@ -300,6 +354,12 @@ impl TirRefVisitor for SinkWalker<'_> {
     }
 
     fn visit_expr(&mut self, expr: &TirExpr) {
+        // The ownership walk, which marks the reads it finds final, has yet to
+        // run, so a `move` in the source made this mark.
+        if expr.marks().moves {
+            let t = taint_of(self.ctx, self.taint, expr);
+            raise(&t, &mut self.pe.moved);
+        }
         match &expr.kind {
             TirExprKind::GlobalVarSet { value, .. } => self.raise_side(value),
             TirExprKind::Assign { target, value } => {

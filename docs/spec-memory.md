@@ -46,8 +46,11 @@ discarded with it, so it is a compile error. `get().a = 1` is refused;
 `get_mut().a = 1` writes the place the
 [projection](./spec-functions.md#projections) `get_mut` lends.
 
-These semantics are as-if. A program may rely on the value each expression
-denotes; it may not rely on the number of copies performed to produce it.
+A plain use of a variable copies in meaning only. The compiler elides the copies
+it can, so a program may rely on the value each expression denotes, and not on
+how many copies were made to produce it. Two marks say that none is made: a
+[`&` or `&mut`](#a-lend-never-copies) and a
+[`move`](./spec-affine.md#the-move-operator).
 
 A program never chooses where a value lives. There is no stack or heap to pick
 between. A value needs no annotation to outlive its scope, because the garbage
@@ -179,6 +182,37 @@ it is gone with it.
 
 These rules are the same for every type. A `&mut` of an `i32` is the variable,
 as a `&mut` of a `struct` is.
+
+### A Lend Never Copies
+
+What is lent is the place, whatever its type and at every optimization level. So
+what a lend costs does not grow with the value:
+
+<!-- {"fixture":"spec_memory_lend_copies_nothing.wado"} -->
+
+```wado
+variant Shape { Path(List<i32>), Empty }
+
+fn points(shape: &Shape) -> i32 {
+    return match shape {
+        Path(xs) => xs.len(),
+        _::Empty => 0,
+    };
+}
+
+fn total(shapes: &List<Shape>) -> i32 {
+    let mut n = 0;
+    for let shape of &shapes {      // each element is lent
+        n += points(&shape);        // and lent on
+    }
+    return n;
+}
+
+test {
+    let shapes: List<Shape> = [Shape::Path([1, 2]), Shape::Empty];
+    assert total(&shapes) == 2;
+}
+```
 
 ### A Place Written While It Is Lent
 

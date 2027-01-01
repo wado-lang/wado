@@ -208,6 +208,8 @@ impl StoreBack<'_> {
         let held = place.read(held_type);
         out.push(bind_local(local, name, held, true, LetStorage::Taken));
         out.push(TirStmt::new(TirStmtKind::Yield { value: lent }, span));
+        // The lend is over, and this is the last read of the local.
+        copy.mark(|marks| marks.moves = true);
         out.push(expr_stmt(place.write(copy)));
     }
 }

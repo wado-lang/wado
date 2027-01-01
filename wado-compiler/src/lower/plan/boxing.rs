@@ -157,8 +157,8 @@ fn shadow_one_function(func: &mut TirFunction, type_table: &mut TypeTable) -> In
 /// The recorded address-taken locals whose `&` the body still takes, each with
 /// the type the body reads it at. A rewrite after the record may fold one away,
 /// as a receiver's `*&r` folds to `r`, and boxing that local would cost a box
-/// nothing reads through. A `&` that is a copy of the value
-/// ([`TypeTable::ref_is_copy`]) takes no address.
+/// nothing reads through. A `&` that holds the value
+/// ([`TypeTable::ref_holds_value`]) takes no address.
 fn still_taken(func: &TirFunction, type_table: &TypeTable) -> IndexMap<u32, TypeId> {
     struct Taken<'a> {
         taken: IndexMap<u32, TypeId>,
@@ -171,7 +171,7 @@ fn still_taken(func: &TirFunction, type_table: &TypeTable) -> IndexMap<u32, Type
                 expr: inner,
             } = &expr.kind
                 && let TirExprKind::Local { index, .. } = inner.kind
-                && !self.type_table.ref_is_copy(expr.type_id)
+                && !self.type_table.ref_holds_value(expr.type_id)
             {
                 let read = *self.taken.entry(index).or_insert(inner.type_id);
                 assert_eq!(read, inner.type_id, "every `&local` reads one type");

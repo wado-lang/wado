@@ -36,5 +36,19 @@ test {
     assert twice() == 14;
 }
 
+// A closure is lent a copyable variable it writes, and holds a copy of one it
+// reads.
+test {
+    let mut names = ["a"] as List<String>;
+    let size = names;
+    let count = || size.len();
+    let mut add = || names.push("b");
+    add();
+    let all = [move names, move size];
+    assert count() == 1;
+    names = [];
+    add();
+}
+
 __DATA__
-{"test": {}, "compile_error": ":17:12: analysis error: `read` is lent `t`, which moved at 16:24; 27:12: `read` is lent `t`, which moved at 25:24; 36:12: `twice` is lent `t`, which moved at 35:24"}
+{"test": {}, "compile_error": ":17:12: analysis error: `read` is lent `t`, which moved at 16:24; 27:12: `read` is lent `t`, which moved at 25:24; 36:12: `twice` is lent `t`, which moved at 35:24; 50:5: `add` is lent `names`, which moved at 47:21"}
