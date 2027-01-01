@@ -275,10 +275,14 @@ impl Reader {
         return Result::Ok(self.c.since(start));
     }
 
+    /// How many of the open elements the text being read did not open.
+    fn opened_outside(&self) -> i32 {
+        return if self.suspended.is_empty() { 0 } else { self.suspended[self.suspended.len() - 1].elements };
+    }
+
     /// Goes back to the text that refers to the entity just read.
     fn resume_suspended(&mut self) -> Result<(), Fault> {
-        let elements = if self.suspended.is_empty() { 0 } else { self.suspended[self.suspended.len() - 1].elements };
-        if self.open.len() > elements {
+        if self.open.len() > self.opened_outside() {
             return self.c.fail(`\`<${self.open[self.open.len() - 1].written}>\` has no end tag`);
         }
         // The root element closes before the document ends, so some text waits.
@@ -412,9 +416,7 @@ impl Reader {
         let name = self.c.qualified_name()?;
         self.c.skip_space();
         self.c.expect(">")?;
-        let started_outside = !self.suspended.is_empty()
-            && self.open.len() == self.suspended[self.suspended.len() - 1].elements;
-        let message = if started_outside {
+        let message = if self.open.len() == self.opened_outside() {
             `\`</${name}>\` ends an element that starts outside the entity`;
         } else {
             let expected = self.open[self.open.len() - 1].written;

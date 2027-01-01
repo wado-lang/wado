@@ -131,13 +131,13 @@ fn canonical(doc: &Document) -> String {
         for let p of doctype.processing_instructions {
             out.push_str(`<?${p.target} ${p.data}?>`);
         }
-    }
-    if let Some(doctype) = doc.doctype() && !doctype.notations.is_empty() {
-        out.push_str(`<!DOCTYPE ${doctype.name} [\n`);
-        for let n of doctype.notations.sorted_by(&|a, b| a.name.cmp(&b.name)) {
-            write_notation(&mut out, &n);
+        if !doctype.notations.is_empty() {
+            out.push_str(`<!DOCTYPE ${doctype.name} [\n`);
+            for let n of doctype.notations.sorted_by(&|a, b| a.name.cmp(&b.name)) {
+                write_notation(&mut out, &n);
+            }
+            out.push_str("]>\n");
         }
-        out.push_str("]>\n");
     }
     for let node of doc.children() {
         write(&mut out, &node);
