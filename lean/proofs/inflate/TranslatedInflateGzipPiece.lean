@@ -93,12 +93,8 @@ theorem decode_piece_gzip {data piece : ByteArray} {gp : GP} {c Q : Nat} {o : Ou
     cases hg
     obtain ⟨hstg, rfl⟩ := hSt.unstaged hns
     have hu : z.unread.used = Int32.ofNat 0 := by have := hU.hu; simpa using this
-    have e := decode_piece_empty
-      (zz := { z with staging := linAt 0 0, state := { z.state with next := 0, «end» := Int32.ofNat 0 } })
-      r a0 b0 «at» hu hstg hab hb0 (by simpa using hs) hr (OutG.heap hO) (Nat.lt_trans (by decide) hFo)
-      (decode_parts_header_short (input := stagedAt 0 0 0) (D := .empty)
-        { z with staging := linAt 0 0, state := { z.state with next := 0, «end» := Int32.ofNat 0 } }
-        (by simp only [hfz]; nofun) hpart rfl rfl (by decide) (Nat.le_of_lt (Nat.lt_trans (by decide) hFo))) rfl rfl rfl
+    have e := decode_piece_header_empty r a0 b0 «at» hu hstg (by simp only [hfz]; nofun) hpart hab hb0
+      (by simpa using hs) hr (OutG.heap hO) hFo
     have hg00 : gloop (ByteArray.empty ++ ByteArray.empty) .head 0 = .pause .head 0 := by
       rw [ByteArray.empty_append]; exact hg0
     refine ⟨_, _, e, ?_, ?_, ?_⟩
@@ -120,15 +116,13 @@ theorem decode_piece_gzip {data piece : ByteArray} {gp : GP} {c Q : Nat} {o : Ou
   have hcD : c ≤ (data ++ piece).size := by omega
   have husz : (data.extract c data.size).size = data.size - c := by simp
   have hnn : (data.extract c data.size).size + piece.size = (data ++ piece).size - c := by omega
-  obtain ⟨Sp', C', kc', mem1, mem2, mem3, e1, e2, e3, hS1, hnC, hCC, hO3, hH3, hap, hp32, hh1, -, -, -⟩ :=
+  obtain ⟨Sp', C', kc', mem1, mem2, mem3, e1, e2, e3, hS1, hnC, hC', hO3, hH3, hap, hp32, hh1, -, -, -⟩ :=
     piece_fill F (by simp) hSt hSQ hO (fun _ _ _ _ _ => trivial) z.unread (data.extract c data.size) piece hU r a0 b0
       «at» hd hab hb0 hs hr (by rw [hnn]; exact hnz.imp (fun _ => by omega) hSt.ne) (by omega) hT hT' (Nat.lt_trans (by decide) hFo)
       (by simp only [ByteArray.size_empty, Nat.zero_add]; exact hroom)
-  have hCne := hSt.ne
   obtain ⟨L, hstg, hLC, hC2, -, -, -⟩ := hSt
   rw [hnn] at e1 e2 e3 hS1 hnC
   rw [← extract_tail_append data piece c hcd] at hH3
-  have hC' : 0 < C' := by rcases hnz with h | h <;> first | omega | (have := hCne h; omega)
   have hSQ' : Sp' ≠ Q := by omega
   have hmem' : base + 2 * C' + 32 * kc' + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32 := by
     have h := stage_mem hS1.kc hmem
