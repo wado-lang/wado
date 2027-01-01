@@ -19,6 +19,7 @@ pub(crate) mod types;
 use std::cell::RefCell;
 use std::iter;
 use std::rc::Rc;
+use std::slice::from_ref;
 
 use crate::hashmap::{IndexMap, IndexSet};
 
@@ -34,11 +35,13 @@ use crate::hashmap;
 use crate::module_source::ModuleSource;
 use crate::name::{
     cm_export_func_name, cm_name_key, cm_post_return_func_name, cm_task_delivery_func_name,
-    to_cm_name,
+    cm_task_entry_func_name, to_cm_name,
 };
 use crate::package::Package;
 use crate::synthesis::SynthesisError;
-use crate::tir::{EffectRef, ResolvedType, TirExpr, TirExprKind, TirFunction, TirModule, TypeId};
+use crate::tir::{
+    EffectRef, FunctionKind, ResolvedType, TirExpr, TirExprKind, TirFunction, TirModule, TypeId,
+};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -56,7 +59,7 @@ pub use lift::synthesize_lift;
 pub use lower::synthesize_lower;
 pub use resource_rewrite::rewrite_async_primitives;
 use task_return::{
-    assert_task_returns_eliminated, deliver_task_returns_in_func, reduce_task_returns_in_func,
+    assert_task_returns_eliminated, deliver_task_returns, reduce_task_returns_in_func,
     split_task_entry, synthesize_task_delivery,
 };
 use types::{Boundary, Slot};
@@ -495,7 +498,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
     // Collect adapters in a read-only pass (synthesize_export_binding needs &tir_modules)
     let mut export_adapters: Vec<(String, String, Rc<RefCell<TirFunction>>)> = Vec::new();
     let mut post_returns: Vec<(String, String, Rc<RefCell<TirFunction>>)> = Vec::new();
-    let mut task_entries: Vec<(ModuleSource, Rc<RefCell<TirFunction>>)> = Vec::new();
+    let mut task_entries: Vec<(ModuleSource, Vec<Rc<RefCell<TirFunction>>>)> = Vec::new();
     let mut deliveries: Vec<Rc<RefCell<TirFunction>>> = Vec::new();
     {
         let entry_module = project
@@ -531,12 +534,12 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             let mut binding_callee = Rc::clone(&user_func_rc);
             // An export declaring no result still delivers; it has no slot to
             // flatten.
-            let mut deliver_task_returns = |func: &Rc<RefCell<TirFunction>>, value_type: TypeId| {
+            let mut deliver = |functions: &[Rc<RefCell<TirFunction>>], value_type: TypeId| {
                 let return_type = export.return_type.as_ref();
                 let flat_types = return_type
                     .map_or_else(Vec::new, |ty| project.cm_interface_registry.cm_flatten(ty));
                 let name = cm_task_delivery_func_name(&key);
-                deliver_task_returns_in_func(func, &name, &entry_source);
+                deliver_task_returns(functions, &name, &entry_source);
                 deliveries.push(synthesize_task_delivery(
                     name,
                     value_type,
@@ -550,11 +553,18 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                 ));
             };
             let strategy = if is_async_export {
-                let task_entry = split_task_entry(&user_func_rc, &key);
+                let twin =
+                    unchecked_twin_of(&user_func_rc.borrow(), &project.tir_modules[&callee_module]);
+                let task_entry = split_task_entry(
+                    &user_func_rc.borrow(),
+                    twin.as_ref().map(|twin| twin.borrow()).as_deref(),
+                    &cm_task_entry_func_name(&key),
+                    &callee_module,
+                );
                 let delivered = (user_func_rc.borrow().task_return_type)
                     .expect("an async function states what it delivers");
-                deliver_task_returns(&task_entry, delivered);
-                binding_callee = Rc::clone(&task_entry);
+                deliver(&task_entry, delivered);
+                binding_callee = Rc::clone(&task_entry[0]);
                 // The binding calls it through `callee_module`, so that is where the
                 // copy has to live: a lib world spreads its exports across
                 // submodules.
@@ -584,7 +594,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             let adapter =
                 synthesize_export_binding(&key, &binding_callee, &callee_module, &env, strategy);
             if matches!(strategy, ExportReturnStrategy::ValueTaskReturn { .. }) {
-                deliver_task_returns(&adapter, user_func_rc.borrow().return_type);
+                deliver(from_ref(&adapter), user_func_rc.borrow().return_type);
             }
             export_adapters.push((key.clone(), cm_export_func_name(&key), adapter));
 
@@ -616,7 +626,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             .get_mut(&module_source)
             .expect("the export's own module is the one the binding calls into")
             .functions
-            .push(task_entry);
+            .extend(task_entry);
     }
     project
         .tir_modules
@@ -625,6 +635,13 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
         .functions
         .extend(deliveries);
     Ok(())
+}
+
+/// The `unchecked` twin of `func` in its module `home`, where `func` writes a
+/// `contract` clause.
+fn unchecked_twin_of(func: &TirFunction, home: &TirModule) -> Option<Rc<RefCell<TirFunction>>> {
+    let twin = |f: &Rc<RefCell<TirFunction>>| matches!(f.borrow().kind, FunctionKind::UncheckedTwin { of } if Some(of) == func.def_id);
+    home.functions.iter().find(|f| twin(f)).cloned()
 }
 
 /// Add each export's binding and `post-return` to the entry module, under the

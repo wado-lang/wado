@@ -4,7 +4,8 @@
 //! to CM ABI flat slots and emits a `task-return` raw call.
 //!
 //! Each `task return value;` of an `export async fn` calls it in a copy of the
-//! function, the one the export binding calls. The user's own function keeps a
+//! function, the one the export binding calls. Where the function writes a
+//! `contract` clause, its `unchecked` twin holds the body, and is copied too. The user's own function keeps a
 //! lowering that binds the value and returns it, so a Wado caller receives what
 //! `task return` named.
 
@@ -12,7 +13,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::canonical::CanonicalIntrinsic;
-use crate::name::{cm_task_entry_func_name, minted_name};
+use crate::name::{minted_name, unchecked_twin_name};
 
 use crate::ast::Type;
 use crate::cm_abi;
@@ -22,8 +23,8 @@ use crate::hashmap::IndexMap;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::package::Package;
 use crate::tir::{
-    InlineHint, ResolvedType, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirModule,
-    TirStmt, TirStmtKind, TypeId,
+    FunctionKind, FunctionRef, InlineHint, ResolvedType, TirBlock, TirExpr, TirExprKind,
+    TirFunction, TirLocal, TirModule, TirStmt, TirStmtKind, TypeId,
 };
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::type_table::TypeTable;
@@ -42,15 +43,17 @@ use super::types::{
     LiftContext, cm_val_type_to_type_id, cm_zero, flat_types_from_type_id, variant_decl_of,
 };
 
-/// Turn each `task return value;` of `func` into a call of the binding
+/// Turn each `task return value;` in `functions` into a call of the binding
 /// `delivery`, which takes the value.
-pub(super) fn deliver_task_returns_in_func(
-    func: &Rc<RefCell<TirFunction>>,
+pub(super) fn deliver_task_returns(
+    functions: &[Rc<RefCell<TirFunction>>],
     delivery: &str,
     home: &ModuleSource,
 ) {
-    if let Some(body) = &mut func.borrow_mut().body {
-        TaskReturnDeliverer { delivery, home }.visit_block(body);
+    for func in functions {
+        if let Some(body) = &mut func.borrow_mut().body {
+            TaskReturnDeliverer { delivery, home }.visit_block(body);
+        }
     }
 }
 
@@ -100,7 +103,8 @@ const DELIVERED_PARAM: &str = "value";
 
 /// Reduce every `task return value` in a function body to a binding the
 /// function returns at the end. The delivery belongs to the task entry; a Wado
-/// caller gets the value the same way it gets any other result.
+/// caller gets the value the same way it gets any other result. A function
+/// holding none stays as it is.
 pub(super) fn reduce_task_returns_in_func(
     user_func: &Rc<RefCell<TirFunction>>,
     type_table: &Rc<RefCell<TypeTable>>,
@@ -114,8 +118,8 @@ pub(super) fn reduce_task_returns_in_func(
     let mut extra: Vec<TirLocal> = Vec::new();
     // A unit result needs no slot; the body already returns nothing, and the
     // operand is all a `task return` leaves behind. Otherwise the result has to
-    // come from somewhere, and a function no `task return` reaches has none —
-    // it says so rather than handing back a zeroed value.
+    // come from somewhere, and a call no `task return` ran in has none: it says
+    // so rather than handing back a zeroed value.
     let result = (declared != TypeTable::UNIT).then(|| {
         let slot_type = type_table.borrow_mut().make_option(declared);
         ResultSlot {
@@ -136,7 +140,10 @@ pub(super) fn reduce_task_returns_in_func(
         string_type,
         type_table,
     };
-    reducer.visit_block(&mut body);
+    if !reducer.visit_block(&mut body) {
+        func.body = Some(body);
+        return;
+    }
 
     body.stmts.insert(
         0,
@@ -178,19 +185,56 @@ const TASK_RESULT_LOCAL: &str = "$task_result";
 /// `task.return` does.
 const TASK_DELIVERED_LOCAL: &str = "$task_delivered";
 
-/// Split that copy off, leaving the user's own function to keep a lowering its
-/// Wado callers can use. A `FunctionRef` resolves by name, so the rename is
-/// what points the binding at the copy.
+/// The functions `name` the export binding calls in the user's place, the one it
+/// calls first: a copy of `user_func` and, where `user_func` writes `contract`
+/// clauses, one of `twin`, its `unchecked` twin in `module`, which the first
+/// calls. They return nothing, and leave the user's own to keep a lowering its
+/// Wado callers can use.
 pub(super) fn split_task_entry(
-    user_func: &Rc<RefCell<TirFunction>>,
-    export_name: &str,
-) -> Rc<RefCell<TirFunction>> {
-    let mut entry = user_func.borrow().clone();
-    entry.name = cm_task_entry_func_name(export_name);
-    entry.return_type = TypeTable::UNIT;
-    entry.is_export = false;
-    entry.def_id = None;
-    Rc::new(RefCell::new(entry))
+    user_func: &TirFunction,
+    twin: Option<&TirFunction>,
+    name: &str,
+    module: &ModuleSource,
+) -> Vec<Rc<RefCell<TirFunction>>> {
+    let mut entry = task_copy(user_func, name.to_string());
+    let Some(twin) = twin else {
+        return vec![Rc::new(RefCell::new(entry))];
+    };
+    let twin = task_copy(twin, unchecked_twin_name(name));
+    let forward = (entry.body.as_mut())
+        .and_then(|body| body.stmts.pop())
+        .map(|stmt| stmt.kind);
+    let Some(
+        TirStmtKind::Expr(mut call)
+        | TirStmtKind::Return {
+            value: Some(mut call),
+        },
+    ) = forward
+    else {
+        unreachable!("a function with a twin ends in the call to it");
+    };
+    let TirExprKind::Call { func, .. } = &mut call.kind else {
+        unreachable!("a function with a twin ends in the call to it");
+    };
+    **func = FunctionRef::from_resolved(&twin, module.clone());
+    call.type_id = TypeTable::UNIT;
+    (entry.body.as_mut())
+        .expect("its last statement was taken above")
+        .stmts
+        .push(expr_stmt(call));
+    vec![Rc::new(RefCell::new(entry)), Rc::new(RefCell::new(twin))]
+}
+
+/// `func` under `name`, as a function no source declares.
+fn task_copy(func: &TirFunction, name: String) -> TirFunction {
+    TirFunction {
+        name,
+        return_type: TypeTable::UNIT,
+        is_export: false,
+        def_id: None,
+        kind: FunctionKind::Regular,
+        ..func.clone()
+    }
 }
 
 /// Rewrites every `task return value;` statement, wherever it is nested, into a

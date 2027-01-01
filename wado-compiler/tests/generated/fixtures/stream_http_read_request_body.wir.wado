@@ -531,15 +531,15 @@ fn "./stream_http_read_request_body.wado/$cm_export__handle"($p_0) {
     let body_stream: ref null "core:prelude//$Resource";
     let _trailers: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
-    let $sroa_$pattern_temp_0_0_277: i32;
-    let $sroa_$pattern_temp_0_1_278: i32;
+    let $sroa_$pattern_temp_0_0_276: i32;
+    let $sroa_$pattern_temp_0_1_277: i32;
     let resp_body_tx: i32;
-    let $cm_pair_30: i64;
-    let $load_283: ref null "core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>";
+    let $cm_pair_29: i64;
+    let $load_282: ref null "core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>";
     let $slot_box_10: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>>";
-    let $discarded_26: ref null "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>";
-    let $drop_v_27: ref null "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>";
-    let $drop_v_28: ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>";
+    let $discarded_25: ref null "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>";
+    let $drop_v_26: ref null "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>";
+    let $drop_v_27: ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>";
     let $pattern_temp_1: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>]";
     let $pattern_temp_4: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
     let $slot_box_11: ref null "core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>";
@@ -551,24 +551,24 @@ fn "./stream_http_read_request_body.wado/$cm_export__handle"($p_0) {
         "core:prelude/async.wado/$initialize_module"();
         global:./stream_http_read_request_body.wado::$modules_initialized = 1;
     };
-    $sroa_$pattern_temp_0_0_277 = builtin::i32_wrap_i64(local.tee $cm_pair_30("wasi/future-new:transmission-wasi:http/types.wado#ErrorCode"()));
-    $sroa_$pattern_temp_0_1_278 = builtin::i32_wrap_i64($cm_pair_30 >> 32_i64);
-    body_stream = local.tee $pattern_temp_1("wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]request.consume-body"($p_0, $sroa_$pattern_temp_0_0_277)).0;
+    $sroa_$pattern_temp_0_0_276 = builtin::i32_wrap_i64(local.tee $cm_pair_29("wasi/future-new:transmission-wasi:http/types.wado#ErrorCode"()));
+    $sroa_$pattern_temp_0_1_277 = builtin::i32_wrap_i64($cm_pair_29 >> 32_i64);
+    body_stream = local.tee $pattern_temp_1("wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]request.consume-body"($p_0, $sroa_$pattern_temp_0_0_276)).0;
     _trailers = $pattern_temp_1.1;
     multivalue_bind [$mv_repr_1, $p_0] = "core:prelude/async.wado/core:prelude/async.wado/Stream<u8>::read_to_end_in$dae[expected,per_copy]"(body_stream);
     if ref.is_null(body_stream.backing) == 0 {
     } else {
-        $sroa_$pattern_temp_0_0_277 = body_stream.value;
+        $sroa_$pattern_temp_0_0_276 = body_stream.value;
         body_stream.value = 0;
         body_stream.backing = ref.null eq;
-        "wasi/stream-drop-readable"($sroa_$pattern_temp_0_0_277);
+        "wasi/stream-drop-readable"($sroa_$pattern_temp_0_0_276);
     }
-    drop("core:prelude/async.wado/$cm_future_write_core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>"($sroa_$pattern_temp_0_1_278, global:./stream_http_read_request_body.wado::$const_obj_0));
-    $sroa_$pattern_temp_0_0_277 = builtin::i32_wrap_i64(local.tee $cm_pair_30("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
-    $sroa_$pattern_temp_0_1_278 = builtin::i32_wrap_i64($cm_pair_30 >> 32_i64);
-    body_stream = struct.new "core:prelude//$Resource" { value: builtin::i32_wrap_i64(local.tee $cm_pair_30("wasi/stream-new"())), backing: ref.null eq };
-    resp_body_tx = builtin::i32_wrap_i64($cm_pair_30 >> 32_i64);
-    body_stream = local.tee $pattern_temp_4("wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some" { discriminant: 1, payload_0: body_stream }, $sroa_$pattern_temp_0_0_277)).0;
+    drop("core:prelude/async.wado/$cm_future_write_core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>"($sroa_$pattern_temp_0_1_277, global:./stream_http_read_request_body.wado::$const_obj_0));
+    $sroa_$pattern_temp_0_0_276 = builtin::i32_wrap_i64(local.tee $cm_pair_29("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
+    $sroa_$pattern_temp_0_1_277 = builtin::i32_wrap_i64($cm_pair_29 >> 32_i64);
+    body_stream = struct.new "core:prelude//$Resource" { value: builtin::i32_wrap_i64(local.tee $cm_pair_29("wasi/stream-new"())), backing: ref.null eq };
+    resp_body_tx = builtin::i32_wrap_i64($cm_pair_29 >> 32_i64);
+    body_stream = local.tee $pattern_temp_4("wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("wasi:http/types.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some" { discriminant: 1, payload_0: body_stream }, $sroa_$pattern_temp_0_0_276)).0;
     _tx_future = $pattern_temp_4.1;
     if @unlikely(ref.is_null(local.tee body_stream(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some"(struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some" { discriminant: 1, payload_0: body_stream }).payload_0).backing) == 0) {
         unreachable;
@@ -576,23 +576,23 @@ fn "./stream_http_read_request_body.wado/$cm_export__handle"($p_0) {
     "wasi/task-return:handle"(0, body_stream.value, 0, 0_i64, 0, 0, 0, 0);
     "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]"(resp_body_tx, array.new_fixed<u8>($p_0 + 48), 1);
     "wasi/stream-drop-writable"(resp_body_tx);
-    if ref.is_null(local.tee $load_283((if ref.is_null(local.tee $slot_box_10(local.tee $discarded_26("core:prelude/async.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"($sroa_$pattern_temp_0_1_278, global:core:builtin::$shared$core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok$0)).rest)) -> ref null "core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>" {
+    if ref.is_null(local.tee $load_282((if ref.is_null(local.tee $slot_box_10(local.tee $discarded_25("core:prelude/async.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"($sroa_$pattern_temp_0_1_277, global:core:builtin::$shared$core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok$0)).rest)) -> ref null "core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>" {
         ref.null none;
     } else {
         $slot_box_10.value;
     }))) == 0 {
-        if $load_283.discriminant == 0 {
-        } else if ref.test "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok"(local.tee $drop_v_27((if ref.is_null(local.tee $slot_box_11(ref.cast "core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>::Some"($load_283).payload_0)) -> ref null "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>" {
+        if $load_282.discriminant == 0 {
+        } else if ref.test "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok"(local.tee $drop_v_26((if ref.is_null(local.tee $slot_box_11(ref.cast "core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>::Some"($load_282).payload_0)) -> ref null "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>" {
             ref.null none;
         } else {
             $slot_box_11.value;
         }))) {
-            if local.tee $drop_v_28((if ref.is_null(local.tee $slot_box_12(ref.cast "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok"($drop_v_27).payload_0)) -> ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" {
+            if local.tee $drop_v_27((if ref.is_null(local.tee $slot_box_12(ref.cast "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok"($drop_v_26).payload_0)) -> ref null "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" {
                 ref.null none;
             } else {
                 $slot_box_12.value;
             })).discriminant == 0 {
-            } else if ref.is_null(local.tee body_stream(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>::Some"($drop_v_28).payload_0).backing) == 0 {
+            } else if ref.is_null(local.tee body_stream(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>::Some"($drop_v_27).payload_0).backing) == 0 {
             } else {
                 $p_0 = body_stream.value;
                 body_stream.value = 0;
@@ -602,11 +602,11 @@ fn "./stream_http_read_request_body.wado/$cm_export__handle"($p_0) {
         } else {
         }
     }
-    $load_283 = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>$1;
-    if ref.is_null(local.tee $slot_box_10($discarded_26.rest)) {
-        $discarded_26.rest = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>>" { value: $load_283 };
+    $load_282 = global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>$1;
+    if ref.is_null(local.tee $slot_box_10($discarded_25.rest)) {
+        $discarded_25.rest = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>>" { value: $load_282 };
     } else {
-        $slot_box_10.value = $load_283;
+        $slot_box_10.value = $load_282;
     }
     if ref.is_null(_tx_future) == 0 {
         if ref.is_null(_tx_future.backing) == 0 {
