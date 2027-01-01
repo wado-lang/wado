@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798771704075,
+  "lastUpdate": 1798773211045,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108869,6 +108869,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4f819fb656f1930f5ec4583710e7efc614f583bd"
         },
         "date": 1798771703045,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b408f83fc9b58ff5bdf04a53605aa2bf06c59918",
+          "message": "Merge pull request #3459 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove a valid zlib stream or gzip member decodes in any split with no call failing",
+          "timestamp": "2027-01-01T02:24:10Z",
+          "tree_id": "9338e4b02e8d183881d24d86814b1d6661945325",
+          "url": "https://github.com/wado-lang/wado/commit/b408f83fc9b58ff5bdf04a53605aa2bf06c59918"
+        },
+        "date": 1798773209827,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
