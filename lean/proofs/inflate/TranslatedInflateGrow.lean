@@ -82,21 +82,35 @@ def Around (base : Nat) (S E : List (Nat × Nat)) (Fr : Mem → Prop) (pre : Byt
     (∀ x ∈ mem.blocks, x.1 = P ∨ x ∈ S ∨ x ∈ E) ∧
     ∃ bs bins fr k, Heap bs bins fr mem ∧ fr ≤ base + 2 * B + 32 * k ∧ (k = 0 ∧ B = 0 ∨ 2 ^ k ≤ 2 * B)
 
-/-- A block of `B` bytes for an output of `n` bytes from `s`: twice it is no
-more than a growth for a symbol past the output makes it, past what `base`
-counts for a block a stream kept from an earlier call. A definition, so
-`omega` reads it only where a proof unfolds it: beside `8 * (s + n + 273)`,
-its factor of 2 sends `omega` past Lean's recursion limit. -/
-def Capped (base s n B : Nat) : Prop := 2 * B ≤ base + 8 * (s + n + 273)
+/-- A block of `B` bytes for an output of `n` bytes from `s`: no more than a
+growth for a symbol past the output makes it, or, for a block a stream kept
+from an earlier call, twice it no more than `base`. A definition, so `omega`
+reads it only where a proof unfolds it: beside `8 * (s + n + 273)`, a factor
+of 2 sends `omega` past Lean's recursion limit. -/
+def Capped (base s n B : Nat) : Prop := 2 * B ≤ base ∨ B ≤ 4 * (s + n + 273)
 
 theorem Capped.mono {base base' s n n' B : Nat} (h : Capped base s n B) (hb : base ≤ base') (hn : n ≤ n') :
-    Capped base' s n' B :=
-  Nat.le_trans h (Nat.add_le_add hb (Nat.mul_le_mul_left 8 (Nat.add_le_add_right (Nat.add_le_add_left hn s) 273)))
+    Capped base' s n' B := by
+  unfold Capped at h ⊢
+  omega
 
-theorem Capped.grown {base s n B : Nat} (h : B ≤ 4 * (s + n + 273)) : Capped base s n B := by
-  have := Nat.mul_le_mul_left 2 h
-  rw [← Nat.mul_assoc] at this
-  exact Nat.le_trans this (Nat.le_add_left _ _)
+theorem Capped.grown {base s n B : Nat} (h : B ≤ 4 * (s + n + 273)) : Capped base s n B := .inr h
+
+/-- Twice a block no more than `Capped` allows is no more than `base` and
+eight times the room past the output. -/
+theorem Capped.le {base s n B : Nat} (h : Capped base s n B) : 2 * B ≤ base + 8 * (s + n + 273) := by
+  unfold Capped at h
+  omega
+
+/-- A block capped for an output of `n` bytes, where `base` counts for that
+many, is capped for an output of any size. -/
+theorem Capped.keep {base s n B : Nat} (h : Capped base s n B) (hb : 8 * (s + n + 273) ≤ base) (s' n' : Nat) :
+    Capped base s' n' B := by
+  rcases h with h | h
+  · exact .inl h
+  · have := Nat.mul_le_mul_left 2 h
+    rw [← Nat.mul_assoc] at this
+    exact .inl (Nat.le_trans this hb)
 
 /-- The output's array `bytes`, not moved out, holds `pre`, then `out` from
 `s`, in a block of the heap as long as the array and `Capped`. -/

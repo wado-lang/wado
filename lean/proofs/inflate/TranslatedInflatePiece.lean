@@ -120,7 +120,7 @@ theorem stage_ok {base T T' Q s n : Nat} {pre : ByteArray} {E : List (Nat × Nat
     · exact .inl (hS (Sp, C) (by simp [held, hC, blks])).1
   have hk32 := growths_le hk e5
   have hB2 : 2 * B ≤ base + (2 * C + 32 * kc) + 8 * (s + out.size + 273) := by
-    rw [← Nat.add_assoc base]; exact e6
+    rw [← Nat.add_assoc base]; exact e6.le
   have hw := wide_le (grownSize C n)
   have hl := hh.core.tiles.length
   have h32 := hh.core.hfr32
