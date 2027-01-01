@@ -1,0 +1,114 @@
+// A closure copies what it reads of a lent name too, when it is made, so it may
+// outlast the lend and does not see a later write.
+struct Page { lines: List<i32> }
+variant Shape { Dot(Page), Empty }
+
+fn make(n: i32) -> Page {
+    return Page { lines: [n] };
+}
+
+fn struct_kept(page: &Page) -> fn() -> i32 {
+    return || page.lines.len();
+}
+
+test "a struct" {
+    let mut page = make(1);
+    let count = struct_kept(&page);
+    page.lines.push(2);
+    assert count() == 1;
+}
+
+fn variant_kept(shape: &Shape) -> fn() -> i32 {
+    return || match shape { Dot(page) => page.lines.len(), _ => 0 };
+}
+
+test "a variant" {
+    let mut shape = Shape::Dot(make(1));
+    let count = variant_kept(&shape);
+    if let Dot(page) = &mut shape {
+        page.lines.push(2);
+    }
+    assert count() == 1;
+}
+
+fn scalar_kept(n: &i32) -> fn() -> i32 {
+    return || n + 1;
+}
+
+test "a scalar" {
+    let mut n = 1;
+    let next = scalar_kept(&n);
+    n = 10;
+    assert next() == 2;
+}
+
+impl Page {
+    fn counter(&self) -> fn() -> i32 {
+        return || self.lines.len();
+    }
+}
+
+test "a receiver" {
+    let mut page = make(1);
+    let count = page.counter();
+    page.lines.push(2);
+    assert count() == 1;
+}
+
+test "what a loop walks" {
+    let mut pages = [make(1), make(2)] as List<Page>;
+    let mut counts: List<fn() -> i32> = [];
+    for let page of &pages {
+        counts.push(|| page.lines.len());
+    }
+    for let page of &mut pages {
+        page.lines.push(3);
+    }
+    for let count of counts {
+        assert count() == 1;
+    }
+}
+
+#[allow(stale_reference)]
+fn written_after(page: &mut Page, n: &mut i32) -> [i32, i32] {
+    let count = || page.lines.len();
+    let next = || n + 1;
+    page.lines.push(2);
+    n = 10;
+    return [count(), next()];
+}
+
+test "a name lent for writing" {
+    let mut page = make(1);
+    let mut n = 1;
+    assert written_after(&mut page, &mut n) == [1, 2];
+    assert page.lines.len() == 2 && n == 10;
+}
+
+fn nested(page: &mut Page) -> fn() -> i32 {
+    let mut kept: fn() -> i32 = || 0;
+    let mut fill = || {
+        page.lines.push(2);
+        kept = || page.lines.len();
+        page.lines.push(3);
+    };
+    fill();
+    return kept;
+}
+
+test "within a closure that writes it" {
+    let mut page = make(1);
+    let count = nested(&mut page);
+    assert count() == 2 && page.lines.len() == 3;
+}
+
+fn generic_kept<T: Eq>(held: &T, other: T) -> fn() -> bool {
+    return || held == other;
+}
+
+test "a type parameter" {
+    let mut names = ["a"] as List<String>;
+    let same = generic_kept(&names, ["a"]);
+    names.push("b");
+    assert same();
+}

@@ -1029,6 +1029,23 @@ rate = 10;
 assert scale(3) == 6;
 ```
 
+It copies what a lent name names too, so it may outlast the lend:
+
+<!-- {"fixture":"closure_reads_lent_name.wado"} -->
+
+```wado
+fn struct_kept(page: &Page) -> fn() -> i32 {
+    return || page.lines.len();
+}
+
+test "a struct" {
+    let mut page = make(1);
+    let count = struct_kept(&page);
+    page.lines.push(2);
+    assert count() == 1;
+}
+```
+
 It is lent each variable its body writes, one it also reads included:
 
 <!-- {"fixture":"spec_functions_capture.wado"} -->
@@ -1043,8 +1060,10 @@ assert count == 2;
 
 A write assigns the variable or a place in it, calls a `&mut self` method on it,
 or takes `&mut` of it. Handing on what a `&mut` lends is a write too: passing it
-where a `&mut` is expected, binding it by a pattern, or looping over it. A variable of an [affine type](./spec-affine.md) has no copy, so a closure
-naming one is always lent it.
+where a `&mut` is expected, binding it by a pattern, or looping over it. A
+variable of an [affine type](./spec-affine.md) has no copy, so a closure naming
+one is always lent it. A closure is not called once a variable it is lent has
+[moved](./spec-affine.md#closures-over-affine-values).
 
 A closure that is lent a variable cannot be kept. It is called, lent on, or
 bound directly by a `let`. It is an error to store it, return it or pass it by

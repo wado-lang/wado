@@ -267,420 +267,450 @@ variant core:prelude/option.wado//Option<i32> {  // TypeId(45)
     Some(i32),
 }
 
-struct core:deflate//OpenBlock::Stored {  // TypeId(46)
+variant core:prelude/option.wado//Result<[bool,core:prelude/option.wado/Option<i32>],core:deflate/DeflateError> {  // TypeId(46)
+    Ok(ref "tuple//[bool, core:prelude/option.wado/Option<i32>]"),
+    Err("core:deflate//enum:DeflateError"),
+}
+
+variant core:prelude/option.wado//Result<bool,core:deflate/DeflateError> {  // TypeId(47)
+    Ok(bool),
+    Err("core:deflate//enum:DeflateError"),
+}
+
+struct core:deflate//OpenBlock::Stored {  // TypeId(48)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct core:deflate//Part::Fields {  // TypeId(47)
+struct core:deflate//Part::Fields {  // TypeId(49)
     discriminant: i32,
     payload_0: u8,
 }
 
-struct core:deflate//Part::Counted {  // TypeId(48)
+struct core:deflate//Part::Counted {  // TypeId(50)
     discriminant: i32,
     payload_0: ref "tuple//[u8, i32, u8]",
 }
 
-struct core:deflate//Part::Terminated {  // TypeId(49)
+struct core:deflate//Part::Terminated {  // TypeId(51)
     discriminant: i32,
     payload_0: ref "tuple//[u8, u8]",
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(50)
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(52)
     discriminant: i32,
     payload_0: i32,
 }
 
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(51)
+struct core:prelude/option.wado//Result<[bool,core:prelude/option.wado/Option<i32>],core:deflate/DeflateError>::Ok {  // TypeId(53)
+    discriminant: i32,
+    payload_0: ref "tuple//[bool, core:prelude/option.wado/Option<i32>]",
+}
 
-type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(52)
+struct core:prelude/option.wado//Result<[bool,core:prelude/option.wado/Option<i32>],core:deflate/DeflateError>::Err {  // TypeId(54)
+    discriminant: i32,
+    payload_0: "core:deflate//enum:DeflateError",
+}
 
-type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(53)
+struct core:prelude/option.wado//Result<bool,core:deflate/DeflateError>::Ok {  // TypeId(55)
+    discriminant: i32,
+    payload_0: bool,
+}
 
-type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(54)
+struct core:prelude/option.wado//Result<bool,core:deflate/DeflateError>::Err {  // TypeId(56)
+    discriminant: i32,
+    payload_0: "core:deflate//enum:DeflateError",
+}
 
-type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(55)
+type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(57)
 
-type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(56)
+type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(58)
 
-type "functype//./linear_memory_no_leak.wado/run" = fn();  // TypeId(57)
+type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(59)
 
-type "functype//./linear_memory_no_leak.wado/$cm_export__run" = fn();  // TypeId(58)
+type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(60)
 
-type "functype//./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_0@run$dae[step]" = fn() -> i32;  // TypeId(59)
+type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(61)
 
-type "functype//./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_1@run" = fn(ref "core:prelude/list.wado//List<u8>", ref "core:prelude/list.wado//List<u8>") -> i32;  // TypeId(60)
+type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(62)
 
-type "functype//./linear_memory_no_leak.wado/$initialize_modules$cold0" = fn();  // TypeId(61)
+type "functype//./linear_memory_no_leak.wado/run" = fn();  // TypeId(63)
 
-type "functype//core:deflate/adler32$unchecked$dae[adler,offset]" = fn(ref null "core:linear//ListView<u8>", i32) -> u32;  // TypeId(62)
+type "functype//./linear_memory_no_leak.wado/$cm_export__run" = fn();  // TypeId(64)
 
-type "functype//core:deflate/build_crc_table" = fn() -> ref "core:prelude/list.wado//List<u32>";  // TypeId(63)
+type "functype//./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_0@run$dae[step]" = fn() -> i32;  // TypeId(65)
 
-type "functype//core:deflate/inflate_table" = fn(i32, ref Array<u16>, i32, i32, i32, ref null "core:linear//Block", i32, i32, i32, ref Array<u16>, i32) -> [i32, i32, i32];  // TypeId(64)
+type "functype//./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_1@run" = fn(ref "core:prelude/list.wado//List<u8>", ref "core:prelude/list.wado//List<u8>") -> i32;  // TypeId(66)
 
-type "functype//core:deflate/inflate_fast$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>", ref null "core:deflate//Output") -> [i32, bool, "core:deflate//enum:DeflateError"];  // TypeId(65)
+type "functype//./linear_memory_no_leak.wado/$initialize_modules$cold0" = fn();  // TypeId(67)
 
-type "functype//core:deflate/open_block$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>") -> [i32, ref null "tuple//[bool, core:prelude/option.wado/Option<i32>]", "core:deflate//enum:DeflateError"];  // TypeId(66)
+type "functype//core:deflate/adler32$unchecked$dae[adler,offset]" = fn(ref null "core:linear//ListView<u8>", i32) -> u32;  // TypeId(68)
 
-type "functype//core:deflate/read_dynamic_tables$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>") -> [i32, "core:deflate//enum:DeflateError"];  // TypeId(67)
+type "functype//core:deflate/build_crc_table" = fn() -> ref "core:prelude/list.wado//List<u32>";  // TypeId(69)
 
-type "functype//core:deflate/inflate_codes$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>", ref null "core:deflate//Output") -> [i32, "core:deflate//enum:DeflateError"];  // TypeId(68)
+type "functype//core:deflate/inflate_table" = fn(i32, ref Array<u16>, i32, i32, i32, ref null "core:linear//Block", i32, i32, i32, ref Array<u16>, i32) -> [i32, i32, i32];  // TypeId(70)
 
-type "functype//core:deflate/inflate_symbol$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>", ref null "core:deflate//Output") -> [i32, bool, "core:deflate//enum:DeflateError"];  // TypeId(69)
+type "functype//core:deflate/inflate_fast$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>", ref null "core:deflate//Output") -> [i32, bool, "core:deflate//enum:DeflateError"];  // TypeId(71)
 
-type "functype//core:deflate/write_stored$dae[final]" = fn(ref "core:deflate//BitWriter", ref "core:prelude/list.wado//List<u8>");  // TypeId(70)
+type "functype//core:deflate/open_block$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>") -> [i32, ref null "tuple//[bool, core:prelude/option.wado/Option<i32>]", "core:deflate//enum:DeflateError"];  // TypeId(72)
 
-type "functype//core:deflate/build_fixed_lit_lengths" = fn() -> ref "core:prelude/list.wado//List<u8>";  // TypeId(71)
+type "functype//core:deflate/read_dynamic_tables$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>") -> [i32, "core:deflate//enum:DeflateError"];  // TypeId(73)
 
-type "functype//core:deflate/build_length_codes" = fn(ref Array<i32>, i32) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(72)
+type "functype//core:deflate/inflate_codes$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>", ref null "core:deflate//Output") -> [i32, "core:deflate//enum:DeflateError"];  // TypeId(74)
 
-type "functype//core:deflate/build_dist_codes" = fn(ref Array<i32>, i32) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(73)
+type "functype//core:deflate/inflate_symbol$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>", ref null "core:deflate//Output") -> [i32, bool, "core:deflate//enum:DeflateError"];  // TypeId(75)
 
-type "functype//core:deflate/sort_ranked" = fn(ref Array<[i32,i32,i32]>, i32);  // TypeId(74)
+type "functype//core:deflate/write_stored$dae[final]" = fn(ref "core:deflate//BitWriter", ref "core:prelude/list.wado//List<u8>");  // TypeId(76)
 
-type "functype//core:deflate/limit_counts" = fn(ref Array<i32>, i32, i32);  // TypeId(75)
+type "functype//core:deflate/build_fixed_lit_lengths" = fn() -> ref "core:prelude/list.wado//List<u8>";  // TypeId(77)
 
-type "functype//core:deflate/assign_lengths" = fn(ref Array<i32>, i32, ref Array<[i32,i32,i32]>, i32, i32, ref Array<u8>, i32) -> i32;  // TypeId(76)
+type "functype//core:deflate/build_length_codes" = fn(ref Array<i32>, i32) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(78)
 
-type "functype//core:deflate/gen_huffman_codes$dae[max_sym,max_bits]" = fn(ref Array<u8>, i32) -> [ref Array<i32>, i32];  // TypeId(77)
+type "functype//core:deflate/build_dist_codes" = fn(ref Array<i32>, i32) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(79)
 
-type "functype//core:deflate/count_block_freqs" = fn(ref Array<i32>, i32, i32, ref Array<u8>, i32, ref Array<u8>, i32) -> [ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<i32>"];  // TypeId(78)
+type "functype//core:deflate/sort_ranked" = fn(ref Array<[i32,i32,i32]>, i32);  // TypeId(80)
 
-type "functype//core:deflate/encoded_data_bits" = fn(ref Array<i32>, i32, ref Array<i32>, i32, ref Array<u8>, i32, ref Array<u8>, i32) -> i64;  // TypeId(79)
+type "functype//core:deflate/limit_counts" = fn(ref Array<i32>, i32, i32);  // TypeId(81)
 
-type "functype//core:deflate/plan_dynamic_block" = fn(ref Array<i32>, i32, ref "core:prelude/list.wado//List<i32>") -> ref "core:deflate//DynamicPlan";  // TypeId(80)
+type "functype//core:deflate/assign_lengths" = fn(ref Array<i32>, i32, ref Array<[i32,i32,i32]>, i32, i32, ref Array<u8>, i32) -> i32;  // TypeId(82)
 
-type "functype//core:deflate/write_dynamic_block$dae[final]" = fn(ref "core:deflate//BitWriter", ref Array<i32>, i32, i32, ref "core:deflate//DynamicPlan", ref "core:prelude/list.wado//List<u8>", ref "core:prelude/list.wado//List<u8>");  // TypeId(81)
+type "functype//core:deflate/gen_huffman_codes$dae[max_sym,max_bits]" = fn(ref Array<u8>, i32) -> [ref Array<i32>, i32];  // TypeId(83)
 
-type "functype//core:deflate/write_tokens" = fn(ref "core:deflate//BitWriter", ref Array<i32>, i32, i32, ref Array<i32>, i32, ref Array<i32>, i32, ref "core:prelude/list.wado//List<u8>", ref "core:prelude/list.wado//List<u8>");  // TypeId(82)
+type "functype//core:deflate/count_block_freqs" = fn(ref Array<i32>, i32, i32, ref Array<u8>, i32, ref Array<u8>, i32) -> [ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<i32>"];  // TypeId(84)
 
-type "functype//core:deflate/write_match" = fn(ref "core:deflate//BitWriter", i32, i32, ref Array<i32>, i32, ref Array<i32>, i32, ref "core:prelude/list.wado//List<u8>", ref "core:prelude/list.wado//List<u8>");  // TypeId(83)
+type "functype//core:deflate/encoded_data_bits" = fn(ref Array<i32>, i32, ref Array<i32>, i32, ref Array<u8>, i32, ref Array<u8>, i32) -> i64;  // TypeId(85)
 
-type "functype//core:deflate/literal_tokens$dae[start]" = fn(ref null "core:linear//Block", i32, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(84)
+type "functype//core:deflate/plan_dynamic_block" = fn(ref Array<i32>, i32, ref "core:prelude/list.wado//List<i32>") -> ref "core:deflate//DynamicPlan";  // TypeId(86)
 
-type "functype//core:deflate/rle_tokens$dae[start]" = fn(ref null "core:linear//Block", i32, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(85)
+type "functype//core:deflate/write_dynamic_block$dae[final]" = fn(ref "core:deflate//BitWriter", ref Array<i32>, i32, i32, ref "core:deflate//DynamicPlan", ref "core:prelude/list.wado//List<u8>", ref "core:prelude/list.wado//List<u8>");  // TypeId(87)
 
-type "functype//core:deflate/lazy_tokens$dae[start]" = fn(ref null "core:deflate//Matcher", i32, i32, i32, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(86)
+type "functype//core:deflate/write_tokens" = fn(ref "core:deflate//BitWriter", ref Array<i32>, i32, i32, ref Array<i32>, i32, ref Array<i32>, i32, ref "core:prelude/list.wado//List<u8>", ref "core:prelude/list.wado//List<u8>");  // TypeId(88)
 
-type "functype//core:deflate/fast_tokens$dae[start]" = fn(ref null "core:linear//LinearArray<u8>", i32, i32, i32, ref null "core:linear//LinearArray<i32>", ref null "core:linear//LinearArray<i32>", i32, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(87)
+type "functype//core:deflate/write_match" = fn(ref "core:deflate//BitWriter", i32, i32, ref Array<i32>, i32, ref Array<i32>, i32, ref "core:prelude/list.wado//List<u8>", ref "core:prelude/list.wado//List<u8>");  // TypeId(89)
 
-type "functype//core:deflate/lz77_tokens" = fn(ref null "core:linear//LinearArray<u8>", i32, "core:deflate//enum:Strategy", i32, i32, i32, i32, bool) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(88)
+type "functype//core:deflate/literal_tokens$dae[start]" = fn(ref null "core:linear//Block", i32, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(90)
 
-type "functype//core:deflate/deflate_lowered$unchecked$dae[level]" = fn(ref "core:prelude/list.wado//List<u8>", ref null "core:linear//LinearArray<u8>", "core:deflate//enum:Strategy") -> ref "core:prelude/list.wado//List<u8>";  // TypeId(89)
+type "functype//core:deflate/rle_tokens$dae[start]" = fn(ref null "core:linear//Block", i32, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(91)
 
-type "functype//core:deflate/extend_checksum" = fn("core:deflate//enum:Format", u32, ref null "core:linear//LinearArray<u8>", i32, i32) -> u32;  // TypeId(90)
+type "functype//core:deflate/lazy_tokens$dae[start]" = fn(ref null "core:deflate//Matcher", i32, i32, i32, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(92)
 
-type "functype//core:linear/grown" = fn(i32, i32, i32, i32) -> ref null "core:linear//Block";  // TypeId(91)
+type "functype//core:deflate/fast_tokens$dae[start]" = fn(ref null "core:linear//LinearArray<u8>", i32, i32, i32, ref null "core:linear//LinearArray<i32>", ref null "core:linear//LinearArray<i32>", i32, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(93)
 
-type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(92)
+type "functype//core:deflate/lz77_tokens" = fn(ref null "core:linear//LinearArray<u8>", i32, "core:deflate//enum:Strategy", i32, i32, i32, i32, bool) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(94)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(93)
+type "functype//core:deflate/deflate_lowered$unchecked$dae[level]" = fn(ref "core:prelude/list.wado//List<u8>", ref null "core:linear//LinearArray<u8>", "core:deflate//enum:Strategy") -> ref "core:prelude/list.wado//List<u8>";  // TypeId(95)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(94)
+type "functype//core:deflate/extend_checksum" = fn("core:deflate//enum:Format", u32, ref null "core:linear//LinearArray<u8>", i32, i32) -> u32;  // TypeId(96)
 
-type "functype//core:prelude/string.wado/utf8_seq_len" = fn(u8) -> i32;  // TypeId(95)
+type "functype//core:linear/grown" = fn(i32, i32, i32, i32) -> ref null "core:linear//Block";  // TypeId(97)
 
-type "functype//core:prelude/string.wado/decode_char_at" = fn(ref Array<u8>, i32) -> [u32, i32];  // TypeId(96)
+type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(98)
 
-type "functype//core:prelude/string.wado/encode_char" = fn(ref Array<u8>, i32, u32) -> i32;  // TypeId(97)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(99)
 
-type "functype//core:prelude/string.wado/utf8_second_byte_ok" = fn(u8, u8) -> bool;  // TypeId(98)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(100)
 
-type "functype//core:prelude/string.wado/utf8_prefix_end" = fn(ref Array<u8>, i32, i32, i32) -> i32;  // TypeId(99)
+type "functype//core:prelude/string.wado/utf8_seq_len" = fn(u8) -> i32;  // TypeId(101)
 
-type "functype//core:prelude/string.wado/decode_utf8_scalar" = fn(ref "core:prelude/slice.wado//Slice<u8>", i32, i32) -> [u32, i32, bool];  // TypeId(100)
+type "functype//core:prelude/string.wado/decode_char_at" = fn(ref Array<u8>, i32) -> [u32, i32];  // TypeId(102)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(101)
+type "functype//core:prelude/string.wado/encode_char" = fn(ref Array<u8>, i32, u32) -> i32;  // TypeId(103)
 
-type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(102)
+type "functype//core:prelude/string.wado/utf8_second_byte_ok" = fn(u8, u8) -> bool;  // TypeId(104)
 
-type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(103)
+type "functype//core:prelude/string.wado/utf8_prefix_end" = fn(ref Array<u8>, i32, i32, i32) -> i32;  // TypeId(105)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(104)
+type "functype//core:prelude/string.wado/decode_utf8_scalar" = fn(ref "core:prelude/slice.wado//Slice<u8>", i32, i32) -> [u32, i32, bool];  // TypeId(106)
 
-type "functype//core:rt/assert_slot" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(105)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(107)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(106)
+type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(108)
 
-type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(107)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(109)
 
-type "functype//core:rt/core:rt/inspect_slot<core:prelude/bytes.wado/ByteList>" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(108)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(110)
 
-type "functype//core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$sroa[return]$dae[format,max_output]" = fn(ref Array<u8>, i32) -> ref "tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]";  // TypeId(109)
+type "functype//core:rt/assert_slot" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(111)
 
-type "functype//core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<core:deflate/DeflateError>" = fn(ref "core:prelude/string.wado//String", "core:deflate//enum:DeflateError");  // TypeId(110)
+type "functype//core:rt/unreachable" = fn();  // TypeId(112)
 
-type "functype//core:prelude/option.wado/$hole_fmt$core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de" = fn(ref "core:prelude/string.wado//String", "core:deflate//enum:DeflateError", i32, ref "core:prelude/format.wado//Formatter");  // TypeId(111)
+type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(113)
 
-type "functype//core:rt/core:rt/inspect_slot_value<bool>" = fn(bool) -> ref "core:prelude/string.wado//String";  // TypeId(112)
+type "functype//core:rt/core:rt/inspect_slot<core:prelude/bytes.wado/ByteList>" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(114)
 
-type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u8>$dae[start,marker]" = fn(ref Array<u8>, i32, ref "core:prelude/format.wado//Formatter", i32);  // TypeId(113)
+type "functype//core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$sroa[return]$dae[format,max_output]" = fn(ref Array<u8>, i32) -> ref "tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]";  // TypeId(115)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(114)
+type "functype//core:prelude/option.wado/core:prelude/option.wado/unwrap_failed<core:deflate/DeflateError>" = fn(ref "core:prelude/string.wado//String", "core:deflate//enum:DeflateError");  // TypeId(116)
 
-type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<u8>$dae[start,marker]" = fn(ref Array<u8>, i32, ref "core:prelude/format.wado//Formatter", i32);  // TypeId(115)
+type "functype//core:prelude/option.wado/$hole_fmt$core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de" = fn(ref "core:prelude/string.wado//String", "core:deflate//enum:DeflateError", i32, ref "core:prelude/format.wado//Formatter");  // TypeId(117)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]" = fn(ref "core:prelude/string.wado//StrSlice", i32) -> i32;  // TypeId(116)
+type "functype//core:rt/core:rt/inspect_slot_value<bool>" = fn(bool) -> ref "core:prelude/string.wado//String";  // TypeId(118)
 
-type "functype//core:prelude/option.wado/$template_segment$core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(117)
+type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<u8>$dae[start,marker]" = fn(ref Array<u8>, i32, ref "core:prelude/format.wado//Formatter", i32);  // TypeId(119)
 
-type "functype//core:deflate/adler32$contract_report0" = fn(bool, i32, ref null "core:linear//ListView<u8>", i32, ref "core:prelude/string.wado//String");  // TypeId(118)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(120)
 
-type "functype//core:deflate/core:deflate/InflateState::need_bits$contract_report0" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(119)
+type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<u8>$dae[start,marker]" = fn(ref Array<u8>, i32, ref "core:prelude/format.wado//Formatter", i32);  // TypeId(121)
 
-type "functype//core:deflate/core:deflate/Matcher::hash$contract_report0" = fn(i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(120)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]" = fn(ref "core:prelude/string.wado//StrSlice", i32) -> i32;  // TypeId(122)
 
-type "functype//core:deflate/deflate_lowered$contract_report0" = fn(i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(121)
+type "functype//core:prelude/option.wado/$template_segment$core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(123)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::to_string_of$contract_report0" = fn(i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(122)
+type "functype//core:deflate/adler32$contract_report0" = fn(bool, i32, ref null "core:linear//ListView<u8>", i32, ref "core:prelude/string.wado//String");  // TypeId(124)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::to_byte_list$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(123)
+type "functype//core:deflate/core:deflate/InflateState::need_bits$contract_report0" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(125)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::copy_from$contract_report0" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(124)
+type "functype//core:deflate/core:deflate/Matcher::hash$contract_report0" = fn(i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(126)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::copy_from$contract_report1" = fn(i32, i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(125)
+type "functype//core:deflate/deflate_lowered$contract_report0" = fn(i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(127)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::copy_from$contract_report2" = fn(i32, i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(126)
+type "functype//core:linear/core:linear/LinearArray<u8>::to_string_of$contract_report0" = fn(i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(128)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::lengthen$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(127)
+type "functype//core:linear/core:linear/LinearArray<u8>::to_byte_list$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(129)
 
-type "functype//core:prelude/numeric.wado/i32::clamp$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(128)
+type "functype//core:linear/core:linear/LinearArray<u8>::copy_from$contract_report0" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(130)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/Utf8Error::invalid$contract_report0" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(129)
+type "functype//core:linear/core:linear/LinearArray<u8>::copy_from$contract_report1" = fn(i32, i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(131)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(130)
+type "functype//core:linear/core:linear/LinearArray<u8>::copy_from$contract_report2" = fn(i32, i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(132)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>$contract_report0" = fn(bool, i32, ref "core:prelude/slice.wado//Slice<u8>", i32, ref "core:prelude/string.wado//String");  // TypeId(131)
+type "functype//core:linear/core:linear/LinearArray<u8>::lengthen$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(133)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>$contract_report1" = fn(i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(132)
+type "functype//core:prelude/numeric.wado/i32::clamp$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(134)
 
-type "functype//core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(133)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/Utf8Error::invalid$contract_report0" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(135)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::to_list_of<u8>$contract_report0" = fn(i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(134)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(136)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::to_list_of<u8>$contract_report1" = fn(i32, i32, i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(135)
+type "functype//core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>$contract_report0" = fn(bool, i32, ref "core:prelude/slice.wado//Slice<u8>", i32, ref "core:prelude/string.wado//String");  // TypeId(137)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(136)
+type "functype//core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>$contract_report1" = fn(i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(138)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::load_at<u32>$contract_report0" = fn(i32, i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(137)
+type "functype//core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(139)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteList>$contract_report0" = fn(bool, i32, ref "core:prelude/list.wado//List<u8>", i32, ref "core:prelude/string.wado//String");  // TypeId(138)
+type "functype//core:linear/core:linear/LinearArray<u8>::to_list_of<u8>$contract_report0" = fn(i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(140)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(139)
+type "functype//core:linear/core:linear/LinearArray<u8>::to_list_of<u8>$contract_report1" = fn(i32, i32, i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(141)
 
-type "functype//core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(140)
+type "functype//core:linear/core:linear/LinearArray<u8>::at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(142)
 
-type "functype//core:deflate/$initialize_module" = fn();  // TypeId(141)
+type "functype//core:linear/core:linear/LinearArray<u8>::load_at<u32>$contract_report0" = fn(i32, i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(143)
 
-type "functype//core:deflate/inflate_table$cold0$dae[codetype,lens,lens_offset,codes_count,table,table_start,bits_in,work]" = fn(i32, i32);  // TypeId(142)
+type "functype//core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteList>$contract_report0" = fn(bool, i32, ref "core:prelude/list.wado//List<u8>", i32, ref "core:prelude/string.wado//String");  // TypeId(144)
 
-type "functype//core:deflate/inflate_table$cold1$dae[codetype,lens,lens_offset,codes_count,table,table_start,bits_in,work]" = fn(i32, i32);  // TypeId(143)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/Index<i32>::index$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(145)
 
-type "functype//core:deflate/core:deflate/Output::reserve$cold0" = fn(ref null "core:deflate//Output", i32);  // TypeId(144)
+type "functype//core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(146)
 
-type "functype//core:deflate/inflate_fast$cold0$dae[state,input,output]" = fn(i32);  // TypeId(145)
+type "functype//core:deflate/$initialize_module" = fn();  // TypeId(147)
 
-type "functype//core:deflate/stored_length$cold0$dae[state,input]" = fn(i32);  // TypeId(146)
+type "functype//core:deflate/inflate_table$cold0$dae[codetype,lens,lens_offset,codes_count,table,table_start,bits_in,work]" = fn(i32, i32);  // TypeId(148)
 
-type "functype//core:deflate/limit_counts$cold0$dae[count,max_bits]" = fn(i32);  // TypeId(147)
+type "functype//core:deflate/inflate_table$cold1$dae[codetype,lens,lens_offset,codes_count,table,table_start,bits_in,work]" = fn(i32, i32);  // TypeId(149)
 
-type "functype//core:deflate/build_huffman_tree$cold0$dae[freqs,max_sym,max_bits]" = fn(i32, i32);  // TypeId(148)
+type "functype//core:deflate/core:deflate/Output::reserve$cold0" = fn(ref null "core:deflate//Output", i32);  // TypeId(150)
 
-type "functype//core:deflate/build_huffman_tree$cold1$dae[freqs,max_sym,max_bits]" = fn(i32);  // TypeId(149)
+type "functype//core:deflate/inflate_fast$cold0$dae[state,input,output]" = fn(i32);  // TypeId(151)
 
-type "functype//core:deflate/plan_dynamic_block$cold0$dae[lit_freq,dist_freq]" = fn(i32, i32);  // TypeId(150)
+type "functype//core:deflate/stored_length$cold0$dae[state,input]" = fn(i32);  // TypeId(152)
 
-type "functype//core:deflate/lazy_tokens$cold0$dae[matcher,start,config]" = fn(bool);  // TypeId(151)
+type "functype//core:deflate/limit_counts$cold0$dae[count,max_bits]" = fn(i32);  // TypeId(153)
 
-type "functype//core:prelude/string.wado/decode_utf8_scalar$cold0$dae[bytes,start,len]" = fn(i32, bool, i32, bool, bool, bool);  // TypeId(152)
+type "functype//core:deflate/build_huffman_tree$cold0$dae[freqs,max_sym,max_bits]" = fn(i32, i32);  // TypeId(154)
 
-type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(153)
+type "functype//core:deflate/build_huffman_tree$cold1$dae[freqs,max_sym,max_bits]" = fn(i32);  // TypeId(155)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]" = fn(i32, i32);  // TypeId(154)
+type "functype//core:deflate/plan_dynamic_block$cold0$dae[lit_freq,dist_freq]" = fn(i32, i32);  // TypeId(156)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]" = fn(i32, i32);  // TypeId(155)
+type "functype//core:deflate/lazy_tokens$cold0$dae[matcher,start,config]" = fn(bool);  // TypeId(157)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]" = fn(i32, i32);  // TypeId(156)
+type "functype//core:prelude/string.wado/decode_utf8_scalar$cold0$dae[bytes,start,len]" = fn(i32, bool, i32, bool, bool, bool);  // TypeId(158)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]" = fn(i32, i32);  // TypeId(157)
+type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(159)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]" = fn(i32, i32);  // TypeId(158)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]" = fn(i32, i32);  // TypeId(160)
 
-type "functype//core:deflate/adler32$unchecked$sroa[buf.ptr]" = fn(u32, i32, i32, i32) -> u32;  // TypeId(159)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]" = fn(i32, i32);  // TypeId(161)
 
-type "functype//core:deflate/core:deflate/Output::to_list$cold0$sroa[self.len]" = fn(i32, i32);  // TypeId(160)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]" = fn(i32, i32);  // TypeId(162)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(161)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]" = fn(i32, i32);  // TypeId(163)
 
-type "functype//core:deflate/build_huffman_tree$specialized0$dae[max_sym,max_bits]" = fn(ref Array<i32>, i32) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(162)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]" = fn(i32, i32);  // TypeId(164)
 
-type "functype//core:deflate/build_huffman_tree$specialized1$dae[max_sym,max_bits]" = fn(ref Array<i32>, i32) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(163)
+type "functype//core:deflate/adler32$unchecked$sroa[buf.ptr]" = fn(u32, i32, i32, i32) -> u32;  // TypeId(165)
 
-type "functype//core:deflate/gen_huffman_codes$specialized0$dae[max_sym,max_bits]" = fn(ref Array<u8>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(164)
+type "functype//core:deflate/core:deflate/Output::to_list$cold0$sroa[self.len]" = fn(i32, i32);  // TypeId(166)
 
-type "functype//core:deflate/gen_huffman_codes$specialized1$dae[max_sym,max_bits]" = fn(ref Array<u8>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(165)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(167)
 
-type "functype//core:deflate/gen_huffman_codes$specialized2$dae[max_sym,max_bits]" = fn(ref Array<u8>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(166)
+type "functype//core:deflate/build_huffman_tree$specialized0$dae[max_sym,max_bits]" = fn(ref Array<i32>, i32) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(168)
 
-type "functype//core:deflate/huffman_parents$specialized0$dae[max_sym]" = fn(ref Array<[i32,i32,i32]>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(167)
+type "functype//core:deflate/build_huffman_tree$specialized1$dae[max_sym,max_bits]" = fn(ref Array<i32>, i32) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(169)
 
-type "functype//core:deflate/clamped_depths$specialized0$dae[max_bits]" = fn(ref Array<[i32,i32,i32]>, i32, ref Array<i32>, i32) -> [ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<[i32,i32,i32]>"];  // TypeId(168)
+type "functype//core:deflate/gen_huffman_codes$specialized0$dae[max_sym,max_bits]" = fn(ref Array<u8>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(170)
 
-type "functype//core:deflate/huffman_parents$specialized1$dae[max_sym]" = fn(ref Array<[i32,i32,i32]>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(169)
+type "functype//core:deflate/gen_huffman_codes$specialized1$dae[max_sym,max_bits]" = fn(ref Array<u8>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(171)
 
-type "functype//core:deflate/huffman_parents$specialized2$dae[max_sym]" = fn(ref Array<[i32,i32,i32]>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(170)
+type "functype//core:deflate/gen_huffman_codes$specialized2$dae[max_sym,max_bits]" = fn(ref Array<u8>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(172)
 
-type "functype//core:deflate/clamped_depths$specialized1$dae[max_bits]" = fn(ref Array<[i32,i32,i32]>, i32, ref Array<i32>, i32) -> [ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<[i32,i32,i32]>"];  // TypeId(171)
+type "functype//core:deflate/huffman_parents$specialized0$dae[max_sym]" = fn(ref Array<[i32,i32,i32]>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(173)
 
-type "functype//core:deflate/build_huffman_tree$specialized2$sroa[freqs.repr]$dae[max_sym,max_bits]" = fn(ref Array<i32>) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(172)
+type "functype//core:deflate/clamped_depths$specialized0$dae[max_bits]" = fn(ref Array<[i32,i32,i32]>, i32, ref Array<i32>, i32) -> [ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<[i32,i32,i32]>"];  // TypeId(174)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(173)
+type "functype//core:deflate/huffman_parents$specialized1$dae[max_sym]" = fn(ref Array<[i32,i32,i32]>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(175)
 
-type "functype//core:deflate/core:deflate/InflateState::load_fixed_tables" = fn(ref null "core:deflate//InflateState");  // TypeId(174)
+type "functype//core:deflate/huffman_parents$specialized2$dae[max_sym]" = fn(ref Array<[i32,i32,i32]>, i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(176)
 
-type "functype//core:deflate/core:deflate/InflateState::decode$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>", i32, i32) -> [i32, i32, "core:deflate//enum:DeflateError"];  // TypeId(175)
+type "functype//core:deflate/clamped_depths$specialized1$dae[max_bits]" = fn(ref Array<[i32,i32,i32]>, i32, ref Array<i32>, i32) -> [ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<[i32,i32,i32]>"];  // TypeId(177)
 
-type "functype//core:deflate/core:deflate/BitWriter::write_code" = fn(ref "core:deflate//BitWriter", i32);  // TypeId(176)
+type "functype//core:deflate/build_huffman_tree$specialized2$sroa[freqs.repr]$dae[max_sym,max_bits]" = fn(ref Array<i32>) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(178)
 
-type "functype//core:deflate/core:deflate/Matcher::insert_run" = fn(ref null "core:linear//LinearArray<u8>", i32, i32, ref null "core:linear//LinearArray<i32>", ref null "core:linear//LinearArray<i32>", i32, i32, i32);  // TypeId(177)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(179)
 
-type "functype//core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]" = fn(ref null "core:deflate//InflateStream", ref null "core:linear//LinearArray<u8>") -> [i32, "core:deflate//enum:DeflateError"];  // TypeId(178)
+type "functype//core:deflate/core:deflate/InflateState::load_fixed_tables" = fn(ref null "core:deflate//InflateState");  // TypeId(180)
 
-type "functype//core:deflate/core:deflate/InflateStream::read_header$sroa[return]" = fn("core:deflate//enum:Format", i32, ref null "core:deflate//InflateState", ref null "core:deflate//Output", bool, ref "core:deflate//GzipHeader", ref null "core:linear//Block", i32) -> [i32, ref null "core:deflate//Part", "core:deflate//enum:DeflateError"];  // TypeId(179)
+type "functype//core:deflate/core:deflate/InflateState::decode$sroa[return]" = fn(ref null "core:deflate//InflateState", ref null "core:linear//LinearArray<u8>", i32, i32) -> [i32, i32, "core:deflate//enum:DeflateError"];  // TypeId(181)
 
-type "functype//core:deflate/core:deflate/InflateStream::open_field$sroa[return]" = fn(ref null "core:deflate//InflateStream", ref null "core:linear//Block", i32, u8) -> [i32, ref null "core:deflate//Part", "core:deflate//enum:DeflateError"];  // TypeId(180)
+type "functype//core:deflate/core:deflate/BitWriter::write_code" = fn(ref "core:deflate//BitWriter", i32);  // TypeId(182)
 
-type "functype//core:deflate/core:deflate/InflateStream::keep_field" = fn(bool, ref "core:deflate//GzipHeader", ref null "core:linear//LinearArray<u8>", u8, i32, i32);  // TypeId(181)
+type "functype//core:deflate/core:deflate/Matcher::insert_run" = fn(ref null "core:linear//LinearArray<u8>", i32, i32, ref null "core:linear//LinearArray<i32>", ref null "core:linear//LinearArray<i32>", i32, i32, i32);  // TypeId(183)
 
-type "functype//core:deflate/core:deflate/InflateStream::decode_blocks$sroa[return]" = fn(ref null "core:deflate//InflateStream", ref null "core:linear//LinearArray<u8>") -> [i32, "core:deflate//enum:DeflateError"];  // TypeId(182)
+type "functype//core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]" = fn(ref null "core:deflate//InflateStream", ref null "core:linear//LinearArray<u8>") -> [i32, "core:deflate//enum:DeflateError"];  // TypeId(184)
 
-type "functype//core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop" = fn(i32, i32);  // TypeId(183)
+type "functype//core:deflate/core:deflate/InflateStream::read_header$sroa[return]" = fn("core:deflate//enum:Format", i32, ref null "core:deflate//InflateState", ref null "core:deflate//Output", bool, ref "core:deflate//GzipHeader", ref null "core:linear//Block", i32) -> [i32, ref null "core:deflate//Part", "core:deflate//enum:DeflateError"];  // TypeId(185)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::to_string_of$unchecked$sroa[return]" = fn(ref null "core:linear//LinearArray<u8>", i32, i32) -> [i32, ref null "core:prelude/string.wado//String", ref null "core:prelude/string.wado//Utf8Error"];  // TypeId(184)
+type "functype//core:deflate/core:deflate/InflateStream::open_field$sroa[return]" = fn(ref null "core:deflate//InflateStream", ref null "core:linear//Block", i32, u8) -> [i32, ref null "core:deflate//Part", "core:deflate//enum:DeflateError"];  // TypeId(186)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::lengthen$unchecked" = fn(ref null "core:linear//LinearArray<u8>", i32);  // TypeId(185)
+type "functype//core:deflate/core:deflate/InflateStream::keep_field" = fn(bool, ref "core:deflate//GzipHeader", ref null "core:linear//LinearArray<u8>", u8, i32, i32);  // TypeId(187)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/format.wado//Formatter";  // TypeId(186)
+type "functype//core:deflate/core:deflate/InflateStream::decode_blocks$sroa[return]" = fn(ref null "core:deflate//InflateStream", ref null "core:linear//LinearArray<u8>") -> [i32, "core:deflate//enum:DeflateError"];  // TypeId(188)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(187)
+type "functype//core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop" = fn(i32, i32);  // TypeId(189)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(188)
+type "functype//core:linear/core:linear/LinearArray<u8>::to_string_of$unchecked$sroa[return]" = fn(ref null "core:linear//LinearArray<u8>", i32, i32) -> [i32, ref null "core:prelude/string.wado//String", ref null "core:prelude/string.wado//Utf8Error"];  // TypeId(190)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent" = fn(ref "core:prelude/format.wado//Formatter");  // TypeId(189)
+type "functype//core:linear/core:linear/LinearArray<u8>::lengthen$unchecked" = fn(ref null "core:linear//LinearArray<u8>", i32);  // TypeId(191)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]" = fn(ref "core:prelude/string.wado//StrCharIter") -> [i32, char];  // TypeId(190)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/format.wado//Formatter";  // TypeId(192)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count" = fn(ref "core:prelude/string.wado//StrCharIter") -> i32;  // TypeId(191)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(193)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_view" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(192)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(194)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(193)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent" = fn(ref "core:prelude/format.wado//Formatter");  // TypeId(195)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(194)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::next$sroa[return]" = fn(ref "core:prelude/string.wado//StrCharIter") -> [i32, char];  // TypeId(196)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push" = fn(ref "core:prelude/string.wado//String", char);  // TypeId(195)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/iter.wado/Iterator::count" = fn(ref "core:prelude/string.wado//StrCharIter") -> i32;  // TypeId(197)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte" = fn(ref "core:prelude/string.wado//String", u8);  // TypeId(196)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_view" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(198)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::copy_validated" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32];  // TypeId(197)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(199)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(198)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(200)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//Utf8Error";  // TypeId(199)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push" = fn(ref "core:prelude/string.wado//String", char);  // TypeId(201)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(200)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte" = fn(ref "core:prelude/string.wado//String", u8);  // TypeId(202)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len" = fn(ref Array<u8>, i32, i32, i32) -> i32;  // TypeId(201)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::copy_validated" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32];  // TypeId(203)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::is_valid_utf8" = fn(ref "core:prelude/slice.wado//Slice<u8>") -> bool;  // TypeId(202)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(204)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$dae[index]" = fn(ref Array<u8>, i32) -> u8;  // TypeId(203)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//Utf8Error";  // TypeId(205)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(204)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(206)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32, i32];  // TypeId(205)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len" = fn(ref Array<u8>, i32, i32, i32) -> i32;  // TypeId(207)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(206)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::is_valid_utf8" = fn(ref "core:prelude/slice.wado//Slice<u8>") -> bool;  // TypeId(208)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(207)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$dae[index]" = fn(ref Array<u8>, i32) -> u8;  // TypeId(209)
 
-type "functype//core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_array" = fn(ref Array<u8>, i32, i32) -> ref Array<u8>;  // TypeId(208)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(210)
 
-type "functype//core:prelude/traits.wado/core:prelude/bytes.wado/ByteList^core:prelude/traits.wado/Inspect::inspect" = fn(ref Array<u8>, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(209)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars" = fn(ref Array<u8>, i32, i32) -> [ref Array<u8>, i32, i32];  // TypeId(211)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(210)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(212)
 
-type "functype//core:prelude/option.wado/core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "core:prelude/option.wado//$tmpl$ed6d1e6920e9a5de") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(211)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(213)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Inspect::inspect" = fn(ref Array<u8>, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(212)
+type "functype//core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_array" = fn(ref Array<u8>, i32, i32) -> ref Array<u8>;  // TypeId(214)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de,[core:prelude/string.wado/String,core:deflate/DeflateError]>" = fn(ref "core:prelude/option.wado//$tmpl$ed6d1e6920e9a5de") -> ref "core:prelude/string.wado//String";  // TypeId(213)
+type "functype//core:prelude/traits.wado/core:prelude/bytes.wado/ByteList^core:prelude/traits.wado/Inspect::inspect" = fn(ref Array<u8>, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(215)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice" = fn(ref Array<u8>, i32) -> [ref Array<u8>, i32, i32];  // TypeId(214)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(216)
 
-type "functype//core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$unchecked" = fn(ref Array<u8>, i32, i32) -> u8;  // TypeId(215)
+type "functype//core:prelude/option.wado/core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "core:prelude/option.wado//$tmpl$ed6d1e6920e9a5de") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(217)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref Array<u8>, i32, i32) -> i32;  // TypeId(216)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Inspect::inspect" = fn(ref Array<u8>, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(218)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to" = fn(ref "core:prelude/list.wado//List<u8>", i32);  // TypeId(217)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de,[core:prelude/string.wado/String,core:deflate/DeflateError]>" = fn(ref "core:prelude/option.wado//$tmpl$ed6d1e6920e9a5de") -> ref "core:prelude/string.wado//String";  // TypeId(219)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(218)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice" = fn(ref Array<u8>, i32) -> [ref Array<u8>, i32, i32];  // TypeId(220)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//StrSlice");  // TypeId(219)
+type "functype//core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$unchecked" = fn(ref Array<u8>, i32, i32) -> u8;  // TypeId(221)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow" = fn(ref "core:prelude/list.wado//List<u8>");  // TypeId(220)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref Array<u8>, i32, i32) -> i32;  // TypeId(222)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::to_list_of$unchecked<u8>" = fn(ref null "core:linear//LinearArray<u8>", i32, i32) -> [ref Array<u8>, i32];  // TypeId(221)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to" = fn(ref "core:prelude/list.wado//List<u8>", i32);  // TypeId(223)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(222)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(224)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(223)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//StrSlice");  // TypeId(225)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::from_utf8_lossy<core:prelude/bytes.wado/ByteSlice>" = fn(ref "core:prelude/slice.wado//Slice<u8>") -> ref "core:prelude/string.wado//String";  // TypeId(224)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow" = fn(ref "core:prelude/list.wado//List<u8>");  // TypeId(226)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign" = fn(ref "core:prelude/list.wado//List<u32>", i32, u32);  // TypeId(225)
+type "functype//core:linear/core:linear/LinearArray<u8>::to_list_of$unchecked<u8>" = fn(ref null "core:linear//LinearArray<u8>", i32, i32) -> [ref Array<u8>, i32];  // TypeId(227)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled$dae[n,element]" = fn() -> ref "core:prelude/list.wado//List<u32>";  // TypeId(226)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(228)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign" = fn(ref "core:prelude/list.wado//List<u8>", i32, u8);  // TypeId(227)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(229)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::filled" = fn(i32, u8) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(228)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::from_utf8_lossy<core:prelude/bytes.wado/ByteSlice>" = fn(ref "core:prelude/slice.wado//Slice<u8>") -> ref "core:prelude/string.wado//String";  // TypeId(230)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>::grow" = fn(ref "core:prelude/list.wado//List<[i32,i32,i32]>");  // TypeId(229)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign" = fn(ref "core:prelude/list.wado//List<u32>", i32, u32);  // TypeId(231)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>::grow" = fn(ref "core:prelude/list.wado//List<[i32,i32]>");  // TypeId(230)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u32>::filled$dae[n,element]" = fn() -> ref "core:prelude/list.wado//List<u32>";  // TypeId(232)
 
-type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de,core:prelude/string.wado/String>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(231)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign" = fn(ref "core:prelude/list.wado//List<u8>", i32, u8);  // TypeId(233)
 
-type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de,core:deflate/DeflateError>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(232)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::filled" = fn(i32, u8) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(234)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(233)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32,i32]>::grow" = fn(ref "core:prelude/list.wado//List<[i32,i32,i32]>");  // TypeId(235)
 
-type "functype//core:prelude/traits.wado/core:deflate/DeflateError^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]" = fn("core:deflate//enum:DeflateError", ref "core:prelude/string.wado//String");  // TypeId(234)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<[i32,i32]>::grow" = fn(ref "core:prelude/list.wado//List<[i32,i32]>");  // TypeId(236)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(235)
+type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de,core:prelude/string.wado/String>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(237)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(236)
+type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de,core:deflate/DeflateError>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(238)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$specialized0" = fn(ref Array<u8>, i32) -> i32;  // TypeId(237)
+type "functype//core:prelude/traits.wado/core:deflate/DeflateError^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]" = fn("core:deflate//enum:DeflateError", ref "core:prelude/string.wado//String");  // TypeId(239)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./linear_memory_no_leak.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(238)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(240)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(239)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(241)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(240)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(242)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(241)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$specialized0" = fn(ref Array<u8>, i32) -> i32;  // TypeId(243)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(242)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./linear_memory_no_leak.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(244)
 
-type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(243)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(245)
 
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(244)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(246)
 
-type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(245)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(247)
+
+type "functype//wasi/task-return" = fn(i32);  // TypeId(248)
+
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(249)
+
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(250)
+
+type "functype//wasi:cli/stdout.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(251)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -960,13 +990,13 @@ fn "./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_0@
 }
 
 fn "./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_1@run"($mv$step$$capture_0, $mv$step$$capture_1) {
-    let b_end_17: i32;
-    let i_41: i32;
+    let b_end_18: i32;
+    let i_43: i32;
     let $match_scrut_0: i32;
     let $match_scrut_1: i32;
-    let $licm_used_53: i32;
-    let $licm_repr_47: ref Array<u8>;
-    let $licm_repr_48: ref Array<u8>;
+    let $licm_used_55: i32;
+    let $licm_repr_49: ref Array<u8>;
+    let $licm_repr_50: ref Array<u8>;
     let $v_0_5: ref "core:prelude/list.wado//List<u8>";
     let self_7: ref "tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]";
     let $mv_arg_3: ref "core:prelude/string.wado//String";
@@ -978,40 +1008,40 @@ fn "./linear_memory_no_leak.wado/growth$./linear_memory_no_leak.wado/$Closure_1@
     } else {
         unreachable;
     })).used;
-    b_end_17 = $mv$step$$capture_1.used;
+    b_end_18 = $mv$step$$capture_1.used;
     if @unlikely($inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_2: block -> bool {
-        if $match_scrut_0 != b_end_17 {
+        if $match_scrut_0 != b_end_18 {
             break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_2: 0;
         }
-        b_end_17 = 0;
-        $licm_repr_47 = $v_0_5.repr;
-        $licm_repr_48 = $mv$step$$capture_1.repr;
+        b_end_18 = 0;
+        $licm_repr_49 = $v_0_5.repr;
+        $licm_repr_50 = $mv$step$$capture_1.repr;
         b30: block {
             l31: loop {
-                break_if b30 (builtin::i64_extend_i32_s(b_end_17) + 3_i64) >= builtin::i64_extend_i32_s($match_scrut_0);
-                if builtin::array_get_value<u8>($licm_repr_47, b_end_17) != builtin::array_get_value<u8>($licm_repr_48, b_end_17) {
+                break_if b30 (builtin::i64_extend_i32_s(b_end_18) + 3_i64) >= builtin::i64_extend_i32_s($match_scrut_0);
+                if builtin::array_get_value<u8>($licm_repr_49, b_end_18) != builtin::array_get_value<u8>($licm_repr_50, b_end_18) {
                     break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_2: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_47, local.tee b_end_17(b_end_17 + 1)) != builtin::array_get_value<u8>($licm_repr_48, b_end_17) {
+                if builtin::array_get_value<u8>($licm_repr_49, local.tee b_end_18(b_end_18 + 1)) != builtin::array_get_value<u8>($licm_repr_50, b_end_18) {
                     break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_2: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_47, local.tee b_end_17(b_end_17 + 1)) != builtin::array_get_value<u8>($licm_repr_48, b_end_17) {
+                if builtin::array_get_value<u8>($licm_repr_49, local.tee b_end_18(b_end_18 + 1)) != builtin::array_get_value<u8>($licm_repr_50, b_end_18) {
                     break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_2: 0;
                 }
-                if builtin::array_get_value<u8>($licm_repr_47, local.tee b_end_17(b_end_17 + 1)) != builtin::array_get_value<u8>($licm_repr_48, b_end_17) {
+                if builtin::array_get_value<u8>($licm_repr_49, local.tee b_end_18(b_end_18 + 1)) != builtin::array_get_value<u8>($licm_repr_50, b_end_18) {
                     break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_2: 0;
                 }
-                b_end_17 = b_end_17 + 1;
+                b_end_18 = b_end_18 + 1;
                 continue l31;
             };
         };
         b36: block {
             l37: loop {
-                break_if b36 b_end_17 >= $match_scrut_0;
-                if builtin::array_get_value<u8>($licm_repr_47, b_end_17) != builtin::array_get_value<u8>($licm_repr_48, b_end_17) {
+                break_if b36 b_end_18 >= $match_scrut_0;
+                if builtin::array_get_value<u8>($licm_repr_49, b_end_18) != builtin::array_get_value<u8>($licm_repr_50, b_end_18) {
                     break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_2: 0;
                 }
-                b_end_17 = b_end_17 + 1;
+                b_end_18 = b_end_18 + 1;
                 continue l37;
             };
         };
@@ -1025,13 +1055,13 @@ data: "), used: 7 }), "core:rt/core:rt/inspect_slot<core:prelude/bytes.wado/Byte
         unreachable;
     }
     $match_scrut_0 = builtin::memory_size();
-    b_end_17 = 0;
-    $licm_used_53 = $mv$step$$capture_1.used;
-    $licm_repr_47 = $mv$step$$capture_1.repr;
+    b_end_18 = 0;
+    $licm_used_55 = $mv$step$$capture_1.used;
+    $licm_repr_49 = $mv$step$$capture_1.repr;
     b39: block {
         l40: loop {
-            break_if b39 b_end_17 >= 40;
-            b_end_17 = b_end_17 + 1;
+            break_if b39 b_end_18 >= 40;
+            b_end_18 = b_end_18 + 1;
             $match_scrut_1 = local.tee $v_0_5((if @likely(local.tee $match_scrut_1(local.tee self_7("core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$sroa[return]$dae[format,max_output]"($mv$step$$capture_0.repr, $mv$step$$capture_0.used)).0) == 0) -> ref "core:prelude/list.wado//List<u8>" {
                 ref.as_non_null(self_7.1);
             } else if $match_scrut_1 == 1 -> ref "core:prelude/list.wado//List<u8>" {
@@ -1041,37 +1071,37 @@ data: "), used: 7 }), "core:rt/core:rt/inspect_slot<core:prelude/bytes.wado/Byte
                 unreachable;
             })).used;
             if @unlikely($inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_9: block -> bool {
-                if $match_scrut_1 != $licm_used_53 {
+                if $match_scrut_1 != $licm_used_55 {
                     break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_9: 0;
                 }
-                i_41 = 0;
-                $licm_repr_48 = $v_0_5.repr;
+                i_43 = 0;
+                $licm_repr_50 = $v_0_5.repr;
                 b45: block {
                     l46: loop {
-                        break_if b45 (builtin::i64_extend_i32_s(i_41) + 3_i64) >= builtin::i64_extend_i32_s($match_scrut_1);
-                        if builtin::array_get_value<u8>($licm_repr_48, i_41) != builtin::array_get_value<u8>($licm_repr_47, i_41) {
+                        break_if b45 (builtin::i64_extend_i32_s(i_43) + 3_i64) >= builtin::i64_extend_i32_s($match_scrut_1);
+                        if builtin::array_get_value<u8>($licm_repr_50, i_43) != builtin::array_get_value<u8>($licm_repr_49, i_43) {
                             break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_9: 0;
                         }
-                        if builtin::array_get_value<u8>($licm_repr_48, local.tee i_41(i_41 + 1)) != builtin::array_get_value<u8>($licm_repr_47, i_41) {
+                        if builtin::array_get_value<u8>($licm_repr_50, local.tee i_43(i_43 + 1)) != builtin::array_get_value<u8>($licm_repr_49, i_43) {
                             break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_9: 0;
                         }
-                        if builtin::array_get_value<u8>($licm_repr_48, local.tee i_41(i_41 + 1)) != builtin::array_get_value<u8>($licm_repr_47, i_41) {
+                        if builtin::array_get_value<u8>($licm_repr_50, local.tee i_43(i_43 + 1)) != builtin::array_get_value<u8>($licm_repr_49, i_43) {
                             break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_9: 0;
                         }
-                        if builtin::array_get_value<u8>($licm_repr_48, local.tee i_41(i_41 + 1)) != builtin::array_get_value<u8>($licm_repr_47, i_41) {
+                        if builtin::array_get_value<u8>($licm_repr_50, local.tee i_43(i_43 + 1)) != builtin::array_get_value<u8>($licm_repr_49, i_43) {
                             break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_9: 0;
                         }
-                        i_41 = i_41 + 1;
+                        i_43 = i_43 + 1;
                         continue l46;
                     };
                 };
                 b51: block {
                     l52: loop {
-                        break_if b51 i_41 >= $match_scrut_1;
-                        if builtin::array_get_value<u8>($licm_repr_48, i_41) != builtin::array_get_value<u8>($licm_repr_47, i_41) {
+                        break_if b51 i_43 >= $match_scrut_1;
+                        if builtin::array_get_value<u8>($licm_repr_50, i_43) != builtin::array_get_value<u8>($licm_repr_49, i_43) {
                             break $inline_core_prelude_list_wado_List_u8__core_prelude_traits_wado_Eq__eq_9: 0;
                         }
-                        i_41 = i_41 + 1;
+                        i_43 = i_43 + 1;
                         continue l52;
                     };
                 };
@@ -2394,70 +2424,73 @@ fn "core:deflate/read_dynamic_tables$sroa[return]"(state, input) {
 }
 
 fn "core:deflate/inflate_codes$sroa[return]"(state, input, output) {
-    let $hfs_next_18: i32;
-    let $mv$$vr_9$1: bool;
-    let $mv$$vr_9$2: "core:deflate//enum:DeflateError";
-    let $licm_end_14: i32;
+    let $hfs_next_19: i32;
+    let $mv$$local_9$1: bool;
+    let $mv$$local_9$2: "core:deflate//enum:DeflateError";
+    let $licm_end_15: i32;
     let $mv$ended$1: bool;
     let $mv$ended$2: "core:deflate//enum:DeflateError";
-    let $sroa_symbol_hold_16: u64;
-    $licm_end_14 = state.end;
-    $hfs_next_18 = state.next;
+    let $sroa_symbol_hold_17: u64;
+    let $match_10: ref "core:prelude/option.wado//Result<bool,core:deflate/DeflateError>";
+    $licm_end_15 = state.end;
+    $hfs_next_19 = state.next;
     drop(state.hold);
     drop(state.bits);
     l275: loop {
-        if ($licm_end_14 - $hfs_next_18) >= 8 {
-            multivalue_bind [$hfs_next_18, $mv$$vr_9$1, $mv$$vr_9$2] = "core:deflate/inflate_fast$sroa[return]"(state, input, output);
-            if (if @likely($hfs_next_18 == 0) -> bool {
-                $mv$$vr_9$1;
-            } else if @likely($hfs_next_18 == 1) -> bool {
+        if ($licm_end_15 - $hfs_next_19) >= 8 {
+            multivalue_bind [$hfs_next_19, $mv$$local_9$1, $mv$$local_9$2] = "core:deflate/inflate_fast$sroa[return]"(state, input, output);
+            if (if @likely($hfs_next_19 == 0) -> bool {
+                $mv$$local_9$1;
+            } else if @likely($hfs_next_19 == 1) -> bool {
                 cold_path;
                 cold_path;
-                return 1, $mv$$vr_9$2;
+                return 1, $mv$$local_9$2;
             } else {
                 unreachable;
             }) {
                 return 0, 0;
             }
         }
-        $hfs_next_18 = state.next;
-        $sroa_symbol_hold_16 = state.hold;
-        $mv$$vr_9$1 = state.bits;
-        multivalue_bind [$mv$$vr_9$2, $mv$ended$1, $mv$ended$2] = "core:deflate/inflate_symbol$sroa[return]"(state, input, output);
-        if $mv$$vr_9$2 == 1 {
+        $hfs_next_19 = state.next;
+        $sroa_symbol_hold_17 = state.hold;
+        $mv$$local_9$1 = state.bits;
+        multivalue_bind [$mv$$local_9$2, $mv$ended$1, $mv$ended$2] = "core:deflate/inflate_symbol$sroa[return]"(state, input, output);
+        if $mv$$local_9$2 == 1 {
         } else {
-            $hfs_next_18 = state.next;
-            $sroa_symbol_hold_16 = state.hold;
-            $mv$$vr_9$1 = state.bits;
+            $hfs_next_19 = state.next;
+            $sroa_symbol_hold_17 = state.hold;
+            $mv$$local_9$1 = state.bits;
         }
-        if (if @likely($mv$$vr_9$2 == 0) -> bool {
-            $mv$ended$1;
-        } else if @likely($mv$$vr_9$2 == 1) -> bool {
-            cold_path;
-            cold_path;
-            state.next = $hfs_next_18;
-            state.hold = $sroa_symbol_hold_16;
-            state.bits = $mv$$vr_9$1;
-            return 1, $mv$ended$2;
+        if (if @likely(ref.test "core:prelude/option.wado//Result<bool,core:deflate/DeflateError>::Ok"(local.tee $match_10((if $mv$$local_9$2 == 0 -> ref "core:prelude/option.wado//Result<bool,core:deflate/DeflateError>" {
+            struct.new "core:prelude/option.wado//Result<bool,core:deflate/DeflateError>::Ok" { discriminant: 0, payload_0: $mv$ended$1 };
         } else {
-            unreachable;
+            struct.new "core:prelude/option.wado//Result<bool,core:deflate/DeflateError>::Err" { discriminant: 1, payload_0: $mv$ended$2 };
+        })))) -> bool {
+            ref.cast "core:prelude/option.wado//Result<bool,core:deflate/DeflateError>::Ok"($match_10).payload_0;
+        } else {
+            $licm_end_15 = ref.cast "core:prelude/option.wado//Result<bool,core:deflate/DeflateError>::Err"($match_10).payload_0;
+            cold_path;
+            state.next = $hfs_next_19;
+            state.hold = $sroa_symbol_hold_17;
+            state.bits = $mv$$local_9$1;
+            return 1, $licm_end_15;
         }) {
-            state.next = $hfs_next_18;
-            state.hold = $sroa_symbol_hold_16;
-            state.bits = $mv$$vr_9$1;
+            state.next = $hfs_next_19;
+            state.hold = $sroa_symbol_hold_17;
+            state.bits = $mv$$local_9$1;
             return 0, 0;
         }
-        state.next = $hfs_next_18;
-        state.hold = $sroa_symbol_hold_16;
-        state.bits = $mv$$vr_9$1;
+        state.next = $hfs_next_19;
+        state.hold = $sroa_symbol_hold_17;
+        state.bits = $mv$$local_9$1;
         continue l275;
     };
 }
 
 fn "core:deflate/inflate_symbol$sroa[return]"(state, input, output) {
-    let $mv$$vr_31$1: i32;
-    let $mv$$vr_31$2: "core:deflate//enum:DeflateError";
-    let $mv$$vr_31$0: i32;
+    let $mv$$match_27$1: i32;
+    let $mv$$match_27$2: "core:deflate//enum:DeflateError";
+    let $mv$$match_27$0: i32;
     let $hfs_next_192: i32;
     let $licm_ptr_14_90: i32;
     let $hfs_bits_191: i32;
@@ -2467,48 +2500,48 @@ fn "core:deflate/inflate_symbol$sroa[return]"(state, input, output) {
         cold_path;
         "core:deflate/core:deflate/Output::reserve$cold0"(output, 273);
     }
-    multivalue_bind [$mv$$vr_31$0, $mv$$vr_31$1, $mv$$vr_31$2] = "core:deflate/core:deflate/InflateState::decode$sroa[return]"(state, input, state.lencode_off, state.lenbits);
-    if local.tee $mv$$vr_31$1(local.tee $mv$$vr_31$0((if @likely($mv$$vr_31$0 == 0) -> i32 {
-        $mv$$vr_31$1;
-    } else if @likely($mv$$vr_31$0 == 1) -> i32 {
+    multivalue_bind [$mv$$match_27$0, $mv$$match_27$1, $mv$$match_27$2] = "core:deflate/core:deflate/InflateState::decode$sroa[return]"(state, input, state.lencode_off, state.lenbits);
+    if local.tee $mv$$match_27$1(local.tee $mv$$match_27$0((if @likely($mv$$match_27$0 == 0) -> i32 {
+        $mv$$match_27$1;
+    } else if @likely($mv$$match_27$0 == 1) -> i32 {
         cold_path;
         cold_path;
-        return 1, 0, $mv$$vr_31$2;
+        return 1, 0, $mv$$match_27$2;
     } else {
         unreachable;
     })) & 255) == 0 {
-        $mv$$vr_31$0 = $mv$$vr_31$0 >> 16;
-        if @unlikely(local.tee $mv$$vr_31$1(output.len) == output.max) {
+        $mv$$match_27$0 = $mv$$match_27$0 >> 16;
+        if @unlikely(local.tee $mv$$match_27$1(output.len) == output.max) {
             cold_path;
             cold_path;
             return 1, 0, 11;
         }
-        builtin::store_u8(output.bytes.block.ptr + $mv$$vr_31$1, $mv$$vr_31$0);
-        output.len = $mv$$vr_31$1 + 1;
+        builtin::store_u8(output.bytes.block.ptr + $mv$$match_27$1, $mv$$match_27$0);
+        output.len = $mv$$match_27$1 + 1;
         return 0, 0, 0;
     }
-    if ($mv$$vr_31$1 & 32) != 0 {
+    if ($mv$$match_27$1 & 32) != 0 {
         return 0, 1, 0;
     }
-    if @unlikely(($mv$$vr_31$1 & 64) != 0) {
+    if @unlikely(($mv$$match_27$1 & 64) != 0) {
         cold_path;
         return 1, 0, 12;
     }
-    $mv$$vr_31$1 = $mv$$vr_31$1 & 15;
-    $mv$$vr_31$2 = state.end;
+    $mv$$match_27$1 = $mv$$match_27$1 & 15;
+    $mv$$match_27$2 = state.end;
     $licm_ptr_14_90 = input.block.ptr;
     $hfs_bits_191 = state.bits;
     $hfs_next_192 = state.next;
     $hfs_hold_193 = state.hold;
     b291: block {
         l292: loop {
-            if $hfs_bits_191 >= $mv$$vr_31$1 {
+            if $hfs_bits_191 >= $mv$$match_27$1 {
                 state.bits = $hfs_bits_191;
                 state.next = $hfs_next_192;
                 state.hold = $hfs_hold_193;
                 break b291;
             }
-            if @unlikely($hfs_next_192 == $mv$$vr_31$2) {
+            if @unlikely($hfs_next_192 == $mv$$match_27$2) {
                 cold_path;
                 cold_path;
                 state.bits = $hfs_bits_191;
@@ -2522,19 +2555,19 @@ fn "core:deflate/inflate_symbol$sroa[return]"(state, input, output) {
             continue l292;
         };
     };
-    $mv$$vr_31$0 = ($mv$$vr_31$0 >> 16) & 65535;
-    $mv$$vr_31$2 = builtin::i32_wrap_i64(local.tee $hfs_hold_193(state.hold) & ((1_i64 << builtin::i64_extend_i32_s($mv$$vr_31$1)) - 1_i64));
-    state.hold = $hfs_hold_193 >>u builtin::i64_extend_i32_s($mv$$vr_31$1);
-    state.bits = state.bits - $mv$$vr_31$1;
-    if @unlikely((local.tee $mv$$vr_31$0($mv$$vr_31$0 + $mv$$vr_31$2) == 258) & ($mv$$vr_31$1 == 5)) {
+    $mv$$match_27$0 = ($mv$$match_27$0 >> 16) & 65535;
+    $mv$$match_27$2 = builtin::i32_wrap_i64(local.tee $hfs_hold_193(state.hold) & ((1_i64 << builtin::i64_extend_i32_s($mv$$match_27$1)) - 1_i64));
+    state.hold = $hfs_hold_193 >>u builtin::i64_extend_i32_s($mv$$match_27$1);
+    state.bits = state.bits - $mv$$match_27$1;
+    if @unlikely((local.tee $mv$$match_27$0($mv$$match_27$0 + $mv$$match_27$2) == 258) & ($mv$$match_27$1 == 5)) {
         cold_path;
         cold_path;
         return 1, 0, 12;
     }
-    multivalue_bind [$mv$$vr_31$1, $mv$$vr_31$2, $hfs_bits_191] = "core:deflate/core:deflate/InflateState::decode$sroa[return]"(state, input, state.distcode_off, state.distbits);
-    if @unlikely((local.tee $mv$$vr_31$1((if @likely($mv$$vr_31$1 == 0) -> i32 {
-        $mv$$vr_31$2;
-    } else if @likely($mv$$vr_31$1 == 1) -> i32 {
+    multivalue_bind [$mv$$match_27$1, $mv$$match_27$2, $hfs_bits_191] = "core:deflate/core:deflate/InflateState::decode$sroa[return]"(state, input, state.distcode_off, state.distbits);
+    if @unlikely((local.tee $mv$$match_27$1((if @likely($mv$$match_27$1 == 0) -> i32 {
+        $mv$$match_27$2;
+    } else if @likely($mv$$match_27$1 == 1) -> i32 {
         cold_path;
         cold_path;
         return 1, 0, $hfs_bits_191;
@@ -2544,14 +2577,14 @@ fn "core:deflate/inflate_symbol$sroa[return]"(state, input, output) {
         cold_path;
         return 1, 0, 12;
     }
-    $mv$$vr_31$2 = $mv$$vr_31$1 & 15;
+    $mv$$match_27$2 = $mv$$match_27$1 & 15;
     $hfs_bits_191 = state.end;
     $hfs_next_192 = state.bits;
     $hfs_next_195 = state.next;
     $hfs_hold_193 = state.hold;
     b299: block {
         l300: loop {
-            if $hfs_next_192 >= $mv$$vr_31$2 {
+            if $hfs_next_192 >= $mv$$match_27$2 {
                 state.bits = $hfs_next_192;
                 state.next = $hfs_next_195;
                 state.hold = $hfs_hold_193;
@@ -2571,57 +2604,57 @@ fn "core:deflate/inflate_symbol$sroa[return]"(state, input, output) {
             continue l300;
         };
     };
-    if @unlikely((if local.tee $mv$$vr_31$1((($mv$$vr_31$1 >> 16) & 65535) + $mv$$vr_31$1 = builtin::i32_wrap_i64(local.tee $hfs_hold_193(state.hold) & ((1_i64 << builtin::i64_extend_i32_s($mv$$vr_31$2)) - 1_i64)); state.hold = $hfs_hold_193 >>u builtin::i64_extend_i32_s($mv$$vr_31$2); state.bits = state.bits - $mv$$vr_31$2; $mv$$vr_31$1) > (local.tee $mv$$vr_31$2(output.len) - output.start) -> i32 {
+    if @unlikely((if local.tee $mv$$match_27$1((($mv$$match_27$1 >> 16) & 65535) + $mv$$match_27$1 = builtin::i32_wrap_i64(local.tee $hfs_hold_193(state.hold) & ((1_i64 << builtin::i64_extend_i32_s($mv$$match_27$2)) - 1_i64)); state.hold = $hfs_hold_193 >>u builtin::i64_extend_i32_s($mv$$match_27$2); state.bits = state.bits - $mv$$match_27$2; $mv$$match_27$1) > (local.tee $mv$$match_27$2(output.len) - output.start) -> i32 {
         1;
     } else {
-        $mv$$vr_31$1 > output.window;
+        $mv$$match_27$1 > output.window;
     })) {
         cold_path;
         cold_path;
         return 1, 0, 12;
     }
-    if @unlikely($mv$$vr_31$0 > (output.max - $mv$$vr_31$2)) {
+    if @unlikely($mv$$match_27$0 > (output.max - $mv$$match_27$2)) {
         cold_path;
         cold_path;
         return 1, 0, 11;
     }
-    $licm_ptr_14_90 = $mv$$vr_31$2 - $mv$$vr_31$1;
-    $mv$$vr_31$0 = $mv$$vr_31$2 + $mv$$vr_31$0;
-    if $mv$$vr_31$1 >= 16 {
-        $mv$$vr_31$1 = output.bytes.block.ptr;
+    $licm_ptr_14_90 = $mv$$match_27$2 - $mv$$match_27$1;
+    $mv$$match_27$0 = $mv$$match_27$2 + $mv$$match_27$0;
+    if $mv$$match_27$1 >= 16 {
+        $mv$$match_27$1 = output.bytes.block.ptr;
         b307: block {
             l308: loop {
-                break_if b307 $mv$$vr_31$2 >= $mv$$vr_31$0;
-                builtin::store_v128($mv$$vr_31$1 + $mv$$vr_31$2, builtin::load_v128($mv$$vr_31$1 + $licm_ptr_14_90));
+                break_if b307 $mv$$match_27$2 >= $mv$$match_27$0;
+                builtin::store_v128($mv$$match_27$1 + $mv$$match_27$2, builtin::load_v128($mv$$match_27$1 + $licm_ptr_14_90));
                 $licm_ptr_14_90 = $licm_ptr_14_90 + 16;
-                $mv$$vr_31$2 = $mv$$vr_31$2 + 16;
+                $mv$$match_27$2 = $mv$$match_27$2 + 16;
                 continue l308;
             };
         };
-    } else if $mv$$vr_31$1 >= 8 {
-        $mv$$vr_31$1 = output.bytes.block.ptr;
+    } else if $mv$$match_27$1 >= 8 {
+        $mv$$match_27$1 = output.bytes.block.ptr;
         b310: block {
             l311: loop {
-                break_if b310 $mv$$vr_31$2 >= $mv$$vr_31$0;
-                builtin::store_i64($mv$$vr_31$1 + $mv$$vr_31$2, builtin::load_i64($mv$$vr_31$1 + $licm_ptr_14_90));
+                break_if b310 $mv$$match_27$2 >= $mv$$match_27$0;
+                builtin::store_i64($mv$$match_27$1 + $mv$$match_27$2, builtin::load_i64($mv$$match_27$1 + $licm_ptr_14_90));
                 $licm_ptr_14_90 = $licm_ptr_14_90 + 8;
-                $mv$$vr_31$2 = $mv$$vr_31$2 + 8;
+                $mv$$match_27$2 = $mv$$match_27$2 + 8;
                 continue l311;
             };
         };
     } else {
-        $mv$$vr_31$1 = output.bytes.block.ptr;
+        $mv$$match_27$1 = output.bytes.block.ptr;
         b312: block {
             l313: loop {
-                break_if b312 $mv$$vr_31$2 >= $mv$$vr_31$0;
-                builtin::store_u8($mv$$vr_31$1 + $mv$$vr_31$2, builtin::load_u8($mv$$vr_31$1 + $licm_ptr_14_90));
+                break_if b312 $mv$$match_27$2 >= $mv$$match_27$0;
+                builtin::store_u8($mv$$match_27$1 + $mv$$match_27$2, builtin::load_u8($mv$$match_27$1 + $licm_ptr_14_90));
                 $licm_ptr_14_90 = $licm_ptr_14_90 + 1;
-                $mv$$vr_31$2 = $mv$$vr_31$2 + 1;
+                $mv$$match_27$2 = $mv$$match_27$2 + 1;
                 continue l313;
             };
         };
     }
-    output.len = $mv$$vr_31$0;
+    output.len = $mv$$match_27$0;
     return 0, 0, 0;
 }
 
@@ -6176,7 +6209,7 @@ fn "core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$sroa[
     let $match_scrut_1: ref "core:deflate//Part";
     let $drop_spill_11: ref "tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]";
     let output: ref null "core:deflate//Output";
-    let $vr_56: ref "tuple//[i32, i32, core:deflate/DeflateError]";
+    let $match_56: ref "tuple//[i32, i32, core:deflate/DeflateError]";
     let $load_11: ref null "core:deflate//InflateState";
     let array_313: ref null "core:linear//LinearArray<i32>";
     if @unlikely($mv$input$used >u $mv$input$used) {
@@ -6200,7 +6233,7 @@ fn "core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$sroa[
             continue l968;
         };
     }; array_313, lencode_off: 0, distcode_off: 0, lenbits: 0, distbits: 0, fixed: 0, lens: struct.new "core:prelude/list.wado//List<u16>" { repr: builtin::array_new<u16>(320), used: 320 }, work: struct.new "core:prelude/list.wado//List<u16>" { repr: builtin::array_new<u16>(288), used: 288 } }, output: output, staging: struct.new "core:linear//LinearArray<u8>" { block: struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 0), bytes: 0 }, len: 0 }, part: global:core:builtin::$shared$core:deflate//Part$3, last_block: 0, block: global:core:builtin::$shared$core:deflate//OpenBlock$4, checksum: 1, total: 0, keeps_header: 0, header: struct.new "core:deflate//GzipHeader" { text: 0, time: 0, os: 255, extra: global:core:deflate::$const_obj_5, name: global:core:deflate::$const_obj_6, comment: global:core:deflate::$const_obj_6, hcrc: 0 } };
-    $v_13_38 = (if @likely(local.tee $v_13_38(local.tee $vr_56($inline_core_deflate_InflateStream__decode_whole_sroa_return__1: block -> ref "tuple//[i32, i32, core:deflate/DeflateError]" {
+    $v_13_38 = (if @likely(local.tee $v_13_38(local.tee $match_56($inline_core_deflate_InflateStream__decode_whole_sroa_return__1: block -> ref "tuple//[i32, i32, core:deflate/DeflateError]" {
         if @unlikely($mv$input$used < 6) {
             cold_path;
             break $inline_core_deflate_InflateStream__decode_whole_sroa_return__1: global:core:builtin::$shared$tuple//[i32, i32, core:deflate/DeflateError]$5;
@@ -6234,10 +6267,10 @@ fn "core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$sroa[
         }
         unreachable;
     }).0) == 0) -> i32 {
-        $vr_56.1;
+        $match_56.1;
     } else if @likely($v_13_38 == 1) -> i32 {
         cold_path;
-        $mv$input$used = $vr_56.2;
+        $mv$input$used = $match_56.2;
         cold_path;
         $drop_spill_11 = struct.new "tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError]" { 0: 1, 1: ref.null none, 2: $mv$input$used };
         if ref.is_null(stream) == 0 {
@@ -8507,7 +8540,7 @@ fn "core:deflate/core:deflate/Matcher::insert_run"($mv$self$bytes, $mv$self$len,
 
 fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, input) {
     let $hfs_next_122: i32;
-    let $mv$$vr_22$2: "core:deflate//enum:DeflateError";
+    let $mv$$local_20$2: "core:deflate//enum:DeflateError";
     let $hfs_checksum_123: u32;
     let $hfs_total_124: u32;
     let len_8: i32;
@@ -8521,7 +8554,7 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
     let $hfs_part_121: ref "core:deflate//Part";
     let $licm_state_37: ref null "core:deflate//InflateState";
     let $licm_block_119: ref null "core:linear//Block";
-    let $mv$$vr_22$1: ref null "core:deflate//Part";
+    let $mv$$local_20$1: ref null "core:deflate//Part";
     let $licm_output_48: ref null "core:deflate//Output";
     let $variant_payload_2: ref "tuple//[u8, i32, u8]";
     let $licm_bytes_49: ref null "core:linear//LinearArray<u8>";
@@ -8543,13 +8576,13 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
             self.part = $hfs_part_121;
             self.checksum = $hfs_checksum_123;
             self.total = $hfs_total_124;
-            multivalue_bind [$hfs_next_122, $mv$$vr_22$1, $mv$$vr_22$2] = "core:deflate/core:deflate/InflateStream::read_header$sroa[return]"(self.format, self.window, self.state, self.output, self.keeps_header, self.header, input.block, input.len);
+            multivalue_bind [$hfs_next_122, $mv$$local_20$1, $mv$$local_20$2] = "core:deflate/core:deflate/InflateStream::read_header$sroa[return]"(self.format, self.window, self.state, self.output, self.keeps_header, self.header, input.block, input.len);
             $hfs_part_121 = (if @likely($hfs_next_122 == 0) -> ref "core:deflate//Part" {
-                ref.as_non_null($mv$$vr_22$1);
+                ref.as_non_null($mv$$local_20$1);
             } else if @likely($hfs_next_122 == 1) -> ref "core:deflate//Part" {
                 cold_path;
                 cold_path;
-                return 1, $mv$$vr_22$2;
+                return 1, $mv$$local_20$2;
             } else {
                 unreachable;
             });
@@ -8559,24 +8592,24 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
             self.part = $hfs_part_121;
             self.checksum = $hfs_checksum_123;
             self.total = $hfs_total_124;
-            multivalue_bind [$hfs_next_122, $mv$$vr_22$1, $mv$$vr_22$2] = "core:deflate/core:deflate/InflateStream::open_field$sroa[return]"(self, input.block, input.len, $hfs_next_122);
+            multivalue_bind [$hfs_next_122, $mv$$local_20$1, $mv$$local_20$2] = "core:deflate/core:deflate/InflateStream::open_field$sroa[return]"(self, input.block, input.len, $hfs_next_122);
             $hfs_part_121 = (if @likely($hfs_next_122 == 0) -> ref "core:deflate//Part" {
-                ref.as_non_null($mv$$vr_22$1);
+                ref.as_non_null($mv$$local_20$1);
             } else if @likely($hfs_next_122 == 1) -> ref "core:deflate//Part" {
                 cold_path;
                 cold_path;
-                return 1, $mv$$vr_22$2;
+                return 1, $mv$$local_20$2;
             } else {
                 unreachable;
             });
             $hfs_next_122 = $licm_state_37.next;
         } else if ref.test "core:deflate//Part::Counted"($hfs_part_121) {
-            $mv$$vr_22$2 = local.tee $variant_payload_2(ref.cast "core:deflate//Part::Counted"($hfs_part_121).payload_0).0;
+            $mv$$local_20$2 = local.tee $variant_payload_2(ref.cast "core:deflate//Part::Counted"($hfs_part_121).payload_0).0;
             len_8 = $variant_payload_2.1;
             flags_9 = $variant_payload_2.2;
             $hfs_next_122 = local.tee at_10($hfs_next_122) + local.tee here(select i32(len_8 < $hfs_next_122, len_8, local.tee $hfs_next_122($licm_end_39 - at_10)));
             if here < len_8 {
-                self.part = struct.new "core:deflate//Part::Counted" { discriminant: 2, payload_0: struct.new "tuple//[u8, i32, u8]" { 0: $mv$$vr_22$2, 1: len_8 - here, 2: flags_9 } };
+                self.part = struct.new "core:deflate//Part::Counted" { discriminant: 2, payload_0: struct.new "tuple//[u8, i32, u8]" { 0: $mv$$local_20$2, 1: len_8 - here, 2: flags_9 } };
                 $licm_state_37.next = $hfs_next_122;
                 self.checksum = $hfs_checksum_123;
                 self.total = $hfs_total_124;
@@ -8586,10 +8619,10 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
             $licm_state_37.next = $hfs_next_122;
             self.checksum = $hfs_checksum_123;
             self.total = $hfs_total_124;
-            "core:deflate/core:deflate/InflateStream::keep_field"(self.keeps_header, self.header, input, $mv$$vr_22$2, at_10, len_8);
+            "core:deflate/core:deflate/InflateStream::keep_field"(self.keeps_header, self.header, input, $mv$$local_20$2, at_10, len_8);
             $hfs_part_121 = struct.new "core:deflate//Part::Fields" { discriminant: 1, payload_0: flags_9 };
         } else if ref.test "core:deflate//Part::Terminated"($hfs_part_121) {
-            $mv$$vr_22$2 = local.tee $variant_payload_1(ref.cast "core:deflate//Part::Terminated"($hfs_part_121).payload_0).0;
+            $mv$$local_20$2 = local.tee $variant_payload_1(ref.cast "core:deflate//Part::Terminated"($hfs_part_121).payload_0).0;
             len_8 = $variant_payload_1.1;
             at_10 = local.tee flags_9($hfs_next_122);
             $hfs_next_122 = $licm_block_119.ptr;
@@ -8617,19 +8650,19 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
             $licm_state_37.next = $hfs_next_122;
             self.checksum = $hfs_checksum_123;
             self.total = $hfs_total_124;
-            "core:deflate/core:deflate/InflateStream::keep_field"(self.keeps_header, self.header, input, $mv$$vr_22$2, flags_9, at_10 - flags_9);
+            "core:deflate/core:deflate/InflateStream::keep_field"(self.keeps_header, self.header, input, $mv$$local_20$2, flags_9, at_10 - flags_9);
             $hfs_part_121 = struct.new "core:deflate//Part::Fields" { discriminant: 1, payload_0: len_8 };
         } else if $hfs_part_121.discriminant == 4 {
             $hfs_next_122 = $licm_len_50;
             self.part = $hfs_part_121;
             self.checksum = $hfs_checksum_123;
             self.total = $hfs_total_124;
-            multivalue_bind [$mv$$vr_22$2, len_8] = "core:deflate/core:deflate/InflateStream::decode_blocks$sroa[return]"(self, input);
+            multivalue_bind [$mv$$local_20$2, len_8] = "core:deflate/core:deflate/InflateStream::decode_blocks$sroa[return]"(self, input);
             $licm_block_119 = input.block;
             $licm_len_120 = input.len;
             $hfs_checksum_123 = "core:deflate/extend_checksum"($licm_format_38, $hfs_checksum_123, $licm_bytes_49, $hfs_next_122, local.tee flags_9(local.tee $licm_len_50($licm_output_48.len) - $hfs_next_122));
             $hfs_total_124 = $hfs_total_124 + flags_9;
-            if $mv$$vr_22$2 == 0 {
+            if $mv$$local_20$2 == 0 {
                 $hfs_next_122 = 0;
                 len_8 = 0;
             } else {
@@ -8653,7 +8686,7 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
         } else if $hfs_part_121.discriminant == 5 {
             $fused_$inline_core_deflate_InflateStream__check_trailer_sroa_return__0: block {
                 if $licm_format_38 == 1 {
-                    if @unlikely(($licm_end_39 - local.tee $mv$$vr_22$2($hfs_next_122)) < 4) {
+                    if @unlikely(($licm_end_39 - local.tee $mv$$local_20$2($hfs_next_122)) < 4) {
                         cold_path;
                         cold_path;
                         self.part = $hfs_part_121;
@@ -8661,17 +8694,17 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
                         self.total = $hfs_total_124;
                         return 1, 13;
                     }
-                    $hfs_next_122 = $mv$$vr_22$2 + 4;
-                    if @unlikely(((0 <= $mv$$vr_22$2) & ($mv$$vr_22$2 <= local.tee len_8($licm_len_120 - 4))) == 0) {
+                    $hfs_next_122 = $mv$$local_20$2 + 4;
+                    if @unlikely(((0 <= $mv$$local_20$2) & ($mv$$local_20$2 <= local.tee len_8($licm_len_120 - 4))) == 0) {
                         cold_path;
                         self.part = $hfs_part_121;
                         $licm_state_37.next = $hfs_next_122;
                         self.checksum = $hfs_checksum_123;
                         self.total = $hfs_total_124;
-                        "core:linear/core:linear/LinearArray<u8>::load_at<u32>$contract_report0"($mv$$vr_22$2, len_8, $licm_len_120, 4, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:3476"), used: 17 });
+                        "core:linear/core:linear/LinearArray<u8>::load_at<u32>$contract_report0"($mv$$local_20$2, len_8, $licm_len_120, 4, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:3476"), used: 17 });
                         unreachable;
                     }
-                    if @unlikely($hfs_checksum_123 != ((((local.tee $mv$$vr_22$2(builtin::load_i32($licm_block_119.ptr + $mv$$vr_22$2)) << 24) | (($mv$$vr_22$2 & 65280) << 8)) | (($mv$$vr_22$2 >>u 8) & 65280)) | ($mv$$vr_22$2 >>u 24))) {
+                    if @unlikely($hfs_checksum_123 != ((((local.tee $mv$$local_20$2(builtin::load_i32($licm_block_119.ptr + $mv$$local_20$2)) << 24) | (($mv$$local_20$2 & 65280) << 8)) | (($mv$$local_20$2 >>u 8) & 65280)) | ($mv$$local_20$2 >>u 24))) {
                         cold_path;
                         self.part = $hfs_part_121;
                         $licm_state_37.next = $hfs_next_122;
@@ -8682,7 +8715,7 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
                     break $fused_$inline_core_deflate_InflateStream__check_trailer_sroa_return__0;
                 } else {
                 }
-                if @unlikely(($licm_end_39 - local.tee $mv$$vr_22$2($hfs_next_122)) < 8) {
+                if @unlikely(($licm_end_39 - local.tee $mv$$local_20$2($hfs_next_122)) < 8) {
                     cold_path;
                     cold_path;
                     self.part = $hfs_part_121;
@@ -8691,17 +8724,17 @@ fn "core:deflate/core:deflate/InflateStream::decode_parts$sroa[return]"(self, in
                     self.total = $hfs_total_124;
                     return 1, 13;
                 }
-                $hfs_next_122 = $mv$$vr_22$2 + 8;
-                if @unlikely(((0 <= $mv$$vr_22$2) & ($mv$$vr_22$2 <= local.tee len_8($licm_len_120 - 8))) == 0) {
+                $hfs_next_122 = $mv$$local_20$2 + 8;
+                if @unlikely(((0 <= $mv$$local_20$2) & ($mv$$local_20$2 <= local.tee len_8($licm_len_120 - 8))) == 0) {
                     cold_path;
                     self.part = $hfs_part_121;
                     $licm_state_37.next = $hfs_next_122;
                     self.checksum = $hfs_checksum_123;
                     self.total = $hfs_total_124;
-                    "core:linear/core:linear/LinearArray<u8>::load_at<u32>$contract_report0"($mv$$vr_22$2, len_8, $licm_len_120, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:3476"), used: 17 });
+                    "core:linear/core:linear/LinearArray<u8>::load_at<u32>$contract_report0"($mv$$local_20$2, len_8, $licm_len_120, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:3476"), used: 17 });
                     unreachable;
                 }
-                if @unlikely($hfs_checksum_123 != builtin::i32_wrap_i64(local.tee $fused_slot_53(builtin::load_i64($licm_block_119.ptr + $mv$$vr_22$2)))) {
+                if @unlikely($hfs_checksum_123 != builtin::i32_wrap_i64(local.tee $fused_slot_53(builtin::load_i64($licm_block_119.ptr + $mv$$local_20$2)))) {
                     cold_path;
                     self.part = $hfs_part_121;
                     $licm_state_37.next = $hfs_next_122;
@@ -8920,142 +8953,145 @@ fn "core:deflate/core:deflate/InflateStream::keep_field"($mv$self$keeps_header, 
 }
 
 fn "core:deflate/core:deflate/InflateStream::decode_blocks$sroa[return]"(self, input) {
-    let $hfs_next_82: i32;
+    let $hfs_next_83: i32;
     let $mv$opened$2: "core:deflate//enum:DeflateError";
-    let $hfs_last_block_85: bool;
-    let $hfs_bits_84: i32;
-    let $hfs_len_86: i32;
-    let $licm_end_35: i32;
-    let $v_5_46: i32;
-    let self_75: i32;
-    let $licm_max_79: i32;
-    let $licm_state_33: ref null "core:deflate//InflateState";
-    let $hfs_block_81: ref "core:deflate//OpenBlock";
-    let $licm_output_34: ref null "core:deflate//Output";
-    let $hfs_hold_83: u64;
-    let $licm_bytes_80: ref null "core:linear//LinearArray<u8>";
+    let $hfs_bits_85: i32;
+    let $hfs_last_block_86: bool;
+    let $hfs_len_87: i32;
+    let $licm_end_36: i32;
+    let $v_5_47: i32;
+    let self_76: i32;
+    let $licm_max_80: i32;
+    let $licm_state_34: ref null "core:deflate//InflateState";
+    let $hfs_block_82: ref "core:deflate//OpenBlock";
+    let $licm_output_35: ref null "core:deflate//Output";
+    let $hfs_hold_84: u64;
+    let $licm_bytes_81: ref null "core:linear//LinearArray<u8>";
+    let $local_15: ref "core:prelude/option.wado//Result<[bool,core:prelude/option.wado/Option<i32>],core:deflate/DeflateError>";
     let stored: ref "core:prelude/option.wado//Option<i32>";
-    let $local_15: ref "tuple//[bool, core:prelude/option.wado/Option<i32>]";
+    let $local_16: ref "tuple//[bool, core:prelude/option.wado/Option<i32>]";
     let $mv$opened$1: ref null "tuple//[bool, core:prelude/option.wado/Option<i32>]";
-    $licm_state_33 = self.state;
-    $licm_output_34 = self.output;
-    $licm_end_35 = $licm_state_33.end;
-    $licm_max_79 = $licm_output_34.max;
-    $licm_bytes_80 = $licm_output_34.bytes;
-    $hfs_block_81 = self.block;
-    $hfs_next_82 = $licm_state_33.next;
-    $hfs_hold_83 = $licm_state_33.hold;
-    $hfs_bits_84 = $licm_state_33.bits;
-    $hfs_last_block_85 = self.last_block;
-    $hfs_len_86 = $licm_output_34.len;
+    $licm_state_34 = self.state;
+    $licm_output_35 = self.output;
+    $licm_end_36 = $licm_state_34.end;
+    $licm_max_80 = $licm_output_35.max;
+    $licm_bytes_81 = $licm_output_35.bytes;
+    $hfs_block_82 = self.block;
+    $hfs_next_83 = $licm_state_34.next;
+    $hfs_hold_84 = $licm_state_34.hold;
+    $hfs_bits_85 = $licm_state_34.bits;
+    $hfs_last_block_86 = self.last_block;
+    $hfs_len_87 = $licm_output_35.len;
     l1372: loop {
-        if $hfs_block_81.discriminant == 0 {
-            self.block = $hfs_block_81;
-            self.last_block = $hfs_last_block_85;
-            multivalue_bind [$hfs_last_block_85, $mv$opened$1, $mv$opened$2] = "core:deflate/open_block$sroa[return]"($licm_state_33, input);
-            if $hfs_last_block_85 == 1 {
+        if $hfs_block_82.discriminant == 0 {
+            self.block = $hfs_block_82;
+            self.last_block = $hfs_last_block_86;
+            multivalue_bind [$hfs_last_block_86, $mv$opened$1, $mv$opened$2] = "core:deflate/open_block$sroa[return]"($licm_state_34, input);
+            if $hfs_last_block_86 == 1 {
             } else {
-                $hfs_next_82 = $licm_state_33.next;
-                $hfs_hold_83 = $licm_state_33.hold;
-                $hfs_bits_84 = $licm_state_33.bits;
+                $hfs_next_83 = $licm_state_34.next;
+                $hfs_hold_84 = $licm_state_34.hold;
+                $hfs_bits_85 = $licm_state_34.bits;
             }
-            $hfs_last_block_85 = local.tee $local_15((if @likely($hfs_last_block_85 == 0) -> ref "tuple//[bool, core:prelude/option.wado/Option<i32>]" {
-                ref.as_non_null($mv$opened$1);
-            } else if @likely($hfs_last_block_85 == 1) -> ref "tuple//[bool, core:prelude/option.wado/Option<i32>]" {
-                cold_path;
-                cold_path;
-                $licm_state_33.next = $hfs_next_82;
-                $licm_state_33.hold = $hfs_hold_83;
-                $licm_state_33.bits = $hfs_bits_84;
-                return 1, $mv$opened$2;
+            $hfs_last_block_86 = local.tee $local_16((if @likely(ref.test "core:prelude/option.wado//Result<[bool,core:prelude/option.wado/Option<i32>],core:deflate/DeflateError>::Ok"(local.tee $local_15((if $hfs_last_block_86 == 0 -> ref "core:prelude/option.wado//Result<[bool,core:prelude/option.wado/Option<i32>],core:deflate/DeflateError>" {
+                struct.new "core:prelude/option.wado//Result<[bool,core:prelude/option.wado/Option<i32>],core:deflate/DeflateError>::Ok" { discriminant: 0, payload_0: ref.as_non_null($mv$opened$1) };
             } else {
-                unreachable;
+                struct.new "core:prelude/option.wado//Result<[bool,core:prelude/option.wado/Option<i32>],core:deflate/DeflateError>::Err" { discriminant: 1, payload_0: $mv$opened$2 };
+            })))) -> ref "tuple//[bool, core:prelude/option.wado/Option<i32>]" {
+                ref.cast "core:prelude/option.wado//Result<[bool,core:prelude/option.wado/Option<i32>],core:deflate/DeflateError>::Ok"($local_15).payload_0;
+            } else {
+                $licm_end_36 = ref.cast "core:prelude/option.wado//Result<[bool,core:prelude/option.wado/Option<i32>],core:deflate/DeflateError>::Err"($local_15).payload_0;
+                cold_path;
+                $licm_state_34.next = $hfs_next_83;
+                $licm_state_34.hold = $hfs_hold_84;
+                $licm_state_34.bits = $hfs_bits_85;
+                return 1, $licm_end_36;
             })).0;
-            $hfs_block_81 = (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee stored($local_15.1)) -> ref "core:deflate//OpenBlock" {
+            $hfs_block_82 = (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee stored($local_16.1)) -> ref "core:deflate//OpenBlock" {
                 struct.new "core:deflate//OpenBlock::Stored" { discriminant: 1, payload_0: ref.cast "core:prelude/option.wado//Option<i32>::Some"(stored).payload_0 };
             } else {
                 global:core:builtin::$shared$core:deflate//OpenBlock$10;
             });
-            $licm_state_33.next = $hfs_next_82;
-            $licm_state_33.hold = $hfs_hold_83;
-            continue l1372: $licm_state_33.bits = $hfs_bits_84;
-        } else if ref.test "core:deflate//OpenBlock::Stored"($hfs_block_81) {
-            if @unlikely(local.tee $mv$opened$2(select i32($hfs_bits_84 < $mv$opened$2, local.tee $hfs_bits_84(ref.cast "core:deflate//OpenBlock::Stored"($hfs_block_81).payload_0), local.tee $mv$opened$2($licm_end_35 - $hfs_next_82))) > ($licm_max_79 - $hfs_len_86)) {
+            $licm_state_34.next = $hfs_next_83;
+            $licm_state_34.hold = $hfs_hold_84;
+            continue l1372: $licm_state_34.bits = $hfs_bits_85;
+        } else if ref.test "core:deflate//OpenBlock::Stored"($hfs_block_82) {
+            if @unlikely(local.tee $mv$opened$2(select i32($hfs_bits_85 < $mv$opened$2, local.tee $hfs_bits_85(ref.cast "core:deflate//OpenBlock::Stored"($hfs_block_82).payload_0), local.tee $mv$opened$2($licm_end_36 - $hfs_next_83))) > ($licm_max_80 - $hfs_len_87)) {
                 cold_path;
                 cold_path;
-                self.block = $hfs_block_81;
-                self.last_block = $hfs_last_block_85;
+                self.block = $hfs_block_82;
+                self.last_block = $hfs_last_block_86;
                 return 1, 11;
             }
-            if @unlikely(($licm_bytes_80.len - $hfs_len_86) < $mv$opened$2) {
+            if @unlikely(($licm_bytes_81.len - $hfs_len_87) < $mv$opened$2) {
                 cold_path;
-                self.block = $hfs_block_81;
-                self.last_block = $hfs_last_block_85;
-                "core:deflate/core:deflate/Output::reserve$cold0"($licm_output_34, $mv$opened$2);
+                self.block = $hfs_block_82;
+                self.last_block = $hfs_last_block_86;
+                "core:deflate/core:deflate/Output::reserve$cold0"($licm_output_35, $mv$opened$2);
             }
             if @unlikely(0 > $mv$opened$2) {
                 cold_path;
-                self.block = $hfs_block_81;
-                self.last_block = $hfs_last_block_85;
+                self.block = $hfs_block_82;
+                self.last_block = $hfs_last_block_86;
                 "core:linear/core:linear/LinearArray<u8>::copy_from$contract_report0"($mv$opened$2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1166"), used: 17 });
                 unreachable;
             }
-            if @unlikely(((0 <= $hfs_len_86) & ($hfs_len_86 <= local.tee $v_5_46(local.tee self_75($licm_bytes_80.len) - $mv$opened$2))) == 0) {
+            if @unlikely(((0 <= $hfs_len_87) & ($hfs_len_87 <= local.tee $v_5_47(local.tee self_76($licm_bytes_81.len) - $mv$opened$2))) == 0) {
                 cold_path;
-                self.block = $hfs_block_81;
-                self.last_block = $hfs_last_block_85;
-                "core:linear/core:linear/LinearArray<u8>::copy_from$contract_report1"($hfs_len_86, $v_5_46, self_75, $mv$opened$2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1166"), used: 17 });
+                self.block = $hfs_block_82;
+                self.last_block = $hfs_last_block_86;
+                "core:linear/core:linear/LinearArray<u8>::copy_from$contract_report1"($hfs_len_87, $v_5_47, self_76, $mv$opened$2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1166"), used: 17 });
                 unreachable;
             }
-            if @unlikely(((0 <= $hfs_next_82) & ($hfs_next_82 <= local.tee $v_5_46(local.tee self_75(input.len) - $mv$opened$2))) == 0) {
+            if @unlikely(((0 <= $hfs_next_83) & ($hfs_next_83 <= local.tee $v_5_47(local.tee self_76(input.len) - $mv$opened$2))) == 0) {
                 cold_path;
-                self.block = $hfs_block_81;
-                self.last_block = $hfs_last_block_85;
-                "core:linear/core:linear/LinearArray<u8>::copy_from$contract_report2"($hfs_next_82, $v_5_46, self_75, $mv$opened$2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1166"), used: 17 });
+                self.block = $hfs_block_82;
+                self.last_block = $hfs_last_block_86;
+                "core:linear/core:linear/LinearArray<u8>::copy_from$contract_report2"($hfs_next_83, $v_5_47, self_76, $mv$opened$2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1166"), used: 17 });
                 unreachable;
             }
-            builtin::memory_copy($licm_bytes_80.block.ptr + $hfs_len_86, input.block.ptr + $hfs_next_82, $mv$opened$2);
-            $hfs_len_86 = $hfs_len_86 + $mv$opened$2;
-            $hfs_next_82 = $hfs_next_82 + $mv$opened$2;
-            if $mv$opened$2 < $hfs_bits_84 {
-                self.block = struct.new "core:deflate//OpenBlock::Stored" { discriminant: 1, payload_0: $hfs_bits_84 - $mv$opened$2 };
-                $licm_state_33.next = $hfs_next_82;
-                self.last_block = $hfs_last_block_85;
-                $licm_output_34.len = $hfs_len_86;
+            builtin::memory_copy($licm_bytes_81.block.ptr + $hfs_len_87, input.block.ptr + $hfs_next_83, $mv$opened$2);
+            $hfs_len_87 = $hfs_len_87 + $mv$opened$2;
+            $hfs_next_83 = $hfs_next_83 + $mv$opened$2;
+            if $mv$opened$2 < $hfs_bits_85 {
+                self.block = struct.new "core:deflate//OpenBlock::Stored" { discriminant: 1, payload_0: $hfs_bits_85 - $mv$opened$2 };
+                $licm_state_34.next = $hfs_next_83;
+                self.last_block = $hfs_last_block_86;
+                $licm_output_35.len = $hfs_len_87;
                 return 1, 13;
             }
         } else {
-            self.block = $hfs_block_81;
-            self.last_block = $hfs_last_block_85;
-            multivalue_bind [$hfs_next_82, $hfs_bits_84] = "core:deflate/inflate_codes$sroa[return]"($licm_state_33, input, $licm_output_34);
-            if @likely($hfs_next_82 == 0) {
-            } else if @likely($hfs_next_82 == 1) {
+            self.block = $hfs_block_82;
+            self.last_block = $hfs_last_block_86;
+            multivalue_bind [$hfs_next_83, $hfs_bits_85] = "core:deflate/inflate_codes$sroa[return]"($licm_state_34, input, $licm_output_35);
+            if @likely($hfs_next_83 == 0) {
+            } else if @likely($hfs_next_83 == 1) {
                 cold_path;
                 cold_path;
-                return 1, $hfs_bits_84;
+                return 1, $hfs_bits_85;
             } else {
                 unreachable;
             }
-            $hfs_next_82 = $licm_state_33.next;
-            $hfs_len_86 = $licm_output_34.len;
+            $hfs_next_83 = $licm_state_34.next;
+            $hfs_len_87 = $licm_output_35.len;
         }
-        $hfs_block_81 = global:core:builtin::$shared$core:deflate//OpenBlock$4;
-        if $hfs_last_block_85 {
-            $licm_end_35 = local.tee $hfs_bits_84($licm_state_33.bits) & 7;
-            $hfs_hold_83 = $licm_state_33.hold >>u builtin::i64_extend_i32_s($licm_end_35);
-            $hfs_bits_84 = $hfs_bits_84 - $licm_end_35;
+        $hfs_block_82 = global:core:builtin::$shared$core:deflate//OpenBlock$4;
+        if $hfs_last_block_86 {
+            $licm_end_36 = local.tee $hfs_bits_85($licm_state_34.bits) & 7;
+            $hfs_hold_84 = $licm_state_34.hold >>u builtin::i64_extend_i32_s($licm_end_36);
+            $hfs_bits_85 = $hfs_bits_85 - $licm_end_36;
             self.block = global:core:builtin::$shared$core:deflate//OpenBlock$4;
-            $licm_state_33.next = $hfs_next_82;
-            $licm_state_33.hold = $hfs_hold_83;
-            $licm_state_33.bits = $hfs_bits_84;
-            self.last_block = $hfs_last_block_85;
-            $licm_output_34.len = $hfs_len_86;
+            $licm_state_34.next = $hfs_next_83;
+            $licm_state_34.hold = $hfs_hold_84;
+            $licm_state_34.bits = $hfs_bits_85;
+            self.last_block = $hfs_last_block_86;
+            $licm_output_35.len = $hfs_len_87;
             return 0, 0;
         }
-        $licm_state_33.next = $hfs_next_82;
-        $hfs_hold_83 = $licm_state_33.hold;
-        $hfs_bits_84 = $licm_state_33.bits;
-        $licm_output_34.len = $hfs_len_86;
+        $licm_state_34.next = $hfs_next_83;
+        $hfs_hold_84 = $licm_state_34.hold;
+        $hfs_bits_85 = $licm_state_34.bits;
+        $licm_output_35.len = $hfs_len_87;
         continue l1372;
     };
 }
@@ -9903,32 +9939,6 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelud
     return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/option.wado/$template_segment$core:prelude/option.wado/$tmpl$ed6d1e6920e9a5de"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2, 2 * self)).repr, $mv$t$s0.used);
 }
 
-fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
-    let is_negative: bool;
-    let tens: i32;
-    let pair: i32;
-    let x: i64;
-    let q: u64;
-    let arr: ref Array<u8>;
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, builtin::array_new<u8>(0), 0, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
-    arr = f.buf.repr;
-    self = is_negative + self;
-    b1504: block {
-        l1505: loop {
-            break_if b1504 (self - is_negative) < 2;
-            tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
-            builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
-            builtin::array_set<u8>(arr, self - 2, 48 + tens);
-            self = self - 2;
-            x = q;
-            continue l1505;
-        };
-    };
-    if self > is_negative {
-        builtin::array_set<u8>(arr, is_negative, 48 + builtin::i32_wrap_i64(x %u 10_i64));
-    }
-}
-
 fn "core:prelude/traits.wado/core:deflate/DeflateError^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]"(self, f) {
     let $sroa_$sroa_$tuple_0_0_259_case_name_275: ref "core:prelude/string.wado//String";
     let $sroa_$sroa_$tuple_0_1_260_case_name_277: ref "core:prelude/string.wado//String";
@@ -10048,11 +10058,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_repr_32 = self.repr;
     $licm_arith_33 = c <u 128;
     $hfs_used_35 = self.used;
-    b1522: block {
-        l1523: loop {
+    b1519: block {
+        l1520: loop {
             if i >= n {
                 self.used = $hfs_used_35;
-                break b1522;
+                break b1519;
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -10076,7 +10086,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 $hfs_used_35 = $hfs_used_35 + "core:prelude/string.wado/encode_char"($licm_repr_32, $hfs_used_35, c);
             };
             i = i + 1;
-            continue l1523;
+            continue l1520;
         };
     };
 }
@@ -10087,6 +10097,32 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
     }));
+}
+
+fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
+    let is_negative: bool;
+    let tens: i32;
+    let pair: i32;
+    let x: i64;
+    let q: u64;
+    let arr: ref Array<u8>;
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, builtin::array_new<u8>(0), 0, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
+    arr = f.buf.repr;
+    self = is_negative + self;
+    b1526: block {
+        l1527: loop {
+            break_if b1526 (self - is_negative) < 2;
+            tens = local.tee pair(builtin::i32_wrap_i64(x - (local.tee q(x /u 100_i64) * 100_i64))) / 10;
+            builtin::array_set<u8>(arr, self - 1, (48 + pair) - (tens * 10));
+            builtin::array_set<u8>(arr, self - 2, 48 + tens);
+            self = self - 2;
+            x = q;
+            continue l1527;
+        };
+    };
+    if self > is_negative {
+        builtin::array_set<u8>(arr, is_negative, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    }
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix$specialized0"($mv$bytes$repr, $mv$bytes$end) {

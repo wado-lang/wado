@@ -1,0 +1,39 @@
+// A closure reading a lent name copies what it names, and the copy is elided
+// where the closure is done before anything writes the place.
+struct Set {
+    items: List<i32>,
+    n: i32,
+}
+
+impl Set {
+    fn at(&self, i: i32) -> i32 {
+        return self.items[i];
+    }
+
+    fn sum_picked(&self) -> i32 {
+        return (0..<2).into_iter().map(|i| self.at(i)).fold(0, &|a, b| a + b);
+    }
+}
+
+fn sum_bound(s: &mut Set) -> i32 {
+    let at = |i: i32| s.at(i);
+    let total = at(0) + at(1);
+    s.n += 1;
+    return total;
+}
+
+test {
+    let mut s = Set { items: [1, 2], n: 0 };
+    assert sum_bound(&mut s) == 3;
+    assert s.sum_picked() == 3;
+    assert s.n == 1;
+}
+
+__DATA__
+{
+    "test": {},
+    "wir_not_expect:O0": ["value_copy$./closure_called_in_place_copies_nothing.wado/Set"],
+    "wir_contrast": {"O0": [
+        {"    s.n += 1;\n    return total;": "    s.n += 1;\n    return total + at(0);"}
+    ]}
+}
