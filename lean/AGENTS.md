@@ -24,8 +24,11 @@ on the definitions and proofs here, and what gets past it.
 - After changing a definition the oracle runs, run
   `mise run lean-oracle-deflate` and refresh the speed table in the README.
 - After changing `Wado/Prelude.lean` or `wado-compiler/src/lean.rs`, run
-  `mise run lean-translate`. A pull request's CI runs no Lean; the nightly
-  `Lean` workflow does.
+  `mise run lean-translate`.
+- A pull request's CI runs no Lean, and does not start to: the nightly `Lean`
+  workflow does. A change that breaks a proof is found and fixed within a day,
+  and a broken proof does not mean a broken Wado, so a gate on every pull
+  request would cost more time than it saves.
 - `lake env lean <file>` reads the `.olean` files `lake build` wrote for the
   modules it imports. Run `lake build` after editing an imported module, or the
   check reports names that are stale or unknown.

@@ -92,7 +92,7 @@ theorem new_raw_ok (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} 
     ⟨0, 0, Zlib.Resume.rest, rfl, ⟨rfl, rfl, rfl, ⟨⟨_, rfl, by simp⟩, ⟨_, rfl, by simp⟩⟩⟩,
       (fun h => by cases h), by simp [FitsIn], Nat.le_refl _, by decide, rfl,
       fun more => by rw [ByteArray.empty_append]⟩,
-    hO⟩
+    hO, fun st h => by simp [Zlib.Resume.rest_run, bit] at h⟩
 
 /-- `InflateStream::new` opens a zlib stream paused before its header on no
 input, allowing a window of `2 ^ wb` bytes, its table block the one block it
