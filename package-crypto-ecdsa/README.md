@@ -6,7 +6,8 @@ the algorithm JOSE calls `ES256`.
 **P-256 is deprecated.** NIST disallows new signatures with it after December 31,
 2027 ([timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines)).
 Use this package only to talk to a service that accepts nothing newer. It is
-removed once Bluesky's OAuth, which requires `ES256`, accepts ML-DSA.
+removed once Skein can sign in to Bluesky with ML-DSA. Bluesky's OAuth requires
+`ES256` today.
 
 <!-- {"source": "./tests/readme_test.wado"} -->
 
