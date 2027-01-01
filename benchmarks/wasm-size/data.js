@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798813260662,
+  "lastUpdate": 1798814727254,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -109617,6 +109617,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5d735d9875f4188a11da9fa6ba41d471c85535cb"
         },
         "date": 1798813259572,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30359,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3ffba6627157e57fe55e985c5d289ff578f8cd6e",
+          "message": "Merge pull request #3480 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove streamed inflate for streams of any length",
+          "timestamp": "2027-01-01T13:39:31Z",
+          "tree_id": "8c4395949911f54ac5812a113bf979ecd569358a",
+          "url": "https://github.com/wado-lang/wado/commit/3ffba6627157e57fe55e985c5d289ff578f8cd6e"
+        },
+        "date": 1798814726557,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
