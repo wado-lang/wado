@@ -2,10 +2,11 @@
 //! `TirOptVisitor` to mutate with change tracking. Plus a few shared TIR queries.
 
 use crate::flat_package::FlatPackage;
-use crate::hashmap::IndexSet;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::tir::{
     FunctionKind, MonomorphInfo, TirBlock, TirExpr, TirExprKind, TirFunction, TirGlobal, TirLocal,
     TirPattern, TirStmt, TirStmtKind, TirStruct, TirTypeParam, TirVariantDecl, TypeId,
+    capture_source_locals,
 };
 
 /// Trait for mutable traversal of TIR trees.
@@ -35,6 +36,14 @@ pub trait TirMutVisitor {
     fn visit_type_ids(&mut self, type_ids: &mut [TypeId]) {
         for type_id in type_ids {
             self.visit_type_id(type_id);
+        }
+    }
+
+    /// [`Self::walk_expr`], stopping at a closure body, whose locals and jumps
+    /// are its own frame's.
+    fn walk_expr_in_frame(&mut self, expr: &mut TirExpr) {
+        if !matches!(expr.kind, TirExprKind::Closure { .. }) {
+            self.walk_expr(expr);
         }
     }
 
@@ -1298,25 +1307,56 @@ struct Reads(IndexSet<u32>);
 
 impl TirRefVisitor for Reads {
     fn visit_expr(&mut self, expr: &TirExpr) {
-        if let TirExprKind::Local { index, .. } = &expr.kind {
-            self.0.insert(*index);
+        match &expr.kind {
+            TirExprKind::Local { index, .. } => {
+                self.0.insert(*index);
+            }
+            TirExprKind::Closure { captures, .. } => {
+                self.0.extend(capture_source_locals(captures));
+            }
+            _ => self.walk_expr(expr),
         }
-        self.walk_expr(expr);
     }
 }
 
-/// The locals `expr` reads.
+/// The locals of the frame at hand that `expr` names, those a closure captures
+/// included.
 pub fn mentioned_locals(expr: &TirExpr) -> IndexSet<u32> {
     let mut reads = Reads(IndexSet::default());
     reads.visit_expr(expr);
     reads.0
 }
 
-/// The locals `block` reads.
-pub fn mentioned_locals_in_block(block: &TirBlock) -> IndexSet<u32> {
+/// [`mentioned_locals`] over statements.
+pub fn mentioned_locals_in(stmts: &[TirStmt]) -> IndexSet<u32> {
     let mut reads = Reads(IndexSet::default());
-    reads.visit_block(block);
+    for stmt in stmts {
+        reads.visit_stmt(stmt);
+    }
     reads.0
+}
+
+/// Collects the locals a frame declares without a value, each with its type.
+#[derive(Default)]
+pub struct DeferredLocals(pub IndexMap<u32, TypeId>);
+
+impl TirRefVisitor for DeferredLocals {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        self.walk_expr_in_frame(expr);
+    }
+
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        if let TirStmtKind::Let {
+            local_index,
+            type_id,
+            value: None,
+            ..
+        } = stmt.kind
+        {
+            self.0.insert(local_index, type_id);
+        }
+        self.walk_stmt(stmt);
+    }
 }
 
 /// Shift every local index a namespace owns — reads, `Let`s and bindings — so

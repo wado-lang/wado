@@ -1307,7 +1307,7 @@ fn affine_fields(scrutinee: &TirExpr, fields: &[(u32, TypeId)], cx: &Cx) -> Vec<
 }
 
 /// `place = null`: what a move leaves in the place it moved out of.
-fn empty_place(place: TirExpr) -> TirStmt {
+pub(crate) fn empty_place(place: TirExpr) -> TirStmt {
     let null = TirExpr::new(TirExprKind::Null, place.type_id, synth_span());
     expr_stmt(assign(place, null))
 }
@@ -1619,6 +1619,18 @@ fn elab_walk_body(body: &mut TirBlock, lent: u32, cx: &mut Cx) {
     });
     let broken = cx.open_scope(Vec::new());
     cx.scopes[broken].walk = Some(lent);
+    // A turn that only hands its element on holds nothing once it has.
+    if given.is_some()
+        && let [turn] = &mut body.stmts[..]
+        && let TirStmtKind::Yield { value, leave } = &mut turn.kind
+        && let TirExprKind::Move { expr: element } = &mut value.kind
+        && local_index(element) == Some(lent)
+    {
+        *value = detached(element.take());
+        leave.stmts = cx.drop_scopes_from(0);
+        cx.scopes.pop();
+        return;
+    }
     cx.targets.push(BreakTarget {
         label: None,
         broken,

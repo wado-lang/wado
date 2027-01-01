@@ -1,0 +1,152 @@
+// A walk that calls itself drops what each call holds as the loop is left,
+// innermost first, and the body may give away or replace what stands around it.
+
+global mut LOG: String = "";
+
+affine struct Guard { n: i32 }
+
+impl Drop for Guard {
+    fn drop(self) { LOG.push_str(`d${self.n}`); }
+}
+
+fn down(n: i32) -> yield i32 {
+    let _own = Guard { n: 100 + n };
+    yield n;
+    if n > 0 {
+        for let m of down(n - 1) {
+            let _turn = Guard { n: 50 };
+            yield m;
+        }
+    }
+    LOG.push_str("e");
+}
+
+fn leave_at(k: i32) -> i32 {
+    let _around = Guard { n: 9 };
+    for let n of down(1) {
+        let _body = Guard { n: 3 };
+        LOG.push_str(`[${n}]`);
+        if n == k { return k; }
+    }
+    return -1;
+}
+
+test "walked to its end" {
+    LOG = "";
+    assert leave_at(5) == -1;
+    assert LOG == "[1]d3[0]d3d50ed100ed101d9";
+}
+
+test "left from inside" {
+    LOG = "";
+    assert leave_at(0) == 0;
+    assert LOG == "[1]d3[0]d3d50d100d101d9";
+}
+
+fn give(n: i32) -> yield Guard {
+    yield Guard { n };
+    if n > 1 { for let g of give(n - 1) { yield move g; } }
+}
+
+fn find(k: i32) -> Option<Guard> {
+    for let g of give(3) { if g.n == k { return Option::Some(move g); } }
+    return null;
+}
+
+fn hold(k: i32) {
+    let found = find(k).unwrap();
+    LOG.push_str(`[${found.n}]`);
+}
+
+test "each turn owns its element" {
+    LOG = "";
+    for let g of give(3) { LOG.push_str(`[${g.n}]`); if g.n == 2 { break; } }
+    assert LOG == "[3]d3[2]d2";
+    LOG = "";
+    hold(2);
+    assert LOG == "d3[2]d2";
+}
+
+fn plain(n: i32) -> yield i32 {
+    yield n;
+    if n > 0 { for let m of plain(n - 1) { yield m; } }
+}
+
+fn give_away(g: Guard) {
+    // The argument is read ahead of the first turn.
+    for let n of plain(g.n) {
+        if n == 1 { builtin::drop(move g); LOG.push_str("x"); return; }
+    }
+}
+
+test "the body gives away a value around it" {
+    LOG = "";
+    give_away(Guard { n: 2 });
+    assert LOG == "d2x";
+}
+
+fn replace(k: i32) -> Guard {
+    let mut held = Guard { n: 9 };
+    for let g of give(3) {
+        builtin::drop(move held);
+        held = move g;
+        if held.n == k { return move held; }
+    }
+    LOG.push_str("x");
+    return move held;
+}
+
+test "the body replaces a value around it" {
+    LOG = "";
+    assert replace(2).n == 2;
+    assert LOG == "d9d3d2";
+    LOG = "";
+    assert replace(0).n == 1;
+    assert LOG == "d9d3d2xd1";
+}
+
+fn set_alone(n: i32) {
+    let mut held: Guard;
+    for let m of plain(n) {
+        held = Guard { n: m };
+        if m == 1 { continue; }
+        LOG.push_str(`[${held.n}]`);
+    }
+    LOG.push_str("x");
+}
+
+test "the body sets a variable declared alone" {
+    LOG = "";
+    set_alone(2);
+    assert LOG == "[2]d2d1[0]xd0";
+}
+
+fn nested() {
+    let mut held = Option::Some(Guard { n: 90 });
+    for let a of plain(1) {
+        for let b of plain(1) {
+            held = Option::Some(Guard { n: a * 10 + b });
+            if a == b { break; }
+        }
+    }
+    LOG.push_str("x");
+}
+
+test "in a nest" {
+    LOG = "";
+    nested();
+    assert LOG == "d90d11d1xd0";
+}
+
+test "a resource" {
+    let [rx, tx] = Stream::<u8>::new();
+    let mut held = Option::Some(move rx);
+    let mut kept = move tx;
+    for let n of plain(2) {
+        if n == 1 { builtin::drop(move held); held = null; }
+        let [_, next] = Stream::<u8>::new();
+        kept = move next;
+    }
+    assert held matches { null };
+    builtin::drop(move kept);
+}

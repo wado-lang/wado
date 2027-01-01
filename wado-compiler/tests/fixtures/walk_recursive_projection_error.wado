@@ -1,0 +1,28 @@
+// A projection lends from inside a loop over a walk, but not over one that
+// calls itself: such a walk has no place to stop at while the lend lasts.
+
+struct Tree { value: i32, children: List<Tree> }
+
+impl Tree {
+    fn values(&self) -> yield &i32 {
+        yield &self.value;
+        for let child of &self.children {
+            for let v of child.values() { yield &v; }
+        }
+    }
+
+    fn first(&self) -> &i32 {
+        found: {
+            for let v of self.values() { yield &v; break found; }
+            yield &self.value;
+        }
+    }
+}
+
+test { assert (Tree { value: 1, children: [] }).first() == 1; }
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":16:42: analysis error: a projection cannot `yield` from a loop over a walk that calls itself"
+}

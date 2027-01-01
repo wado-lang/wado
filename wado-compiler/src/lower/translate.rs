@@ -26,7 +26,7 @@ use crate::lower::plan::{LowerPlan, closure, value_copy};
 use crate::name::{LocalMethodName, minted_name};
 use crate::synthesis::common::builtin_call;
 use crate::tir::reinterpret;
-use crate::tir_place::strip_casts;
+use crate::tir_place::{local_index, strip_casts};
 use cranelift_entity::EntityRef;
 
 use crate::compiler_item::{CompilerItem, SeqField};
@@ -38,7 +38,7 @@ use crate::name::{FunctionId, variant_tag_helper_name};
 use crate::nir::{
     FuncCell, FuncId, FuncRef, NirEnum, NirEnumCase, NirField, NirFlags, NirFlagsMember,
     NirFunction, NirGlobal, NirLiteralPattern, NirLocal, NirParam, NirSignature, NirStruct,
-    NirTest, NirTypeParam, NirVariantCase, NirVariantDecl,
+    NirTest, NirTypeParam, NirUnaryOp, NirVariantCase, NirVariantDecl,
 };
 use crate::nir_arena::{
     ArenaCallArg, ArenaStructField, ArenaStructPatternField, ArmData, BlockId, BlockNode, Body,
@@ -59,7 +59,7 @@ use crate::tir::{
     TirStructPatternField, TirTest, TirTypeParam, TirUnaryOp, TirVariantCase, TirVariantDecl,
     receiver_value, struct_fields,
 };
-use crate::tir_visitor::TirRefVisitor;
+use crate::tir_visitor::{DeferredLocals, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::{nir, tir};
@@ -403,26 +403,31 @@ impl BoxedLocals {
     }
 }
 
+/// The local `expr` asks [`Intrinsic::IsMoved`] of.
+fn tested_local(expr: &TirExpr) -> Option<u32> {
+    match &expr.kind {
+        TirExprKind::Call { func, args, .. } if func.is_intrinsic(Intrinsic::IsMoved) => {
+            local_index(&args[0].expr)
+        }
+        _ => None,
+    }
+}
+
 /// The locals declared without a value that an assignment writing in place
-/// replaces whole, or that live in a cell.
-fn guarded_locals(func: &TirFunction, boxed: impl Fn(u32, tir::TypeId) -> bool) -> IndexSet<u32> {
+/// replaces whole, that live in a cell, or that something asks whether they
+/// hold a value. A move empties an affine local past its first assignment, so
+/// what one holds answers that itself.
+fn guarded_locals(
+    func: &TirFunction,
+    boxed: impl Fn(u32, tir::TypeId) -> bool,
+    affine: impl Fn(tir::TypeId) -> bool,
+) -> IndexSet<u32> {
+    #[derive(Default)]
     struct Scan {
-        deferred: IndexMap<u32, tir::TypeId>,
         replaced: IndexSet<u32>,
+        tested: IndexSet<u32>,
     }
     impl TirRefVisitor for Scan {
-        fn visit_stmt(&mut self, stmt: &TirStmt) {
-            if let TirStmtKind::Let {
-                local_index,
-                type_id,
-                value: None,
-                ..
-            } = &stmt.kind
-            {
-                self.deferred.insert(*local_index, *type_id);
-            }
-            self.walk_stmt(stmt);
-        }
         fn visit_expr(&mut self, expr: &TirExpr) {
             if let TirExprKind::Assign { target, .. } = &expr.kind
                 && let TirExprKind::Local { index, .. } = target.kind
@@ -430,20 +435,26 @@ fn guarded_locals(func: &TirFunction, boxed: impl Fn(u32, tir::TypeId) -> bool) 
             {
                 self.replaced.insert(index);
             }
+            self.tested.extend(tested_local(expr));
             self.walk_expr_in_frame(expr);
         }
     }
     let Some(body) = &func.body else {
         return IndexSet::default();
     };
-    let mut scan = Scan {
-        deferred: IndexMap::default(),
-        replaced: IndexSet::default(),
-    };
+    let mut deferred = DeferredLocals::default();
+    deferred.visit_block(body);
+    if deferred.0.is_empty() {
+        return IndexSet::default();
+    }
+    let mut scan = Scan::default();
     scan.visit_block(body);
-    scan.deferred
-        .into_iter()
-        .filter(|&(local, ty)| scan.replaced.contains(&local) || boxed(local, ty))
+    (deferred.0.into_iter())
+        .filter(|&(local, ty)| {
+            scan.replaced.contains(&local)
+                || boxed(local, ty)
+                || (scan.tested.contains(&local) && !affine(ty))
+        })
         .map(|(local, _)| local)
         .collect()
 }
@@ -599,11 +610,15 @@ impl<'a, 'p> FunctionTranslator<'a, 'p> {
                 .body
                 .as_ref()
                 .is_some_and(|b| !value_copy::last_use::has_unsupported_form(b));
-        let guarded_locals = guarded_locals(func, |local, ty| {
-            boxed_locals
-                .box_of_value(local, ty, &base.type_table.borrow())
-                .is_some()
-        });
+        let guarded_locals = guarded_locals(
+            func,
+            |local, ty| {
+                boxed_locals
+                    .box_of_value(local, ty, &base.type_table.borrow())
+                    .is_some()
+            },
+            |ty| base.type_table.borrow().holds_affine_resource(ty),
+        );
         let share_eligible_locals = ownership.share_eligible;
         let moves = ownership.move_eligible;
         let moved = if needs_copy_analysis {
@@ -1683,21 +1698,37 @@ impl FunctionTranslator<'_, '_> {
         vec![self.convert_stmt(stmt), declare]
     }
 
+    fn flag_read(&self, flag: u32, span: Span) -> ExprId {
+        self.alloc_expr(
+            ExprKind::Local {
+                index: flag,
+                name: minted_name("assigned", flag),
+            },
+            TypeTable::BOOL,
+            span,
+        )
+    }
+
+    /// Whether a guarded local holds nothing, where `expr` asks that of one
+    /// that no move empties.
+    fn guarded_test(&self, expr: &TirExpr) -> Option<ExprKind> {
+        let flag = *self.assigned_flags.borrow().get(&tested_local(expr)?)?;
+        let TirExprKind::Call { args, .. } = &expr.kind else {
+            unreachable!("`tested_local` reads a call")
+        };
+        let type_table = self.base.type_table.borrow();
+        (!type_table.holds_affine_resource(args[0].expr.type_id)).then(|| ExprKind::Unary {
+            op: NirUnaryOp::Not,
+            expr: self.flag_read(flag, expr.span).into(),
+        })
+    }
+
     /// A whole assignment to a guarded local, wherever it sits: it stores and
     /// raises the flag while the local holds no storage yet, and writes in
     /// place once it does.
     fn guarded_assign(&self, assign: &TirExpr, flag: u32) -> Vec<StmtId> {
         let span = assign.span;
-        let flag_read = || {
-            self.alloc_expr(
-                ExprKind::Local {
-                    index: flag,
-                    name: minted_name("assigned", flag),
-                },
-                TypeTable::BOOL,
-                span,
-            )
-        };
+        let flag_read = || self.flag_read(flag, span);
         let raised = self.convert_operand(&TirExpr::new(
             TirExprKind::BoolLiteral(true),
             TypeTable::BOOL,
@@ -2065,6 +2096,9 @@ impl FunctionTranslator<'_, '_> {
                 return self.seq_literal(expr.type_id, b.clone(), expr.span);
             }
             _ => {}
+        }
+        if let Some(test) = self.guarded_test(expr) {
+            return self.alloc_expr(test, expr.type_id, expr.span);
         }
         // Wide-int (`i128` / `u128`) `match` → if-else chain.
         if let TirExprKind::Match {

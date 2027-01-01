@@ -264,7 +264,8 @@ pub fn lend(kind: RefKind, place: TirExpr, ty: TypeId, span: Span) -> TirExpr {
 /// another type than `r` takes a `&mut` out of a `&`, which `r` does not stand
 /// for; a `&mut T` stands wherever a `&T` does. A cast reinterpreting `r` is
 /// part of it: `&mut *(h as &mut T)` lends `h as &mut T`.
-fn reborrowed(expr: &TirExpr) -> Option<&TirExpr> {
+#[must_use]
+pub fn reborrowed(expr: &TirExpr) -> Option<&TirExpr> {
     let (step, place) = step(expr)?;
     let TirExprKind::Unary {
         op: TirUnaryOp::Deref,
