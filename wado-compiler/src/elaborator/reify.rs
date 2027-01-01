@@ -8576,12 +8576,9 @@ impl<'a> Reify<'a> {
     fn number_literal(&self, text: String, type_id: TypeId, span: Span) -> TirExpr {
         let mut tt = self.tysys.type_table.borrow_mut();
         let string_type = tt.make_compiler_struct(CompilerItem::String);
-        let (struct_name, _) = (tt.nominal_head(tt.representation_head(type_id)))
-            .expect("`NumberLiteral` is a declared struct");
         TirExpr::new(
             TirExprKind::StructLiteral {
                 struct_type: type_id,
-                struct_name,
                 fields: vec![TirStructField {
                     value: TirExpr::new(TirExprKind::StringLiteral(text), string_type, span),
                     field_index: 0,
