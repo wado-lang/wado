@@ -5,7 +5,7 @@ built this way, and [`TODO.md`](../TODO.md) lists what it cannot do yet.
 
 ## Two Key Types, and No Parameters
 
-`P256PrivateKey` signs and `P256PublicKey` verifies. The curve is in the type's
+`P384PrivateKey` signs and `P384PublicKey` verifies. The curve is in the type's
 name and the hash is fixed to it, so there is no combination to get wrong.
 
 `sign` and `verify` take the message. An entry point taking a hash would accept a
@@ -15,7 +15,7 @@ hash of the wrong length, or a message its caller forgot to hash.
 
 Bytes from outside become a key only through a constructor that returns a
 `Result`. A scalar is in `1..<n`. Coordinates are less than `p` and on the curve,
-and P-256's group has prime order, so such a point is a valid public key
+and P-384's group has prime order, so such a point is a valid public key
 (SP 800-186 §D.1.1). Nothing later checks a key again.
 
 ## Nonces Are Deterministic

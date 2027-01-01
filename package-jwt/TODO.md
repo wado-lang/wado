@@ -3,10 +3,9 @@
 Open work, each entry a gap. [`docs/design.md`](./docs/design.md) holds the
 design.
 
-- **No current public-key algorithm.** `ES256` is deprecated, and ML-DSA
-  (RFC 9964) is missing. `ES256` is removed with `wado-lang:crypto-ecdsa`.
+- **No signature is safe from a quantum computer.** ML-DSA (RFC 9964) is missing.
 - **Other algorithms need a key type the caller writes.** Many an identity
-  provider's ID token is signed with `RS256`.
+  provider's ID token is signed with `RS256` or `ES256`.
 - **A symmetric key has no JWK** (`kty` `oct`, RFC 7518 §6.4).
 - **No header is read before the signature holds**, so a `kid` cannot select the
   key.

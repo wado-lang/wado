@@ -4,7 +4,7 @@
 use { Expect, Header, JwtError, sign, verify } from "../../src/lib.wado";
 use { NoClaims, header_refusal, payload_refusal, refusal, shared_key, signed } from "../tokens.wado";
 use { Exempt, discrepancies } from "./requirements.wado";
-use { P256PrivateKey } from "wado-lang:crypto-ecdsa";
+use { P384PrivateKey } from "wado-lang:crypto-ecdsa";
 
 global EXEMPT: List<Exempt> = [
     { section: "1.2", reason: "defines the keywords" },
@@ -43,7 +43,7 @@ test "2.8 a token of an explicit type is not taken for a plain one" {
 // > MUST NOT use any other algorithms when performing cryptographic operations.
 
 test "3.1 the key's algorithm is the only one used" {
-    let key = P256PrivateKey::generate();
+    let key = P384PrivateKey::generate();
     assert verify::<NoClaims>(sign(&NoClaims {}, &key), &key.public_key(), 0) matches { Ok(_) };
     assert verify::<NoClaims>(sign(&NoClaims {}, &shared_key()), &key.public_key(), 0) matches { Err(JwtError::InvalidSignature) };
 }
@@ -52,7 +52,7 @@ test "3.1 the key's algorithm is the only one used" {
 // > algorithm that is used for the cryptographic operation.
 
 test "3.1 alg is the algorithm used" {
-    for let alg of ["none", "None", "HS384", "ES256", "RS256", ""] as List<String> {
+    for let alg of ["none", "None", "HS384", "ES384", "RS256", ""] as List<String> {
         assert header_refusal(`{"alg":"${alg}"}`) matches { Some(JwtError::AlgMismatch) };
     }
 }
@@ -61,9 +61,9 @@ test "3.1 alg is the algorithm used" {
 // > checked when the cryptographic operation is performed.
 
 test "3.1 a key has one algorithm" {
-    let key = P256PrivateKey::generate();
+    let key = P384PrivateKey::generate();
     let public = key.public_key();
-    assert verify::<NoClaims>(signed(&`{"alg":"ES256"}`, &"{}", &key), &public, 0) matches { Ok(_) };
+    assert verify::<NoClaims>(signed(&`{"alg":"ES384"}`, &"{}", &key), &public, 0) matches { Ok(_) };
     assert verify::<NoClaims>(signed(&`{"alg":"HS256"}`, &"{}", &key), &public, 0) matches { Err(JwtError::AlgMismatch) };
 }
 

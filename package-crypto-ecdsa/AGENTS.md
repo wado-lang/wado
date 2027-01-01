@@ -1,6 +1,6 @@
 # crypto-ecdsa
 
-ECDSA over P-256 with SHA-256. The `wado-package-standard` skill says where each
+ECDSA over P-384 with SHA-384. The `wado-package-standard` skill says where each
 kind of file goes.
 
 - [`README.md`](./README.md) — the user manual.
@@ -12,7 +12,7 @@ its section.
 
 - `fips186-5.txt` — Digital Signature Standard, which defines ECDSA
   (<https://doi.org/10.6028/NIST.FIPS.186-5>).
-- `sp800-186.txt` — Elliptic Curve Domain Parameters, which defines P-256
+- `sp800-186.txt` — Elliptic Curve Domain Parameters, which defines P-384
   (<https://doi.org/10.6028/NIST.SP.800-186>).
 - `rfc6979.txt` — Deterministic Usage of DSA and ECDSA, an unchanged copy from
   <https://www.rfc-editor.org/rfc/rfc6979.txt>.
@@ -20,7 +20,7 @@ its section.
 The two NIST documents are `pdftotext -layout` of the published PDFs, which
 garbles some formulas. Read the PDF where one matters.
 
-The signature's 64 bytes are RFC 7518 §3.4's, in
+The signature's 96 bytes are RFC 7518 §3.4's, in
 [`package-jwt/ref/`](../package-jwt/ref/rfc7518.txt). Two algorithms come from
 publications whose terms allow no copy here:
 

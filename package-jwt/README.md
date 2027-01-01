@@ -45,13 +45,10 @@ The key decides the algorithm, never the token.
 | `alg`   | Signs            | Verifies        |
 | ------- | ---------------- | --------------- |
 | `HS256` | `Hs256Key`       | `Hs256Key`      |
-| `ES256` | `P256PrivateKey` | `P256PublicKey` |
+| `ES384` | `P384PrivateKey` | `P384PublicKey` |
 
-An `HS256` secret is at least 32 bytes. The `ES256` keys come from
+An `HS256` secret is at least 32 bytes. The `ES384` keys come from
 [`wado-lang:crypto-ecdsa`](../package-crypto-ecdsa/README.md).
-
-`ES256` is deprecated, and NIST disallows new signatures with it after December
-31, 2027. Use it only with a service that accepts nothing newer.
 
 Another algorithm is a key type of your own. It implements `JwsAlgorithm`, which
 names the `alg`, and `JwsVerifier`, `JwsSigner` or both. `sign` and `verify` take
@@ -66,7 +63,7 @@ or a `jwk`.
 
 ```wado
 use { Expect, Header, Jwk, JwtError, sign, verify } from "wado-lang:jwt";
-use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { P384PrivateKey, P384PublicKey } from "wado-lang:crypto-ecdsa";
 
 /// A DPoP proof, which carries the public key that verifies it (RFC 9449 §4.2).
 struct Proof {
@@ -76,19 +73,19 @@ struct Proof {
     iat: i64,
 }
 
-fn prove(proof: &Proof, key: &P256PrivateKey) -> String {
+fn prove(proof: &Proof, key: &P384PrivateKey) -> String {
     return sign(&proof, &key, Header { typ: "dpop+jwt", jwk: Some(Jwk::from(key.public_key())) });
 }
 
 /// The proof `token` is, unless it is another kind of token.
-fn accept(token: String, now: i64, key: &P256PublicKey) -> Result<Proof, JwtError> {
+fn accept(token: String, now: i64, key: &P384PublicKey) -> Result<Proof, JwtError> {
     return verify(token, &key, now, Expect { typ: "dpop+jwt" });
 }
 ```
 
 `Jwk` is a public key as a JSON Web Key and `PrivateJwk` a private one. Each is
 serialized with `core:json`, comes from a key through `from`, and becomes one
-through `P256PublicKey::try_from` or `P256PrivateKey::try_from`.
+through `P384PublicKey::try_from` or `P384PrivateKey::try_from`.
 
 [`docs/design.md`](./docs/design.md) says what the package protects against and
 what it leaves to you. [`TODO.md`](./TODO.md) lists what it cannot do yet.
