@@ -124,9 +124,7 @@ impl Interpreter<'_> {
     /// a fresh literal where the program yields an alias, which `ref.eq` can tell
     /// apart — and so is a leaf under it.
     fn commit_fold<S: EditSink>(&mut self, sink: &mut S, e: ExprId, value: Value) -> bool {
-        if self.holds_rarity_marker(sink.body(), e)
-            || binds_local_read_outside(sink, e, &value)
-        {
+        if self.holds_rarity_marker(sink.body(), e) || binds_local_read_outside(sink, e, &value) {
             return false;
         }
         let node_type = sink.body().exprs[e].type_id;
