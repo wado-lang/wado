@@ -654,6 +654,26 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         StaticOwner::at_head(query, BlockFit::Reaches)
     }
 
+    /// What the trait impls of the link owning `query`'s call offer its name,
+    /// by block, with that link. `None` where the link answers it otherwise: a
+    /// declaration of its own, a case, or a derivation.
+    pub(super) fn trait_offers(
+        &mut self,
+        query: &StaticQuery<'_>,
+    ) -> Option<(ReceiverId, Vec<(DefId, Selector, TypeId)>)> {
+        let owner = self.static_owner(query);
+        let LinkOffer::Candidates { reached, .. } =
+            self.link_offer(&owner.query(query), &owner.written, owner.fit)
+        else {
+            return None;
+        };
+        let offers: Option<Vec<_>> = reached
+            .into_iter()
+            .map(|c| Some((c.supply?.impl_def, c.selector, c.return_type)))
+            .collect();
+        Some((owner.receiver, offers?))
+    }
+
     /// Every declaration of `query`'s method its receiver supplies from a block
     /// fitting `written` as `fit` asks, its own and its traits', split into
     /// those the call reaches and those whose trait is out of its scope.
@@ -921,21 +941,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let owner = self
             .newtype_static_link(receiver, method_name)
             .unwrap_or_else(|| receiver.clone());
-        self.applying_inherent_static(&owner, receiver_args, method_name)
-    }
-
-    /// The static `method_name` an inherent block applying to `receiver` at
-    /// `receiver_args` declares.
-    pub(super) fn applying_inherent_static(
-        &self,
-        receiver: &ReceiverId,
-        receiver_args: &[TypeId],
-        method_name: &str,
-    ) -> Option<DefId> {
         let args = (self.tysys)
-            .receiver_declaring_args(receiver.ty, receiver_args, receiver.key.decl())
+            .receiver_declaring_args(owner.ty, receiver_args, owner.key.decl())
             .unwrap_or_default();
-        self.inherent_entries(receiver, &args, method_name, BlockFit::Applies)
+        self.inherent_entries(&owner, &args, method_name, BlockFit::Applies)
             .find(|entry| !entry.has_self)
             .map(|entry| entry.method_id)
     }
@@ -949,21 +958,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> ImplTargetKey {
         self.newtype_static_target(receiver, method_name)
             .unwrap_or_else(|| receiver.key.clone())
-    }
-
-    /// The link of the newtype `head`'s chain that `owner` declares, where the
-    /// call knows `head`'s type, and `arg_types` as
-    /// [`Self::at_inherited_base`] reads them there.
-    pub(super) fn at_owner_link(
-        &self,
-        head: &ReceiverId,
-        owner: &ImplTargetKey,
-        arg_types: &[TypeId],
-    ) -> (Option<TypeId>, Vec<TypeId>) {
-        let link = owner.decl();
-        let link_type = (head.ty).map(|ty| self.tysys.type_table.borrow().inherited_base(ty, link));
-        let (at_link, _) = self.at_inherited_base(head.key.decl(), link, arg_types, None);
-        (link_type, at_link)
     }
 
     /// The arguments and the expected result of a static the newtype `newtype`
@@ -1256,7 +1250,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if resolution.selected.is_none()
             && let Some(arg_types) = arg_types
             && !arg_types.is_empty()
-            && !self.has_inherent_static_method(recv, method_name)
             && self.report_unmatched_static_arg(recv, method_name, arg_types, span)
         {
             return Err(Reported);

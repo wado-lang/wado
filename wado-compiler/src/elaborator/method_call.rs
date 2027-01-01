@@ -2343,8 +2343,9 @@ impl<'a> StaticReceiver<'a> {
     }
 }
 
-/// What a receiver's trait impls accept as a static's arguments.
-#[derive(Default)]
+/// What the trait impls of the link owning a static call accept as its
+/// arguments, in that link's types.
 pub(super) struct StaticArgSurvey {
+    pub(super) owner: ReceiverId,
     pub(super) candidates: Vec<ArgCandidate>,
 }

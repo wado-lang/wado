@@ -3042,9 +3042,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     self.static_call_sig_or_inherited(owner, method_name, SigChoice::Unique, &[])
                 });
                 if let Some(sig) = sig {
-                    // Naming a newtype that takes no arguments writes the
-                    // instance its link is.
-                    let named = link.filter(|_| self.receiver_generic_arity(receiver).is_none());
+                    // Naming a newtype that takes no arguments, or one whose
+                    // arguments the call knows (`Self`), writes the instance
+                    // its link is.
+                    let named = link.filter(|_| {
+                        receiver.ty().is_some() || self.receiver_generic_arity(receiver).is_none()
+                    });
                     let settled = (named.and_then(|link| link.ty()))
                         .map(|link| self.settled_by_spelling(&sig, link, method_name, &[], 0));
                     let slot_decls = self.slot_decls(&sig);

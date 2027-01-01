@@ -266,7 +266,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let recv = StaticReceiver::of(&typed);
         if resolved.found().is_none()
             && !args.is_empty()
-            && !self.has_inherent_static_method(recv, suffix)
             && self.report_unmatched_static_arg(recv, suffix, args, call.span)
         {
             return TypeTable::ERROR;

@@ -402,6 +402,10 @@ name in the caller's frame, which an alias or a namespace leaves without that
 name. The facts that identify a receiver travel as one value for the same
 reason.
 
+The preselect reads the candidates of the link that owns the call, as the
+selection does, each in the spelled type's terms. An impl the call does not
+reach shapes no argument and makes none ambiguous.
+
 The preselect reads the whole argument list, each argument against the parameter
 written for it, as the selection does. Reading argument zero alone shapes the
 first literal from the impl it picked and leaves the rest to their own defaults,
@@ -468,6 +472,12 @@ picked rather than to pick it.
 
 ## Known gaps
 
+- A literal the impls of an inherited static tie on is not reported, where the
+  base's own spelling is an error. With `type Pouch = Bag` and `Pick<i32>` and
+  `Pick<i64>` written for `Bag`, `Pouch::pick(1)` takes `Pick<i32>`, the
+  literal's default type, and `Bag::pick(1)` is ambiguous. Reporting it refuses
+  `Meters::from(1.5)` for `type Meters = f64` too, whose literal the base's
+  `From` impls tie on beside the conversion from `f64` itself.
 - A static call through an associated type is not one of the spellings the
   walk admits. With `T: Has` and `Has` declaring `type Out: Make`,
   `T::Out::make()` is rejected as `unknown function 'T::Out::make'`, in a

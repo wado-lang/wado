@@ -23,14 +23,13 @@ use super::method_call::StaticArgSurvey;
 use super::method_call::StaticReceiver;
 use super::method_call::render_type_list;
 use super::method_call::render_type_list_qualified;
-use super::method_lookup::{BlockFit, MethodInferenceInput};
+use super::method_lookup::MethodInferenceInput;
 use super::sig::HeaderFill;
 use super::sig::MethodSig;
 use super::solver_bridge::ImplAsk;
 use super::static_call::ReceiverId;
 use super::static_call::Selector;
 use super::static_call::StaticLookup;
-use super::static_call::StaticOffer;
 use super::static_call::StaticQuery;
 use super::synth::ArgClass;
 use super::trait_env::ImplTargetKey;
@@ -834,30 +833,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         arg_types: &[TypeId],
         span: Span,
     ) -> bool {
-        // A newtype inheriting the static answers with the impls of the link
-        // that owns it, as the resolution does, so the survey reads them there.
-        if let Some(owner_key) = self.newtype_static_target(recv.receiver, method_name) {
-            let (owner_type, owner_arg_types) =
-                self.at_owner_link(recv.receiver, &owner_key, arg_types);
-            let owner = ReceiverId::keyed(owner_key, owner_type);
-            let owner_recv = StaticReceiver {
-                receiver: &owner,
-                ..recv
-            };
-            return self.report_unmatched_static_arg(
-                owner_recv,
-                method_name,
-                &owner_arg_types,
-                span,
-            );
-        }
-        let struct_name = recv
-            .receiver
-            .spelled(self.tysys.resolutions.defs())
-            .to_string();
-        let mut survey = self.static_arg_survey(recv, method_name);
+        let Some(mut survey) = self.static_arg_survey(recv, method_name) else {
+            return false;
+        };
+        let owner = &survey.owner;
+        let (arg_types, _) = self.at_inherited_base(
+            recv.receiver.key().decl(),
+            owner.key().decl(),
+            arg_types,
+            None,
+        );
+        let struct_name = owner.spelled(self.tysys.resolutions.defs()).to_string();
         retain_one_per_param_list(&mut survey.candidates);
-        let spelled = render_type_list(&self.tysys.type_table.borrow(), arg_types);
+        let spelled = render_type_list(&self.tysys.type_table.borrow(), &arg_types);
         // The trait the first candidate names. Where several traits supply the
         // name the call is an overload, reported before it reaches here.
         let Some(trait_name) = survey.candidates.first().map(|c| c.trait_name.clone()) else {
@@ -890,7 +878,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // name the argument as both unaccepted and available.
         if candidates.contains(&arg_type) {
             let table = self.tysys.type_table.borrow();
-            arg_type = render_type_list_qualified(&table, arg_types);
+            arg_type = render_type_list_qualified(&table, &arg_types);
             candidates = survey
                 .candidates
                 .iter()
@@ -921,27 +909,48 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         span: Span,
         ctx: &FunctionContext,
     ) -> PreselectedArg {
-        if args.is_empty() || self.has_inherent_static_method(recv, method_name) {
+        if args.is_empty() {
             return PreselectedArg::Undecided;
+        }
+        let Some(mut survey) = self.static_arg_survey(recv, method_name) else {
+            return PreselectedArg::Undecided;
+        };
+        // A trait's default body reads `Self` off the receiver's type. Resolved
+        // here rather than asked of every caller: it costs a scope, and the
+        // returns above are the calls no trait impl answers (WEP: "Resolving
+        // runs only where its answer is used").
+        let Some(receiver_type) = self.static_receiver_instance(recv.receiver) else {
+            return PreselectedArg::Undecided;
+        };
+        let typed = recv.receiver.at_type(Some(receiver_type));
+        if recv.receiver.ty().is_none() {
+            let recv = StaticReceiver {
+                receiver: &typed,
+                ..recv
+            };
+            let Some(at_type) = self.static_arg_survey(recv, method_name) else {
+                return PreselectedArg::Undecided;
+            };
+            survey = at_type;
+        }
+        let inherited = survey.owner.key() != typed.key();
+        if inherited && let Some(link) = survey.owner.ty() {
+            // The arguments and the expected result name the spelled head.
+            for c in &mut survey.candidates {
+                for ty in c.params.iter_mut().chain([&mut c.return_type]) {
+                    *ty = (self.tysys).substitute_newtype_in_type(*ty, link, receiver_type);
+                }
+            }
         }
         let classes: Vec<ArgClass> = args
             .iter()
             .map(|arg| self.synthesize_arg_class(arg, ctx))
             .collect();
-        // A trait's default body reads `Self` off the receiver's type. Resolved
-        // here rather than asked of every caller: it costs a scope, and the
-        // returns above are the calls that never survey (WEP: "Resolving is not
-        // free").
-        let Some(receiver_type) = self.static_receiver_instance(recv.receiver) else {
-            return PreselectedArg::Undecided;
-        };
-        let typed = recv.receiver.at_type(Some(receiver_type));
-        let recv = StaticReceiver {
-            receiver: &typed,
-            ..recv
-        };
-        match self.static_arg_preselect(recv, method_name, &classes) {
+        match self.static_arg_preselect(survey.candidates, recv.expected_return, &classes) {
             ArgPreselect::Selected(params) => PreselectedArg::Types(params),
+            // A newtype also converts from its base with no impl
+            // (`Meters::from(1.5)`), which the base's impls say nothing of.
+            ArgPreselect::Ambiguous(_) if inherited => PreselectedArg::Undecided,
             ArgPreselect::Ambiguous(candidates) => {
                 let _ = self.emit(TypeError::AmbiguousStaticArgument {
                     receiver: recv
@@ -1029,40 +1038,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ControlFlow::Continue(Some(resolved.args))
     }
 
-    /// Whether an inherent impl (`impl Type { … }`) that applies to `recv`
-    /// declares a no-self method of this name. A conversion-call guard needs
-    /// the distinction: a trait lookup returning `None` is a failure only when
-    /// no inherent static can answer instead.
-    pub(super) fn has_inherent_static_method(
-        &self,
-        recv: StaticReceiver<'_>,
-        method_name: &str,
-    ) -> bool {
-        self.applying_inherent_static(recv.receiver, recv.args, method_name)
-            .is_some()
-    }
-
-    /// The argument preselect over a receiver's impls: `Selected` and
+    /// The argument preselect over `candidates`: `Selected` and
     /// `Ambiguous` short-circuit resolution, so it decides calls. It must run
     /// *before* the argument is elaborated — the expected type shaping a literal
     /// comes from the selected impl. Admissibility is [`Elaborator::class_admits`]
     /// over each impl's *resolved* parameter type, since spelling under-admits.
-    pub(super) fn static_arg_preselect(
+    fn static_arg_preselect(
         &self,
-        recv: StaticReceiver<'_>,
-        method_name: &str,
+        candidates: Vec<ArgCandidate>,
+        expected_return: Option<TypeId>,
         classes: &[ArgClass],
     ) -> ArgPreselect {
         // An opaque argument admits every parameter, so the rest decide. Every
         // argument opaque selects nothing, and shapes the arguments only where
         // the impls all declare one parameter list.
-        let mut admitted: Vec<ArgCandidate> = self
-            .static_arg_survey(recv, method_name)
-            .candidates
+        let mut admitted: Vec<ArgCandidate> = candidates
             .into_iter()
             .filter(|c| self.params_admit(&c.params, classes))
             .collect();
-        if let Some(expected) = recv.expected_return {
+        if let Some(expected) = expected_return {
             self.narrow_to_expected_return(&mut admitted, expected, |c| c.return_type);
         }
         // Impls agreeing on a parameter list shape the arguments alike, so
@@ -1113,116 +1107,54 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// The first-parameter types the receiver's trait impls declare for
-    /// `method_name` (`From<String>`'s `String` beside `From<i64>`'s `i64`,
-    /// `Enc<A>`'s `A` beside `Enc<B>`'s `B`), in candidate order, plus the
-    /// trait of any blanket among them. The parameter is read from the
-    /// declaration rather than off the trait reference: a conversion trait's
-    /// source type is also its trait argument, but no other trait's is.
+    /// The parameter lists a static call's arguments select among: one for each
+    /// impl the link owning the call offers (`From<String>`'s `String` beside
+    /// `From<i64>`'s `i64`), in the order the blocks were written. The list is
+    /// read from the declaration rather than off the trait reference: a
+    /// conversion trait's source type is also its trait argument, but no other
+    /// trait's is. `None` where no trait impl answers.
     ///
-    /// It walks the impls directly rather than reading the resolution, because
-    /// its consumers need every candidate and the resolution keeps one.
-    pub(super) fn static_arg_survey(
-        &self,
+    /// It reads the offer rather than the resolution, because its consumers
+    /// need every candidate and the resolution keeps one.
+    fn static_arg_survey(
+        &mut self,
         recv: StaticReceiver<'_>,
         method_name: &str,
-    ) -> StaticArgSurvey {
-        BlockFit::OF_CALL
-            .into_iter()
-            .map(|fit| self.static_arg_survey_fitting(recv, method_name, fit))
-            .find(|survey| !survey.candidates.is_empty())
-            .unwrap_or_default()
-    }
-
-    /// [`Self::static_arg_survey`] of the impls that fit as `fit` asks.
-    fn static_arg_survey_fitting(
-        &self,
-        recv: StaticReceiver<'_>,
-        method_name: &str,
-        fit: BlockFit,
-    ) -> StaticArgSurvey {
-        let mut survey = StaticArgSurvey::default();
-        let receiver = recv.receiver;
-        let receiver_args = self
-            .tysys
-            .receiver_declaring_args(receiver.ty(), recv.args, receiver.key().decl())
-            .unwrap_or_default();
-        for impl_def in self.trait_impls_for_receiver(receiver, &receiver_args, fit) {
-            let Some(trait_decl) = self.tysys.signatures.impl_trait(impl_def) else {
-                continue;
-            };
-            // A qualified spelling names a trait, so another trait's impl is
-            // not a candidate to weigh against: the same rule the resolution
-            // applies, asked where the arguments are surveyed.
-            let answers = match recv.required_trait {
-                Some(required) => required == trait_decl,
-                None => self.answers_unqualified(impl_def),
-            };
-            if !answers {
-                continue;
-            }
-            if !recv.required_args.is_empty()
-                && !self.tysys.impl_answers_trait_args(
-                    &self.annotate_ctx,
-                    impl_def,
-                    receiver.ty(),
-                    recv.required_args,
-                )
-            {
-                continue;
-            }
-            let header = &self.tysys.trait_env.impl_headers[&impl_def];
-            // The same walk the rules read, so a body the block inherits is a
-            // candidate here too.
-            let ctx = &self.annotate_ctx;
-            let Some(StaticOffer {
-                selector,
-                return_type,
-                ..
-            }) = (self.tysys).impl_static_offer(ctx, impl_def, method_name, &receiver_args)
-            else {
-                continue;
-            };
-            let trait_name = || {
-                header
-                    .trait_head_name()
-                    .expect("trait_impls_for_receiver yields trait impls alone")
-                    .to_string()
-            };
-            // The selection's own question, asked through the selection's own
-            // answer: a blanket accepts a family rather than a type, so the
-            // blanket resolver answers such a call and it is never an unmatched
-            // alternative worth listing. Asking it a second way here is what
-            // let the two disagree.
+    ) -> Option<StaticArgSurvey> {
+        let (owner, offers) = self.trait_offers(&StaticQuery {
+            receiver_args: recv.args,
+            required_trait: recv.required_trait,
+            required_args: recv.required_args,
+            ..StaticQuery::of(recv.receiver, method_name)
+        })?;
+        let mut candidates: Vec<ArgCandidate> = Vec::new();
+        for (block, selector, return_type) in offers {
             let params = match selector {
-                Selector::Absent => continue,
-                Selector::Blanket(_) => {
-                    unreachable!("a block offers the body it wrote or inherits, never a blanket's")
-                }
+                // A blanket accepts a family rather than a type, so the blanket
+                // resolver answers such a call, and it is never an unmatched
+                // alternative worth listing.
+                Selector::Absent | Selector::Blanket(_) => continue,
                 Selector::Params(params) => params,
             };
             // By the types, as `Selector` is: two distinct types printing one
-            // name are two candidates, not one.
-            let spelling = render_type_list(&self.tysys.type_table.borrow(), &params);
-            // The expected type selects among candidates by their result, so
-            // two taking the same parameters are one only where they return
-            // the same too.
-            if survey
-                .candidates
-                .iter()
-                .any(|c| c.params == params && c.return_type == return_type)
-            {
+            // name are two candidates, not one. The expected type selects among
+            // candidates by their result, so two taking the same parameters are
+            // one only where they return the same too.
+            if (candidates.iter()).any(|c| c.params == params && c.return_type == return_type) {
                 continue;
             }
-            survey.candidates.push(ArgCandidate {
-                spelling,
+            candidates.push(ArgCandidate {
+                spelling: render_type_list(&self.tysys.type_table.borrow(), &params),
                 params,
                 return_type,
-                trait_name: trait_name(),
-                block: impl_def,
+                trait_name: self.tysys.trait_env.impl_headers[&block]
+                    .trait_head_name()
+                    .expect("a trait's offer comes from its impl")
+                    .to_string(),
+                block,
             });
         }
-        survey
+        Some(StaticArgSurvey { owner, candidates })
     }
 
     /// Enforce the bounds of the impl block a static call selected at `fill`,

@@ -264,3 +264,66 @@ test "an argument is typed against the static the instance has" {
     assert Texts::scale(5_000_000_000) == 5_000_000_001;
     assert Bag::<String>::scale(5_000_000_000) == 5_000_000_001;
 }
+
+trait Pick<A> with () {
+    fn pick(x: A) -> i32;
+}
+
+impl<T> Bag<T> {
+    fn pick(_x: i64) -> i32 {
+        return 7;
+    }
+}
+
+impl<T: Low> Pouch<T> {
+    fn pick(_x: i32) -> i32 {
+        return 1;
+    }
+}
+
+impl<T: Low> Pick<i32> for Pouch<T> {
+    fn pick(_x: i32) -> i32 {
+        return 2;
+    }
+}
+
+impl<T: Low> Pick<i64> for Pouch<T> {
+    fn pick(_x: i64) -> i32 {
+        return 3;
+    }
+}
+
+impl Pouch<String> {
+    fn probe() -> i32 {
+        return Self::pick(1);
+    }
+}
+
+test "a newtype's impls the instance misses take no argument" {
+    assert Pouch::<String>::pick(1) == 7;
+    assert Pouch::<String>::pick(5_000_000_000) == 7;
+    assert Pouch::<String>::probe() == 7;
+    assert Pouch::<bool>::pick(1) == 1;
+}
+
+trait Take<A> with () {
+    fn take(x: A) -> i32;
+}
+
+impl<T: Low> Take<i32> for Pouch<T> {
+    fn take(_x: i32) -> i32 {
+        return 1;
+    }
+}
+
+impl<T> Take<i64> for Bag<T> {
+    fn take(_x: i64) -> i32 {
+        return 2;
+    }
+}
+
+test "an argument is typed against the base's impl where the newtype's is missed" {
+    assert Pouch::<String>::take(5_000_000_000) == 2;
+    assert Pouch::<String>::take(1) == 2;
+    assert Pouch::<bool>::take(1) == 1;
+}
