@@ -3331,9 +3331,8 @@ impl InflateStream {
 
     fn decode_piece(&mut self, bytes: ByteSlice, at: i32, len: i32) -> Result<i32, DeflateError> {
         let kept = self.unread.len();
-        if self.staging.len() < kept + len {
-            self.staging = LinearArray::<u8>::unwritten(grown_capacity(self.staging.len(), kept + len));
-        }
+        self.staging.truncate(0);
+        self.staging.lengthen(kept + len);
         // Out of `self` while `decode_parts` reads it, as `self` is lent too.
         let mut linear = builtin::replace(&mut self.staging, LinearArray::<u8>::filled(0, 0));
         linear.write_bytes(0, self.unread.as_byte_slice(), 0, kept);
