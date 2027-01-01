@@ -443,9 +443,9 @@ theorem finish_owned_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
     simp; omega
   simp only [«core:linear/core:prelude/list.wado/List<u8>^core:linear/ListArg<u8>::lowered$finish»,
     «core:linear/core:prelude/slice.wado/Slice<u8>^core:linear/ListArg<u8>::lowered$finish», ownedFrame, ownedView,
-    «$drop$core:linear/ListView<u8>», «core:linear/core:linear/ListView<u8>^core:prelude/traits.wado/Drop::drop»,
-    hpos, decide_true, Bool.not_false, ↓reduceIte, Builtin.size_of, show Bits.width UInt8 = 1 from rfl, pure_bind,
-    bind_assoc]
+    «core:linear/$drop$core:linear/ListView<u8>»,
+    «core:linear/core:linear/ListView<u8>^core:prelude/traits.wado/Drop::drop», hpos, decide_true, Bool.not_false,
+    ↓reduceIte, Builtin.size_of, show Bits.width UInt8 = 1 from rfl, pure_bind, bind_assoc]
   rw [bind_ok _ _ _ _ _ _ hr]
   rfl
 
