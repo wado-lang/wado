@@ -603,7 +603,7 @@ theorem grun_ext (W : Nat) (x : ByteArray) (st : Zlib.State) (h : grun W x = .ok
   rcases hx : gloop x .head 0 with ⟨g, q⟩ | p | _ <;> rw [hx] at h
   · cases h
   · rw [hset (by rw [hx]; intro g q e; cases e), hx]
-    exact Zlib.Resume.rest_ext x y W _ () st h
+    exact Zlib.Resume.rest_ext.ok h
   · cases h
 
 /-- Where `grun` ends on `x` with its trailer read as `Done` says, the spec's

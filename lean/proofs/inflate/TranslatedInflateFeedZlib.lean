@@ -92,7 +92,7 @@ theorem zrun_ext (W : Nat) (x : ByteArray) (st : Zlib.State) (h : zrun W x = .ok
   unfold zrun
   simp only [hr', ↓reduceIte]
   rw [zrest, hdrWin_append _ _ _ (by omega)]
-  exact Zlib.Resume.rest_ext x y _ _ () st h
+  exact Zlib.Resume.rest_ext.ok h
 
 /-- Where `zrun` ends on `x` with its trailer read as `Done` says, the spec's
 zlib stream at byte 0 writes what it wrote and ends past the trailer, if the

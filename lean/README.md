@@ -216,8 +216,10 @@ toolchain that the libraries the task builds import, those included.
   gzip members get more fuel than any input uses, so more fuel changes nothing.
 - `Extend.inflateRun_append`: a raw stream that ends within an input ends at
   the same bit, with the same output, within that input followed by any more.
-  `Extends m m'` says that wherever `m` succeeds on an input, `m'` succeeds the
-  same on that input followed by any more. `blocks_ext`, `codes_ext` and `readLengths_ext` state
+  `inflateRun_extends`: one that fails within an input for a reason other than
+  running out of it fails the same there. `Extends m m'` says that wherever `m`
+  ends on an input with a result more input cannot change (`Settled`), `m'`
+  ends the same on that input followed by any more. `blocks_ext`, `codes_ext` and `readLengths_ext` state
   it of each loop given at least as much fuel, which a longer input gives.
 - `Resume.inflateRun_rest`: a raw stream's run is `rest` from its first bit.
   `rest_head`, `codesRest_symbol`, `body_stored`, `body_dynamic` and
@@ -521,7 +523,9 @@ toolchain that the libraries the task builds import, those included.
   before it returned (`Fed`, `FeedOut`). Where the calls end the stream, none
   failing, all they returned is what `inflateAt` writes from all the pieces,
   however the input was split. A call fails only with an error the spec's run
-  allows, and never with `TruncatedDeflateData` (`Fails`). It needs every piece
+  allows, and never with `TruncatedDeflateData` (`Fails`). Where the spec ends
+  a stream within all the pieces, and each call's `max_output` allows all it
+  writes, no call fails and the calls end the stream. It needs every piece
   nonempty, all the input under 2^30 bytes, and the blocks the calls hand out
   to fit under 4 GiB together (`Fits`). `Fits` counts eight bytes for each byte
   a call may write, the fewer of what its `max_output` allows and what the spec

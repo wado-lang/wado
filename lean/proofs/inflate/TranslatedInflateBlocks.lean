@@ -254,7 +254,7 @@ theorem body_ext : ∀ bt, Zlib.Extend.Extends (blockOf bt) (blockOf bt)
   | 0 => Zlib.Extend.stored_ext
   | 1 => Zlib.Resume.codesRest_ext _ _
   | 2 => Zlib.Extend.dynamicTables_ext.bind fun _ => Zlib.Resume.codesRest_ext _ _
-  | _ + 3 => fun _ _ _ _ _ _ h => by cases h
+  | _ + 3 => .of_same fun _ _ _ _ => rfl
 
 theorem rem_body (bt : Nat) : Rem (blockOf bt) :=
   ⟨Zlib.Resume.body_safe bt, body_ext bt, Zlib.Window.grows.body bt⟩
@@ -537,7 +537,7 @@ theorem Stop.ends {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk :
   obtain ⟨pos, b, k, -, -, -, -, -, -, hk, hr⟩ := h
   rw [hr] at hx ⊢
   rw [← ByteArray.append_assoc]
-  exact hk.extends (data ++ x) y w ⟨pos, out⟩ () s' hx
+  exact hk.extends.ok hx
 
 /-- From a stop, the run on more input writes what the run on less writes, and
 more. -/
