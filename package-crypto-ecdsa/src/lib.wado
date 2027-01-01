@@ -1,0 +1,215 @@
+//! ECDSA signatures (FIPS 186-5 §6) over the curve P-256 with SHA-256, the
+//! algorithm JOSE calls `ES256`.
+//!
+//! A nonce is derived from the key and the message (RFC 6979), so signing needs
+//! no randomness, and signing one message twice gives one signature.
+//!
+//! A signature is 64 bytes: `r` and then `s`, each 32 bytes, big-endian.
+
+use { hmac_sha256, sha256 } from "core:digest";
+use { bytes as random_bytes } from "core:secure_random";
+use { Random } from "wasi:random";
+use { BASE, Coordinate, Point, Scalar, multiply } from "./p256.wado";
+
+#[synopsis]
+test {
+    let private_key = P256PrivateKey::generate();
+    let signature = private_key.sign(&"a message");
+
+    let public_key = private_key.public_key();
+    assert public_key.verify(&"a message", &signature);
+    assert !public_key.verify(&"another message", &signature);
+}
+
+/// Why bytes are not a key.
+pub enum KeyError {
+    /// A scalar or a coordinate is not 32 bytes.
+    Length,
+    /// The scalar is not in `1..<n`, or a coordinate is not less than `p`.
+    OutOfRange,
+    /// The coordinates are not those of a point on the curve.
+    NotOnCurve,
+}
+
+impl Display for KeyError {
+    fn fmt(&self, f: &mut Formatter) {
+        let message: String = match self {
+            _::Length => "a scalar or a coordinate is not 32 bytes",
+            _::OutOfRange => "a scalar or a coordinate is out of range",
+            _::NotOnCurve => "the point is not on the curve",
+        };
+        f.write_str(message);
+    }
+}
+
+impl Error for KeyError {
+}
+
+/// A P-256 key that signs.
+pub struct P256PrivateKey {
+    #[secret]
+    d: Scalar,
+}
+
+impl P256PrivateKey {
+    /// A new key, by rejection sampling (FIPS 186-5 §A.2.2).
+    pub fn generate() -> P256PrivateKey with Random {
+        loop {
+            if let Ok(key) = P256PrivateKey::from_bytes(&random_bytes(32)) {
+                return key;
+            }
+        }
+    }
+
+    /// The key whose scalar is these 32 big-endian bytes, what a JWK calls `d`.
+    pub fn from_bytes<D: AsByteSlice>(d: &D) -> Result<P256PrivateKey, KeyError> {
+        let d = d.as_byte_slice();
+        if d.len() != 32 {
+            return Result::Err(KeyError::Length);
+        }
+        let Some(d) = nonzero_scalar(d) else {
+            return Result::Err(KeyError::OutOfRange);
+        };
+        return Result::Ok(P256PrivateKey { d });
+    }
+
+    /// The scalar as 32 big-endian bytes. They are the secret itself.
+    pub fn to_bytes(&self) -> ByteList {
+        return self.d.to_bytes();
+    }
+
+    pub fn public_key(&self) -> P256PublicKey {
+        let [x, y] = base_times(self.d);
+        return P256PublicKey { x, y };
+    }
+
+    /// Sign `message` (FIPS 186-5 §6.4.1).
+    pub fn sign<M: AsByteSlice>(&self, message: &M) -> ByteList {
+        let hash = sha256(&message);
+        let e = Scalar::reduce(hash.as_byte_slice());
+        let k = self.nonce(&e);
+
+        let [x, _] = base_times(k);
+        let r = Scalar::reduce(x.to_bytes().as_byte_slice());
+        let s = k.inverse() * (e + r * self.d);
+        assert !r.is_zero() && !s.is_zero(), "no message is known to give a zero";
+
+        let mut signature = r.to_bytes();
+        signature.extend(&s.to_bytes());
+        return signature;
+    }
+
+    /// The nonce for a message whose hash is `e` modulo `n` (RFC 6979 §3.2).
+    fn nonce(&self, e: &Scalar) -> Scalar {
+        let mut seed = self.d.to_bytes();
+        seed.extend(&e.to_bytes());
+
+        let mut v = ByteList::filled(32, 1);
+        let mut k = ByteList::filled(32, 0);
+        k = hmac_sha256(&k, &joined(&v, 0, &seed));
+        v = hmac_sha256(&k, &v);
+        k = hmac_sha256(&k, &joined(&v, 1, &seed));
+        v = hmac_sha256(&k, &v);
+        loop {
+            v = hmac_sha256(&k, &v);
+            if let Some(nonce) = nonzero_scalar(v.as_byte_slice()) {
+                return nonce;
+            }
+            k = hmac_sha256(&k, &joined(&v, 0, &[]));
+            v = hmac_sha256(&k, &v);
+        }
+    }
+}
+
+/// A P-256 key that verifies: a point of the curve, never the identity.
+pub struct P256PublicKey {
+    x: Coordinate,
+    y: Coordinate,
+}
+
+impl P256PublicKey {
+    /// The key at the point `(x, y)`, each 32 big-endian bytes, as a JWK gives
+    /// them. The point is checked to be on the curve, so a key that exists is
+    /// valid (SP 800-186 §D.1.1).
+    pub fn from_coordinates<X: AsByteSlice, Y: AsByteSlice>(x: &X, y: &Y) -> Result<P256PublicKey, KeyError> {
+        let x = x.as_byte_slice();
+        let y = y.as_byte_slice();
+        if x.len() != 32 || y.len() != 32 {
+            return Result::Err(KeyError::Length);
+        }
+        let [Some(x), Some(y)] = [
+            Coordinate::parse(x),
+            Coordinate::parse(y),
+        ] else {
+            return Result::Err(KeyError::OutOfRange);
+        };
+        if Point::from_affine(x, y) matches { null } {
+            return Result::Err(KeyError::NotOnCurve);
+        }
+        return Result::Ok(P256PublicKey { x, y });
+    }
+
+    /// The `x` coordinate, as 32 big-endian bytes.
+    pub fn x(&self) -> ByteList {
+        return self.x.to_bytes();
+    }
+
+    /// The `y` coordinate, as 32 big-endian bytes.
+    pub fn y(&self) -> ByteList {
+        return self.y.to_bytes();
+    }
+
+    /// Whether `signature` is this key's over `message` (FIPS 186-5 §6.4.2).
+    pub fn verify<M: AsByteSlice, S: AsByteSlice>(&self, message: &M, signature: &S) -> bool {
+        let signature = signature.as_byte_slice();
+        if signature.len() != 64 {
+            return false;
+        }
+        let [Some(r), Some(s)] = [
+            nonzero_scalar(signature.slice(0, 32)),
+            nonzero_scalar(signature.slice(32, 64)),
+        ] else {
+            return false;
+        };
+        let hash = sha256(&message);
+        let e = Scalar::reduce(hash.as_byte_slice());
+
+        let inverse = s.inverse();
+        let q = Point::from_affine(self.x, self.y).unwrap();
+        let sum = multiply([
+            [e * inverse, BASE],
+            [r * inverse, q.multiples()],
+        ]);
+        let Some([x, _]) = sum.to_affine() else {
+            return false;
+        };
+        return (Scalar::reduce(x.to_bytes().as_byte_slice()) - r).is_zero();
+    }
+}
+
+/// The scalar 32 big-endian bytes spell, when it is in `1..<n`.
+fn nonzero_scalar(bytes: ByteSlice) -> Option<Scalar> {
+    let scalar = Scalar::parse(bytes)?;
+    if scalar.is_zero() {
+        return null;
+    }
+    return Option::Some(scalar);
+}
+
+/// `[k]G`.
+fn base_times(k: Scalar) -> [Coordinate, Coordinate]
+    contract !k.is_zero()
+{
+    let product = multiply([
+        [k, BASE],
+    ]);
+    return product.to_affine().expect("only a multiple of `n` gives the identity");
+}
+
+/// `v || separator || rest`.
+fn joined(v: &ByteList, separator: u8, rest: &ByteList) -> ByteList {
+    let mut out = v;
+    out.push(separator);
+    out.extend(&rest);
+    return out;
+}
