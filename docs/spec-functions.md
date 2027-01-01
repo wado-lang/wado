@@ -818,6 +818,11 @@ let compute = |x: i32| {
 assert compute(2) == 10;
 ```
 
+With no type declared or expected, its `return`s settle the return type, as the
+branches of an `if` settle its type: they must agree, and a numeric literal
+takes the type another one has. A `return` in an expression body agrees with the
+body's value too.
+
 An optional `-> Type` declares the return type. A `?` in the body needs a known
 return type: this one, or the `R` of an expected `fn(..) -> R`.
 

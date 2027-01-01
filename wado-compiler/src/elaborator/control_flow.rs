@@ -12,7 +12,7 @@ use crate::tir::TypeId;
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
-use super::flow::{ExprTypes, block_always_exits};
+use super::flow::{Body, ExprTypes, block_always_exits};
 use super::sem::types::TypeAnnotations;
 use super::types::LoopJump;
 use crate::ast::AstId;
@@ -20,9 +20,7 @@ use crate::tir::agree_branch_types;
 
 /// Lookup context for AST control-flow walks. Holds the recorded types;
 /// `expression_types` is keyed by globally-unique `AstId`, so no module
-/// qualifier is needed. `type_table` backs the definite-type
-/// filter the missing-return walk applies, since `expression_types` records
-/// indefinite types too.
+/// qualifier is needed.
 #[derive(Clone, Copy)]
 pub(super) struct CtrlFlowCtx<'a> {
     pub(super) types: &'a TypeAnnotations,
@@ -36,14 +34,6 @@ impl CtrlFlowCtx<'_> {
 
     fn type_of_id(&self, id: AstId) -> Option<TypeId> {
         self.types.expression_types.get(&id).copied()
-    }
-
-    /// `type_of`, but an indefinite recorded type counts as "no definite type"
-    /// (`None`), so an unresolved-`null` return value does not masquerade as a
-    /// concrete return type in the missing-return walk.
-    fn definite_type_of(&self, expr: &ast::Expr) -> Option<TypeId> {
-        self.type_of(expr)
-            .filter(|t| !self.type_table.borrow().is_indefinite(*t))
     }
 }
 
@@ -67,9 +57,8 @@ impl ExprTypes for CtrlFlowCtx<'_> {
 /// `Never` where it yields no value and no path reaches its end. The AST
 /// mirror of [`crate::tir::block_result_type`], reading
 /// `expression_types[(module, id)]` so a block's value type needs no body TIR.
-/// Unlike the missing-return walk it does *not* filter an indefinite type: an
-/// unresolved-`null` tail stays `Option<!>`, which its caller must see to type
-/// the branch.
+/// An indefinite type is answered as it is: an unresolved-`null` tail stays
+/// `Option<!>`, which its caller must see to type the branch.
 pub(super) fn block_result_type(ctx: CtrlFlowCtx<'_>, block: &ast::Block) -> TypeId {
     let tail = block
         .stmts
@@ -166,89 +155,22 @@ pub(super) fn collect_unresolved_null_tails_in_block(
     }
 }
 
-/// Every return statement's value type in `block`, in source order.
-pub(super) fn return_types_in_block(ctx: CtrlFlowCtx<'_>, block: &ast::Block) -> Vec<TypeId> {
-    let mut out = Vec::new();
-    collect_return_types_in_block(ctx, block, &mut out);
-    out
+/// The value of every `return` in a closure's `body`.
+pub(super) fn return_values(body: &ast::Expr) -> Vec<&ast::Expr> {
+    let mut returns = ReturnValues(Vec::new());
+    any_in_tree(Body::Expr(body), &mut returns);
+    returns.0
 }
 
-fn collect_return_types_in_block(ctx: CtrlFlowCtx<'_>, block: &ast::Block, out: &mut Vec<TypeId>) {
-    for stmt in &block.stmts {
-        collect_return_types_in_stmt(ctx, stmt, out);
-    }
-}
+struct ReturnValues<'t>(Vec<&'t ast::Expr>);
 
-fn collect_return_types_in_stmt(ctx: CtrlFlowCtx<'_>, stmt: &ast::Stmt, out: &mut Vec<TypeId>) {
-    match stmt {
-        ast::Stmt::Return(r) => out.extend(match &r.value {
-            // The value's type comes from `expression_types`; an ERROR /
-            // UNKNOWN-containing type counts as "not recorded" (via
-            // `definite_type_of`), so the caller treats this arm as "no
-            // return type found" rather than silently fabricating `Unit` and
-            // producing a misleading missing-return diagnostic.
-            Some(expr) => ctx.definite_type_of(expr),
-            None => Some(TypeTable::UNIT),
-        }),
-        ast::Stmt::If(if_stmt) => {
-            collect_return_types_in_block(ctx, &if_stmt.then_block, out);
-            if let Some(else_block) = &if_stmt.else_block {
-                collect_return_types_in_block(ctx, else_block, out);
-            }
+impl<'t> AstTreeProbe<'t> for ReturnValues<'t> {
+    fn check_stmt(&mut self, stmt: &'t ast::Stmt) -> Step {
+        if let ast::Stmt::Return(ret) = stmt {
+            self.0.extend(&ret.value);
         }
-        ast::Stmt::Loop(loop_stmt) => collect_return_types_in_block(ctx, &loop_stmt.body, out),
-        ast::Stmt::LabeledBlock(lb) => collect_return_types_in_block(ctx, &lb.block, out),
-        ast::Stmt::Expr(e) => collect_return_types_in_expr(ctx, &e.expr, out),
-        // Top-level `match` statement — recurse through arms like the
-        // expression form; `Stmt::Match` is just an AST surface that
-        // lowers to the same TIR shape.
-        ast::Stmt::Match(m) => {
-            for arm in &m.arms {
-                collect_return_types_in_expr(ctx, &arm.body, out);
-            }
-        }
-        ast::Stmt::Let(l) => {
-            if let Some(b) = &l.else_block {
-                collect_return_types_in_block(ctx, b, out);
-            }
-        }
-        _ => {}
+        Step::Descend
     }
-}
-
-fn collect_return_types_in_expr(ctx: CtrlFlowCtx<'_>, expr: &ast::Expr, out: &mut Vec<TypeId>) {
-    match expr {
-        ast::Expr::Match(m) => {
-            for arm in &m.arms {
-                collect_return_types_in_expr(ctx, &arm.body, out);
-            }
-        }
-        ast::Expr::Block(block) => collect_return_types_in_block(ctx, block, out),
-        ast::Expr::If(if_expr) => {
-            collect_return_types_in_block(ctx, &if_expr.then_block, out);
-            if let Some(else_block) = &if_expr.else_block {
-                collect_return_types_in_block(ctx, else_block, out);
-            }
-        }
-        ast::Expr::LabeledBlock(lb) => collect_return_types_in_block(ctx, &lb.block, out),
-        ast::Expr::WithHandler(wh) => collect_return_types_in_block(ctx, &wh.body, out),
-        _ => {}
-    }
-}
-
-/// Spans of `break <label>: null` values inside `block` that cannot fit the
-/// labeled block's resolved non-`Option` result type: the `null` tails of each
-/// break value whose recorded type is still unresolved.
-pub(super) fn collect_unresolved_null_breaks(
-    ctx: CtrlFlowCtx<'_>,
-    block: &ast::Block,
-    label: &str,
-) -> Vec<Span> {
-    let mut spans = Vec::new();
-    for value in break_values(block, label) {
-        collect_unresolved_null_tails(ctx, value, &mut spans);
-    }
-    spans
 }
 
 /// The values every `break <label>: <value>` inside `block` yields, one nested
@@ -259,7 +181,7 @@ pub(super) fn break_values<'t>(block: &'t ast::Block, label: &str) -> Vec<&'t as
         label,
         values: Vec::new(),
     };
-    any_in_tree(block, &mut probe);
+    any_in_tree(Body::Block(block), &mut probe);
     probe.values
 }
 
@@ -310,14 +232,17 @@ trait AstTreeProbe<'t> {
     }
 }
 
-/// Whether `probe` matches anywhere in `block`. The walk stops at a closure
+/// Whether `probe` matches anywhere in `body`. The walk stops at a closure
 /// body and at a local item, which have control flow of their own.
-fn any_in_tree<'t, P: AstTreeProbe<'t>>(block: &'t ast::Block, probe: &mut P) -> bool {
+fn any_in_tree<'t, P: AstTreeProbe<'t>>(body: Body<'t>, probe: &mut P) -> bool {
     let mut search = Search {
         probe,
         found: false,
     };
-    search.visit_block(block);
+    match body {
+        Body::Block(block) => search.visit_block(block),
+        Body::Expr(expr) => search.visit_expr(expr),
+    }
     search.found
 }
 
@@ -358,7 +283,7 @@ impl<'t, P: AstTreeProbe<'t>> AstVisitor<'t> for Search<'_, P> {
 /// Whether the body names its result anywhere. The walk stops at a closure
 /// body, which is a function of its own and where `task return` is rejected.
 pub(super) fn block_delivers(block: &ast::Block) -> bool {
-    any_in_tree(block, &mut TaskReturnPresent)
+    any_in_tree(Body::Block(block), &mut TaskReturnPresent)
 }
 
 struct TaskReturnPresent;
@@ -397,10 +322,10 @@ impl AstTreeProbe<'_> for UnboundLoopJump {
     }
 }
 
-/// Kind and span of the first `break` / `continue` in `block` that no enclosing
+/// Kind and span of the first `break` / `continue` in `body` that no enclosing
 /// loop binds. WIR panics on one, so it has to be rejected here.
-pub(super) fn find_unbound_loop_jump(block: &ast::Block) -> Option<(LoopJump, Span)> {
+pub(super) fn find_unbound_loop_jump(body: Body<'_>) -> Option<(LoopJump, Span)> {
     let mut probe = UnboundLoopJump { found: None };
-    any_in_tree(block, &mut probe);
+    any_in_tree(body, &mut probe);
     probe.found
 }

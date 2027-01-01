@@ -1,0 +1,26 @@
+// Error: a `test` body and a closure's are loop scopes of their own, as a
+// function's is.
+
+test {
+    loop {
+        let value = |c: bool| if c { break; } else { 1 };
+        value(true);
+        let block = || { continue; };
+        block();
+    }
+}
+
+test {
+    break;
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":6:38: analysis error: `break` outside of a loop",
+    "compile_error_count": 3,
+    "compile_errors_contains": [
+        ":8:26: analysis error: `continue` outside of a loop",
+        ":14:5: analysis error: `break` outside of a loop"
+    ]
+}

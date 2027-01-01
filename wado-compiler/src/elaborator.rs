@@ -918,10 +918,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
-    pub(super) fn ast_return_types_in_block(&self, block: &Block) -> Vec<TypeId> {
-        control_flow::return_types_in_block(self.ctrl_flow_ctx(), block)
-    }
-
     pub(super) fn ast_block_always_exits(&self, block: &Block) -> bool {
         flow::block_always_exits(&self.ctrl_flow_ctx(), block)
     }
@@ -937,13 +933,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
-    /// Reject an unlabeled `break` / `continue` that no enclosing loop binds.
-    /// Called per function, method, and closure body: each is its own label
-    /// stack.
-    pub(super) fn validate_loop_jumps_ast(&self, body: Option<&Block>) {
-        let Some(body) = body else {
-            return;
-        };
+    /// Reject an unlabeled `break` / `continue` that no loop in `body`, a
+    /// function's, a test's or a closure's, binds. A loop around a closure
+    /// binds none written inside it. The parser refuses one in an initializer.
+    fn check_loop_jumps(&self, body: Body<'_>) {
         if let Some((jump, span)) = control_flow::find_unbound_loop_jump(body) {
             let _ = self.emit(types::TypeError::LoopJumpOutsideLoop { jump, span });
         }

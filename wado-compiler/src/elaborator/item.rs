@@ -1651,9 +1651,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         if let Some(b) = func.body.as_ref() {
             self.settling_selections(Undecided::Report, |this| this.resolve_block(b, ctx, None));
             self.check_initialization(Body::Block(b));
+            self.check_loop_jumps(Body::Block(b));
         }
         self.validate_missing_return_ast(return_type, func, ctx.delivers);
-        self.validate_loop_jumps_ast(func.body.as_ref());
     }
 
     /// Resolve one parameter's type. A receiver's comes from the frame's
@@ -3218,7 +3218,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             this.resolve_block(&test_decl.body, &mut ctx, None);
         });
         self.check_initialization(Body::Block(&test_decl.body));
-        self.validate_loop_jumps_ast(Some(&test_decl.body));
+        self.check_loop_jumps(Body::Block(&test_decl.body));
     }
 
     /// Resolve a method. Under `impl_is_concrete` the surrounding impl is a fully

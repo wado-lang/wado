@@ -24,7 +24,7 @@ use super::orchestration::{NewtypeGraph, refused_expanding};
 use super::pending_selection::{ElementHome, Undecided};
 use super::scope::BoundsOf;
 use super::type_resolution::slot_type_ids;
-use super::types::{BindingSite, FunctionContext, LendTaken, LoopJump, MustBind, TypeError};
+use super::types::{BindingSite, Exit, FunctionContext, LendTaken, LoopJump, MustBind, TypeError};
 use super::tysys::TypeSystem;
 use super::util;
 use super::{Elaborator, ForwardDefaults};
@@ -1368,15 +1368,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
         }
         let return_type = ctx.return_type;
-        let Some(expr) = ret_stmt.value.as_ref() else {
-            if !ctx.is_async {
-                self.typecheck(TypeTable::UNIT, return_type, ret_stmt.span);
+        let type_id = match &ret_stmt.value {
+            None => {
+                if !ctx.is_async {
+                    self.typecheck(TypeTable::UNIT, return_type, span);
+                }
+                TypeTable::UNIT
             }
-            return;
+            // The return type is the expected type, so a literal coerces to it.
+            // A closure's may be for its `return`s to settle.
+            Some(expr) => {
+                let expected = (return_type != TypeTable::UNKNOWN).then_some(return_type);
+                let value_type = self.resolve_expr(expr, ctx, expected);
+                self.typecheck_returned(expr, value_type, return_type, span);
+                value_type
+            }
         };
-        // The return type is the expected type, so a literal coerces to it.
-        let value_type = self.resolve_expr(expr, ctx, Some(return_type));
-        self.typecheck_returned(expr, value_type, return_type, ret_stmt.span);
+        ctx.returns.push(Exit {
+            value: ret_stmt.value.as_ref().map(Expr::id),
+            type_id,
+            span,
+        });
     }
 
     /// Check a returned value against the type it must have, which settles a
@@ -3352,7 +3364,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Report a `break` or `continue` written in a for-of the compiler expands:
     /// the expansion leaves neither a loop to name. `kind` names the for-of.
     fn reject_expanded_control_flow(&self, body: &Block, kind: &str) -> bool {
-        let Some((jump, span)) = find_unbound_loop_jump(body) else {
+        let Some((jump, span)) = find_unbound_loop_jump(Body::Block(body)) else {
             return false;
         };
         let written = match jump {
@@ -3395,9 +3407,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(label) = &break_stmt.label
             && let Some(target) = ctx.labeled_block_target(&label.name)
         {
-            let branch_type = value.unwrap_or(TypeTable::UNIT);
-            let value_id = break_stmt.value.as_ref().map(|v| v.id());
-            target.break_types.push((value_id, branch_type));
+            target.breaks.push(Exit {
+                value: break_stmt.value.as_ref().map(|v| v.id()),
+                type_id: value.unwrap_or(TypeTable::UNIT),
+                span: break_stmt.span,
+            });
             self.record_reference(label.id, target.label.id);
         }
 

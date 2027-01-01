@@ -17,3 +17,31 @@ test {
     assert classify(0) == 111;
     assert classify(5) == 222;
 }
+
+// Several exits are branches of one value: a literal takes the type a sibling
+// fixed, and a `null` the `Option` it names.
+
+fn exits_agree(n: i32) -> [i64, Option<i32>, i32] {
+    let literal = || {
+        if n == 0 { return 1; }
+        return n as i64 + 5_000_000_000;
+    };
+    let absent = || {
+        if n == 0 { return null; }
+        return Option::Some(n);
+    };
+    let from_body = || if n == 0 { return 7; } else { n };
+    return [literal(), absent(), from_body()];
+}
+
+fn both_return(c: bool) -> String {
+    let f = || if c { return "yes"; } else { return "no"; };
+    return f();
+}
+
+test "several exits" {
+    assert exits_agree(builtin::black_box(0)) == [1 as i64, Option::<i32>::None, 7];
+    assert exits_agree(builtin::black_box(3)) == [5_000_000_003 as i64, Option::Some(3), 3];
+    assert both_return(builtin::black_box(true)) == "yes";
+    assert both_return(builtin::black_box(false)) == "no";
+}

@@ -2,7 +2,7 @@
 //! it, and without `mut` no path assigns it twice.
 
 use super::flow::{Check, Fact};
-use crate::ast::{AstId, IdentExpr, LetStmt, Pattern};
+use crate::ast::{AstId, IdentExpr, LetStmt};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::token::Span;
@@ -125,15 +125,14 @@ impl Check for Initialization<'_> {
     type Fact = Assigned;
 
     fn declare(&mut self, let_stmt: &LetStmt, at: &mut Assigned) {
-        let (id, is_mut) = match &let_stmt.pattern {
-            Pattern::Ident { id, .. } => (*id, let_stmt.is_mut),
-            Pattern::MutIdent { id, .. } => (*id, true),
-            pattern => unreachable!("the parser refuses a `let` of {pattern:?} without a value"),
+        let Some(name) = let_stmt.pattern.as_name() else {
+            return;
         };
-        self.declared.insert(id, is_mut);
+        self.declared
+            .insert(name.id, let_stmt.is_mut || name.is_mut);
         // A loop declares it again on each turn.
-        at.assigned.shift_remove(&id);
-        at.unassigned.insert(id);
+        at.assigned.shift_remove(&name.id);
+        at.unassigned.insert(name.id);
     }
 
     fn read(&mut self, ident: &IdentExpr, at: &Assigned) {
