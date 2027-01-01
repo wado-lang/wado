@@ -1093,7 +1093,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // against the *positive* `i32` boundary.
                 if let Some((lit, repr)) = negated_int_literal(unary) {
                     if expected_type.is_none() {
-                        self.check_default_int_literal(repr, true, unary.span);
+                        self.check_default_int_literal(unary.id, repr, true, unary.span);
                     } else {
                         self.check_int_literal_parses(repr, lit.span);
                     }

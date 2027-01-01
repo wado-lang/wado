@@ -1061,15 +1061,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Range-check an integer literal against the `i32` it defaults to, the
-    /// boundary chosen by `negated` — `-NUM` is one literal, so `-2147483648`
-    /// fits where the bare `2147483648` does not.
+    /// Range-check the integer literal `id` against the `i32` it defaults to,
+    /// the boundary chosen by `negated` — `-NUM` is one literal, so
+    /// `-2147483648` fits where the bare `2147483648` does not. In a body the
+    /// error waits for its end, since a sibling branch may still give the
+    /// literal its type.
     ///
     /// Only the defaulted case. An expectation no coercion took is a type the
     /// literal cannot be, reported as a mismatch, or a variable a call's
     /// inference answers and then re-coerces the literal to, checking the range
     /// against the type it lands on.
-    pub(super) fn check_default_int_literal(&self, repr: &str, negated: bool, span: Span) {
+    pub(super) fn check_default_int_literal(
+        &mut self,
+        id: AstId,
+        repr: &str,
+        negated: bool,
+        span: Span,
+    ) {
         let Some(value) = self.check_int_literal_parses(repr, span) else {
             return;
         };
@@ -1080,8 +1088,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             TypeTable::I32,
             &self.tysys.type_table.borrow(),
         );
-        if let Some(message) = message {
-            let _ = self.emit(TypeError::InvalidLiteral { message, span });
+        let Some(message) = message else { return };
+        let error = TypeError::InvalidLiteral { message, span };
+        if self.infer_holes.in_body && !self.logger.is_quiet() {
+            self.infer_holes.default_out_of_range.insert(id, error);
+        } else {
+            let _ = self.emit(error);
         }
     }
 
@@ -1123,7 +1135,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     pub(super) fn resolve_literal(
-        &self,
+        &mut self,
         lit: &ast::LiteralExpr,
         expected_type: Option<TypeId>,
     ) -> TypeId {
@@ -1143,7 +1155,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     TypeTable::F64
                 } else {
                     if expected_type.is_none() {
-                        self.check_default_int_literal(repr, false, lit.span);
+                        self.check_default_int_literal(lit.id, repr, false, lit.span);
                     } else {
                         self.check_int_literal_parses(repr, lit.span);
                     }

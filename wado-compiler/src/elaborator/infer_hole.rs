@@ -69,6 +69,9 @@ pub(crate) struct InferHoleTable {
     /// are typed by was a hole. An unsolved hole reports itself; a solved one
     /// came too late for the defaults, so the literal reports it.
     unwalked_defaults: Vec<UnwalkedDefaults>,
+    /// The integer literals out of the range of the `i32` they default to,
+    /// each until it is given another type.
+    pub(super) default_out_of_range: IndexMap<AstId, TypeError>,
     /// What is owed an answer once the variables it reads settle, in the
     /// order it was owed. Recorded where a check or a selection reads the
     /// table, so behind a cell.
@@ -1392,6 +1395,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// nothing answered, close it to `error`, and substitute every answer into
     /// those facts.
     fn finalize_infer_holes(&mut self, since: &FactsMark) {
+        for (_, error) in std::mem::take(&mut self.infer_holes.default_out_of_range) {
+            let _ = self.emit(error);
+        }
         if self.infer_holes.is_empty() {
             // The reports the body made reach no later body.
             self.infer_holes = InferHoleTable::default();

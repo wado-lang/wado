@@ -1368,19 +1368,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
         }
         let return_type = ctx.return_type;
+        let settled = !self.exits_settle(return_type);
         let type_id = match &ret_stmt.value {
             None => {
-                if !ctx.is_async {
+                if settled && !ctx.is_async {
                     self.typecheck(TypeTable::UNIT, return_type, span);
                 }
                 TypeTable::UNIT
             }
             // The return type is the expected type, so a literal coerces to it.
-            // A closure's may be for its `return`s to settle.
             Some(expr) => {
                 let expected = (return_type != TypeTable::UNKNOWN).then_some(return_type);
                 let value_type = self.resolve_expr(expr, ctx, expected);
-                self.typecheck_returned(expr, value_type, return_type, span);
+                if settled {
+                    self.typecheck_returned(expr, value_type, return_type, span);
+                }
                 value_type
             }
         };

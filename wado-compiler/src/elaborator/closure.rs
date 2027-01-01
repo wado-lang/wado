@@ -269,11 +269,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         types.extend(ctx.returns.iter().map(|exit| exit.type_id));
         let agreed = if types.is_empty() {
             None
-        } else if expected.is_some() {
+        } else if expected.is_some_and(|t| !self.exits_settle(t)) {
             // Each `return` was checked against it.
             self.settle_branch_holes(&mut types, None);
             let table = self.tysys.type_table.borrow();
-            types.iter().copied().find(|&t| !table.is_indefinite(t))
+            types
+                .iter()
+                .copied()
+                .find(|&t| t != TypeTable::NEVER && !table.is_indefinite(t))
         } else {
             let values = return_values(&closure.body);
             Some(self.unify_exits(&values, &ctx.returns, tail, None, &overlays_before))
@@ -284,6 +287,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .or(expected.filter(|&t| !self.type_has_infer_hole(t)))
             .unwrap_or(body_type);
         (return_type, types)
+    }
+
+    /// Whether a body returning `return_type` leaves what it returns to its
+    /// exits: a closure's may be unknown, or hold a variable they answer.
+    pub(super) fn exits_settle(&self, return_type: TypeId) -> bool {
+        return_type == TypeTable::UNKNOWN || self.type_has_infer_hole(return_type)
     }
 
     /// How the closure whose body `closure_ctx` walked holds each variable it
