@@ -12,7 +12,7 @@ use { leave_weights } from "./onnx_stream.wado";
 use { CoreNode } from "./core.wado";
 use { float8_as_bits } from "./float8.wado";
 use { AxisSources, Checked, CheckedGraph, infer, reinfer } from "./infer.wado";
-use { read_weights_as_stored, spell_attentions } from "./lowering.wado";
+use { merge_regroupings, read_weights_as_stored, spell_attentions } from "./lowering.wado";
 use { seeded } from "./random.wado";
 use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
 use { CheckpointFile, check_checkpoint, check_shards, file_name_of, placement, read_index } from "./safetensors.wado";
@@ -130,6 +130,7 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
 fn cut(given: CheckedGraph, path: &String) -> Result<Model, String> {
     let mut core = rewritten(given, &path, |g, c| Result::<bool, String>::Ok(spell_attentions(&mut g, &c)))?;
     core = rewritten(core, &path, |g, c| Result::<bool, String>::Ok(read_weights_as_stored(&mut g, &c)))?;
+    core = rewritten(core, &path, |g, c| Result::<bool, String>::Ok(merge_regroupings(&mut g, &c)))?;
     core = rewritten(core, &path, |g, c| Result::<bool, String>::Ok(drop_unread(&mut g, &c)))?;
     let found = stages(&core.graph, &core.checked).map_err(&|e| at(&path, &e))?;
     let mut bodies = HashMap::<String, Model>::new();

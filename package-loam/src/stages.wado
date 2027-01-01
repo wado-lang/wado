@@ -87,14 +87,10 @@ fn counted(operation: &CoreNode) -> List<Counted> {
 }
 
 /// Drops the operations of `graph` that no output reads, by an element or by a
-/// length, where the host computes one: what nobody reads would still end a
-/// program. What a dropped operation owes goes to the next one kept of the same
+/// length. What a dropped operation owes goes to the next one kept of the same
 /// ONNX node, whose condition it is, or to the one before where none follows.
 /// Whether it dropped any.
 pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
-    if !is_staged(&graph) {
-        return false;
-    }
     // The tensors read, and the symbols, whose names no tensor has.
     let mut needed = HashSet::<String>::new();
     for let vi of &graph.outputs {

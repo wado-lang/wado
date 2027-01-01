@@ -73,6 +73,11 @@ impl<affine Bk: Backend> Model<Bk> {
         return Ok(Model { on: move on, host: move host, embedding, decoder });
     }
 
+    /// The backend the decoder runs on.
+    pub fn backend_mut(&mut self) -> &mut Bk {
+        yield &mut self.on;
+    }
+
     /// The `steps` tokens greedy decoding picks after `ids` from an empty cache,
     /// the logits it picks the first from, and the milliseconds each token after
     /// the first took.

@@ -79,6 +79,37 @@ pub fn read_weights_as_stored(graph: &mut Graph<CoreNode>, checked: &Checked) ->
     return true;
 }
 
+/// Each `Reshape` in `graph`, in its regions too, of what another regrouping
+/// makes, made to read what that one reads, since both keep the elements'
+/// order: whether there was one. The device then views a tensor it would copy
+/// to regroup midway. `checked` is `graph`'s scope, which the change leaves
+/// stale.
+pub fn merge_regroupings(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
+    let changed = in_regions(&mut graph, &checked, merge_regroupings);
+    let uses = Uses::of(&graph);
+    let mut edits = Splice::new();
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+        if !reshapes(&operation) {
+            continue;
+        }
+        let mut merged = operation;
+        while let Some(before) = uses.maker(&merged.operands[0])
+            && let inner = graph.nodes[before]
+            && inner.op matches { Computed(Reshape(_) | Carry(_)) } {
+            merged.operands[0] = inner.operands[0];
+            merged.owed.extend(&inner.owed);
+        }
+        if merged.operands[0] != operation.operands[0] {
+            edits.replace(at, merged);
+        }
+    }
+    if edits.is_empty() {
+        return changed;
+    }
+    edits.apply(&mut graph);
+    return true;
+}
+
 /// Each attention `graph` spells in parts, in its regions too, made one
 /// `Attention` where its parts stood: whether there was one. `checked`
 /// is `graph`'s scope, which the change leaves stale.

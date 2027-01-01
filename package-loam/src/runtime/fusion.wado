@@ -83,16 +83,7 @@ impl Plan {
         for let launch of &self.launches {
             match &launch {
                 Node(id) => reads.extend(&recorded.nodes[id].operands),
-                Kernel(k) => reads.extend(&k.reads(&recorded)),
-                Joined(ks) => {
-                    for let k of &ks {
-                        reads.extend(&k.reads(&recorded));
-                    }
-                },
-                Paired(p) => {
-                    reads.extend(&p.first.reads(&recorded));
-                    reads.extend(&p.second.reads(&recorded));
-                },
+                Kernel(_) | Joined(_) | Paired(_) => reads.extend(&launch.kernel_reads(&recorded)),
                 Case([id, first, second]) => {
                     reads.push(recorded.nodes[id].operands[0]);
                     reads.extend(&first.reads(&recorded));
@@ -124,6 +115,79 @@ impl Plan {
         }
         return all;
     }
+}
+
+impl Launch {
+    /// The nodes its kernels read, none where it launches none.
+    fn kernel_reads(&self, recorded: &Recorded) -> List<i32> {
+        return match self {
+            Kernel(k) => k.reads(&recorded),
+            Joined(ks) => {
+                let mut reads: List<i32> = [];
+                for let k of ks {
+                    reads.extend(&k.reads(&recorded));
+                }
+                reads;
+            },
+            Paired(p) => {
+                let mut reads = p.first.reads(&recorded);
+                reads.extend(&p.second.reads(&recorded));
+                reads;
+            },
+            Node(_) | Case(_) | Repeat(_) => [],
+        };
+    }
+}
+
+/// The nodes of `recorded` whose values only kernels of `plan` read, past any
+/// node that only views them. A device holds such a value from the moment the
+/// host has computed it, so it crosses once and each view of it is free.
+pub fn read_by_kernels(recorded: &Recorded, plan: &Plan) -> HashSet<i32> {
+    let mut by_kernels = HashSet::<i32>::new();
+    let mut by_others = HashSet::<i32>::new();
+    let add = |to: &mut HashSet<i32>, ids: &List<i32>| {
+        for let id of &ids {
+            to.insert(id);
+        }
+    };
+    let mut nodes: List<i32> = [];
+    add(&mut by_others, &plan.results);
+    for let launch of plan.flattened() {
+        add(&mut by_kernels, &launch.kernel_reads(&recorded));
+        match &launch {
+            Node(id) => nodes.push(id),
+            Case([id, first, second]) => {
+                add(&mut by_others, &recorded.nodes[id].operands);
+                add(&mut by_others, &first.results);
+                add(&mut by_others, &second.results);
+            },
+            Repeat([id, body]) => {
+                add(&mut by_others, &recorded.nodes[id].operands);
+                add(&mut by_others, &body.results);
+            },
+            Kernel(_) | Joined(_) | Paired(_) => {
+            },
+        }
+    }
+    // A node is recorded after those it reads, so its readers are settled first.
+    nodes.sort();
+    nodes.reverse();
+    for let id of nodes {
+        let node = recorded.nodes[id];
+        let viewed = moves_nothing(&recorded, &node) && by_kernels.contains(id) && !by_others.contains(id);
+        if viewed {
+            add(&mut by_kernels, &node.operands);
+        } else {
+            add(&mut by_others, &node.operands);
+        }
+    }
+    let mut read = HashSet::<i32>::new();
+    for let id of by_kernels {
+        if !by_others.contains(id) && held(recorded.nodes[id].kind) {
+            read.insert(id);
+        }
+    }
+    return read;
 }
 
 impl Kernel {
@@ -713,10 +777,14 @@ fn shared_group(readers: &HashMap<i32, List<i32>>, group_of: &HashMap<i32, i32>,
     return shared;
 }
 
+/// Whether a kernel reads and writes elements of `kind`, as f32s.
+fn held(kind: ElementKind) -> bool {
+    return kind matches { _::F32 | _::F16 | _::BF16 | _::Bool };
+}
+
 /// Whether a kernel computes `node`: an elementwise step, a view, or a row
 /// fold along the last axis, over elements a device holds as f32.
 fn fusable(recorded: &Recorded, node: &RecordedNode) -> bool {
-    let held = |kind: ElementKind| kind matches { _::F32 | _::F16 | _::BF16 | _::Bool };
     // A quantized product reads its packed weight itself.
     let values = if node.op matches { QuantizedProduct(_) } { [node.operands[0]] as List<i32> } else { node.operands };
     if !held(node.kind) || !values.into_iter().all(&|o| held(recorded.nodes[o].kind)) {

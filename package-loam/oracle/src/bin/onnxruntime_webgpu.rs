@@ -19,13 +19,14 @@ const WARMUP: usize = 1;
 const ITERATIONS: usize = 3;
 
 fn main() {
-    const USAGE: &str = "usage: onnxruntime_webgpu <benchmark> <example> [export]";
+    const USAGE: &str = "usage: onnxruntime_webgpu <benchmark> <example> [export] [prompt]";
     let mut args = std::env::args().skip(1);
     let benchmark = args.next().expect(USAGE);
     let name = args.next().expect(USAGE);
     let export = args.next();
+    let prompt = args.next();
     let d = decoder(&name, export.as_deref());
-    let ids = recorded_ids(&name, PROMPT);
+    let ids = recorded_ids(&name, prompt.as_deref().unwrap_or(PROMPT));
     let environment = onnxruntime();
     let mut sessions = Sessions::open(
         &environment,
@@ -38,7 +39,11 @@ fn main() {
         let mut caches = Vec::new();
         let mut fresh = ids.clone();
         let mut seen = 0;
+        let mut first = Instant::now();
         while generated.len() < STEPS {
+            if generated.len() == 1 {
+                first = Instant::now();
+            }
             let out = step(
                 &mut sessions,
                 &d,
@@ -55,6 +60,11 @@ fn main() {
             generated.push(next[0]);
             fresh = vec![next[0]];
         }
+        let after_first = first.elapsed().as_secs_f64() * 1000.0;
+        eprintln!(
+            "{:.2} ms a token after the first",
+            after_first / (STEPS - 1) as f64
+        );
         generated
     };
     for _ in 0..WARMUP {

@@ -77,6 +77,7 @@ use {
     binary_op,
     compared_op,
     planned,
+    read_by_kernels,
     replanned,
     splats_of,
     unary_of,
@@ -141,6 +142,9 @@ pub struct WebGpuProgram {
     /// How each launch of kernels replays, by the root `launched` starts it
     /// by.
     replays: HashMap<i32, Replay>,
+    /// The nodes whose values only its kernels read, which go to the device
+    /// where the host computes them.
+    read_by_kernels: HashSet<i32>,
 }
 
 /// What a launch's commands are recorded under, and the nodes whose views
@@ -191,7 +195,15 @@ impl Backend for WebGpuBackend {
         }
         let mut replays = HashMap::<i32, Replay>::new();
         keyed(&mut self, &recorded, serial, &plan, &mut replays);
-        return WebGpuProgram { recorded, plan, splats, constants: Shared::new(kept), serial, replays };
+        return WebGpuProgram {
+            recorded,
+            plan,
+            splats,
+            constants: Shared::new(kept),
+            serial,
+            replays,
+            read_by_kernels: read_by_kernels(&recorded, &plan),
+        };
     }
 
     /// A weight read only as products' right matrix, or as a gather's rows, is
@@ -1560,7 +1572,14 @@ fn launched(
         };
         g.launching(program.serial, root);
         match &launch {
-            Node(id) => state.ran(&mut g, id, &program.recorded.nodes[id]),
+            Node(id) => {
+                state.ran(&mut g, id, &program.recorded.nodes[id]);
+                if program.read_by_kernels.contains(id)
+                    && let value = state.values[id]
+                    && on_device(&value) matches { null } {
+                    state.values[id] = viewing(&value, any_view(&mut g, &value));
+                }
+            },
             Kernel(k) => rooted(
                 &mut g,
                 &mut state.values,
