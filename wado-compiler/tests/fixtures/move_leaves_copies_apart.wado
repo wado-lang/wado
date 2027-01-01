@@ -240,7 +240,7 @@ test "a variable destructured as it moves" {
 
     let slot: Option<Page> = Some(make(1));
     let kept_slot = slot;
-    let Some(held) = move slot else { return; };
+    let Some(held) = move slot else { unreachable(); };
     let mut taken_slot = held;
     taken_slot.lines.push(2);
     assert kept_slot matches { Some(p) && p.lines.len() == 1 };
