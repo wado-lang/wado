@@ -113,7 +113,7 @@ Wado↔CM type correspondence at the boundary is in [the spec](./spec-components
 
 See [the spec](./spec-memory.md#value-semantics).
 
-Wado uses Wasm GC for memory management. There is no borrow checker or lifetime annotations. Primitives and composite types have value semantics: assignment creates a copy. Reference types (`&T`, `&mut T`) share the underlying value.
+Wado uses Wasm GC for memory management. There are no lifetime annotations. Every type but a `Shared` has value semantics: a plain use is a copy, which the compiler elides where it can. `&x` and `&mut x` [lend](#lending) a value, and [`move x`](#affine-types) hands it over; neither ever copies.
 
 ## Literals
 

@@ -150,6 +150,12 @@ pub fn compute_confined_params(
         }
     });
 
+    let ctx = Ctx {
+        needs: &needs,
+        builtins,
+        kinds: &kinds,
+        funcs: &funcs,
+    };
     for func in &project.functions {
         let func = func.borrow();
         let Some(body) = &func.body else { continue };
@@ -162,12 +168,6 @@ pub fn compute_confined_params(
         if shared.is_empty() {
             continue;
         }
-        let ctx = Ctx {
-            needs: &needs,
-            builtins,
-            kinds: &kinds,
-            funcs: &funcs,
-        };
         let taint = build_taint(&ctx, body, pe.ret.len() as u32);
         HandBack {
             ctx: &ctx,

@@ -3280,8 +3280,8 @@ impl<'a> Analyzer<'a> {
         }
     }
 
-    /// A `move` gives the storage of `root` away, whole or in part, with `live`
-    /// live after it.
+    /// A `move` gives the storage of `root` away, whole or in part, or a closure
+    /// that may write it takes hold of it, with `live` live after it.
     fn give(&mut self, root: u32, live: &IndexSet<u32>) {
         let at = self.consumed.entry(root).or_default();
         at.extend(live.iter().copied());
@@ -3463,10 +3463,7 @@ impl<'a> Analyzer<'a> {
                     if !lends || self.mutable_locals.contains(&index) {
                         self.mark_escaped(index, None);
                         self.mark_local_mutated(index, false, live);
-                        let at = self.consumed.entry(index).or_default();
-                        at.extend(live.iter().copied());
-                        self.taken.insert(index);
-                        self.taken_unreturned.insert(index);
+                        self.give(index, live);
                     } else {
                         // The closure holds an immutable binding's storage, or
                         // a reference to it, as a loan: nothing writes it
