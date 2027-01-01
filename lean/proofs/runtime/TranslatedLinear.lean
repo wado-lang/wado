@@ -91,6 +91,15 @@ theorem drop_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl,
       realloc_null_ok mem F h, pure, StateT.pure, ReaderT.pure, Except.pure]
 
+/-- Dropping the null block leaves memory as it was. -/
+theorem drop_null {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
+    (h : Heap bs bins fr mem) :
+    «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+      { ptr := Int32.ofNat 0, bytes := Int32.ofNat 0 } mem F = .ok ((), mem) := by
+  simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN», bind,
+    StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl, realloc_null_ok mem F h, pure,
+    StateT.pure, ReaderT.pure, Except.pure]
+
 /-- What a drop as `drop_ok` runs it leaves of memory: its size, its cells and
 every other block's bytes. -/
 theorem drop_keeps {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem mem' : Mem} {F P B : Nat}
@@ -371,5 +380,15 @@ theorem unwritten_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem :
   rw [show (0 : Int32) = Int32.ofNat 0 from rfl] at hR
   simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hR, cast_u32_i32, pure, StateT.pure, ReaderT.pure,
     Except.pure]
+
+/-- An empty array holds no block, so making one leaves memory as it was. -/
+theorem empty_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
+    (h : Heap bs bins fr mem) :
+    «core:linear/core:linear/LinearArray<u8>::filled» 0 0 mem F = .ok (linAt 0 0, mem) := by
+  have hr := realloc_null_ok mem F h 0 16
+  simp only [«core:linear/core:linear/LinearArray<u8>::filled», «core:linear/core:linear/LinearArray<u8>::filled$unchecked»,
+    «core:linear/core:linear/LinearArray<u8>::unwritten$unchecked», «core:linear/ALIGN», Builtin.size_of,
+    show Bits.width UInt8 = 1 from rfl, pure_bind]
+  simp [bind, StateT.bind, ReaderT.bind, Except.bind, hr, pure, StateT.pure, ReaderT.pure, Except.pure, WDiv.div]
 
 end TranslatedLinear
