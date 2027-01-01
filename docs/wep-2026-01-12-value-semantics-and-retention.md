@@ -1,5 +1,10 @@
 # WEP: Value Semantics and Reference Retention
 
+> Superseded in part by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md):
+> a program cannot store a `&` or a `&mut`, and a closure copies what it reads.
+> [Value semantics](#structs-have-value-semantics) stand.
+
 ## Context
 
 Wado targets Wasm GC, where a struct or an array is a reference type. A language

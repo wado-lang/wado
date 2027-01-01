@@ -1,5 +1,12 @@
 # WEP: A Reference Is Read Only Where the Syntax Shows It
 
+> Superseded in part by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md):
+> a lent name is the place itself, so there is no `*`, no reference to compare,
+> and no operator on a `Shared<T>`. Two rules stand:
+> [a relation compares one type](#a-relation-compares-one-type), and
+> [a string literal is a `StrSlice` where one is expected](#a-string-literal-is-a-strslice-where-one-is-expected).
+
 ## Context
 
 Wado has no auto-deref where a value is expected. Wado wants its rules to
