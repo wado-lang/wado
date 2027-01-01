@@ -190,11 +190,11 @@ theorem FedZ.going {W : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArr
 on `P`, `P` holds only part of the trailer. -/
 theorem FedZ.short {W : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArray} {z : IS} {mem : Mem}
     {st : Zlib.State} (h : FedZ W E Q fb P Y z mem) (hst : zrun W P = .ok () st) :
-    P.size < (st.pos + 7) / 8 + trLen .Zlib := by
+    «core:deflate/Format».Zlib ≠ .Raw ∧ P.size < (st.pos + 7) / 8 + trLen .Zlib := by
   rcases h with ⟨-, _, _, -, _, hs, -⟩ | ⟨-, -, hF⟩
   · have := (zrun_ok hst).2.1
     omega
-  · exact (hF.short hst).2
+  · exact hF.short hst
 
 theorem unshift_prepend_empty (r : Zlib.Result Unit) : Result.unshift .empty (Result.prepend .empty r) = r := by
   cases r <;> simp [Result.unshift, Result.prepend]
@@ -290,15 +290,7 @@ theorem update_split_zlib (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
   rotate_left
   · obtain ⟨st, hrun, hout, htr⟩ := zlibAt_zrun hz (Nat.pow_le_pow_right (by decide) hwb)
     subst hout
-    rw [← ByteArray.empty_append (b := joined ps)] at hrun htr
-    have hok := FeedOut.no_err (zrun_ext _) (zrun_settled _) (zrun_pre _) ps hfo hrun htr hbound
-    refine ⟨FeedOut.ended (W := fun x => ∃ st, zrun (2 ^ wb) x = .ok () st ∧ TrOk .Zlib x st)
-      (fun x y ⟨st, h, htr⟩ => ⟨st, zrun_ext _ x st h y, htr.append y⟩) (fun hz ⟨_, h, htr⟩ => ?_) ps hfo
-      ⟨st, hrun, htr⟩ hok, hok⟩
-    rcases htr with h' | ⟨hq, -⟩
-    · cases h'
-    · have := hz.short h
-      omega
+    exact FeedOut.whole (zrun_ext _) (zrun_settled _) (zrun_pre _) (fun hz h => hz.short h) hfo hrun htr hbound
   obtain ⟨st, hrun, hst, hD⟩ := FeedOut.ends (zrun_ext _) (fun hz => hz.going) ps hfo hend hok
   rw [ByteArray.empty_append] at hrun hst hD
   exact ⟨_, by rw [zrun_zlibAt hrun hD (Nat.pow_le_pow_right (by decide) hwb), hst]⟩

@@ -183,12 +183,12 @@ theorem FedG.going {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArr
 ends on `P`, `P` holds only part of the trailer. -/
 theorem FedG.short {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArray} {z : IS} {mem : Mem}
     {st : Zlib.State} (h : FedG w E Q fb P Y z mem) (hst : grun w P = .ok () st) :
-    P.size < (st.pos + 7) / 8 + trLen .Gzip := by
+    «core:deflate/Format».Gzip ≠ .Raw ∧ P.size < (st.pos + 7) / 8 + trLen .Gzip := by
   rcases h with ⟨-, _, _, _, _, -, _, hp, -⟩ | ⟨_, -, hF⟩
   · unfold grun at hst
     rw [hp] at hst
     cases hst
-  · exact (hF.short hst).2
+  · exact hF.short hst
 
 /-- A call of `update` on a nonempty piece `p` keeps `FedG` as `FedOut` says,
 where `Room` holds of it under the window `w`. -/
@@ -282,15 +282,7 @@ theorem update_split_gzip (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : Lis
   · subst hwb
     obtain ⟨st, hrun, hout, htr⟩ := gzipAt_grun hz
     subst hout
-    rw [← ByteArray.empty_append (b := joined ps)] at hrun htr
-    have hok := FeedOut.no_err (grun_ext _) (grun_settled _) (grun_pre _) ps hfo hrun htr hbound
-    refine ⟨FeedOut.ended (W := fun x => ∃ st, grun (2 ^ 15) x = .ok () st ∧ TrOk .Gzip x st)
-      (fun x y ⟨st, h, htr⟩ => ⟨st, grun_ext _ x st h y, htr.append y⟩) (fun hz ⟨_, h, htr⟩ => ?_) ps hfo
-      ⟨st, hrun, htr⟩ hok, hok⟩
-    rcases htr with h' | ⟨hq, -⟩
-    · cases h'
-    · have := hz.short h
-      omega
+    exact FeedOut.whole (grun_ext _) (grun_settled _) (grun_pre _) (fun hz h => hz.short h) hfo hrun htr hbound
   obtain ⟨st, hrun, hst, hD⟩ := FeedOut.ends (grun_ext _) (fun hz => hz.going) ps hfo hend hok
   rw [ByteArray.empty_append] at hrun hst hD
   subst hwb
