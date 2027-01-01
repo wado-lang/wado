@@ -257,7 +257,7 @@ fn make_trait_method(
 }
 
 /// The type table every module shares a handle to.
-fn shared_type_table(project: &Package) -> &Rc<RefCell<TypeTable>> {
+pub(super) fn shared_type_table(project: &Package) -> &Rc<RefCell<TypeTable>> {
     &project
         .tir_modules
         .values()

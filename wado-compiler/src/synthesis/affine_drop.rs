@@ -25,7 +25,6 @@ use crate::module_source::ModuleSource;
 use crate::name::{
     DROP_GLUE_PREFIX, checked_function_name, drop_glue_name, is_contract_holder, minted_name,
 };
-use crate::package::Package;
 use crate::synthesis::cm_binding::resource_drop_call;
 use crate::synthesis::common;
 use crate::synthesis::common::{
@@ -543,61 +542,6 @@ impl TirRefVisitor for PatternBindings<'_> {
     }
 }
 
-/// Elaborate the drops of every function in the project.
-pub fn elaborate_affine_drops(project: &mut Package) {
-    let Some(type_table) = project
-        .tir_modules
-        .values()
-        .next()
-        .map(|m| m.type_table.clone())
-    else {
-        return;
-    };
-    let struct_fields: StructFields = project
-        .tir_modules
-        .values()
-        .flat_map(|module| tir::struct_fields(&module.structs))
-        .collect();
-    let drop_impls = drop_impls(
-        project.tir_modules.iter().flat_map(|(source, module)| {
-            module.functions.iter().map(|func| (source.clone(), func))
-        }),
-        &type_table.borrow(),
-    );
-    let answers = TypeMemo::default();
-    let affine_types = AffineTypes {
-        tt: &type_table,
-        reg: &project.cm_interface_registry,
-        struct_fields: &struct_fields,
-        drop_impls: &drop_impls,
-        answers: &answers,
-    };
-
-    let mut glue = DropGlue {
-        called: IndexMap::default(),
-        prebuilt: IndexSet::default(),
-    };
-    // A generic body is elaborated once per instance, where its types are
-    // known: see `elaborate_instance_drops`.
-    for module in project.tir_modules.values() {
-        for func_rc in &module.functions {
-            if func_rc.borrow().is_template() {
-                continue;
-            }
-            elaborate_function(&mut func_rc.borrow_mut(), affine_types, &mut glue);
-        }
-    }
-    let glue_functions = build_called_glue(affine_types, &mut glue);
-    for function in glue_functions {
-        project
-            .tir_modules
-            .get_mut(&function.module_source)
-            .expect("the module of a type a body drops is loaded")
-            .functions
-            .push(Rc::new(RefCell::new(function)));
-    }
-}
-
 /// What monomorphization takes out of a [`FlatPackage`] that elaborating its
 /// instances still reads.
 pub struct Generics {
@@ -646,19 +590,20 @@ fn with_flat_affine_types<R>(
     })
 }
 
-/// Elaborate the drops of every instance among `flat.functions` from `first`
-/// on, a generic body whose types are now known (WEP: Affine Types).
-pub fn elaborate_instance_drops(flat: &mut FlatPackage, first: usize, generics: &Generics) {
+/// Elaborate the drops of the functions of `flat` from `first` on, the ones
+/// ahead of it elaborated already. Every type is known by now, a generic body's
+/// included (WEP: Affine Types).
+pub fn elaborate_affine_drops(flat: &mut FlatPackage, first: usize, generics: &Generics) {
     let glue_functions = with_flat_affine_types(flat, generics, |affine_types| {
-        elaborate_instances(flat, first, affine_types)
+        elaborate_functions(flat, first, affine_types)
     });
     flat.functions
         .extend(glue_functions.into_iter().map(|f| Rc::new(RefCell::new(f))));
 }
 
-/// Elaborate the instances `elaborate_instance_drops` names, returning the
-/// glue they call that does not exist yet.
-fn elaborate_instances(
+/// Elaborate the functions `elaborate_affine_drops` names, returning the glue
+/// they call that does not exist yet.
+fn elaborate_functions(
     flat: &FlatPackage,
     first: usize,
     affine_types: AffineTypes,
@@ -673,7 +618,8 @@ fn elaborate_instances(
             .collect(),
     };
     for func_rc in &flat.functions[first..] {
-        if func_rc.borrow().monomorph_info.is_none() {
+        // A CM binding hands each handle over by hand.
+        if func_rc.borrow().is_cm_binding {
             continue;
         }
         elaborate_function(&mut func_rc.borrow_mut(), affine_types, &mut glue);

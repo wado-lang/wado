@@ -2036,8 +2036,10 @@ fn splice_barred(
 /// Why this pass declines `func` whatever calls it. A call into such a
 /// function stays a call, so it closes no cycle splicing could expand.
 fn never_spliced(func: &NirFunction, type_table: &TypeTable) -> Option<Basis> {
-    if func.inline_hint == InlineHint::Never {
-        return Some(Basis::NeverHint);
+    match func.inline_hint {
+        InlineHint::Never => return Some(Basis::NeverHint),
+        InlineHint::Always => return None,
+        InlineHint::Auto | InlineHint::Hint => {}
     }
     // A CM binding is an ABI bridge between Wado GC types and CM linear memory,
     // and has to stay a function of its own.
@@ -2045,8 +2047,7 @@ fn never_spliced(func: &NirFunction, type_table: &TypeTable) -> Option<Basis> {
         return Some(Basis::CmBinding);
     }
     // A `!`-returning body is an error/abort path: never hot, nothing to gain.
-    // `#[inline(always)]` overrides this one, which is why it is not a bare test.
-    (func.inline_hint != InlineHint::Always && func.diverges(type_table)).then_some(Basis::Diverges)
+    (func.diverges(type_table)).then_some(Basis::Diverges)
 }
 
 /// The threshold `func`'s own hint puts it under. An `#[inline]` hint raises it

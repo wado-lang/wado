@@ -293,11 +293,11 @@ fn "./cm_function_interface_exposes_every_resource.wado/$cm_export__run"() {
 }
 
 fn "./cm_function_interface_exposes_every_resource.wado/$cm_export__core:worker/respond@0.1.0#respond"($p_0, $p_1, $p_2, $p_3, $p_4) {
-    let value_76: ref null "core:prelude//$Resource";
+    let value_77: ref null "core:prelude//$Resource";
     let $held_7: ref null "core:prelude//$Resource";
     let $lift_tmp_5: i32;
     let $cm_handle_2: i32;
-    let $licm_repr_88: ref null "Array<core:message/types.wado/SharedBytes>";
+    let $licm_repr_89: ref null "Array<core:message/types.wado/SharedBytes>";
     let $result_12: ref null "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>";
     let arr: ref Array<u8>;
     let $result_8: ref "core:prelude/list.wado//List<u8>";
@@ -316,18 +316,18 @@ fn "./cm_function_interface_exposes_every_resource.wado/$cm_export__core:worker/
     $p_2 = builtin::load_i32($p_1);
     $result_12 = struct.new "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>" { repr: builtin::array_new<ref null "core:prelude//$Resource">(local.tee $p_3(builtin::load_i32($p_1 + 4))), used: 0 };
     $p_4 = 0;
-    $licm_repr_88 = $result_12.repr;
+    $licm_repr_89 = $result_12.repr;
     b11: block {
         l12: loop {
             break_if b11 $p_4 >= $p_3;
-            value_76 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($p_2 + ($p_4 * 4)), backing: ref.null eq };
-            if @unlikely(local.tee $lift_tmp_5($result_12.used) >= builtin::array_len($licm_repr_88)) {
+            value_77 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($p_2 + ($p_4 * 4)), backing: ref.null eq };
+            if @unlikely(local.tee $lift_tmp_5($result_12.used) >= builtin::array_len($licm_repr_89)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<core:message/types.wado/SharedBytes>::grow"($result_12);
-                $licm_repr_88 = $result_12.repr;
+                $licm_repr_89 = $result_12.repr;
             }
-            if ref.is_null(local.tee $held_7(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $lift_tmp_5))) {
-                builtin::array_set<ref null "core:prelude//$Resource">($licm_repr_88, $lift_tmp_5, value_76);
+            if ref.is_null(local.tee $held_7(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $lift_tmp_5))) {
+                builtin::array_set<ref null "core:prelude//$Resource">($licm_repr_89, $lift_tmp_5, value_77);
             } else {
                 if ref.is_null($held_7.backing) == 0 {
                 } else {
@@ -336,10 +336,10 @@ fn "./cm_function_interface_exposes_every_resource.wado/$cm_export__core:worker/
                     $held_7.backing = ref.null eq;
                     "wasi/resource-drop:core:message/types.wado#SharedBytes"($cm_handle_2);
                 }
-                $held_7.value = value_76.value;
-                $held_7.backing = value_76.backing;
-                value_76.value = 0;
-                value_76.backing = ref.null eq;
+                $held_7.value = value_77.value;
+                $held_7.backing = value_77.backing;
+                value_77.value = 0;
+                value_77.backing = ref.null eq;
             }
             $result_12.used = $lift_tmp_5 + 1;
             $p_4 = $p_4 + 1;
@@ -351,9 +351,9 @@ fn "./cm_function_interface_exposes_every_resource.wado/$cm_export__core:worker/
     }
     drop("mem/realloc"($p_1, 8, 4, 0));
     $struct_lift = struct.new "core:message/types.wado//Message" { bytes: $result_8, buffers: $result_12 };
-    if @unlikely(local.tee $p_0(local.tee $result_8(local.tee $struct_lift($inline_respond_5: block -> ref null "core:message/types.wado//Message" {
+    if @unlikely(local.tee $p_0(local.tee $result_8(local.tee $struct_lift($inline_respond_6: block -> ref null "core:message/types.wado//Message" {
         if $p_0 == 0 {
-            break $inline_respond_5: "./cm_function_interface_exposes_every_resource.wado/measured"($struct_lift);
+            break $inline_respond_6: "./cm_function_interface_exposes_every_resource.wado/measured"($struct_lift);
         }
         unreachable;
     }).bytes).used) < 0) {
@@ -390,22 +390,22 @@ fn "./cm_function_interface_exposes_every_resource.wado/$cm_export__core:worker/
     }
     $p_3 = "mem/realloc"(0, 0, 4, $p_2 * 4);
     $p_4 = 0;
-    $licm_repr_88 = $result_12.repr;
+    $licm_repr_89 = $result_12.repr;
     b24: block {
         l25: loop {
             break_if b24 (builtin::i64_extend_i32_s($p_4) + 3_i64) >= builtin::i64_extend_i32_s($p_2);
-            builtin::store_i32($p_3 + ($p_4 * 4), if @unlikely(ref.is_null(local.tee value_76(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $p_4)).backing) == 0) {
+            builtin::store_i32($p_3 + ($p_4 * 4), if @unlikely(ref.is_null(local.tee value_77(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $p_4)).backing) == 0) {
                 unreachable;
-            }; value_76.value);
-            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_76(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $p_4)).backing) == 0) {
+            }; value_77.value);
+            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_77(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $p_4)).backing) == 0) {
                 unreachable;
-            }; value_76.value);
-            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_76(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $p_4)).backing) == 0) {
+            }; value_77.value);
+            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_77(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $p_4)).backing) == 0) {
                 unreachable;
-            }; value_76.value);
-            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_76(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $p_4)).backing) == 0) {
+            }; value_77.value);
+            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_77(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $p_4)).backing) == 0) {
                 unreachable;
-            }; value_76.value);
+            }; value_77.value);
             $p_4 = $p_4 + 1;
             continue l25;
         };
@@ -413,9 +413,9 @@ fn "./cm_function_interface_exposes_every_resource.wado/$cm_export__core:worker/
     b30: block {
         l31: loop {
             break_if b30 $p_4 >= $p_2;
-            builtin::store_i32($p_3 + ($p_4 * 4), if @unlikely(ref.is_null(local.tee value_76(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $p_4)).backing) == 0) {
+            builtin::store_i32($p_3 + ($p_4 * 4), if @unlikely(ref.is_null(local.tee value_77(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $p_4)).backing) == 0) {
                 unreachable;
-            }; value_76.value);
+            }; value_77.value);
             $p_4 = $p_4 + 1;
             continue l31;
         };

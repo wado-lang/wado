@@ -295,13 +295,13 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(87)
 
 type "functype//core:worker/core:worker/declared_entry_index<fn(core:message/types.wado/Message)->core:message/types.wado/Message>$cold0$dae[entry]" = fn();  // TypeId(88)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:serde/SerializeError>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(89)
+type "functype//core:serde/$field_ref$core:serde/DeserializeError$i64$sroa[v.offset]" = fn(i64, i32) -> ref "core:prelude//$Cell<i64>";  // TypeId(89)
 
-type "functype//core:serde/$field_ref$core:serde/DeserializeError$i64$sroa[v.offset]" = fn(i64, i32) -> ref "core:prelude//$Cell<i64>";  // TypeId(90)
+type "functype//core:serde/$field_ref$core:serde/DeserializeError$core:serde/DeserializeErrorKind$sroa[v.kind]" = fn("core:serde//enum:DeserializeErrorKind", i32) -> ref "core:prelude//$Cell<core:serde/DeserializeErrorKind>";  // TypeId(90)
 
-type "functype//core:serde/$field_ref$core:serde/DeserializeError$core:serde/DeserializeErrorKind$sroa[v.kind]" = fn("core:serde//enum:DeserializeErrorKind", i32) -> ref "core:prelude//$Cell<core:serde/DeserializeErrorKind>";  // TypeId(91)
+type "functype//core:serde/$field_ref$core:serde/SerializeError$core:serde/SerializeErrorKind$sroa[v.kind]" = fn("core:serde//enum:SerializeErrorKind", i32) -> ref "core:prelude//$Cell<core:serde/SerializeErrorKind>";  // TypeId(91)
 
-type "functype//core:serde/$field_ref$core:serde/SerializeError$core:serde/SerializeErrorKind$sroa[v.kind]" = fn("core:serde//enum:SerializeErrorKind", i32) -> ref "core:prelude//$Cell<core:serde/SerializeErrorKind>";  // TypeId(92)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:serde/SerializeError>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(92)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:serde/DeserializeError>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(93)
 
@@ -756,11 +756,11 @@ fn "./worker_entry_in_lib_world.wado/$cm_export__respond"() {
 }
 
 fn "./worker_entry_in_lib_world.wado/$cm_export__core:worker/respond@0.1.0#respond"($p_0, $p_1, $p_2, $p_3, $p_4) {
-    let value_76: ref null "core:prelude//$Resource";
+    let value_77: ref null "core:prelude//$Resource";
     let $held_7: ref null "core:prelude//$Resource";
     let $lift_tmp_5: i32;
     let $cm_handle_2: i32;
-    let $licm_repr_88: ref null "Array<core:message/types.wado/SharedBytes>";
+    let $licm_repr_89: ref null "Array<core:message/types.wado/SharedBytes>";
     let $result_12: ref null "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>";
     let arr: ref Array<u8>;
     let $result_8: ref "core:prelude/list.wado//List<u8>";
@@ -779,18 +779,18 @@ fn "./worker_entry_in_lib_world.wado/$cm_export__core:worker/respond@0.1.0#respo
     $p_2 = builtin::load_i32($p_1);
     $result_12 = struct.new "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>" { repr: builtin::array_new<ref null "core:prelude//$Resource">(local.tee $p_3(builtin::load_i32($p_1 + 4))), used: 0 };
     $p_4 = 0;
-    $licm_repr_88 = $result_12.repr;
+    $licm_repr_89 = $result_12.repr;
     b59: block {
         l60: loop {
             break_if b59 $p_4 >= $p_3;
-            value_76 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($p_2 + ($p_4 * 4)), backing: ref.null eq };
-            if @unlikely(local.tee $lift_tmp_5($result_12.used) >= builtin::array_len($licm_repr_88)) {
+            value_77 = struct.new "core:prelude//$Resource" { value: builtin::load_i32($p_2 + ($p_4 * 4)), backing: ref.null eq };
+            if @unlikely(local.tee $lift_tmp_5($result_12.used) >= builtin::array_len($licm_repr_89)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<core:message/types.wado/SharedBytes>::grow"($result_12);
-                $licm_repr_88 = $result_12.repr;
+                $licm_repr_89 = $result_12.repr;
             }
-            if ref.is_null(local.tee $held_7(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $lift_tmp_5))) {
-                builtin::array_set<ref null "core:prelude//$Resource">($licm_repr_88, $lift_tmp_5, value_76);
+            if ref.is_null(local.tee $held_7(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $lift_tmp_5))) {
+                builtin::array_set<ref null "core:prelude//$Resource">($licm_repr_89, $lift_tmp_5, value_77);
             } else {
                 if ref.is_null($held_7.backing) == 0 {
                 } else {
@@ -799,10 +799,10 @@ fn "./worker_entry_in_lib_world.wado/$cm_export__core:worker/respond@0.1.0#respo
                     $held_7.backing = ref.null eq;
                     "wasi/resource-drop:core:message/types.wado#SharedBytes"($cm_handle_2);
                 }
-                $held_7.value = value_76.value;
-                $held_7.backing = value_76.backing;
-                value_76.value = 0;
-                value_76.backing = ref.null eq;
+                $held_7.value = value_77.value;
+                $held_7.backing = value_77.backing;
+                value_77.value = 0;
+                value_77.backing = ref.null eq;
             }
             $result_12.used = $lift_tmp_5 + 1;
             $p_4 = $p_4 + 1;
@@ -814,9 +814,9 @@ fn "./worker_entry_in_lib_world.wado/$cm_export__core:worker/respond@0.1.0#respo
     }
     drop("mem/realloc"($p_1, 8, 4, 0));
     $struct_lift = struct.new "core:message/types.wado//Message" { bytes: $result_8, buffers: $result_12 };
-    if @unlikely(local.tee $p_0(local.tee $result_8(local.tee $struct_lift($inline_respond_5: block -> ref null "core:message/types.wado//Message" {
+    if @unlikely(local.tee $p_0(local.tee $result_8(local.tee $struct_lift($inline_respond_6: block -> ref null "core:message/types.wado//Message" {
         if $p_0 == 0 {
-            break $inline_respond_5: "./worker_entry_in_lib_world.wado/doubled"($struct_lift);
+            break $inline_respond_6: "./worker_entry_in_lib_world.wado/doubled"($struct_lift);
         }
         unreachable;
     }).bytes).used) < 0) {
@@ -853,22 +853,22 @@ fn "./worker_entry_in_lib_world.wado/$cm_export__core:worker/respond@0.1.0#respo
     }
     $p_3 = "mem/realloc"(0, 0, 4, $p_2 * 4);
     $p_4 = 0;
-    $licm_repr_88 = $result_12.repr;
+    $licm_repr_89 = $result_12.repr;
     b72: block {
         l73: loop {
             break_if b72 (builtin::i64_extend_i32_s($p_4) + 3_i64) >= builtin::i64_extend_i32_s($p_2);
-            builtin::store_i32($p_3 + ($p_4 * 4), if @unlikely(ref.is_null(local.tee value_76(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $p_4)).backing) == 0) {
+            builtin::store_i32($p_3 + ($p_4 * 4), if @unlikely(ref.is_null(local.tee value_77(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $p_4)).backing) == 0) {
                 unreachable;
-            }; value_76.value);
-            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_76(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $p_4)).backing) == 0) {
+            }; value_77.value);
+            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_77(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $p_4)).backing) == 0) {
                 unreachable;
-            }; value_76.value);
-            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_76(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $p_4)).backing) == 0) {
+            }; value_77.value);
+            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_77(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $p_4)).backing) == 0) {
                 unreachable;
-            }; value_76.value);
-            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_76(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $p_4)).backing) == 0) {
+            }; value_77.value);
+            builtin::store_i32($p_3 + (local.tee $p_4($p_4 + 1) * 4), if @unlikely(ref.is_null(local.tee value_77(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $p_4)).backing) == 0) {
                 unreachable;
-            }; value_76.value);
+            }; value_77.value);
             $p_4 = $p_4 + 1;
             continue l73;
         };
@@ -876,9 +876,9 @@ fn "./worker_entry_in_lib_world.wado/$cm_export__core:worker/respond@0.1.0#respo
     b78: block {
         l79: loop {
             break_if b78 $p_4 >= $p_2;
-            builtin::store_i32($p_3 + ($p_4 * 4), if @unlikely(ref.is_null(local.tee value_76(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_88, $p_4)).backing) == 0) {
+            builtin::store_i32($p_3 + ($p_4 * 4), if @unlikely(ref.is_null(local.tee value_77(builtin::array_get_value<ref null "core:prelude//$Resource">($licm_repr_89, $p_4)).backing) == 0) {
                 unreachable;
-            }; value_76.value);
+            }; value_77.value);
             $p_4 = $p_4 + 1;
             continue l79;
         };
@@ -1643,11 +1643,6 @@ fn "core:worker/core:worker/declared_entry_index<fn(core:message/types.wado/Mess
     unreachable;
 }
 
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:serde/SerializeError>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("SerializeError"), used: 14 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
-}
-
 fn "core:serde/$field_ref$core:serde/DeserializeError$i64$sroa[v.offset]"(v, index) {
     return (if @likely(index == 2) -> ref "core:prelude//$Cell<i64>" {
         struct.new "core:prelude//$Cell<i64>" { value: v };
@@ -1670,6 +1665,11 @@ fn "core:serde/$field_ref$core:serde/SerializeError$core:serde/SerializeErrorKin
     } else {
         unreachable;
     });
+}
+
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:serde/SerializeError>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("SerializeError"), used: 14 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:serde/DeserializeError>$sroa[&mut(f.buf)]"(f) {

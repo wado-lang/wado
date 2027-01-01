@@ -14,7 +14,7 @@ use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::member_test_name;
 use crate::pgo::HeatMap;
 use crate::symbol::SymbolTable;
-use crate::synthesis::effect_dispatch::{HandlerSlot, ResourceWrapperIndex};
+use crate::synthesis::effect_dispatch::{HandlerSlot, WrapperIndex};
 use crate::tir::{TirModule, TirTest};
 use crate::world_registry::{
     self, ComponentExport, DEFAULT_WORLD, ExportMappings, GuestCallback, WorldExportInfo,
@@ -121,9 +121,9 @@ pub struct Package {
     /// asset's exports.
     pub wasm_assets: IndexMap<String, WasmAsset>,
 
-    /// The resource half of the wrapper index the same early pass built, kept
-    /// past link for the calls monomorphize has yet to make concrete.
-    pub resource_wrappers: ResourceWrapperIndex,
+    /// The effect-dispatch wrappers of the operations whose calls are routed
+    /// once monomorphized.
+    pub instantiated_wrappers: WrapperIndex,
 
     /// The slots of the handler context, one per effect that has dispatch
     /// infrastructure. Populated by `synthesis::effect_dispatch`.
@@ -234,7 +234,7 @@ impl Package {
             guest_callbacks: Vec::new(),
             // Wasm assets loaded from `use _ from "<path>" with { type: ... }`
             wasm_assets: IndexMap::default(),
-            resource_wrappers: IndexMap::default(),
+            instantiated_wrappers: IndexMap::default(),
             handler_slots: Vec::new(),
         }
     }

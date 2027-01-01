@@ -1,0 +1,27 @@
+// An async export delivers through `task return`, so its last statement is no
+// result of it: what that statement discards drops, however the function is
+// declared to return.
+
+global mut dropped: i32 = 0;
+
+affine struct Guard { n: i32 }
+
+impl Drop for Guard {
+    fn drop(self) { dropped += self.n; }
+}
+
+struct Held<affine T> { rest: Option<T> }
+
+fn hold<affine T>(value: T) -> Held<T> {
+    return Held { rest: Option::Some(move value) };
+}
+
+export async fn answer() -> Result<i32, String> {
+    task return Result::<i32, String>::Ok(7);
+    hold(Guard { n: 1 });
+}
+
+test "what the last statement discards drops" {
+    assert answer() matches { Ok(7) };
+    assert dropped == 1;
+}

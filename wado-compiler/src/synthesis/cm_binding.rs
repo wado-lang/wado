@@ -32,7 +32,10 @@ use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap;
 use crate::module_source::ModuleSource;
-use crate::name::{cm_export_func_name, cm_name_key, cm_post_return_func_name, to_cm_name};
+use crate::name::{
+    cm_export_func_name, cm_name_key, cm_post_return_func_name, cm_task_delivery_func_name,
+    to_cm_name,
+};
 use crate::package::Package;
 use crate::synthesis::SynthesisError;
 use crate::tir::{EffectRef, ResolvedType, TirExpr, TirExprKind, TirFunction, TirModule, TypeId};
@@ -51,10 +54,10 @@ use export_adapter::{
 use import_adapter::synthesize_adapter;
 pub use lift::synthesize_lift;
 pub use lower::synthesize_lower;
-pub use resource_rewrite::rewrite_async_primitives_monomorphized;
+pub use resource_rewrite::rewrite_async_primitives;
 use task_return::{
-    assert_task_returns_eliminated, expand_task_returns_in_func, reduce_task_returns_in_func,
-    split_task_entry,
+    assert_task_returns_eliminated, deliver_task_returns_in_func, reduce_task_returns_in_func,
+    split_task_entry, synthesize_task_delivery,
 };
 use types::{Boundary, Slot};
 pub use types::{
@@ -62,8 +65,7 @@ pub use types::{
     flatten_param_type,
 };
 
-use payload_validation::reject_unresolvable_record_payloads;
-pub use payload_validation::{PayloadsValidated, reject_unresolvable_payloads_monomorphized};
+pub use payload_validation::{PayloadsValidated, reject_unresolvable_payloads};
 
 /// The payload scans and their witness, together in one module so the witness's
 /// private field can only be minted by a scan.
@@ -75,21 +77,18 @@ mod payload_validation {
     use crate::flat_package::FlatPackage;
     use crate::hashmap::IndexSet;
     use crate::module_source::ModuleSource;
-    use crate::package::Package;
     use crate::synthesis::SynthesisError;
     use crate::tir::TirFunction;
     use crate::tir_visitor::TirRefVisitor;
     use crate::type_table::TypeTable;
 
     use super::{FunctionKey, NamedPayloadFinder};
-    use crate::synthesis::cm_binding::{
-        reachable_from_export_bindings, reachable_from_export_bindings_flat,
-    };
+    use crate::synthesis::cm_binding::reachable_from_export_bindings;
 
     /// Witness that a scan ran while the TIR still carried the pristine
-    /// `future-new` / `stream-new` shape it matches. Each rewrite half consumes
-    /// one by value, so scanning after that half fails to compile. The private
-    /// field makes a scan the only place that can mint one.
+    /// `future-new` / `stream-new` shape it matches, which the rewrite that
+    /// takes one destroys. The private field makes a scan the only place that
+    /// can mint one.
     pub struct PayloadsValidated(());
 
     /// A user record used as a `future`/`stream` payload whose fields are not
@@ -124,34 +123,13 @@ mod payload_validation {
         None
     }
 
-    /// Pre-monomorphize: every payload already concrete. Each module owns its
-    /// own type table, so the scan runs per module.
-    pub(in crate::synthesis::cm_binding) fn reject_unresolvable_record_payloads(
-        project: &Package,
-    ) -> Result<PayloadsValidated, SynthesisError> {
-        let reachable = reachable_from_export_bindings(project);
-        for (module_source, module) in &project.tir_modules {
-            let tt = module.type_table.borrow();
-            let functions = module.functions.iter().map(|f| (module_source.clone(), f));
-            if let Some(reason) = first_unresolvable(
-                &tt,
-                project.cm_interface_registry.as_ref(),
-                functions,
-                &reachable,
-            ) {
-                return Err(reason);
-            }
-        }
-        Ok(PayloadsValidated(()))
-    }
-
-    /// Post-monomorphize: the sites the `is_concrete` guard deferred, judged now
-    /// that each instance from `from` on names a concrete payload.
-    pub fn reject_unresolvable_payloads_monomorphized(
+    /// Judge the payloads of the functions from `from` on, the ones ahead of it
+    /// judged already.
+    pub fn reject_unresolvable_payloads(
         flat: &FlatPackage,
         from: usize,
     ) -> Result<PayloadsValidated, SynthesisError> {
-        let reachable = reachable_from_export_bindings_flat(flat);
+        let reachable = reachable_from_export_bindings(flat);
         let tt = flat.type_table.borrow();
         let functions = flat.functions[from..]
             .iter()
@@ -163,11 +141,10 @@ mod payload_validation {
     }
 }
 
-/// Module-qualified identity of a TIR function before link: the owning
-/// `TirModule`'s key in `tir_modules` paired with the function name. Call
-/// edges carry the same identity via `FunctionRef::module_source`, which the
-/// elaborator resolves to the callee's defining module, so same-named
-/// functions in different modules never conflate.
+/// Module-qualified identity of a TIR function. Call edges carry the same
+/// identity via `FunctionRef::module_source`, which the elaborator resolves to
+/// the callee's defining module, so same-named functions in different modules
+/// never conflate.
 type FunctionKey = (ModuleSource, String);
 
 /// Every function reachable from the active world's export bindings,
@@ -177,52 +154,17 @@ type FunctionKey = (ModuleSource, String);
 /// `test` functions for the test world), each calling its user function with
 /// a module-qualified `FunctionRef` — so any function the world drops is
 /// excluded.
-fn reachable_from_export_bindings(project: &Package) -> IndexSet<FunctionKey> {
-    let functions = project
-        .tir_modules
-        .iter()
-        .flat_map(|(module_source, module)| {
-            module
-                .functions
-                .iter()
-                .map(move |f| (module_source.clone(), f))
-        });
-    reachable_from(
-        functions,
-        &project.entry_module_source,
-        &project.export_binding_names,
-    )
-}
-
-/// The same walk over the flattened, monomorphized functions, where each
-/// carries its own module source.
-fn reachable_from_export_bindings_flat(flat: &FlatPackage) -> IndexSet<FunctionKey> {
-    let functions = flat
-        .functions
-        .iter()
-        .map(|f| (f.borrow().module_source.clone(), f));
-    reachable_from(
-        functions,
-        &flat.entry_module_source,
-        &flat.export_binding_names,
-    )
-}
-
-fn reachable_from<'a>(
-    functions: impl Iterator<Item = (ModuleSource, &'a Rc<RefCell<TirFunction>>)>,
-    entry_module_source: &ModuleSource,
-    export_binding_names: &IndexMap<String, String>,
-) -> IndexSet<FunctionKey> {
+fn reachable_from_export_bindings(flat: &FlatPackage) -> IndexSet<FunctionKey> {
     let mut by_key: IndexMap<FunctionKey, Vec<Rc<RefCell<TirFunction>>>> = IndexMap::default();
-    for (module_source, func_rc) in functions {
-        let key = (module_source, func_rc.borrow().name.clone());
+    for func_rc in &flat.functions {
+        let func = func_rc.borrow();
+        let key = (func.module_source.clone(), func.name.clone());
         by_key.entry(key).or_default().push(func_rc.clone());
     }
 
     let mut visited: IndexSet<FunctionKey> = IndexSet::default();
-    let mut work: Vec<FunctionKey> = export_binding_names
-        .values()
-        .map(|binding_name| (entry_module_source.clone(), binding_name.clone()))
+    let mut work: Vec<FunctionKey> = (flat.export_binding_names.values())
+        .map(|binding_name| (flat.entry_module_source.clone(), binding_name.clone()))
         .collect();
     while let Some(key) = work.pop() {
         if !visited.insert(key.clone()) {
@@ -302,12 +244,7 @@ fn unresolvable_future_stream_payload(
     check_records: bool,
 ) -> Option<String> {
     let (payload, is_future) = future_stream_payload_site(tt, expr)?;
-    // A generic body names its payload with a type parameter; what it lowers to
-    // is decided per instance, so
-    // [`reject_unresolvable_payloads_monomorphized`] judges those.
-    if !tt.is_concrete(payload) {
-        return None;
-    }
+    assert!(tt.is_concrete(payload), "monomorphization closes a payload");
     if check_records && let Some(name) = unresolvable_record_in_payload(tt, registry, payload) {
         return Some(format!(
             "record type `{name}` is used as a `future` / `stream` payload, \
@@ -420,10 +357,9 @@ fn named_decl_of(ty: &ResolvedType) -> Option<DefId> {
 
 /// Phase entry point: generate CM binding functions and rewrite call sites.
 ///
-/// Ordered pipeline: import adapters, export adapters, the shared task-return
-/// signature, test-world bindings, payload validation (producing the
-/// `PayloadsValidated` witness), task-return reduction, and finally
-/// the async/resource primitive rewrites (consuming the witness).
+/// Ordered pipeline: import adapters, export adapters, test-world bindings, and
+/// task-return reduction. The async and resource primitives wait for
+/// monomorphization, which makes their payloads concrete.
 ///
 /// Adapter functions flow through monomorphize → lower → optimize → codegen
 /// like any other function.
@@ -439,9 +375,7 @@ pub(super) fn generate_adapters(
     synthesize_export_adapters(&mut project)?;
     synthesize_guest_callback_bindings(&mut project);
     generate_test_world_bindings(&mut project);
-    let validated = reject_unresolvable_record_payloads(&project)?;
-    reduce_unexpanded_task_returns(&project);
-    resource_rewrite::rewrite_async_primitives(&mut project, validated);
+    reduce_undelivered_task_returns(&project);
     assert_task_returns_eliminated(&project);
     Ok(project)
 }
@@ -562,6 +496,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
     let mut export_adapters: Vec<(String, String, Rc<RefCell<TirFunction>>)> = Vec::new();
     let mut post_returns: Vec<(String, String, Rc<RefCell<TirFunction>>)> = Vec::new();
     let mut task_entries: Vec<(ModuleSource, Rc<RefCell<TirFunction>>)> = Vec::new();
+    let mut deliveries: Vec<Rc<RefCell<TirFunction>>> = Vec::new();
     {
         let entry_module = project
             .tir_modules
@@ -596,12 +531,15 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             let mut binding_callee = Rc::clone(&user_func_rc);
             // An export declaring no result still delivers; it has no slot to
             // flatten.
-            let expand_task_returns = |func: &Rc<RefCell<TirFunction>>| {
+            let mut deliver_task_returns = |func: &Rc<RefCell<TirFunction>>, value_type: TypeId| {
                 let return_type = export.return_type.as_ref();
                 let flat_types = return_type
                     .map_or_else(Vec::new, |ty| project.cm_interface_registry.cm_flatten(ty));
-                expand_task_returns_in_func(
-                    func,
+                let name = cm_task_delivery_func_name(&key);
+                deliver_task_returns_in_func(func, &name, &entry_source);
+                deliveries.push(synthesize_task_delivery(
+                    name,
+                    value_type,
                     return_type,
                     &flat_types,
                     &CanonicalIntrinsic::TaskReturn(key.clone()),
@@ -609,11 +547,13 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
                     &entry_type_table,
                     &project.cm_interface_registry,
                     &project.interner,
-                );
+                ));
             };
             let strategy = if is_async_export {
                 let task_entry = split_task_entry(&user_func_rc, &key);
-                expand_task_returns(&task_entry);
+                let delivered = (user_func_rc.borrow().task_return_type)
+                    .expect("an async function states what it delivers");
+                deliver_task_returns(&task_entry, delivered);
                 binding_callee = Rc::clone(&task_entry);
                 // The binding calls it through `callee_module`, so that is where the
                 // copy has to live: a lib world spreads its exports across
@@ -644,7 +584,7 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             let adapter =
                 synthesize_export_binding(&key, &binding_callee, &callee_module, &env, strategy);
             if matches!(strategy, ExportReturnStrategy::ValueTaskReturn { .. }) {
-                expand_task_returns(&adapter);
+                deliver_task_returns(&adapter, user_func_rc.borrow().return_type);
             }
             export_adapters.push((key.clone(), cm_export_func_name(&key), adapter));
 
@@ -678,6 +618,12 @@ fn synthesize_export_adapters(project: &mut Package) -> Result<(), SynthesisErro
             .functions
             .push(task_entry);
     }
+    project
+        .tir_modules
+        .get_mut(&entry_source)
+        .expect("entry module should exist")
+        .functions
+        .extend(deliveries);
     Ok(())
 }
 
@@ -1132,11 +1078,11 @@ fn generate_test_world_bindings(project: &mut Package) {
     }
 }
 
-/// Reduce every `TaskReturn` the export synthesis above did not expand, in any
+/// Reduce every `TaskReturn` the export synthesis above did not deliver, in any
 /// module. Such a function is an async fn the target world does not export, so
 /// there is no CM task to deliver to; its operand is still evaluated, and
-/// nothing reaches monomorphize. Idempotent: an expanded function has none left.
-fn reduce_unexpanded_task_returns(project: &Package) {
+/// nothing reaches monomorphize. Idempotent: a delivering function has none left.
+fn reduce_undelivered_task_returns(project: &Package) {
     for module in project.tir_modules.values() {
         for f in &module.functions {
             let is_async = f.borrow().is_async;

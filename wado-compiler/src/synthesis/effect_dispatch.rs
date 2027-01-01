@@ -31,6 +31,7 @@ use crate::synthesis::common::{
     synthetic_record, unreachable_call,
 };
 use crate::synthesis::list_view::lending_function;
+use crate::synthesis::traits::shared_type_table;
 use crate::tir::{
     CallArg, CaptureSource, ContextInstall, EffectRef, ExitScope, FunctionKind, FunctionRef,
     InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId, TirBlock,
@@ -2354,24 +2355,23 @@ fn build_forward_closure(
     op_stub_closure(op, body, type_table)
 }
 
-/// Rewrite every effect-operation call site to route through a dispatch wrapper.
-/// Runs before `cm_binding`, so it matches the two pre-adapter shapes the
-/// elaborator emits: a `Call` naming its operation (`TemplateId::Operation`)
-/// for `Effect::op(…)`, and a method call naming a resource's operation. Calls
-/// inside `$effect_dispatch__*`, and in what
-/// [bypasses handlers](CompilerItem::bypasses_handlers), are left alone.
+/// Route every call of a handled operation that [`WrapperIndexes::declared`]
+/// holds through its dispatch wrapper. Runs before `cm_binding`, which points
+/// such a call at its import's adapter.
 fn rewrite_call_sites_to_wrappers(
     project: &mut Package,
     plans: &IndexMap<InstantiationKey, DispatchPlan>,
 ) {
     let entry_source = project.entry_module_source.clone();
-    let (user_to_wrapper, resource_op_wrappers) = build_wrapper_indexes(project, plans);
-    project.resource_wrappers.clone_from(&resource_op_wrappers);
+    let WrapperIndexes {
+        declared,
+        instantiated,
+    } = WrapperIndexes::new(project, plans);
+    project.instantiated_wrappers = instantiated;
 
     for module in project.tir_modules.values_mut() {
         let ctx = RewriteCtx {
-            user_to_wrapper: &user_to_wrapper,
-            resource_op_wrappers: &resource_op_wrappers,
+            wrappers: &declared,
             type_table: module.type_table.clone(),
             entry_source: &entry_source,
         };
@@ -2379,6 +2379,23 @@ fn rewrite_call_sites_to_wrappers(
     }
 }
 
+/// Route every call that [`WrapperIndexes::instantiated`] holds in the
+/// functions from `from` on, the ones ahead of it routed already. Runs before
+/// the CM binding of the async and resource primitives.
+pub fn rewrite_instantiated_calls(flat: &FlatPackage, from: usize) {
+    if flat.instantiated_wrappers.is_empty() {
+        return;
+    }
+    let ctx = RewriteCtx {
+        wrappers: &flat.instantiated_wrappers,
+        type_table: flat.type_table.clone(),
+        entry_source: &flat.entry_module_source,
+    };
+    rewrite_calls_in_functions(&flat.functions[from..], &ctx);
+}
+
+/// Calls inside `$effect_dispatch__*`, and in what
+/// [bypasses handlers](CompilerItem::bypasses_handlers), are left alone.
 fn rewrite_calls_in_functions(
     functions: &[std::rc::Rc<std::cell::RefCell<TirFunction>>],
     ctx: &RewriteCtx<'_>,
@@ -2398,86 +2415,43 @@ fn rewrite_calls_in_functions(
     }
 }
 
-/// `operation → [(type_args, wrapper_name)]` for a resource's operations.
-/// Outlives its pass: an instance minted later routes through the same wrappers.
-pub type ResourceWrapperIndex = IndexMap<DefId, Vec<(Vec<TypeId>, String)>>;
+/// `operation → [(type_args, wrapper_name)]`, one wrapper per instantiation of
+/// the interface or resource declaring the operation.
+pub type WrapperIndex = IndexMap<DefId, Vec<(Vec<TypeId>, String)>>;
 
-/// `op → wrapper_name` for user-effect calls (e.g. `Counter::next()`).
-type EffectOpWrappers = IndexMap<DefId, String>;
+/// The dispatch wrappers, by when a call of the operation is routed.
+struct WrapperIndexes {
+    /// What the declaration alone names.
+    declared: WrapperIndex,
+    /// What waits for monomorphization: an operation of a generic resource,
+    /// whose type arguments a generic body leaves open, and the drop of any,
+    /// most of which drop elaboration inserts.
+    instantiated: WrapperIndex,
+}
 
-/// One lookup map per call shape, each keyed by the operation's declaration. A
-/// resource's operation has a wrapper per instantiation.
-fn build_wrapper_indexes(
-    project: &Package,
-    plans: &IndexMap<InstantiationKey, DispatchPlan>,
-) -> (EffectOpWrappers, ResourceWrapperIndex) {
-    let effect_index = build_effect_index(project);
-    let mut user_to_wrapper = EffectOpWrappers::default();
-    let mut resource_op_wrappers: ResourceWrapperIndex = IndexMap::default();
-    for (key, plan) in plans {
-        let is_resource = effect_index[&key.effect].is_resource;
-        for op in &plan.operations {
-            let wrapper_name = &plan.dispatch_of(op).wrapper_name;
-            if is_resource {
-                resource_op_wrappers
-                    .entry(op.def)
-                    .or_default()
-                    .push((key.type_args.clone(), wrapper_name.clone()));
-            } else {
-                // Effect op: route by its declaration regardless of whether
-                // the op carries a CM attribute (the
-                // WASI effect adapter generation in cm_binding still kicks in
-                // for the wrapper fallback).
-                user_to_wrapper.insert(op.def, wrapper_name.clone());
+impl WrapperIndexes {
+    fn new(project: &Package, plans: &IndexMap<InstantiationKey, DispatchPlan>) -> Self {
+        let type_table = shared_type_table(project).borrow();
+        let mut indexes = Self {
+            declared: IndexMap::default(),
+            instantiated: IndexMap::default(),
+        };
+        for (key, plan) in plans {
+            let release = type_table.resource_release(key.effect.def());
+            for op in &plan.operations {
+                let waits = !key.type_args.is_empty()
+                    || release.is_some_and(|release| release.operation == op.def);
+                let index = if waits {
+                    &mut indexes.instantiated
+                } else {
+                    &mut indexes.declared
+                };
+                let wrapper = plan.dispatch_of(op).wrapper_name.clone();
+                (index.entry(op.def).or_default()).push((key.type_args.clone(), wrapper));
             }
         }
+        indexes
     }
-    (user_to_wrapper, resource_op_wrappers)
-}
-
-/// The resource half of [`rewrite_call_sites_to_wrappers`] again, for the
-/// drops `affine_drop` inserts after it: an installed handler sees a
-/// scope-exit drop as it sees one the user wrote (WEP: Affine Types).
-pub fn rewrite_resource_drops(project: &Package) {
-    for module in project.tir_modules.values() {
-        rewrite_resource_calls(
-            &module.functions,
-            &project.resource_wrappers,
-            &module.type_table,
-            &project.entry_module_source,
-        );
-    }
-}
-
-/// Post-monomorphize half of [`rewrite_call_sites_to_wrappers`]: a `#[cm]` call
-/// whose receiver was a type parameter matched no instantiation until now. The
-/// functions ahead of `from` were rewritten already.
-pub fn rewrite_resource_calls_monomorphized(flat: &mut FlatPackage, from: usize) {
-    rewrite_resource_calls(
-        &flat.functions[from..],
-        &flat.resource_wrappers,
-        &flat.type_table,
-        &flat.entry_module_source,
-    );
-}
-
-fn rewrite_resource_calls(
-    functions: &[std::rc::Rc<std::cell::RefCell<TirFunction>>],
-    resource_op_wrappers: &ResourceWrapperIndex,
-    type_table: &std::rc::Rc<std::cell::RefCell<TypeTable>>,
-    entry_source: &ModuleSource,
-) {
-    if resource_op_wrappers.is_empty() {
-        return;
-    }
-    let no_user_effect_calls = IndexMap::default();
-    let ctx = RewriteCtx {
-        user_to_wrapper: &no_user_effect_calls,
-        resource_op_wrappers,
-        type_table: type_table.clone(),
-        entry_source,
-    };
-    rewrite_calls_in_functions(functions, &ctx);
 }
 
 /// Read-only context threaded through the call-site rewriter. Bundles
@@ -2487,24 +2461,22 @@ fn rewrite_resource_calls(
 /// `Ref(<receiver-type>)` ids when wrapping a value receiver to match
 /// the wrapper's `&Self` first parameter.
 struct RewriteCtx<'a> {
-    user_to_wrapper: &'a EffectOpWrappers,
-    /// For resource method calls. Multiple instantiations live under the same
-    /// key; the rewriter narrows by the call's type args.
-    resource_op_wrappers: &'a ResourceWrapperIndex,
+    wrappers: &'a WrapperIndex,
     type_table: std::rc::Rc<std::cell::RefCell<TypeTable>>,
     entry_source: &'a ModuleSource,
 }
 
-/// Pick the wrapper name for the call `func` of a resource's operation. Returns
-/// `None` if no instantiation matches (the call falls through to `cm_binding`'s
-/// normal rewriting).
-fn pick_resource_wrapper(
+/// Pick the wrapper name for the call `func` of an operation: an interface's,
+/// or a resource's method. Returns `None` if no instantiation matches (the call
+/// falls through to `cm_binding`'s normal rewriting).
+fn pick_wrapper(
     func: &FunctionRef,
     call_type_args: &[TypeId],
     ctx: &RewriteCtx<'_>,
 ) -> Option<String> {
-    let operation = func.template.as_ref()?.def()?;
-    ctx.resource_op_wrappers
+    let template = func.template.as_ref()?;
+    let operation = template.operation().or_else(|| template.def())?;
+    ctx.wrappers
         .get(&operation)?
         .iter()
         .find(|(args, _)| args == call_type_args)
@@ -2585,20 +2557,15 @@ fn rewrite_calls_in_expr(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
     let new_call: Option<TirExpr> = match &expr.kind {
         TirExprKind::Call { func, args, .. } if args.receiver().is_none() => {
             let return_type = expr.type_id;
-            pick_resource_wrapper(func, &static_call_type_args(func), ctx)
-                .or_else(|| {
-                    let op = func.template.as_ref().and_then(TemplateId::operation)?;
-                    ctx.user_to_wrapper.get(&op).cloned()
-                })
-                .map(|wrapper| {
-                    wrapper_call(
-                        wrapper,
-                        args.to_vec(),
-                        return_type,
-                        expr.span,
-                        ctx.entry_source,
-                    )
-                })
+            pick_wrapper(func, &static_call_type_args(func), ctx).map(|wrapper| {
+                wrapper_call(
+                    wrapper,
+                    args.to_vec(),
+                    return_type,
+                    expr.span,
+                    ctx.entry_source,
+                )
+            })
         }
         TirExprKind::Call { func, args, .. } if let (Some(receiver), args) = args.split() => {
             let receiver = &receiver.expr;
@@ -2606,7 +2573,7 @@ fn rewrite_calls_in_expr(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
             // never on a generic one, so the receiver's type args are its.
             let type_args = resource_type_args(receiver.type_id, &ctx.type_table.borrow());
             type_args
-                .and_then(|type_args| pick_resource_wrapper(func, &type_args, ctx))
+                .and_then(|type_args| pick_wrapper(func, &type_args, ctx))
                 .map(|wrapper| {
                     // The receiver keeps its shape: `&r` for a `&self` operation,
                     // and `r` itself for one taking `self`, whose wrapper takes
