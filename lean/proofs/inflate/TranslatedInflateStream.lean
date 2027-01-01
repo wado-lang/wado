@@ -284,26 +284,6 @@ theorem parts_end (input : Input) (z : IS) (r : RU) (h : z.part = .End) :
     parts input (z, r) = pure (.done 1 (z, .Ok)) := by
   simp only [parts, «core:deflate/core:deflate/InflateStream::decode_parts$loop_1», h]
 
-/-- A pass that goes on to `S'`, then a loop from there with `G` fuel that
-reaches `Q`: the loop from the pass with one more. -/
-theorem loopN_step {σ : Type} {body : σ → M (Step σ)} {G F : Nat} {s : σ} {P : Mem → Prop}
-    {Q : Nat × σ → Mem → Prop} {S' : σ → Mem → Prop}
-    (h1 : Reaches F (body s) P (fun r mem => match r with
-      | .next s' => S' s' mem
-      | .done e z => Q (e, z) mem))
-    (h2 : ∀ s', Reaches F (loopN body G s') (S' s') Q) :
-    Reaches F (loopN body (G + 1) s) P Q := by
-  intro mem hm
-  obtain ⟨r, mem1, e1, h1⟩ := h1 mem hm
-  simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind, e1]
-  cases r with
-  | next s' => exact h2 s' mem1 h1
-  | done e z => exact ⟨(e, z), mem1, rfl, h1⟩
-
-theorem reaches_loop {σ : Type} {body : σ → M (Step σ)} {F : Nat} {s : σ} {P : Mem → Prop}
-    {Q : Nat × σ → Mem → Prop} (h : Reaches F (loopN body F s) P Q) : Reaches F (Wado.loop s body) P Q :=
-  fun mem hm => h mem hm
-
 /-- `decode_parts`, from a loop that leaves with exit `1`. -/
 theorem decode_parts_of {input : Input} {F : Nat} {z : IS} {P : Mem → Prop} {Q : RU × IS → Mem → Prop}
     (h : Reaches F (loopN (parts input) F (z, default)) P
@@ -313,16 +293,6 @@ theorem decode_parts_of {input : Input} {F : Nat} {z : IS} {P : Mem → Prop} {Q
   refine Reaches.bind (reaches_loop h) ?_
   rintro ⟨e, z', r⟩ mem ⟨rfl, hq⟩
   exact ⟨_, mem, rfl, hq⟩
-
-theorem loopN_step' {σ : Type} {body : σ → M (Step σ)} {G F : Nat} {s : σ} {P : Mem → Prop}
-    {Q : Nat × σ → Mem → Prop} {S' : σ → Mem → Prop} (hG : 1 ≤ G)
-    (h1 : Reaches F (body s) P (fun r mem => match r with
-      | .next s' => S' s' mem
-      | .done e z => Q (e, z) mem))
-    (h2 : ∀ s', Reaches F (loopN body (G - 1) s') (S' s') Q) :
-    Reaches F (loopN body G s) P Q := by
-  obtain ⟨G', rfl⟩ : ∃ G', G = G' + 1 := ⟨G - 1, by omega⟩
-  exact loopN_step h1 h2
 
 /-- The last pass, at `End`. -/
 theorem loop_end {input : Input} {G F : Nat} {z : IS} {r : RU} {P : Mem → Prop} {Q : Nat × (IS × RU) → Mem → Prop}
@@ -456,6 +426,40 @@ theorem decode_whole_of {input : Input} {data : ByteArray} {F t : Nat} {z : IS} 
                | exact (hh rfl).elim
                | exact (he rfl).elim
                | exact ⟨_, _, rfl, hq _ fun h => (h rfl).elim⟩)
+
+/-- `decode_body` on no input, from a raw stream between two blocks with its
+bits read to the start of the input, pauses reading the next block's header,
+the stream and the memory as they were. -/
+theorem decode_body_empty (input : Input) (z : IS) {F : Nat} (hpi : input.block.ptr = Int32.ofNat 0)
+    (hf : z.format = .Raw) (hblk : z.block = .None) (hst : seek z.state .empty 0 0 = z.state)
+    (he : z.state.«end» = Int32.ofNat 0) (hF : 2 ^ 16 < F) {P : Mem → Prop} :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_body» z input) P
+      (fun r mem => P mem ∧ r = (.Err .TruncatedDeflateData, z)) := by
+  simp only [«core:deflate/core:deflate/InflateStream::decode_body»]
+  refine Reaches.bind (decode_blocks_empty input z hpi hblk hst he hF) ?_
+  rintro ⟨r, z'⟩ m ⟨hm, hr⟩
+  simp only [Prod.mk.injEq] at hr
+  obtain ⟨rfl, rfl⟩ := hr
+  simp only [hf]
+  refine ⟨_, m, rfl, hm, ?_⟩
+  rw [Int32.sub_self, show (Wado.cast (0 : Int32) : UInt32) = 0 from rfl, UInt32.add_zero, ← hf]
+
+/-- `decode_parts` on no input, from a stream in its body between two blocks,
+pauses reading the next block's header, the memory as it was. -/
+theorem decode_parts_body_empty (input : Input) (z : IS) {F : Nat} (hpi : input.block.ptr = Int32.ofNat 0)
+    (hf : z.format = .Raw) (hp : z.part = .Body) (hblk : z.block = .None) (hh : z.state.hold = 0)
+    (hb : z.state.bits = 0) (hF : 2 ^ 16 < F) {P : Mem → Prop} :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_parts» (startAt z 0 0) input) P
+      (fun r mem => P mem ∧ r = (.Err .TruncatedDeflateData, startAt z 0 0)) := by
+  have hst : seek (startAt z 0 0).state .empty 0 0 = (startAt z 0 0).state :=
+    (seek_start (startAt z 0 0).state .empty 0 hh hb rfl).symm
+  refine decode_parts_of (loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim))
+  rw [parts_body input (startAt z 0 0) default hp]
+  refine Reaches.bind (decode_body_empty input (startAt z 0 0) hpi hf hblk hst rfl hF) ?_
+  rintro ⟨r, z'⟩ m ⟨hm, hr⟩
+  simp only [Prod.mk.injEq] at hr
+  obtain ⟨rfl, rfl⟩ := hr
+  exact ⟨_, m, rfl, rfl, hm, rfl⟩
 
 /-! ## A member's fixed fields -/
 
@@ -830,6 +834,18 @@ theorem read_header_zlib {input : Input} {data : ByteArray} {Pi F : Nat} (hpi : 
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (take_u16 hpi hil z hn he ht hds mem hm)]
     simp only [hcast, hcast', hr1, pure_bind]
     rfl
+
+/-- `read_header` on a buffer short of its first field, a zlib header's two
+bytes or a gzip member's first four, pauses as it was. -/
+theorem read_header_short {input : Input} {data : ByteArray} (z : IS) {t : Nat}
+    (hn : z.state.next = Int32.ofNat t) (he : z.state.«end» = Int32.ofNat data.size) (ht : t ≤ data.size)
+    (hs : data.size < t + if z.format == .Zlib then 2 else 4) (hds : data.size < 2 ^ 31) :
+    «core:deflate/core:deflate/InflateStream::read_header» z input = pure (.Err .TruncatedDeflateData, z) := by
+  cases hfz : (z.format == .Zlib) <;> rw [hfz] at hs
+  · simp only [«core:deflate/core:deflate/InflateStream::read_header», hfz, Bool.false_eq_true, ↓reduceIte,
+      take_u32_short (input := input) z hn he ht (by simpa using hs) hds, pure_bind]
+  · simp only [«core:deflate/core:deflate/InflateStream::read_header», hfz, ↓reduceIte,
+      take_u16_short (input := input) z hn he ht (by simpa using hs) hds, pure_bind]
 
 /-- The number RFC 1950 stores at `t`, most significant byte first. -/
 def u32v (data : ByteArray) (t : Nat) : Nat :=

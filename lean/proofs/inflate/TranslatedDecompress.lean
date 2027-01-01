@@ -635,47 +635,17 @@ theorem start_frame {data : ByteArray} {p Q c : Nat} {E : List (Nat × Nat)} {me
 header, and leaves the memory as it found it. -/
 theorem raw_empty (input : Input) (z : IS) (F : Nat) (hpi : input.block.ptr = Int32.ofNat 0)
     (hil : input.len = Int32.ofNat 0) (hf : z.format = .Raw) (hp : z.part = .Body) (hblk : z.block = .None)
-    (hh : z.state.hold = 0) (hb : z.state.bits = 0) (he : z.state.«end» = Int32.ofNat 0) (hF : 2 ^ 16 < F)
-    (mem : Mem) :
+    (hh : z.state.hold = 0) (hb : z.state.bits = 0) (hF : 2 ^ 16 < F) (mem : Mem) :
     Reaches F («core:deflate/core:deflate/InflateStream::decode_whole» z input (Int32.ofNat 0)) (· = mem)
       (fun r m => m = mem ∧ (∃ e, r.1 = .Err e) ∧ r.2.state.codes = z.state.codes ∧
         r.2.state.«$moved» = z.state.«$moved» ∧ r.2.output = z.output ∧ r.2.«$moved» = z.«$moved» ∧
         r.2.staging = z.staging) := by
-  have hst : { z.state with next := Int32.ofNat 0, «end» := Int32.ofNat 0 } = seek z.state .empty 0 0 :=
-    seek_start z.state .empty 0 hh hb he
-  have hz : startAt z 0 ByteArray.empty.size =
-      withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block := by
-    simp only [startAt, withB, ByteArray.size_empty, ← hst]
-    cases z
-    simp only at hblk ⊢
-    rw [hblk]
-  refine decode_whole_of (data := .empty) hil (by rw [hf]; simp [least]) (by decide) (decode_parts_of ?_)
-  refine loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim)
-  rw [parts_body input (startAt z 0 ByteArray.empty.size) default hp]
-  simp only [«core:deflate/core:deflate/InflateStream::decode_body»,
-    «core:deflate/core:deflate/InflateStream::decode_blocks», bind_assoc]
-  rw [hz]
-  have hloop : Reaches F (Wado.loop (withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block,
-      (default : RU)) (body input)) (· = mem) (fun r m => m = mem ∧
-        r = (1, (withB (startAt z 0 0) (seek z.state .empty 0 0) z.output .None z.last_block,
-          .Err .TruncatedDeflateData))) := by
-    refine reaches_loop (loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim))
-    rw [body_none]
-    simp only [«core:deflate/open_block», bind_assoc]
-    refine Reaches.bind_returns (need_bits_checked_returns z.state .empty input 0 0 0 3 F hpi
-      ⟨by decide, rfl, Nat.le_refl _, by decide⟩ he (by decide) (by omega))
-      (fun _ _ => ⟨Nat.zero_le _, by decide, fun k _ hk => absurd hk (Nat.not_lt_zero _)⟩) ?_
-    simp only [show ¬ (0 + 3 ≤ ByteArray.empty.size * 8) by decide, ↓reduceIte, pure_bind, openedN]
-    refine reaches_pure fun m hm => ⟨hm, ?_⟩
-    simp only [withB, seek]
-  refine Reaches.bind hloop ?_
-  rintro ⟨e, y, ret⟩ m ⟨rfl, hr⟩
+  refine decode_whole_of (data := .empty) hil (by rw [hf]; simp [least]) (by decide)
+    ((decode_parts_body_empty input z hpi hf hp hblk hh hb (by omega)).mono (fun _ h => h) ?_)
+  rintro ⟨r, z'⟩ m ⟨rfl, hr⟩
   simp only [Prod.mk.injEq] at hr
-  obtain ⟨rfl, rfl, rfl⟩ := hr
-  simp only [show ((1 : Nat) == 1) = true from rfl, ↓reduceIte, pure_bind, withB, startAt, hf]
-  refine ⟨_, m, rfl, rfl, ?_⟩
-  dsimp only
-  exact ⟨fun _ => ⟨by simp [hp], by simp [hp]⟩, fun e' _ => ⟨rfl, ⟨e', rfl⟩, rfl, rfl, rfl, rfl, rfl⟩⟩
+  obtain ⟨rfl, rfl⟩ := hr
+  exact ⟨fun _ => ⟨by simp [startAt, hp], by simp [startAt, hp]⟩, fun e' _ => ⟨rfl, ⟨e', rfl⟩, rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-! ## `decompress`'s loop over the gzip members after the first -/
 
@@ -911,7 +881,7 @@ theorem first_member {input : Bytes} {data : ByteArray} (hr : Rep input data) (f
     have hp := hp0 h0
     obtain ⟨⟨r1, r2⟩, m, hrun, rfl, ⟨e, he⟩, hc, hmv, ho, hm, hg⟩ :=
       raw_empty (linAt p data.size) (newStream .Raw Q (newOut (clampMax mx))) F (by rw [hp]) (by rw [h0]) rfl rfl
-        rfl rfl rfl rfl (Nat.lt_of_le_of_lt (show 2 ^ 16 ≤ 2 ^ 31 + data.size * 8 by omega) hF) mem3 mem3 rfl
+        rfl rfl rfl (Nat.lt_of_le_of_lt (show 2 ^ 16 ≤ 2 ^ 31 + data.size * 8 by omega) hF) mem3 mem3 rfl
     dsimp only at he
     subst he
     refine ⟨_, _, hw, hrun, hpQ, hbase, fun r hr => absurd hr (raw_none h0 r), ?_⟩

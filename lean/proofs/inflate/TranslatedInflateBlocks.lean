@@ -426,6 +426,36 @@ theorem reaches_pure {α : Type} {F : Nat} {a : α} {P : Mem → Prop} {S : α �
     (h : ∀ mem, P mem → S a mem) : Reaches F (pure a : Wado.M α) P S :=
   Reaches.of_returns (Returns.pure _ _ _) (fun _ _ => trivial) h
 
+/-- A pass that goes on to `S'`, then a loop from there with `G` fuel that
+reaches `Q`: the loop from the pass with one more. -/
+theorem loopN_step {σ : Type} {body : σ → M (Step σ)} {G F : Nat} {s : σ} {P : Mem → Prop}
+    {Q : Nat × σ → Mem → Prop} {S' : σ → Mem → Prop}
+    (h1 : Reaches F (body s) P (fun r mem => match r with
+      | .next s' => S' s' mem
+      | .done e z => Q (e, z) mem))
+    (h2 : ∀ s', Reaches F (loopN body G s') (S' s') Q) :
+    Reaches F (loopN body (G + 1) s) P Q := by
+  intro mem hm
+  obtain ⟨r, mem1, e1, h1⟩ := h1 mem hm
+  simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind, e1]
+  cases r with
+  | next s' => exact h2 s' mem1 h1
+  | done e z => exact ⟨(e, z), mem1, rfl, h1⟩
+
+theorem loopN_step' {σ : Type} {body : σ → M (Step σ)} {G F : Nat} {s : σ} {P : Mem → Prop}
+    {Q : Nat × σ → Mem → Prop} {S' : σ → Mem → Prop} (hG : 1 ≤ G)
+    (h1 : Reaches F (body s) P (fun r mem => match r with
+      | .next s' => S' s' mem
+      | .done e z => Q (e, z) mem))
+    (h2 : ∀ s', Reaches F (loopN body (G - 1) s') (S' s') Q) :
+    Reaches F (loopN body G s) P Q := by
+  obtain ⟨G', rfl⟩ : ∃ G', G = G' + 1 := ⟨G - 1, by omega⟩
+  exact loopN_step h1 h2
+
+theorem reaches_loop {σ : Type} {body : σ → M (Step σ)} {F : Nat} {s : σ} {P : Mem → Prop}
+    {Q : Nat × σ → Mem → Prop} (h : Reaches F (loopN body F s) P Q) : Reaches F (Wado.loop s body) P Q :=
+  fun mem hm => h mem hm
+
 /-- A spec run, as what it ends in on the input followed by each `more`. -/
 abbrev Run := ByteArray → Zlib.Result Unit
 
@@ -1320,5 +1350,37 @@ theorem decode_blocks_resumes (L : Loop input data a Pi mi Q o base s mx Lc w F 
     · exact hD.elim
 
 end
+
+/-- `decode_blocks` on no input, from a stream between two blocks with its bits
+read to the start of the input, pauses reading the next block's header, the
+stream and the memory as they were. -/
+theorem decode_blocks_empty (input : Input) (z : IS) {F : Nat} (hpi : input.block.ptr = Int32.ofNat 0)
+    (hblk : z.block = .None) (hst : seek z.state .empty 0 0 = z.state) (he : z.state.«end» = Int32.ofNat 0)
+    (hF : 2 ^ 16 < F) {P : Mem → Prop} :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_blocks» z input) P
+      (fun r mem => P mem ∧ r = (.Err .TruncatedDeflateData, z)) := by
+  have hz : z = withB z (seek z.state .empty 0 0) z.output .None z.last_block := by
+    rw [hst, ← hblk]
+    rfl
+  simp only [«core:deflate/core:deflate/InflateStream::decode_blocks»]
+  rw [hz]
+  have hloop : Reaches F (Wado.loop (withB z (seek z.state .empty 0 0) z.output .None z.last_block,
+      (default : RU)) (body input)) P (fun r m => P m ∧
+        r = (1, (withB z (seek z.state .empty 0 0) z.output .None z.last_block, .Err .TruncatedDeflateData))) := by
+    refine reaches_loop (loopN_step' (S' := fun _ _ => False) (by omega) ?_ (fun _ _ h => h.elim))
+    rw [body_none]
+    simp only [«core:deflate/open_block», bind_assoc]
+    refine Reaches.bind_returns (need_bits_checked_returns z.state .empty input 0 0 0 3 F hpi
+      ⟨by decide, rfl, Nat.le_refl _, by decide⟩ he (by decide) (by omega))
+      (fun _ _ => ⟨Nat.zero_le _, by decide, fun k _ hk => absurd hk (Nat.not_lt_zero _)⟩) ?_
+    simp only [show ¬ (0 + 3 ≤ ByteArray.empty.size * 8) by decide, ↓reduceIte, pure_bind, openedN]
+    refine reaches_pure fun m hm => ⟨hm, ?_⟩
+    simp only [withB, seek]
+  refine Reaches.bind hloop ?_
+  rintro ⟨e, y, ret⟩ m ⟨hm, hr⟩
+  simp only [Prod.mk.injEq] at hr
+  obtain ⟨rfl, rfl, rfl⟩ := hr
+  simp only [show ((1 : Nat) == 1) = true from rfl, ↓reduceIte]
+  exact ⟨_, m, rfl, hm, rfl⟩
 
 end TranslatedInflateBlocks

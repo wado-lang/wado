@@ -35,8 +35,9 @@ decreasing_by exact gpass_rank hg
 
 /-- A gzip member that keeps no header, between two pieces of input, short of
 its header: the scan of `data` pauses at byte `c` in part `gp`, the stream is
-in that part with the bytes from `c` kept unread, no output yet, and the output
-beside the staging array as `Paused` has it. -/
+in that part with the bytes from `c` kept unread, no output yet, the output
+beside the staging array as `Paused` has it, and bytes staged unless it has
+been fed none. -/
 def PausedG (data : ByteArray) (gp : GP) (c Q : Nat) (o : Output) (base T : Nat) (E : List (Nat × Nat)) (z : IS)
     (mem : Mem) : Prop :=
   ∃ bytes, gloop data .head 0 = .pause gp c ∧ gp.Fits ∧ HoldsBytes z.unread.repr z.unread.used
@@ -44,7 +45,7 @@ def PausedG (data : ByteArray) (gp : GP) (c Q : Nat) (o : Output) (base T : Nat)
     z.output = outWith o bytes 0 ∧ z.checksum = chkOf .Gzip .empty ∧ z.total = 0 ∧ z.block = .None ∧
     z.state.codes = codesAt Q ∧ z.state.«$moved» = false ∧ Arrs z.state ∧
     z.state.hold = 0 ∧ z.state.bits = 0 ∧ z.state.fixed = false ∧
-    OutS base T Q z.staging 0 .empty E bytes .empty mem
+    OutS base T Q z.staging 0 .empty E bytes .empty mem ∧ (Staged z ∨ data = .empty)
 
 /-- How `decode_piece` leaves a gzip member `PausedG` on `data` at byte `c`,
 given `piece`, by where the scan of the two stops: paused again where it
@@ -67,8 +68,7 @@ what it kept and `piece`, the slice's bytes from `at`, as `PieceOutG` says. -/
 theorem decode_piece_gzip {data piece : ByteArray} {gp : GP} {c Q : Nat} {o : Output} {base mx Lc W T T' F : Nat}
     {E : List (Nat × Nat)} {z : IS} (r : Array UInt8) (a0 b0 «at» : Nat)
     (hd : ∀ k, k < piece.size → r[a0 + «at» + k]! = piece[k]!) (hab : a0 ≤ b0) (hb0 : b0 < 2 ^ 30)
-    (hs : «at» + piece.size ≤ b0 - a0) (hr : b0 ≤ r.size) (hn0 : 0 < piece.size)
-    (hn : (data ++ piece).size - c ≤ T') (hT : T ≤ T') (hT' : T' < 2 ^ 30) (oq : Outq o .empty 0 mx W)
+    (hs : «at» + piece.size ≤ b0 - a0) (hr : b0 ≤ r.size) (hn : (data ++ piece).size - c ≤ T') (hT : T ≤ T') (hT' : T' < 2 ^ 30) (oq : Outq o .empty 0 mx W)
     (hroom : 2 * (base + 4 * T' + 1024) + 8 * 273 + 1024 < 2 ^ 32)
     (hmem : base + 4 * T' + 1024 + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32)
     (hFd : 2 * ((data ++ piece).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F)
@@ -79,7 +79,36 @@ theorem decode_piece_gzip {data piece : ByteArray} {gp : GP} {c Q : Nat} {o : Ou
       (PausedG data gp c Q o base T E z)
       (PieceOutG data piece c Q o base mx W T' E) := by
   intro mem ⟨bytes, hg, hfit, hU, hfz, hk, hpart, hout, hck, htot, hblk, hcodes, hmv, hA, hho, hbits, hfx,
-    Sp, C, kc, hSt, hSQ, hO⟩
+    ⟨Sp, C, kc, hSt, hSQ, hO⟩, hfr⟩
+  by_cases hnz : 0 < piece.size ∨ Staged z
+  rotate_left
+  · have hns : ¬ Staged z := fun h => hnz (.inr h)
+    rcases hfr with h | rfl
+    · exact absurd h hns
+    obtain rfl := empty_of_size (show piece.size = 0 by
+      have h0 : ¬ 0 < piece.size := fun h => hnz (.inl h)
+      omega)
+    have hg0 : gloop .empty .head 0 = .pause .head 0 := by rw [gloop_eq]; simp [gpass]
+    rw [hg0] at hg
+    cases hg
+    obtain ⟨hstg, rfl⟩ := hSt.unstaged hns
+    have hu : z.unread.used = Int32.ofNat 0 := by have := hU.hu; simpa using this
+    have e := decode_piece_header_empty r a0 b0 «at» hu hstg hpart hab hb0
+      (by simpa using hs) hr (OutG.heap hO) hFo
+    have hg00 : gloop (ByteArray.empty ++ ByteArray.empty) .head 0 = .pause .head 0 := by
+      rw [ByteArray.empty_append]; exact hg0
+    refine ⟨_, _, e, ?_, ?_, ?_⟩
+    rotate_left
+    · intro hx; rw [hg00] at hx; cases hx
+    · intro p hx; rw [hg00] at hx; cases hx
+    intro g q hx
+    rw [hg00] at hx
+    cases hx
+    simp only [ByteArray.empty_append]
+    refine ⟨rfl, bytes, hg0, hfit, holds_emptyList, hfz, hk, hpart, hout, hck, htot, hblk, hcodes, hmv,
+      ⟨hA.hl, hA.hw⟩, hho, hbits, hfx, ?_, .inr rfl⟩
+    rw [← hstg]
+    exact OutS.mono ⟨Sp, 0, kc, hSt, hSQ, hO⟩ (Nat.le_refl _) hT hT'
   have hcd : c ≤ data.size := ((gloop_append data .empty .head 0 (Nat.zero_le _)).1 gp c hg).1
   have hsc : gloop (data ++ piece) .head 0 = gloop (data ++ piece) gp c :=
     ((gloop_append data piece .head 0 (Nat.zero_le _)).1 gp c hg).2
@@ -87,14 +116,13 @@ theorem decode_piece_gzip {data piece : ByteArray} {gp : GP} {c Q : Nat} {o : Ou
   have hcD : c ≤ (data ++ piece).size := by omega
   have husz : (data.extract c data.size).size = data.size - c := by simp
   have hnn : (data.extract c data.size).size + piece.size = (data ++ piece).size - c := by omega
-  obtain ⟨Sp', C', kc', mem1, mem2, mem3, e1, e2, e3, hS1, hnC, hO3, hH3, hap, hp32, hh1, -, -, -⟩ :=
+  obtain ⟨Sp', C', kc', mem1, mem2, mem3, e1, e2, e3, hS1, hnC, hC', hO3, hH3, hap, hp32, hh1, -, -, -⟩ :=
     piece_fill F (by simp) hSt hSQ hO (fun _ _ _ _ _ => trivial) z.unread (data.extract c data.size) piece hU r a0 b0
-      «at» hd hab hb0 hs hr hn0 (by omega) hT hT' (Nat.lt_trans (by decide) hFo)
+      «at» hd hab hb0 hs hr (by rw [hnn]; exact hnz.imp (fun _ => by omega) hSt.ne) (by omega) hT hT' (Nat.lt_trans (by decide) hFo)
       (by simp only [ByteArray.size_empty, Nat.zero_add]; exact hroom)
   obtain ⟨L, hstg, hLC, hC2, -, -, -⟩ := hSt
   rw [hnn] at e1 e2 e3 hS1 hnC
   rw [← extract_tail_append data piece c hcd] at hH3
-  have hC' : 0 < C' := by omega
   have hSQ' : Sp' ≠ Q := by omega
   have hmem' : base + 2 * C' + 32 * kc' + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32 := by
     have h := stage_mem hS1.kc hmem
@@ -155,7 +183,7 @@ theorem decode_piece_gzip {data piece : ByteArray} {gp : GP} {c Q : Nat} {o : Ou
     · simp only [GR.pause.injEq] at hp
       obtain ⟨rfl, rfl⟩ := hp
       exact ⟨rfl, bytes, by rw [hsc, hx], gloop_fits _ gp c hfit hcD hx, hHB, hfz, hk, rfl, hout, hck, htot, hblk,
-        hcodes, hmv, ⟨hA.hl, hA.hw⟩, hho, hbits, hfx, hO5 hO4⟩
+        hcodes, hmv, ⟨hA.hl, hA.hw⟩, hho, hbits, hfx, hO5 hO4, .inl (hS1.staged hC')⟩
     · cases hp
     · cases hp
   · have hrun : (fun more => Zlib.Resume.rest ⟨data ++ piece ++ more, W⟩ ⟨q * 8, .empty⟩) =

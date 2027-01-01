@@ -164,7 +164,7 @@ theorem _root_.TranslatedInflateGzipPiece.PausedG.mono {data : ByteArray} {gp : 
     {base base' T T' : Nat} {E : List (Nat × Nat)} {z : IS} {mem : Mem} (h : PausedG data gp c Q o base T E z mem)
     (hb : base ≤ base') (hT : T ≤ T') (hT' : T' < 2 ^ 30) : PausedG data gp c Q o base' T' E z mem := by
   obtain ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := h
-  exact ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17.mono hb hT hT'⟩
+  exact ⟨bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17.1.mono hb hT hT', h17.2⟩
 
 /-- A gzip member under a window of `w`, fed `P` and returning `Y`, its frontier
 past `fb` and no call staging more than `T` bytes: paused in its header, having
@@ -191,7 +191,7 @@ theorem FedG.short {w : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y : ByteA
     cases hst
   · exact hF.short hst
 
-/-- A call of `update` on a nonempty piece `p` keeps `FedG` as `FedOut` says,
+/-- A call of `update` on a piece `p` keeps `FedG` as `FedOut` says,
 where `Room` holds of it under the window `w`. -/
 theorem FedG.update {w : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y p : ByteArray} {z : IS} {mem : Mem}
     {m F : Nat} (hw : w ≤ 2 ^ 15) (hT : stageMax ≤ T) (hT' : T < 2 ^ 30) (hFo : 2 ^ 31 < F)
@@ -201,7 +201,7 @@ theorem FedG.update {w : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y p : By
         { repr := p.data, start := Int32.ofNat 0, «end» := Int32.ofNat p.size } (Int32.ofNat m) mem F =
         .ok (res, mem') ∧
       FedOut .Gzip (grun w) (FedG w E Q fb T) P Y p m res mem' := by
-  obtain ⟨hn0, hp30, hm, hrm, hpk, hFd⟩ := hroom
+  obtain ⟨hp30, hm, hrm, hpk, hFd⟩ := hroom
   have hd : ∀ j, j < p.size → p.data[0 + j]! = p[j]! := fun j hj => by
     rw [Nat.zero_add]; simp [getElem!_pos, hj]; rfl
   have hb0 : 0 + p.size < 2 ^ 30 := by omega
@@ -209,7 +209,7 @@ theorem FedG.update {w : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y p : By
   rcases h with ⟨rfl, o, mx, g, q, oq, hP⟩ | ⟨p0, hp0, hF⟩
   · have hal : min (allowed 0 m) (specOut (grun w) (P ++ p)) ≤ peak w (grun w) P p m := by
       unfold allowed peak; omega
-    obtain ⟨⟨res, z'⟩, mem', e, hco⟩ := update_gzip_ok (L := specOut (grun w) (P ++ p)) p.data 0 hd hb0 hr0 hn0
+    obtain ⟨⟨res, z'⟩, mem', e, hco⟩ := update_gzip_ok (L := specOut (grun w) (P ++ p)) p.data 0 hd hb0 hr0
       hT hT' hP oq hw hm (Nat.le_refl _) (room_mono hal hrm) (keep_base hpk hal) hFd hFo
     rw [Nat.zero_add] at e
     refine ⟨_, mem', e, ?_⟩
@@ -227,7 +227,7 @@ theorem FedG.update {w : Nat} {E : List (Nat × Nat)} {Q fb T : Nat} {P Y p : By
       · rw [unshift_prepend_empty]; exact grun_body hp1 j hj hne
       · rw [unshift_prepend_empty]; exact grun_more hp1 q
   · obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) (grun_pre w) hF hw hT hT' p.data hd hb0 hr0
-      ⟨hn0, hp30, hm, hrm, hpk, hFd⟩ hFo
+      ⟨hp30, hm, hrm, hpk, hFd⟩ hFo
     rw [Nat.zero_add] at e
     exact ⟨res, mem', e, FedOut.imp (fun hF' => .inr ⟨p0, by
       rw [gloop_prefix p (by rw [hp0]; intro g q e; cases e), hp0], hF'⟩) hfo⟩
@@ -246,7 +246,7 @@ theorem new_gzip_ok (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk}
   obtain ⟨mem', Q, fr', r2, e, hO⟩ := new_open .Gzip wb h8 h15 mem F h hF hF2 hroom hall
   refine ⟨mem', Q, fr', r2, e, (winOut wb).bytes, gloop_stop (by simp [gpass]), trivial,
     ⟨by simp [openStream, TranslatedDecompress.newStream], by simp, by simp⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, ⟨⟨_, rfl, by simp⟩, ⟨_, rfl, by simp⟩⟩, rfl, rfl, rfl, OutS.empty hT hO⟩
+    rfl, rfl, ⟨⟨_, rfl, by simp⟩, ⟨_, rfl, by simp⟩⟩, rfl, rfl, rfl, OutS.empty hT hO, .inr rfl⟩
 
 /-- `InflateStream::update`, fed a gzip member's input in pieces from a stream
 `InflateStream::new` opens, decodes as the spec does from all the input, however
