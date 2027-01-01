@@ -183,13 +183,13 @@ fn fold_function(func_rc: &FuncCell, inputs: &FoldInputs<'_>, buffers: &mut Engi
     } = *inputs;
     let mut func = func_rc.borrow_mut();
     compiler_trace!("region_seed", "folding {}", func.name);
-    let FuncParts {
+    let Some(FuncParts {
         body,
         locals,
         params,
         ..
-    } = func.parts();
-    let Some(body) = body else {
+    }) = func.parts()
+    else {
         return false;
     };
     let mut visitor = ConstFoldVisitor {
@@ -606,7 +606,7 @@ impl GlobalStoreCollector<'_> {
     /// `Some(false)` when it is `&self` or by-value, `None` when unresolvable.
     fn callee_mutates_self(&self, func_id: FuncId) -> Option<bool> {
         let func = self.funcs.get(func_id.index())?.borrow();
-        Some(func.params.first()?.writes_caller(self.type_table))
+        Some(func.stated_param(0)?.writes_caller(self.type_table))
     }
 
     /// Mark the global a place roots at as one nothing may be read off, through

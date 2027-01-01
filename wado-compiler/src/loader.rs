@@ -12,9 +12,7 @@ use crate::hashmap::IndexMap;
 use rustc_hash::FxBuildHasher;
 
 use crate::ast::{AstIdSpace, AttrValue, ImportAttributes, Item, Module, UseDecl, attr_value};
-use crate::compiler_host::{
-    Code, CompilerHost, Diagnostic, DiagnosticSpan, InMemoryCompilerHost, Severity, SourceError,
-};
+use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity, SourceError};
 use crate::component_model::SourceInterfaceBatch;
 use crate::kiln::InvocationIndex;
 use crate::lexer::{LexError, is_valid_ident, lex};
@@ -37,7 +35,7 @@ use crate::remote::{
 };
 use crate::token::{Span, widen};
 use crate::wit_consume::{ComponentBindings, ExportedInterface, build_bindings};
-use crate::{bind, demanded_imports, hashmap, parser, stdlib};
+use crate::{demanded_imports, hashmap, parser, stdlib};
 use wado_path_pattern::WadoPath;
 use wado_path_pattern::wado_path::{self, PathError};
 
@@ -63,11 +61,6 @@ pub enum LoadError {
         message: String,
         line: usize,
         column: usize,
-    },
-    /// Bind error (scope checking)
-    BindError {
-        module_source: ModuleSource,
-        message: String,
     },
     /// I/O error reading file
     IoError { path: String, message: String },
@@ -193,12 +186,6 @@ impl std::fmt::Display for LoadError {
                     f,
                     "lex error in {module_source}: line {line}, column {column}: {message}"
                 )
-            }
-            LoadError::BindError {
-                module_source,
-                message,
-            } => {
-                write!(f, "bind error in {module_source}: {message}")
             }
             LoadError::IoError { path, message } => {
                 write!(f, "error reading '{path}': {message}")
@@ -448,7 +435,6 @@ impl LoadError {
     /// The code for a variant whose diagnostic message is its `Display` text.
     fn code(&self) -> Code {
         match self {
-            LoadError::BindError { .. } => Code::DuplicateDefinition,
             LoadError::WasmImport { .. } => Code::InvalidSyntax,
             LoadError::AtPath { error, .. } => error.code(),
             LoadError::LexError { .. } | LoadError::ParseError { .. } => Code::InvalidSyntax,
@@ -1297,7 +1283,7 @@ fn format_stdlib_error(
     out
 }
 
-fn parse_bind_stdlib(label: &str, source: &str) -> Module {
+fn parse_stdlib(label: &str, source: &str) -> Module {
     let lex_result = lex(source);
     if let Some(e) = lex_result
         .errors
@@ -1337,33 +1323,6 @@ fn parse_bind_stdlib(label: &str, source: &str) -> Module {
                 &e.message,
             )
         );
-    }
-    {
-        let bind_host = InMemoryCompilerHost::new();
-        let bind_logger = Logger::new(&bind_host, LogLevel::Off);
-        // Only used for (unread) file attribution: a bind failure here is a
-        // bundled-stdlib bug and the panic below formats against `label`.
-        let module_source = ModuleSourceInterner::new().entry_point(label);
-        bind::bind_module(&ast, &module_source, &bind_logger).unwrap_or_else(|_| {
-            let diags = bind_host.diagnostics();
-            let mut msg = format!("bind error in {label}:\n");
-            for d in &diags {
-                if let Some(span) = &d.span {
-                    msg.push_str(&format_stdlib_error(
-                        "bind",
-                        label,
-                        source,
-                        span.line,
-                        span.column,
-                        span.end_column,
-                        &d.message,
-                    ));
-                } else {
-                    msg.push_str(&format!("  {}\n", d.message));
-                }
-            }
-            panic!("{msg}");
-        });
     }
     ast
 }
@@ -1562,10 +1521,7 @@ fn stdlib_slots() -> &'static StdlibSlotMap {
 /// Return the cached AST for a stdlib module, parsing it on first access.
 pub(crate) fn cached_stdlib_module(import_path: &str) -> Option<&'static Module> {
     let (key, slot) = stdlib_slots().get_key_value(import_path)?;
-    Some(
-        slot.module
-            .get_or_init(|| parse_bind_stdlib(key, slot.source)),
-    )
+    Some(slot.module.get_or_init(|| parse_stdlib(key, slot.source)))
 }
 
 /// What a core wasm module exports, and the Wado module declaring it.
@@ -1610,7 +1566,7 @@ fn cached_wasm_bindings(
     Some(slot.get_or_init(|| {
         let exports = parse_wasm_module_exports(source, bytes)
             .unwrap_or_else(|error| panic!("the bundled {key} loads: {error}"));
-        let module = parse_bind_stdlib(key, &synthesize_wasm_bindings_source(namespace, &exports));
+        let module = parse_stdlib(key, &synthesize_wasm_bindings_source(namespace, &exports));
         WasmBindings { exports, module }
     }))
 }
@@ -1634,8 +1590,6 @@ pub(crate) fn stdlib_cache_key(ms: &ModuleSource) -> Option<String> {
 pub struct ModuleLoader<'a, H: CompilerHost> {
     /// Host for I/O operations
     host: &'a H,
-    /// Log level for filtering messages
-    log_level: LogLevel,
     /// Logger for timing spans and diagnostics
     logger: Logger<'a, H>,
     /// Interner for `ModuleSource` payloads. Owned by the loader so that
@@ -1701,7 +1655,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         }
         Self {
             host,
-            log_level,
             logger: Logger::new(host, log_level),
             interner,
             loaded: IndexMap::default(),
@@ -1825,7 +1778,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         let entry_name = entry_module_source.to_string();
         self.logger.span_start(&format!("load {entry_name}"));
 
-        // Collect imports from entry module (before bind)
         let mut pending: VecDeque<(ModuleSource, PathSite)> = VecDeque::new();
         let mut wasm_imports: Vec<(ModuleSource, WasmAssetKind, PathSite)> = Vec::new();
         self.collect_imports(
@@ -1840,10 +1792,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             pending.push_back((root, PathSite { written, at }));
         }
 
-        {
-            let _span = self.logger.span(&format!("bind {entry_name}"));
-            self.bind_module(&entry_ast, &entry_module_source)?;
-        }
         self.loaded
             .insert(entry_module_source.clone(), entry_ast.clone());
         let entry_ast_original = entry_ast;
@@ -1908,13 +1856,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 .at_path(site.at));
             }
 
-            // Collect its imports (before bind)
             self.collect_imports(&ast, &module_source, &mut pending, &mut wasm_imports)?;
-
-            {
-                let _span = self.logger.span(&format!("bind {mod_name}"));
-                self.bind_module(&ast, &module_source)?;
-            }
             self.loaded.insert(module_source.clone(), ast);
             self.loading.swap_remove(&module_source);
 
@@ -2252,7 +2194,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             &synthesize_wasm_bindings_source(namespace, &exports),
             source,
         )?;
-        self.bind_module(&module, source)?;
         Ok(WasmBindings { exports, module })
     }
 
@@ -2298,7 +2239,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             .extend(binding_imports.into_iter().map(|(ms, _)| ms));
 
         self.cm_source_interfaces.extend(bindings.source_interfaces);
-        self.bind_module(&bindings.module, source)?;
         self.loaded.insert(source.clone(), bindings.module);
         self.loaded_wasm_namespaces.insert(namespace.to_string());
         self.wasm_assets.insert(
@@ -2723,20 +2663,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         }
         ast.set_invalid_literals(invalid_literals);
         Ok(ast)
-    }
-
-    /// Bind a module (local name resolution and scope checking)
-    fn bind_module(&self, module: &Module, module_source: &ModuleSource) -> Result<(), LoadError> {
-        // Bind errors are emitted directly to the host via Logger.
-        // We use a temporary logger per module so error counting is per-module.
-        let logger = Logger::new(self.host, self.log_level);
-        bind::bind_module(module, module_source, &logger).map_err(|_bail| {
-            let error_count = logger.error_count();
-            LoadError::BindError {
-                module_source: module_source.clone(),
-                message: format!("{error_count} bind error(s)"),
-            }
-        })
     }
 
     /// Scan all loaded modules for `#include_str`/`#include_bytes` and load referenced files.

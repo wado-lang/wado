@@ -247,18 +247,17 @@ pub(super) fn freeze_pure_arith(
             let mut refusals = Refusals::new();
             let mut changed = false;
             let mut func = func_rc.borrow_mut();
-            if func.body.is_none() {
-                return (changed, refusals);
-            }
             let id = func.id;
-            let FuncParts {
+            let Some(FuncParts {
                 body,
                 locals,
                 params,
                 address_taken_locals,
                 ..
-            } = func.parts();
-            let body = body.expect("checked above");
+            }) = func.parts()
+            else {
+                return (changed, refusals);
+            };
             // Address-taken locals (`&x` / `&mut x`): excluded as `FieldAccess`
             // receivers by the receiver-stability gate. Cloned before the engine borrows it.
             let address_taken: hashmap::IndexSet<u32> = address_taken_locals.clone();

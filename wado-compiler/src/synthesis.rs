@@ -19,10 +19,13 @@ pub mod traits;
 pub mod widen;
 pub mod worker_entries;
 
+use std::sync::Arc;
+
 use crate::compiler_host::Code;
 use crate::module_source::ModuleSource;
 use crate::package::Package;
 use crate::token::Span;
+use cm_binding::CmCallSites;
 
 /// A synthesis failure, at the declaration it concerns where one is known.
 #[derive(Debug)]
@@ -117,8 +120,10 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     // emits that same shape for cm_binding to rewrite uniformly. `WithHandler`
     // desugars ahead of drop elaboration, so a handler held by value drops
     // after the `with` restores the handler it shadowed, on every path out.
-    let project =
-        effect_dispatch::synthesize_pre_cm_binding(project).map_err(SynthesisError::from)?;
+    let registry = Arc::clone(&project.cm_interface_registry);
+    let call_sites = CmCallSites::new(&registry, &project);
+    let project = effect_dispatch::synthesize_pre_cm_binding(project, &call_sites)
+        .map_err(SynthesisError::from)?;
 
     // Insert the drop of every affine value that never moves. Runs before
     // CM-binding synthesis, whose rewrite of resource method calls would
@@ -130,6 +135,6 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     // Before CM bindings, which export `respond`.
     worker_entries::synthesize_worker_export(&mut project);
 
-    let project = cm_binding::generate_adapters(project)?;
+    let project = cm_binding::generate_adapters(project, &call_sites)?;
     Ok(project)
 }

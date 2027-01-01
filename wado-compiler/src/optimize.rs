@@ -605,7 +605,11 @@ fn audit_writes_through_shared(project: &NirPackage, pass: &str) {
                 } => expr.as_expr(),
                 ExprKind::Call { func_id, args, .. } => {
                     let callee = project.functions[func_id.index()].borrow();
-                    let shared = args.iter().zip(&callee.params).position(|(arg, param)| {
+                    // A stub states no parameter to hold an argument to.
+                    let Some(signature) = &callee.signature else {
+                        return;
+                    };
+                    let shared = args.iter().zip(&signature.params).position(|(arg, param)| {
                         matches!(tt.get(param.type_id), ResolvedType::MutRef(_))
                             && matches!(tt.get(body.operand_type(arg.expr)), ResolvedType::Ref(_))
                     });
@@ -699,7 +703,7 @@ fn audit_promoted_reads(project: &NirPackage, pass: &str) {
         if read.is_empty() {
             continue;
         }
-        let mut bound: IndexSet<u32> = func.params.iter().map(|p| p.local_index).collect();
+        let mut bound: IndexSet<u32> = func.params().iter().map(|p| p.local_index).collect();
         body.for_each_reachable_node(|node| bound.extend(body.bound_local(node)));
         for idx in &read {
             assert!(

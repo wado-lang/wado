@@ -11,24 +11,24 @@ shape. Each module's doc says how it works.
 
 ## Pipeline
 
-| Phase                | Output           | Where                                           |
-| -------------------- | ---------------- | ----------------------------------------------- |
-| Load                 | AST per module   | `loader.rs`, `lexer.rs`, `parser.rs`, `bind.rs` |
-| Analyze              | Symbol table     | `analyze.rs`                                    |
-| Resolve              | Declarations     | `defs.rs`, `resolve.rs`                         |
-| Annotate             | `Semantics`      | `elaborator/`                                   |
-| Liveness             | Reachability     | `elaborator/`                                   |
-| Reify                | TIR per module   | `elaborator/`                                   |
-| Check                | Diagnostics      | `effect_check.rs`, `affine_move_check.rs`       |
-| Synthesis            | TIR              | `synthesis/`                                    |
-| Link                 | One flat package | `link.rs`                                       |
-| Monomorphize / Erase | Concrete TIR     | `monomorphize/`                                 |
-| Projections          | TIR              | `projection/`                                   |
-| Lower                | NIR              | `lower/`                                        |
-| Optimize             | NIR              | `optimize/`                                     |
-| WIR Build            | WIR              | `wir_build/`                                    |
-| WIR Optimize         | WIR              | `wir_optimize/`                                 |
-| Codegen              | Component bytes  | `codegen/`                                      |
+| Phase                | Output           | Where                                     |
+| -------------------- | ---------------- | ----------------------------------------- |
+| Load                 | AST per module   | `loader.rs`, `lexer.rs`, `parser.rs`      |
+| Analyze              | Symbol table     | `analyze.rs`                              |
+| Resolve              | Declarations     | `defs.rs`, `resolve.rs`                   |
+| Annotate             | `Semantics`      | `elaborator/`                             |
+| Liveness             | Reachability     | `elaborator/`                             |
+| Reify                | TIR per module   | `elaborator/`                             |
+| Check                | Diagnostics      | `effect_check.rs`, `affine_move_check.rs` |
+| Synthesis            | TIR              | `synthesis/`                              |
+| Link                 | One flat package | `link.rs`                                 |
+| Monomorphize / Erase | Concrete TIR     | `monomorphize/`                           |
+| Projections          | TIR              | `projection/`                             |
+| Lower                | NIR              | `lower/`                                  |
+| Optimize             | NIR              | `optimize/`                               |
+| WIR Build            | WIR              | `wir_build/`                              |
+| WIR Optimize         | WIR              | `wir_optimize/`                           |
+| Codegen              | Component bytes  | `codegen/`                                |
 
 The driver is `compile_with_options` in `src/lib.rs`. It loads the modules,
 compiles any inline providers, and hands the rest to `compile_after_load`. The
@@ -48,10 +48,11 @@ Codegen reads NIR and WIR only, and knows nothing of the phases before them.
 ## Frontend
 
 The parser builds a faithful AST: compound assignments, comparison chains,
-struct shorthand and comments survive as written. Bind checks local bindings:
-duplicates in one scope, reads before initialization, and assignments to
-immutable locals. Whether a name is in scope is answered where it is resolved,
-in the elaborator.
+struct shorthand and comments survive as written. Whether a name is in scope is
+answered where it is resolved, in the elaborator. Where a path through a body
+ends is answered there too, by `elaborator/flow.rs`, once the body's types are
+known. The checks of a missing `return`, of deferred initialization and of
+`yield` all ask it.
 
 The loader reads the entry module and everything it imports: the embedded
 standard library, WASI and Web bindings, local files, package dependencies,

@@ -304,7 +304,7 @@ impl Reshape {
     /// `func` as its own root: every parameter kept.
     pub fn root(func: &NirFunction) -> Self {
         let params: Vec<(String, ParamShape)> = func
-            .params
+            .params()
             .iter()
             .map(|p| (p.name.clone(), ParamShape::Kept))
             .collect();
@@ -672,9 +672,7 @@ impl NirPackage {
                     .get(&*f)
                     .is_some_and(BuiltinDeclaration::writes_no_field)
                     || f.is_value_copy()
-                    // Bodied only: an extern stub's `return_type` is not an id
-                    // this table resolves.
-                    || (f.body.is_some() && type_table.is_never(f.return_type));
+                    || f.diverges(&type_table);
                 writes_no_slot.then(|| f.id.expect("func_id assigned at lower"))
             })
             .collect()
@@ -803,9 +801,9 @@ impl NirPackage {
         }
         for (&id, &holder) in &merged {
             let func = self.functions[id.index()].borrow();
-            let params: Vec<TypeId> = func.params.iter().map(|p| p.type_id).collect();
+            let params: Vec<TypeId> = func.params().iter().map(|p| p.type_id).collect();
             assert!(
-                self.answers_calls(holder, &params, func.return_type),
+                self.answers_calls(holder, &params, func.result()),
                 "[NIR] {} was reshaped into a name that another signature holds",
                 func.name
             );
@@ -848,9 +846,12 @@ impl NirPackage {
     pub fn answers_calls(&self, id: FuncId, params: &[TypeId], ret: TypeId) -> bool {
         use cranelift_entity::EntityRef;
         let func = self.functions[id.index()].borrow();
-        (func.return_type == ret || func.scalarized_from == Some(ret))
-            && func.params.len() == params.len()
-            && func.params.iter().zip(params).all(|(p, &t)| p.type_id == t)
+        let Some(signature) = &func.signature else {
+            return false;
+        };
+        (signature.return_type == ret || func.scalarized_from == Some(ret))
+            && signature.params.len() == params.len()
+            && (signature.params.iter().zip(params)).all(|(p, &t)| p.type_id == t)
     }
 
     /// The function bound to each item an optimizer rewrite calls. Only one

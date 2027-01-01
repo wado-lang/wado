@@ -17,7 +17,7 @@ see changes what the pattern means. A misspelled case (`Rde =>`) binds and
 matches every value.
 
 A grammar that cannot say which names a pattern binds also holds back every
-tool that reads one: the bind phase, the shadowing lint, the formatter, and a
+tool that reads one: name resolution, the shadowing lint, the formatter, and a
 highlighter cannot answer without types.
 
 A call form (`Some(x)`) and a qualified path (`Color::Red`, `i32::MAX`) are not

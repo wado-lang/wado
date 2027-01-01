@@ -17,3 +17,69 @@ test {
     assert classify(0) == 111;
     assert classify(5) == 222;
 }
+
+// Several exits are branches of one value: a literal takes the type a sibling
+// fixed, and a `null` the `Option` it names.
+
+fn exits_agree(n: i32) -> [i64, Option<i32>, i32] {
+    let literal = || {
+        if n == 0 { return 1; }
+        return n as i64 + 5_000_000_000;
+    };
+    let absent = || {
+        if n == 0 { return null; }
+        return Option::Some(n);
+    };
+    let from_body = || if n == 0 { return 7; } else { n };
+    return [literal(), absent(), from_body()];
+}
+
+fn both_return(c: bool) -> String {
+    let f = || if c { return "yes"; } else { return "no"; };
+    return f();
+}
+
+test "several exits" {
+    assert exits_agree(builtin::black_box(0)) == [1 as i64, Option::<i32>::None, 7];
+    assert exits_agree(builtin::black_box(3)) == [5_000_000_003 as i64, Option::Some(3), 3];
+    assert both_return(builtin::black_box(true)) == "yes";
+    assert both_return(builtin::black_box(false)) == "no";
+}
+
+// A call whose type parameter is the closure's result asks the same of the
+// exits.
+
+fn apply<R>(f: fn(i32) -> R) -> R { return f(1); }
+
+test "exits that settle a type parameter" {
+    let no = builtin::black_box(false);
+    assert apply(|x| {
+        while no { return panic("no"); }
+        return x;
+    }) == 1;
+    assert apply(|x| {
+        if no { return null; }
+        return Option::Some(x);
+    }) == Option::Some(1);
+}
+
+// A literal past `i32` is one only where no sibling gives it a type.
+
+fn past_i32(c: bool) -> [i64, i64, i64, i64] {
+    let returned = || {
+        if c { return 0 as i64; }
+        return 5_000_000_000;
+    };
+    let by_if = if c { 0 as i64 } else { -5_000_000_000 };
+    let by_match = match c { true => 0 as i64, false => 5_000_000_000 };
+    let by_block = b: {
+        if c { break b: 0 as i64; }
+        5_000_000_000
+    };
+    return [returned(), by_if, by_match, by_block];
+}
+
+test "a literal takes its sibling's range" {
+    let past: i64 = 5_000_000_000;
+    assert past_i32(builtin::black_box(false)) == [past, -past, past, past];
+}

@@ -717,12 +717,16 @@ impl TypeSystem {
     /// of its chain that `link` declares, or by the chain's end where `link`
     /// is `None` or names no link of it. Any instance: `Same<i32>` reads as
     /// `Wrap<i32>` whatever arguments the newtype was resolved at elsewhere.
+    /// Where `link` is `def` itself nothing is inherited, and `type_id` stays.
     pub(crate) fn represent_newtype_in_type(
         &self,
         type_id: TypeId,
         def: DefId,
         link: Option<DefId>,
     ) -> TypeId {
+        if link == Some(def) {
+            return type_id;
+        }
         self.substitute_in_type(type_id, &|t| {
             let table = self.type_table.borrow();
             let ResolvedType::Newtype { def: of, .. } = table.get(t) else {

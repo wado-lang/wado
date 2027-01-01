@@ -36,13 +36,13 @@ pub(super) fn flatten_let_blocks(project: &mut NirPackage, gate: &mut FunctionGa
         functions.len(),
         |buffers, fid| {
             let mut func = functions[fid.index()].borrow_mut();
-            let FuncParts {
+            let Some(FuncParts {
                 body,
                 locals,
                 params,
                 ..
-            } = func.parts();
-            let Some(body) = body else {
+            }) = func.parts()
+            else {
                 return false;
             };
             let flattened = Engine::new(body, buffers, locals, params, type_table).run(&[&rule]);

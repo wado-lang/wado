@@ -225,7 +225,7 @@ impl<'a> SharedEscape<'a> {
             // A position this body declares no parameter for is an argument
             // the walk cannot name, and an argument it cannot name is one
             // whose writes it cannot see.
-            let Some(param) = func.params.get(*pos) else {
+            let Some(param) = func.params().get(*pos) else {
                 return false;
             };
             locals.insert(param.local_index);

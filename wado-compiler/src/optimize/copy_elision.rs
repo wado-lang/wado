@@ -19,7 +19,7 @@ use cranelift_entity::EntityRef;
 
 use crate::hashmap::IndexMap;
 use crate::name::{self, LocalMethodName};
-use crate::nir::{FuncCell, FuncId, FunctionRef};
+use crate::nir::{FuncCell, FuncId, FuncParts, FunctionRef};
 use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand};
 use crate::nir_package::{LentParts, NirPackage};
 
@@ -43,10 +43,10 @@ pub fn elide_value_copies(
                 return false;
             }
             let mut func = functions[fid.index()].borrow_mut();
-            let params = FrameParam::of(&func.params);
-            let Some(body) = func.body.as_mut() else {
+            let Some(FuncParts { body, params, .. }) = func.parts() else {
                 return false;
             };
+            let params = FrameParam::of(params);
             let sites = elidable_copies(body, &effects, &params, &value_copies);
             for &(parent, call, src) in &sites {
                 assert!(body.replace_operand_to(parent, call, src));
@@ -202,7 +202,7 @@ fn lend_returned_parts(
                 && !recursive[fi]
                 && f.body.is_some()
                 && !project.lending_clones.contains_key(&FuncId::new(fi))
-                && holds_reference(&type_table, f.return_type);
+                && holds_reference(&type_table, f.result());
             let minted = may_lend
                 .then(|| {
                     let mut clone = FunctionRef::from_resolved(&f, f.module_source.clone());
@@ -217,7 +217,7 @@ fn lend_returned_parts(
         }
         let lendable = gate.exec().map(&candidates, |&fi| {
             let f = functions[fi].borrow();
-            let params = FrameParam::of(&f.params);
+            let params = FrameParam::of(f.params());
             let body = f.body.as_ref().expect("a candidate has a body");
             lendable_copies(body, &effects, &params, value_copies)
         });
@@ -232,7 +232,7 @@ fn lend_returned_parts(
             let Some(body) = f.body.as_ref() else {
                 return Vec::new();
             };
-            let params = FrameParam::of(&f.params);
+            let params = FrameParam::of(f.params());
             lent_calls(body, &effects, &params, &lenders)
         });
         (lenders, lent)

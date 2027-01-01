@@ -1086,7 +1086,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             ResolvedType::Newtype { def, .. } if inherited.is_some() => Some(*def),
             _ => None,
         };
-        let declaring_link = static_receiver.decl();
+        let declaring_link = self.tysys.type_table.borrow().nominal_def(link);
         let (_, expected_at_base) =
             self.at_inherited_base(newtype, declaring_link, &[], expected_type);
         let mut slots = Vec::new();
