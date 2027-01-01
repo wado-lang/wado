@@ -125,6 +125,7 @@ pub(super) fn make_binding_function(
         local_count,
         locals,
         address_taken_locals: IndexSet::default(),
+        walks: false,
         is_cm_binding: true,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,

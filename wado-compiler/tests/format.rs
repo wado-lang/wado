@@ -565,6 +565,19 @@ fn test_format_yield_statement_roundtrips() {
     );
 }
 
+/// A walk's result keeps its `yield`.
+#[test]
+fn test_format_walk_result_roundtrips() {
+    let source = concat!(
+        "trait Walk {\n",
+        "    fn walk(&self) -> yield &Self::Item with _;\n",
+        "}\n"
+    );
+    assert_format_preserves_ast(source);
+    let formatted = wado_compiler::format(source).expect("format failed");
+    assert_eq!(formatted, source);
+}
+
 /// A tuple comprehension `[for let v of t { expr }]` must round-trip: the
 /// `.enumerate()` suffix stays part of the iterable, so the formatter reprints
 /// what was written instead of reconstructing it.

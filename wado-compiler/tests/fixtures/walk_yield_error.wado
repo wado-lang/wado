@@ -1,0 +1,14 @@
+fn numbers() -> yield &i32 {
+    let n = if true { yield &1; 1 } else { 2 };
+    yield &n;
+}
+
+test {
+    for let _ of numbers() {}
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":2:23: analysis error: a `yield` cannot stand inside an expression whose value is used"
+}

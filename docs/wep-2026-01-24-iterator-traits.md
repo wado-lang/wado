@@ -1,5 +1,9 @@
 # WEP: Iterator Traits Design
 
+> Superseded by [WEP: Walks](./wep-2026-12-31-walks.md): a function that yields
+> each element replaces `Iterator` and `IntoIterator`, and `for` runs its body on
+> what it yields.
+
 ## Context
 
 Wado needs iterator traits to enable:

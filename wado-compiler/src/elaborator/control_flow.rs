@@ -295,7 +295,7 @@ impl AstTreeProbe<'_> for TaskReturnPresent {
 }
 
 /// Searches for an unlabeled `break` / `continue` that no loop binds. A loop
-/// binds every such jump inside it, so the walk stops at one.
+/// binds every such jump in its turns.
 struct UnboundLoopJump {
     found: Option<(LoopJump, Span)>,
 }
@@ -312,7 +312,7 @@ impl AstTreeProbe<'_> for UnboundLoopJump {
                 Step::Match
             }
             ast::Stmt::Loop(_) | ast::Stmt::While(_) | ast::Stmt::For(_) | ast::Stmt::ForOf(_) => {
-                Step::Skip
+                Step::LoopEntry
             }
             _ => Step::Descend,
         }

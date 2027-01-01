@@ -4,34 +4,51 @@ import Zlib.Fuel
 # A raw stream ends where it ends, whatever follows it
 
 What the spec's DEFLATE decoder decodes from an input, it decodes the same
-from that input followed by more. Each step reads only the bits it decodes,
-and a loop's fuel, which grows with the input, never changes what a loop that
-succeeds returns. `inflateRun_append` concludes this for a raw stream: a stream
-that ends within an input ends there, with the same output, whatever follows
-it. `decompress` is another matter: it refuses bytes past the stream
-(`trailingData`).
+from that input followed by more, and where it fails for a reason other than
+running out of input, it fails the same there. Each step reads only the bits it
+decodes, and a loop's fuel, which grows with the input, never changes what a
+loop that does not run out of it returns. `inflateRun_extends` concludes this
+for a raw stream, and `inflateRun_append` for one that ends within an input: it
+ends there, with the same output, whatever follows it. `decompress` is another
+matter: it refuses bytes past the stream (`trailingData`).
 -/
 
 namespace Zlib.Extend
 
 open Zlib.Fuel (left bitsLeft_run)
 
-/-- Wherever `m` succeeds on an input, `m'` succeeds the same on that input
+/-- A result more input cannot change: a success, or a failure for a reason
+other than running out of input or of fuel. -/
+def Settled : Result α → Prop
+  | .ok _ _ => True
+  | .error e _ => e ≠ .truncated ∧ e ≠ .outOfFuel
+
+/-- Wherever `m` ends settled on an input, `m'` ends the same on that input
 followed by any more. -/
 def Extends (m m' : Dec α) : Prop :=
-  ∀ (input more : ByteArray) (w : Nat) (s : State) (a : α) (s' : State),
-    m ⟨input, w⟩ s = .ok a s' → m' ⟨input ++ more, w⟩ s = .ok a s'
+  ∀ (input more : ByteArray) (w : Nat) (s : State), Settled (m ⟨input, w⟩ s) →
+    m' ⟨input ++ more, w⟩ s = m ⟨input, w⟩ s
+
+theorem Extends.ok {m m' : Dec α} (h : Extends m m') {input more : ByteArray} {w : Nat} {s s' : State} {a : α}
+    (hr : m ⟨input, w⟩ s = .ok a s') : m' ⟨input ++ more, w⟩ s = .ok a s' := by
+  rw [h input more w s (by rw [hr]; trivial), hr]
+
+/-- A step that reads no input extends itself. -/
+theorem Extends.of_same {m : Dec α} (h : ∀ input input' w s, m ⟨input, w⟩ s = m ⟨input', w⟩ s) : Extends m m :=
+  fun _ _ w s _ => h _ _ w s
 
 theorem Extends.bind {m m' : Dec α} {f f' : α → Dec β} (hm : Extends m m')
     (hf : ∀ a, Extends (f a) (f' a)) : Extends (m >>= f) (m' >>= f') := by
-  intro input more w s b s' h
-  rw [Dec.bind_run] at h ⊢
+  intro input more w s h
+  simp only [Dec.bind_run] at h ⊢
   cases hr : m ⟨input, w⟩ s with
   | ok a t =>
     rw [hr] at h
-    rw [hm input more w s a t hr]
-    exact hf a input more w t b s' h
-  | error e t => rw [hr] at h; cases h
+    simp only [hm.ok hr]
+    exact hf a input more w t h
+  | error e t =>
+    rw [hr] at h
+    simp only [hm input more w s (by rw [hr]; exact h), hr]
 
 theorem Extends.ite {c : Prop} [Decidable c] {m m' n n' : Dec α} (h1 : Extends m m') (h2 : Extends n n') :
     Extends (if c then m else n) (if c then m' else n') := by
@@ -51,9 +68,9 @@ input only adds to. -/
 theorem Extends.fueled {g g' : Nat → Dec α} {k k' : α → Dec β}
     (hg : ∀ n m, n ≤ m → Extends (g n) (g' m)) (hk : ∀ a, Extends (k a) (k' a)) :
     Extends (bitsLeft >>= fun x => g (x + 1) >>= k) (bitsLeft >>= fun x => g' (x + 1) >>= k') := by
-  intro input more w s b s' h
+  intro input more w s h
   rw [Dec.bind_run, bitsLeft_run] at h ⊢
-  exact (Extends.bind (hg _ _ (by simp only [left, ByteArray.size_append]; omega)) hk) input more w s b s' h
+  exact (Extends.bind (hg _ _ (by simp only [left, ByteArray.size_append]; omega)) hk) input more w s h
 
 /-- `fueled` for `readLengths`, whose fuel is not its last argument. -/
 theorem Extends.fueled_lengths {cl cl' : Huffman} {t t' : Nat} {acc acc' : Array Nat} {k k' : Array Nat → Dec β}
@@ -65,34 +82,33 @@ theorem Extends.fueled_lengths {cl cl' : Huffman} {t t' : Nat} {acc acc' : Array
 
 /-! ## Steps that read no input -/
 
-theorem pure_ext (a : α) : Extends (pure a : Dec α) (pure a) := fun _ _ _ _ _ _ h => h
+theorem pure_ext (a : α) : Extends (pure a : Dec α) (pure a) := .of_same fun _ _ _ _ => rfl
 
-theorem throw_ext (err : Error) : Extends (throw err : Dec α) (throw err) := fun _ _ _ _ _ _ h => h
+theorem throw_ext (err : Error) : Extends (throw err : Dec α) (throw err) := .of_same fun _ _ _ _ => rfl
 
 /-- What follows a failure never runs, whatever it reads. -/
 theorem throw_bind_ext (err : Error) (f f' : α → Dec β) :
-    Extends (throw err >>= f) (throw err >>= f') := fun _ _ _ _ _ _ h => by
-  simp only [Dec.bind_run, Dec.throw_run] at h; cases h
+    Extends (throw err >>= f) (throw err >>= f') := fun _ _ _ _ _ => by
+  simp only [Dec.bind_run, Dec.throw_run]
 
-theorem get_ext : Extends (get : Dec State) get := fun _ _ _ _ _ _ h => h
+theorem get_ext : Extends (get : Dec State) get := .of_same fun _ _ _ _ => rfl
 
-theorem set_ext (t : State) : Extends (set t : Dec PUnit) (set t) := fun _ _ _ _ _ _ h => h
+theorem set_ext (t : State) : Extends (set t : Dec PUnit) (set t) := .of_same fun _ _ _ _ => rfl
 
-theorem modify_ext (g : State → State) : Extends (modify g : Dec Unit) (modify g) := fun _ _ _ _ _ _ h => h
+theorem modify_ext (g : State → State) : Extends (modify g : Dec Unit) (modify g) := .of_same fun _ _ _ _ => rfl
 
 theorem emit_ext (b : UInt8) : Extends (emit b) (emit b) := modify_ext _
 
 /-! ## Reading the input -/
 
 theorem bit_ext : Extends bit bit := by
-  intro input more w s a s' h
+  intro input more w s h
   simp only [bit, Dec.bind_run, Dec.read_run, Dec.modifyGet_run] at h ⊢
   by_cases hi : s.pos / 8 < input.size
   · have hi' : s.pos / 8 < (input ++ more).size := by rw [ByteArray.size_append]; omega
-    simp only [hi, ↓reduceDIte] at h
-    simp only [hi', ↓reduceDIte, ByteArray.getElem_append_left hi]
-    exact h
-  · simp only [hi, ↓reduceDIte, Dec.throw_run] at h; cases h
+    simp only [hi, hi', ↓reduceDIte, ByteArray.getElem_append_left hi]
+    rfl
+  · simp [hi, Settled] at h
 
 theorem bits_ext : ∀ n, Extends (bits n) (bits n)
   | 0 => pure_ext 0
@@ -151,14 +167,12 @@ theorem check_ext (h : Huffman) (b : Bool) : Extends (h.check b) (h.check b) := 
 macro_rules | `(tactic| ext_step) => `(tactic| exact check_ext _ _)
 
 /-- `copyBack` reads the window and the output, and no input. -/
-theorem copyBack_ext (dist len : Nat) : Extends (copyBack dist len) (copyBack dist len) := by
-  intro input more w s a s' h
-  unfold copyBack at h ⊢
-  simp only [Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl, pure_bind, Dec.bind_run,
-    Dec.get_run, Dec.read_run] at h ⊢
-  by_cases hc : (decide (dist > s.out.size) || decide (dist > w)) = true
-  · simp [hc] at h
-  · simpa [hc] using h
+theorem copyBack_ext (dist len : Nat) : Extends (copyBack dist len) (copyBack dist len) :=
+  .of_same fun _ _ _ _ => by
+    unfold copyBack
+    simp only [Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl, pure_bind, Dec.bind_run,
+      Dec.get_run, Dec.read_run]
+    split <;> rfl
 
 macro_rules | `(tactic| ext_step) => `(tactic| exact copyBack_ext _ _)
 
@@ -209,19 +223,18 @@ theorem storedHead_ext : Extends storedHead storedHead := by
 /-- Bytes the input holds, which the input followed by more holds at the same
 place. -/
 theorem copy_ext (len : Nat) : Extends (copy len) (copy len) := by
-  intro input more w s a s' h
+  intro input more w s h
   unfold copy at h ⊢
   simp only [Dec.bind_run, Dec.read_run, Dec.get_run] at h ⊢
   by_cases hl : s.pos / 8 + len > input.size
-  · simp only [hl, ↓reduceIte, Dec.bind_run, Dec.set_run, Dec.throw_run] at h
-    cases h
+  · simp [hl, Settled] at h
   · have hl' : ¬ s.pos / 8 + len > (input ++ more).size := by rw [ByteArray.size_append]; omega
     have hx : (input ++ more).extract (s.pos / 8) (s.pos / 8 + len) = input.extract (s.pos / 8) (s.pos / 8 + len) := by
       rw [ByteArray.extract_append, show s.pos / 8 + len - input.size = 0 by omega,
         show s.pos / 8 - input.size = 0 by omega]
       simp
-    simp only [hl, hl', hx, ↓reduceIte] at h ⊢
-    exact h
+    simp only [hl, hl', hx, ↓reduceIte]
+    rfl
 
 theorem copy_safe (len : Nat) : Zlib.Fuel.Safe (copy len) := by
   rintro ⟨input, w⟩ ⟨pos, out⟩
@@ -237,7 +250,7 @@ macro_rules | `(tactic| ext_step) => `(tactic| exact stored_ext)
 /-! ## The loops -/
 
 theorem codes_ext (lit dist : Huffman) : ∀ n m, n ≤ m → Extends (codes lit dist n) (codes lit dist m)
-  | 0, _, _ => fun _ _ _ _ _ _ h => by simp [codes] at h
+  | 0, _, _ => fun _ _ _ _ h => by simp [codes, Settled] at h
   | n + 1, m, hm => by
     obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
     unfold codes
@@ -246,7 +259,7 @@ theorem codes_ext (lit dist : Huffman) : ∀ n m, n ≤ m → Extends (codes lit
 
 theorem readLengths_ext (cl : Huffman) (total : Nat) :
     ∀ n m acc, n ≤ m → Extends (readLengths cl total n acc) (readLengths cl total m acc)
-  | 0, _, _, _ => fun _ _ _ _ _ _ h => by simp [readLengths] at h
+  | 0, _, _, _ => fun _ _ _ _ h => by simp [readLengths, Settled] at h
   | n + 1, m, acc, hm => by
     obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
     unfold readLengths
@@ -263,7 +276,7 @@ theorem dynamicTables_ext : Extends dynamicTables dynamicTables := by
 macro_rules | `(tactic| ext_step) => `(tactic| exact dynamicTables_ext)
 
 theorem blocks_ext : ∀ n m, n ≤ m → Extends (blocks n) (blocks m)
-  | 0, _, _ => fun _ _ _ _ _ _ h => by simp [blocks] at h
+  | 0, _, _ => fun _ _ _ _ h => by simp [blocks, Settled] at h
   | n + 1, m, hm => by
     obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
     unfold blocks
@@ -272,10 +285,16 @@ theorem blocks_ext : ∀ n m, n ≤ m → Extends (blocks n) (blocks m)
       | exact codes_ext _ _ _ _ (by omega)
       | exact blocks_ext n m (by omega)
 
+/-- A raw stream that ends settled within `input` ends the same within `input`
+followed by any more. -/
+theorem inflateRun_extends (input more : ByteArray) (start window : Nat) (h : Settled (inflateRun input start window)) :
+    inflateRun (input ++ more) start window = inflateRun input start window :=
+  blocks_ext _ _ (by simp only [ByteArray.size_append]; omega) input more window _ h
+
 /-- A raw stream that ends within `input` ends at the same bit, with the same
 output, within `input` followed by any more. -/
 theorem inflateRun_append (input more : ByteArray) (start window : Nat) (s : State)
-    (h : inflateRun input start window = .ok () s) : inflateRun (input ++ more) start window = .ok () s :=
-  blocks_ext _ _ (by simp only [ByteArray.size_append]; omega) input more window _ () s h
+    (h : inflateRun input start window = .ok () s) : inflateRun (input ++ more) start window = .ok () s := by
+  rw [inflateRun_extends input more start window (by rw [h]; trivial), h]
 
 end Zlib.Extend

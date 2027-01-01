@@ -218,7 +218,7 @@ methodHead
 
 // Elsewhere a contract is checked in the body, so a bodyless declaration takes none.
 sigTail
-    : returnType? withClause? (contractClause* block | ';')
+    : declaredResult? withClause? (contractClause* block | ';')
     ;
 
 contractClause
@@ -235,7 +235,7 @@ identifier
 
 // A declared or type name. The compiler lexes `resume` and `yield` as names and
 // refuses each only once bound; it is `resume value;` or `yield place;` only
-// where a statement begins.
+// where a statement begins, and `yield` marks a walk's result.
 name
     : IDENTIFIER
     | 'resume' | 'yield' | clauseKeyword
@@ -278,6 +278,12 @@ selfParam
 
 returnType
     : '->' typeRef
+    ;
+
+// Only a declared function is a walk: a `fn` type and a closure are not.
+declaredResult
+    : returnType
+    | '->' 'yield' '&' 'mut'? typeRef
     ;
 
 withClause
@@ -361,13 +367,13 @@ resourceDecl
 // A trait method's contract binds every implementation, so it needs no body.
 traitMember
     : attribute* 'affine'? 'type' typeName genericParams? (':' namedBounds)? ';'
-    | attribute* 'fn' methodHead returnType? withClause? contractClause* (block | ';')
+    | attribute* 'fn' methodHead declaredResult? withClause? contractClause* (block | ';')
     ;
 
 // An interface operation or a resource method: modifiers come from the
 // declaration, and a contract is not supported yet.
 operation
-    : attribute* 'async'? 'fn' methodHead returnType? withClause? (block | ';')
+    : attribute* 'async'? 'fn' methodHead declaredResult? withClause? (block | ';')
     ;
 
 implBlock

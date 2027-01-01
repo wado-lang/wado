@@ -1,0 +1,16 @@
+// A `yield` inside an expression is an error whether or not a path reaches it.
+
+fn numbers() -> yield &i32 {
+    return;
+    let n = if true { yield &1; 1 } else { 2 };
+}
+
+test {
+    for let _ of numbers() {}
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":5:23: analysis error: a `yield` cannot stand inside an expression whose value is used"
+}

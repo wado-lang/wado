@@ -1,0 +1,18 @@
+// A bare `return` ends a walk. One with a value is refused: the walk hands its
+// elements over with `yield`.
+
+fn numbers(short: bool) -> yield &i32 {
+    yield &1;
+    if short { return; }
+    return &3;
+}
+
+test {
+    for let _ of numbers(true) {}
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": ":7:5: analysis error: cannot use `return` in a function whose result is a `&` or `&mut`; lend the place with `yield` instead"
+}

@@ -25,10 +25,14 @@ impl Reached {
         before: true,
         after: false,
     };
-    const YIELDED: Self = Self {
-        before: false,
-        after: true,
-    };
+
+    /// The states past a `yield` reached in these.
+    fn yielded(self) -> Self {
+        Self {
+            before: false,
+            after: self != Self::NEVER,
+        }
+    }
 
     fn or(self, other: Self) -> Self {
         Self {
@@ -61,6 +65,16 @@ pub(super) fn faults(types: &impl ExprTypes, body: &Block) -> Vec<YieldFault> {
     walk.faults
 }
 
+/// What breaks the rule in `body`, a walk's, which yields any number of times.
+pub(super) fn walk_faults(types: &impl ExprTypes, body: &Block) -> Vec<YieldFault> {
+    let mut found = faults(types, body);
+    found.retain(|fault| match fault {
+        YieldFault::InExpression(_) => true,
+        YieldFault::Twice(_) | YieldFault::Missing => false,
+    });
+    found
+}
+
 /// A construct a `break` or `continue` lands at.
 struct Target<'a> {
     /// `None` for a loop.
@@ -80,11 +94,9 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
         block.stmts.iter().fold(at, |at, stmt| self.stmt(stmt, at))
     }
 
-    /// The states past `stmt`, entered at `at`.
+    /// The states past `stmt`, entered at `at`. A statement nothing reaches is
+    /// walked too: a `yield` inside an expression is a fault wherever it is.
     fn stmt(&mut self, stmt: &'a Stmt, at: Reached) -> Reached {
-        if at == Reached::NEVER {
-            return at;
-        }
         let past = match stmt {
             Stmt::Return(ret) => {
                 self.values(ret.value.iter(), at);
@@ -93,7 +105,7 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
                         if at.after {
                             self.report(YieldFault::Twice(ret.span));
                         }
-                        Reached::YIELDED
+                        at.yielded()
                     }
                     ReturnKeyword::Return | ReturnKeyword::Resume => Reached::NEVER,
                 }
@@ -118,26 +130,23 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
                 }
                 at
             }
-            Stmt::Loop(l) => self.repeat(&l.body, None, Leaves::ByBreak, at),
+            Stmt::Loop(l) => self.repeat(None, &l.body, None, Leaves::ByBreak, at),
             Stmt::While(w) => {
-                self.condition(&w.condition, at);
                 let leaves = Leaves::of(w.condition.is_always_true());
-                self.repeat(&w.body, None, leaves, at)
+                self.repeat(Some(&w.condition), &w.body, None, leaves, at)
             }
             Stmt::For(f) => {
                 let at = match &f.init {
                     Some(init) => self.stmt(init, at),
                     None => at,
                 };
-                if let Some(condition) = &f.condition {
-                    self.condition(condition, at);
-                }
-                let endless = (f.condition.as_ref()).is_none_or(ast::Condition::is_always_true);
-                self.repeat(&f.body, f.update.as_ref(), Leaves::of(endless), at)
+                let condition = f.condition.as_ref();
+                let leaves = Leaves::of(condition.is_none_or(ast::Condition::is_always_true));
+                self.repeat(condition, &f.body, f.update.as_ref(), leaves, at)
             }
             Stmt::ForOf(f) => {
                 self.values([&f.iterable], at);
-                self.repeat(&f.body, None, Leaves::AtHead, at)
+                self.repeat(None, &f.body, None, Leaves::AtHead, at)
             }
             Stmt::Assert(a) => {
                 self.values([&a.condition].into_iter().chain(&a.message), at);
@@ -203,9 +212,11 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
 
     /// A loop of `body` entered at `at`. A turn starts where the loop is
     /// entered or where an earlier turn ends, so a turn that yields and goes
-    /// round is walked again from there.
+    /// round is walked again from there. A jump in `condition` or `update` is the
+    /// loop's, as one in `body` is.
     fn repeat(
         &mut self,
+        condition: Option<&'a ast::Condition>,
         body: &'a Block,
         update: Option<&'a Expr>,
         leaves: Leaves,
@@ -218,10 +229,14 @@ impl<'a, T: ExprTypes> Walk<'a, T> {
                 broken: Reached::NEVER,
                 continued: Reached::NEVER,
             });
+            if let Some(condition) = condition {
+                self.condition(condition, head);
+            }
             let end = self.block(body, head);
-            let target = self.pop();
-            let end = end.or(target.continued);
+            let continued = self.targets.last().expect("the loop's own").continued;
+            let end = end.or(continued);
             self.values(update, end);
+            let target = self.pop();
             let next = head.or(end);
             if next == head {
                 return match leaves {
@@ -321,8 +336,9 @@ impl<'a> AstVisitor<'a> for Inside<'a> {
             }
             Stmt::Continue(_) if self.loops == 0 => self.jumps.push((None, Jump::Continue)),
             Stmt::Loop(_) | Stmt::While(_) | Stmt::For(_) | Stmt::ForOf(_) => {
+                ast::walk_loop_entry(self, stmt);
                 self.loops += 1;
-                ast::walk_stmt(self, stmt);
+                ast::walk_loop_turns(self, stmt);
                 self.loops -= 1;
                 return;
             }

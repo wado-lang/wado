@@ -1,0 +1,29 @@
+// A walk a closure's body loops over keeps the locals it lends.
+
+fn own() -> yield &mut i32 {
+    let mut n = 1;
+    yield &mut n;
+    assert n == 6;
+    yield &mut n;
+    assert n == 11;
+}
+
+fn bump(n: &mut i32) { n += 5; }
+
+test "written directly" {
+    let sum = || {
+        let mut s = 0;
+        for let x of own() { x += 5; s += x; }
+        return s;
+    };
+    assert sum() == 17;
+}
+
+test "written through a call" {
+    let sum = || {
+        let mut s = 0;
+        for let x of own() { bump(&mut x); s += x; }
+        return s;
+    };
+    assert sum() == 17;
+}
