@@ -40,8 +40,7 @@ decoder reads both. `Model` gathers the rows on the host, whatever backend runs
 the decoder, so the embeddings' 1.3 GB stay out of the device's memory.
 
 The decoder takes how many positions' logits to compute, `num_logits_to_keep`.
-An extent only the run would know splits a pass, so the build fixes the input to
-1 through the generator's `inputs` option.
+`Model` passes 1, since only the last position ranks the next token.
 
 ## What the build reads
 

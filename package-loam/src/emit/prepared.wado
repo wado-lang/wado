@@ -5,6 +5,7 @@ use { HashMap, HashSet } from "core:collections";
 use { CodeWriter, NameRegistry } from "wado-lang:wadopoet";
 use { CoreNode } from "../core.wado";
 use { is_held, kind_of_dtype } from "../element.wado";
+use { measures } from "../given_length.wado";
 use { Graph, ValueInfo } from "../graph.wado";
 use { SEED_PARAM, module_names } from "../idents.wado";
 use { Checked } from "../infer.wado";
@@ -209,6 +210,9 @@ fn named_tensors(
     for let declared of [graph.inputs, graph.initializers] {
         for let vi of declared {
             tensors.push(vi.name);
+            if let Some(number) = measures(&vi.name) {
+                tensors.push(number);
+            }
         }
     }
     scope_tensors(&mut tensors, &graph, &checked, &literals);

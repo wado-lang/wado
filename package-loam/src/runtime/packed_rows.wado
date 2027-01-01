@@ -5,7 +5,7 @@
 //! tolerance outputs are held to.
 
 use { LinearArray } from "core:linear";
-use { f32x4, i16x8, i32x4, i64x2, i8x16, u8x16 } from "core:simd";
+use { f32x4, i16x8, i32x4, i8x16, u8x16 } from "core:simd";
 use { Quantized, QuantizedWeight } from "./hlo.wado";
 use { CpuBackend, Element, Float, Tensor, element_count } from "./tensor.wado";
 
@@ -122,14 +122,14 @@ impl<E: Float> PackedRows<E> {
                 Some(z) => z[b * bits / 8] as i32 >> b * bits % 8 & (1 << bits) - 1,
                 null => 1 << bits - 1,
             };
-            let zeros = i32x4::splat(zero);
+            let middle = i32x4::splat(zero);
             let scale = f32x4::splat(scales[b].cast_to::<f32>());
             let end = i32::min(first + block, count);
             for let mut i = first; i < end; i += STEP {
                 let q = spread(vouched packed.load_at::<v128>(i / 8 * bits) as u8x16, bits);
                 let low = i16x8::extend_low_i8x16_u(q as i8x16);
                 let high = i16x8::extend_high_i8x16_u(q as i8x16);
-                let value = |lanes: i32x4| (f32x4::convert_i32x4_s(lanes - zeros) * scale) as v128;
+                let value = |lanes: i32x4| (f32x4::convert_i32x4_s(lanes - middle) * scale) as v128;
                 vouched into.store_at::<v128>(4 * i, value(i32x4::extend_low_i16x8_u(low)));
                 vouched into.store_at::<v128>(4 * i + 16, value(i32x4::extend_high_i16x8_u(low)));
                 vouched into.store_at::<v128>(4 * i + 32, value(i32x4::extend_low_i16x8_u(high)));

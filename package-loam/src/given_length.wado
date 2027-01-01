@@ -1,0 +1,107 @@
+//! An input whose number is a length, as a model's count of the logits to keep
+//! is. The run knows it before the pass begins, so it is a length as an input's
+//! extent is: the graph takes a tensor that long in its place and reads the
+//! number off its shape.
+
+use { HashSet } from "core:collections";
+use { CoreNode } from "./core.wado";
+use { Named } from "./element.wado";
+use { Dim, Graph, Node, ValueInfo, dims_of } from "./graph.wado";
+use { CheckedGraph, infer } from "./infer.wado";
+use { Poly } from "./poly.wado";
+use { ElementKind } from "./runtime/tensor.wado";
+use { is_staged } from "./stages.wado";
+
+/// What the name of a tensor as long as an input's number opens with, ahead of
+/// the input's own name.
+global LENGTH_OF: String = "loam/length of ";
+
+/// The input whose number `input`, one of a graph's, is as long as, where it is
+/// such a tensor.
+pub fn measures(input: &String) -> Option<String> {
+    return input.strip_prefix(LENGTH_OF).map(&|name| name.to_string());
+}
+
+/// `read`, which `core` checks, with each input that gives a length the run
+/// counts taken as a length, where that leaves the pass one program. Otherwise
+/// `core`.
+pub fn with_given_lengths(read: &Graph<Node>, core: CheckedGraph) -> CheckedGraph {
+    let given = length_inputs(&read, &core.graph);
+    if given.is_empty() {
+        return core;
+    }
+    return match infer(measured(read, &given)) {
+        Ok(whole) && !is_staged(&whole.graph) => whole,
+        _ => core,
+    };
+}
+
+/// The inputs of one int64 that a length the host counts in `core` is computed
+/// from, and that `read` names a dimension after. Any other number may be
+/// negative, which no length is.
+fn length_inputs(read: &Graph<Node>, core: &Graph<CoreNode>) -> List<String> {
+    let mut counted = HashSet::<String>::new();
+    for let mut i = core.nodes.len() - 1; i >= 0; i -= 1 {
+        let operation = core.nodes[i];
+        if operation.op matches { Host(Length(_) | Ranged(_)) }
+            || operation.results.into_iter().any(&|r| counted.contains(r)) {
+            for let operand of operation.operands {
+                counted.insert(operand);
+            }
+        }
+    }
+    let is_dimension = |name: &String| read.inputs
+        .into_iter()
+        .chain(read.outputs.into_iter())
+        .any(
+            &|vi| dims_of(&vi.rank).unwrap_or([]).into_iter().any(&|d| d matches { Symbol(s) && s == name }),
+        );
+    return read.inputs
+        .into_iter()
+        .filter(
+            |vi| vi.form matches { _::Tensor }
+                && vi.dtype == ElementKind::I64.dtype()
+                && vi.rank matches { _::Scalar }
+                && counted.contains(vi.name)
+                && is_dimension(&vi.name),
+        )
+        .map(|vi| vi.name)
+        .collect();
+}
+
+/// `graph` with a tensor as long as its number in place of each input of
+/// `given`, which the first nodes compute from it. The length is spelled as 1
+/// and more, so that `Slice` counts its negative from the end: the run refuses
+/// a 0.
+fn measured(mut graph: Graph<Node>, given: &List<String>) -> Graph<Node> {
+    let mut nodes: List<Node> = [];
+    for let input of &mut graph.inputs {
+        let name = input.name;
+        if !given.contains(&name) {
+            continue;
+        }
+        let long = `${LENGTH_OF}${name}`;
+        let more_than_one = Poly::symbol(&`${name} past 1`);
+        input = ValueInfo {
+            name: long,
+            dtype: ElementKind::Bool.dtype(),
+            rank: _::Dims([Dim::Computed(more_than_one.try_add(&Poly::constant(1)).unwrap())]),
+        };
+        let extents = `${long}/extents`;
+        nodes.push(Node {
+            op: _::Shape,
+            outputs: [extents],
+            inputs: [long],
+            attrs: [],
+        });
+        nodes.push(Node {
+            op: _::Squeeze,
+            outputs: [name],
+            inputs: [extents],
+            attrs: [],
+        });
+    }
+    nodes.extend(&graph.nodes);
+    graph.nodes = nodes;
+    return graph;
+}

@@ -152,7 +152,8 @@ shares by name with other inputs. A cache that holds fewer positions than the
 mask says breaks it too. The code that calls the model can keep all of these. A
 user of a server chooses the rest: an image of odd height, say, that a graph
 halves, doubles and adds to itself. A `room` below 0, or `steps` below 1, is such
-a length, since a server may take either from its user.
+a length, since a server may take either from its user. So is an input taken as
+a length that is below 1 or past 2^26.
 Where the specification says what an operator gives, as for an image that does
 not decode, the model gives that instead of an error.
 
@@ -260,6 +261,12 @@ run knows is as long as the host counts too, so a `Slice` between such bounds
 gathers the positions of one, and a function that computes with a length reads
 the extent of one. A counted length that must equal a number owes that it does,
 since no caller's `dims` could bind it.
+
+An input that is itself such a number, as a model's count of the logits to keep
+is, needs no stage of its own: the run knows it before the pass begins. Loam
+takes it as a length, like an input's extent, where the graph names a dimension
+after it and the pass is then one program. The caller still passes the number.
+It is 1 or more.
 
 `Kept` is one of the host operations, `HostOp`, which no device computes.
 `Image` is another: the host decodes a file into an image, by `wado-lang:imager`,

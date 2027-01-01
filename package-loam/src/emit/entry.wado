@@ -4,6 +4,7 @@
 use { HashSet } from "core:collections";
 use { FnSpec, wado } from "wado-lang:wadopoet";
 use { CoreNode } from "../core.wado";
+use { measures } from "../given_length.wado";
 use { Graph } from "../graph.wado";
 use { BACKEND_PARAM, CACHE, CHOSEN, LENGTHS } from "../idents.wado";
 use { Checked } from "../infer.wado";
@@ -86,7 +87,9 @@ internal fn prepared_entry(
     // may hold no length the arithmetic gives.
     for let vi of &taken {
         let ident = names.get(&vi.name);
-        if !caller.gives_seed(&vi.name) {
+        if let Some(number) = measures(&vi.name) {
+            spec.add_param({ name: names.get(&number), type: "&Tensor<i64, []>" });
+        } else if !caller.gives_seed(&vi.name) {
             spec.add_param({ name: ident, type: `&${tensor_type(&checked, &vi.name)}` });
         }
         for let [i, axis] of shapes[vi.name].axes.into_iter().enumerate() {
@@ -242,7 +245,8 @@ fn uploaded_lengths(
 }
 
 /// An entry's body: the line `seed` that holds the seed, where it takes one,
-/// then the checks, as a binding reads an extent they check is there.
+/// and a tensor as long as each input whose number is a length, then the
+/// checks, as a binding reads an extent they check is there.
 internal fn entry_lines(
     context: &EntryContext,
     symbols: &Symbols,
@@ -253,6 +257,11 @@ internal fn entry_lines(
     let mut all: List<String> = [];
     if let Some(line) = seed {
         all.push(line);
+    }
+    for let vi of &context.graph.inputs {
+        if let Some(number) = measures(&vi.name) {
+            all.push(wado`let ${names.get(&vi.name)} = given_length("${number}", ${names.get(&number)}.data[0])?;`);
+        }
     }
     all.extend(
         &input_checks(

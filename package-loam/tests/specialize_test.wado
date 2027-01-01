@@ -5,7 +5,7 @@ use { CoreNode } from "../src/core.wado";
 use { Elements, Graph, Node, ValueInfo } from "../src/graph.wado";
 use { Checked, infer, reinfer } from "../src/infer.wado";
 use { read } from "../src/onnx_text.wado";
-use { OptionConflict, bind_dims, fix_inputs, keep_last, keep_outputs, take_arg_max } from "../src/specialize.wado";
+use { OptionConflict, bind_dims, keep_last, keep_outputs, take_arg_max } from "../src/specialize.wado";
 
 fn is_error<E: Error>() {
 }
@@ -141,44 +141,6 @@ test "arithmetic a bound dimension takes past i64 stops the build" {
     assert `${e}` == "dims: N makes the dimension \"N * N * N\" more than i64 holds";
 }
 
-/// The last `K` positions of `X`, `K` an input, as an exporter writes a count of
-/// the logits to keep.
-fn kept() -> Graph<Node> {
-    return read(
-        `<ir_version: 7, opset_import: ["" : 13]> g (float[S, 4] X, int64 K, bool[1] B, float F, int64[2] L) => (float[T, 4] Y)
-        <int64[1] Zero = {0}, int64[1] End = {9223372036854775807}> {
-            N = Neg(K)
-            Start = Unsqueeze(N, Zero)
-            Y = Slice(X, Start, End, Zero)
-        }`,
-    ).unwrap();
-}
-
-test "an input given a value is a constant the build computes with, and no input" {
-    let mut graph = kept();
-    fix_inputs(&mut graph, &({ K: 2, B: 1 } as HashMap<String, i64>)).unwrap();
-    assert joined(&graph.inputs) == "X,F,L";
-    assert graph.constants["K"].elements == Elements::Ints([2]);
-    assert graph.constants["B"].elements == Elements::Bools([true]);
-    assert graph.constants["B"].extents == [1];
-    let checked = infer(graph).unwrap().checked;
-    assert `${checked.shapes["Y"].extents()[0]}` == "S - max(S - 2, 0)";
-}
-
-test "an input that cannot be given a value stops the build" {
-    for let [name, value, reason] of [
-        ["M", 1, "the graph declares no input M"],
-        ["F", 1, "F is float, and not an integer or a bool"],
-        ["L", 1, "L is not of one element"],
-        ["B", 2, "B is 2, which bool does not hold"],
-    ] as List<[String, i64, String]> {
-        let mut values = HashMap::<String, i64>::new();
-        values[name] = value;
-        let mut graph = kept();
-        assert `${fix_inputs(&mut graph, &values).unwrap_err()}` == `inputs: ${reason}`;
-    }
-}
-
 /// A decoder's last steps: a root-mean-square norm of each position, scaled,
 /// then the head's product, and a softmax across the positions beside them.
 fn head() -> Graph<Node> {
@@ -197,10 +159,10 @@ fn head() -> Graph<Node> {
 
 /// `graph` with `last` applied and checked, then each node as its operator
 /// over its operands.
-fn cut(model: Graph<Node>, last: HashMap<String, i32>) -> Result<String, OptionConflict> {
+fn cut(model: Graph<Node>, last: List<String>) -> Result<String, OptionConflict> {
     let mut c = infer(model).unwrap();
-    for let [output, axis] of last.entries() {
-        keep_last(&mut c.graph, &c.checked, &output, axis)?;
+    for let output of last {
+        keep_last(&mut c.graph, &c.checked, &output)?;
         assert defined_before_read(&c.graph);
         c = reinfer(c.graph).unwrap();
     }
@@ -229,7 +191,7 @@ fn defined_before_read(graph: &Graph<CoreNode>) -> bool {
 
 test "a cut moves back through a norm and a product's rows" {
     let graph = head();
-    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X) Q=Mul(X/last-2,X/last-2) M=ReduceMean(Q) R=Sqrt(M) D=Div(X/last-2,R) H=Mul(D,G) Y=MatMul(H,W) P=Softmax(X) | Y N,S,W1";
+    assert cut(graph, ["Y"]).unwrap() == "X/last-2=Slice(X) Q=Mul(X/last-2,X/last-2) M=ReduceMean(Q) R=Sqrt(M) D=Div(X/last-2,R) H=Mul(D,G) Y=MatMul(H,W) P=Softmax(X) | Y N,S,W1";
 }
 
 test "a cut moves back through a quantized product's rows, and its weights stay whole" {
@@ -239,7 +201,7 @@ test "a cut moves back through a quantized product's rows, and its weights stay 
             Y = com.microsoft.MatMulNBits<K = 40, N = 3, block_size = 32, bits = 4>(H, B, W, Z)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X) H=Mul(X/last-2,G) Y=com.microsoft.MatMulNBits(H,B) | Y N,S,Y2";
+    assert cut(graph, ["Y"]).unwrap() == "X/last-2=Slice(X) H=Mul(X/last-2,G) Y=com.microsoft.MatMulNBits(H,B) | Y N,S,Y2";
 }
 
 test "two outputs cut along one axis share the slices of what both read" {
@@ -250,7 +212,7 @@ test "two outputs cut along one axis share the slices of what both read" {
             P = Relu(X)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1, P: 1 }).unwrap() == "X/last-2=Slice(X) H=Mul(X/last-2,G) Y=MatMul(H,W) P=Relu(X/last-2) | Y N,S,W1";
+    assert cut(graph, ["Y", "P"]).unwrap() == "X/last-2=Slice(X) H=Mul(X/last-2,G) Y=MatMul(H,W) P=Relu(X/last-2) | Y N,S,W1";
 }
 
 test "a second cut along one axis slices what the first did not" {
@@ -260,7 +222,7 @@ test "a second cut along one axis slices what the first did not" {
             P = Relu(U)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1, P: 1 }).unwrap() == "U/last-2=Slice(U) X/last-2=Slice(X) Y=MatMul(X/last-2,W) P=Relu(U/last-2) | Y N,S,W1";
+    assert cut(graph, ["Y", "P"]).unwrap() == "U/last-2=Slice(U) X/last-2=Slice(X) Y=MatMul(X/last-2,W) P=Relu(U/last-2) | Y N,S,W1";
 }
 
 test "what a product reads as its right operand stays whole" {
@@ -270,19 +232,19 @@ test "what a product reads as its right operand stays whole" {
             Y = MatMul(X, V)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X) V=Relu(B) Y=MatMul(X/last-2,V) | Y N,S,B2";
+    assert cut(graph, ["Y"]).unwrap() == "X/last-2=Slice(X) V=Relu(B) Y=MatMul(X/last-2,V) | Y N,S,B2";
 }
 
 test "a reduction's axes stay whole" {
     let graph = read(
         `<ir_version: 8, opset_import: [ "" : 13 ]>
-        g (float[N, S, 4] X, float[4, 3] W) => (float[N, S, 3] Y, float[1, 1, 4] P) {
+        g (float[N, S, 4] X, float[4, 3] W) => (float[N, S, 3] Y, float[1, S, 1] P) {
             Y = MatMul(X, W)
-            A = Constant <value_ints = [0, 1]> ()
+            A = Constant <value_ints = [0, 2]> ()
             P = ReduceSum <keepdims = 1> (X, A)
         }`,
     ).unwrap();
-    assert cut(graph, { P: 2 }).unwrap() == "X/last-1=Slice(X) Y=MatMul(X,W) P=ReduceSum(X/last-1) | Y N,S,W1";
+    assert cut(graph, ["P"]).unwrap() == "X/last-2=Slice(X) Y=MatMul(X,W) P=ReduceSum(X/last-2) | Y N,S,W1";
 }
 
 test "a product by a vector computes no position of its batch alone" {
@@ -291,7 +253,7 @@ test "a product by a vector computes no position of its batch alone" {
             Y = MatMul(X, G)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 0 }).unwrap() == "Y/whole=MatMul(X,G) Y=Slice(Y/whole) | Y N,S";
+    assert cut(graph, ["Y"]).unwrap() == "Y/whole=MatMul(X,G) Y=Slice(Y/whole) | Y N,S";
 }
 
 test "a value stage 0 folds stays whole where a cut node reads it" {
@@ -302,18 +264,21 @@ test "a value stage 0 folds stays whole where a cut node reads it" {
             Y = Add(X, U)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1 }).unwrap() == "X/last-2=Slice(X) Y=Add(X/last-2,U) | Y N,S,X2";
+    assert cut(graph, ["Y"]).unwrap() == "X/last-2=Slice(X) Y=Add(X/last-2,U) | Y N,S,X2";
 }
 
 test "an output whose producer reads across the positions is cut where it is written" {
     let graph = head();
-    assert cut(graph, { P: 1 }).unwrap() == "Q=Mul(X,X) M=ReduceMean(Q) R=Sqrt(M) D=Div(X,R) H=Mul(D,G) Y=MatMul(H,W) P/whole=Softmax(X) P=Slice(P/whole) | Y N,S,W1";
+    assert cut(graph, ["P"]).unwrap() == "Q=Mul(X,X) M=ReduceMean(Q) R=Sqrt(M) D=Div(X,R) H=Mul(D,G) Y=MatMul(H,W) P/whole=Softmax(X) P=Slice(P/whole) | Y N,S,W1";
 }
 
 test "a cut along the axis a reduction folds stays at the output" {
-    let graph = head();
-    let cut_along_embed = cut(graph, { P: 2 }).unwrap();
-    assert cut_along_embed.contains("P=Slice(P/whole)");
+    let graph = read(
+        `<ir_version: 7, opset_import: ["" : 13]> g (float[N, S, 4] X) => (float[N, 1, 4] Y) {
+            Y = ReduceMean <axes = [1]> (X)
+        }`,
+    ).unwrap();
+    assert cut(graph, ["Y"]).unwrap() == "Y/whole=ReduceMean(X) Y=Slice(Y/whole) | Y N,S,X2";
 }
 
 test "an output is cut along an axis the run counts" {
@@ -321,19 +286,20 @@ test "an output is cut along an axis the run counts" {
         `<ir_version: 8, opset_import: ["" : 20]>
         g (float[N, 4] X, bool[N] C) => (float[?, 4] Y) { Y = Compress <axis = 0> (X, C) }`,
     ).unwrap();
-    let nodes = cut(graph, { Y: 0 }).unwrap();
+    let nodes = cut(graph, ["Y"]).unwrap();
     assert nodes.contains("Y=Slice(Y/whole)"), nodes;
 }
 
 test "an output the cut cannot take stops the build" {
-    assert `${cut(head(), { Z: 1 }).unwrap_err()}` == "last: the graph declares no output Z";
-    assert `${cut(head(), { Y: 3 }).unwrap_err()}` == "last: Y has 3 axes, and no axis 3";
+    assert `${cut(head(), ["Z"]).unwrap_err()}` == "last: the graph declares no output Z";
+    let listed = read("g (float[N] X) => (float[N] Y) { Y = Relu(X) }").unwrap();
+    assert `${cut(listed, ["Y"]).unwrap_err()}` == "last: Y is of rank 1, and its positions run along the axis before the last";
     let read_inside = read(
         "g (float[N, S, 4] X) => (float[N, S, 4] Y, float[N, S, 4] Z) { Y = Relu(X) Z = Neg(Y) }",
     ).unwrap();
-    assert `${cut(read_inside, { Y: 1 }).unwrap_err()}` == "last: Y is read inside the graph, which needs all of it";
+    assert `${cut(read_inside, ["Y"]).unwrap_err()}` == "last: Y is read inside the graph, which needs all of it";
     let given = read("g (float[N, S, 4] X) => (float[N, S, 4] X) { }").unwrap();
-    assert `${cut(given, { X: 1 }).unwrap_err()}` == "last: no node computes X, which the graph is given";
+    assert `${cut(given, ["X"]).unwrap_err()}` == "last: no node computes X, which the graph is given";
 }
 
 /// `graph` with `arg_max` applied and checked, then each node as `cut` lists
@@ -431,11 +397,11 @@ fn folded_output() -> Graph<Node> {
 
 test "an output stage 0 folds is cut where the graph holds it" {
     let mut c = infer(folded_output()).unwrap();
-    keep_last(&mut c.graph, &c.checked, &"Y", 1).unwrap();
+    keep_last(&mut c.graph, &c.checked, &"Y").unwrap();
     c = reinfer(c.graph).unwrap();
     let y = c.graph.constants["Y"];
-    assert y.extents == [2, 1] as List<i32>;
-    assert y.elements == Elements::Floats([3.0, 0.0]);
+    assert y.extents == [1, 3] as List<i32>;
+    assert y.elements == Elements::Floats([4.0, 2.0, 0.0]);
 }
 
 test "an output stage 0 folds is ranked where the graph holds it" {
@@ -444,24 +410,24 @@ test "an output stage 0 folds is ranked where the graph holds it" {
 
 test "two outputs cut along one axis share the slice of a constant both read" {
     let graph = read(
-        `g (float[4] X) => (float[4] Y, float[4] Z) {
-            C = Constant <value = float[4] {1.0, 2.0, 3.0, 4.0}> ()
+        `g (float[4, 1] X) => (float[4, 1] Y, float[4, 1] Z) {
+            C = Constant <value = float[4, 1] {1.0, 2.0, 3.0, 4.0}> ()
             Y = Add(X, C)
             Z = Mul(X, C)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 0, Z: 0 }) matches { Ok(_) };
+    assert cut(graph, ["Y", "Z"]) matches { Ok(_) };
 }
 
 test "a name a specialization mints passes over one the graph holds" {
-    let source = `g (float[2] X) => (float[1, 2] Y, float[2] Z) <float[2] "Y/scores" = {100.0, 200.0}, float[2] "Y/whole" = {1.0, 2.0}> {
-        Y = Constant <value = float[1, 2] {1.0, 5.0}> ()
+    let source = `g (float[2] X) => (float[2, 1] Y, float[2] Z) <float[2] "Y/scores" = {100.0, 200.0}, float[2] "Y/whole" = {1.0, 2.0}> {
+        Y = Constant <value = float[2, 1] {1.0, 5.0}> ()
         S = Add(X, "Y/scores")
         Z = Add(S, "Y/whole")
     }`;
     assert ranked(read(source).unwrap(), { Y: 1 }).unwrap().contains("Y=ArgMax(Y/scores_1)");
     let mut c = infer(read(source).unwrap()).unwrap();
-    keep_last(&mut c.graph, &c.checked, &"Y", 1).unwrap();
+    keep_last(&mut c.graph, &c.checked, &"Y").unwrap();
     c = reinfer(c.graph).unwrap();
     assert c.graph.constants["Y"].elements == Elements::Floats([5.0]);
     assert c.graph.initializers.into_iter().any(&|t| t.name == "Y/whole");
@@ -469,22 +435,22 @@ test "a name a specialization mints passes over one the graph holds" {
 
 test "a cut slices anew where the slice the graph computes follows a reader" {
     let graph = read(
-        `g (float[N, 4] X) => (float[N, 4] Y, float[N, 1] Z) <int64[1] S = {-1}, int64[1] E = {9223372036854775807}, int64[1] A = {1}> {
+        `g (float[N, 4] X) => (float[N, 4] Y, float[1, 4] Z) <int64[1] S = {-1}, int64[1] E = {9223372036854775807}, int64[1] A = {0}> {
             Y = Relu(X)
             Z = Slice(X, S, E, A)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1 }).unwrap() == "X/last-1=Slice(X) Y=Relu(X/last-1) Z=Slice(X) | Y N,X1";
+    assert cut(graph, ["Y"]).unwrap() == "X/last-2=Slice(X) Y=Relu(X/last-2) Z=Slice(X) | Y N,X1";
 }
 
 test "a cut slices anew where the graph holds a tensor under the slice's name" {
     let graph = read(
-        `g (float[N, 4] X) => (float[N, 4] Y, float[N, 4] Z) <float[1] "X/last-1" = {999.0}> {
+        `g (float[N, 4] X) => (float[N, 4] Y, float[N, 4] Z) <float[1] "X/last-2" = {999.0}> {
             Y = Relu(X)
-            Z = Add(X, "X/last-1")
+            Z = Add(X, "X/last-2")
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 1 }).unwrap() == "X/last-1_1=Slice(X) Y=Relu(X/last-1_1) Z=Add(X,X/last-1) | Y N,X1";
+    assert cut(graph, ["Y"]).unwrap() == "X/last-2_1=Slice(X) Y=Relu(X/last-2_1) Z=Add(X,X/last-2) | Y N,X1";
 }
 
 test "keeping an If's output keeps what its branches read from around them" {
@@ -501,12 +467,12 @@ test "keeping an If's output keeps what its branches read from around them" {
 
 test "a cut slices a constant the graph holds where it reads one at the cut position" {
     let graph = read(
-        `g (float[2] A, float[2] B) => (float[2] Y) <bool[2] C = {1, 0}, float[2] D = {1, 2}> {
+        `g (float[2, 1] A, float[2, 1] B) => (float[2, 1] Y) <bool[2, 1] C = {1, 0}, float[2, 1] D = {1, 2}> {
             S = Where(C, A, B)
             Y = Add(S, D)
         }`,
     ).unwrap();
-    assert cut(graph, { Y: 0 }).unwrap() == "A/last-1=Slice(A) B/last-1=Slice(B) D/last-1=Slice(D) S=Where(C/last-1,A/last-1) Y=Add(S,D/last-1) | Y A0";
+    assert cut(graph, ["Y"]).unwrap() == "A/last-2=Slice(A) B/last-2=Slice(B) D/last-2=Slice(D) S=Where(C/last-2,A/last-2) Y=Add(S,D/last-2) | Y A0,A1";
 }
 
 test "an output kept beside a Scan keeps the weights its body holds" {
