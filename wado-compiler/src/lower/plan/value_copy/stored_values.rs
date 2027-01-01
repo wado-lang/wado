@@ -101,7 +101,7 @@ pub(super) trait StoredValues {
     /// The storage a projection over `base` names: `base`'s own, or what it
     /// refers to where it is a reference read through.
     fn projected(&mut self, base: &TirExpr) -> Option<u32> {
-        if self.type_table().is_spelled_reference(base.type_id) {
+        if self.type_table().is_reference(base.type_id) {
             Some(self.referent(base))
         } else {
             self.place(base)
@@ -241,7 +241,7 @@ pub(super) trait StoredValues {
     /// are copied and hold no handle.
     fn retains_storage(&self, spec: &RetainSpec<usize>, source: TypeId) -> bool {
         let tt = self.type_table();
-        match (spec.elements, tt.get(tt.peel_spelled_refs(source))) {
+        match (spec.elements, tt.get(tt.peel_refs(source))) {
             (true, ResolvedType::BuiltinArray(element)) => {
                 carries_storage(*element, tt) || self.holds_handle(*element)
             }
