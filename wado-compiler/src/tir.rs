@@ -2613,14 +2613,14 @@ pub struct RowClosing {
 /// `effects` with each variable `rows` solves replaced by its solution, and each
 /// variable in that solution in turn, each effect once. `read` sees every
 /// variable looked up; one with no solution stays as it is.
-pub fn solve_row(
+pub fn solve_row<'r>(
     effects: &[EffectRef],
-    rows: &EffectRows,
+    rows: impl Fn(RowVar) -> Option<&'r Vec<EffectRef>>,
     read: &mut impl FnMut(RowVar),
 ) -> Vec<EffectRef> {
-    fn expand(
+    fn expand<'r>(
         effects: &[EffectRef],
-        rows: &EffectRows,
+        rows: &impl Fn(RowVar) -> Option<&'r Vec<EffectRef>>,
         read: &mut impl FnMut(RowVar),
         expanded: &mut IndexSet<RowVar>,
         out: &mut Vec<EffectRef>,
@@ -2628,7 +2628,7 @@ pub fn solve_row(
         for effect in effects {
             if let Some(var) = effect.as_var() {
                 read(var);
-                if let Some(solution) = rows.get(&var) {
+                if let Some(solution) = rows(var) {
                     if expanded.insert(var) {
                         expand(solution, rows, read, expanded, out);
                     }
@@ -2641,7 +2641,7 @@ pub fn solve_row(
         }
     }
     let mut out = Vec::new();
-    expand(effects, rows, read, &mut IndexSet::default(), &mut out);
+    expand(effects, &rows, read, &mut IndexSet::default(), &mut out);
     out
 }
 
