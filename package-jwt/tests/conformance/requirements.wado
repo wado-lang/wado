@@ -1,0 +1,224 @@
+//! Holds a conformance test to its specification, both ways: every requirement
+//! is quoted by a test or exempted with a reason, and every quotation is the
+//! specification's own words.
+//!
+//! A requirement is an occurrence of MUST, SHALL or REQUIRED. A test quotes the
+//! words around it in `// > ` lines above itself, one blank `//` between two
+//! quotations, and its name starts with the section they are from.
+
+/// Requirements no test holds, and why.
+internal struct Exempt {
+    /// A section, its subsections included.
+    internal section: String,
+    internal reason: String,
+    /// The one passage of the section this is about, where it is not all of it.
+    internal quote: String = "",
+}
+
+/// What is wrong between `specification` and the tests in `source`, a line each.
+internal fn discrepancies(specification: String, source: String, exempt: List<Exempt>) -> String {
+    let mut problems = "";
+    let mut sections = sections_of(specification);
+    for let { section, quote } of quotations_of(source) {
+        if !cover(&mut sections, section, quote) {
+            problems.push_str(`not in §${section}: ${quote}\n`);
+        }
+    }
+    for let { section, quote, reason } of exempt {
+        assert !reason.is_empty();
+        if !cover(&mut sections, section, quote) {
+            problems.push_str(`exempts nothing in §${section}: ${quote}\n`);
+        }
+    }
+    for let section of &sections {
+        for let requirement of &section.requirements {
+            if !requirement.covered {
+                let text = section.text;
+                let start = text.floor_char_boundary(i32::max(requirement.at - 80, 0));
+                let end = text.floor_char_boundary(i32::min(requirement.at + 80, text.len()));
+                problems.push_str(`untested in §${section.number}: …${text.substr_bytes(start, end)}…\n`);
+            }
+        }
+    }
+    return problems;
+}
+
+struct Section {
+    number: String,
+    /// The text with its line and page breaks undone.
+    text: String,
+    requirements: List<Requirement>,
+}
+
+struct Requirement {
+    at: i32,
+    covered: bool,
+}
+
+struct Quotation {
+    section: String,
+    quote: String,
+}
+
+/// Marks what `quote` holds in `section`, or all of it and its subsections where
+/// the quotation is empty. Answers whether that is a requirement at all.
+fn cover(sections: &mut List<Section>, number: String, quote: String) -> bool {
+    let mut found = false;
+    for let section of &mut sections {
+        if quote.is_empty() {
+            if section.number == number || section.number.starts_with(`${number}.`) {
+                for let requirement of &mut section.requirements {
+                    requirement.covered = true;
+                    found = true;
+                }
+            }
+        } else if section.number == number && let Some(start) = section.text.find(quote) {
+            for let requirement of &mut section.requirements {
+                if start <= requirement.at < start + quote.len() {
+                    requirement.covered = true;
+                    found = true;
+                }
+            }
+        }
+    }
+    return found;
+}
+
+fn sections_of(specification: String) -> List<Section> {
+    let mut sections: List<Section> = [];
+    for let line of specification.lines() {
+        if is_page_break(line) {
+            continue;
+        }
+        if let Some(number) = heading_number(line) {
+            sections.push(Section { number, text: "", requirements: [] });
+        }
+        if sections.is_empty() {
+            continue;
+        }
+        append_line(&mut sections[sections.len() - 1].text, line);
+    }
+    for let section of &mut sections {
+        section.requirements = requirements_of(section.text);
+    }
+    return sections;
+}
+
+/// A page's footer, or the header of the one after it.
+fn is_page_break(line: String) -> bool {
+    return line.trim_end().ends_with("]") && line.contains("[Page ")
+        || line.starts_with("RFC ") && line.contains("    ");
+}
+
+/// The number a heading starts with: `4.1.1` of `4.1.1.  "alg" …`. Only a
+/// heading starts in the first column.
+fn heading_number(line: String) -> Option<String> {
+    let [number, _] = line.split_once(".  ")?;
+    for let part of number.split(".") {
+        if i32::from_str(part) matches { Err(_) } {
+            return null;
+        }
+    }
+    return Some(number.to_string());
+}
+
+/// A line that ends in a hyphen was broken inside a word.
+fn append_line(text: &mut String, line: String) {
+    let words = line.trim();
+    if words.is_empty() {
+        return;
+    }
+    if !text.is_empty() && !text.ends_with("-") {
+        text.push_str(" ");
+    }
+    text.push_str(words);
+}
+
+fn requirements_of(text: String) -> List<Requirement> {
+    let mut requirements: List<Requirement> = [];
+    for let keyword of ["MUST", "SHALL", "REQUIRED"] as List<String> {
+        let mut from = 0;
+        while let Some(offset) = text.as_str_slice().slice(from, text.len()).find(keyword) {
+            requirements.push(Requirement { at: from + offset, covered: false });
+            from += offset + keyword.len();
+        }
+    }
+    return requirements;
+}
+
+fn quotations_of(source: String) -> List<Quotation> {
+    let mut quotations: List<Quotation> = [];
+    let mut pending: List<String> = [];
+    let mut open = false;
+    for let line of source.lines() {
+        if let Some(words) = line.strip_prefix("// > ") {
+            if !open {
+                pending.push("");
+            }
+            open = true;
+            append_line(&mut pending[pending.len() - 1], words.to_string());
+            continue;
+        }
+        open = false;
+        if let Some(name) = line.strip_prefix("test \"") {
+            let section = match name.split_once(" ") {
+                Some([number, _]) => number.to_string(),
+                null => "",
+            };
+            for let quote of pending {
+                quotations.push(Quotation { section, quote });
+            }
+            pending = [];
+        }
+    }
+    assert pending.is_empty(), "every quotation is above a test";
+    return quotations;
+}
+
+global SPECIFICATION: String = "1.  Keys
+
+   A key MUST be
+   long, and text-
+   like.
+
+Jones                        Standards Track                    [Page 1]
+
+RFC 1                          Keys                          May 2015
+
+1.1.  Names
+
+   A name MUST be short.
+";
+
+test "a requirement is quoted or exempted" {
+    let source = "// > A key MUST be long, and
+// > text-like.
+test \"1 length\" {
+}
+";
+    assert discrepancies(SPECIFICATION, source, [
+        { section: "1.1", reason: "r" },
+    ]) == "";
+    assert discrepancies(SPECIFICATION, source, [
+        { section: "1.1", reason: "r", quote: "name MUST" },
+    ]) == "";
+    assert discrepancies(SPECIFICATION, source, []) == "untested in §1.1: …1.1.  Names A name MUST be short.…\n";
+}
+
+test "a quotation is the specification's words, in the section it names" {
+    let misplaced = "// > A key MUST be long
+test \"1.1 length\" {
+}
+";
+    assert discrepancies(SPECIFICATION, misplaced, [
+        { section: "1", reason: "r" },
+    ]) == "not in §1.1: A key MUST be long\n";
+}
+
+test "an exemption exempts something" {
+    let exempt: List<Exempt> = [
+        { section: "1", reason: "r" },
+        { section: "2", reason: "r" },
+    ];
+    assert discrepancies(SPECIFICATION, "", exempt) == "exempts nothing in §2: \n";
+}

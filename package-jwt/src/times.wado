@@ -3,10 +3,12 @@
 use { Deserialize, DeserializeError, Deserializer, Visitor } from "core:serde";
 
 /// An absent claim bounds nothing. A null is not an absent one, for "its value
-/// MUST be a number" (RFC 7519 §4.1.4, §4.1.5).
+/// MUST be a number" (RFC 7519 §4.1.4 to §4.1.6).
 internal struct Times {
     internal exp: NumericDate = NumericDate { seconds: f64::INFINITY },
     internal nbf: NumericDate = NumericDate { seconds: -f64::INFINITY },
+    /// Bounds nothing, and is read to hold it to its type.
+    internal iat: NumericDate = NumericDate { seconds: 0.0 },
 }
 
 /// Seconds since the Unix epoch, with a fraction or without (RFC 7519 §2).

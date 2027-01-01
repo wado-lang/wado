@@ -62,8 +62,8 @@ pub trait JwsSigner: JwsAlgorithm with () {
 /// Why a token was rejected.
 pub variant JwtError {
     /// Not three `.`-separated segments, a segment that is not canonical
-    /// base64url, a header or a payload that is not a JSON object, or an `exp` or
-    /// `nbf` that is not a number.
+    /// base64url, a header or a payload that is not a JSON object, or an `exp`,
+    /// `nbf` or `iat` that is not a number.
     Malformed,
     /// The header's `alg` is not the one the key verifies.
     AlgMismatch,
@@ -113,8 +113,8 @@ pub struct Header {
 
 /// Sign `claims` into a compact JWS: `base64url(header).base64url(payload).base64url(signature)`.
 ///
-/// The claims serialize to a JSON object (RFC 7519 §3), whose `exp` and `nbf` are
-/// numbers where it has them. Claims that do not, one holding a NaN or a null
+/// The claims serialize to a JSON object (RFC 7519 §3), whose `exp`, `nbf` and
+/// `iat` are numbers where it has them. Claims that do not, one holding a NaN or a null
 /// `exp` among them, trap.
 pub fn sign<C: Serialize, K: JwsSigner>(claims: &C, key: &K, header: Header = Header {}) -> String {
     let payload = to_string(&claims).expect("the claims serialize to JSON");

@@ -1,0 +1,216 @@
+//! RFC 7515, JSON Web Signature, one test for each thing it requires.
+
+use { Header, JwtError, sign, verify } from "../../src/lib.wado";
+use { NoClaims, header_of, header_refusal, payload_refusal, refusal, shared_key, signed } from "../tokens.wado";
+use { Exempt, discrepancies } from "./requirements.wado";
+use { encode_url } from "core:base64";
+
+global EXEMPT: List<Exempt> = [
+    { section: "1.1", reason: "defines the keywords" },
+    {
+        section: "2",
+        reason: "the caller chooses the strings",
+        quote: "any value containing a \":\" character MUST be a URI",
+    },
+    { section: "3.2", reason: "the JSON serialization is not supported" },
+    { section: "4.1.2", reason: "jku is not read, and no key is fetched" },
+    { section: "4.1.5", reason: "x5u is not read, and no certificate is fetched" },
+    { section: "4.1.6", reason: "x5c is not read" },
+    { section: "4.1.9", reason: "verify does not use typ" },
+    { section: "4.1.10", reason: "verify does not use cty" },
+    {
+        section: "5.2",
+        reason: "the JSON serialization is not supported",
+        quote: "When using the JWS JSON Serialization, this restriction includes that the same Header Parameter name also MUST NOT occur in distinct JSON object values",
+    },
+    { section: "7.2", reason: "the JSON serialization is not supported" },
+    { section: "8", reason: "no key is fetched" },
+    { section: "10.6", reason: "only an RSA signature encodes its algorithm, and RSA is not supported" },
+];
+
+test "every requirement has a test" {
+    let problems = discrepancies(#include_str("../../ref/rfc7515.txt"), #include_str("./rfc7515_test.wado"), EXEMPT);
+    assert problems == "";
+}
+
+// > The Header Parameter names within the JOSE Header MUST be unique; JWS parsers
+// > MUST either reject JWSs with duplicate Header Parameter names or use a JSON
+// > parser that returns only the lexically last duplicate member name
+
+test "4 a repeated parameter is rejected" {
+    assert header_refusal(`{"alg":"HS256","alg":"HS256"}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"none","alg":"HS256"}`) matches { Some(JwtError::Malformed) };
+}
+
+// > Implementations are required to understand the specific Header Parameters
+// > defined by this specification that are designated as "MUST be understood" and
+// > process them in the manner defined in this specification.
+
+test "4 the parameters that must be understood are" {
+    assert header_refusal(`{"alg":"ES256"}`) matches { Some(JwtError::AlgMismatch) };
+    assert header_refusal(`{"alg":"HS256","crit":["exp"],"exp":1}`) matches { Some(JwtError::CriticalHeader) };
+}
+
+// > All other Header Parameters defined by this specification that are not so
+// > designated MUST be ignored when not understood.
+
+test "4 a registered parameter that is not understood is ignored" {
+    assert header_refusal(
+        `{"alg":"HS256","jku":1,"jwk":2,"kid":3,"x5u":4,"x5c":5,"x5t":6,"x5t#S256":7,"typ":8,"cty":9}`,
+    ) matches { null };
+}
+
+// > Unless listed as a critical Header Parameter, per Section 4.1.11, all Header
+// > Parameters not defined by this specification MUST be ignored when not understood.
+
+test "4 a parameter of another specification is ignored" {
+    assert header_refusal(`{"alg":"HS256","b64":false,"http://example.com/x":{"y":[null]}}`) matches { null };
+}
+
+// > This Header Parameter MUST be present and MUST be understood and processed by
+// > implementations.
+
+test "4.1.1 alg is required" {
+    assert header_refusal(`{"typ":"JWT"}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":null}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":256}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"HS512"}`) matches { Some(JwtError::AlgMismatch) };
+    assert header_refusal(`{"alg":"HS256"}`) matches { null };
+}
+
+// > Its value MUST be a case-sensitive string.
+
+test "4.1.4 kid is written as the string it is" {
+    let token = sign(&NoClaims {}, &shared_key(), Header { kid: Some("Key \"1\"") });
+    assert header_of(token) == `{"alg":"HS256","typ":"JWT","kid":"Key \\"1\\""}`;
+}
+
+// > indicates that extensions to this specification and/or [JWA] are being used
+// > that MUST be understood and processed.
+//
+// > This Header Parameter MUST be understood and processed by implementations.
+
+test "4.1.11 crit is rejected, for no extension is understood" {
+    assert header_refusal(`{"alg":"HS256","crit":["exp"],"exp":1}`) matches { Some(JwtError::CriticalHeader) };
+    assert header_refusal(`{"alg":"HS256","crit":["b64"],"b64":true}`) matches { Some(JwtError::CriticalHeader) };
+    assert header_refusal(`{"alg":"HS256","crit":[]}`) matches { Some(JwtError::CriticalHeader) };
+    assert header_refusal(`{"alg":"HS256","crit":null}`) matches { Some(JwtError::CriticalHeader) };
+}
+
+// > Producers MUST NOT include Header Parameter names defined by this
+// > specification or [JWA] for use with JWS, duplicate names, or names that do not
+// > occur as Header Parameter names within the JOSE Header in the "crit" list.
+//
+// > Producers MUST NOT use the empty list "[]" as the "crit" value.
+
+test "4.1.11 crit is never written" {
+    assert header_of(sign(&NoClaims {}, &shared_key())) == `{"alg":"HS256","typ":"JWT"}`;
+}
+
+// > When used, this Header Parameter MUST be integrity protected; therefore, it
+// > MUST occur only within the JWS Protected Header.
+
+test "4.1.11 crit cannot be taken out of a signed header" {
+    let parts: List<String> = signed(&`{"alg":"HS256","crit":["x"],"x":1}`, &"{}", &shared_key()).split(".").collect();
+    let stripped = `${encode_url(&`{"alg":"HS256","x":1}`)}.${parts[1]}.${parts[2]}`;
+    assert refusal(stripped) matches { Some(JwtError::InvalidSignature) };
+}
+
+// > Header Parameter MUST be present in the JOSE Header, with the algorithm value
+// > accurately representing the algorithm used to construct the JWS Signature.
+
+test "5.1 alg is written as the key's" {
+    assert header_of(sign(&NoClaims {}, &shared_key())).starts_with(`{"alg":"HS256",`);
+}
+
+// > However, in all cases, at least one JWS Signature value MUST successfully
+// > validate, or the JWS MUST be considered invalid.
+//
+// > If none of the validations in step 9 succeeded, then the JWS MUST be
+// > considered invalid.
+
+test "5.2 a JWS whose signature does not validate is invalid" {
+    let parts: List<String> = signed(&`{"alg":"HS256"}`, &"{}", &shared_key()).split(".").collect();
+    assert refusal(`${parts[0]}.${encode_url(&`{"a":1}`)}.${parts[2]}`) matches { Some(JwtError::InvalidSignature) };
+    assert refusal(`${parts[0]}.${parts[1]}.`) matches { Some(JwtError::InvalidSignature) };
+    assert refusal(`${parts[0]}.${parts[1]}.${encode_url(&"another signature, 32 bytes long")}`) matches { Some(JwtError::InvalidSignature) };
+}
+
+// > in the manner defined for the algorithm being used, which MUST be accurately
+// > represented by the value of the "alg" (algorithm) Header Parameter, which MUST
+// > be present.
+
+test "5.2 alg is the algorithm the signature is validated with" {
+    assert header_refusal(`{"alg":"ES256"}`) matches { Some(JwtError::AlgMismatch) };
+    assert header_refusal(`{}`) matches { Some(JwtError::Malformed) };
+}
+
+// > These comparison rules MUST be used for all JSON string comparisons except in
+// > cases where the definition of the member explicitly calls out that a different
+// > comparison rule is to be used for that member value.
+
+test "5.3 strings are compared unescaped, by code point" {
+    assert header_refusal(`{"\\u0061lg":"\\u0048S256"}`) matches { null };
+    assert header_refusal(`{"alg":"hs256"}`) matches { Some(JwtError::AlgMismatch) };
+    assert header_refusal(`{"Alg":"HS256"}`) matches { Some(JwtError::Malformed) };
+    // No normalization: a fullwidth letter is not its ASCII one.
+    assert header_refusal(`{"alg":"ＨS256"}`) matches { Some(JwtError::AlgMismatch) };
+}
+
+// > These Header Parameters MUST be integrity protected if the information that
+// > they convey is to be utilized in a trust decision
+
+test "6 the signature protects the whole header" {
+    let parts: List<String> = signed(&`{"alg":"HS256","kid":"1"}`, &"{}", &shared_key()).split(".").collect();
+    let changed = `${encode_url(&`{"alg":"HS256","kid":"2"}`)}.${parts[1]}.${parts[2]}`;
+    assert refusal(changed) matches { Some(JwtError::InvalidSignature) };
+}
+
+// > any JSON inputs not conforming to the JSON-text syntax defined in RFC 7159
+// > MUST be rejected in their entirety by JSON parsers.
+
+test "10.12 a header that is not JSON is rejected" {
+    assert header_refusal(`{"alg":"HS256","x":}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"HS256",}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"HS256"`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{'alg':'HS256'}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"HS256","x":01}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(``) matches { Some(JwtError::Malformed) };
+}
+
+// > The Header Parameter names within the JOSE Header MUST be unique; JWS parsers
+// > MUST either reject JWSs with duplicate Header Parameter names or use a JSON
+// > parser that returns only the lexically last duplicate member name
+//
+// > Thus, this specification requires that the "SHOULD" in Section 4 of [RFC7159]
+// > be treated as a "MUST" by producers and that it be either treated as a "MUST"
+// > or treated in the manner specified in ECMAScript 5.1 by consumers.
+
+test "10.12 a name repeated under an escape is rejected" {
+    assert header_refusal(`{"alg":"HS256","\\u0061lg":"none"}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"\\u0061lg":"none","alg":"HS256"}`) matches { Some(JwtError::Malformed) };
+}
+
+// > Implementations MUST consider JWSs containing such input to be invalid.
+
+test "10.12 characters after the header are rejected" {
+    assert header_refusal(`{"alg":"HS256"}ABCD`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"HS256"}{}`) matches { Some(JwtError::Malformed) };
+}
+
+// > if this is not possible due to these characters exercising limitations present
+// > in the underlying JSON implementation, then input containing them MUST be
+// > rejected.
+
+test "10.13 a character outside the BMP is preserved, and half of one rejected" {
+    struct Named {
+        name: String,
+    }
+
+    let key = shared_key();
+    assert verify::<Named>(sign(&Named { name: "😀" }, &key), &key, 0).unwrap().name == "😀";
+    let escaped = signed(&`{"alg":"HS256"}`, &`{"name":"\\ud83d\\ude00"}`, &key);
+    assert verify::<Named>(escaped, &key, 0).unwrap().name == "😀";
+    assert payload_refusal(`{"name":"\\ud83d"}`) matches { Some(JwtError::Malformed) };
+    assert header_refusal(`{"alg":"HS256","kid":"\\ud83d"}`) matches { Some(JwtError::Malformed) };
+}

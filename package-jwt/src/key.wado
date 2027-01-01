@@ -2,6 +2,7 @@
 
 use { KeyError as EcdsaKeyError, P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
 use { decode_url_strict, encode_url } from "core:base64";
+use { HashSet } from "core:collections";
 use { Serialize, SerializeError, Serializer, SerializeStruct } from "core:serde";
 
 /// Why bytes or a JWK are not a key.
@@ -177,8 +178,7 @@ impl Jwk {
         return Result::Ok(P256PublicKey::from_coordinates(&parameter(&self.x)?, &parameter(&self.y)?)?);
     }
 
-    /// RFC 7517 §4.2 to §4.4. Each parameter present has to allow it, so two that
-    /// are inconsistent allow nothing.
+    /// RFC 7517 §4.2 to §4.4.
     fn allows(&self, operation: String) -> bool {
         if let Some(use_) = self.use && use_ != "sig" {
             return false;
@@ -187,8 +187,18 @@ impl Jwk {
             return false;
         }
         if let Some(key_ops) = self.key_ops {
-            // "Duplicate key operation values MUST NOT be present in the array."
-            return key_ops.into_iter().filter(|op| op == operation).count() == 1;
+            let mut seen = HashSet::<String>::new();
+            for let op of &key_ops {
+                // "Duplicate key operation values MUST NOT be present in the array."
+                if !seen.insert(op) {
+                    return false;
+                }
+                // With a `use`, "the information they convey MUST be consistent".
+                if self.use matches { Some(_) } && op != "sign" && op != "verify" {
+                    return false;
+                }
+            }
+            return seen.contains(operation);
         }
         return true;
     }

@@ -1,6 +1,5 @@
-use { Hs256Key, Jwk, KeyError, PrivateJwk } from "../src/lib.wado";
+use { Jwk, KeyError, PrivateJwk } from "../src/lib.wado";
 use { KeyError as EcdsaKeyError, P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
-use { decode_url_strict, encode_url } from "core:base64";
 use { from_string, to_string } from "core:json";
 
 // The key of RFC 7515 A.3.
@@ -43,32 +42,9 @@ test "a JWK of another type or curve is refused" {
     assert public_key(`{"kty":"RSA","n":"AQ","e":"AQAB"}`) matches { Err(KeyError::Unsupported) };
 }
 
-test "a JWK without a parameter its type requires is refused" {
-    assert from_string::<Jwk>(`{"crv":"P-256","x":"${X}","y":"${Y}"}`) matches { Err(_) };
-    assert public_key(`{"kty":"EC","x":"${X}","y":"${Y}"}`) matches { Err(KeyError::Unsupported) };
-    assert public_key(`{"kty":"EC","crv":"P-256","y":"${Y}"}`) matches { Err(KeyError::Malformed) };
-    assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}"}`) matches { Err(KeyError::Malformed) };
-    assert from_string::<PrivateJwk>(PUBLIC) matches { Err(_) };
-}
-
-test "a parameter of another length is refused" {
-    let short = encode_url(&decode_url_strict(&X).unwrap().as_byte_slice().slice(0, 31));
-    assert public_key(`{"kty":"EC","crv":"P-256","x":"${short}","y":"${Y}"}`) matches { Err(KeyError::Invalid(EcdsaKeyError::Length)) };
-    assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}","y":"${short}"}`) matches { Err(KeyError::Invalid(EcdsaKeyError::Length)) };
-    assert private_key(PRIVATE.replace(D, short)) matches { Err(KeyError::Invalid(EcdsaKeyError::Length)) };
-}
-
 test "a parameter that is not a key's is refused" {
     assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}=","y":"${Y}"}`) matches { Err(KeyError::Malformed) };
     assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}","y":"${X}"}`) matches { Err(KeyError::Invalid(EcdsaKeyError::NotOnCurve)) };
-}
-
-test "a JWK with a repeated member is refused" {
-    assert from_string::<Jwk>(with_members(`"x":"${X}"`)) matches { Err(_) };
-}
-
-test "a JWK's other members are ignored" {
-    assert public_key(with_members(`"example":{"x":1}`)) matches { Ok(_) };
 }
 
 test "a JWK is a key only for what it says it is for" {
@@ -78,22 +54,10 @@ test "a JWK is a key only for what it says it is for" {
     assert public_key(with_members(`"alg":"es256"`)) matches { Err(KeyError::WrongUse) };
     assert public_key(with_members(`"key_ops":["sign"]`)) matches { Err(KeyError::WrongUse) };
     assert public_key(with_members(`"key_ops":[]`)) matches { Err(KeyError::WrongUse) };
-    assert public_key(with_members(`"key_ops":["verify","verify"]`)) matches { Err(KeyError::WrongUse) };
-    assert public_key(with_members(`"use":"enc","key_ops":["verify"]`)) matches { Err(KeyError::WrongUse) };
 
     let private = PrivateJwk::from(private_key(PRIVATE).unwrap());
     assert P256PrivateKey::try_from(PrivateJwk { ..private, key_ops: Some(["sign", "verify"]) }) matches { Ok(_) };
     assert P256PrivateKey::try_from(PrivateJwk { ..private, key_ops: Some(["verify"]) }) matches { Err(KeyError::WrongUse) };
-}
-
-test "a set of keys is read around the one that is not understood" {
-    struct KeySet {
-        keys: List<Jwk>,
-    }
-
-    let set = from_string::<KeySet>(`{"keys":[{"kty":"RSA","n":"AQ","e":"AQAB"},${PUBLIC}]}`).unwrap();
-    assert P256PublicKey::try_from(set.keys[0]) matches { Err(KeyError::Unsupported) };
-    assert P256PublicKey::try_from(set.keys[1]) matches { Ok(_) };
 }
 
 test "a JWK writes the members it has" {
@@ -109,16 +73,6 @@ test "a JWK writes the members it has" {
 test "a private JWK with another key's coordinates is refused" {
     let other = PrivateJwk::from(P256PrivateKey::generate());
     assert P256PrivateKey::try_from(PrivateJwk { ..other, d: D }) matches { Err(KeyError::Mismatched) };
-}
-
-test "a secret is left out of debug output" {
-    assert `${Hs256Key::new(&"a 32-byte-or-longer shared secret").unwrap():?}` == "Hs256Key { .. }";
-    assert !`${from_string::<PrivateJwk>(PRIVATE).unwrap():?}`.contains(D);
-}
-
-test "a short HS256 secret is refused" {
-    assert Hs256Key::new(&"31 bytes, one short of the hash") matches { Err(KeyError::ShortSecret) };
-    assert Hs256Key::new(&"32 bytes, as long as the hash is") matches { Ok(_) };
 }
 
 test "KeyError renders its reason" {

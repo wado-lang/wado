@@ -1,0 +1,187 @@
+//! RFC 7519, JSON Web Token, one test for each thing it requires.
+
+use { Hs256Key, JwtError, authenticate, sign, verify } from "../../src/lib.wado";
+use { header_refusal, payload_of, payload_refusal, refusal, shared_key, signed } from "../tokens.wado";
+use { Exempt, discrepancies } from "./requirements.wado";
+use { decode_url_strict } from "core:base64";
+
+global EXEMPT: List<Exempt> = [
+    { section: "1.1", reason: "defines the keywords" },
+    {
+        section: "2",
+        reason: "the caller chooses the strings",
+        quote: "any value containing a \":\" character MUST be a URI",
+    },
+    { section: "4.1.2", reason: "the caller chooses the subject" },
+    {
+        section: "4.1.3",
+        reason: "the caller is the principal",
+        quote: "Each principal intended to process the JWT MUST identify itself",
+    },
+    { section: "4.1.7", reason: "the caller chooses the identifier" },
+    { section: "5.2", reason: "no nested token is written" },
+    {
+        section: "7.1",
+        reason: "encryption is not supported",
+        quote: "all steps specified in [JWE] for creating a JWE MUST be followed",
+    },
+    {
+        section: "8",
+        reason: "encryption is not supported",
+        quote: "If an implementation provides encryption capabilities, of the encryption algorithms specified in [JWA], only RSAES-PKCS1-v1_5 with 2048-bit keys (\"RSA1_5\"), AES Key Wrap with 128- and 256-bit keys (\"A128KW\" and \"A256KW\"), and the composite authenticated encryption algorithm using AES-CBC and HMAC SHA-2 (\"A128CBC-HS256\" and \"A256CBC-HS512\") MUST be implemented",
+    },
+    { section: "12", reason: "the caller chooses the claims and the channel" },
+];
+
+test "every requirement has a test" {
+    let problems = discrepancies(#include_str("../../ref/rfc7519.txt"), #include_str("./rfc7519_test.wado"), EXEMPT);
+    assert problems == "";
+}
+
+struct Subject {
+    sub: String,
+}
+
+// > The Claim Names within a JWT Claims Set MUST be unique; JWT parsers MUST either
+// > reject JWTs with duplicate Claim Names or use a JSON parser that returns only
+// > the lexically last duplicate member name
+
+test "4 a repeated claim is rejected" {
+    assert payload_refusal(`{"exp":1000,"exp":9000}`) matches { Some(JwtError::Malformed) };
+    assert payload_refusal(`{"exp":9000,"\\u0065xp":1000}`) matches { Some(JwtError::Malformed) };
+    let key = shared_key();
+    let token = signed(&`{"alg":"HS256"}`, &`{"sub":"joe","sub":"eve"}`, &key);
+    assert verify::<Subject>(token, &key, 0) matches { Err(JwtError::Claims(_)) };
+}
+
+// > all claims that are not understood by implementations MUST be ignored.
+
+test "4 a claim that is not understood is ignored" {
+    assert payload_refusal(`{"scope":{"read":[1,null]}}`) matches { null };
+}
+
+// > If the principal processing the claim does not identify itself with a value in
+// > the "aud" claim when this claim is present, then the JWT MUST be rejected.
+
+#[TODO]
+test "4.1.3 a token for an audience nobody claims to be is rejected" {
+    assert payload_refusal(`{"aud":"https://other.example"}`) matches { Some(_) };
+}
+
+// > identifies the expiration time on or after which the JWT MUST NOT be accepted
+// > for processing.
+//
+// > The processing of the "exp" claim requires that the current date/time MUST be
+// > before the expiration date/time listed in the "exp" claim.
+
+test "4.1.4 a token is rejected on and after exp" {
+    assert payload_refusal(`{"exp":1000}`, 999) matches { null };
+    assert payload_refusal(`{"exp":1000}`, 1000) matches { Some(JwtError::Expired) };
+    assert payload_refusal(`{"exp":1000}`, 1001) matches { Some(JwtError::Expired) };
+    assert payload_refusal(`{"exp":1000.5}`, 1000) matches { null };
+    assert payload_refusal(`{"exp":1000.5}`, 1001) matches { Some(JwtError::Expired) };
+}
+
+/// Values that are not a number. The first spells one.
+global NOT_NUMBERS: List<String> = [`"1000"`, `null`, `true`, `[1000]`, `{}`];
+
+// > Its value MUST be a number containing a NumericDate value.
+
+test "4.1.4 exp is a number" {
+    for let value of &NOT_NUMBERS {
+        assert payload_refusal(`{"exp":${value}}`) matches { Some(JwtError::Malformed) };
+    }
+}
+
+// > identifies the time before which the JWT MUST NOT be accepted for processing.
+//
+// > The processing of the "nbf" claim requires that the current date/time MUST be
+// > after or equal to the not-before date/time listed in the "nbf" claim.
+
+test "4.1.5 a token is rejected before nbf" {
+    assert payload_refusal(`{"nbf":1000}`, 999) matches { Some(JwtError::NotYetValid) };
+    assert payload_refusal(`{"nbf":1000}`, 1000) matches { null };
+    assert payload_refusal(`{"nbf":1000}`, 1001) matches { null };
+    assert payload_refusal(`{"nbf":1000.5}`, 1000) matches { Some(JwtError::NotYetValid) };
+    assert payload_refusal(`{"nbf":1000.5}`, 1001) matches { null };
+}
+
+// > Its value MUST be a number containing a NumericDate value.
+
+test "4.1.5 nbf is a number" {
+    for let value of &NOT_NUMBERS {
+        assert payload_refusal(`{"nbf":${value}}`) matches { Some(JwtError::Malformed) };
+    }
+}
+
+// > Its value MUST be a number containing a NumericDate value.
+
+test "4.1.6 iat is a number" {
+    assert payload_refusal(`{"iat":1000.5}`) matches { null };
+    for let value of &NOT_NUMBERS {
+        assert payload_refusal(`{"iat":${value}}`) matches { Some(JwtError::Malformed) };
+    }
+}
+
+// > The JWT MUST conform to either the [JWS] or [JWE] specification.
+//
+// > If the JWT is a JWS, create a JWS using the Message as the JWS Payload; all
+// > steps specified in [JWS] for creating a JWS MUST be followed.
+
+test "7.1 a token is a JWS whose payload is the claims" {
+    let key = shared_key();
+    let token = sign(&Subject { sub: "joe" }, &key);
+    assert String::try_from_utf8(authenticate(token, &key).unwrap()).unwrap() == `{"sub":"joe"}`;
+    assert payload_of(token) == `{"sub":"joe"}`;
+}
+
+// > If any of the listed steps fail, then the JWT MUST be rejected -- that is,
+// > treated by the application as an invalid input.
+
+test "7.2 a token that fails any step is rejected" {
+    // 1 to 3: a period, and a header that is base64url of UTF-8 JSON.
+    assert refusal("") matches { Some(JwtError::Malformed) };
+    assert refusal("eyJhbGciOiJIUzI1NiJ9") matches { Some(JwtError::Malformed) };
+    assert refusal("!.e30.") matches { Some(JwtError::Malformed) };
+    assert header_refusal(b"{\"alg\":\"HS256\",\"x\":\"\xff\"}") matches { Some(JwtError::Malformed) };
+    assert header_refusal(`[]`) matches { Some(JwtError::Malformed) };
+    // 4 to 7: understood parameters, and a JWS that validates.
+    assert header_refusal(`{"alg":"HS256","crit":["x"],"x":1}`) matches { Some(JwtError::CriticalHeader) };
+    assert refusal(`${signed(&`{"alg":"HS256"}`, &"{}", &shared_key())}.e30`) matches { Some(JwtError::Malformed) };
+    assert refusal("eyJhbGciOiJIUzI1NiJ9.e30.AAAA") matches { Some(JwtError::InvalidSignature) };
+    // 8 to 10: a message that is a claims set, and not a nested token.
+    assert payload_refusal(signed(&`{"alg":"HS256"}`, &"{}", &shared_key())) matches { Some(JwtError::Malformed) };
+    assert payload_refusal(b"{\"x\":\"\xff\"}") matches { Some(JwtError::Malformed) };
+    assert payload_refusal(`"joe"`) matches { Some(JwtError::Malformed) };
+    assert payload_refusal(`{} {}`) matches { Some(JwtError::Malformed) };
+}
+
+// > These comparison rules MUST be used for all JSON string comparisons except in
+// > cases where the definition of the member explicitly calls out that a different
+// > comparison rule is to be used for that member value.
+
+test "7.3 claim names are compared unescaped, by code point" {
+    assert payload_refusal(`{"\\u0065xp":1000}`, 1000) matches { Some(JwtError::Expired) };
+    assert payload_refusal(`{"EXP":1000}`, 1000) matches { null };
+}
+
+// > Of the signature and MAC algorithms specified in JSON Web Algorithms [JWA],
+// > only HMAC SHA-256 ("HS256") and "none" MUST be implemented by conforming JWT
+// > implementations.
+//
+// `none` is left out on purpose: RFC 8725 §3.2 has a library refuse it unless the
+// caller asks for it, and here no caller can.
+
+test "8 HS256 is implemented" {
+    // §3.1's token, and the key RFC 7515 A.1 gives for it.
+    let secret = decode_url_strict(
+        &"AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow",
+    ).unwrap();
+    let token = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+
+    struct Issued {
+        iss: String,
+    }
+
+    assert verify::<Issued>(token, &Hs256Key::new(&secret).unwrap(), 1300819379).unwrap().iss == "joe";
+}

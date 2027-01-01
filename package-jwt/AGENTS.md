@@ -6,9 +6,6 @@ skill says where each kind of file goes.
 - [`README.md`](./README.md) — the user manual.
 - [`docs/design.md`](./docs/design.md) — the design, the threat model, and what
   a new algorithm owes.
-- [`docs/conformance.md`](./docs/conformance.md) — every MUST of the
-  specifications and the test that holds it. A change to what `sign`, `verify` or
-  a JWK does changes its row.
 - [`TODO.md`](./TODO.md) — open work.
 
 The rules come from the specifications in `ref/`, and a rule in the code cites
@@ -25,6 +22,11 @@ specification.
   is a JWT.
 
 Each is an unchanged copy from <https://www.rfc-editor.org/>.
+
+`tests/conformance/` tests each of them but RFC 9449, in a file of its own and in
+the specification's order. A test quotes the MUSTs it holds, and the file fails
+where one is neither quoted nor exempted with a reason. A `#[TODO]` test there is
+a gap. What no specification asks for is tested in `tests/` itself.
 
 `tests/wycheproof/` holds two vector files unchanged, under their license, from
 <https://github.com/C2SP/wycheproof/tree/main/testvectors_v1>.

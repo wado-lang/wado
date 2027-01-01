@@ -17,5 +17,5 @@ design.
   unless the claims type has an `aud` and the caller checks it, and RFC 7519
   §4.1.3 has such a token rejected.
 - **A claim cannot be left out where it is absent.** An `Option` claim that is
-  `null` is written as a null, which `sign` refuses for `exp` and `nbf`.
+  `null` is written as a null, which `sign` refuses for `exp`, `nbf` and `iat`.
 - **No JWE** (encrypted tokens, RFC 7516).

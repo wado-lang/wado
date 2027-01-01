@@ -1,0 +1,117 @@
+//! RFC 7517, JSON Web Key, one test for each thing it requires.
+
+use { Hs256Key, Jwk, KeyError, PrivateJwk } from "../../src/lib.wado";
+use { Exempt, discrepancies } from "./requirements.wado";
+use { P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { from_string, to_string } from "core:json";
+
+global EXEMPT: List<Exempt> = [
+    { section: "1.1", reason: "defines the keywords" },
+    { section: "4.6", reason: "x5u is not read" },
+    { section: "4.7", reason: "x5c is not read" },
+    { section: "4.8", reason: "x5t is not read" },
+    { section: "4.9", reason: "x5t#S256 is not read" },
+    { section: "7", reason: "the caller protects what it writes, and encrypted keys are not supported" },
+];
+
+test "every requirement has a test" {
+    let problems = discrepancies(#include_str("../../ref/rfc7517.txt"), #include_str("./rfc7517_test.wado"), EXEMPT);
+    assert problems == "";
+}
+
+// The key of RFC 7515 A.3.
+
+global D: String = "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI";
+global MEMBERS: String = `"crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"`;
+
+/// The key with `members` in front of its own.
+fn key(members: String) -> Result<P256PublicKey, KeyError> {
+    return P256PublicKey::try_from(from_string::<Jwk>(`{${members},${MEMBERS}}`).unwrap());
+}
+
+struct KeySet {
+    keys: List<Jwk>,
+}
+
+// > The JSON object MUST have a "keys" member, which is an array of JWKs.
+
+test "2 a set of keys is a struct with a list of them" {
+    let set = from_string::<KeySet>(`{"keys":[{"kty":"RSA","n":"AQ","e":"AQAB"},{"kty":"EC",${MEMBERS}}]}`).unwrap();
+    assert P256PublicKey::try_from(set.keys[0]) matches { Err(KeyError::Unsupported) };
+    assert P256PublicKey::try_from(set.keys[1]) matches { Ok(_) };
+}
+
+// > The member names within a JWK MUST be unique; JWK parsers MUST either reject
+// > JWKs with duplicate member names or use a JSON parser that returns only the
+// > lexically last duplicate member name
+
+test "4 a repeated member is rejected" {
+    assert from_string::<Jwk>(`{"kty":"EC","kty":"EC",${MEMBERS}}`) matches { Err(_) };
+    assert from_string::<Jwk>(`{"kty":"EC","\\u0078":"AQ",${MEMBERS}}`) matches { Err(_) };
+}
+
+// > Additional members can be present in the JWK; if not understood by
+// > implementations encountering them, they MUST be ignored.
+
+test "4 a member that is not understood is ignored" {
+    assert key(`"kty":"EC","example":{"x":[1,null]}`) matches { Ok(_) };
+}
+
+// > This member MUST be present in a JWK.
+
+test "4.1 kty is required" {
+    assert from_string::<Jwk>(`{${MEMBERS}}`) matches { Err(_) };
+    assert to_string(&Jwk::from(P256PrivateKey::generate().public_key())).unwrap().starts_with(`{"kty":"EC",`);
+}
+
+// > Duplicate key operation values MUST NOT be present in the array.
+
+test "4.3 a repeated operation is rejected" {
+    assert key(`"kty":"EC","key_ops":["verify"]`) matches { Ok(_) };
+    assert key(`"kty":"EC","key_ops":["verify","verify"]`) matches { Err(KeyError::WrongUse) };
+    assert key(`"kty":"EC","key_ops":["verify","sign","sign"]`) matches { Err(KeyError::WrongUse) };
+}
+
+// > The "use" and "key_ops" JWK members SHOULD NOT be used together; however, if
+// > both are used, the information they convey MUST be consistent.
+
+test "4.3 operations that are not the use's are rejected" {
+    assert key(`"kty":"EC","use":"sig","key_ops":["verify"]`) matches { Ok(_) };
+    assert key(`"kty":"EC","use":"sig","key_ops":["sign","verify"]`) matches { Ok(_) };
+    assert key(`"kty":"EC","use":"enc","key_ops":["verify"]`) matches { Err(KeyError::WrongUse) };
+    assert key(`"kty":"EC","use":"sig","key_ops":["verify","deriveKey"]`) matches { Err(KeyError::WrongUse) };
+}
+
+// > The JSON object MUST have a "keys" member, with its value being an array of
+// > JWKs.
+
+test "5 keys is required" {
+    assert from_string::<KeySet>(`{}`) matches { Err(_) };
+    assert from_string::<KeySet>(`{"keys":{}}`) matches { Err(_) };
+    assert from_string::<KeySet>(`{"keys":[]}`) matches { Ok(_) };
+}
+
+// > The member names within a JWK Set MUST be unique; JWK Set parsers MUST either
+// > reject JWK Sets with duplicate member names or use a JSON parser that returns
+// > only the lexically last duplicate member name
+
+test "5 a repeated member of a set is rejected" {
+    assert from_string::<KeySet>(`{"keys":[],"keys":[]}`) matches { Err(_) };
+}
+
+// > Additional members can be present in the JWK Set; if not understood by
+// > implementations encountering them, they MUST be ignored.
+
+test "5 a member of a set that is not understood is ignored" {
+    assert from_string::<KeySet>(`{"keys":[],"next":{"x":[1,null]}}`) matches { Ok(_) };
+}
+
+// > Private and symmetric keys MUST be protected from disclosure to unintended
+// > parties.
+
+test "9.2 a secret is not written where only a public key is meant" {
+    let private = `{"kty":"EC",${MEMBERS},"d":"${D}"}`;
+    assert !to_string(&from_string::<Jwk>(private).unwrap()).unwrap().contains(D);
+    assert !`${from_string::<PrivateJwk>(private).unwrap():?}`.contains(D);
+    assert `${Hs256Key::new(&"a 32-byte-or-longer shared secret").unwrap():?}` == "Hs256Key { .. }";
+}

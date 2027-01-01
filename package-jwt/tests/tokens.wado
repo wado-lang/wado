@@ -1,0 +1,47 @@
+//! Tokens `sign` would not write, and what `verify` says of them.
+
+use { Hs256Key, JwsSigner, JwtError, verify } from "../src/lib.wado";
+use { decode_url_strict, encode_url } from "core:base64";
+
+internal fn shared_key() -> Hs256Key {
+    return Hs256Key::new(&"a 32-byte-or-longer shared secret").unwrap();
+}
+
+/// A token of these two segments, whatever they hold, signed all the same.
+internal fn signed<H: AsByteSlice, P: AsByteSlice, K: JwsSigner>(header: &H, payload: &P, key: &K) -> String {
+    let signing_input = `${encode_url(&header)}.${encode_url(&payload)}`;
+    let bytes: ByteList = signing_input.bytes().collect();
+    return `${signing_input}.${encode_url(&key.sign(&bytes))}`;
+}
+
+internal struct NoClaims {
+}
+
+/// What `token` is refused for at `now`, if it is.
+internal fn refusal(token: String, now: i64 = 0, leeway: i64 = 0) -> Option<JwtError> {
+    return match verify::<NoClaims>(token, &shared_key(), now, leeway) {
+        Ok(_) => null,
+        Err(e) => Option::Some(e),
+    };
+}
+
+internal fn header_refusal<H: AsByteSlice>(header: H) -> Option<JwtError> {
+    return refusal(signed(&header, &"{}", &shared_key()));
+}
+
+internal fn payload_refusal<P: AsByteSlice>(payload: P, now: i64 = 0, leeway: i64 = 0) -> Option<JwtError> {
+    return refusal(signed(&`{"alg":"HS256"}`, &payload, &shared_key()), now, leeway);
+}
+
+internal fn header_of(token: String) -> String {
+    return segment_of(token, 0);
+}
+
+internal fn payload_of(token: String) -> String {
+    return segment_of(token, 1);
+}
+
+fn segment_of(token: String, index: i32) -> String {
+    let parts: List<String> = token.split(".").collect();
+    return String::try_from_utf8(decode_url_strict(&parts[index]).unwrap()).unwrap();
+}
