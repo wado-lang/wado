@@ -390,8 +390,13 @@ Work no roadmap item holds yet. It is unordered.
   checkpoint a tensor at a time rather than holding the model. Finished when
   Gemma 4 E2B's export splits and `loam dump` reports its decoder and its
   embedding graph, each refusal naming the operator it stops at.
-- Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs a
-  `GroupQueryAttention` that rotates part of each head, from the roadmap. Finished when
+- Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. Each such layer
+  is an `If` on `sequence_length == 1`: one branch takes one token and fits no
+  other length, and the other scans any number of them, stacking an output
+  along an axis whose rank its body leaves out. Loam refuses both. A
+  `Conv` of that second branch runs on the host under WebGPU, between two
+  copies. The tokenizer normalizes to NFC and splits by a pattern Loam does not
+  take. Finished when
   `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
   text model, with no line that names a layer, and its tokenizer gives the

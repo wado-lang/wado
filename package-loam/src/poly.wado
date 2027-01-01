@@ -127,7 +127,18 @@ impl Symbol {
         let presumed = match d.op {
             _::Min => owes(&mut conditions, &d.origin, operands[1].try_sub(&a), `${a} must be at most ${operands[1]}`),
             _::Max => owes(&mut conditions, &d.origin, a.try_sub(&operands[1]), `${a} must be at least ${operands[1]}`),
-            _::FromEnd => owes(&mut conditions, &d.origin, Option::Some(a), `${a} must not be negative`),
+            _::FromEnd => {
+                let back = Poly::constant(0).try_sub(&a);
+                if back matches { Some(b) && b.is_nonnegative() } {
+                    let below = Poly::constant(-1).try_sub(&a);
+                    return if owes(&mut conditions, &d.origin, below, `${a} must be negative`) {
+                        a.try_add(&operands[1]);
+                    } else {
+                        null;
+                    };
+                }
+                owes(&mut conditions, &d.origin, Option::Some(a), `${a} must not be negative`);
+            },
             _::Wrap32 => {
                 let condition = `${a} must fit in int32`;
                 owes(&mut conditions, &d.origin, Poly::constant(i32::MAX as i64).try_sub(&a), condition)
@@ -497,11 +508,12 @@ impl Poly {
     }
 
     /// The polynomial with each derived symbol read as the operand it takes
-    /// unchanged: a clamp as its bound, a count clamped at none as its span, an
-    /// index counted from the end as counted from the start, and a wrap as the
-    /// value it wraps. `conditions` gains what each reading owes. `None` where
-    /// no input meets one, or no polynomial holds the result. See WEP 2026-09-20
-    /// § "Axis Identity Is a Type, Extents Are Values".
+    /// unchanged: a clamp as its bound, a count clamped at none as its span, and
+    /// a wrap as the value it wraps. An index that may be negative reads as
+    /// counted from the start, or from the end where no input makes it positive.
+    /// `conditions` gains what each reading owes. `None` where no input meets
+    /// one, or no polynomial holds the result. See WEP 2026-09-20 § "Axis
+    /// Identity Is a Type, Extents Are Values".
     pub fn presumed(&self, conditions: &mut List<Condition>) -> Option<Poly> {
         let mut sum = Poly::constant(0);
         for let t of &self.terms {

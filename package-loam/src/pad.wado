@@ -151,7 +151,7 @@ fn judge_scope(
             refuse(read, why);
         }
         if !folded {
-            match carried(&operation, &checked, &merged) {
+            match carried(&operation, &checked.shapes, &merged) {
                 Ok(Some(merges)) && merges.into_iter().any(&|m| m matches { Some(_) }) => {
                     merged[operation.results[0]] = Merged { merges, op };
                 },
@@ -206,10 +206,9 @@ fn behind(merges: &Merges) -> List<String> {
 /// an operand axis of the same elements, which `operation` computes apart.
 fn carried(
     operation: &CoreNode,
-    checked: &Checked,
+    shapes: &HashMap<String, Shape>,
     merged: &HashMap<String, Merged>,
 ) -> Result<Option<Merges>, [List<String>, Why]> {
-    let shapes = checked.shapes;
     let placing = operation.op.facts().placing;
     if placing matches { _::Regrouped } {
         return regrouped(

@@ -275,7 +275,22 @@ impl Checked {
     /// The shape of each operand of `operation`, `None` for one that has none,
     /// such as a holder.
     fn operand_shapes(&self, operation: &CoreNode<CoreOp>) -> List<Option<Shape>> {
-        return operation.operands.into_iter().map(|x| self.shapes.get(x)).collect();
+        // A closure would copy the scope it reads.
+        let mut shapes: List<Option<Shape>> = [];
+        for let x of &operation.operands {
+            shapes.push(self.shapes.get(x));
+        }
+        return shapes;
+    }
+
+    /// The element of each operand of `operation`, `None` where no kernel holds
+    /// it.
+    fn operand_elements(&self, operation: &CoreNode<CoreOp>) -> List<Option<ElementKind>> {
+        let mut elements: List<Option<ElementKind>> = [];
+        for let x of &operation.operands {
+            elements.push(self.elements.get(x));
+        }
+        return elements;
     }
 
     /// ONNX's name for the element `tensor` holds, where the build knows it.
@@ -1069,7 +1084,7 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
             };
             if keeps_numbers
                 && scope.shapes[output].rank() <= 1
-                && operation.operands.into_iter().all(&|x| scope.elements.get(x) matches { Some(_::I64 | _::I32) }) {
+                && scope.operand_elements(&operation).into_iter().all(&|e| e matches { Some(_::I64 | _::I32) }) {
                 scope.joined[output] = operation.operands;
             }
         },
@@ -1286,11 +1301,14 @@ fn typed_results(
 ) -> Result<[List<Shape>, Option<ElementKind>], InferError> {
     let origin = operation.origin;
     let shapes = scope.operand_shapes(&operation);
-    let elements: List<Option<ElementKind>> = operation.operands.into_iter().map(|x| scope.elements.get(x)).collect();
+    let elements = scope.operand_elements(&operation);
     let operand = |index: i32| shapes[index].unwrap();
     let element = |index: i32| elements[index];
     let computes = op.facts().computes;
-    let shared = computes.map(&|c| shared_element(&origin, &operation.operands, &scope.elements, c));
+    let shared = match computes {
+        Some(c) => Option::Some(shared_element(&origin, &operation.operands, &scope.elements, c)),
+        null => null,
+    };
     let computed = || shared.unwrap();
     let broadcast = |a: &Shape, b: &Shape, scope: &mut Checked| at_node(
         &origin,

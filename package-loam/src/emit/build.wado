@@ -238,7 +238,7 @@ fn computed_call(
 ) -> Result<String, EmitError> {
     let call = match lifted_call(&operation, &op, &checked, &exprs, &mut symbols)? {
         Some(lifted) => lifted,
-        null => typed_call(&operation, &op, &Tensors { checked: checked, exprs: exprs }, &mut symbols)?,
+        null => typed_call(&operation, &op, &Tensors::of(&operation, &checked, &exprs, &Lifted {}), &mut symbols)?,
     };
     return Result::Ok(bound_to(&operation.results[0], call, &names, &mut exprs));
 }
@@ -290,7 +290,7 @@ fn lifted_call(
     return Result::Ok(Option::Some(typed_call(
         &operation,
         &op,
-        &Tensors { checked: checked, exprs: exprs, lifted },
+        &Tensors::of(&operation, &checked, &exprs, &lifted),
         &mut symbols,
     )?));
 }
