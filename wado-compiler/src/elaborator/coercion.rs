@@ -437,8 +437,17 @@ fn holds_byte_literal(expr: &Expr) -> bool {
 /// the type of its operands: a comparison's is `bool`, which types neither
 /// side of `b'\n' == 10`.
 pub(super) fn is_numeric_literal_target(tt: &TypeTable, target: TypeId) -> bool {
-    // `i128` / `u128` are structs, which no primitive test sees.
-    is_primitive_literal_target(tt, target) || tt.wide_int_item(target).is_some()
+    // `i128`, `u128` and `NumberLiteral` are structs, which no primitive test
+    // sees.
+    is_primitive_literal_target(tt, target)
+        || tt.wide_int_item(target).is_some()
+        || tt.is_number_literal(target)
+}
+
+/// Whether a literal written with a `.` or an exponent can be `target`, as
+/// argument selection and a cast ask.
+pub(super) fn is_float_literal_target(tt: &TypeTable, target: TypeId) -> bool {
+    tt.is_float(target) || tt.is_half(target) || tt.is_number_literal(target)
 }
 
 /// Whether `operand` is a primitive a numeric literal can be. A literal beside
@@ -547,8 +556,7 @@ pub(super) fn range_endpoint_order(
 impl<H: CompilerHost> Elaborator<'_, H> {
     /// Coerce a numeric literal (or negated numeric literal) to the
     /// expected integer / float / i128 / u128 type, or to `NumberLiteral`, its
-    /// own. On success records
-    /// the coercion *and* the resolved expression types at every visited
+    /// own. On success records the coercion *and* the resolved expression types at every visited
     /// AST id (the outer literal, plus the inner literal for the
     /// `-NUM` shape) so callers that bypass [`Self::resolve_expr`]
     /// (e.g. [`Self::recoerce_literal_args`] after post-inference
@@ -581,16 +589,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         target_type: TypeId,
     ) -> Option<TypeId> {
         let NumericLiteral { kind, lit, neg } = literal;
-        // Its own type, which any literal has whatever its value.
-        if (self.tysys.type_table.borrow())
-            .is_compiler_item_type(target_type, CompilerItem::NumberLiteral)
-        {
-            return Some(target_type);
-        }
         // The same set of targets the three dispatches below cover, named once
         // so the ordering walks can ask the question without running this.
         if !is_numeric_literal_target(&self.tysys.type_table.borrow(), target_type) {
             return None;
+        }
+        // It holds the text, so no value is out of its range.
+        if (self.tysys.type_table.borrow()).is_number_literal(target_type) {
+            return Some(target_type);
         }
         // A range or parse complaint about a negated literal points at the `-`
         // too; only the raw parse failure stays on the literal alone.

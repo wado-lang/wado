@@ -8538,8 +8538,7 @@ impl<'a> Reify<'a> {
             return None;
         }
         let target_type = choice.target_type;
-        let is_number_literal = (self.tysys.type_table.borrow())
-            .is_compiler_item_type(target_type, CompilerItem::NumberLiteral);
+        let is_number_literal = (self.tysys.type_table.borrow()).is_number_literal(target_type);
         let wide = self.tysys.type_table.borrow().wide_int_item(target_type);
         if !is_number_literal && wide.is_none() {
             return None;
@@ -8557,7 +8556,7 @@ impl<'a> Reify<'a> {
         };
 
         let Some(item) = wide else {
-            let text = number_literal_text(&repr, negated);
+            let text = number_literal_text(&repr, negated)?;
             return Some(self.number_literal(text, target_type, expr.span()));
         };
 
@@ -8582,8 +8581,8 @@ impl<'a> Reify<'a> {
     fn number_literal(&self, text: String, type_id: TypeId, span: Span) -> TirExpr {
         let mut tt = self.tysys.type_table.borrow_mut();
         let string_type = tt.make_compiler_struct(CompilerItem::String);
-        let (struct_name, _) =
-            (tt.nominal_head(type_id)).expect("`NumberLiteral` is a declared struct");
+        let (struct_name, _) = (tt.nominal_head(tt.representation_head(type_id)))
+            .expect("`NumberLiteral` is a declared struct");
         TirExpr::new(
             TirExprKind::StructLiteral {
                 struct_type: type_id,

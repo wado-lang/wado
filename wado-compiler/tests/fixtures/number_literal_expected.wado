@@ -1,0 +1,64 @@
+// Each place that hands a numeric literal an expected type gives it a
+// `NumberLiteral` where that is the type.
+
+fn text(literal: NumberLiteral) -> String {
+    return literal.as_str_slice().to_string();
+}
+
+fn same<T>(value: T) -> T {
+    return value;
+}
+
+struct Log { lines: List<String> }
+
+impl Log {
+    fn add(&mut self, literal: NumberLiteral) {
+        self.lines.push(text(literal));
+    }
+}
+
+test "a method's argument" {
+    let mut literals: List<NumberLiteral> = [];
+    literals.push(0x2A);
+    literals.push(-1.50);
+    assert text(literals[0]) == "42" && text(literals[1]) == "-1.50";
+
+    let mut log = Log { lines: [] };
+    log.add(7);
+    assert log.lines[0] == "7";
+
+    let none: Option<NumberLiteral> = null;
+    assert text(none.unwrap_or(1e3)) == "1e3";
+}
+
+test "a generic call's argument, by the result" {
+    let whole: NumberLiteral = same(42);
+    let fraction: NumberLiteral = same(4.20);
+    assert text(whole) == "42" && text(fraction) == "4.20";
+}
+
+type Amount = NumberLiteral;
+
+test "a newtype" {
+    let amount: Amount = 0x10;
+    assert text(amount as NumberLiteral) == "16" && text(16.0 as Amount as NumberLiteral) == "16.0";
+}
+
+struct Parsed { from: String }
+
+impl From<NumberLiteral> for Parsed {
+    fn from(value: NumberLiteral) -> Self { return Parsed { from: `literal ${text(value)}` }; }
+}
+
+impl From<String> for Parsed {
+    fn from(value: String) -> Self { return Parsed { from: `string ${value}` }; }
+}
+
+test "a static call's argument" {
+    assert Parsed::from(42).from == "literal 42";
+    assert Parsed::from(4.20).from == "literal 4.20";
+    assert Parsed::from("42").from == "string 42";
+    // `u16` converts a `u8` too, which takes the literal at compile time.
+    assert u16::from(3) == 3;
+    assert i16::from(1.0) == 1;
+}

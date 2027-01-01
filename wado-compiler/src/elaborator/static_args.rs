@@ -1038,6 +1038,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ControlFlow::Continue(Some(resolved.args))
     }
 
+    /// Drop a candidate taking a numeric literal as a `NumberLiteral` where
+    /// another takes it as a number. The literal converts at compile time for
+    /// the other, and only when the program runs for this one.
+    fn prefer_converted_literals(&self, admitted: &mut Vec<ArgCandidate>, classes: &[ArgClass]) {
+        let table = self.tysys.type_table.borrow();
+        let unconverted = |c: &ArgCandidate| {
+            (c.params.iter().zip(classes))
+                .any(|(&param, class)| class.leaves_width_open() && table.is_number_literal(param))
+        };
+        if !admitted.iter().all(unconverted) {
+            admitted.retain(|c| !unconverted(c));
+        }
+    }
+
     /// The argument preselect over `candidates`: `Selected` and
     /// `Ambiguous` short-circuit resolution, so it decides calls. It must run
     /// *before* the argument is elaborated — the expected type shaping a literal
@@ -1059,6 +1073,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(expected) = expected_return {
             self.narrow_to_expected_return(&mut admitted, expected, |c| c.return_type);
         }
+        self.prefer_converted_literals(&mut admitted, classes);
         // Impls agreeing on a parameter list shape the arguments alike, so
         // what is left to choose among is the lists.
         retain_one_per_param_list(&mut admitted);

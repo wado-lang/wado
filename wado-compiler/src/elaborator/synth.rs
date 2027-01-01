@@ -15,7 +15,7 @@ use crate::type_table::TypeTable;
 
 use super::Elaborator;
 use super::callee::CalleeRef;
-use super::coercion::{PendingLiterals, is_primitive_literal_target};
+use super::coercion::{PendingLiterals, is_float_literal_target, is_numeric_literal_target};
 use super::infer::{infer_var_answers, unify};
 use super::named_method::{MethodAnswer, MethodAsk};
 use super::stmt::collect_ast_pattern_binding_ids;
@@ -520,7 +520,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     || tt.fq_base_type_name(tt.representation_head(param)) == *head
             }
             ArgClass::IntLit => {
-                if is_primitive_literal_target(&tt, param) || tt.is_wide_int(param) {
+                if is_numeric_literal_target(&tt, param) {
                     return true;
                 }
                 drop(tt);
@@ -529,7 +529,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     || self.literal_converts_to(TypeTable::U8, param)
             }
             ArgClass::FloatLit => {
-                if tt.is_float(param) || tt.is_half(param) {
+                if is_float_literal_target(&tt, param) {
                     return true;
                 }
                 drop(tt);

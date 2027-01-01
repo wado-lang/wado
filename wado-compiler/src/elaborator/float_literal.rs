@@ -164,16 +164,17 @@ pub(crate) fn float_literal_bits(
 
 /// The text a `NumberLiteral` holds for the unsigned literal `repr`, negated
 /// where `negated`. An integer is its value in decimal, and any other literal its
-/// own spelling.
-pub(crate) fn number_literal_text(repr: &str, negated: bool) -> String {
+/// own spelling. `None` for a literal the lexer reported, whose digits are not
+/// its radix's.
+pub(crate) fn number_literal_text(repr: &str, negated: bool) -> Option<String> {
     let clean = normalize_numeric_literal(repr);
     let text = if defaults_to_float(repr) {
         clean
     } else {
         let (digits, radix) = radix_digits(&clean).unwrap_or((&clean, 10));
-        radix_to_decimal(digits, radix).expect("the lexer admits only digits of the radix")
+        radix_to_decimal(digits, radix)?
     };
-    if negated { format!("-{text}") } else { text }
+    Some(if negated { format!("-{text}") } else { text })
 }
 
 /// The digits of a normalized literal written with a radix prefix, and the

@@ -4763,6 +4763,9 @@ spelling, so `1.50` and `1.5` stay apart.
 
 A type takes a literal by implementing `From<NumberLiteral>`.
 
+It derives no trait, `Eq` and `Ord` among them: texts compare as no number
+does. Convert the literals to one type and compare those.
+
 _Fields are private._
 
 #### `pub fn as_str_slice(&self) -> StrSlice`

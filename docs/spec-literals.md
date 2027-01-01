@@ -487,6 +487,21 @@ number, `1.0` included. The conversion traps on a value the type cannot hold: a
 fraction at an integer, an integer out of range, or a float that rounds past the
 largest finite value.
 
+> Not yet implemented: `let x: i32 = 1.0` is a compile error, though `i32::from`
+> takes a `NumberLiteral` of `1.0`.
+
+A `NumberLiteral` derives no `Eq`, `Ord`, `Hash`, `Serialize` or `Deserialize`.
+The texts `9` and `10`, or `1` and `1.0`, compare as no number does. Convert both
+to one type and compare those:
+
+<!-- {"fixture":"error_number_literal_comparison.wado"} -->
+
+```wado
+let a: NumberLiteral = 9;
+let b: NumberLiteral = 10;
+a < b;                       // compile error: operator `<` cannot be applied to type `NumberLiteral`
+```
+
 Rationale: [WEP: The Type of a Numeric Literal](./wep-2027-01-01-numeric-literal-types.md).
 
 ## String Literals

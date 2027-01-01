@@ -255,6 +255,26 @@ fn disabling_unused_diagnostics_keeps_the_other_lints() {
     });
 }
 
+/// A half-typed radix literal where a `NumberLiteral` is expected is the lexer's
+/// error, not a text to build.
+#[test]
+fn malformed_literal_at_a_number_literal_is_reported() {
+    futures::executor::block_on(async {
+        for (literal, error) in [("0x", "hex digit"), ("0b12", "invalid digit")] {
+            let source =
+                format!("export fn run() {{\n    let _n: NumberLiteral = {literal};\n}}\n");
+            let host = in_memory_host(&[]);
+            let mut engine = Engine::new();
+            engine.open_document("file:///work/literal.wado", source);
+            let diags = (engine.diagnostics("file:///work/literal.wado", &host)).await;
+            assert!(
+                diags.iter().any(|d| d.message.contains(error)),
+                "`{literal}` must be reported, got {diags:#?}"
+            );
+        }
+    });
+}
+
 /// A bundled module opened as the entry document is clean. Each carries
 /// `#![no_prelude]` (gating the prelude-collision check against the types it
 /// itself supplies) and `#![stdlib(...)]`, which pins the entry's

@@ -1895,15 +1895,17 @@ impl SolverBridge {
             derive(program, copyable, &unrestricted);
         }
         // Two `Shared` compare as neither what they hold nor whether they are
-        // one: the program says which.
-        let shared = (table.compiler_item_def(CompilerItem::Shared))
-            .and_then(|def| lowering.known_type(&DeclKey::Def(def)));
-        let is_shared = |decl: &Declaration| Some(decl.id) == shared;
-        declarations.retain(|decl| !is_shared(decl));
+        // one: the program says which. Two `NumberLiteral` compare as no number
+        // does, since each holds its text.
+        let underived = [CompilerItem::Shared, CompilerItem::NumberLiteral].map(|item| {
+            (table.compiler_item_def(item)).and_then(|def| lowering.known_type(&DeclKey::Def(def)))
+        });
+        let is_underived = |decl: &Declaration| underived.contains(&Some(decl.id));
+        declarations.retain(|decl| !is_underived(decl));
         let handles_from = declarations.len() - handle_count;
         let beneath: Vec<Declaration> = (program.declarations.beneath())
             .map(|(_, decl)| decl)
-            .filter(|decl| !is_shared(decl))
+            .filter(|decl| !is_underived(decl))
             .cloned()
             .collect();
         let traits: Vec<(CompilerItem, TraitDeclId)> = Self::DERIVED

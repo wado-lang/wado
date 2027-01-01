@@ -2390,6 +2390,17 @@ impl TypeTable {
             .filter(|item| matches!(item, CompilerItem::I128 | CompilerItem::U128))
     }
 
+    /// Whether `type_id` is stored as a `NumberLiteral`, newtypes of it
+    /// included.
+    #[must_use]
+    pub fn is_number_literal(&self, type_id: TypeId) -> bool {
+        matches!(
+            self.get(self.representation_head(type_id)),
+            ResolvedType::Struct { def, .. }
+                if self.is_compiler_struct(*def, CompilerItem::NumberLiteral)
+        )
+    }
+
     /// Which compiler item declares the type `def`; `None` for a trait.
     #[must_use]
     pub fn compiler_type_item(&self, def: DefId) -> Option<CompilerItem> {

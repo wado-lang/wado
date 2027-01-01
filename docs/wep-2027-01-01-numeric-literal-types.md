@@ -122,6 +122,10 @@ It is a `struct` because a newtype over `String` would let text and numbers mix.
 A string literal takes any newtype over `String`, so `i32::from("abc")` would
 compile. A newtype converts to its base, so `let s: String = 42` would too.
 
+It derives no `Eq`, `Ord`, `Hash`, `Serialize` or `Deserialize`. The text `9`
+sorts after `10`, and `1` differs from `1.0`, so a derived comparison would be
+wrong about the numbers. Swift's `StaticBigInt` has none either.
+
 There is one type and not one for integers and one for floats, because the
 spelling does not say what a literal can be: `1e10` is a whole number. What a
 literal can be is the target's to say.
@@ -259,7 +263,8 @@ Each step writes its rules into the specification in the same change.
 
 - [x] The prelude has `NumberLiteral`, which a literal is where one is expected,
   and every built-in number type implements `From` for it. The agreement test
-  passes.
+  passes. A written `T::from(lit)` still prefers an impl for a number, which
+  converts the literal at compile time.
 - [ ] `from_str` and `from_str_lenient` on a float type are an `Err` past the
   type's range. Each caller that reads an infinity from them builds it itself,
   as Jade's `Number` does for a number past `f64`.

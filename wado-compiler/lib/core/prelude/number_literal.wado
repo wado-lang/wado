@@ -23,6 +23,9 @@ use { panic } from "core:rt";
 /// spelling, so `1.50` and `1.5` stay apart.
 ///
 /// A type takes a literal by implementing `From<NumberLiteral>`.
+///
+/// It derives no trait, `Eq` and `Ord` among them: texts compare as no number
+/// does. Convert the literals to one type and compare those.
 #[compiler_item("number_literal")]
 pub struct NumberLiteral {
     text: String,

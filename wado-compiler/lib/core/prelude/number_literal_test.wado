@@ -34,6 +34,18 @@ test "every i8 and u8 is what the compiler makes of its literal" {
     }
 }
 
+test "every width converts" {
+    let literal: NumberLiteral = 100;
+    assert i16::from(literal) == 100 && u16::from(literal) == 100;
+    assert i32::from(literal) == 100 && u32::from(literal) == 100;
+    assert i64::from(literal) == 100 && u64::from(literal) == 100;
+    assert i128::from(literal) == 100 && u128::from(literal) == 100;
+    assert f16::from(literal) == 100.0 && bf16::from(literal) == 100.0;
+    assert f32::from(literal) == 100.0 && f64::from(literal) == 100.0;
+    let negative: NumberLiteral = -100;
+    assert f16::from(negative) == -100.0 && f64::from(negative) == -100.0;
+}
+
 test "a whole number is an integer however it is written" {
     let ten: NumberLiteral = 1.0e1;
     assert i32::from(ten) == 10;
@@ -43,6 +55,12 @@ test "a whole number is an integer however it is written" {
     assert i8::from(negative) == -125;
     let zero: NumberLiteral = 0.0e99999999999;
     assert u64::from(zero) == 0;
+}
+
+#[expect_trap]
+test "an exponent below i32 leaves a fraction" {
+    let literal: NumberLiteral = 1e-99999999999;
+    i32::from(literal);
 }
 
 #[expect_trap]
