@@ -1,6 +1,8 @@
-// NIST's own vectors, those whose lengths are whole bytes.
+// NIST's own vectors. They judge the specification's algorithms as printed, and
+// the package where the lengths are whole bytes.
 
 use { AsconAead128Key } from "../src/lib.wado";
+use { bits_of, bytes_of, decrypt, encrypt, xor } from "./conformance/sp800_232.wado";
 use { from_hex } from "./hex.wado";
 use { from_string } from "core:json";
 
@@ -28,50 +30,63 @@ struct Case {
     pt: String,
     ct: String,
     tag: String,
-    /// In bits, and not always whole bytes.
+    /// The lengths in bits.
+    ad_len: i32,
+    payload_len: i32,
     tag_len: i32,
 }
 
+#[timeout(seconds = 60)]
 test "every vector is judged as NIST judges it" {
     let vectors = from_string::<Vectors>(#include_str("./acvp/ascon_aead128.json")).unwrap();
-    let mut accepted = 0;
-    let mut refused = 0;
+    let mut judged = [0, 0];
+    let mut judged_by_package = [0, 0];
     for let group of &vectors.test_groups {
         for let case of &group.tests {
-            let key = AsconAead128Key::from_bytes(&from_hex(case.key)).unwrap();
-            let mut nonce = from_hex(case.nonce);
-            if group.supports_nonce_masking {
-                let mask = from_hex(case.second_key);
-                for let i of 0..<nonce.len() {
-                    nonce[i] ^= mask[i];
-                }
-            }
-            let ad = from_hex(case.ad);
-            let ct = from_hex(case.ct);
+            let key = from_hex(case.key);
+            let [ad, ct, pt] = [
+                from_hex(case.ad),
+                from_hex(case.ct),
+                from_hex(case.pt),
+            ];
 
-            let [plaintext, tag] = key.decrypt(&nonce, &ct, &ad);
-            let same = same_bits(&tag, &from_hex(case.tag), case.tag_len);
-            assert same == case.test_passed, `${case.tc_id}`;
-            if !same {
-                refused += 1;
+            let k = bits_of(&key, 128);
+            let mut n = bits_of(&from_hex(case.nonce), 128);
+            if group.supports_nonce_masking {
+                n = xor(&n, &bits_of(&from_hex(case.second_key), 128));
+            }
+            let a = bits_of(&ad, case.ad_len);
+            let c = bits_of(&ct, case.payload_len);
+            let p = bits_of(&pt, case.payload_len);
+            let t = bits_of(&from_hex(case.tag), case.tag_len);
+
+            let opened = decrypt(&k, &n, &a, &c, &t);
+            if case.test_passed {
+                assert opened == Option::Some(p), `${case.tc_id}`;
+                let [ciphertext, tag] = encrypt(&k, &n, &a, &p);
+                assert ciphertext == c && tag.slice(0, case.tag_len) == t.as_slice(), `${case.tc_id}`;
+                judged[0] += 1;
+            } else {
+                assert opened matches { null }, `${case.tc_id}`;
+                judged[1] += 1;
+            }
+
+            if case.ad_len % 8 != 0 || case.payload_len % 8 != 0 {
                 continue;
             }
-            assert plaintext == from_hex(case.pt), `${case.tc_id}`;
-            assert key.encrypt(&nonce, &plaintext, &ad) == [ct, tag], `${case.tc_id}`;
-            accepted += 1;
+            let package = AsconAead128Key::from_bytes(&key).unwrap();
+            let nonce = bytes_of(&n);
+            let [plaintext, tag] = package.decrypt(&nonce, &ct, &ad);
+            assert (bits_of(&tag, case.tag_len) == t) == case.test_passed, `${case.tc_id}`;
+            if case.test_passed {
+                assert plaintext == pt, `${case.tc_id}`;
+                assert package.encrypt(&nonce, &pt, &ad) == [ct, tag], `${case.tc_id}`;
+                judged_by_package[0] += 1;
+            } else {
+                judged_by_package[1] += 1;
+            }
         }
     }
-    assert [accepted, refused] == [11, 3];
-}
-
-/// Whether the first `bits` bits are the same. A byte's first bit is its least
-/// significant one (Appendix A.1).
-fn same_bits(a: &ByteList, b: &ByteList, bits: i32) -> bool {
-    for let i of 0..<bits {
-        let shift = (i % 8) as u8;
-        if (a[i / 8] ^ b[i / 8]) >> shift & 1 != 0 {
-            return false;
-        }
-    }
-    return true;
+    assert judged == [34, 8];
+    assert judged_by_package == [11, 3];
 }

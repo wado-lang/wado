@@ -18,9 +18,15 @@ the PDF where one matters.
 
 No other implementation is read.
 
-`tests/acvp/ascon_aead128.json` holds the cases of NIST's `internalProjection.json`
-whose payload and associated data are whole bytes, each unchanged, from
+`tests/conformance/sp800_232.wado` is the specification's algorithms as printed, on
+bit strings. NIST's vectors judge it, and it judges the package. It changes only
+with the specification, never to agree with `src/`.
+
+`tests/acvp/ascon_aead128.json` holds cases of NIST's `internalProjection.json`,
+each unchanged, from
 <https://github.com/usnistgov/ACVP-Server/tree/master/gen-val/json-files/Ascon-AEAD128-SP800-232>.
+They are those whose payload and associated data are whole bytes, and those where
+the two are at most 8000 bits together.
 
 Nothing branches on a secret or indexes by one. A change that would says why the
 value is public.

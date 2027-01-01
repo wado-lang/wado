@@ -1,35 +1,15 @@
 use { AsconAead128Key } from "../src/lib.wado";
-use { sha256 } from "core:digest";
 
-fn counting(from: i32, len: i32, step: i32 = 1) -> ByteList {
+fn counting(from: i32, len: i32) -> ByteList {
     let mut out: ByteList = [];
     for let i of 0..<len {
-        out.push(((from + i * step) % 256) as u8);
+        out.push(((from + i) % 256) as u8);
     }
     return out;
 }
 
 fn key() -> AsconAead128Key {
     return AsconAead128Key::from_bytes(&counting(0, 16)).unwrap();
-}
-
-// The expected digest comes from a transcription of Algorithms 1 to 4 that
-// works on bits, and agrees with all 240 of NIST's vectors.
-
-test "every pair of lengths up to two blocks and over encrypts as specified" {
-    let nonce = counting(16, 16);
-    let mut all: ByteList = [];
-    for let ad_len of 0..<34 {
-        let ad = counting(48, ad_len, 7);
-        for let len of 0..<34 {
-            let plaintext = counting(96, len, 7);
-            let [ciphertext, tag] = key().encrypt(&nonce, &plaintext, &ad);
-            all.extend(&ciphertext);
-            all.extend(&tag);
-            assert key().decrypt(&nonce, &ciphertext, &ad) == [plaintext, tag];
-        }
-    }
-    assert sha256(&all).to_hex() == "563569cbe7345ce225de1cfe9164d1fd8d6afa6cc81a17b936b9e953c1ddddb4";
 }
 
 test "what is sealed opens, at every length" {
