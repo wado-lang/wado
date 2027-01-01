@@ -60,14 +60,22 @@ if [ -d "$UNITS" ]; then
         \( -name '*.dwo' -o -name '*.tmp*' \) -printf '%T@\t%p\n' | sort -n)
 fi
 
+# The fingerprint goes first: cargo trusts one that outlives its output, so a
+# hook stopped in between would leave a unit every later build fails on.
+evict_unit() {
+    rm -rf "$1/fingerprint"
+    rm -rf "$1"
+}
+
 # Next the units no build has read lately, such as an older rustc's or an older
 # dependency's, so that incremental state, which the next build reads, outlives
 # them. Cargo reads a unit's hash, the fingerprint file with no extension, each
-# time it judges the unit, and a `relatime` mount records that at most a day
-# late. The days count back from the last unit read, not from now: a machine
-# left alone for a week has not made everything stale.
+# time it judges the unit. A `relatime` mount records that at most a day late,
+# and a `noatime` one never. The days count back from the last unit read, not
+# from now, so time in which nothing was built makes nothing stale by itself.
 evicted_units=0
-if [ "$(avail)" -lt "$goal" ] && [ -d "$UNITS" ]; then
+if [ "$(avail)" -lt "$goal" ] && [ -d "$UNITS" ] &&
+    [[ ,$(findmnt -no OPTIONS -T "$UNITS"), != *,noatime,* ]]; then
     idle=()
     oldest_kept=
     while IFS=$'\t' read -r read_at hash; do
@@ -79,7 +87,7 @@ if [ "$(avail)" -lt "$goal" ] && [ -d "$UNITS" ]; then
         ! -name '*.json' -printf '%A@\t%p\n' | sort -rn)
     for ((i = ${#idle[@]} - 1; i >= 0; i--)); do
         [ "$(avail)" -lt "$goal" ] || break
-        rm -rf "${idle[i]}"
+        evict_unit "${idle[i]}"
         evicted_units=$((evicted_units + 1))
     done
 fi
@@ -109,7 +117,7 @@ if [ "$(avail)" -lt "$goal" ] && [ -d "$UNITS" ] && ! pgrep -x cargo >/dev/null;
         [ "$(avail)" -lt "$goal" ] || break
         unit="${fingerprint%/fingerprint/*}"
         [ -z "$(find "$unit/out" -maxdepth 1 -type f -executable -links +1 -print -quit)" ] || continue
-        rm -rf "$unit"
+        evict_unit "$unit"
         evicted_bins=$((evicted_bins + 1))
     done < <(find "$UNITS" -mindepth 4 -maxdepth 4 \( -path '*/fingerprint/test-*' -o -path '*/fingerprint/bin-*' \) \
         ! -name '*.json' -mmin "+$BIN_MIN_AGE_MIN" -printf '%T@\t%p\n' | sort -n)

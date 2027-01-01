@@ -1,6 +1,6 @@
 // mise run test-hooks
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -49,10 +49,12 @@ function layout(root: string, files: Record<string, Entry>) {
 
 // Runs the hook over `files` with the free bytes `df` prints, a shell script
 // run in the target directory, and hands `check` the paths that are left.
+// `commands` are further scripts to put in place of what is on PATH.
 function collect(
   files: Record<string, Entry>,
   df: string,
   check: (at: (path: string) => boolean) => void,
+  commands: Record<string, string> = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "incremental-gc-"));
   const bin = mkdtempSync(join(tmpdir(), "incremental-gc-bin-"));
@@ -61,13 +63,18 @@ function collect(
   // The hook holds back while any cargo runs, which a test cannot rule out.
   command("pgrep", "exit 1");
   command("df", `cd '${root}'\n${df}`);
+  command("findmnt", "echo rw,relatime");
+  for (const [name, script] of Object.entries(commands)) {
+    command(name, script);
+  }
   try {
     layout(root, files);
     const { WADO_BIN_MIN_AGE_MIN: _, ...env } = process.env;
-    execFileSync(HOOK, {
+    const { status, signal, stderr } = spawnSync(HOOK, {
       env: { ...env, PATH: `${bin}:${process.env.PATH}`, CARGO_TARGET_DIR: root },
-      stdio: ["ignore", "ignore", "pipe"],
+      encoding: "utf8",
     });
+    assert.ok(status === 0 || signal === "SIGTERM", stderr);
     check((path) => existsSync(join(root, "debug", path)));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -133,6 +140,43 @@ test("a unit goes once no build has read it for two days of use", () => {
     },
   );
 });
+
+test("where the mount records no reads, an old unit is not taken for an unread one", () => {
+  collect(
+    {
+      "build/num/new/fingerprint/lib-num": {},
+      "build/num/old/fingerprint/lib-num": { hoursOld: 900 },
+    },
+    "echo 0",
+    (at) => assert.ok(at("build/num/old")),
+    { findmnt: "echo rw,noatime" },
+  );
+});
+
+for (const [kind, files] of Object.entries({
+  "an unread unit": {
+    "build/num/used/fingerprint/lib-num": {},
+    "build/num/gone/fingerprint/run-build-script-build-script-build": { hoursOld: 49 },
+    "build/num/gone/out/bindings.rs": { hoursOld: 49 },
+  },
+  "a stale executable": {
+    "build/num/gone/fingerprint/test-lib-num": { hoursOld: 2 },
+    "build/num/gone/out/num": { executable: true, hoursOld: 2 },
+  },
+})) {
+  test(`stopped while deleting ${kind}, the hook leaves no fingerprint without its output`, () => {
+    const check = (at: (path: string) => boolean) =>
+      assert.ok(at("build/num/gone/out") || !at("build/num/gone/fingerprint"));
+    // The first deletion gets through out/ where it holds one, and no further.
+    const rm = [
+      "for path; do :; done",
+      '[ ! -d "$path/out" ] || path="$path/out"',
+      '/bin/rm -rf "$path"',
+      "kill $PPID",
+    ];
+    collect(files, "echo 0", check, { rm: rm.join("\n") });
+  });
+}
 
 test("an unread unit goes before incremental state", () => {
   collect(
