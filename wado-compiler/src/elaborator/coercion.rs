@@ -560,11 +560,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Option<TypeId> {
         let literal = classify_numeric_literal(expr)?;
         let coerced = self.try_coerce_numeric_literal_inner(literal, target_type)?;
-        if !self.logger.is_quiet() {
-            self.infer_holes
-                .default_out_of_range
-                .shift_remove(&expr.id());
-        }
         self.record_coercion(expr.id(), CoercionKind::NumericLiteral, target_type);
         self.record_expression_type(expr.id(), target_type);
         // `-NUM` consumes both the outer Unary node and the inner Literal
