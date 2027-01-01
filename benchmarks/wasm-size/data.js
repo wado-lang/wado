@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798761435530,
+  "lastUpdate": 1798763833143,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -108693,6 +108693,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/1218d390dcf8c111c88058b409c69a42320a933d"
         },
         "date": 1798761434726,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30042,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341433,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "45b53f8b4ced1e08d4b630b3319a72fe2c68fc6a",
+          "message": "Merge pull request #3455 from wado-lang/gfx/amazing-cray-0k5p00\n\nperf(ci): the slowest test job after a compiler change is projected to end within 31 minutes, not 35",
+          "timestamp": "2026-12-31T23:29:17Z",
+          "tree_id": "ab2c16e1ae0a35027cb3e605eb43b9ae4b4050fd",
+          "url": "https://github.com/wado-lang/wado/commit/45b53f8b4ced1e08d4b630b3319a72fe2c68fc6a"
+        },
+        "date": 1798763832096,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
