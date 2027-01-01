@@ -17,21 +17,28 @@ import { test } from "node:test";
 
 const HOOK = join(import.meta.dirname, "incremental-gc.sh");
 
-type Entry = { executable?: boolean; hoursOld?: number; linkedFrom?: string };
+// A file was last read when it was written unless `hoursUnread` says otherwise.
+type Entry = {
+  executable?: boolean;
+  hoursOld?: number;
+  hoursUnread?: number;
+  linkedFrom?: string;
+};
 
 // A target directory in cargo's build-dir layout: each unit in
 // `debug/build/<package>/<hash>/`, its outputs in `out/` and its fingerprint in
 // `fingerprint/`, named for what the unit is.
 function layout(root: string, files: Record<string, Entry>) {
-  for (const [path, { executable = false, hoursOld = 0, linkedFrom }] of Object.entries(files)) {
+  const hoursAgo = (hours: number) => Date.now() / 1000 - hours * 3600;
+  for (const [path, entry] of Object.entries(files)) {
+    const { executable = false, hoursOld = 0, hoursUnread = hoursOld, linkedFrom } = entry;
     const full = join(root, "debug", path);
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, "");
     if (executable) {
       chmodSync(full, 0o755);
     }
-    const when = Date.now() / 1000 - hoursOld * 3600;
-    utimesSync(full, when, when);
+    utimesSync(full, hoursAgo(hoursUnread), hoursAgo(hoursOld));
     if (linkedFrom !== undefined) {
       const link = join(root, "debug", linkedFrom);
       mkdirSync(dirname(link), { recursive: true });
@@ -40,13 +47,37 @@ function layout(root: string, files: Record<string, Entry>) {
   }
 }
 
-test("below the floor, the hook spends what a build can make again and nothing it reads", () => {
+// Runs the hook over `files` with the free bytes `df` prints, a shell script
+// run in the target directory, and hands `check` the paths that are left.
+function collect(
+  files: Record<string, Entry>,
+  df: string,
+  check: (at: (path: string) => boolean) => void,
+) {
   const root = mkdtempSync(join(tmpdir(), "incremental-gc-"));
-  // The hook holds back while any cargo runs, which a test cannot rule out.
   const bin = mkdtempSync(join(tmpdir(), "incremental-gc-bin-"));
-  writeFileSync(join(bin, "pgrep"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const command = (name: string, script: string) =>
+    writeFileSync(join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  // The hook holds back while any cargo runs, which a test cannot rule out.
+  command("pgrep", "exit 1");
+  command("df", `cd '${root}'\n${df}`);
   try {
-    layout(root, {
+    layout(root, files);
+    const { WADO_BIN_MIN_AGE_MIN: _, ...env } = process.env;
+    execFileSync(HOOK, {
+      env: { ...env, PATH: `${bin}:${process.env.PATH}`, CARGO_TARGET_DIR: root },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    check((path) => existsSync(join(root, "debug", path)));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+  }
+}
+
+test("below the floor, the hook spends what a build can make again and nothing it reads", () => {
+  collect(
+    {
       "incremental/wado-abc/s-1/dep-graph.bin": {},
       // Sorted first, a unit with no out/ must not end the walk.
       "build/aaa/0000/fingerprint/lib-aaa": {},
@@ -64,35 +95,57 @@ test("below the floor, the hook spends what a build can make again and nothing i
       "build/cli/5555/out/wado": { executable: true, hoursOld: 2 },
       "build/cli/6666/fingerprint/bin-wado": { hoursOld: 2 },
       "build/cli/6666/out/wado": { executable: true, hoursOld: 2, linkedFrom: "wado" },
-    });
-    const { WADO_BIN_MIN_AGE_MIN: _, ...env } = process.env;
-    execFileSync(HOOK, {
-      env: {
-        ...env,
-        PATH: `${bin}:${process.env.PATH}`,
-        CARGO_TARGET_DIR: root,
-        // Every byte free is below this floor, so the hook spends all it may.
-        WADO_DISK_FLOOR_GB: String(1 << 30),
-        WADO_DISK_MARGIN_GB: "0",
-      },
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    const at = (path: string) => existsSync(join(root, "debug", path));
+    },
+    "echo 0",
+    (at) => {
+      assert.ok(!at("incremental/wado-abc"), "incremental state is spent");
+      assert.ok(!at("build/num/1111/out/num-1111.0a.rcgu.dwo"), "split DWARF is spent");
+      assert.ok(
+        at("build/num/1111/out/num-1111.0b.rcgu.dwo"),
+        "split DWARF incremental/ also holds frees nothing, so it stays",
+      );
+      assert.ok(at("build/num/1111/out/libnum-1111.rlib"), "a library stays");
+      assert.ok(at("build/num/2222/out/bindings.tmp.rs"), "a build script's output stays");
+      assert.ok(!at("build/e2e/3333"), "a stale test unit goes whole, fingerprint included");
+      assert.ok(at("build/e2e/4444/out/e2e-4444"), "a test binary the current build made stays");
+      assert.ok(!at("build/cli/5555"), "a binary no longer linked from debug/ goes");
+      assert.ok(at("build/cli/6666/out/wado"), "the binary debug/ links stays");
+    },
+  );
+});
 
-    assert.ok(!at("incremental/wado-abc"), "incremental state is spent");
-    assert.ok(!at("build/num/1111/out/num-1111.0a.rcgu.dwo"), "split DWARF is spent");
-    assert.ok(
-      at("build/num/1111/out/num-1111.0b.rcgu.dwo"),
-      "split DWARF incremental/ also holds frees nothing, so it stays",
-    );
-    assert.ok(at("build/num/1111/out/libnum-1111.rlib"), "a library stays");
-    assert.ok(at("build/num/2222/out/bindings.tmp.rs"), "a build script's output stays");
-    assert.ok(!at("build/e2e/3333"), "a stale test unit goes whole, fingerprint included");
-    assert.ok(at("build/e2e/4444/out/e2e-4444"), "a test binary the current build made stays");
-    assert.ok(!at("build/cli/5555"), "a binary no longer linked from debug/ goes");
-    assert.ok(at("build/cli/6666/out/wado"), "the binary debug/ links stays");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-    rmSync(bin, { recursive: true, force: true });
-  }
+test("a unit goes once no build has read it for two days of use", () => {
+  collect(
+    {
+      // The target directory itself has lain untouched for ten days.
+      "build/num/last/fingerprint/lib-num": { hoursOld: 900, hoursUnread: 240 },
+      "build/num/used/fingerprint/lib-num": { hoursOld: 900, hoursUnread: 240 + 47 },
+      "build/num/unread/fingerprint/lib-num": { hoursOld: 900, hoursUnread: 240 + 49 },
+      // Cargo judges a unit by its hash alone: a tool may have read the rest.
+      "build/num/unread/fingerprint/lib-num.json": { hoursOld: 900, hoursUnread: 0 },
+      "build/num/unread/out/libnum.rlib": { hoursOld: 900, hoursUnread: 0 },
+    },
+    "echo 0",
+    (at) => {
+      assert.ok(at("build/num/last"), "the last unit read stays");
+      assert.ok(at("build/num/used"), "one read within two days of it stays");
+      assert.ok(!at("build/num/unread"), "one unread for longer goes whole");
+    },
+  );
+});
+
+test("an unread unit goes before incremental state", () => {
+  collect(
+    {
+      "incremental/wado-abc/s-1/dep-graph.bin": {},
+      "build/num/used/fingerprint/lib-num": {},
+      "build/num/unread/fingerprint/lib-num": { hoursOld: 49 },
+    },
+    // The disk is full for as long as the unread unit is there.
+    "if [ -e debug/build/num/unread ]; then echo 0; else echo 99999999999999; fi",
+    (at) => {
+      assert.ok(!at("build/num/unread"), "the unit goes");
+      assert.ok(at("incremental/wado-abc"), "which frees enough, so incremental state stays");
+    },
+  );
 });

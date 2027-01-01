@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # PreToolUse hook for the Bash tool: nothing else bounds target/, so once free
-# space falls below the floor, spend rebuildable output least-recently-used
-# first -- incremental state, then stale test and binary executables.
+# space falls below the floor, spend rebuildable output, what the next build
+# misses least first: debris, units no build reads any more, incremental state,
+# then stale test and binary executables. Each kind goes oldest first.
 #
 # Cargo keeps each unit in build/<package>/<hash>/: its outputs in out/, its
 # fingerprint in fingerprint/, named for what the unit is (lib-*, test-*,
@@ -13,6 +14,7 @@ FLOOR_GB=${WADO_DISK_FLOOR_GB:-12}
 MARGIN_GB=${WADO_DISK_MARGIN_GB:-5}
 # Below this age a binary is likely the current build's own output.
 BIN_MIN_AGE_MIN=${WADO_BIN_MIN_AGE_MIN:-60}
+UNIT_IDLE_DAYS=2
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target}"
 INCREMENTAL="$TARGET_DIR/debug/incremental"
@@ -58,6 +60,30 @@ if [ -d "$UNITS" ]; then
         \( -name '*.dwo' -o -name '*.tmp*' \) -printf '%T@\t%p\n' | sort -n)
 fi
 
+# Next the units no build has read lately, such as an older rustc's or an older
+# dependency's, so that incremental state, which the next build reads, outlives
+# them. Cargo reads a unit's hash, the fingerprint file with no extension, each
+# time it judges the unit, and a `relatime` mount records that at most a day
+# late. The days count back from the last unit read, not from now: a machine
+# left alone for a week has not made everything stale.
+evicted_units=0
+if [ "$(avail)" -lt "$goal" ] && [ -d "$UNITS" ]; then
+    idle=()
+    oldest_kept=
+    while IFS=$'\t' read -r read_at hash; do
+        : "${oldest_kept:=$((${read_at%.*} - UNIT_IDLE_DAYS * 86400))}"
+        [ "${read_at%.*}" -ge "$oldest_kept" ] || idle+=("${hash%/fingerprint/*}")
+    done < <(find "$UNITS" -mindepth 4 -maxdepth 4 \
+        \( -path '*/fingerprint/lib-*' -o -path '*/fingerprint/bin-*' -o -path '*/fingerprint/test-*' \
+        -o -path '*/fingerprint/build-script-*' -o -path '*/fingerprint/run-build-script-*' \) \
+        ! -name '*.json' -printf '%A@\t%p\n' | sort -rn)
+    for ((i = ${#idle[@]} - 1; i >= 0; i--)); do
+        [ "$(avail)" -lt "$goal" ] || break
+        rm -rf "${idle[i]}"
+        evicted_units=$((evicted_units + 1))
+    done
+fi
+
 evicted_dirs=0
 if [ -d "$INCREMENTAL" ]; then
     while IFS=$'\t' read -r _ dir; do
@@ -89,9 +115,9 @@ if [ "$(avail)" -lt "$goal" ] && [ -d "$UNITS" ] && ! pgrep -x cargo >/dev/null;
         ! -name '*.json' -mmin "+$BIN_MIN_AGE_MIN" -printf '%T@\t%p\n' | sort -n)
 fi
 
-if [ "$evicted_debris" -gt 0 ] || [ "$evicted_dirs" -gt 0 ] || [ "$evicted_bins" -gt 0 ]; then
+if [ $((evicted_debris + evicted_units + evicted_dirs + evicted_bins)) -gt 0 ]; then
     echo "[incremental-gc] evicted $evicted_debris debug/scratch files," \
-        "$evicted_dirs crate dirs and $evicted_bins stale executables" \
+        "$evicted_units idle units, $evicted_dirs crate dirs and $evicted_bins stale executables" \
         "below the ${FLOOR_GB} GB floor; $(($(avail) / 1024 / 1024 / 1024)) GB free" >&2
 fi
 exit 0
