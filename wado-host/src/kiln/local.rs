@@ -18,7 +18,7 @@ use wado_compiler::{Code, CompilerHost, Diagnostic, EntryName, Severity};
 use super::driver::{
     GeneratorProvider, Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites,
     ResolvedGenerator, emit_counting_errors, generator_compile_options, generator_cycle,
-    harvest_invocations, merge_across_packages, run_generators, unrun,
+    generator_entry_name, harvest_invocations, merge_across_packages, run_generators, unrun,
 };
 use crate::sync::lock;
 use crate::{HostStubs, StubHost};
@@ -321,10 +321,7 @@ async fn compile_generator_source(
     host: &StubHost,
     chain: &[String],
 ) -> Result<ResolvedGenerator, ProviderError> {
-    let name = file.file_name().expect("a generator names a file");
-    let name = EntryName::of_host(Path::new(name)).map_err(|reason| ProviderError::Internal {
-        message: format!("kiln: generator `{path}`: {reason}"),
-    })?;
+    let name = generator_entry_name(file)?;
     let generator = Entry {
         file,
         source,

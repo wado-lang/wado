@@ -40,12 +40,6 @@ impl EntryName {
     }
 }
 
-impl From<WadoPath> for EntryName {
-    fn from(path: WadoPath) -> Self {
-        Self::File(path)
-    }
-}
-
 /// A name written in the toolchain's own source is a Wado path. Text from
 /// anywhere else is not `'static`, so it takes [`EntryName::of_host`] or a
 /// [`WadoPath`].

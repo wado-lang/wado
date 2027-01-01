@@ -1298,6 +1298,15 @@ pub fn merge_across_packages(
     }
 }
 
+/// What the compile of the generator at `file` calls its entry: its file name
+/// alone.
+pub fn generator_entry_name(file: &Path) -> Result<EntryName, ProviderError> {
+    let name = file.file_name().expect("a generator names a file");
+    EntryName::of_host(Path::new(name)).map_err(|reason| ProviderError::Internal {
+        message: format!("kiln: generator `{}`: {reason}", file.display()),
+    })
+}
+
 /// How every host compiles a generator, with `invocations` redirecting the
 /// generator's own Kiln imports.
 #[must_use]

@@ -79,7 +79,7 @@ use wado_host::atomic_write::write_atomic;
 use wado_host::fingerprint::{Input, hex32};
 use wado_host::kiln::driver::{
     GeneratorProvider, PipelineError, ProviderError, ResolvedGenerator, generator_compile_options,
-    generator_cycle,
+    generator_cycle, generator_entry_name,
 };
 use wado_host::sync::{joined, lock};
 
@@ -456,7 +456,7 @@ impl CliGeneratorProvider {
         // by its bare name — so anything else would let two copies of one
         // generator compile to different bytes under a single name. Imports
         // resolve against the host's base, not this string.
-        let embedded_name = bare_name(&abs)?;
+        let embedded_name = generator_entry_name(&abs)?;
         let path_str_for_index = path_str.clone();
         let entry_name = embedded_name.text().expect("a file is named").to_string();
         let entry_bytes = source_str.clone().into_bytes();
@@ -597,15 +597,6 @@ impl CliGeneratorProvider {
 
         Ok(generator)
     }
-}
-
-/// What the compile of the generator at `file` calls its entry: its file name
-/// alone.
-fn bare_name(file: &Path) -> Result<EntryName, ProviderError> {
-    let name = file.file_name().expect("a generator names a file");
-    EntryName::of_host(Path::new(name)).map_err(|reason| ProviderError::Internal {
-        message: format!("kiln: generator `{}`: {reason}", file.display()),
-    })
 }
 
 /// One generator's place in the chain being compiled, held for as long as its
@@ -1182,7 +1173,7 @@ impl CliGeneratorProvider {
         // once the module is what the current sources produce.
         let _entered = ActiveGenerator::enter(&self.active, &abs)?;
         let invocations = self
-            .nested_invocations(&abs, bare_name(&abs)?, &host)
+            .nested_invocations(&abs, generator_entry_name(&abs)?, &host)
             .await?;
         let shared = GeneratedTree::of(&self.manifest_root, &host).holds(&invocations);
         let reuses = reuses_compiles(self.no_cache, &self.developer);
