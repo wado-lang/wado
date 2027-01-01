@@ -14,7 +14,7 @@ fn spelled(plan: &Plan) -> List<String> {
         Some(p) => ` from ${p.root}`,
         null => "",
     };
-    return plan.launches.into_iter().map(|l| match l {
+    return plan.launches.to_list().into_iter().map(|l| match l {
         Node(id) => `node ${id}`,
         Kernel(k) => `kernel ${k.root}${from(&k)}`,
         Joined(ks) => `joined ${ks.into_iter().map(|k| `${k.root}`).collect().join(" ")}${from(&ks[0])}`,
@@ -106,7 +106,7 @@ test "a value read outside the kernel is written by a kernel of its own" {
         let gate = r.unary(Unary::Logistic, &x);
         let y = r.binary(Binary::Multiply, &x, &gate);
         let recorded = r.finished(if returned { [y.id, gate.id] } else { [y.id] });
-        let kernels = plan_of(&recorded).launches.into_iter().filter(|l| l matches { Kernel(_) }).count();
+        let kernels = plan_of(&recorded).launches.to_list().into_iter().filter(|l| l matches { Kernel(_) }).count();
         assert kernels == if returned { 2 } else { 1 };
     }
 }
@@ -253,7 +253,7 @@ test "a normalization only a launch's products read is their prologue" {
     assert launches.contains(&`joined ${q.id} ${k.id} from ${normal.id}`);
     assert launches.contains(&`paired ${gate.id} ${y.id} from ${other.id}`);
     assert !launches.contains(&`kernel ${normal.id}`) && !launches.contains(&`kernel ${other.id}`);
-    let Some(at) = plan.launches.position(&|l| l matches { Joined(_) }) else {
+    let Some(at) = plan.launches.to_list().position(&|l| l matches { Joined(_) }) else {
         unreachable();
     };
     let Joined(ks) = plan.launches[at] else {

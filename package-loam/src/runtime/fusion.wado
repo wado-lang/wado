@@ -8,11 +8,12 @@
 use { HashMap, HashSet } from "core:collections";
 use { Binary, Comparison, Unary } from "./hlo.wado";
 use { Operation, Recorded, RecordedNode, Region, constants, marked, reading_none } from "./recorded.wado";
+use { SharedList } from "./shared_list.wado";
 use { BinaryOp, CpuBackend, ElementKind, Expr, HalfFloat, Step, UnaryOp, element_count, operand } from "./tensor.wado";
 
 /// What a program runs for one region, in order, and the nodes it yields.
 pub struct Plan {
-    pub launches: List<Launch>,
+    pub launches: SharedList<Launch>,
     pub results: List<i32>,
 }
 
@@ -80,7 +81,8 @@ impl Plan {
     /// within it, reads.
     pub fn reads(&self, recorded: &Recorded) -> List<i32> {
         let mut reads = self.results;
-        for let launch of &self.launches {
+        for let cell of &self.launches.cells {
+            let launch = cell.value;
             match &launch {
                 Node(id) => reads.extend(&recorded.nodes[id].operands),
                 Kernel(_) | Joined(_) | Paired(_) => reads.extend(&launch.kernel_reads(&recorded)),
@@ -101,7 +103,7 @@ impl Plan {
     /// Its launches, and those of each branch and loop within it.
     pub fn flattened(&self) -> List<Launch> {
         let mut all: List<Launch> = [];
-        for let launch of self.launches {
+        for let launch of self.launches.to_list() {
             match launch {
                 Case([_, first, second]) => {
                     all.extend(&first.flattened());
@@ -281,9 +283,8 @@ pub fn replanned(
     splats_was: &HashMap<i32, Option<f32>>,
     now: &Recorded,
     splats: &HashMap<i32, Option<f32>>,
-) -> Option<Plan>
-    contract was.nodes.len() == now.nodes.len()
-{
+) -> Option<Plan> {
+    assert was.nodes.len() == now.nodes.len(), "both record one structure";
     if !same_splats(&splats_was, &splats) {
         return null;
     }
@@ -339,23 +340,27 @@ fn same_splats(a: &HashMap<i32, Option<f32>>, b: &HashMap<i32, Option<f32>>) -> 
 }
 
 fn mapped_plan(plan: &Plan, to: &HashMap<i32, i32>) -> Plan {
-    let launches: List<Launch> = plan.launches.into_iter().map(|launch| match launch {
-        Node(id) => Launch::Node(id),
-        Kernel(k) => Launch::Kernel(mapped_kernel(&k, &to)),
-        Joined(ks) => Launch::Joined(ks.into_iter().map(|k| mapped_kernel(&k, &to)).collect()),
-        Paired(p) => Launch::Paired(Pair {
-            first: mapped_kernel(&p.first, &to),
-            second: mapped_kernel(&p.second, &to),
-            op: p.op,
-            operands: mapped_operands(&p.operands, &to),
-        }),
-        Case([id, first, second]) => Launch::Case([
-            id,
-            mapped_plan(&first, &to),
-            mapped_plan(&second, &to),
-        ]),
-        Repeat([id, body]) => Launch::Repeat([id, mapped_plan(&body, &to)]),
-    }).collect();
+    let mut launches = SharedList::<Launch>::of([]);
+    for let cell of &plan.launches.cells {
+        launches.push(match &cell.value {
+            Node(id) => Launch::Node(id),
+            Kernel(k) => Launch::Kernel(mapped_kernel(&k, &to)),
+            Joined(ks) => Launch::Joined(ks.into_iter().map(|k| mapped_kernel(&k, &to)).collect()),
+            Paired(p) => Launch::Paired(Pair {
+                first: mapped_kernel(&p.first, &to),
+                second: mapped_kernel(&p.second, &to),
+                op: p.op,
+                operands: mapped_operands(&p.operands, &to),
+            }),
+            Case([id, first, second]) => Launch::Case([
+                id,
+                mapped_plan(&first, &to),
+                mapped_plan(&second, &to),
+            ]),
+            Repeat([id, body]) => Launch::Repeat([id, mapped_plan(&body, &to)]),
+        });
+    }
+    launches.share(&plan.launches);
     return Plan { launches, results: plan.results };
 }
 
@@ -483,7 +488,7 @@ fn planned_region(recorded: &Recorded, region: &Region, splats: &HashMap<i32, Op
         }
     }
     let products = joined_products(&recorded, paired_products(&recorded, &readers, &group_of, launches));
-    return Plan { launches: staged(&recorded, &readers, products), results: region.results };
+    return Plan { launches: SharedList::of(staged(&recorded, &readers, products)), results: region.results };
 }
 
 /// `launches` with each product kernel `by_weight` finds whose epilogue reads

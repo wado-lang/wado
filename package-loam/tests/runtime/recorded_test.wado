@@ -405,7 +405,7 @@ test "a mixture of experts records a step's experts as one composite, and a prom
     ] {
         let mut r = recorder;
         let recorded = mixing_pass(&mut r, tokens);
-        let mixtures = recorded.nodes.into_iter().filter(|n| n.op matches { ExpertMixture(_) }).count();
+        let mixtures = recorded.nodes.to_list().into_iter().filter(|n| n.op matches { ExpertMixture(_) }).count();
         assert mixtures == composites;
     }
 }

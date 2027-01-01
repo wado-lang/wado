@@ -1775,10 +1775,13 @@ impl Backend for CpuBackend {
 
     fn compiled(
         &mut self,
-        recorded: Recorded,
+        mut recorded: Recorded,
         weights: &List<Any<CpuBackend>>,
         earlier: &List<CpuProgram>,
     ) -> CpuProgram {
+        if !earlier.is_empty() {
+            recorded.nodes.share(&earlier[earlier.len() - 1].recorded.nodes);
+        }
         let folded = marked(&reading_none(&recorded));
         return CpuProgram { constants: Shared::new(constants(&mut self, &recorded, &folded)), recorded };
     }

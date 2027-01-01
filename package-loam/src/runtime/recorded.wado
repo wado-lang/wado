@@ -18,6 +18,7 @@ use {
     decomposed_routing,
     runs_by_picks,
 } from "./experts.wado";
+use { SharedList } from "./shared_list.wado";
 use {
     Accumulation,
     AttentionInputs,
@@ -264,7 +265,7 @@ pub struct Repeat {
 /// A recorded pass: every node by its id, the body that runs them, how many
 /// arguments it takes, and the nodes it returns.
 pub struct Recorded {
-    pub nodes: List<RecordedNode>,
+    pub nodes: SharedList<RecordedNode>,
     pub body: Region,
     pub parameters: i32,
     /// Each value whose buffer a later one may take over, and that value: a
@@ -298,7 +299,7 @@ struct Scope {
 /// A `Graph` that records each operation rather than computing it, and one of
 /// the same operands once.
 pub struct Recorder {
-    nodes: List<RecordedNode>,
+    nodes: SharedList<RecordedNode>,
     /// The body's, or a branch's or a loop's while it records.
     current: Scope,
     parameters: i32,
@@ -311,7 +312,7 @@ pub struct Recorder {
 impl Recorder {
     pub fn new() -> Recorder {
         return Recorder {
-            nodes: [],
+            nodes: SharedList::of([]),
             current: Scope {
                 region: Region::empty(),
                 computed: HashMap::new(),
@@ -1282,8 +1283,8 @@ pub struct Cuts {
 /// holding a host step runs on the host, its regions cut the same way.
 pub fn split(recorded: &Recorded, weights: i32) -> [List<Recorded>, Cuts] {
     let mut parameters = HashMap::<i32, i32>::new();
-    for let [id, node] of recorded.nodes.into_iter().enumerate() {
-        if let Parameter(i) = &node.op {
+    for let id of 0..<recorded.nodes.len() {
+        if let Parameter(i) = &recorded.nodes[id].op {
             parameters[id] = i;
         }
     }
@@ -1368,9 +1369,9 @@ pub fn split(recorded: &Recorded, weights: i32) -> [List<Recorded>, Cuts] {
 /// loop of its own.
 fn holding_steps(recorded: &Recorded) -> List<bool> {
     let mut holds: List<bool> = [];
-    for let node of &recorded.nodes {
+    for let node of &recorded.nodes.cells {
         // A region's nodes are recorded before the node holding it.
-        let held = match &node.op {
+        let held = match &node.value.op {
             Fetched(_) => true,
             Case([first, second]) => any_marked(&holds, &first.nodes, true) || any_marked(&holds, &second.nodes, true),
             Repeat(repeat) => any_marked(&holds, &repeat.body.nodes, true),
@@ -1497,13 +1498,13 @@ impl Splitting {
 /// parameters from the `arguments`th on being the weights.
 internal fn weights_only(recorded: &Recorded, arguments: i32) -> List<bool> {
     let mut only: List<bool> = [];
-    for let node of &recorded.nodes {
-        only.push(match &node.op {
+    for let node of &recorded.nodes.cells {
+        only.push(match &node.value.op {
             Parameter(i) => i >= arguments,
             // A node of several outputs, and each `Part` of it, follows its
             // operands, so the part is computed again where its node is.
             Fetched(_) | _::Carried | _::Yield | Repeat(_) | Case(_) => false,
-            _ => !any_marked(&only, &node.operands, false),
+            _ => !any_marked(&only, &node.value.operands, false),
         });
     }
     return only;
@@ -1599,11 +1600,11 @@ fn cut(
     arguments: i32,
     weights: i32,
 ) -> Recorded {
-    let mut copy = Cut { recorded: recorded, nodes: [], at: HashMap::new() };
+    let mut copy = Cut { recorded: recorded, nodes: SharedList::of([]), at: HashMap::new() };
     let mut body: List<i32> = [];
     let mut originals = List::<i32>::filled(recorded.parameters, -1);
-    for let [id, node] of recorded.nodes.into_iter().enumerate() {
-        if let Parameter(i) = &node.op {
+    for let id of 0..<recorded.nodes.len() {
+        if let Parameter(i) = &recorded.nodes[id].op {
             originals[i] = id;
         }
     }
@@ -1652,7 +1653,7 @@ fn cut(
 /// `recorded` it holds went.
 struct Cut {
     recorded: Recorded,
-    nodes: List<RecordedNode>,
+    nodes: SharedList<RecordedNode>,
     at: HashMap<i32, i32>,
 }
 
@@ -1981,10 +1982,10 @@ pub fn run<affine G: Graph>(g: &mut G, recorded: &Recorded, arguments: &List<Any
 /// computes it once, when it is compiled: one of several outputs never does.
 pub fn reading_none(recorded: &Recorded) -> List<bool> {
     let mut none: List<bool> = [];
-    for let node of &recorded.nodes {
-        none.push(match &node.op {
+    for let node of &recorded.nodes.cells {
+        none.push(match &node.value.op {
             Parameter(_) | Case(_) | Repeat(_) | _::Carried | _::Yield | Attention(_) | Routing(_) | Part(_) => false,
-            _ => !any_marked(&none, &node.operands, false),
+            _ => !any_marked(&none, &node.value.operands, false),
         });
     }
     return none;
@@ -2033,7 +2034,7 @@ internal struct Values<affine G: Graph> {
     /// by a copy of the value.
     places: List<i32>,
     held: List<Any<G>>,
-    nodes: Slice<RecordedNode>,
+    nodes: Slice<Shared<RecordedNode>>,
     /// The first parameter that is a weight.
     given: i32,
     arguments: Slice<Any<G>>,
@@ -2047,7 +2048,7 @@ impl<affine G: Graph> Index<i32> for Values<G> {
     fn index(&self, id: i32) -> &Any<G> {
         if self.places[id] >= 0 {
             yield &self.held[self.places[id]];
-        } else if let Parameter(i) = &self.nodes[id].op {
+        } else if let Parameter(i) = &self.nodes[id].value.op {
             if i < self.given {
                 yield &self.arguments[i];
             } else {
@@ -2086,7 +2087,7 @@ impl<affine G: Graph> Run<G> {
             values: Values {
                 places: List::<i32>::filled(recorded.nodes.len(), -1),
                 held: [],
-                nodes: recorded.nodes.as_slice(),
+                nodes: recorded.nodes.cells.as_slice(),
                 given: recorded.parameters - weights.len(),
                 arguments: arguments.as_slice(),
                 weights: weights.as_slice(),

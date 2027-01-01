@@ -171,7 +171,7 @@ impl Backend for WebGpuBackend {
     /// neither one only other constants read nor one a kernel writes in.
     fn compiled(
         &mut self,
-        recorded: Recorded,
+        mut recorded: Recorded,
         weights: &List<Any<WebGpuBackend>>,
         earlier: &List<WebGpuProgram>,
     ) -> WebGpuProgram with (_, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
@@ -185,6 +185,7 @@ impl Backend for WebGpuBackend {
         let mut same: List<i32> = [];
         if last >= 0 {
             same = same_constants(&earlier[last].recorded, &recorded);
+            recorded.nodes.share(&earlier[last].recorded.nodes);
         }
         let mut known = HashMap::<i32, Option<f32>>::new();
         for let id of &same {
@@ -1255,8 +1256,8 @@ fn row_lengths(
 /// its rows, and the pass returns none of them.
 internal fn contracted_axes(recorded: &Recorded, first: i32, count: i32) -> List<Option<i32>> {
     let mut axes = List::<Option<i32>>::filled(count, null);
-    for let [id, node] of recorded.nodes.into_iter().enumerate() {
-        if let Parameter(p) = node.op && first <= p < first + count {
+    for let id of 0..<recorded.nodes.len() {
+        if let Parameter(p) = &recorded.nodes[id].op && first <= p < first + count {
             axes[p - first] = contracted_axis(&recorded, id);
         }
     }
@@ -1269,7 +1270,7 @@ internal fn contracted_axes(recorded: &Recorded, first: i32, count: i32) -> List
 /// kernels read.
 fn gathered_on_host(recorded: &Recorded, first: i32, count: i32) -> List<bool> {
     let mut from_arguments: List<bool> = [];
-    for let node of &recorded.nodes {
+    for let node of recorded.nodes.to_list() {
         from_arguments.push(match node.op {
             Parameter(p) => p < first,
             Constant(_) => true,
@@ -1280,13 +1281,17 @@ fn gathered_on_host(recorded: &Recorded, first: i32, count: i32) -> List<bool> {
         });
     }
     let mut gathered = List::<bool>::filled(count, false);
-    for let [id, node] of recorded.nodes.into_iter().enumerate() {
-        if let Parameter(p) = node.op && first <= p < first + count && !recorded.body.results.contains(&id) {
-            gathered[p - first] = recorded.nodes
+    for let id of 0..<recorded.nodes.len() {
+        if let Parameter(p) = &recorded.nodes[id].op
+            && first <= p < first + count
+            && !recorded.body.results.contains(&id) {
+            gathered[p - first] = recorded.nodes.cells
                 .into_iter()
                 .all(
-                    &|n| !n.operands.contains(&id)
-                        || n.op matches { Gather(_) } && n.operands[0] == id && from_arguments[n.operands[1]],
+                    &|n| !n.value.operands.contains(&id)
+                        || n.value.op matches { Gather(_) }
+                            && n.value.operands[0] == id
+                            && from_arguments[n.value.operands[1]],
                 );
         }
     }
@@ -1513,10 +1518,11 @@ fn contracted_axis(recorded: &Recorded, weight: i32) -> Option<i32> {
         return null;
     }
     let mut axis: Option<i32> = null;
-    for let node of &recorded.nodes {
-        if !node.operands.contains(&weight) {
+    for let cell of &recorded.nodes.cells {
+        if !cell.value.operands.contains(&weight) {
             continue;
         }
+        let node = cell.value;
         let read = match node.op {
             DotGeneral(dims) && node.operands[0] != weight
                 && dims.rhs_contracting.len() == 1
@@ -1610,8 +1616,8 @@ fn weights_settled(
     }
     let of_weights = weights_only(&recorded, recorded.parameters - weights.len());
     let mut state = Run::<WebGpuBackend>::new(&recorded, &[], &weights, held);
-    for let launch of &plan.launches {
-        let Node(id) = launch else {
+    for let launch of &plan.launches.cells {
+        let Node(id) = launch.value else {
             continue;
         };
         let mut known = of_weights[id];
@@ -1793,10 +1799,10 @@ fn repeated_launch(
 /// without its attributes, and the nodes it reads, and the body's results.
 fn structure_of(recorded: &Recorded) -> List<i32> {
     let mut structure: List<i32> = [];
-    for let node of &recorded.nodes {
-        structure.push(ReflectVariant::<Operation>::discriminant(&node.op));
-        structure.push(node.operands.len());
-        structure.extend(&node.operands);
+    for let node of &recorded.nodes.cells {
+        structure.push(ReflectVariant::<Operation>::discriminant(&node.value.op));
+        structure.push(node.value.operands.len());
+        structure.extend(&node.value.operands);
     }
     structure.extend(&recorded.body.results);
     return structure;
@@ -1824,8 +1830,8 @@ fn same_constants(was: &Recorded, now: &Recorded) -> List<i32> {
 /// or of a branch within it, replays to `replays`, by the root `launched`
 /// starts it by.
 fn keyed(g: &mut WebGpuBackend, recorded: &Recorded, serial: i32, plan: &Plan, replays: &mut HashMap<i32, Replay>) {
-    for let launch of &plan.launches {
-        match &launch {
+    for let launch of &plan.launches.cells {
+        match &launch.value {
             Node(id) => {
                 if let Some(s) = node_signature(&recorded.nodes[id]) {
                     replays[id] = Replay {
