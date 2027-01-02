@@ -577,8 +577,25 @@ pub affine trait Visitor with () {
     }
 
     /// A number whose exact value the input spells: every JSON number, and a CBOR
-    /// one that no other visit holds. The default rounds it once for `visit_f64`.
+    /// one that no other visit holds. By default, one spelled with no point and no
+    /// exponent goes to the integer visit that holds it, and any other is rounded
+    /// once for `visit_f64`.
     fn visit_number(&mut self, v: NumberLiteral) -> Result<Self::Value, DeserializeError> {
+        // Only a float holds the sign of `-0`.
+        if v.is_integer_text() && v.as_str_slice() != "-0" {
+            if let Ok(n) = v.signed(i64::MAX as u128) {
+                return self.visit_i64(n as i64);
+            }
+            if let Ok(n) = v.unsigned(u64::MAX as u128) {
+                return self.visit_u64(n as u64);
+            }
+            if let Ok(n) = v.signed(i128::MAX as u128) {
+                return self.visit_i128(n);
+            }
+            if let Ok(n) = v.unsigned(u128::MAX) {
+                return self.visit_u128(n);
+            }
+        }
         return match f64::from_str(v.as_str_slice()) {
             Ok(x) => self.visit_f64(x),
             Err(_) => Result::Err(DeserializeError::overflow("value out of range for f64")),

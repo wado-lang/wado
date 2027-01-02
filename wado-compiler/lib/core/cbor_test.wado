@@ -1101,7 +1101,11 @@ test "decode: a decimal fraction (RFC 8949 §3.4.4)" {
     assert dec::<Value>("c4 82 21 19 6ab3") == Value::from(273.15);
     assert fails_with::<NumberLiteral>("c4 01", MalformedInput);
     assert fails_with::<NumberLiteral>("c4 81 01", MalformedInput);
-    assert fails_with::<NumberLiteral>("c4 9f 21 05 ff", MalformedInput);
+    assert number("c4 9f 21 19 6ab3 ff") == "273.15";
+    assert fails_with::<NumberLiteral>("c4 9f ff", MalformedInput);
+    assert fails_with::<NumberLiteral>("c4 9f 21 ff", MalformedInput);
+    assert fails_with::<NumberLiteral>("c4 9f 21 05 05 ff", MalformedInput);
+    assert fails_with::<NumberLiteral>("c4 83 21 05 05", MalformedInput);
     assert fails_with::<NumberLiteral>("c4 82 21 f93e00", MalformedInput);
     assert fails_with::<NumberLiteral>("c4 82 00 c4 82 00 01", MalformedInput);
     assert fails_with::<NumberLiteral>("c4 82 1b 7fffffffffffffff 01", Overflow);

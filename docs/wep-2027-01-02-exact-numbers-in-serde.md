@@ -104,14 +104,15 @@ trait Deserializer {
 
 trait Visitor {
     fn visit_number(&mut self, v: NumberLiteral) -> Result<Self::Value, DeserializeError> {
-        // Rounds to an f64 for `visit_f64`, and is an `Overflow` past its range.
+        // An integer goes to the integer visit that holds it. Any other rounds
+        // for `visit_f64`, and is an `Overflow` past an f64's range.
     }
 }
 ```
 
 The two that a format implements have no default, so that no format rounds a
 number without saying so. The visitor's default keeps a visitor that knows only
-`f64` reading what it reads today.
+Wado's number types reading what it reads today, from a `Value` too.
 
 `NumberLiteral` implements `Serialize` and `Deserialize` by hand, as a number. A
 derived impl would write `{"text":"1.5"}`.

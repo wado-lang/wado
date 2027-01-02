@@ -844,7 +844,7 @@ Rationale: [WEP: Conversion Traits](./wep-2026-03-16-conversion-traits.md).
 
 ## String Parsing Traits
 
-Two prelude traits parse a value from text, both taking any `AsStrSlice` and returning `Result`. `FromStr` is strict; `LenientFromStr` is forgiving of human input. `char`, `bool`, the integer types (`i128`/`u128` included), and the float types implement both; `String` implements only the lenient one, since taking a string as itself cannot fail.
+Two prelude traits parse a value from text, both taking any `AsStrSlice` and returning `Result`. `FromStr` is strict; `LenientFromStr` is forgiving of human input. `char`, `bool`, the integer types (`i128`/`u128` included), the float types and `NumberLiteral` implement both; `String` implements only the lenient one, since taking a string as itself cannot fail.
 
 <!-- {"fixture":"spec_traits_parse.wado"} -->
 
@@ -919,6 +919,7 @@ The built-in impls accept:
 | `i8` … `i128`               | decimal, or `0x` / `0o` / `0b` in either case; an optional leading `+` or `-`            |
 | `u8` … `u128`               | as the signed types, but a leading `-` is `Err`                                          |
 | `f16`, `bf16`, `f32`, `f64` | decimal with an optional exponent; `nan`, `inf`, `infinity`, with a sign and in any case |
+| `NumberLiteral`             | as a float type, but no `nan`, `inf` or `infinity`                                       |
 | `bool`                      | `true` / `false` in any case, `1` / `0`                                                  |
 
 An integer or float ignores `_` anywhere in its digits (`1_000`, `0xFF_FF`), as

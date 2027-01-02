@@ -904,7 +904,8 @@ impl Serializer for CanonicalCborSerializer {
 /// (RFC 8949 §4.2.1): preferred integer/length/tag forms, definite-length
 /// containers, and map keys sorted by the bytewise order of their encoded form.
 /// Equal values produce byte-identical output regardless of map insertion order
-/// — use this for COSE/CWT signing or content addressing.
+/// — use this for COSE/CWT signing or content addressing. An integer and a float
+/// are two values to CBOR, so a `NumberLiteral` of `1` and one of `1.0` differ.
 ///
 /// Float caveat: the ladder stops at binary32, so output may differ from a
 /// reference deterministic encoder on float-bearing values.
@@ -1400,16 +1401,25 @@ impl CborDeserializer {
     /// of an integer exponent and an integer or bignum mantissa (§3.4.4).
     fn read_decimal_fraction(&mut self, start: i64) -> Result<NumberLiteral, DeserializeError> {
         let [major, _, len, indef] = self.read_head()?;
-        if major != MAJOR_ARRAY || indef || len != 2 {
+        let not_a_pair = || DeserializeError::malformed("a decimal fraction must wrap a pair", start);
+        if major != MAJOR_ARRAY || !indef && len != 2 || self.container_step(2, indef)? {
             builtin::cold_path();
-            return Result::Err(DeserializeError::malformed("a decimal fraction must wrap a pair", start));
+            return Result::Err(not_a_pair());
         }
         let exponent = self.deserialize_i64()?;
+        if self.container_step(1, indef)? {
+            builtin::cold_path();
+            return Result::Err(not_a_pair());
+        }
         let [head, _, arg, _] = self.read_head()?;
         let Some(mantissa) = self.read_integer(head, arg)? else {
             builtin::cold_path();
             return Result::Err(DeserializeError::malformed("the mantissa must be an integer", start));
         };
+        if !self.container_step(0, indef)? {
+            builtin::cold_path();
+            return Result::Err(not_a_pair());
+        }
         return match NumberLiteral::from_str(decimal_fraction(&mantissa, exponent)) {
             Ok(v) => Result::Ok(v),
             Err(e) => Result::Err(DeserializeError::overflow(`${e}`, start)),

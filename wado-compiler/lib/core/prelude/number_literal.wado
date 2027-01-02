@@ -11,9 +11,20 @@ use { i128, u128 } from "core:prelude/int128.wado";
 use { AsStrSlice, String, StrSlice } from "core:prelude/string.wado";
 use { Option, Result } from "core:prelude/option.wado";
 use { Formatter } from "core:prelude/format.wado";
-use { ConvertError, Display, Error, From, FromStr, Ord, Ordering, TryFrom } from "core:prelude/traits.wado";
+use {
+    ConvertError,
+    Display,
+    Error,
+    From,
+    FromStr,
+    LenientFromStr,
+    LenientParseError,
+    Ord,
+    Ordering,
+    TryFrom,
+} from "core:prelude/traits.wado";
 use { BFLOAT16, BINARY16, BINARY32, BINARY64, BinaryFormat } from "core:prelude/fpfmt.wado";
-use { parse_float_bits } from "core:prelude/numparse.wado";
+use { lenient_float_preprocess, parse_float_bits } from "core:prelude/numparse.wado";
 use { panic } from "core:rt";
 
 /// A numeric literal, as its text.
@@ -475,6 +486,39 @@ impl FromStr for NumberLiteral {
             },
             Ok(_) => Result::Ok(NumberLiteral { text: text.to_string() }),
         };
+    }
+}
+
+impl From<ParseNumberError> for LenientParseError {
+    fn from(e: ParseNumberError) -> LenientParseError {
+        let reason: String = match e.kind {
+            _::Empty => "empty number string",
+            _::Invalid => "invalid number string",
+            _::Exponent => `${e}`,
+        };
+        return LenientParseError::new(reason);
+    }
+}
+
+/// What a float type accepts, but for `nan` and `inf`, held without the `_`, the
+/// `+` and the leading zeros that no literal has.
+impl LenientFromStr for NumberLiteral {
+    type Err = LenientParseError;
+
+    fn from_str_lenient<S: AsStrSlice>(s: S) -> Result<NumberLiteral, LenientParseError> {
+        let cleaned = lenient_float_preprocess(s);
+        let text = cleaned.as_str_slice();
+        let len = text.len();
+        let sign = if text.starts_with("-") { "-" } else { "" };
+        let mut first = if text.starts_with("-") || text.starts_with("+") { 1 } else { 0 };
+        if first == len || !text.byte_at(first).is_ascii_digit() {
+            let kind = if len == 0 { NumberErrorKind::Empty } else { NumberErrorKind::Invalid };
+            return Result::Err(LenientParseError::from(ParseNumberError { kind }));
+        }
+        while first + 1 < len && text.byte_at(first) == b'0' && text.byte_at(first + 1).is_ascii_digit() {
+            first += 1;
+        }
+        return Result::Ok(NumberLiteral::from_str(`${sign}${text.slice(first, len)}`)?);
     }
 }
 

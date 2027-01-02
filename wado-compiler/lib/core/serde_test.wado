@@ -27,7 +27,7 @@ use {
 use { HashMap } from "core:collections";
 use json from "core:json";
 use cbor from "core:cbor";
-use { Value } from "core:value";
+use { Value, from_value } from "core:value";
 use { Uuid } from "core:uuid";
 use { Instant } from "core:temporal";
 
@@ -281,6 +281,82 @@ impl Visitor for FloatOnly {
 test "a visitor that knows only f64 reads an integer and a NumberLiteral" {
     let mut v = FloatOnly {};
     assert v.visit_i64(-3) == Result::Ok(-3.0) && v.visit_number(1.50) == Result::Ok(1.5);
+    assert v.visit_number(-0) matches { Ok(x) && x.to_bits() == (-0.0 as f64).to_bits() };
+}
+
+/// The visit a number reached.
+struct Reached {
+    visit: String,
+}
+
+#[coverage(off)]
+impl Visitor for Reached {
+    type Value = Reached;
+
+    fn visit_f64(&mut self, v: f64) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: `f64 ${v}` });
+    }
+
+    fn visit_i64(&mut self, v: i64) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: `i64 ${v}` });
+    }
+
+    fn visit_u64(&mut self, v: u64) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: `u64 ${v}` });
+    }
+
+    fn visit_i128(&mut self, v: i128) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: `i128 ${v}` });
+    }
+
+    fn visit_u128(&mut self, v: u128) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: `u128 ${v}` });
+    }
+
+    fn visit_null(&mut self) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: "null" });
+    }
+
+    fn visit_bool(&mut self, _v: bool) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: "bool" });
+    }
+
+    fn visit_string<S: AsStrSlice>(&mut self, _v: S) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: "string" });
+    }
+
+    fn visit_seq<affine D: Deserializer>(&mut self, _d: &mut D, _seq: D::SeqAccess) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: "seq" });
+    }
+
+    fn visit_map<affine D: Deserializer>(&mut self, _d: &mut D, _map: D::MapAccess) -> Result<Reached, DeserializeError> {
+        return Result::Ok(Reached { visit: "map" });
+    }
+}
+
+impl Deserialize for Reached {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Reached, DeserializeError> {
+        let mut v = Reached { visit: "" };
+        return d.deserialize_any::<Reached>(&mut v);
+    }
+}
+
+test "an integer reaches the visit that holds it, whatever it is read from" {
+    for let [text, visit] of [
+        ["9007199254740993", "i64 9007199254740993"],
+        ["-9223372036854775808", "i64 -9223372036854775808"],
+        ["18446744073709551615", "u64 18446744073709551615"],
+        ["-9223372036854775809", "i128 -9223372036854775809"],
+        ["340282366920938463463374607431768211455", "u128 340282366920938463463374607431768211455"],
+        ["1e3", "f64 1000"],
+        ["1.5", "f64 1.5"],
+    ] as List<[String, String]> {
+        assert json::from_string::<Reached>(text).unwrap().visit == visit;
+        let value = json::from_string::<Value>(text).unwrap();
+        assert from_value::<Reached>(&value).unwrap().visit == visit;
+        assert cbor::from_bytes::<Reached>(cbor::to_bytes(&value).unwrap()).unwrap().visit == visit;
+    }
+    assert json::from_string::<Reached>("340282366920938463463374607431768211456").unwrap().visit.starts_with("f64 ");
 }
 
 test "error type construction" {

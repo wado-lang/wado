@@ -520,11 +520,7 @@ impl Deserializer for ArgvDeserializer {
     }
 
     fn deserialize_number(&mut self) -> Result<NumberLiteral, DeserializeError> {
-        let tok = self.take_value()?;
-        if let Ok(v) = NumberLiteral::from_str(tok) {
-            return Result::Ok(v);
-        }
-        return Result::Err(self.invalid_value(tok));
+        return self.lenient::<NumberLiteral>();
     }
 
     fn deserialize_bool(&mut self) -> Result<bool, DeserializeError> {
