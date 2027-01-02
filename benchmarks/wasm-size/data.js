@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798905098593,
+  "lastUpdate": 1798907523927,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110981,6 +110981,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/f493c78dba8544caa71294a2c82f5625625226ca"
         },
         "date": 1798905097519,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3e272b0d68013222d99be74ee31517d72ae44204",
+          "message": "Merge pull request #3514 from wado-lang/gfx/exact-numbers\n\nfeat(stdlib)!: read and write numbers exactly through `core:serde`, so a JSON document keeps every digit",
+          "timestamp": "2027-01-02T15:32:00Z",
+          "tree_id": "c1902ae5cbf145f30f59925a44f1bebcf205d530",
+          "url": "https://github.com/wado-lang/wado/commit/3e272b0d68013222d99be74ee31517d72ae44204"
+        },
+        "date": 1798907522743,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
