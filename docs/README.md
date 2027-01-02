@@ -255,6 +255,7 @@
 - [The Lowered Standard Library](./wep-2026-12-31-lowered-standard-library.md)
 - [Walks — One Way to Iterate](./wep-2026-12-31-walks.md)
 - [The Type of a Numeric Literal](./wep-2027-01-01-numeric-literal-types.md)
+- [Network Grants](./wep-2027-01-02-network-grants.md)
 
 ## Standard Library
 
