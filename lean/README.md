@@ -104,9 +104,12 @@ mise run lean-oracle-deflate [seed] [cases]
 
 The task builds the oracle and has `core:deflate` write a corpus of `cases` random
 inputs. Each input is compressed at a random format, level and strategy, then
-damaged four ways. The oracle checks four things:
+damaged four ways. Each is also compressed by a `DeflateStream` with a random
+window, handed the input in pieces cut at random, with `flush`, `params` and
+`reset` at random between them. The oracle checks four things:
 
-- `core:deflate`'s output decodes to its input.
+- `core:deflate`'s output decodes to its input, and a `DeflateStream`'s to the
+  input it took since its last `reset`.
 - What `core:deflate`'s `decompress` and `decode` make of each damaged stream
   matches the decoder's: the same output and, for `decode`, the same bytes
   left and, for gzip, a header whose fields agree with `gzipHeader`'s as the
@@ -924,14 +927,14 @@ them, and `decode` hands them back to the caller.
 
 ### Speed
 
-`mise run lean-oracle-deflate 2 1000` on 11.5 MB of input:
+`mise run lean-oracle-deflate 2 1000` on 11.0 MB of input:
 
 | Measure                       | Rate     |
 | ----------------------------- | -------- |
-| `core:deflate` deflate, `-O2` | 27 MB/s  |
-| `core:deflate` inflate, `-O2` | 201 MB/s |
-| Lean decoder (spec) inflate   | 25 MB/s  |
-| Lean Adler-32 and CRC-32      | 117 MB/s |
+| `core:deflate` deflate, `-O2` | 22 MB/s  |
+| `core:deflate` inflate, `-O2` | 177 MB/s |
+| Lean decoder (spec) inflate   | 22 MB/s  |
+| Lean Adler-32 and CRC-32      | 113 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.

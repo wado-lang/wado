@@ -151,6 +151,19 @@ def compare (corpus : String) (t : Tally) (what : String) (stream : ByteArray)
   | .err why, .ok (specOut, _) =>
     fail corpus t s!"{what}: core:deflate refuses ({why}), spec gives {specOut.size} bytes" stream
 
+/-- Whether the spec decodes `stream`, which core:deflate wrote of `plain`, to
+`plain`. -/
+def judgeEncoded (corpus : String) (t : Tally) (what : String) (format : Format) (plain stream : ByteArray) :
+    IO Tally := do
+  let (got, ns) ← timed fun _ => decompress format stream
+  let t := { t with encodes := t.encodes + 1, specNanos := t.specNanos + ns,
+                    specBytes := t.specBytes + plain.size }
+  match got with
+  | .ok out =>
+    if out == plain then pure t
+    else fail corpus t s!"{what}: spec decodes {out.size} bytes, input was {plain.size}" stream
+  | .error e => fail corpus t s!"{what}: spec refuses core:deflate's output: {repr e}" stream
+
 partial def judge (corpus : String) (c : Cursor) (t : Tally) : IO Tally := do
   if c.pos ≥ c.data.size then return t
   let (tag, c) ← c.u8
@@ -161,16 +174,7 @@ partial def judge (corpus : String) (c : Cursor) (t : Tally) : IO Tally := do
     let (strategy, c) ← c.u8
     let (plain, c) ← c.bytes
     let (stream, c) ← c.bytes
-    let (got, ns) ← timed fun _ => decompress format stream
-    let t := { t with encodes := t.encodes + 1, specNanos := t.specNanos + ns,
-                      specBytes := t.specBytes + plain.size }
-    let what := s!"{repr format} level {level} strategy {strategy}"
-    let t ← match got with
-      | .ok out =>
-        if out == plain then pure t
-        else fail corpus t s!"{what}: spec decodes {out.size} bytes, input was {plain.size}" stream
-      | .error e => fail corpus t s!"{what}: spec refuses core:deflate's output: {repr e}" stream
-    judge corpus c t
+    judge corpus c (← judgeEncoded corpus t s!"{repr format} level {level} strategy {strategy}" format plain stream)
   | 2 =>
     let (format, c) ← c.format
     let (stream, c) ← c.bytes
@@ -189,6 +193,12 @@ partial def judge (corpus : String) (c : Cursor) (t : Tally) : IO Tally := do
     let t ← compare corpus t s!"{repr format} InflateStream in pieces" stream wadoSplit
       ((fun (out, rest) => (out, rest.size, none)) <$> spec)
     judge corpus c t
+  | 4 =>
+    let (format, c) ← c.format
+    let (windowBits, c) ← c.u8
+    let (plain, c) ← c.bytes
+    let (stream, c) ← c.bytes
+    judge corpus c (← judgeEncoded corpus t s!"{repr format} DeflateStream window_bits {windowBits}" format plain stream)
   | 3 =>
     let (data, c) ← c.bytes
     let (adler, c) ← c.u32

@@ -7,7 +7,9 @@ import Translated.Deflate
 whose `deflate` and `inflate` call `compress` and `decompress` on the zlib
 format. These checks run the translations: what `deflate` writes at each
 level, `inflate` reads back; for one sample at level 9, `deflate` writes the
-bytes the Wasm build writes; and `inflate` rejects a stream that is not zlib.
+bytes the Wasm build writes; what `deflate_pieces` writes through a
+`DeflateStream`, in pieces and across flushes, `inflate` reads back; and
+`inflate` rejects a stream that is not zlib.
 -/
 
 open Translated
@@ -38,6 +40,25 @@ def sample : Bytes := bytes "hello, hello, hello, world"
   | .error _ => #[]) ==
   #[120, 218, 203, 72, 205, 201, 201, 215, 81, 64, 165, 202, 243, 139, 114, 82,
     0, 124, 144, 9, 73]
+
+def ints (xs : List Nat) : «core:prelude/list.wado/List<i32>» :=
+  ⟨(xs.map Int32.ofNat).toArray, Int32.ofNat xs.length⟩
+
+def bools (xs : List Bool) : «core:prelude/list.wado/List<bool>» := ⟨xs.toArray, Int32.ofNat xs.length⟩
+
+/-- What `deflate_pieces` writes of `sample` as a zlib stream at `level`, in
+the pieces `cuts` lists with a flush after those `flushes` marks, read back by
+`inflate`. -/
+def streamed (level : Nat) (cuts : List Nat) (flushes : List Bool) : Option (Array UInt8) :=
+  match Wado.run 1000000 (do
+      init
+      inflate (← deflate_pieces sample .Zlib (Int32.ofNat level) (ints cuts) (bools flushes))) with
+  | .ok (.Some out) => some (held out)
+  | _ => none
+
+#guard (List.range 10).all fun level =>
+  [([], []), ([5, 3], [true, false]), ([1, 1, 1], [true, true, true]), ([7], [false])].all fun (cuts, flushes) =>
+    streamed level cuts flushes == some (held sample)
 
 #guard (match Wado.run 1000000 (init *> inflate (bytes "garbage")) with
   | .ok .None => true
