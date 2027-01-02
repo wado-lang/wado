@@ -101,7 +101,6 @@ struct Grants {
 
 /// Whether a child reaches the network. Its connections are its own, which the
 /// host judges no address of, so it has all of it or none.
-#[cfg_attr(not(unix), expect(dead_code, reason = "only a spawn reads it"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ChildNetwork {
     All,

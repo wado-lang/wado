@@ -181,24 +181,39 @@ enum Target {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Host {
-    /// Whatever a name resolves to, in lowercase and without a final dot.
-    Name(String),
+    /// Whatever the name resolves to.
+    Name(HostName),
     Range(Range),
 }
 
 impl Host {
-    /// The host `text` names in a URL or a grant, an IPv6 address bare.
-    fn of(text: &str) -> Self {
+    /// The host `text` names in a URL or a grant, an IPv6 address bare. None
+    /// where no grant can name it.
+    fn of(text: &str) -> Option<Self> {
         match text.parse() {
-            Ok(ip) => Self::Range(Range::one(ip)),
-            Err(_) => Self::Name(text.trim_end_matches('.').to_ascii_lowercase()),
+            Ok(ip) => Some(Self::Range(Range::one(ip))),
+            Err(_) => HostName::of(text).map(Self::Name),
         }
+    }
+}
+
+/// A name a grant can hold, in lowercase and without a final dot. It reads back
+/// as itself, and a shell takes it as one word.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct HostName(String);
+
+impl HostName {
+    fn of(text: &str) -> Option<Self> {
+        let name = text.trim_end_matches('.').to_ascii_lowercase();
+        let spells = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+        let keyword = matches!(name.as_str(), "all" | "public");
+        (!name.is_empty() && name.chars().all(spells) && !keyword).then_some(Self(name))
     }
 }
 
 impl Target {
     /// Whether this names `port` of `name`.
-    fn names(&self, name: &str, port: u16) -> bool {
+    fn names(&self, name: &HostName, port: u16) -> bool {
         match self {
             Self::Host {
                 host: Host::Name(granted),
@@ -265,16 +280,10 @@ impl FromStr for Target {
             let host = if host.contains('/') {
                 Host::Range(host.parse().map_err(|()| wrong())?)
             } else {
-                Host::of(host)
+                Host::of(host).ok_or_else(wrong)?
             };
             (host, port)
         };
-        if let Host::Name(name) = &host {
-            let spells = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
-            if name.is_empty() || !name.chars().all(spells) {
-                return Err(wrong());
-            }
-        }
         let port = port.map(str::parse).transpose().map_err(|_| wrong())?;
         Ok(Self::Host { host, port })
     }
@@ -287,7 +296,7 @@ impl fmt::Display for Target {
             Self::Public => f.write_str("public"),
             Self::Host { host, port } => {
                 match host {
-                    Host::Name(name) => f.write_str(name)?,
+                    Host::Name(HostName(name)) => f.write_str(name)?,
                     Host::Range(range) if range.ip.is_ipv6() => write!(f, "[{range}]")?,
                     Host::Range(range) => write!(f, "{range}")?,
                 }
@@ -392,13 +401,16 @@ pub enum Unreached {
     Lookup(io::Error),
 }
 
-/// A guest's grant, and what it has been refused. Clones share the latter.
+/// A guest's grant, and what came of judging by it, which clones share.
 #[derive(Clone)]
 pub struct NetPolicy(Arc<Shared>);
 
 struct Shared {
     grant: NetGrant,
     granted_by: GrantedBy,
+    /// Where the granted names have led a socket, each canonical. A socket names
+    /// an address for every datagram, which would otherwise wait on a lookup.
+    led_to: Mutex<BTreeSet<SocketAddr>>,
     /// The refusals already reported, each once.
     reported: Mutex<BTreeSet<String>>,
 }
@@ -409,6 +421,7 @@ impl NetPolicy {
         Self(Arc::new(Shared {
             grant,
             granted_by,
+            led_to: Mutex::default(),
             reported: Mutex::default(),
         }))
     }
@@ -426,10 +439,9 @@ impl NetPolicy {
     /// Fails where `host` does not resolve, and reports it where the grant
     /// covers none of its addresses.
     pub async fn resolve(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, Unreached> {
-        let asked = Host::of(host);
         // A name is not looked up for a guest that may reach nothing.
         if self.grant().is_none() {
-            self.refuse(asked, port, None);
+            self.refuse(host, port, None);
             return Err(Unreached::Refused);
         }
         let addresses: Vec<SocketAddr> = lookup_host((host, port))
@@ -439,8 +451,8 @@ impl NetPolicy {
         let Some(first) = addresses.first().copied() else {
             return Err(Unreached::Lookup(io::ErrorKind::NotFound.into()));
         };
-        if let Host::Name(name) = &asked
-            && self.0.grant.0.iter().any(|t| t.names(name, port))
+        if let Some(Host::Name(name)) = Host::of(host)
+            && self.0.grant.0.iter().any(|t| t.names(&name, port))
         {
             return Ok(addresses);
         }
@@ -449,7 +461,7 @@ impl NetPolicy {
             .filter(|address| self.covers(*address))
             .collect();
         if granted.is_empty() {
-            self.refuse(asked, port, Some(first.ip()));
+            self.refuse(host, port, Some(first.ip()));
             return Err(Unreached::Refused);
         }
         Ok(granted)
@@ -458,26 +470,25 @@ impl NetPolicy {
     /// Whether the guest may send to `address`, which it names itself. A
     /// refusal is reported.
     pub async fn may_send(&self, address: SocketAddr) -> bool {
-        if self.covers(address) {
+        let canonical = SocketAddr::new(address.ip().to_canonical(), address.port());
+        if self.covers(address) || lock(&self.0.led_to).contains(&canonical) {
             return true;
         }
         for target in &self.0.grant.0 {
             if let Target::Host {
-                host: Host::Name(name),
+                host: Host::Name(HostName(name)),
                 port,
             } = target
                 && port.is_none_or(|port| port == address.port())
                 && let Ok(mut found) = lookup_host((name.as_str(), address.port())).await
-                && found.any(|found| found.ip().to_canonical() == address.ip().to_canonical())
+                && found.any(|found| found.ip().to_canonical() == canonical.ip())
             {
+                lock(&self.0.led_to).insert(canonical);
                 return true;
             }
         }
-        self.refuse(
-            Host::Range(Range::one(address.ip())),
-            address.port(),
-            Some(address.ip()),
-        );
+        let ip = canonical.ip();
+        self.refuse(&ip.to_string(), address.port(), Some(ip));
         false
     }
 
@@ -487,11 +498,8 @@ impl NetPolicy {
     pub fn may_listen(&self, address: SocketAddr) -> bool {
         let refused = self.grant().is_none();
         if refused {
-            self.report(
-                &format!("listening on {address} is not granted"),
-                "listen",
-                vec![Target::Public],
-            );
+            let fix = self.fix("listen", &NetGrant::default());
+            self.report(&format!("listening on {address} is not granted"), &fix);
         }
         !refused
     }
@@ -501,37 +509,49 @@ impl NetPolicy {
     }
 
     /// Report that `port` at `host` is refused, which led to `ip`.
-    fn refuse(&self, host: Host, port: u16, ip: Option<IpAddr>) {
-        let led_to = match (&host, ip) {
-            (Host::Name(_), Some(ip)) => format!(" ({ip})"),
-            (Host::Name(_), None) | (Host::Range(_), _) => String::new(),
-        };
-        let missing = Target::Host {
-            host,
-            port: Some(port),
+    fn refuse(&self, host: &str, port: u16, ip: Option<IpAddr>) {
+        let (refusal, fix) = self.refusal(host, port, ip);
+        self.report(&refusal, &fix);
+    }
+
+    /// What [`Self::refuse`] reports, and how to grant it. The latter is empty
+    /// where no grant can name `host`, which whoever calls a service may have
+    /// written to be pasted into a shell.
+    fn refusal(&self, host: &str, port: u16, ip: Option<IpAddr>) -> (String, String) {
+        let asked = Host::of(host);
+        let led_to = match (&asked, ip) {
+            (Some(Host::Name(_)) | None, Some(ip)) => format!(" ({ip})"),
+            (Some(Host::Name(_)) | None, None) | (Some(Host::Range(_)), _) => String::new(),
         };
         let reason = if self.0.grant.0.contains(&Target::Public) {
             "is not a public address"
         } else {
             "is not granted"
         };
+        let Some(host) = asked else {
+            return (format!("{host}:{port}{led_to} {reason}"), String::new());
+        };
+        let missing = Target::Host {
+            host,
+            port: Some(port),
+        };
         let refusal = format!("{missing}{led_to} {reason}");
-        let granted = self.0.grant.0.iter().cloned().chain([missing]).collect();
-        self.report(&refusal, "reach it", granted);
+        let wanted = self.0.grant.0.iter().cloned().chain([missing]).collect();
+        (refusal, self.fix("reach it", &NetGrant(wanted)))
     }
 
-    /// Print `refusal` once, with how to grant `wanted` instead, for a program
-    /// that is meant to `act`.
-    fn report(&self, refusal: &str, act: &str, wanted: Vec<Target>) {
+    /// Print `refusal` once, with the `fix` for it.
+    fn report(&self, refusal: &str, fix: &str) {
         let mut reported = lock(&self.0.reported);
         if reported.len() < MAX_REPORTS && reported.insert(refusal.to_owned()) {
-            eprintln!("{}", self.message(refusal, act, &NetGrant(wanted)));
+            eprintln!("error: network access refused: {refusal}{fix}");
         }
     }
 
-    fn message(&self, refusal: &str, act: &str, wanted: &NetGrant) -> String {
+    /// How to grant `wanted` instead, for a program that is meant to `act`.
+    fn fix(&self, act: &str, wanted: &NetGrant) -> String {
         let targets = wanted.targets();
-        let options: Vec<String> = targets.iter().map(|t| format!("--net {t}")).collect();
+        let options: Vec<String> = targets.iter().map(|t| option(t)).collect();
         let options = options.join(" ");
         let fix = match self.0.granted_by {
             GrantedBy::Options => format!("run with:\n  {options}"),
@@ -540,9 +560,17 @@ impl NetPolicy {
             ),
             GrantedBy::Exe => format!("link it again with:\n  wado exe {options}"),
         };
-        format!(
-            "error: network access refused: {refusal}\nIf this program is meant to {act}, {fix}"
-        )
+        format!("\nIf this program is meant to {act}, {fix}")
+    }
+}
+
+/// The option that grants `target`, for a shell. The brackets of an IPv6 address
+/// are all a target holds that one reads, as a pattern of file names.
+fn option(target: &str) -> String {
+    if target.starts_with('[') {
+        format!("--net \"{target}\"")
+    } else {
+        format!("--net {target}")
     }
 }
 
@@ -643,6 +671,11 @@ mod tests {
             "[::1",
             "[::1]80",
             "[localhost]",
+            "ALL",
+            "all.",
+            "Public",
+            "all:80",
+            "$(reboot)",
         ] {
             assert!(target.parse::<Target>().is_err(), "{target}");
         }
@@ -730,22 +763,48 @@ mod tests {
 
     #[test]
     fn a_refusal_says_the_whole_grant_to_paste() {
-        let wanted = NetGrant::of(&["public", "metadata.google.internal:80"]).unwrap();
-        let message =
-            |granted_by| policy(&["public"], granted_by).message("x", "reach it", &wanted);
+        let refusal = |granted_by, host| {
+            let ip = Some("169.254.169.254".parse().unwrap());
+            policy(&["public"], granted_by).refusal(host, 80, ip)
+        };
+        let name = "metadata.google.internal";
         assert_eq!(
-            message(GrantedBy::Options),
-            "error: network access refused: x\n\
-             If this program is meant to reach it, run with:\n  \
-             --net public --net metadata.google.internal:80"
+            refusal(GrantedBy::Options, name),
+            (
+                "metadata.google.internal:80 (169.254.169.254) is not a public address".to_owned(),
+                "\nIf this program is meant to reach it, run with:\n  \
+                 --net public --net metadata.google.internal:80"
+                    .to_owned()
+            )
         );
-        assert!(
-            message(GrantedBy::Test)
-                .ends_with("[test]\n  net = [\"public\", \"metadata.google.internal:80\"]")
-        );
-        assert!(
-            message(GrantedBy::Exe)
-                .ends_with("wado exe --net public --net metadata.google.internal:80")
-        );
+        let (_, fix) = refusal(GrantedBy::Test, name);
+        assert!(fix.ends_with("[test]\n  net = [\"public\", \"metadata.google.internal:80\"]"));
+        let (_, fix) = refusal(GrantedBy::Exe, name);
+        assert!(fix.ends_with("wado exe --net public --net metadata.google.internal:80"));
+    }
+
+    #[test]
+    fn what_a_refusal_says_to_paste_is_safe_in_a_shell() {
+        let policy = policy(&[], GrantedBy::Options);
+        let (_, fix) = policy.refusal("::1", 443, None);
+        assert!(fix.ends_with("\n  --net \"[::1]:443\""), "{fix}");
+        let (refusal, fix) = policy.refusal("$(reboot)", 80, None);
+        assert_eq!(refusal, "$(reboot):80 is not granted");
+        assert_eq!(fix, "");
+    }
+
+    #[test]
+    fn an_address_a_granted_name_led_to_is_looked_up_once() {
+        current_thread_runtime().block_on(async {
+            let policy = policy(&["localhost:80"], GrantedBy::Options);
+            let address: SocketAddr = "127.0.0.1:80".parse().unwrap();
+            assert!(policy.may_send(address).await);
+            assert!(lock(&policy.0.led_to).contains(&address));
+            // No name leads here, so only what is remembered allows it.
+            let remembered: SocketAddr = "127.0.0.9:80".parse().unwrap();
+            lock(&policy.0.led_to).insert(remembered);
+            assert!(policy.may_send(remembered).await);
+            assert!(!policy.may_send("127.0.0.9:81".parse().unwrap()).await);
+        });
     }
 }

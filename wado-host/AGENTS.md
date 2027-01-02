@@ -59,6 +59,9 @@ The native host pieces that `wado-cli`, `wado-dev-tools`, the runners, and
   an instance of the guest's component on a thread of its own, on the guest's
   own linker and granted what the guest is. See
   [WEP: Workers and Messages](../docs/wep-2026-12-04-workers-and-messages.md).
+- `net.rs` — which addresses a guest may reach: the grant `--net` states, and
+  the refusal that says how to widen it. Whatever connects for a guest asks it.
+  See [WEP: Network Grants](../docs/wep-2027-01-02-network-grants.md).
 - `http_hooks.rs` — the `wasi:http` client's connections, on the trust store of
   `tls_trust.rs`.
 - `user_config.rs` — the user's `~/.config/wado/config.toml`

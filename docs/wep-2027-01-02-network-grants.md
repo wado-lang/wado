@@ -93,7 +93,9 @@ which is checked in turn.
 
 A granted name covers what it resolves to, private addresses included. An HTTP
 request names its host, so the name is compared as it is. A socket names only an
-address, so the host resolves the granted names and compares the results.
+address, so the host resolves the granted names and compares the results. An
+address that matched stays granted while the program runs, since a lookup for
+every datagram would slow a stream to the pace of the resolver.
 
 Listening is not restricted, since an incoming connection is not SSRF. Only
 `--no-net` refuses it, along with name lookup. The port `wado serve` listens on
@@ -111,7 +113,9 @@ If this program is meant to reach it, run with:
 ```
 
 - The options are the whole grant: what is in force, and the one that is missing.
-  They can be pasted as they are.
+  They can be pasted as they are. A host that no grant can name, such as
+  `$(reboot)`, gets no options: a service's caller may have written it for a
+  shell to run.
 - The guest is not told the address. A service tends to repeat an error to its
   caller, who may be probing the network.
 - In a service, the caller may have chosen the destination. So the message asks
