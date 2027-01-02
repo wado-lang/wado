@@ -10,7 +10,7 @@ use { SystemClock } from "wasi:clocks";
 use { Random } from "wasi:random";
 use { P384PrivateKey, P384PublicKey } from "wado-lang:crypto-ecdsa";
 use { Jwk, PrivateJwk, verify } from "wado-lang:jwt";
-use { answer, Grant, Refusal, SignIn, Web, WebRequest, WebResponse } from "wado-lang:mcp";
+use { answer, Grant, Refusal, SignIn, test_call, Web, WebRequest, WebResponse } from "wado-lang:mcp";
 use { ClientKey } from "../src/oauth.wado";
 use { BlueskySignIn, Renewal, Session } from "../src/sign_in.wado";
 
@@ -255,7 +255,7 @@ test "an account signs in, is read for, and is signed in again" {
     // The server has a new nonce by now.
     network.nonce = 2;
     let mut server = skein.server(grant.session);
-    let call = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"actor.getProfile","arguments":{"actor":"bob.example"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`;
+    let call = test_call("actor.getProfile", `{"actor":"bob.example"}`);
     let reply = with Web => &mut network do {
         answer(&mut server, &null, &call.bytes().collect());
     };

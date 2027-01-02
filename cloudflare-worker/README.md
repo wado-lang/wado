@@ -39,6 +39,8 @@ For a deployed Worker, upload them as secrets, without printing them:
 npx wrangler secret bulk .env --name skein
 ```
 
+Kite leaves arXiv's pace to the Worker:
+
 ```sh
 ./build.sh ../package-kite/src/service.wado -D HOST_KEEPS_PACE=true
 npx cf dev --mode kite
