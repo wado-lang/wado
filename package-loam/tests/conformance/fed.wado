@@ -7,15 +7,12 @@ use { B, Cache, Model, Params, PositionIds0, S, T, compute, decode } from "./fed
         type: "onnxtext",
         generator: {
             module: "wado-lang:loam",
-            inputs: [{ path: "./fed_embedding.onnxtext", type: "onnxtext" }],
+            inputs: [
+                { path: "./fed_embedding.onnxtext", type: "onnxtext" },
+            ],
             options: {
                 last: ["logits"],
-                decode: {
-                    ids: "input_ids",
-                    mask: "attention_mask",
-                    logits: "logits",
-                    positions: "position_ids",
-                },
+                decode: { ids: "input_ids", mask: "attention_mask", logits: "logits", positions: "position_ids" },
             },
         },
     };
@@ -32,7 +29,10 @@ pub fn fed_tokens<affine Bk: Backend>(g: &mut Bk, prompt: List<i64>, calls: List
     let mut tokens: List<i64> = [];
     for let steps of &calls {
         let count = fresh.len();
-        let ids = Tensor::<i64, [B, S]> { data: fresh, extents: [1, count] };
+        let ids = Tensor::<i64, [B, S]> {
+            data: fresh,
+            extents: [1, count],
+        };
         let mask = Tensor::<i64, [B, T]> {
             data: List::<i64>::filled(seen + count, 1),
             extents: [1, seen + count],
@@ -43,7 +43,10 @@ pub fn fed_tokens<affine Bk: Backend>(g: &mut Bk, prompt: List<i64>, calls: List
                 numbered.push((seen + at) as i64);
             }
         }
-        let positions = Tensor::<i64, [PositionIds0, B, S]> { data: numbered, extents: [3, 1, count] };
+        let positions = Tensor::<i64, [PositionIds0, B, S]> {
+            data: numbered,
+            extents: [3, 1, count],
+        };
         if steps == 0 {
             let passed = compute(&mut g, &ids, &mask, &positions, &cache, 0, &mut model).unwrap();
             tokens.extend(&sampling.first_tokens(&passed.logits, (seen + count) as i64));

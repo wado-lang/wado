@@ -329,7 +329,10 @@ each symbolic axis whether it can promise that, at build time:
 - An attention that is not causal reads every key, the padded ones too, so
   the generator refuses the lengths it reads.
 - A length the graph owes equal to a sum with a refused length is refused
-  too, since its capacity would not match the refused length's exact extent.
+  too, since its capacity would not match the refused length's exact extent. A
+  past that the pass grows makes up for the difference: its capacity is what the
+  present's leaves of it. So a decoder that refuses the length of its tokens
+  still holds its cache and its mask at capacities.
 - A length an `If` compares with a number, where its then branch is checked at
   that number, is refused, since the branch holds at no capacity.
 - Any other operation that reads across a padded axis, such as a split of it
@@ -426,6 +429,10 @@ token the sampler picks back into the next step, for a number of steps the
 caller gives. It returns the token ids and the cache, and reads the ids back
 once. `Graph::repeated` is the counted loop, and `compute` then takes `room`,
 how many positions past its own its cache holds for the steps to come.
+
+A graph may also take the number of each token's position, as Qwen 3.5 does.
+Nothing in the graph says which input that is, so `decode` names it in
+`positions`, and each step adds 1 to every element of it.
 
 - The sampler is a graph too: the greatest logit, or a temperature, a top-k or a
   top-p, drawn from a table the host writes once a call. Each entry is
@@ -716,8 +723,10 @@ chip: the plugin asks 34.74 GB of temporaries for that program, past its
 - `decode` reads the prompt's logits back to pick the first token on the host. A
   program over the prompt and its steps would need the prompt's capacity and the
   step's in one graph, and an `If` model's branches apart.
-- `decode` takes every input but its ids and mask as it is, so it refuses a model
-  with another input a step changes, such as `position_ids`.
+- `decode` takes every input but its ids, its mask and its `positions` as it is,
+  so it refuses a model with another input a step changes.
+- A model that takes the positions of its tokens gets no `Requests`, which would
+  have to number each slot's tokens by its own past.
 - A loop has no early exit, so a row that ends keeps running to the last step of
   its call, on every backend.
 - A drawn step computes no running sum, which WebGPU would compute on the host.

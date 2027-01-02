@@ -15,8 +15,8 @@ whole text. A file runs it on each device:
 `wado run-pjrt` runs on XLA's CPU plugin unless `--plugin` names another.
 
 Each continues every prompt `generate.json` records, and says whether it picks
-the tokens onnxruntime picks. A pass picks its token on the device and reads
-back that token alone.
+the tokens onnxruntime picks. The prompt's logits are read back for the first
+token, and the device picks the rest in one call.
 
 `-f no-contract-checks` drops the checks the default `-O1` makes of each load a
 product does. `-O2` takes minutes to compile and runs little faster on WebGPU.
@@ -27,9 +27,9 @@ it meets them:
 
 | Run                                     | A token, "Hello, my name is" | A token, the France prompt |
 | --------------------------------------- | ---------------------------- | -------------------------- |
-| `cpu.wado`, as above                    | 1,210 ms                     | 1,206 ms                   |
-| `webgpu.wado`, as above                 | 19.2 ms                      | 10.6 ms                    |
-| `pjrt.wado`, as above, on the processor | 1,683 ms                     | 980 ms                     |
+| `cpu.wado`, as above                    | 1,278 ms                     | 1,269 ms                   |
+| `webgpu.wado`, as above                 | 7.0 ms                       | 5.6 ms                     |
+| `pjrt.wado`, as above, on the processor | 139 ms                       | 98.9 ms                    |
 | onnxruntime on the CPU                  | 41.1 ms                      | 40.2 ms                    |
 
 `CpuBackend` runs on one core, and onnxruntime on every core. [The
@@ -39,8 +39,10 @@ on WebGPU.
 ## Two graphs
 
 The export splits the model in two: one graph embeds the tokens, and the decoder
-reads the rows it gives. `Model` gathers them on the host, whatever backend runs
-the decoder.
+reads the rows it gives. The build
+[reads the two as one](../../docs/design.md#a-model-in-two-graphs), so the
+device embeds the tokens too, and every step after the prompt runs there in one
+loop.
 
 The decoder takes three positions a token: its time, its height and its width.
 Text counts all three alike.

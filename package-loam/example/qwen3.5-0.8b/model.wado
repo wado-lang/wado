@@ -26,12 +26,7 @@ use qwen from "https://huggingface.co/onnx-community/Qwen3.5-0.8B-ONNX/resolve/8
                 dims: { batch_size: 1 },
                 // Only the last position ranks the next token.
                 last: ["logits"],
-                decode: {
-                    ids: "input_ids",
-                    mask: "attention_mask",
-                    logits: "logits",
-                    positions: "position_ids",
-                },
+                decode: { ids: "input_ids", mask: "attention_mask", logits: "logits", positions: "position_ids" },
             },
         },
     };
@@ -141,5 +136,8 @@ fn positions(seen: i32, count: i32) -> Tensor<i64, [qwen::PositionIds0, qwen::Ba
             data.push((seen + at) as i64);
         }
     }
-    return Tensor { data, extents: [3, 1, count] };
+    return Tensor {
+        data,
+        extents: [3, 1, count],
+    };
 }

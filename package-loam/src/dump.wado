@@ -147,11 +147,7 @@ pub fn report(model: &Model) -> Report {
 
 /// The lengths `graph` pads beside the cache `cache` names, or beside none where
 /// it names a pair the graph does not hold, which `rows_text` says.
-fn padding_judged(
-    graph: &Graph<CoreNode>,
-    checked: &Checked,
-    cache: &Option<HashMap<String, String>>,
-) -> List<Judged> {
+fn padding_judged(graph: &Graph<CoreNode>, checked: &Checked, cache: &Option<HashMap<String, String>>) -> List<Judged> {
     return match paddings(&graph, &checked, &cache) {
         Ok(judged) => judged,
         Err(_) => padding(&graph, &checked, &[]),
