@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798884327161,
+  "lastUpdate": 1798890322771,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110717,6 +110717,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/12f5c9e1432846ad75807ce989697095c9b0489f"
         },
         "date": 1798884326495,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "00e29a1864030c13c3f048eda61426c8f9af2b6b",
+          "message": "Merge pull request #3506 from wado-lang/gfx/youthful-heisenberg-02peev\n\nfeat(skein): sign in with a Bluesky account, to read Bluesky as that account sees it",
+          "timestamp": "2027-01-02T11:02:43Z",
+          "tree_id": "74222f606477c176a45f81f062db06a1bd5253f0",
+          "url": "https://github.com/wado-lang/wado/commit/00e29a1864030c13c3f048eda61426c8f9af2b6b"
+        },
+        "date": 1798890322208,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
