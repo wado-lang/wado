@@ -11,7 +11,7 @@ import { join, extname, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
-import { CASES, producesExpected, runOptions } from "./test-cases.mjs";
+import { CASES, DOC_CASE, documentsExpected, producesExpected, runOptions } from "./test-cases.mjs";
 
 const WEB = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(WEB, "..", "..", "tools", "jco") + "/");
@@ -114,6 +114,26 @@ try {
     compilerPhases.includes("codegen");
   console.log(`${workerPass ? "✅" : "❌"} runInWorker: ${JSON.stringify({ stages, compilerPhaseCount: compilerPhases.length, result: w.result })}`);
   if (!workerPass) failed++;
+
+  // `doc` in its worker, then through the page's button.
+  const documented = await page.evaluate(async (source) => {
+    const { docInWorker } = await import("./runner.js");
+    return docInWorker(source).result.catch((e) => ({ markdown: String(e?.stack ?? e), html: "" }));
+  }, DOC_CASE.src);
+  const docPass = documentsExpected(documented);
+  console.log(`${docPass ? "✅" : "❌"} docInWorker: ${JSON.stringify(documented)}`);
+  if (!docPass) failed++;
+  await page.fill("#src", DOC_CASE.src);
+  await page.click("#show-doc");
+  await page.waitForFunction(() => ["done", "error"].includes(document.getElementById("status").textContent));
+  const shown = await page.evaluate(() => ({
+    item: document.querySelector("#doc li")?.textContent,
+    markdown: document.getElementById("doc-markdown").textContent,
+    outHidden: document.getElementById("out").hidden,
+  }));
+  const shownPass = shown.item === "one" && shown.markdown === DOC_CASE.markdown && shown.outHidden;
+  console.log(`${shownPass ? "✅" : "❌"} Doc button: ${JSON.stringify(shown)}`);
+  if (!shownPass) failed++;
 
   // A malformed option is refused on the page, as `run` refuses it.
   const refused = await page.evaluate(async () => {

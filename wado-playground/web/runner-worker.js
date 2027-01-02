@@ -1,14 +1,20 @@
-// The worker behind runner.js's `runInWorker`: one `run` per instance, each
+// The worker behind runner.js: one call into playground.js per instance, each
 // event posted as it happens.
 //
-// Inbound: `{ options }`, `run`'s options without `onEvent`.
+// Inbound: `{ call: "run", options }`, `run`'s options without `onEvent`, or
+// `{ call: "doc", source }`.
 // Outbound: `{ event }`, then `{ result }` or `{ error }`.
 
-import { run } from "./playground.js";
+import { doc, run } from "./playground.js";
+
+const CALLS = {
+  run: ({ options }) => run({ ...options, onEvent: (event) => postMessage({ event }) }),
+  doc: ({ source }) => doc(source),
+};
 
 self.onmessage = async (e) => {
   try {
-    const result = await run({ ...e.data.options, onEvent: (event) => postMessage({ event }) });
+    const result = await CALLS[e.data.call](e.data);
     postMessage({ result });
   } catch (err) {
     postMessage({ error: String(err?.message ?? err) });

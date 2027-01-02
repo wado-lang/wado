@@ -1,7 +1,7 @@
 # Wado Browser Playground
 
-Compile **and** run Wado entirely in the browser — no server round-trip. The
-Wado compiler and jco's component transpiler both run as WebAssembly in the
+Compile **and** run Wado, or read a module's documentation, entirely in the
+browser — no server round-trip. The Wado compiler and jco's component transpiler both run as WebAssembly in the
 page.
 
 ## Pipeline
@@ -74,6 +74,22 @@ returns `{ result, cancel }`: `result` settles as `run` would, and `cancel()`
 terminates the worker and rejects `result`. `runner.js` loads neither the
 compiler nor jco; the worker does.
 
+### Documentation
+
+`playground.js` also exports `doc`, which documents a module as `wado doc` does:
+
+```js
+const { markdown, html } = await doc(source);
+```
+
+`wado-playground.wasm` extracts the page (`wado_doc`). Marl, the repository's
+Markdown library in Wado, formats it and renders the HTML. A program with an
+error rejects with the diagnostics. `runner.js`'s `docInWorker(source)` runs it
+in a worker and returns `{ result, cancel }` as `runInWorker` does.
+
+`build-marl.mjs` transpiles Marl into `vendor/marl/` at build time, so no page
+compiles it. The first `doc` loads it, and `run` never does.
+
 ## Language server
 
 The `wado-lsp` engine is **bundled into `wado-playground.wasm`** (same
@@ -106,7 +122,7 @@ mise run playground-web-build --dev  # the same, for a test: dev profile, no was
 ```
 
 This produces the git-ignored artifacts (`wado-playground.wasm`,
-`wado-lsp.wasm`, `vendor/*`, `examples.json`).
+`vendor/*`, `examples.json`).
 
 `examples.json` (built by `build-examples.mjs`) collects the `example/*.wado`
 programs the playground can load: single-file, with an exported `run`, and
@@ -137,7 +153,7 @@ import, under jco's name for it.
 mise run playground-web-serve      # http://127.0.0.1:8088
 ```
 
-Open the URL in a JSPI-capable browser and click **Run**.
+Open the URL in a JSPI-capable browser and click **Run** or **Doc**.
 
 ## Limitations
 

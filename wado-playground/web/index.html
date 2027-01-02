@@ -6,11 +6,13 @@
     <title>Wado Playground</title>
     <style>
       body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 1rem; }
-      h1 { font-size: 1.1rem; }
+      body > h1 { font-size: 1.1rem; }
       textarea { width: 100%; height: 12rem; font-family: ui-monospace, monospace; }
       button { padding: 0.4rem 1rem; font-size: 1rem; }
       pre { background: #111; color: #eee; padding: 0.75rem; overflow: auto; min-height: 3rem; white-space: pre-wrap; }
-      .err { color: #ff6b6b; }
+      pre.err { color: #ff6b6b; }
+      [hidden] { display: none; }
+      #doc { border: 1px solid #ccc; padding: 0 1rem; overflow-wrap: anywhere; }
     </style>
   </head>
   <body>
@@ -22,18 +24,23 @@ export fn run() with Stdout {
     println("Hello from a browser-side Wado compiler!");
 }
 </textarea>
-    <p><button id="run">Run</button> <span id="status"></span></p>
+    <p><button id="run">Run</button> <button id="show-doc">Doc</button> <span id="status"></span></p>
     <pre id="out"></pre>
+    <div id="docs" hidden>
+      <article id="doc"></article>
+      <details>
+        <summary>Markdown</summary>
+        <pre id="doc-markdown"></pre>
+      </details>
+    </div>
 
     <script type="module">
-      import { runInWorker } from "./runner.js";
+      import { docInWorker, runInWorker } from "./runner.js";
 
       const $ = (id) => document.getElementById(id);
       const status = (t) => ($("status").textContent = t);
 
-      async function go(source) {
-        $("out").textContent = "";
-        $("out").classList.remove("err");
+      async function runProgram(source) {
         // The stage plus the current compiler phase, as one live progress line.
         let stage = "";
         const t0 = performance.now();
@@ -54,23 +61,39 @@ export fn run() with Stdout {
         status(exitCode === 0 ? `done in ${ms} ms` : `exited with ${exitCode} in ${ms} ms`);
       }
 
-      // Disable the button for the duration of a run: a second click would
+      async function showDoc(source) {
+        status("documenting…");
+        const { markdown, html } = await docInWorker(source).result;
+        $("doc").innerHTML = html;
+        $("doc-markdown").textContent = markdown;
+        showPanel("docs");
+        status("done");
+      }
+
+      function showPanel(id) {
+        for (const panel of ["out", "docs"]) $(panel).hidden = panel !== id;
+      }
+
+      // Both buttons stay disabled until the work ends: a second click would
       // spawn another worker whose output races into the same panel.
-      $("run").addEventListener("click", async () => {
-        const btn = $("run");
-        if (btn.disabled) return;
-        btn.disabled = true;
+      const buttons = [$("run"), $("show-doc")];
+      async function perform(work) {
+        for (const button of buttons) button.disabled = true;
+        $("out").textContent = "";
+        $("out").classList.remove("err");
+        showPanel("out");
         try {
-          await go($("src").value);
+          await work($("src").value);
         } catch (e) {
           $("out").textContent = String(e.message ?? e);
           $("out").classList.add("err");
           status("error");
         } finally {
-          btn.disabled = false;
+          for (const button of buttons) button.disabled = false;
         }
-      });
-
+      }
+      $("run").addEventListener("click", () => perform(runProgram));
+      $("show-doc").addEventListener("click", () => perform(showDoc));
     </script>
   </body>
 </html>
