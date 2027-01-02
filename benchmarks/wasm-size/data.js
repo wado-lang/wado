@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798896192652,
+  "lastUpdate": 1798898204298,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -110849,6 +110849,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/819f37370c6dfed95e3387efc19ea254e3370a82"
         },
         "date": 1798896192141,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7474,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30475,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 341441,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "36877fab7f3ce6e7735f0e54a3315ae2f76bac3c",
+          "message": "Merge pull request #3510 from wado-lang/gfx/optimistic-meitner-fwd993\n\nfeat(core:http_client): follow redirects on request, so Kite reads what arXiv has moved",
+          "timestamp": "2027-01-02T13:09:54Z",
+          "tree_id": "a56fe596e7f83981ad5d0e9da84100bbe1e93dda",
+          "url": "https://github.com/wado-lang/wado/commit/36877fab7f3ce6e7735f0e54a3315ae2f76bac3c"
+        },
+        "date": 1798898203042,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
