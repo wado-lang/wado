@@ -8,14 +8,11 @@
 //! fails to compile there.
 
 use rust from "./grammar.wado";
-use { PathPattern, Path } from "core:fs";
 
-global SOURCES: String = "wado-compiler/src/**/*.rs";
 global OWNERS: List<String> = ["wado-compiler/src/tir_place.rs", "wado-compiler/src/source_place.rs"];
 
 internal fn covers_place_steps(path: &String) -> bool {
-    let sources = PathPattern::parse(SOURCES).unwrap();
-    return sources.matches(&Path::parse(path).unwrap()) && !OWNERS.contains_str(path);
+    return path.starts_with("wado-compiler/src/") && !OWNERS.contains_str(path);
 }
 
 /// A `match` being walked.
@@ -110,7 +107,7 @@ fn is_kind(toks: &rust::TokenStream, tok: i32, kind: rust::TokenKind) -> bool {
 /// written in capitals.
 fn binds(toks: &rust::TokenStream, tok: i32) -> bool {
     return is_kind(&toks, tok, rust::TokenKind::NON_KEYWORD_IDENTIFIER)
-        && !toks.token_text(tok).as_str_slice().chars().next().unwrap().is_ascii_uppercase();
+        && !toks.token_text(tok).chars().next().unwrap().is_ascii_uppercase();
 }
 
 fn opens_matches_macro(toks: &rust::TokenStream, tok: i32) -> bool {
