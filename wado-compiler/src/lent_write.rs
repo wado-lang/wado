@@ -19,8 +19,8 @@ use crate::module_source::ModuleSource;
 use crate::name::FunctionId;
 use crate::reflect_marker::bridge_callee;
 use crate::tir::{
-    TirBlock, TirExpr, TirExprKind, TirFunction, TirPattern, TirStmt, TirStmtKind, TirUnaryOp,
-    TypeId, capture_source_locals,
+    BuiltinDeclarations, TirBlock, TirExpr, TirExprKind, TirFunction, TirPattern, TirStmt,
+    TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
 use crate::tir_place::{Step, lent_from, local_index, past_reinterprets, step};
 use crate::tir_visitor::TirRefVisitor;
@@ -46,7 +46,9 @@ pub fn lent_write_diagnostics(flat: &FlatPackage, lint: &InstanceLint) -> Vec<Di
                 effects: &effects,
                 func: &func,
                 lasting: Vec::new(),
-                names: Names::default(),
+                names: program.names(|naming| naming.visit_block(body)),
+                outer: IndexMap::default(),
+                omitted_at: None,
                 alone: IndexSet::default(),
                 reports: &mut reports,
             }
@@ -113,9 +115,9 @@ struct Named {
     place: Place,
     /// The local holding the cell, where one does.
     holder: Option<u32>,
-    /// How many of the lends lasting there it is reached through. A write by
-    /// way of a lent name is no write to what lent the name.
-    through: usize,
+    /// The lent name it is reached through, where one is. A write by way of a
+    /// name is no write to what lent the name.
+    through: Option<u32>,
 }
 
 impl Named {
@@ -123,8 +125,14 @@ impl Named {
         Self {
             place,
             holder,
-            through: 0,
+            through: None,
         }
+    }
+
+    fn global(module: &ModuleSource, name: &str) -> Self {
+        let storage = Storage::Global(module.clone(), name.to_string());
+        let path = Vec::new();
+        Self::new(Place { storage, path }, None)
     }
 
     /// What `path` leads to from here.
@@ -135,8 +143,70 @@ impl Named {
     }
 }
 
-/// The places each lent name stands for.
+/// The places each lent name stands for, by the local it is.
 type Names = IndexMap<u32, Vec<Named>>;
+
+/// Reads what the names of one body stand for. A closure's numbers its locals
+/// apart.
+struct Naming<'a> {
+    program: &'a Program<'a>,
+    names: Names,
+}
+
+impl Naming<'_> {
+    /// `local` names what `path` leads to in what `lender` lends.
+    fn name(&mut self, local: u32, path: &[Part], lender: &TirExpr) {
+        let lends = self.program.lends(lender, &self.names).into_iter();
+        let named = lends.map(|lend| Named {
+            through: Some(local),
+            ..lend.named.under(path.iter().copied())
+        });
+        self.names.insert(local, named.collect());
+    }
+}
+
+impl TirRefVisitor for Naming<'_> {
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        match &stmt.kind {
+            TirStmtKind::Let {
+                local_index,
+                value: Some(value),
+                ..
+            } => {
+                self.visit_expr(value);
+                self.name(*local_index, &[], value);
+            }
+            TirStmtKind::WalkLoop { call, lent, body } => {
+                self.visit_expr(call);
+                self.name(*lent, &[], call);
+                self.visit_block(body);
+            }
+            _ => self.walk_stmt(stmt),
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        match &expr.kind {
+            TirExprKind::Match {
+                expr: scrutinee,
+                arms,
+            } => {
+                self.visit_expr(scrutinee);
+                for arm in arms {
+                    for (local, path) in bindings(&arm.pattern) {
+                        self.name(local, &path, scrutinee);
+                    }
+                    if let Some(guard) = &arm.guard {
+                        self.visit_expr(guard);
+                    }
+                    self.visit_expr(&arm.body);
+                }
+            }
+            TirExprKind::Closure { .. } => {}
+            _ => self.walk_expr(expr),
+        }
+    }
+}
 
 /// A place some construct is lent.
 #[derive(Clone)]
@@ -147,6 +217,7 @@ struct Lend {
 
 struct Program<'a> {
     table: &'a TypeTable,
+    declarations: &'a BuiltinDeclarations,
     /// The places each projection lends besides those it is lent.
     yields: IndexMap<FunctionId, IndexSet<Place>>,
     /// The functions that hand over a cell they make.
@@ -154,9 +225,10 @@ struct Program<'a> {
 }
 
 impl<'a> Program<'a> {
-    fn of(flat: &FlatPackage, table: &'a TypeTable) -> Self {
+    fn of(flat: &'a FlatPackage, table: &'a TypeTable) -> Self {
         let mut program = Self {
             table,
+            declarations: &flat.builtin_declarations,
             yields: IndexMap::default(),
             makers: IndexSet::default(),
         };
@@ -180,12 +252,13 @@ impl<'a> Program<'a> {
     fn yielded(&self, flat: &FlatPackage) -> IndexMap<FunctionId, IndexSet<Place>> {
         struct Yielded<'a> {
             program: &'a Program<'a>,
+            names: Names,
             places: IndexSet<Place>,
         }
         impl TirRefVisitor for Yielded<'_> {
             fn visit_stmt(&mut self, stmt: &TirStmt) {
                 if let TirStmtKind::Yield { value, .. } = &stmt.kind {
-                    let lends = self.program.lends(value, &Names::default()).into_iter();
+                    let lends = self.program.lends(value, &self.names).into_iter();
                     let places = lends.map(|lend| lend.named.place.up_to_inside());
                     self.places.extend(places);
                 }
@@ -201,6 +274,7 @@ impl<'a> Program<'a> {
             }
             let mut yielded = Yielded {
                 program: self,
+                names: self.names(|naming| naming.visit_block(body)),
                 places: IndexSet::default(),
             };
             yielded.visit_block(body);
@@ -209,6 +283,32 @@ impl<'a> Program<'a> {
             }
         }
         found
+    }
+
+    /// What the names of the body `read` visits stand for.
+    fn names(&self, read: impl FnOnce(&mut Naming<'_>)) -> Names {
+        let mut naming = Naming {
+            program: self,
+            names: Names::default(),
+        };
+        read(&mut naming);
+        naming.names
+    }
+
+    /// The places evaluating `expr` itself writes, each with where it says so.
+    /// What lends by `&mut` writes too, where the lend begins.
+    fn written(&self, expr: &TirExpr, names: &Names) -> Vec<(Named, Span)> {
+        match &expr.kind {
+            TirExprKind::Assign { target, .. } => (self.places(target, names).into_iter())
+                .map(|named| (named, target.span))
+                .collect(),
+            TirExprKind::GlobalVarSet {
+                module_source,
+                name,
+                ..
+            } => vec![(Named::global(module_source, name), expr.span)],
+            _ => Vec::new(),
+        }
     }
 
     /// The places `expr`, a place or a reference to one, is in, where `names`
@@ -253,11 +353,7 @@ impl<'a> Program<'a> {
                 TirExprKind::GlobalVarGet {
                     module_source,
                     name,
-                } => {
-                    let storage = Storage::Global(module_source.clone(), name.clone());
-                    let path = Vec::new();
-                    vec![Named::new(Place { storage, path }, None)]
-                }
+                } => vec![Named::global(module_source, name)],
                 TirExprKind::Local { index, .. } => names.get(index).cloned().unwrap_or_default(),
                 // What is evaluated ahead of a lend stands in a block around it.
                 TirExprKind::Block(block) => match block.stmts.last().map(|stmt| &stmt.kind) {
@@ -371,7 +467,7 @@ struct Summary {
     written: Written,
     callees: IndexSet<Callee>,
     /// Whether another task may run while it does.
-    suspends: bool,
+    waits: bool,
 }
 
 /// What each callee may write, through the calls it makes too.
@@ -391,11 +487,8 @@ impl Effects {
                 summary: Summary::default(),
                 values: Vec::new(),
             };
-            match &func.body {
-                Some(body) => scan.visit_block(body),
-                None => {
-                    scan.summary.suspends = flat.builtin_declarations.may_suspend(&*func);
-                }
+            if let Some(body) = &func.body {
+                scan.visit_block(body);
             }
             let Scan {
                 summary, values, ..
@@ -405,16 +498,12 @@ impl Effects {
                 let known = summaries.entry(Callee::Value(shape)).or_default();
                 known.written.extend(made.written);
                 known.callees.extend(made.callees);
-                known.suspends |= made.suspends;
+                known.waits |= made.waits;
             }
         }
         let meanwhile = run_meanwhile(flat);
         let indices = |summary: &Summary| {
-            let tasks = if summary.suspends {
-                &meanwhile[..]
-            } else {
-                &[]
-            };
+            let tasks = if summary.waits { &meanwhile[..] } else { &[] };
             (summary.callees.iter().chain(tasks))
                 .filter_map(|callee| summaries.get_index_of(callee))
                 .collect()
@@ -444,19 +533,20 @@ impl Effects {
     }
 }
 
-/// The exports another task may be running where one suspends. A command runs
-/// once, the test world runs one test at a time, and only an `async` export may
-/// block with its work unfinished.
+/// The entries another task may be running where one waits. A command runs once,
+/// the test world runs one test at a time, and only an `async` function of the
+/// program may wait with its work unfinished.
 fn run_meanwhile(flat: &FlatPackage) -> Vec<Callee> {
     if flat.is_test_world() || flat.target_world == COMMAND_WORLD {
         return Vec::new();
     }
-    let exports = || flat.functions.iter().filter(|func| func.borrow().is_export);
-    if !exports().any(|func| func.borrow().is_async) {
+    let functions = || flat.functions.iter().map(|func| func.borrow());
+    if !functions().any(|func| func.is_async && func.body.is_some()) {
         return Vec::new();
     }
-    exports()
-        .map(|func| Callee::Function(id_of(&func.borrow())))
+    functions()
+        .filter(|func| func.is_cm_export)
+        .map(|func| Callee::Function(id_of(&func)))
         .collect()
 }
 
@@ -473,16 +563,10 @@ struct Scan<'a> {
 }
 
 impl Scan<'_> {
-    fn write(&mut self, place: Place, span: Span) {
-        (self.summary.written.entry(place)).or_insert_with(|| (self.module.clone(), span));
-    }
-
-    fn write_at(&mut self, target: &TirExpr) {
-        // A write through a lent name was counted where the lend began.
-        for Named { place, holder, .. } in self.program.places(target, &Names::default()) {
-            if holder.is_none_or(|local| !self.new_cells.contains(&local)) {
-                self.write(place.up_to_inside(), target.span);
-            }
+    fn write(&mut self, Named { place, holder, .. }: Named, span: Span) {
+        if holder.is_none_or(|local| !self.new_cells.contains(&local)) {
+            let written = self.summary.written.entry(place.up_to_inside());
+            written.or_insert_with(|| (self.module.clone(), span));
         }
     }
 }
@@ -490,31 +574,30 @@ impl Scan<'_> {
 impl TirRefVisitor for Scan<'_> {
     fn visit_stmt(&mut self, stmt: &TirStmt) {
         self.new_cells.extend(self.program.new_cell(stmt));
-        match written_back(stmt) {
-            Some(value) => self.visit_expr(value),
-            None => self.walk_stmt(stmt),
-        }
+        self.walk_stmt(stmt);
     }
 
     fn visit_expr(&mut self, expr: &TirExpr) {
+        if expr.marks().stores_back {
+            return;
+        }
         let table = self.program.table;
         self.summary.callees.extend(Callee::of(expr, table));
+        self.summary.waits |= self.program.declarations.waits(&expr.kind);
+        // A write through a lent name was counted where the lend began.
+        let names = Names::default();
+        for (named, span) in self.program.written(expr, &names) {
+            self.write(named, span);
+        }
         match &expr.kind {
-            TirExprKind::Assign { target, .. } => self.write_at(target),
             TirExprKind::Unary {
                 op: TirUnaryOp::MutRef,
                 expr: place,
-            } => self.write_at(place),
-            TirExprKind::GlobalVarSet {
-                module_source,
-                name,
-                ..
             } => {
-                let storage = Storage::Global(module_source.clone(), name.clone());
-                let path = Vec::new();
-                self.write(Place { storage, path }, expr.span);
+                for named in self.program.places(place, &names) {
+                    self.write(named, place.span);
+                }
             }
-            TirExprKind::CmRawCall { .. } => self.summary.suspends = true,
             TirExprKind::FuncRef {
                 module_source,
                 name,
@@ -546,18 +629,6 @@ impl TirRefVisitor for Scan<'_> {
     }
 }
 
-/// What `stmt` writes back, where a desugaring has it end a lend of a scalar by
-/// storing what the borrower left. The lend was the write.
-fn written_back(stmt: &TirStmt) -> Option<&TirExpr> {
-    match &stmt.kind {
-        TirStmtKind::Expr(TirExpr {
-            kind: TirExprKind::Assign { value, .. },
-            ..
-        }) if !stmt.written => Some(value),
-        _ => None,
-    }
-}
-
 const WAIVER: &str = "`#[allow(lent_write)]` waives this";
 
 /// Finds where one body lends a place while something may write it.
@@ -568,6 +639,11 @@ struct Judge<'a, 'r, 'l> {
     /// What is lent here past the expression that lends it.
     lasting: Vec<Lend>,
     names: Names,
+    /// How many of `lasting` each lent name is reached through.
+    outer: IndexMap<u32, usize>,
+    /// The call an argument being read is left out of, where the callee's
+    /// default stands in for it.
+    omitted_at: Option<Span>,
     /// The locals holding a cell made here that nothing else holds yet.
     alone: IndexSet<u32>,
     reports: &'r mut Reports<'l>,
@@ -586,6 +662,7 @@ impl Judge<'_, '_, '_> {
 
     fn warn(&mut self, span: Span, message: impl FnOnce(&TypeTable) -> String) {
         let table = self.program.table;
+        let span = self.omitted_at.unwrap_or(span);
         (self.reports).warn(&self.func.module_source, span, || message(table));
     }
 
@@ -593,21 +670,10 @@ impl Judge<'_, '_, '_> {
         self.program.lends(expr, &self.names)
     }
 
-    /// `local` names what `path` leads to in `lends`, the last of `lasting`.
-    fn name(&mut self, local: u32, path: &[Part], lends: &[Lend]) {
-        let through = self.lasting.len();
-        let named = (lends.iter())
-            .map(|lend| Named {
-                through,
-                ..lend.named.under(path.iter().copied())
-            })
-            .collect();
-        self.names.insert(local, named);
-    }
-
     /// Something writes `written` at `span`, while `lasting` is lent.
     fn write(&mut self, written: &Named, span: Span) {
-        let mut others = self.lasting.iter().skip(written.through);
+        let outer = written.through.map_or(0, |name| self.outer[&name]);
+        let mut others = self.lasting.iter().skip(outer);
         if others.any(|lend| self.overlap(written, &lend.named)) {
             let place = &written.place;
             self.warn(span, |table| {
@@ -654,14 +720,13 @@ impl Judge<'_, '_, '_> {
             return;
         };
         // A write in the call itself, which recursion finds, says the least.
-        let within = |at: &Span| span.start <= at.start && at.end <= span.end;
         let found = (args.iter().flatten().chain(&self.lasting))
             .filter(|lend| !self.is_alone(&lend.named))
             .find_map(|Lend { named, .. }| {
                 let sites = (written.iter())
                     .filter(|(written, _)| written.overlaps(&named.place))
                     .map(|(_, site)| site);
-                let site = sites.min_by_key(|(_, at)| within(at))?;
+                let site = sites.min_by_key(|(_, at)| span.encloses(at))?;
                 Some((named.place.clone(), site))
             });
         if let Some((place, (module, at))) = found {
@@ -678,10 +743,27 @@ impl Judge<'_, '_, '_> {
         }
     }
 
-    /// Run `walk` with `lends` lasting.
-    fn while_lent(&mut self, lends: Vec<Lend>, walk: impl FnOnce(&mut Self)) {
-        let outer = self.lasting.len();
+    /// `lends`, which `names` are of, last from here on.
+    fn last(
+        &mut self,
+        lends: impl IntoIterator<Item = Lend>,
+        names: impl IntoIterator<Item = u32>,
+    ) {
         self.lasting.extend(lends);
+        let outer = self.lasting.len();
+        self.outer
+            .extend(names.into_iter().map(|name| (name, outer)));
+    }
+
+    /// Run `walk` with `lends` lasting, which `names` are of.
+    fn while_lent(
+        &mut self,
+        lends: impl IntoIterator<Item = Lend>,
+        names: impl IntoIterator<Item = u32>,
+        walk: impl FnOnce(&mut Self),
+    ) {
+        let outer = self.lasting.len();
+        self.last(lends, names);
         walk(self);
         self.lasting.truncate(outer);
     }
@@ -711,8 +793,7 @@ impl TirRefVisitor for Judge<'_, '_, '_> {
             {
                 let lends = self.lends(value);
                 self.start(&lends, value.span);
-                self.lasting.extend(lends.iter().cloned());
-                self.name(*local_index, &[], &lends);
+                self.last(lends, [*local_index]);
             }
             self.alone.extend(self.program.new_cell(stmt));
         }
@@ -720,22 +801,15 @@ impl TirRefVisitor for Judge<'_, '_, '_> {
     }
 
     fn visit_stmt(&mut self, stmt: &TirStmt) {
-        if let Some(value) = written_back(stmt) {
-            self.visit_expr(value);
-            return;
-        }
         match &stmt.kind {
             TirStmtKind::WalkLoop { call, lent, body } => {
                 self.visit_expr(call);
                 let TirExprKind::Call { args, .. } = &call.kind else {
                     unreachable!("a walk is called")
                 };
-                let walked = args.iter().flat_map(|arg| self.lends(&arg.expr)).collect();
-                let handed = self.lends(call);
-                self.while_lent(walked, |judge| {
-                    judge.name(*lent, &[], &handed);
-                    judge.turns(body);
-                });
+                let walked = args.iter().flat_map(|arg| self.lends(&arg.expr));
+                let lends: Vec<Lend> = walked.chain(self.lends(call)).collect();
+                self.while_lent(lends, [*lent], |judge| judge.turns(body));
             }
             TirStmtKind::Loop { body } => self.turns(body),
             _ => self.walk_stmt(stmt),
@@ -743,21 +817,22 @@ impl TirRefVisitor for Judge<'_, '_, '_> {
     }
 
     fn visit_expr(&mut self, expr: &TirExpr) {
-        if HandedOn::is_field_of_local(expr) {
+        if HandedOn::is_field_of_local(expr) || expr.marks().stores_back {
             return;
         }
         match &expr.kind {
             TirExprKind::Local { index, .. } => {
                 self.alone.shift_remove(index);
             }
-            TirExprKind::Assign { target, .. } => {
-                self.walk_expr(expr);
-                for written in self.program.places(target, &self.names) {
-                    self.write(&written, target.span);
-                }
-            }
             TirExprKind::Call { args, .. } => {
-                self.walk_expr(expr);
+                for arg in args {
+                    // A default is spelled at the callee, not in the call.
+                    let omitted = !expr.span.encloses(&arg.expr.span);
+                    let outer = self.omitted_at;
+                    self.omitted_at = outer.or(omitted.then_some(expr.span));
+                    self.visit_expr(&arg.expr);
+                    self.omitted_at = outer;
+                }
                 let args: Vec<&TirExpr> = args.iter().map(|arg| &arg.expr).collect();
                 self.call(expr, &args);
             }
@@ -774,17 +849,10 @@ impl TirRefVisitor for Judge<'_, '_, '_> {
                 let lends = self.lends(scrutinee);
                 self.start(&lends, scrutinee.span);
                 for arm in arms {
-                    let mut bound = Vec::new();
-                    bindings(&arm.pattern, &mut Vec::new(), &mut bound);
-                    let held = if bound.is_empty() {
-                        Vec::new()
-                    } else {
-                        lends.clone()
-                    };
-                    self.while_lent(held, |judge| {
-                        for (local, path) in bound {
-                            judge.name(local, &path, &lends);
-                        }
+                    let bound = bindings(&arm.pattern);
+                    let held = lends.iter().filter(|_| !bound.is_empty()).cloned();
+                    let names = bound.iter().map(|&(local, _)| local);
+                    self.while_lent(held, names, |judge| {
                         if let Some(guard) = &arm.guard {
                             judge.visit_expr(guard);
                         }
@@ -799,13 +867,21 @@ impl TirRefVisitor for Judge<'_, '_, '_> {
                 // It runs where it is called, and numbers its locals apart.
                 let lasting = std::mem::take(&mut self.lasting);
                 let alone = std::mem::take(&mut self.alone);
-                let names = std::mem::take(&mut self.names);
+                let outer = std::mem::take(&mut self.outer);
+                let inner = self.program.names(|naming| naming.visit_expr(body));
+                let names = std::mem::replace(&mut self.names, inner);
                 self.visit_expr(body);
                 self.names = names;
+                self.outer = outer;
                 self.lasting = lasting;
                 self.alone = alone;
             }
-            _ => self.walk_expr(expr),
+            _ => {
+                self.walk_expr(expr);
+                for (written, span) in self.program.written(expr, &self.names) {
+                    self.write(&written, span);
+                }
+            }
         }
     }
 }
@@ -840,9 +916,15 @@ impl TirRefVisitor for HandedOn {
     }
 }
 
-/// Adds to `bound` each local `pattern` declares, with the way to what it binds
-/// from what `path` leads to.
-fn bindings(pattern: &TirPattern, path: &mut Vec<Part>, bound: &mut Vec<(u32, Vec<Part>)>) {
+/// Each local `pattern` declares, with the way to what it binds from what is
+/// matched.
+fn bindings(pattern: &TirPattern) -> Vec<(u32, Vec<Part>)> {
+    let mut bound = Vec::new();
+    bindings_under(pattern, &mut Vec::new(), &mut bound);
+    bound
+}
+
+fn bindings_under(pattern: &TirPattern, path: &mut Vec<Part>, bound: &mut Vec<(u32, Vec<Part>)>) {
     match pattern {
         TirPattern::Binding { local_index, .. } | TirPattern::Narrow { local_index, .. } => {
             bound.push((*local_index, path.clone()));
@@ -850,14 +932,14 @@ fn bindings(pattern: &TirPattern, path: &mut Vec<Part>, bound: &mut Vec<(u32, Ve
         TirPattern::Tuple(elements, _) => {
             for (at, element) in (0..).zip(elements) {
                 path.push(Part::Field(at));
-                bindings(element, path, bound);
+                bindings_under(element, path, bound);
                 path.pop();
             }
         }
         TirPattern::Struct { fields, .. } => {
             for field in fields {
                 path.push(Part::Field(field.field_index));
-                bindings(&field.pattern, path, bound);
+                bindings_under(&field.pattern, path, bound);
                 path.pop();
             }
         }
@@ -866,13 +948,13 @@ fn bindings(pattern: &TirPattern, path: &mut Vec<Part>, bound: &mut Vec<(u32, Ve
         } => {
             path.push(Part::Payload);
             for part in payload {
-                bindings(part, path, bound);
+                bindings_under(part, path, bound);
             }
             path.pop();
         }
         TirPattern::Or(alternatives) => {
             for alternative in alternatives {
-                bindings(alternative, path, bound);
+                bindings_under(alternative, path, bound);
             }
         }
         TirPattern::Wildcard

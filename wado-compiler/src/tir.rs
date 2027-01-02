@@ -1026,6 +1026,7 @@ impl MarkCell {
     const UNWRITTEN: u16 = 2048;
     const GUARD: u16 = 4096;
     const REFILLS: u16 = 8192;
+    const STORES_BACK: u16 = 16384;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1043,6 +1044,7 @@ impl MarkCell {
             unwritten: bits & Self::UNWRITTEN != 0,
             guard: bits & Self::GUARD != 0,
             refills: bits & Self::REFILLS != 0,
+            stores_back: bits & Self::STORES_BACK != 0,
         }
     }
 
@@ -1062,6 +1064,7 @@ impl MarkCell {
             (marks.unwritten, Self::UNWRITTEN),
             (marks.guard, Self::GUARD),
             (marks.refills, Self::REFILLS),
+            (marks.stores_back, Self::STORES_BACK),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1161,6 +1164,9 @@ pub struct ExprMarks {
     /// An assignment to a variable some path here moved a value out of. The
     /// storage the variable held is another's, so it is never written in place.
     pub refills: bool,
+    /// What ends a `&mut` lend to an arm by storing what the arm's binding
+    /// holds then. The lend was the write.
+    pub stores_back: bool,
 }
 
 impl TirExpr {
@@ -3650,6 +3656,23 @@ impl BuiltinDeclarations {
     /// it, as for a Component Model import, or it declares `suspend`.
     pub fn may_suspend<'a>(&self, call: impl Into<DeclarationLookup<'a>>) -> bool {
         self.get(call.into()).is_none_or(|d| d.facts.suspend)
+    }
+
+    /// Whether `kind` itself waits, so another task may run before it is done.
+    /// A call of an `async` import returns at once, and its caller then waits.
+    pub fn waits(&self, kind: &TirExprKind) -> bool {
+        match kind {
+            TirExprKind::CmRawCall { target, .. } => {
+                matches!(&**target, CmCallTarget::Canonical(intrinsic) if intrinsic.suspends())
+            }
+            TirExprKind::Call { func, .. } => {
+                let declared = DeclarationLookup::from(&**func);
+                // One the compiler minted has no declaration, and no host.
+                declared.intrinsic().is_some()
+                    && self.get(declared).is_some_and(|d| d.facts.suspend)
+            }
+            _ => false,
+        }
     }
 
     /// Whether the call leaves the argument *object* at `pos` where the caller

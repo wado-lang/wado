@@ -513,6 +513,12 @@ examples there quote fixtures that compile.
   and so is `call(&|| t.id, move t)`.
 - A closure assigned to a variable whose earlier closure was lent a place that
   has moved is refused when it is called, whatever the new one is lent.
+- `lent_write` does not count what runs while a synchronous import does. A page
+  runs its listeners in `button.click()`, and one may empty the list being
+  walked around the call.
+- `lent_write` takes a write to a cell the function made for one no caller sees.
+  A task that hands the cell on, waits and then writes it is not counted against
+  another task that is lent the same cell.
 - A build that checks contracts does not trap at a `Borrow` whose handle number
   was given to another resource.
 - A projection that hands on a scalar or a `variant` it was lent, as

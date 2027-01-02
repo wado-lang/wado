@@ -29,8 +29,8 @@ use crate::synthesis::common::{
 };
 use crate::synthesis::host_calls::{Crossing, Entry, HostCalls};
 use crate::tir::{
-    CallArg, ContextInstall, DeclarationLookup, FunctionKind, FunctionRef, StructDef, TirBlock,
-    TirExpr, TirExprKind, TirFunction, TirLocal, TypeId, field_access,
+    CallArg, ContextInstall, FunctionKind, FunctionRef, StructDef, TirBlock, TirExpr, TirExprKind,
+    TirFunction, TirLocal, TypeId, field_access,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_block_locals, remap_locals};
 use crate::type_table::TypeTable;
@@ -197,21 +197,17 @@ impl Crossings {
     }
 
     fn of_call(&self, flat: &FlatPackage, kind: &TirExprKind) -> Option<Crossing> {
-        let waits = match kind {
-            TirExprKind::CmRawCall { target, .. } => match &**target {
+        if let TirExprKind::CmRawCall { target, .. } = kind {
+            match &**target {
                 CmCallTarget::Import(id) => return self.imports.get(id).copied(),
                 CmCallTarget::Canonical(CanonicalIntrinsic::ResourceDrop(resource)) => {
                     let calls = self.drops.contains(&resource.def());
                     return calls.then_some(Crossing::Dependency);
                 }
-                CmCallTarget::Canonical(intrinsic) => intrinsic.suspends(),
-            },
-            TirExprKind::Call { func, .. } => {
-                let declared = DeclarationLookup::from(&**func);
-                declared.intrinsic().is_some() && flat.builtin_declarations.may_suspend(declared)
+                CmCallTarget::Canonical(_) => {}
             }
-            _ => false,
-        };
+        }
+        let waits = flat.builtin_declarations.waits(kind);
         (waits && self.answers_while_waiting).then_some(Crossing::Wait)
     }
 }

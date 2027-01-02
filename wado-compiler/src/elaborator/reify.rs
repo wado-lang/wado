@@ -9979,6 +9979,7 @@ impl<'a> Reify<'a> {
                     ));
                     let store = self.store_along(place.clone(), &h.path, h.held.clone(), span, ctx);
                     let store = self.store_if_replaced(h.value_type, store, span);
+                    store.mark(|m| m.stores_back = true);
                     stores.push(TirStmt::new(TirStmtKind::Expr(store), span));
                 }
                 let guard = arm

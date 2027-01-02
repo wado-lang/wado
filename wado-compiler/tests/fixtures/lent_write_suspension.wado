@@ -1,17 +1,19 @@
 // Another task may run where one suspends, so a service that prints while a
-// `global` is lent lets another request write it. Trapping ends the instance,
-// and what nothing writes is safe.
+// `global` is lent lets another request write it. Trapping ends the instance, a
+// synchronous import never suspends, and what nothing writes is safe.
 use { Request, Response, ErrorCode, Headers, Trailers } from "wasi:http";
+use { Random } from "wasi:random";
 use { println, Stdout } from "core:cli";
 
 global mut SEEN: List<String> = [];
 global mut FIXED: List<String> = ["a"];
 
-export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Response, Stdout) {
+export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Response, Random, Stdout) {
     SEEN = ["x"];
     for let s of &SEEN { println(s); }
     for let s of &FIXED { println(s); }
     for let s of &SEEN { assert s.len() == 1; }
+    for let _ of &SEEN { Random::get_random_u64(); }
 
     let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
     let [response, _tx] = Response::new(Headers::new(), null, move trailers_rx);

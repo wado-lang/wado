@@ -72,7 +72,22 @@ fn waived() -> i32 {
     return add(&c.value, c, false);
 }
 
+fn bump() -> i32 { COUNT += 1; return COUNT; }
+fn with_default(from: &i32, n: i32 = bump()) -> i32 { return n + from; }
+
+#[allow(lent_write)]
+fn a_waived_default() -> i32 {
+    return with_default(&COUNT);
+}
+
+fn a_scalar_stored_back() -> i32 {
+    let c = Shared::new(Point { x: 1, y: 2 });
+    if let Point { x, y } = &mut c.value { x += y; }
+    return c.value.x;
+}
+
 test {
+    assert a_waived_default() > 0 && a_scalar_stored_back() == 3;
     assert a_read() == 6 && another_field() == 1 && a_new_cell() == 7;
     assert two_new_cells() == 2 && through_the_lend() == 4 && waived() == 1;
     assert names_of_one_element() == 2;

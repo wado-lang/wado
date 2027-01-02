@@ -90,7 +90,52 @@ fn a_loop_name(c: Shared<List<Point>>) {
     }
 }
 
+struct Count { cell: Shared<u8> }
+impl Count {
+    fn up(&self) { self.cell.value += 1; }
+}
+fn up_then(n: &u8, count: &Count) -> u8 { count.up(); return n; }
+
+fn a_compound_assignment(cell: Shared<u8>) {
+    up_then(&cell.value, &Count { cell });
+}
+
+struct Spot { at: Shared<[u16, u16]> }
+fn turn(s: Spot) { [s.at.value.0, s.at.value.1] = [s.at.value.1, s.at.value.0]; }
+fn turn_then(at: &[u16, u16], s: Spot) -> u16 { turn(s); return at.0; }
+
+fn a_destructuring_assignment(at: Shared<[u16, u16]>) {
+    turn_then(&at.value, Spot { at });
+}
+
+global mut POINTS: List<Point> = [Point { x: 1, y: 2 }];
+fn head() -> &Point { yield &POINTS[0]; }
+
+fn a_global_a_projection_lends() {
+    if let Point { x, .. } = &head() { POINTS = []; assert x < 9; }
+    POINTS = [Point { x: 1, y: 2 }];
+}
+
+fn heads() -> yield &Point { yield &POINTS[0]; }
+
+fn a_global_a_walk_lends() {
+    for let p of heads() { POINTS = []; assert p.x < 9; }
+}
+
+fn each(c: Shared<List<i32>>) -> yield &i32 {
+    for let x of &c.value { yield &x; }
+}
+
+fn a_cell_a_walk_lends_by_name(c: Shared<List<i32>>) {
+    for let _ of each(c) { c.value.push(1); break; }
+}
+
 test {
+    a_compound_assignment(Shared::new(1 as u8));
+    a_destructuring_assignment(Shared::new([1 as u16, 2 as u16]));
+    a_global_a_projection_lends();
+    a_global_a_walk_lends();
+    a_cell_a_walk_lends_by_name(Shared::new([1]));
     a_mut_variable();
     a_closure_in_a_mut_variable();
     a_parameter_default();
@@ -109,7 +154,7 @@ __DATA__
 {
     "test": {},
     "warnings": [
-        {"contains": ["this may write what is lent"], "count": 5},
-        {"contains": ["this call may write what is lent"], "count": 6}
+        {"contains": ["this may write what is lent"], "count": 8},
+        {"contains": ["this call may write what is lent"], "count": 8}
     ]
 }
