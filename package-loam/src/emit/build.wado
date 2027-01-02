@@ -49,14 +49,14 @@ internal fn emit_build(
         w.blank();
         lengths.emit(&mut w);
     }
-    let Prepared { conditions, names, .. } = prepared;
+    let conditions = prepared.conditions;
     if !conditions.is_empty() {
         let mut chosen = StructSpec::new(CHOSEN, Vis::Pub);
         for let c of conditions {
-            chosen.add_field({ name: names.get(&c), type: "Option<bool>", vis: Vis::Pub });
+            chosen.add_field({ name: c.field, type: "Option<bool>", vis: Vis::Pub });
         }
         chosen.set_doc(
-            "The branch each `If` on an input takes, which the host read off it; or\nnone, where `build` adds both at lengths each branch holds at.",
+            "The branch each `If` on an input or on the lengths takes, which the host\nread off them; or none, where `build` adds both at lengths each branch holds at.",
         );
         w.blank();
         chosen.emit(&mut w);
@@ -238,7 +238,7 @@ fn computed_call(
 ) -> Result<String, EmitError> {
     let call = match lifted_call(&operation, &op, &checked, &exprs, &mut symbols)? {
         Some(lifted) => lifted,
-        null => typed_call(&operation, &op, &Tensors { checked: checked, exprs: exprs }, &mut symbols)?,
+        null => typed_call(&operation, &op, &Tensors::of(&operation, &checked, &exprs, &Lifted {}), &mut symbols)?,
     };
     return Result::Ok(bound_to(&operation.results[0], call, &names, &mut exprs));
 }
@@ -290,7 +290,7 @@ fn lifted_call(
     return Result::Ok(Option::Some(typed_call(
         &operation,
         &op,
-        &Tensors { checked: checked, exprs: exprs, lifted },
+        &Tensors::of(&operation, &checked, &exprs, &lifted),
         &mut symbols,
     )?));
 }
@@ -498,7 +498,9 @@ fn branch_block(
     let types: List<String> = results.into_iter().map(|o| prepared_type(&checked, &o)).collect();
     let yielded = if types.len() == 1 { types[0] } else { `[${types.join(", ")}]` };
     let axes = axis_list(&checked.shapes[held]);
-    let opening = match symbols.chosen_branch(&held) {
+    let choice = symbols.chosen_branch(&operation);
+    assert choice matches { Some(_) } || !then_branch.checked.fixes_more(&checked), "a program reads the lengths a condition asks, so its inputs give them";
+    let opening = match choice {
         Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(&mut backend, ${condition}, ${chosen}, &mut |backend, taken| {`,
         null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, &mut |backend, taken| {`,
     };
@@ -636,5 +638,8 @@ fn loop_block(
 /// axes `to` has beyond `from` lead, at extent 1.
 fn lifted_to(element: &ElementKind, from: &Shape, to: &Shape, operand: &String) -> String {
     let axes = `${element}, [${axis_list(&from)}], [${axis_list(&to)}]`;
+    if from.rank() == to.rank() {
+        return `backend.relabeled::<${axes}>(${operand})`;
+    }
     return `lifted::<${BACKEND_PARAM}, ${axes}>(&mut backend, ${operand}, ${to.rank()})`;
 }

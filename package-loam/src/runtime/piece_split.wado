@@ -1,0 +1,316 @@
+//! How a tokenizer splits text into the pieces it merges apart: one type per
+//! pattern, its matcher written by hand. A generated tokenizer names the one
+//! its `tokenizer.json` does, so a program carries no other's code or Unicode
+//! data.
+
+use icu from "core:icu";
+use { GeneralCategoryGroup } from "core:icu";
+
+/// How a tokenizer spells text before it merges, and back after.
+pub enum TokenSpelling {
+    /// GPT-2's: each piece of its pattern as bytes, each byte a character.
+    ByteLevel,
+    /// SentencePiece's: each space as `▁`, each character as itself, and one
+    /// the vocabulary lacks as its bytes.
+    Pieces,
+}
+
+/// A way to split text into pieces.
+pub trait PieceSplit with () {
+    /// Where the piece starting at `at`, a place in `chars`, ends.
+    fn piece_end(&self, chars: &List<char>, at: i32) -> i32;
+
+    /// How a piece is spelled.
+    fn spelling() -> TokenSpelling {
+        return TokenSpelling::ByteLevel;
+    }
+}
+
+/// The whole text as one piece, as SentencePiece takes it.
+pub struct WholeSplit {
+}
+
+impl WholeSplit {
+    pub fn new() -> WholeSplit {
+        return WholeSplit {};
+    }
+}
+
+impl PieceSplit for WholeSplit {
+    fn piece_end(&self, chars: &List<char>, at: i32) -> i32 {
+        return chars.len();
+    }
+
+    fn spelling() -> TokenSpelling {
+        return TokenSpelling::Pieces;
+    }
+}
+
+/// GPT-2's pattern.
+pub struct Gpt2Split {
+    classes: Classes,
+}
+
+impl Gpt2Split {
+    pub fn new() -> Gpt2Split {
+        return Gpt2Split { classes: Classes::new([Letter]) };
+    }
+}
+
+impl PieceSplit for Gpt2Split {
+    /// `'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+`.
+    fn piece_end(&self, chars: &List<char>, at: i32) -> i32 {
+        if let Some(end) = contraction_end(&chars, at, |c| c) {
+            return end;
+        }
+        let spaced = chars[at] == ' ' && at + 1 < chars.len() && !self.classes.of(chars[at + 1]) matches { _::Space };
+        let lead = if spaced { at + 1 } else { at };
+        let class = self.classes.of(chars[lead]);
+        let end = self.classes.run_end(&chars, lead + 1, class);
+        return if class matches { _::Space } { space_run_end(&chars, at, end) } else { end };
+    }
+}
+
+/// The pattern of OpenAI's o200k encoding, which gpt-oss's tokenizer uses.
+pub struct O200kSplit {
+    classes: Classes,
+    /// What the pattern lets lead a word, `[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]`.
+    capitals: List<[u32, u32]>,
+    /// What the pattern lets end a word, `[\p{Ll}\p{Lm}\p{Lo}\p{M}]`.
+    lowers: List<[u32, u32]>,
+}
+
+impl O200kSplit {
+    pub fn new() -> O200kSplit {
+        return O200kSplit {
+            classes: Classes::new([Letter]),
+            capitals: union_of([UppercaseLetter, TitlecaseLetter, ModifierLetter, OtherLetter, Mark]),
+            lowers: union_of([LowercaseLetter, ModifierLetter, OtherLetter, Mark]),
+        };
+    }
+
+    /// Where a word from `start` ends: capitals then lowercase, at least one
+    /// of the lowercase, or with `capital_first` at least one capital then any
+    /// lowercase. None where neither matches.
+    fn cased_end(&self, chars: &List<char>, start: i32, capital_first: bool) -> Option<i32> {
+        if start >= chars.len() {
+            return null;
+        }
+        let capitals = run_end(&chars, start, |d| within(&self.capitals, d as u32));
+        let lowers_from = |from: i32| run_end(&chars, from, |d| within(&self.lowers, d as u32));
+        if capital_first {
+            return if capitals > start { Option::Some(lowers_from(capitals)) } else { null };
+        }
+        // The capitals give back what the lowercase need, from the right.
+        for let mut split = capitals; split >= start; split -= 1 {
+            if split < chars.len() && within(&self.lowers, chars[split] as u32) {
+                return Option::Some(lowers_from(split));
+            }
+        }
+        return null;
+    }
+}
+
+impl PieceSplit for O200kSplit {
+    /// The pattern's alternatives tried in turn, each quantifier greedy:
+    /// `[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?`,
+    /// `[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?`,
+    /// `\p{N}{1,3}`, ` ?[^\s\p{L}\p{N}]+[\r\n/]*`, `\s*[\r\n]+`, `\s+(?!\S)`, `\s+`.
+    fn piece_end(&self, chars: &List<char>, at: i32) -> i32 {
+        let c = chars[at];
+        let class = self.classes.of(c);
+        let leads: List<i32> = if c != '\r' && c != '\n' && class matches { _::Space | _::Other } {
+            [at + 1, at];
+        } else {
+            [at];
+        };
+        for let capital_first of [false, true] {
+            for let start of leads {
+                if let Some(end) = self.cased_end(&chars, start, capital_first) {
+                    return contraction_end(&chars, end, icu::simple_fold).unwrap_or(end);
+                }
+            }
+        }
+        if class matches { _::Number } {
+            return i32::min(self.classes.run_end(&chars, at, class), at + 3);
+        }
+        return self.classes.wordless_end(&chars, at, |d| d == '\r' || d == '\n' || d == '/');
+    }
+}
+
+/// The pattern of Qwen 3.5's tokenizer.
+pub struct Qwen35Split {
+    /// A letter here is a mark too, as the pattern takes both for a word.
+    classes: Classes,
+}
+
+impl Qwen35Split {
+    pub fn new() -> Qwen35Split {
+        return Qwen35Split { classes: Classes::new([Letter, Mark]) };
+    }
+}
+
+impl PieceSplit for Qwen35Split {
+    /// The pattern's alternatives tried in turn:
+    /// `(?i:'s|'t|'re|'ve|'m|'ll|'d)`, `[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+`, `\p{N}`,
+    /// ` ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*`, `\s*[\r\n]+`, `\s+(?!\S)`, `\s+`.
+    fn piece_end(&self, chars: &List<char>, at: i32) -> i32 {
+        if let Some(end) = contraction_end(&chars, at, icu::simple_fold) {
+            return end;
+        }
+        let c = chars[at];
+        match self.classes.of(c) {
+            _::Number => {
+                return at + 1;
+            },
+            _::Letter => {
+                return self.classes.run_end(&chars, at, Class::Letter);
+            },
+            _::Space | _::Other => {
+                let end = self.classes.run_end(&chars, at + 1, Class::Letter);
+                if c != '\r' && c != '\n' && end > at + 1 {
+                    return end;
+                }
+                return self.classes.wordless_end(&chars, at, |d| d == '\r' || d == '\n');
+            },
+        }
+    }
+}
+
+enum Class {
+    Space,
+    Letter,
+    Number,
+    Other,
+}
+
+/// What a pattern takes each character for.
+struct Classes {
+    letters: List<[u32, u32]>,
+    numbers: List<[u32, u32]>,
+}
+
+impl Classes {
+    /// The classes of a pattern whose words `letters` spell.
+    fn new(letters: List<GeneralCategoryGroup>) -> Classes {
+        return Classes {
+            letters: union_of(letters),
+            numbers: icu::ranges(GeneralCategoryGroup::Number),
+        };
+    }
+
+    fn of(&self, c: char) -> Class {
+        if c.is_whitespace() {
+            return Class::Space;
+        }
+        if within(&self.letters, c as u32) {
+            return Class::Letter;
+        }
+        if within(&self.numbers, c as u32) {
+            return Class::Number;
+        }
+        return Class::Other;
+    }
+
+    /// Where the run of `class` from `from` ends.
+    fn run_end(&self, chars: &List<char>, from: i32, class: Class) -> i32 {
+        return run_end(&chars, from, |d| self.of(d) == class);
+    }
+
+    /// Where a piece of no word and no number ends, as the last alternatives of
+    /// o200k's pattern and Qwen 3.5's have it. Symbols come first, after a space
+    /// or none, and take the run of `trails` that follows them. Then come
+    /// `\s*[\r\n]+`, `\s+(?!\S)` and `\s+`.
+    fn wordless_end(&self, chars: &List<char>, at: i32, trails: fn(char) -> bool) -> i32 {
+        let start = if chars[at] == ' ' { at + 1 } else { at };
+        let symbols = self.run_end(&chars, start, Class::Other);
+        if symbols > start {
+            return run_end(&chars, symbols, trails);
+        }
+        let spaces = self.run_end(&chars, at, Class::Space);
+        for let mut q = spaces - 1; q >= at; q -= 1 {
+            if chars[q] == '\r' || chars[q] == '\n' {
+                return q + 1;
+            }
+        }
+        assert spaces > at, "every character starts some alternative of the pattern";
+        return space_run_end(&chars, at, spaces);
+    }
+}
+
+/// Whether `code` is in one of `ranges`, inclusive and lowest first.
+fn within(ranges: &List<[u32, u32]>, code: u32) -> bool {
+    let mut low = 0;
+    let mut high = ranges.len();
+    while low < high {
+        let mid = (low + high) / 2;
+        let [start, end] = ranges[mid];
+        if code < start {
+            high = mid;
+        } else if code > end {
+            low = mid + 1;
+        } else {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The code points of any of `groups`, as disjoint ranges, lowest first.
+fn union_of(groups: List<GeneralCategoryGroup>) -> List<[u32, u32]> {
+    let mut all: List<[u32, u32]> = [];
+    for let group of groups {
+        all.extend(&icu::ranges(group));
+    }
+    all.sort();
+    let mut merged: List<[u32, u32]> = [];
+    for let [start, end] of all {
+        let last = merged.len() - 1;
+        if last >= 0 && start <= merged[last].1 + 1 {
+            merged[last] = [merged[last].0, u32::max(merged[last].1, end)];
+        } else {
+            merged.push([start, end]);
+        }
+    }
+    return merged;
+}
+
+/// Where the run of characters from `from` that `holds` takes ends.
+fn run_end(chars: &List<char>, from: i32, holds: fn(char) -> bool) -> i32 {
+    let mut end = from;
+    while end < chars.len() && holds(chars[end]) {
+        end += 1;
+    }
+    return end;
+}
+
+/// One past the contraction at `at`, an apostrophe and `s`, `t`, `re`, `ve`,
+/// `m`, `ll` or `d`, each letter as `fold` maps it.
+fn contraction_end(chars: &List<char>, at: i32, fold: fn(char) -> char) -> Option<i32> {
+    if at >= chars.len() || chars[at] != '\'' {
+        return null;
+    }
+    for let suffix of ["s", "t", "re", "ve", "m", "ll", "d"] {
+        if spells(&chars, at + 1, &suffix, fold) {
+            return Option::Some(at + 1 + suffix.len());
+        }
+    }
+    return null;
+}
+
+fn spells(chars: &List<char>, at: i32, text: &String, fold: fn(char) -> char) -> bool {
+    let mut i = at;
+    for let c of text.chars() {
+        if i >= chars.len() || fold(chars[i]) != c {
+            return false;
+        }
+        i += 1;
+    }
+    return true;
+}
+
+/// Where a whitespace run from `at` to `end` ends as a piece: a run of two or
+/// more before anything else leaves its last character to the next piece.
+fn space_run_end(chars: &List<char>, at: i32, end: i32) -> i32 {
+    return if end < chars.len() && end - at > 1 { end - 1 } else { end };
+}

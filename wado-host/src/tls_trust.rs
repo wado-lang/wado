@@ -25,6 +25,8 @@ use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, TrustAnchor};
 use rustls::{ClientConfig, RootCertStore};
 use rustls_graviola::default_provider;
+use webpki_root_certs::TLS_SERVER_ROOT_CERTS;
+use webpki_roots::TLS_SERVER_ROOTS;
 
 macro_rules! warn_log {
     ($($arg:tt)*) => { eprintln!("warning: {}", format_args!($($arg)*)) };
@@ -50,8 +52,8 @@ pub fn install_default_crypto_provider() {
     });
 }
 
-/// A `ClientConfig` trusting `webpki-roots` plus [`extra_ca_certs`], with no
-/// client certificate.
+/// A `ClientConfig` trusting `webpki-roots` plus [`EXTRA_CAS`], with no client
+/// certificate.
 pub fn client_config() -> ClientConfig {
     ClientConfig::builder_with_provider(Arc::new(default_provider()))
         .with_safe_default_protocol_versions()
@@ -60,10 +62,10 @@ pub fn client_config() -> ClientConfig {
         .with_no_client_auth()
 }
 
-/// Build a `RootCertStore` containing `webpki-roots` plus [`extra_ca_certs`].
+/// Build a `RootCertStore` containing `webpki-roots` plus [`EXTRA_CAS`].
 fn build_root_cert_store() -> RootCertStore {
     let mut roots = RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.into(),
+        roots: TLS_SERVER_ROOTS.into(),
     };
     roots
         .roots
@@ -71,24 +73,32 @@ fn build_root_cert_store() -> RootCertStore {
     roots
 }
 
-/// The certificates `WADO_CA_BUNDLE` / `SSL_CERT_FILE` / `SSL_CERT_DIR` name,
-/// each once. An unreadable file or an entry that does not parse as a trust
-/// anchor is reported and skipped, so that one bad entry does not silently
-/// disable trust for the rest. Like OpenSSL's, the bundle is trusted as given:
-/// a self-signed server certificate in it is an anchor too.
-pub fn extra_ca_certs() -> impl Iterator<Item = &'static CertificateDer<'static>> {
-    EXTRA_CAS.iter().map(|(der, _)| der)
+/// The certificates [`client_config`] trusts, for a client that takes
+/// certificates rather than anchors. A client of reqwest's trusts the
+/// platform's roots besides, and a minimal container has none.
+///
+/// A root that `webpki-roots` holds to some domains is left out: its
+/// certificate does not say so, and would be trusted for every domain.
+pub fn trusted_certs() -> impl Iterator<Item = &'static CertificateDer<'static>> {
+    TLS_SERVER_ROOT_CERTS
+        .iter()
+        .filter(|der| {
+            let anchor =
+                webpki::anchor_from_trusted_cert(der).expect("Mozilla's roots are trust anchors");
+            TLS_SERVER_ROOTS.contains(&anchor)
+        })
+        .chain(EXTRA_CAS.iter().map(|(der, _)| der))
 }
 
-/// A reqwest client trusting [`extra_ca_certs`] beyond the platform's roots,
-/// so a host behind an intercepting proxy is reached as a guest's HTTPS
-/// reaches it. A host that stops answering fails the fetch rather than hanging
-/// it.
+/// A reqwest client trusting [`trusted_certs`], so it reaches every host a
+/// guest's HTTPS reaches. A host that stops answering fails the fetch rather
+/// than hanging it.
+#[expect(clippy::disallowed_methods, reason = "the builder others start from")]
 pub fn reqwest_client() -> Result<reqwest::ClientBuilder, reqwest::Error> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
     const READ_TIMEOUT: Duration = Duration::from_secs(60);
     install_default_crypto_provider();
-    let certs = extra_ca_certs()
+    let certs = trusted_certs()
         .map(|der| reqwest::Certificate::from_der(der))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(reqwest::Client::builder()
@@ -124,7 +134,10 @@ fn bundle_paths() -> Vec<PathBuf> {
 
 /// The anchors in `paths`, each file and each certificate taken once: an
 /// OpenSSL-style `SSL_CERT_DIR` holds every CA as a file, a hash-named
-/// symlink to it, and a bundle of them all.
+/// symlink to it, and a bundle of them all. An unreadable file or an entry that
+/// does not parse as a trust anchor is reported and skipped, so that one bad
+/// entry does not silently disable trust for the rest. Like OpenSSL's, a bundle
+/// is trusted as given: a self-signed server certificate in it is an anchor too.
 #[expect(
     clippy::disallowed_methods,
     reason = "a hash-named link and its file are one file only where the link leads"
@@ -195,6 +208,21 @@ mod tests {
         let config = client_config();
         let preferred = config.crypto_provider().kx_groups[0].name();
         assert_eq!(preferred, NamedGroup::X25519MLKEM768);
+    }
+
+    #[test]
+    fn a_client_taking_certificates_trusts_what_a_guest_does() {
+        let mut from_certs = RootCertStore::empty();
+        for cert in trusted_certs() {
+            from_certs.add(cert.clone()).unwrap();
+        }
+        for anchor in TLS_SERVER_ROOTS {
+            assert_eq!(
+                from_certs.roots.contains(anchor),
+                anchor.name_constraints.is_none(),
+                "{anchor:?}"
+            );
+        }
     }
 
     #[test]

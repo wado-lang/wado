@@ -1,4 +1,4 @@
-use { Sha256, Digest, hmac, hmac_sha256, sha256 } from "core:digest";
+use { Sha256, Sha384, Digest, hmac, hmac_sha256, hmac_sha384, sha256, sha384 } from "core:digest";
 
 test "sha256 empty input" {
     let digest = sha256(&([] as ByteList));
@@ -71,4 +71,31 @@ test "hmac-sha256 hashes a key longer than the block" {
 
 test "block_len is the algorithm's compression width" {
     assert Sha256::new().block_len() == 64;
+    assert Sha384::new().block_len() == 128;
+}
+
+test "sha384 matches the FIPS 180-4 examples" {
+    assert sha384(&"abc").to_hex() == "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7";
+    // 112 bytes, so the length field does not fit the block the message ends in.
+    let two_blocks = "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
+    assert sha384(&two_blocks).to_hex() == "09330c33f71147e83d192fc782cd1b4753111b173b3b05d22fa08086e3b0f712fcc7c71a557e2db966c3e9fa91746039";
+    assert sha384(&"").to_hex() == "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b";
+}
+
+test "sha384 pads a message of any length up to a block" {
+    // Each length takes a zero byte more, and is hashed into one digest of them
+    // all. OpenSSL gave the expected one.
+    let mut all = Sha384::new();
+    for let len of 0..=128 {
+        all.update(&sha384(&ByteList::filled(len, 0)));
+    }
+    assert all.finalize().to_hex() == "18e82ce62ff709ba4549557ae81cff72de61996b68ac389bc05eb17bd6cab9bc91876674915d3fedc1cd7b5737154933";
+}
+
+test "hmac-sha384 matches RFC 4231 cases 1, 2 and 6" {
+    let key = ByteList::filled(20, 0x0b);
+    assert hmac_sha384(&key, &"Hi There").to_hex() == "afd03944d84895626b0825f4ab46907f15f9dadbe4101ec682aa034c7cebc59cfaea9ea9076ede7f4af152e8b2fa9cb6";
+    assert hmac_sha384(&"Jefe", &"what do ya want for nothing?").to_hex() == "af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e8e2240ca5e69e2c78b3239ecfab21649";
+    let long = ByteList::filled(131, 0xaa);
+    assert hmac_sha384(&long, &"Test Using Larger Than Block-Size Key - Hash Key First").to_hex() == "4ece084485813e9088d2c63a041bc5b44f9ef1012a2b588f3cd11f05033ac4c60c2ef6ab4030fe8296248df163f44952";
 }

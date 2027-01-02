@@ -17,8 +17,8 @@ The crate builds one of two worlds:
 
 ## The shippable surface
 
-It exports four interfaces: character properties, collation, case mapping, and
-grapheme segmentation. A locale crosses as its language, script and region
+It exports five interfaces: character properties, collation, case mapping,
+grapheme segmentation, and normalization. A locale crosses as its language, script and region
 subtags, each packed into a `u32`, so nothing on this side parses a tag:
 `core:icu` checks it once, in Wado.
 
@@ -71,7 +71,16 @@ simple mappings take one character and no locale, since none is tailored.
 the classes `gen/` writes into `src/casemap/fold_classes.rs`: ICU4X maps a
 character to its folding but offers no way back.
 `segmenter` returns where each grapheme cluster ends, or only how many there
-are. The core module holding all four interfaces is 1.59 MB, the size of
+are.
+
+### Normalization
+
+`normalizer` puts a string in one of UAX #15's four forms, and says whether it
+is in NFC already. No locale tailors any of them.
+
+### Size
+
+The core module holding all five interfaces is 1.64 MB, the size of
 `target/wasm32-unknown-unknown/release/wado_bundled_icu.wasm` after
 `cargo build --release`.
 

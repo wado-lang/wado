@@ -1,6 +1,6 @@
-//! The keys: `HS256`'s own, and the JSON Web Key form (RFC 7517) of `ES256`'s.
+//! The keys: `HS256`'s own, and the JSON Web Key form (RFC 7517) of `ES384`'s.
 
-use { KeyError as EcdsaKeyError, P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { KeyError as EcdsaKeyError, P384PrivateKey, P384PublicKey } from "wado-lang:crypto-ecdsa";
 use { decode_url_strict, encode_url } from "core:base64";
 use { HashSet } from "core:collections";
 use { Serialize, SerializeError, Serializer, SerializeStruct } from "core:serde";
@@ -166,16 +166,16 @@ impl Jwk {
         return Result::Ok(());
     }
 
-    /// The P-256 key these parameters give, once they allow it `operation`
-    /// under `ES256`.
-    fn p256(&self, operation: String) -> Result<P256PublicKey, KeyError> {
-        if self.kty != "EC" || self.crv != Option::Some(P256) {
+    /// The P-384 key these parameters give, once they allow it `operation`
+    /// under `ES384`.
+    fn p384(&self, operation: String) -> Result<P384PublicKey, KeyError> {
+        if self.kty != "EC" || self.crv != Option::Some(P384) {
             return Result::Err(KeyError::Unsupported);
         }
         if !self.allows(operation) {
             return Result::Err(KeyError::WrongUse);
         }
-        return Result::Ok(P256PublicKey::from_coordinates(&parameter(&self.x)?, &parameter(&self.y)?)?);
+        return Result::Ok(P384PublicKey::from_coordinates(&parameter(&self.x)?, &parameter(&self.y)?)?);
     }
 
     /// RFC 7517 §4.2 to §4.4.
@@ -183,7 +183,7 @@ impl Jwk {
         if let Some(use_) = self.use && use_ != "sig" {
             return false;
         }
-        if let Some(alg) = self.alg && alg != "ES256" {
+        if let Some(alg) = self.alg && alg != "ES384" {
             return false;
         }
         if let Some(key_ops) = self.key_ops {
@@ -205,29 +205,29 @@ impl Jwk {
 }
 
 /// RFC 7518 §6.2.1.1.
-global P256: String = "P-256";
+global P384: String = "P-384";
 
-impl From<P256PublicKey> for Jwk {
-    fn from(key: P256PublicKey) -> Jwk {
+impl From<P384PublicKey> for Jwk {
+    fn from(key: P384PublicKey) -> Jwk {
         return Jwk {
             kty: "EC",
-            crv: Some(P256),
+            crv: Some(P384),
             x: Some(encode_url(&key.x())),
             y: Some(encode_url(&key.y())),
         };
     }
 }
 
-impl TryFrom<Jwk> for P256PublicKey {
+impl TryFrom<Jwk> for P384PublicKey {
     type Err = KeyError;
 
-    fn try_from(jwk: Jwk) -> Result<P256PublicKey, KeyError> {
-        return jwk.p256("verify");
+    fn try_from(jwk: Jwk) -> Result<P384PublicKey, KeyError> {
+        return jwk.p384("verify");
     }
 }
 
-impl From<P256PrivateKey> for PrivateJwk {
-    fn from(key: P256PrivateKey) -> PrivateJwk {
+impl From<P384PrivateKey> for PrivateJwk {
+    fn from(key: P384PrivateKey) -> PrivateJwk {
         let public = Jwk::from(key.public_key());
         return PrivateJwk {
             kty: public.kty,
@@ -239,12 +239,12 @@ impl From<P256PrivateKey> for PrivateJwk {
     }
 }
 
-impl TryFrom<PrivateJwk> for P256PrivateKey {
+impl TryFrom<PrivateJwk> for P384PrivateKey {
     type Err = KeyError;
 
-    fn try_from(jwk: PrivateJwk) -> Result<P256PrivateKey, KeyError> {
-        let public_key = jwk.public().p256("sign")?;
-        let key = P256PrivateKey::from_bytes(&parameter(&Option::Some(jwk.d))?)?;
+    fn try_from(jwk: PrivateJwk) -> Result<P384PrivateKey, KeyError> {
+        let public_key = jwk.public().p384("sign")?;
+        let key = P384PrivateKey::from_bytes(&parameter(&Option::Some(jwk.d))?)?;
         if key.public_key() != public_key {
             return Result::Err(KeyError::Mismatched);
         }

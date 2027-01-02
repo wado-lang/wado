@@ -3,7 +3,7 @@
 use { Hs256Key, Jwk, JwsSigner, JwsVerifier, JwtError, KeyError, PrivateJwk } from "../../src/lib.wado";
 use { header_refusal, refusal } from "../tokens.wado";
 use { Exempt, discrepancies } from "./requirements.wado";
-use { KeyError as EcdsaKeyError, P256PrivateKey, P256PublicKey } from "wado-lang:crypto-ecdsa";
+use { KeyError as EcdsaKeyError, P384PrivateKey, P384PublicKey } from "wado-lang:crypto-ecdsa";
 use { decode_url_strict, encode_url } from "core:base64";
 use { from_string } from "core:json";
 
@@ -51,15 +51,15 @@ test "3.2 an HS256 key has at least 256 bits" {
     assert Hs256Key::new(&"32 bytes, as long as the hash is") matches { Ok(_) };
 }
 
-// The key of RFC 6979 A.2.5. ECDSA's nonces are deterministic, so a message keeps
+// The key of RFC 6979 A.2.6. ECDSA's nonces are deterministic, so a message keeps
 // the leading zeros its signature has.
 
-global LEADING_ZERO_IN_R: ByteList = b"281";
-global LEADING_ZERO_IN_S: ByteList = b"192";
+global LEADING_ZERO_IN_R: ByteList = b"541";
+global LEADING_ZERO_IN_S: ByteList = b"419";
 
-fn signer() -> P256PrivateKey {
-    let d = decode_url_strict(&"ya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyE").unwrap();
-    return P256PrivateKey::from_bytes(&d).unwrap();
+fn signer() -> P384PrivateKey {
+    let d = decode_url_strict(&"a509rS4bjBwFsZh1tmWfTeI8O2Z78pe6mqR3QHhxN9iW1XJOTHCoJfhyyepg0u31").unwrap();
+    return P384PrivateKey::from_bytes(&d).unwrap();
 }
 
 // > The octet sequence representations MUST NOT be shortened to omit any leading
@@ -68,12 +68,15 @@ fn signer() -> P256PrivateKey {
 test "3.4 R and S keep their leading zeros" {
     let key = signer();
     let r = JwsSigner::sign(&key, &LEADING_ZERO_IN_R);
-    assert r.len() == 64 && r[0] == 0;
+    assert r.len() == 96 && r[0] == 0;
     let s = JwsSigner::sign(&key, &LEADING_ZERO_IN_S);
-    assert s.len() == 64 && s[32] == 0;
+    assert s.len() == 96 && s[48] == 0;
 }
 
 // > The JWS Signature value MUST be a 64-octet sequence.
+//
+// That is for P-256. "For ECDSA P-384 SHA-384, R and S will be 384 bits each,
+// resulting in a 96-octet sequence."
 
 test "3.4 a signature of another length is invalid" {
     let key = signer();
@@ -81,7 +84,7 @@ test "3.4 a signature of another length is invalid" {
     let signature = JwsSigner::sign(&key, &LEADING_ZERO_IN_R);
     assert JwsVerifier::verify(&public, &LEADING_ZERO_IN_R, &signature);
 
-    let without_zero: ByteList = signature.as_byte_slice().slice(1, 64).to_list() as ByteList;
+    let without_zero: ByteList = signature.as_byte_slice().slice(1, 96).to_list() as ByteList;
     assert !JwsVerifier::verify(&public, &LEADING_ZERO_IN_R, &without_zero);
     let mut longer = signature;
     longer.push(0);
@@ -99,15 +102,15 @@ test "3.6 an unsecured JWS is never accepted" {
     assert header_refusal(`{"alg":"none"}`) matches { Some(JwtError::AlgMismatch) };
 }
 
-// The key of RFC 7515 A.3.
+// Its public key.
 
-global X: String = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU";
-global Y: String = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0";
+global X: String = "7DpOQVtOGaRWhhgCn0J_pdqai8SukuAuBqrlKGswDGTe-PDqkFWGYGSiVFFUgLwT";
+global Y: String = "gBXZty19VyROqO-awMYhiWcIpZNn-d-59UyoSz8cnbEoiyMcOuDU_nNE_SUzJkcg";
 /// `X` without its last octet.
-global SHORT: String = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVA";
+global SHORT: String = "7DpOQVtOGaRWhhgCn0J_pdqai8SukuAuBqrlKGswDGTe-PDqkFWGYGSiVFFUgLw";
 
-fn public_key(json: String) -> Result<P256PublicKey, KeyError> {
-    return P256PublicKey::try_from(from_string::<Jwk>(json).unwrap());
+fn public_key(json: String) -> Result<P384PublicKey, KeyError> {
+    return P384PublicKey::try_from(from_string::<Jwk>(json).unwrap());
 }
 
 // > The following members MUST be present for all Elliptic Curve public keys:
@@ -116,36 +119,36 @@ fn public_key(json: String) -> Result<P256PublicKey, KeyError> {
 // > the three curves defined in the following section:
 
 test "6.2.1 crv, x and y are required" {
-    assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}","y":"${Y}"}`) matches { Ok(_) };
+    assert public_key(`{"kty":"EC","crv":"P-384","x":"${X}","y":"${Y}"}`) matches { Ok(_) };
     assert public_key(`{"kty":"EC","x":"${X}","y":"${Y}"}`) matches { Err(KeyError::Unsupported) };
-    assert public_key(`{"kty":"EC","crv":"P-256","y":"${Y}"}`) matches { Err(KeyError::Malformed) };
-    assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}"}`) matches { Err(KeyError::Malformed) };
+    assert public_key(`{"kty":"EC","crv":"P-384","y":"${Y}"}`) matches { Err(KeyError::Malformed) };
+    assert public_key(`{"kty":"EC","crv":"P-384","x":"${X}"}`) matches { Err(KeyError::Malformed) };
 }
 
 // > The length of this octet string MUST be the full size of a coordinate for the
 // > curve specified in the "crv" parameter.
 
 test "6.2.1.2 x has the full size of a coordinate" {
-    assert public_key(`{"kty":"EC","crv":"P-256","x":"${SHORT}","y":"${Y}"}`) matches { Err(KeyError::Invalid(EcdsaKeyError::Length)) };
+    assert public_key(`{"kty":"EC","crv":"P-384","x":"${SHORT}","y":"${Y}"}`) matches { Err(KeyError::Invalid(EcdsaKeyError::Length)) };
 }
 
 // > The length of this octet string MUST be the full size of a coordinate for the
 // > curve specified in the "crv" parameter.
 
 test "6.2.1.3 y has the full size of a coordinate" {
-    assert public_key(`{"kty":"EC","crv":"P-256","x":"${X}","y":"${SHORT}"}`) matches { Err(KeyError::Invalid(EcdsaKeyError::Length)) };
+    assert public_key(`{"kty":"EC","crv":"P-384","x":"${X}","y":"${SHORT}"}`) matches { Err(KeyError::Invalid(EcdsaKeyError::Length)) };
 }
 
 // > the following member MUST be present to represent Elliptic Curve private keys.
 
 test "6.2.2 d is required of a private key" {
-    assert from_string::<PrivateJwk>(`{"kty":"EC","crv":"P-256","x":"${X}","y":"${Y}"}`) matches { Err(_) };
+    assert from_string::<PrivateJwk>(`{"kty":"EC","crv":"P-384","x":"${X}","y":"${Y}"}`) matches { Err(_) };
 }
 
 // > The length of this octet string MUST be ceiling(log-base-2(n)/8) octets (where n
 // > is the order of the curve).
 
 test "6.2.2.1 d has the size of the order" {
-    let jwk = from_string::<PrivateJwk>(`{"kty":"EC","crv":"P-256","x":"${X}","y":"${Y}","d":"${SHORT}"}`).unwrap();
-    assert P256PrivateKey::try_from(jwk) matches { Err(KeyError::Invalid(EcdsaKeyError::Length)) };
+    let jwk = from_string::<PrivateJwk>(`{"kty":"EC","crv":"P-384","x":"${X}","y":"${Y}","d":"${SHORT}"}`).unwrap();
+    assert P384PrivateKey::try_from(jwk) matches { Err(KeyError::Invalid(EcdsaKeyError::Length)) };
 }

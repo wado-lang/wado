@@ -53,8 +53,16 @@ echo "==> bundling jco transpileBytes for the browser"
 mkdir -p "$WEB/vendor"
 node "$WEB/build-jco.mjs"
 
+WADO="$(tools/dev-bin.sh --path wado)"
+
+echo "==> transpiling Marl"
+MARL="$(mktemp -d)"
+trap 'rm -rf "$MARL"' EXIT
+(cd package-marl && "$WADO" build --lib -f no-wide-arithmetic -o "$MARL/marl.wasm")
+node "$WEB/build-marl.mjs" "$MARL/marl.wasm"
+
 echo "==> collecting playground examples"
-WADO="$(tools/dev-bin.sh --path wado)" node "$WEB/build-examples.mjs"
+WADO="$WADO" node "$WEB/build-examples.mjs"
 
 echo "==> staging jco runtime assets"
 cp "$JCO_VENDOR"/js-component-bindgen-component.core*.wasm "$WEB/vendor/"

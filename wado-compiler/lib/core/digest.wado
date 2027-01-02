@@ -2,8 +2,7 @@
 //! Cryptographic hash functions, and [`hmac`] to key one.
 //!
 //! The [`Digest`] trait is the common interface for incremental hashing, and
-//! [`Sha256`] (FIPS 180-4 / RFC 6234) is so far its one implementation. The
-//! trait keeps the module name stable as more algorithms are added.
+//! [`Sha256`] and [`Sha384`] (FIPS 180-4) implement it.
 //!
 //! Message bytes are accepted from any `AsByteSlice` source: a `ByteSlice`,
 //! `ByteList`, `ByteArray`, or a `String` (its UTF-8 bytes).
@@ -14,8 +13,8 @@
 /// then call [`finalize`](Digest::finalize) exactly once to obtain the digest.
 /// A value must not be used after `finalize`.
 pub trait Digest with () {
-    /// The algorithm's compression block width in bytes, 64 for SHA-256.
-    /// [`hmac`] pads its key to it.
+    /// The algorithm's compression block width in bytes, 64 for SHA-256 and 128
+    /// for SHA-384. [`hmac`] pads its key to it.
     fn block_len(&self) -> i32;
 
     /// Absorb `data` into the running hash state.
@@ -38,10 +37,62 @@ test {
     assert h.finalize() == digest;
 }
 
+/// One of the hash functions of FIPS 180-4: a state that takes a block at a time.
+trait Compression with () {
+    /// The width of a block in bytes.
+    fn block_len(&self) -> i32;
+    fn compress(&mut self, block: &ByteList);
+    fn digest(&self) -> ByteList;
+}
+
+/// A message cut into blocks for `C`, and padded at its end.
+struct Blocks<C: Compression> {
+    state: C,
+    buffer: ByteList,
+    total_len: u64,  // total number of message bytes absorbed so far
+}
+
+impl<C: Compression> Blocks<C> {
+    fn new(state: C) -> Blocks<C> {
+        return Blocks::<C> { state, buffer: [], total_len: 0 };
+    }
+
+    fn absorb(&mut self, data: ByteSlice) {
+        self.total_len += data.len() as u64;
+        let block_len = self.state.block_len();
+        for let mut i = 0; i < data.len(); i += 1 {
+            self.buffer.push(data[i]);
+            if self.buffer.len() == block_len {
+                self.state.compress(&self.buffer);
+                self.buffer.clear();
+            }
+        }
+    }
+
+    /// Pads the message (FIPS 180-4 §5.1) and gives its digest.
+    fn finalize(&mut self) -> ByteList {
+        let block_len = self.state.block_len();
+        // The length in bits fills the last 8 bytes, and the field for it is an
+        // eighth of the block. What this leaves of the field is zeros.
+        let bit_len: u64 = self.total_len * 8;
+        let field = block_len / 8;
+        let mut padding: ByteList = [0x80];
+        while (self.buffer.len() + padding.len()) % block_len != block_len - field {
+            padding.push(0);
+        }
+        for let _ of 8..<field {
+            padding.push(0);
+        }
+        padding.push_be(bit_len);
+        self.absorb(padding.as_byte_slice());
+        return self.state.digest();
+    }
+}
+
 // SHA-256 round constants: the first 32 bits of the fractional parts of the
 // cube roots of the first 64 primes (FIPS 180-4, section 4.2.2).
 
-global K: List<u32> = [
+global K32: List<u32> = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
     0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
     0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
@@ -54,68 +105,29 @@ global K: List<u32> = [
 
 // Rotate a 32-bit word right by `n` bits.
 
-fn rotr(x: u32, n: u32) -> u32 {
+fn rotr32(x: u32, n: u32) -> u32 {
     return x >> n | x << 32 as u32 - n;
 }
 
-/// Incremental SHA-256 hasher (FIPS 180-4 / RFC 6234).
-///
-/// Produces a 32-byte digest. Use [`Sha256::new`] then the [`Digest`] trait
-/// methods, or the free [`sha256`] helper for one-shot hashing.
-pub struct Sha256 {
+struct Sha256State {
     h: List<u32>,
-    buffer: ByteList,
-    total_len: u64,  // total number of message bytes absorbed so far
 }
 
-impl Sha256 {
-    /// Create a fresh SHA-256 state initialized with the standard IV.
-    pub fn new() -> Sha256 {
-        // Initial hash values: the first 32 bits of the fractional parts of
-        // the square roots of the first 8 primes (FIPS 180-4, section 5.3.3).
-        return Sha256 {
-            h: [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19],
-            buffer: [],
-            total_len: 0,
-        };
+impl Compression for Sha256State {
+    fn block_len(&self) -> i32 {
+        return 64;
     }
 
-    // Push a single byte that is not counted in the message length (padding),
-    // processing the block once it becomes full.
-
-    fn absorb_pad(&mut self, byte: u8) {
-        self.buffer.push(byte);
-        if self.buffer.len() == 64 {
-            self.process();
-            self.buffer.clear();
-        }
-    }
-
-    // Absorb message bytes, compressing each 64-byte block as it fills.
-
-    fn absorb(&mut self, data: ByteSlice) {
-        for let mut i = 0; i < data.len(); i += 1 {
-            self.buffer.push(data[i]);
-            self.total_len += 1;
-            if self.buffer.len() == 64 {
-                self.process();
-                self.buffer.clear();
-            }
-        }
-    }
-
-    // Compress the 64-byte block currently held in `self.buffer`.
-
-    fn process(&mut self) {
+    fn compress(&mut self, block: &ByteList) {
         // Build the 64-word message schedule.
         let mut w = List::<u32>::filled(64, 0);
         for let mut t = 0; t < 16; t += 1 {
             let j = t * 4;
-            w[t] = self.buffer[j] as u32 << 24 | self.buffer[j + 1] as u32 << 16 | self.buffer[j + 2] as u32 << 8 | self.buffer[j + 3] as u32;
+            w[t] = block[j] as u32 << 24 | block[j + 1] as u32 << 16 | block[j + 2] as u32 << 8 | block[j + 3] as u32;
         }
         for let mut t = 16; t < 64; t += 1 {
-            let s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ w[t - 15] >> 3;
-            let s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ w[t - 2] >> 10;
+            let s0 = rotr32(w[t - 15], 7) ^ rotr32(w[t - 15], 18) ^ w[t - 15] >> 3;
+            let s1 = rotr32(w[t - 2], 17) ^ rotr32(w[t - 2], 19) ^ w[t - 2] >> 10;
             w[t] = w[t - 16] + s0 + w[t - 7] + s1;
         }
 
@@ -129,10 +141,10 @@ impl Sha256 {
         let mut hh = self.h[7];
 
         for let mut t = 0; t < 64; t += 1 {
-            let big_s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+            let big_s1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
             let ch = e & f ^ ~e & g;
-            let t1 = hh + big_s1 + ch + K[t] + w[t];
-            let big_s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+            let t1 = hh + big_s1 + ch + K32[t] + w[t];
+            let big_s0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
             let maj = a & b ^ a & c ^ b & c;
             let t2 = big_s0 + maj;
 
@@ -155,38 +167,178 @@ impl Sha256 {
         self.h[6] += g;
         self.h[7] += hh;
     }
-}
 
-impl Digest for Sha256 {
-    fn block_len(&self) -> i32 {
-        return 64;
-    }
-
-    fn update<S: AsByteSlice>(&mut self, data: &S) {
-        self.absorb(data.as_byte_slice());
-    }
-
-    fn finalize(&mut self) -> ByteList {
-        let bit_len: u64 = self.total_len * 8;
-
-        // Append the mandatory 0x80 byte, then zeros until 56 bytes remain in
-        // the block for the 64-bit length field.
-        self.absorb_pad(0x80);
-        while self.buffer.len() != 56 {
-            self.absorb_pad(0x00);
-        }
-
-        // Append the original message length in bits as a big-endian u64.
-        for let mut i = 0; i < 8; i += 1 {
-            let shift = ((7 - i) * 8) as u64;
-            self.absorb_pad((bit_len >> shift) as u8);
-        }
-
+    fn digest(&self) -> ByteList {
         let mut out: ByteList = [];
         for let mut i = 0; i < 8; i += 1 {
             out.push_be(self.h[i]);
         }
-        return out as ByteList;
+        return out;
+    }
+}
+
+// SHA-384 round constants: the first 64 bits of the fractional parts of the
+// cube roots of the first 80 primes (FIPS 180-4, section 4.2.3).
+
+global K64: List<u64> = [
+    0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc, 0x3956c25bf348b538,
+    0x59f111f1b605d019, 0x923f82a4af194f9b, 0xab1c5ed5da6d8118, 0xd807aa98a3030242, 0x12835b0145706fbe,
+    0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2, 0x72be5d74f27b896f, 0x80deb1fe3b1696b1, 0x9bdc06a725c71235,
+    0xc19bf174cf692694, 0xe49b69c19ef14ad2, 0xefbe4786384f25e3, 0x0fc19dc68b8cd5b5, 0x240ca1cc77ac9c65,
+    0x2de92c6f592b0275, 0x4a7484aa6ea6e483, 0x5cb0a9dcbd41fbd4, 0x76f988da831153b5, 0x983e5152ee66dfab,
+    0xa831c66d2db43210, 0xb00327c898fb213f, 0xbf597fc7beef0ee4, 0xc6e00bf33da88fc2, 0xd5a79147930aa725,
+    0x06ca6351e003826f, 0x142929670a0e6e70, 0x27b70a8546d22ffc, 0x2e1b21385c26c926, 0x4d2c6dfc5ac42aed,
+    0x53380d139d95b3df, 0x650a73548baf63de, 0x766a0abb3c77b2a8, 0x81c2c92e47edaee6, 0x92722c851482353b,
+    0xa2bfe8a14cf10364, 0xa81a664bbc423001, 0xc24b8b70d0f89791, 0xc76c51a30654be30, 0xd192e819d6ef5218,
+    0xd69906245565a910, 0xf40e35855771202a, 0x106aa07032bbd1b8, 0x19a4c116b8d2d0c8, 0x1e376c085141ab53,
+    0x2748774cdf8eeb99, 0x34b0bcb5e19b48a8, 0x391c0cb3c5c95a63, 0x4ed8aa4ae3418acb, 0x5b9cca4f7763e373,
+    0x682e6ff3d6b2b8a3, 0x748f82ee5defb2fc, 0x78a5636f43172f60, 0x84c87814a1f0ab72, 0x8cc702081a6439ec,
+    0x90befffa23631e28, 0xa4506cebde82bde9, 0xbef9a3f7b2c67915, 0xc67178f2e372532b, 0xca273eceea26619c,
+    0xd186b8c721c0c207, 0xeada7dd6cde0eb1e, 0xf57d4f7fee6ed178, 0x06f067aa72176fba, 0x0a637dc5a2c898a6,
+    0x113f9804bef90dae, 0x1b710b35131c471b, 0x28db77f523047d84, 0x32caab7b40c72493, 0x3c9ebe0a15c9bebc,
+    0x431d67c49c100d4c, 0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817,
+];
+
+// Rotate a 64-bit word right by `n` bits.
+
+fn rotr64(x: u64, n: u64) -> u64 {
+    return x >> n | x << 64 as u64 - n;
+}
+
+struct Sha384State {
+    h: List<u64>,
+}
+
+impl Compression for Sha384State {
+    fn block_len(&self) -> i32 {
+        return 128;
+    }
+
+    fn compress(&mut self, block: &ByteList) {
+        // Build the 80-word message schedule.
+        let mut w = List::<u64>::filled(80, 0);
+        for let mut j = 0; j < 128; j += 1 {
+            w[j / 8] = w[j / 8] << 8 | block[j] as u64;
+        }
+        for let mut t = 16; t < 80; t += 1 {
+            let s0 = rotr64(w[t - 15], 1) ^ rotr64(w[t - 15], 8) ^ w[t - 15] >> 7;
+            let s1 = rotr64(w[t - 2], 19) ^ rotr64(w[t - 2], 61) ^ w[t - 2] >> 6;
+            w[t] = w[t - 16] + s0 + w[t - 7] + s1;
+        }
+
+        let mut a = self.h[0];
+        let mut b = self.h[1];
+        let mut c = self.h[2];
+        let mut d = self.h[3];
+        let mut e = self.h[4];
+        let mut f = self.h[5];
+        let mut g = self.h[6];
+        let mut hh = self.h[7];
+
+        for let mut t = 0; t < 80; t += 1 {
+            let big_s1 = rotr64(e, 14) ^ rotr64(e, 18) ^ rotr64(e, 41);
+            let ch = e & f ^ ~e & g;
+            let t1 = hh + big_s1 + ch + K64[t] + w[t];
+            let big_s0 = rotr64(a, 28) ^ rotr64(a, 34) ^ rotr64(a, 39);
+            let maj = a & b ^ a & c ^ b & c;
+            let t2 = big_s0 + maj;
+
+            hh = g;
+            g = f;
+            f = e;
+            e = d + t1;
+            d = c;
+            c = b;
+            b = a;
+            a = t1 + t2;
+        }
+
+        self.h[0] += a;
+        self.h[1] += b;
+        self.h[2] += c;
+        self.h[3] += d;
+        self.h[4] += e;
+        self.h[5] += f;
+        self.h[6] += g;
+        self.h[7] += hh;
+    }
+
+    fn digest(&self) -> ByteList {
+        // The left-most 384 bits (FIPS 180-4, section 6.5).
+        let mut out: ByteList = [];
+        for let mut i = 0; i < 6; i += 1 {
+            out.push_be(self.h[i]);
+        }
+        return out;
+    }
+}
+
+/// Incremental SHA-256 hasher (FIPS 180-4 / RFC 6234).
+///
+/// Produces a 32-byte digest. Use [`Sha256::new`] then the [`Digest`] trait
+/// methods, or the free [`sha256`] helper for one-shot hashing.
+pub struct Sha256 {
+    blocks: Blocks<Sha256State>,
+}
+
+impl Sha256 {
+    /// Create a fresh SHA-256 state initialized with the standard IV.
+    pub fn new() -> Sha256 {
+        // Initial hash values: the first 32 bits of the fractional parts of
+        // the square roots of the first 8 primes (FIPS 180-4, section 5.3.3).
+        let h: List<u32> = [
+            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+        ];
+        return Sha256 { blocks: Blocks::<Sha256State>::new(Sha256State { h }) };
+    }
+}
+
+impl Digest for Sha256 {
+    fn block_len(&self) -> i32 {
+        return self.blocks.state.block_len();
+    }
+
+    fn update<S: AsByteSlice>(&mut self, data: &S) {
+        self.blocks.absorb(data.as_byte_slice());
+    }
+
+    fn finalize(&mut self) -> ByteList {
+        return self.blocks.finalize();
+    }
+}
+
+/// Incremental SHA-384 hasher (FIPS 180-4).
+///
+/// Produces a 48-byte digest. Use [`Sha384::new`] then the [`Digest`] trait
+/// methods, or the free [`sha384`] helper for one-shot hashing.
+pub struct Sha384 {
+    blocks: Blocks<Sha384State>,
+}
+
+impl Sha384 {
+    /// Create a fresh SHA-384 state initialized with the standard IV.
+    pub fn new() -> Sha384 {
+        // Initial hash values: the first 64 bits of the fractional parts of the
+        // square roots of the 9th to 16th primes (FIPS 180-4, section 5.3.4).
+        let h: List<u64> = [
+            0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939, 0x67332667ffc00b31,
+            0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4,
+        ];
+        return Sha384 { blocks: Blocks::<Sha384State>::new(Sha384State { h }) };
+    }
+}
+
+impl Digest for Sha384 {
+    fn block_len(&self) -> i32 {
+        return self.blocks.state.block_len();
+    }
+
+    fn update<S: AsByteSlice>(&mut self, data: &S) {
+        self.blocks.absorb(data.as_byte_slice());
+    }
+
+    fn finalize(&mut self) -> ByteList {
+        return self.blocks.finalize();
     }
 }
 
@@ -196,6 +348,15 @@ impl Digest for Sha256 {
 /// bytes). Render the result as hex with `to_hex`, e.g. `sha256(&data).to_hex()`.
 pub fn sha256<S: AsByteSlice>(data: &S) -> ByteList {
     let mut hasher = Sha256::new();
+    hasher.update(&data);
+    return hasher.finalize();
+}
+
+/// Hash a complete message with SHA-384, returning the 48-byte digest.
+///
+/// Accepts any byte source via `AsByteSlice`, as [`sha256`] does.
+pub fn sha384<S: AsByteSlice>(data: &S) -> ByteList {
+    let mut hasher = Sha384::new();
     hasher.update(&data);
     return hasher.finalize();
 }
@@ -242,4 +403,10 @@ pub fn hmac<H: Digest, K: AsByteSlice, M: AsByteSlice>(hasher: H, key: &K, messa
 /// The one-shot counterpart to [`hmac`], as [`sha256`] is to [`Sha256`].
 pub fn hmac_sha256<K: AsByteSlice, M: AsByteSlice>(key: &K, message: &M) -> ByteList {
     return hmac(Sha256::new(), &key, &message);
+}
+
+/// Key a complete message with HMAC-SHA384, returning the 48-byte MAC.
+/// The one-shot counterpart to [`hmac`], as [`sha384`] is to [`Sha384`].
+pub fn hmac_sha384<K: AsByteSlice, M: AsByteSlice>(key: &K, message: &M) -> ByteList {
+    return hmac(Sha384::new(), &key, &message);
 }

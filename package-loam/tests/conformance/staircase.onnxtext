@@ -1,0 +1,21 @@
+# An If within the else branch of another, each on one more length the sequence
+# may have: the row there is, the two added, and past those the third row
+# weighed, which neither length has.
+<ir_version: 8, opset_import: [ "" : 17 ]>
+staircase (float[S, 2] X) => (float[1, 2] Y)
+<int64[1] Zero = {0}, int64[1] One = {1}, int64[1] Two = {2}, int64[1] Three = {3}, float[1, 2] W = {1.0, -1.0}>
+{
+    L = Shape<start = 0, end = 1>(X)
+    C1 = Equal(L, One)
+    Y = If <then_branch = one () => (float[1, 2] T1) {
+        T1 = Identity(X)
+    }, else_branch = several () => (float[1, 2] E1) {
+        C2 = Equal(L, Two)
+        E1 = If <then_branch = two () => (float[1, 2] T2) {
+            T2 = ReduceSum(X, Zero)
+        }, else_branch = more () => (float[1, 2] E2) {
+            Third = Slice(X, Two, Three, Zero)
+            E2 = Mul(Third, W)
+        }> (C2)
+    }> (C1)
+}

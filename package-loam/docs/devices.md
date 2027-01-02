@@ -330,6 +330,8 @@ each symbolic axis whether it can promise that, at build time:
   the generator refuses the lengths it reads.
 - A length the graph owes equal to a sum with a refused length is refused
   too, since its capacity would not match the refused length's exact extent.
+- A length an `If` compares with a number, where its then branch is checked at
+  that number, is refused, since the branch holds at no capacity.
 - Any other operation that reads across a padded axis, such as a split of it
   into axes it never lines up with, makes the generator refuse to pad that
   axis. It then compiles one program per length of that axis, and `loam dump`
@@ -365,10 +367,10 @@ The generated module takes them so:
   lengths. A graph with a cache passes it to `compute` too, as the next
   section says.
 
-An `If` whose condition the shape class decides is chosen when the graph is
-built. One whose condition depends on a value is a `case` with both branches
-on PJRT. On WebGPU one on an input takes its branch on the host, and any other
-reads its condition back and runs the branch it names.
+An `If` on an input, or on whether two lengths are equal, takes its branch on
+the host, and the program recorded holds that branch alone. Any other is a
+`case` with both branches on PJRT, and on WebGPU reads its condition back and
+runs the branch it names.
 
 ### The cache is a buffer of fixed capacity, written in place
 
@@ -731,8 +733,10 @@ chip: the plugin asks 34.74 GB of temporaries for that program, past its
 - WGSL lets an implementation assume no infinity or NaN at run time, and a
   shader still starts a maximum at negative infinity and masks attention with
   it. Where the CPU keeps a NaN, `Relu` among them, the device may give a number.
-- A loop on WebGPU copies what it carries to a new buffer of the pass at each
-  step, and those stay until the pass's end. Each also takes a new bind group.
+- A loop on WebGPU copies what it carries to another buffer of the pass at each
+  step, and a later step writes in that buffer again. A step that binds another
+  window of a buffer than the one before it, as a `Scan` does for each slice,
+  also takes a new bind group.
 - GPT-2 (124M)'s `compute` on `CpuBackend` takes 1.9 times the kernel pass's time a
   token, and Gemma 3's 4 times
   ([measured](./webgpu.md#measurements)). `CpuBackend` reads each weight from a

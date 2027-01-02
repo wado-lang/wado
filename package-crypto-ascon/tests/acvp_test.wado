@@ -1,0 +1,92 @@
+// NIST's own vectors. They judge the specification's algorithms as printed, and
+// the package where the lengths are whole bytes.
+
+use { AsconAead128Key } from "../src/lib.wado";
+use { bits_of, bytes_of, decrypt, encrypt, xor } from "./conformance/sp800_232.wado";
+use { from_hex } from "./hex.wado";
+use { from_string } from "core:json";
+
+#[wire(name_policy = "camelCase")]
+struct Vectors {
+    test_groups: List<Group>,
+}
+
+#[wire(name_policy = "camelCase")]
+struct Group {
+    supports_nonce_masking: bool,
+    tests: List<Case>,
+}
+
+#[wire(name_policy = "camelCase")]
+struct Case {
+    tc_id: i32,
+    /// Absent where the case encrypts, which always succeeds.
+    test_passed: bool = true,
+    key: String,
+    nonce: String,
+    /// The key that masks the nonce (§4.2.2).
+    second_key: String = "",
+    ad: String,
+    pt: String,
+    ct: String,
+    tag: String,
+    /// The lengths in bits.
+    ad_len: i32,
+    payload_len: i32,
+    tag_len: i32,
+}
+
+#[timeout(seconds = 60)]
+test "every vector is judged as NIST judges it" {
+    let vectors = from_string::<Vectors>(#include_str("./acvp/ascon_aead128.json")).unwrap();
+    let mut judged = [0, 0];
+    let mut judged_by_package = [0, 0];
+    for let group of &vectors.test_groups {
+        for let case of &group.tests {
+            let key = from_hex(case.key);
+            let [ad, ct, pt] = [
+                from_hex(case.ad),
+                from_hex(case.ct),
+                from_hex(case.pt),
+            ];
+
+            let k = bits_of(&key, 128);
+            let mut n = bits_of(&from_hex(case.nonce), 128);
+            if group.supports_nonce_masking {
+                n = xor(&n, &bits_of(&from_hex(case.second_key), 128));
+            }
+            let a = bits_of(&ad, case.ad_len);
+            let c = bits_of(&ct, case.payload_len);
+            let p = bits_of(&pt, case.payload_len);
+            let t = bits_of(&from_hex(case.tag), case.tag_len);
+
+            let opened = decrypt(&k, &n, &a, &c, &t);
+            if case.test_passed {
+                assert opened == Option::Some(p), `${case.tc_id}`;
+                let [ciphertext, tag] = encrypt(&k, &n, &a, &p);
+                assert ciphertext == c && tag.slice(0, case.tag_len) == t.as_slice(), `${case.tc_id}`;
+                judged[0] += 1;
+            } else {
+                assert opened matches { null }, `${case.tc_id}`;
+                judged[1] += 1;
+            }
+
+            if case.ad_len % 8 != 0 || case.payload_len % 8 != 0 {
+                continue;
+            }
+            let package = AsconAead128Key::from_bytes(&key).unwrap();
+            let nonce = bytes_of(&n);
+            let [plaintext, tag] = package.decrypt_unverified(&nonce, &ct, &ad);
+            assert (bits_of(&tag, case.tag_len) == t) == case.test_passed, `${case.tc_id}`;
+            if case.test_passed {
+                assert plaintext == pt, `${case.tc_id}`;
+                assert package.encrypt(&nonce, &pt, &ad) == [ct, tag], `${case.tc_id}`;
+                judged_by_package[0] += 1;
+            } else {
+                judged_by_package[1] += 1;
+            }
+        }
+    }
+    assert judged == [34, 8];
+    assert judged_by_package == [11, 3];
+}

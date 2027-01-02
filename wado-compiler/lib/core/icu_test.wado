@@ -302,6 +302,26 @@ test "an empty string has no graphemes" {
     assert icu::grapheme_count("") == 0;
 }
 
+test "a normalization form composes or decomposes what Unicode calls one text" {
+    // Of each text: its NFC, NFD, NFKC and NFKD.
+    for let [text, c, d, kc, kd] of [
+        ["\u{212B}", "\u{C5}", "A\u{30A}", "\u{C5}", "A\u{30A}"],
+        // The dot below sorts ahead of the dot above.
+        ["\u{1E0B}\u{323}", "\u{1E0D}\u{307}", "d\u{323}\u{307}", "\u{1E0D}\u{307}", "d\u{323}\u{307}"],
+        ["\u{FB01}", "\u{FB01}", "\u{FB01}", "fi", "fi"],
+        ["\u{AC01}", "\u{AC01}", "\u{1100}\u{1161}\u{11A8}", "\u{AC01}", "\u{1100}\u{1161}\u{11A8}"],
+        // Excluded from composition.
+        ["\u{958}", "\u{915}\u{93C}", "\u{915}\u{93C}", "\u{915}\u{93C}", "\u{915}\u{93C}"],
+        ["", "", "", "", ""],
+    ] as List<[String, String, String, String, String]> {
+        assert icu::nfc(text) == c;
+        assert icu::nfd(text) == d;
+        assert icu::nfkc(text) == kc;
+        assert icu::nfkd(text) == kd;
+        assert icu::is_nfc(text) == (text == c);
+    }
+}
+
 test "a collator sorts as its locale does" {
     let german = icu::Collator::new(&Locale::from("de"));
     let swedish = icu::Collator::new(&Locale::from("sv"));

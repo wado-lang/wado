@@ -165,6 +165,7 @@ test "the rows judged say how build writes each node reading what each row's len
     assert lowered.into_iter().any(&|l| l matches { Folded(_) });
 }
 
+#[timeout(seconds = 30)]
 test "a load records a merged decoder at one token over no past" {
     // One branch takes the mask to be the past and the tokens long, the other
     // the tokens alone, so only a past of 0 meets both.
@@ -177,6 +178,42 @@ test "a load records a merged decoder at one token over no past" {
     let written = emit(&graph, &checked, &RUNTIME, CHECKPOINT).unwrap();
     assert written.contains("let dim_sequence_length = 1 as i64;");
     assert written.contains("let dim_attention_mask_sequence_length = 1 as i64;");
+}
+
+test "a past is as long as every branch owes it, where one runs at a length of its own" {
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (float[1, S] X, float[1, M] mask, float[1, P] past_key) => (float[1, ?] Y, float[1, ?] present_key) <int64[1] One = {1}> {
+        present_key = Concat<axis = 1>(past_key, X)
+        L = Shape<start = 1, end = 2>(X)
+        C = Equal(L, One)
+        Y = If <then_branch = t () => (float[1, M] A) { A = Add(mask, present_key) }, else_branch = e () => (float[1, M] B) { B = Sub(mask, present_key) }> (C)
+    }`;
+    assert generate(source) matches { Ok(_) };
+}
+
+test "a branch held to a length no input gives is refused" {
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (float[S, 2] X, bool[1] First) => (float[?, 2] Y) {
+        T = If <then_branch = t () => (float[?, 2] a) { a = Identity(X) }, else_branch = e () => (float[?, 2] b) { b = Concat<axis = 0>(X, X) }> (First)
+        L = Shape<start = 0, end = 1>(T)
+        One = Constant<value_ints = [1]>()
+        C = Equal(L, One)
+        Y = If <then_branch = t () => (float[?, 2] p) { p = Neg(T) }, else_branch = e () => (float[?, 2] q) { q = Abs(T) }> (C)
+    }`;
+    assert generate(source) matches { Err(Unbound(_)) };
+}
+
+test "a load records the branch the least lengths pick, each condition asking one of its own" {
+    // The last branch reads the third row, so the least length is 3.
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (float[S, 2] X) => (float[1, 2] Y) <int64[1] One = {1}, int64[1] Two = {2}, int64[1] Three = {3}, int64[1] Zero = {0}, float[1, 2] W = {1, 2}> {
+        L = Shape<start = 0, end = 1>(X)
+        C1 = Equal(L, One)
+        Y = If <then_branch = t1 () => (float[1, 2] T1) { T1 = Identity(X) }, else_branch = e1 () => (float[1, 2] E1) {
+            C2 = Equal(L, Two)
+            E1 = If <then_branch = t2 () => (float[1, 2] T2) { T2 = ReduceSum(X, Zero) }, else_branch = e2 () => (float[1, 2] E2) { R = Slice(X, Two, Three, Zero) E2 = Mul(R, W) }> (C2)
+        }> (C1)
+    }`;
+    let written = generate(source).unwrap();
+    assert written.contains("let dim_S = 3 as i64;"), written;
+    assert written.split("Option::Some(false)").count() == 3, written;
 }
 
 test "the rows share their lengths where a node reads how many rows the batch holds" {
@@ -296,6 +333,25 @@ test "decode refuses tensors a loop cannot feed" {
 
 test "decode refuses logits of more than one position" {
     assert refused_for(decoded("input_ids", "attention_mask", "logits"), "must hold one position");
+}
+
+/// `DECODER` whose output an `If` negates where the mask is `sum`, lengths it
+/// reads, longer than one.
+fn deciding(sum: String) -> String {
+    return DECODER.replace(
+        "logits = Add(raw, tilt)",
+        `kept = Shape<start = 2, end = 3>(past_key)
+    held = Identity(width)
+    asked = ${sum}
+    first = Equal(asked, one)
+    summed = Add(raw, tilt)
+    logits = If <then_branch = t () => (float[1, S, 8] p) { p = Identity(summed) }, else_branch = e () => (float[1, S, 8] q) { q = Neg(summed) }> (first)`,
+    );
+}
+
+test "decode takes an If on lengths whose steps leave it what it was" {
+    assert decoded_from(deciding("Sub(held, kept)")) matches { Ok(_) };
+    assert refused_for(decoded_from(deciding("Add(held, kept)")), "which each step moves");
 }
 
 test "decode refuses a graph that draws from the seed of a run" {

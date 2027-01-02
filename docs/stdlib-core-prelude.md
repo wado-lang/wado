@@ -4761,102 +4761,16 @@ without `_`. A literal written with no `.` and no exponent is its value in
 decimal, whatever radix spelled it: `0xFF` is `255`. Any other keeps its
 spelling, so `1.50` and `1.5` stay apart.
 
-A type takes a literal by implementing `From<NumberLiteral>`. At run time one
-comes from `from_str`, or from a number: an integer, or a finite float as its
-shortest decimal, which always has a point or an exponent.
+A type takes a literal by implementing `From<NumberLiteral>`.
 
-It has no `Eq` and no `Ord`: texts compare as no number does. `cmp_value`
-compares two as numbers.
+It derives no trait, `Eq` and `Ord` among them: texts compare as no number
+does. Convert the literals to one type and compare those.
 
 _Fields are private._
 
 #### `pub fn as_str_slice(&self) -> StrSlice`
 
 The text.
-
-#### `pub fn cmp_value(&self, other: &NumberLiteral) -> Ordering`
-
-Orders two literals as the numbers they spell: `1`, `1.0` and `1e0` are
-equal, and so are `0` and `-0.0`.
-
-#### `pub fn to_exact_f64(&self) -> Option<f64>`
-
-The f64 whose shortest decimal is this number, where there is one: `0.1`
-has one, and `9007199254740993` has none.
-
-#### `impl Display for NumberLiteral`
-
-##### `fn fmt(&self, f: &mut Formatter)`
-
-#### `impl FromStr for NumberLiteral`
-
-##### `fn from_str<S: AsStrSlice>(s: S) -> Result<NumberLiteral, ParseNumberError>`
-
-#### `impl From<i8> for NumberLiteral`
-
-##### `fn from(value: i8) -> NumberLiteral`
-
-#### `impl From<i16> for NumberLiteral`
-
-##### `fn from(value: i16) -> NumberLiteral`
-
-#### `impl From<i32> for NumberLiteral`
-
-##### `fn from(value: i32) -> NumberLiteral`
-
-#### `impl From<i64> for NumberLiteral`
-
-##### `fn from(value: i64) -> NumberLiteral`
-
-#### `impl From<i128> for NumberLiteral`
-
-##### `fn from(value: i128) -> NumberLiteral`
-
-#### `impl From<u8> for NumberLiteral`
-
-##### `fn from(value: u8) -> NumberLiteral`
-
-#### `impl From<u16> for NumberLiteral`
-
-##### `fn from(value: u16) -> NumberLiteral`
-
-#### `impl From<u32> for NumberLiteral`
-
-##### `fn from(value: u32) -> NumberLiteral`
-
-#### `impl From<u64> for NumberLiteral`
-
-##### `fn from(value: u64) -> NumberLiteral`
-
-#### `impl From<u128> for NumberLiteral`
-
-##### `fn from(value: u128) -> NumberLiteral`
-
-#### `impl TryFrom<f16> for NumberLiteral`
-
-##### `fn try_from(value: f16) -> Result<NumberLiteral, ConvertError>`
-
-#### `impl TryFrom<bf16> for NumberLiteral`
-
-##### `fn try_from(value: bf16) -> Result<NumberLiteral, ConvertError>`
-
-#### `impl TryFrom<f32> for NumberLiteral`
-
-##### `fn try_from(value: f32) -> Result<NumberLiteral, ConvertError>`
-
-#### `impl TryFrom<f64> for NumberLiteral`
-
-##### `fn try_from(value: f64) -> Result<NumberLiteral, ConvertError>`
-
-### `pub struct ParseNumberError`
-
-Why a text is no `NumberLiteral`.
-
-#### `kind: NumberErrorKind`
-
-#### `impl Display for ParseNumberError`
-
-##### `fn fmt(&self, f: &mut Formatter)`
 
 ### `pub struct Utf8Error`
 
@@ -6452,7 +6366,7 @@ returned, which owns handles only a lift reaches.
 
 ## Variants
 
-### `pub variant Option<T>`
+### `pub variant Option<affine T>`
 
 Optional value - either None or Some(T). The derived order puts None first,
 as Rust's does.
@@ -6509,7 +6423,7 @@ Converts to a Result, mapping None to `Err(err)`.
 
 ##### `pub fn default() -> Option<T>`
 
-### `pub variant Result<T, E>`
+### `pub variant Result<affine T, affine E>`
 
 Result type - either Ok(T) or Err(E)
 
@@ -6664,28 +6578,6 @@ The input string was empty.
 #### `Invalid`
 
 The input was malformed.
-
-#### `PosOverflow`
-
-The value rounded past the largest finite one of the target type.
-
-#### `NegOverflow`
-
-The value rounded past the least finite one of the target type.
-
-### `pub enum NumberErrorKind`
-
-#### `Empty`
-
-The input string was empty.
-
-#### `Invalid`
-
-The input was no number of JSON's grammar.
-
-#### `Exponent`
-
-The exponent had more than 18 digits.
 
 ### `pub enum Alignment`
 

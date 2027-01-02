@@ -1,6 +1,6 @@
 // The ends of the range, where a carry or a borrow crosses every limb.
 
-use { Coordinate, Scalar } from "../src/p256.wado";
+use { Coordinate, Scalar } from "../src/p384.wado";
 
 test "coordinates wrap at either end" {
     let zero = Coordinate::zero();
@@ -9,7 +9,7 @@ test "coordinates wrap at either end" {
     assert greatest + one == zero;
     assert greatest * greatest == one;
     assert greatest + greatest == greatest - one;
-    assert greatest.to_bytes().to_hex() == "ffffffff00000001000000000000000000000000fffffffffffffffffffffffe";
+    assert greatest.to_bytes().to_hex() == "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000fffffffe";
 }
 
 test "scalars wrap at either end" {
@@ -18,18 +18,18 @@ test "scalars wrap at either end" {
     let greatest = zero - one;
     assert greatest + one == zero;
     assert greatest * greatest == one;
-    assert greatest.to_bytes().to_hex() == "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550";
+    assert greatest.to_bytes().to_hex() == "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52972";
 }
 
 test "a number past the modulus is reduced, or refused" {
-    let past = ByteList::filled(32, 0xff);
+    let past = ByteList::filled(48, 0xff);
     assert Scalar::parse(past.as_byte_slice()) matches { null };
-    // 2^256 - 1 - n.
-    assert Scalar::reduce(past.as_byte_slice()).to_bytes().to_hex() == "00000000ffffffff00000000000000004319055258e8617b0c46353d039cdaae";
+    // 2^384 - 1 - n.
+    assert Scalar::reduce(past.as_byte_slice()).to_bytes().to_hex() == "000000000000000000000000000000000000000000000000389cb27e0bc8d220a7e5f24db74f58851313e695333ad68c";
 }
 
 test "an inverse undoes its residue, and zero has none" {
-    let three = Scalar::of([3, 0, 0, 0, 0, 0, 0, 0]);
+    let three = Scalar::of([3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     assert three * three.inverse() == Scalar::one();
     assert Scalar::zero().inverse().is_zero();
 }

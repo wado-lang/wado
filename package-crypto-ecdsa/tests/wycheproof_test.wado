@@ -1,7 +1,7 @@
 // Project Wycheproof's vectors: signatures a faulty verifier would accept or
 // refuse wrongly.
 
-use { P256PublicKey } from "../src/lib.wado";
+use { P384PublicKey } from "../src/lib.wado";
 use { from_hex } from "./hex.wado";
 use { from_string } from "core:json";
 
@@ -39,12 +39,12 @@ enum Outcome {
 
 #[timeout(seconds = 60)]
 test "every vector is judged as Wycheproof judges it" {
-    let vectors = from_string::<Vectors>(#include_str("./wycheproof/ecdsa_secp256r1_sha256_p1363_test.json")).unwrap();
+    let vectors = from_string::<Vectors>(#include_str("./wycheproof/ecdsa_secp384r1_sha384_p1363_test.json")).unwrap();
     let mut seen = 0;
     for let group of &vectors.test_groups {
         let bytes = from_hex(group.public_key.uncompressed);
         let point = bytes.as_byte_slice();
-        let key = P256PublicKey::from_coordinates(&point.slice(1, 33), &point.slice(33, 65)).unwrap();
+        let key = P384PublicKey::from_coordinates(&point.slice(1, 49), &point.slice(49, 97)).unwrap();
         for let case of &group.tests {
             let accepted = key.verify(&from_hex(case.msg), &from_hex(case.sig));
             assert accepted == (case.result == Outcome::Valid), `${case.tc_id}: ${case.comment}`;

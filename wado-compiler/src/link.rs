@@ -10,7 +10,9 @@ use crate::hashmap::IndexMap;
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::package::Package;
-use crate::tir::{BuiltinDeclarations, TirFunction};
+use crate::tir::BuiltinDeclarations;
+#[cfg(debug_assertions)]
+use crate::tir::TirFunction;
 use crate::type_table::TypeTable;
 use crate::wir_build::component_plan;
 
