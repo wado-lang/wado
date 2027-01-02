@@ -21,10 +21,11 @@ for a busy thread runs to 300 KB, most of which a model has no use for.
 
 ## Run
 
-Over stdio, the client starts the server itself:
+Run the commands at the root of the repository. Over stdio, the client starts the
+server itself:
 
 ```sh
-claude mcp add skein -- wado run "$PWD/src/stdio.wado"
+claude mcp add skein -- wado run "$PWD/package-skein/src/stdio.wado"
 ```
 
 Each start compiles what changed, so **Reconnect** in `/mcp` is all an edit
@@ -36,7 +37,12 @@ takes the old one's place. `wado serve` told to stop waits for a subscription to
 end, up to 35 seconds; `kill -9` does not wait.
 
 ```sh
-wado serve --addr 127.0.0.1:8080
+wado serve --addr 127.0.0.1:8080 package-skein/src/service.wado
+```
+
+While it runs, add it from another terminal:
+
+```sh
 claude mcp add --transport http bluesky http://127.0.0.1:8080/mcp
 ```
 

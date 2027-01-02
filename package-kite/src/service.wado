@@ -1,0 +1,29 @@
+//! Serves Kite over HTTP, at `/mcp`.
+
+use { MonotonicClock } from "wasi:clocks";
+use { Client, ErrorCode, Request, Response } from "wasi:http";
+use { respond } from "wado-lang:mcp";
+use { ArXiv, Sites } from "./arxiv.wado";
+use { Kite } from "./kite.wado";
+
+// An instance serves many requests. These keep arXiv's pace, and the papers
+// read, from one to the next.
+
+/// Whether the host spaces the requests to arXiv. A host that runs several
+/// instances must, and a pace of each one's own would only add to the wait.
+#[param]
+global HOST_KEEPS_PACE: bool = false;
+
+global SITES: Sites = if HOST_KEEPS_PACE { Sites::without_pace() } else { Sites {} };
+global KITE: Kite = Kite {};
+
+export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Request, Response, Client, MonotonicClock) {
+    let sites = SITES;
+    let mut kite = KITE;
+    let [response, pending] = with ArXiv => &sites do {
+        // A call's arguments are a few short strings.
+        respond(&mut kite, move request, { max_request_bytes: 65_536 });
+    };
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    (move pending).send();
+}
