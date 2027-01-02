@@ -17,9 +17,9 @@ use crate::tir::{TirBinaryOp, TirExpr, TirExprKind, TirLocal, TirStmt, TypeId};
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, binary, block, break_stmt, builtin_call, case_chain, cast, expr_stmt,
-    generic_method_call, generic_static_call, i32_const, if_stmt, let_mut_stmt, let_stmt,
-    linear_free, local_ref, loop_stmt, option_none, option_some, rt_call, struct_literal,
+    alloc_local, alloc_mut_local, assign, binary, block, break_stmt, builtin_call, case_chain,
+    cast, expr_stmt, generic_method_call, generic_static_call, i32_const, if_stmt, let_mut_stmt,
+    let_stmt, linear_free, local_ref, loop_stmt, option_none, option_some, rt_call, struct_literal,
     synth_span,
 };
 
@@ -816,7 +816,6 @@ fn synthesize_lift_list(
 
     let buffer = CmBuffer::read(&addr, elem_size, elem_align, next_local, stmts, locals);
 
-    let result_local = alloc_local(next_local, locals, array_type_id);
     if let Some(number) = number_name(elem_ty)
         && pass_dump::decides("synthesis/cm_lift_bulk")
     {
@@ -839,10 +838,12 @@ fn synthesize_lift_list(
                 array_type_id,
             )
         };
+        let result_local = alloc_local(next_local, locals, array_type_id);
         stmts.push(let_stmt("$result", result_local, array_type_id, copied));
         buffer.free(stmts);
         return local_ref(result_local, "$result", array_type_id);
     }
+    let result_local = alloc_mut_local(next_local, locals, array_type_id);
     stmts.push(let_mut_stmt(
         "$result",
         result_local,
@@ -858,7 +859,7 @@ fn synthesize_lift_list(
         ),
     ));
 
-    let i_local = alloc_local(next_local, locals, TypeTable::I32);
+    let i_local = alloc_mut_local(next_local, locals, TypeTable::I32);
     stmts.push(let_mut_stmt("$i", i_local, TypeTable::I32, i32_const(0)));
 
     // Build loop body
@@ -952,7 +953,7 @@ fn synthesize_lift_map(
 
     let buffer = CmBuffer::read(&addr, pair_size, pair_align, next_local, stmts, locals);
 
-    let result_local = alloc_local(next_local, locals, map_type_id);
+    let result_local = alloc_mut_local(next_local, locals, map_type_id);
     stmts.push(let_mut_stmt(
         "$map",
         result_local,
@@ -968,7 +969,7 @@ fn synthesize_lift_map(
         ),
     ));
 
-    let i_local = alloc_local(next_local, locals, TypeTable::I32);
+    let i_local = alloc_mut_local(next_local, locals, TypeTable::I32);
     stmts.push(let_mut_stmt("$i", i_local, TypeTable::I32, i32_const(0)));
 
     let mut loop_stmts: Vec<TirStmt> = vec![buffer.break_when_done(i_local)];
@@ -1052,7 +1053,7 @@ fn synthesize_lift_option_inner(
         ),
     ));
 
-    let result_local = alloc_local(next_local, locals, option_type_id);
+    let result_local = alloc_mut_local(next_local, locals, option_type_id);
     let none_init = {
         let tt = ctx.type_table.borrow();
         option_none(option_type_id, tt.compiler_items())

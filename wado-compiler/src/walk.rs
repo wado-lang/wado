@@ -12,11 +12,14 @@
 //! `return` of the walk breaks `$walk`. Ahead of a jump out of the loop, a
 //! [`TirStmtKind::LeaveWalk`] becomes the drops the `yield` lists. A walk looping
 //! over another is expanded first, so a chain of them ends up as one loop.
+//!
+//! A walk that calls itself is compiled by [`recursion`].
+
+mod recursion;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::{Bail, ErrorSink};
@@ -26,7 +29,6 @@ use crate::tir::{
     TirStmt, TirStmtKind,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_block_locals};
-use crate::token::Span;
 
 /// The walks whose own loops are expanded, by id.
 type Walks = IndexMap<FunctionId, TirFunction>;
@@ -45,85 +47,89 @@ pub fn expand_walks(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Result<()
     if declared.is_empty() {
         return Ok(());
     }
+    let calls: CallGraph = (declared.iter())
+        .map(|(id, walk)| (id.clone(), walks_called(&walk.borrow(), &declared)))
+        .collect();
+    let recursive: IndexSet<FunctionId> = (declared.keys())
+        .filter(|id| calls_itself(id, &calls))
+        .cloned()
+        .collect();
+    for id in &recursive {
+        recursion::call_turns(&mut declared[id].borrow_mut(), &recursive, &flat.type_table);
+    }
     let mut serial = 0;
     let mut walks = Walks::default();
     for id in declared.keys() {
-        settle(
-            id,
-            &declared,
-            &mut IndexSet::default(),
-            &mut walks,
-            &mut serial,
-            errors,
-        )?;
+        settle(id, &declared, &calls, &mut walks, &mut serial);
     }
     flat.functions.retain(|function| !function.borrow().walks);
+    let mut closed = Ok(());
     for function in &flat.functions {
-        expand(&mut function.borrow_mut(), &walks, &mut serial);
+        let mut function = function.borrow_mut();
+        expand(&mut function, &walks, &mut serial);
+        if !recursive.is_empty() {
+            let loops = recursion::close_loops(&mut function, &flat.type_table, errors);
+            closed = closed.and(loops);
+        }
     }
-    Ok(())
+    closed
 }
 
-/// Put `id` in `walks`, after the walks it loops over.
+/// Put `id` in `walks`, after the walks it loops over. One that calls itself is
+/// a walk no more.
 fn settle(
     id: &FunctionId,
     declared: &IndexMap<FunctionId, Rc<RefCell<TirFunction>>>,
-    open: &mut IndexSet<FunctionId>,
+    calls: &CallGraph,
     walks: &mut Walks,
     serial: &mut u32,
-    errors: &dyn ErrorSink,
-) -> Result<(), Bail> {
-    if walks.contains_key(id) {
-        return Ok(());
+) {
+    if walks.contains_key(id) || !declared[id].borrow().walks {
+        return;
+    }
+    for callee in &calls[id] {
+        settle(callee, declared, calls, walks, serial);
     }
     let mut walk = declared[id].borrow().clone();
-    open.insert(id.clone());
-    let mut calls = Calls::to(declared);
-    calls.visit_block(walk.body.as_ref().expect("a walk has a body"));
-    for (callee, span) in calls.found {
-        if open.contains(&callee) {
-            return Err(errors.fatal_in(
-                &walk.module_source,
-                Diagnostic {
-                    severity: Severity::Error,
-                    code: Code::ProjectionInvalid,
-                    message: "a walk that calls itself is not supported yet".to_string(),
-                    span: Some(DiagnosticSpan::from_span(&span, None)),
-                },
-            ));
-        }
-        settle(&callee, declared, open, walks, serial, errors)?;
-    }
     expand(&mut walk, walks, serial);
-    open.shift_remove(id);
     walks.insert(id.clone(), walk);
-    Ok(())
 }
 
-/// The calls of a walk a body holds.
-struct Calls<'a> {
-    declared: &'a IndexMap<FunctionId, Rc<RefCell<TirFunction>>>,
-    found: Vec<(FunctionId, Span)>,
-}
+/// The walks each walk loops over.
+type CallGraph = IndexMap<FunctionId, IndexSet<FunctionId>>;
 
-impl<'a> Calls<'a> {
-    fn to(declared: &'a IndexMap<FunctionId, Rc<RefCell<TirFunction>>>) -> Self {
-        Self {
-            declared,
-            found: Vec::new(),
+fn walks_called(
+    walk: &TirFunction,
+    declared: &IndexMap<FunctionId, Rc<RefCell<TirFunction>>>,
+) -> IndexSet<FunctionId> {
+    struct Calls(IndexSet<FunctionId>);
+    impl TirRefVisitor for Calls {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            if let TirExprKind::Call { func, .. } = &expr.kind {
+                self.0.insert(func.function_id());
+            }
+            self.walk_expr(expr);
         }
     }
+    let mut calls = Calls(IndexSet::default());
+    calls.visit_block(walk.body.as_ref().expect("a walk has a body"));
+    calls.0.retain(|callee| declared.contains_key(callee));
+    calls.0
 }
 
-impl TirRefVisitor for Calls<'_> {
-    fn visit_expr(&mut self, expr: &TirExpr) {
-        if let TirExprKind::Call { func, .. } = &expr.kind
-            && self.declared.contains_key(&func.function_id())
-        {
-            self.found.push((func.function_id(), expr.span));
+/// Whether `walk` is reached from its own body, through other walks or not.
+fn calls_itself(walk: &FunctionId, calls: &CallGraph) -> bool {
+    let mut seen: IndexSet<&FunctionId> = IndexSet::default();
+    let mut open: Vec<&FunctionId> = calls[walk].iter().collect();
+    while let Some(callee) = open.pop() {
+        if callee == walk {
+            return true;
         }
-        self.walk_expr(expr);
+        if seen.insert(callee) {
+            open.extend(&calls[callee]);
+        }
     }
+    false
 }
 
 fn expand(function: &mut TirFunction, walks: &Walks, serial: &mut u32) {
@@ -181,9 +187,20 @@ impl TirMutVisitor for Expand<'_, '_> {
         let TirStmtKind::WalkLoop { call, lent, body } = &mut stmt.kind else {
             return;
         };
+        if !self.walks.contains_key(&walk_called(call)) {
+            return;
+        }
         let turn = std::mem::replace(&mut **body, TirBlock::empty(stmt.span));
         stmt.kind = self.expansion(call.take(), *lent, turn);
     }
+}
+
+/// The function `call`, what a loop walks, calls.
+fn walk_called(call: &TirExpr) -> FunctionId {
+    let TirExprKind::Call { func, .. } = &call.kind else {
+        unreachable!("a `for` walks a call")
+    };
+    func.function_id()
 }
 
 impl Expand<'_, '_> {
@@ -218,11 +235,11 @@ impl Expand<'_, '_> {
     /// The walk `call` calls, run with its arguments, and `turn` with the local
     /// `lent` bound where it yields.
     fn expansion(&mut self, call: TirExpr, lent: u32, turn: TirBlock) -> TirStmtKind {
-        let TirExprKind::Call { func, args, .. } = call.kind else {
-            unreachable!("a `for` walks a call")
-        };
         let walks = self.walks;
-        let walk = &walks[&func.function_id()];
+        let walk = &walks[&walk_called(&call)];
+        let TirExprKind::Call { args, .. } = call.kind else {
+            unreachable!("`walk_called` read it")
+        };
         let offset = self.frame.next_index();
         for local in &walk.locals {
             self.frame
@@ -343,9 +360,7 @@ struct Leave<'e, 'a, 'l> {
 
 impl TirMutVisitor for Leave<'_, '_, '_> {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
-        if !matches!(expr.kind, TirExprKind::Closure { .. }) {
-            self.walk_expr(expr);
-        }
+        self.walk_expr_in_frame(expr);
     }
 
     fn visit_block(&mut self, block: &mut TirBlock) {
@@ -412,13 +427,15 @@ struct Declared(IndexSet<u32>);
 
 impl TirRefVisitor for Declared {
     fn visit_expr(&mut self, expr: &TirExpr) {
-        if !matches!(expr.kind, TirExprKind::Closure { .. }) {
-            self.walk_expr(expr);
-        }
+        self.walk_expr_in_frame(expr);
     }
 
     fn visit_stmt(&mut self, stmt: &TirStmt) {
-        if let TirStmtKind::Let { local_index, .. } = stmt.kind {
+        if let TirStmtKind::Let { local_index, .. }
+        | TirStmtKind::WalkLoop {
+            lent: local_index, ..
+        } = stmt.kind
+        {
             self.0.insert(local_index);
         }
         self.walk_stmt(stmt);
@@ -439,19 +456,20 @@ struct Retarget<'a> {
 
 impl TirMutVisitor for Retarget<'_> {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
-        if !matches!(expr.kind, TirExprKind::Closure { .. }) {
-            self.walk_expr(expr);
-        }
+        self.walk_expr_in_frame(expr);
     }
 
     fn visit_stmt(&mut self, stmt: &mut TirStmt) {
-        let target = match &stmt.kind {
-            TirStmtKind::Loop { .. } => {
-                self.scope.enter_loop();
-                self.walk_stmt(stmt);
-                self.scope.leave_loop();
-                return;
+        if let Some((once, body)) = stmt.kind.as_loop_mut() {
+            if let Some(once) = once {
+                self.visit_expr(once);
             }
+            self.scope.enter_loop();
+            self.visit_block(body);
+            self.scope.leave_loop();
+            return;
+        }
+        let target = match &stmt.kind {
             kind @ TirStmtKind::Break { label: None, .. } if self.scope.exits(kind) => self.broken,
             kind @ TirStmtKind::Continue if self.scope.exits(kind) => self.continued,
             _ => {

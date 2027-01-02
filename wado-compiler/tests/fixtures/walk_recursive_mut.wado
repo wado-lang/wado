@@ -1,0 +1,43 @@
+// A walk that calls itself lends each place to be written.
+
+struct Tree { value: i32, name: String, children: List<Tree> }
+
+fn leaf(value: i32) -> Tree { return Tree { value, name: "n", children: [] }; }
+
+impl Tree {
+    fn values_mut(&mut self) -> yield &mut i32 {
+        yield &mut self.value;
+        for let child of &mut self.children {
+            for let v of child.values_mut() { yield &mut v; }
+        }
+    }
+
+    fn nodes_mut(&mut self) -> yield &mut Tree {
+        for let child of &mut self.children {
+            for let node of child.nodes_mut() { yield &mut node; }
+        }
+        yield &mut self;
+    }
+}
+
+fn sum(tree: &Tree) -> i32 {
+    let mut total = tree.value;
+    for let child of &tree.children { total += sum(&child); }
+    return total;
+}
+
+test "scalars, a `break` included" {
+    let mut tree = Tree { value: 1, name: "r", children: [leaf(2), leaf(3)] };
+    for let v of tree.values_mut() { v *= 2; }
+    assert sum(&tree) == 12;
+    for let v of tree.values_mut() { v += 100; if v == 104 { break; } }
+    assert sum(&tree) == 212;
+}
+
+test "structs, in place" {
+    let mut tree = Tree { value: 1, name: "r", children: [leaf(2), leaf(3)] };
+    let mut names = "";
+    for let node of tree.nodes_mut() { node.name.push_str("!"); names.push_str(node.name); }
+    assert names == "n!n!r!";
+    assert tree.children[1].name == "n!";
+}

@@ -1,0 +1,406 @@
+// A walk that calls itself yields through every call, and a jump out of the
+// loop ends them all.
+
+struct Tree { value: i32, children: List<Tree> }
+
+fn leaf(value: i32) -> Tree { return Tree { value, children: [] }; }
+
+fn sample() -> Tree {
+    return Tree {
+        value: 1,
+        children: [
+            Tree { value: 2, children: [leaf(3), leaf(4)] },
+            Tree { value: 5, children: [leaf(6)] },
+        ],
+    };
+}
+
+impl Tree {
+    fn values(&self) -> yield &i32 {
+        yield &self.value;
+        for let child of &self.children {
+            for let v of child.values() { yield &v; }
+        }
+    }
+
+    fn nodes(&self) -> yield &Tree {
+        yield &self;
+        for let child of &self.children {
+            for let node of child.nodes() { yield &node; }
+        }
+    }
+
+    fn depths(&self, depth: i32) -> yield [i32, i32] {
+        if depth > 1 { return; }
+        yield [depth, self.value];
+        for let child of &self.children {
+            for let pair of child.depths(depth + 1) { yield pair; }
+        }
+    }
+}
+
+test "every element, in order" {
+    let mut seen: List<i32> = [];
+    for let v of sample().values() { seen.push(v); }
+    assert seen == [1, 2, 3, 4, 5, 6] as List<i32>;
+}
+
+test "a lent struct" {
+    let tree = sample();
+    let mut children = 0;
+    for let node of tree.nodes() { children += node.children.len(); }
+    assert children == 5;
+}
+
+test "a value of its own, taken apart" {
+    let mut text = "";
+    for let [depth, value] of sample().depths(0) { text.push_str(`${depth}:${value} `); }
+    assert text == "0:1 1:2 1:5 ";
+}
+
+test "a continue and a break" {
+    let mut seen = 0;
+    for let v of sample().values() {
+        if v == 2 { continue; }
+        if v == 5 { break; }
+        seen = seen * 10 + v;
+    }
+    assert seen == 134;
+}
+
+fn find(tree: &Tree, above: i32) -> Option<String> {
+    let mut passed = 0;
+    for let v of tree.values() {
+        if v > above { return Option::Some(`${v} after ${passed}`); }
+        passed += 1;
+    }
+    return null;
+}
+
+fn all_even(tree: &Tree) -> Result<(), i32> {
+    for let v of tree.values() { even(v)?; }
+    return Result::Ok(());
+}
+
+fn even(v: i32) -> Result<(), i32> {
+    if v % 2 == 0 { return Result::Ok(()); }
+    return Result::Err(v);
+}
+
+test "a return and a `?` of the function around the loop" {
+    let tree = sample();
+    assert find(&tree, 3).unwrap() == "4 after 3";
+    assert find(&tree, 9) matches { null };
+    assert all_even(&tree).unwrap_err() == 1;
+    assert all_even(&leaf(2)).is_ok();
+}
+
+test "a labeled break, with a value and out of a nest" {
+    let tree = sample();
+    let found = search: {
+        for let a of tree.values() {
+            for let b of tree.values() {
+                if a * b == 12 { break search: [a, b]; }
+            }
+        }
+        [0, 0]
+    };
+    assert found == [2, 6];
+}
+
+test "a loop in the body keeps its own jumps" {
+    let mut seen = 0;
+    for let v of sample().values() {
+        for let i of 0..<v {
+            if i == 1 { continue; }
+            if i == 3 { break; }
+            seen += 1;
+        }
+    }
+    assert seen == 10;
+}
+
+fn up(n: i32, top: i32) -> yield i32 {
+    if n > top { return; }
+    yield n;
+    for let m of down(n + 1, top) { yield m; }
+}
+
+fn down(n: i32, top: i32) -> yield i32 {
+    for let m of up(n + 1, top) { yield m; }
+    yield -n;
+}
+
+test "two walks that call each other" {
+    let mut seen: List<i32> = [];
+    for let n of up(0, 4) { seen.push(n); }
+    assert seen == [0, 2, 4, -5, -3, -1] as List<i32>;
+}
+
+// Neither of these calls itself, and each loops over one that does.
+
+fn doubled(tree: &Tree) -> yield i32 {
+    for let v of tree.values() {
+        if v == 6 { return; }
+        yield v * 2;
+    }
+}
+
+fn twice(tree: &Tree) -> yield i32 {
+    for let _ of 0..<2 {
+        for let v of doubled(&tree) { yield v; }
+        yield 0;
+    }
+}
+
+test "a walk over a recursive walk" {
+    let tree = sample();
+    let mut seen: List<i32> = [];
+    for let v of doubled(&tree) { seen.push(v); }
+    assert seen == [2, 4, 6, 8, 10] as List<i32>;
+    let mut zeros = 0;
+    let mut sum = 0;
+    for let v of twice(&tree) {
+        if v == 0 { zeros += 1; continue; }
+        if zeros == 1 && v == 6 { break; }
+        sum += v;
+    }
+    assert [zeros, sum] == [1, 36];
+}
+
+test "in a closure, and around one" {
+    let tree = sample();
+    let count = |above: i32| {
+        let mut n = 0;
+        for let v of tree.values() { if v > above { n += 1; } }
+        return n;
+    };
+    assert count(2) == 4;
+    let mut total = 0;
+    for let v of tree.values() {
+        let mut add = |n: i32| total += n * v;
+        add(1);
+        add(1);
+    }
+    assert total == 42;
+}
+
+fn each<T>(xs: &List<T>, from: i32) -> yield &T {
+    if from == xs.len() { return; }
+    yield &xs[from];
+    for let x of each(&xs, from + 1) { yield &x; }
+}
+
+test "a generic walk" {
+    let mut text = "";
+    for let s of each(&(["a", "b", "c"] as List<String>), 0) { text.push_str(s); }
+    let mut sum: i64 = 0;
+    for let n of each(&([1, 2, 3] as List<i64>), 1) { sum += n; }
+    assert text == "abc" && sum == 5;
+}
+
+test "an element written in place stays the body's" {
+    let mut text = "";
+    for let mut node of pairs(2) { node.value += 10; text.push_str(`${node.value} `); }
+    assert text == "12 11 10 ";
+}
+
+fn pairs(n: i32) -> yield Tree {
+    yield leaf(n);
+    if n > 0 { for let t of pairs(n - 1) { yield t; } }
+}
+
+fn levels(n: i32) -> yield i32 {
+    yield 1;
+    if n > 0 { for let x of levels(n - 1) { yield x + 1; } }
+}
+
+test "each call changes what it hands on" {
+    let mut seen = 0;
+    for let x of levels(4) { seen = seen * 10 + x; }
+    assert seen == 12345;
+}
+
+fn orders(rest: List<i32>, head: List<i32>) -> yield List<i32> {
+    if rest.is_empty() { yield head; return; }
+    for let x of rest {
+        let mut left: List<i32> = [];
+        for let y of rest { if y != x { left.push(y); } }
+        let mut longer = head;
+        longer.push(x);
+        for let order of orders(left, longer) { yield order; }
+    }
+}
+
+test "every order of a list, up to one" {
+    let mut count = 0;
+    let mut last: List<i32> = [];
+    for let order of orders([1, 2, 3, 4], []) {
+        count += 1;
+        last = order;
+        if count == 20 { break; }
+    }
+    assert count == 20;
+    assert last == [4, 1, 3, 2] as List<i32>;
+}
+
+fn count_down(n: i32) -> yield i32
+    contract n >= 0
+{
+    yield n;
+    if n > 0 { for let m of count_down(n - 1) { yield m; } }
+}
+
+test "a contract kept" {
+    let mut sum = 0;
+    for let n of count_down(3) { sum += n; }
+    assert sum == 6;
+}
+
+#[expect_trap]
+test "a contract broken" {
+    for let n of count_down(-1) { assert n == -1; }
+}
+
+trait Values with () { fn each_value(&self) -> yield &i32; }
+
+impl Values for Tree {
+    fn each_value(&self) -> yield &i32 {
+        for let child of &self.children {
+            for let v of child.each_value() { yield &v; }
+        }
+        yield &self.value;
+    }
+}
+
+fn digits<V: Values>(values: &V) -> i32 {
+    let mut n = 0;
+    for let v of values.each_value() { n = n * 10 + v; }
+    return n;
+}
+
+test "through a bound" { assert digits(&sample()) == 342651; }
+
+fn ticks(n: i32) -> yield () {
+    yield ();
+    if n > 0 { for let tick of ticks(n - 1) { yield tick; } }
+}
+
+test "a walk of `()`" {
+    let mut count = 0;
+    for let _ of ticks(3) { count += 1; }
+    assert count == 4;
+}
+
+fn run(f: &mut fn(i32)) {
+    for let n of count_down(2) { f(n); }
+}
+
+fn add_to(sum: &mut i32) {
+    for let n of count_down(3) { sum += n; }
+}
+
+test "what the function around it is lent" {
+    let mut sum = 0;
+    run(&mut |n: i32| sum += n);
+    add_to(&mut sum);
+    assert sum == 9;
+}
+
+interface Counter { fn next() -> i32; }
+
+struct Up { value: i32 }
+
+impl Counter for Up {
+    fn next(&mut self) -> i32 { self.value += 1; resume self.value; }
+}
+
+fn counted(n: i32) -> yield i32 with Counter {
+    yield Counter::next();
+    if n > 0 { for let m of counted(n - 1) { yield m; } }
+}
+
+test "the walk and the body perform" {
+    let mut up = Up { value: 0 };
+    let mut seen: List<i32> = [];
+    with Counter => &mut up do {
+        for let n of counted(1) { seen.push(n); seen.push(Counter::next()); }
+    }
+    assert seen == [1, 2, 3, 4] as List<i32>;
+}
+
+
+fn growing(mut xs: List<i32>, n: i32) -> yield List<i32> {
+    yield xs;
+    xs.push(n);
+    yield xs;
+    if n > 0 {
+        for let ys of growing(xs, n - 1) { yield ys; }
+    }
+}
+
+test "an element is the body's own" {
+    let mut all: List<List<i32>> = [];
+    for let mut xs of growing([], 1) {
+        all.push(xs);
+        xs.push(9);
+    }
+    assert all == [[], [1], [1], [1, 0]];
+}
+
+fn halves(n: i32) -> yield i32 {
+    yield n;
+    for let m of halves(if n > 1 { n / 2 } else { return; }) { yield m; }
+}
+
+fn halves_then(n: i32) -> yield i32 {
+    yield n;
+    for let m of halves_then(if n > 1 { n / 2 } else { return; }) { yield m; }
+    yield -n;
+}
+
+test "an argument ends the walk" {
+    let mut seen: List<i32> = [];
+    for let n of halves(4) { seen.push(n); }
+    for let n of halves_then(2) { seen.push(n); }
+    assert seen == [4, 2, 1, 2, 1, -2];
+}
+
+interface Limit { fn max() -> i32; }
+struct Below { max: i32 }
+impl Limit for Below { fn max(&mut self) -> i32 { resume self.max } }
+
+fn first_below(max: i32) -> i32 {
+    with Limit => Below { max } do {
+        for let n of halves(8) {
+            for let m of halves(n) { if m < Limit::max() { return n * 10 + m; } }
+        }
+    }
+    return -1;
+}
+
+fn labeled_below(max: i32) -> i32 {
+    let found = search: {
+        with Limit => Below { max } do {
+            for let n of halves(8) { if n < Limit::max() { break search: n; } }
+        }
+        -1
+    };
+    return found;
+}
+
+test "a jump out of a handler around the loop" {
+    assert first_below(3) == 82;
+    assert first_below(1) == -1;
+    assert labeled_below(5) == 4;
+    assert labeled_below(1) == -1;
+}
+
+export async fn deliver(max: i32) -> i32 {
+    for let n of halves(8) { if n == max { task return n; } }
+}
+
+test "a `task return` in the loop" { assert deliver(2) == 2; }
+
+#[expect_trap]
+test "a `task return` no turn reaches" { deliver(3); }

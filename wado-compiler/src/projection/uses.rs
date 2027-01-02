@@ -735,10 +735,7 @@ impl TirMutVisitor for AssignFrames<'_> {
     }
 
     fn visit_expr(&mut self, expr: &mut TirExpr) {
-        // A closure's body numbers its locals apart.
-        if !matches!(expr.kind, TirExprKind::Closure { .. }) {
-            self.walk_expr(expr);
-        }
+        self.walk_expr_in_frame(expr);
     }
 }
 

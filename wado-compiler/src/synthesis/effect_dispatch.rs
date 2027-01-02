@@ -1095,10 +1095,10 @@ impl LocalScope {
 }
 
 impl LowerCtx {
-    fn alloc_local(&mut self, ty: TypeId) -> u32 {
+    fn alloc_local(&mut self, ty: TypeId, is_mut: bool) -> u32 {
         let scope = self.scopes.last_mut().expect("at least one scope");
         let idx = scope.next_local();
-        scope.locals.push(TirLocal::synth(idx, ty, false));
+        scope.locals.push(TirLocal::synth(idx, ty, is_mut));
         idx
     }
 
@@ -1695,7 +1695,7 @@ impl ExitSlot {
         ctx: &mut LowerCtx,
     ) -> Self {
         let option_type = type_table.borrow_mut().make_option(payload_type);
-        let local = ctx.alloc_local(option_type);
+        let local = ctx.alloc_local(option_type, true);
         Self {
             local,
             name: minted_name(what, local),
@@ -2103,7 +2103,7 @@ fn bind_handler(
     let reference = if reference_type == value_type {
         handler
     } else {
-        let copy = ctx.alloc_local(value_type);
+        let copy = ctx.alloc_local(value_type, true);
         prelude.push(let_mut_stmt(&copy_name, copy, value_type, handler));
         mut_ref_expr(
             local_ref(copy, &copy_name, value_type),
@@ -2111,7 +2111,7 @@ fn bind_handler(
             span,
         )
     };
-    let local = ctx.alloc_local(reference_type);
+    let local = ctx.alloc_local(reference_type, false);
     prelude.push(TirStmt::new(
         TirStmtKind::Let {
             name: name.clone(),

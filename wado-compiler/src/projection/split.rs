@@ -6,24 +6,25 @@ use std::cell::RefCell;
 use super::{Framed, LENT_FIELD, bind_local, projection_frame_name};
 use crate::ast::Visibility;
 use crate::compiler_item::CompilerItem;
-use crate::hashmap::IndexSet;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::name::minted_name;
+use crate::read_through::ThroughReferences;
 use crate::synthesis::common::{
     binary, block, break_stmt, builtin_call, expr_stmt, i32_const, if_stmt, local_ref, loop_stmt,
     make_synthetic_free_function, mut_ref_expr, option_none, option_some, param_local, ref_expr,
     struct_literal, synth_param, synth_span, unreachable_call,
 };
 use crate::tir::{
-    CaptureSource, FrameLocals, LetStorage, LocalFrame, TirBinaryOp, TirBlock, TirCapture, TirExpr,
-    TirExprKind, TirField, TirFunction, TirLocal, TirPattern, TirStmt, TirStmtKind, TirStruct,
-    TirUnaryOp, TypeId, assign, field_access,
+    FrameLocals, LetStorage, LocalFrame, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirField,
+    TirFunction, TirLocal, TirPattern, TirStmt, TirStmtKind, TirStruct, TirUnaryOp, TypeId, assign,
+    field_access,
 };
 use crate::tir_place::{
     PartBinder, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut,
-    root_local, slots_mut, take_reborrowed,
+    root_local, slots_mut,
 };
-use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
+use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, mentioned_locals_in, remap_locals};
 use crate::type_table::TypeTable;
 
 /// The name of a frame's field telling which `yield` the projection stopped at.
@@ -516,26 +517,6 @@ impl TirRefVisitor for SetLocals<'_> {
     }
 }
 
-/// Collects the locals of the frame at hand that a body names, those a closure
-/// captures included.
-#[derive(Default)]
-struct NamedLocals(IndexSet<u32>);
-
-impl TirRefVisitor for NamedLocals {
-    fn visit_expr(&mut self, expr: &TirExpr) {
-        match &expr.kind {
-            TirExprKind::Local { index, .. } => {
-                self.0.insert(*index);
-            }
-            TirExprKind::Closure { captures, .. } => {
-                let sources = captures.iter().filter_map(|capture| capture.source.local());
-                self.0.extend(sources);
-            }
-            _ => self.walk_expr(expr),
-        }
-    }
-}
-
 /// Collects the locals a body assigns, lends by `&mut` or lets a closure
 /// capture, in whole or in part.
 #[derive(Default)]
@@ -568,12 +549,11 @@ fn carried(
     let mut needed: IndexSet<u32> = IndexSet::default();
     let mut written = WrittenLocals::default();
     for stop in stops {
-        let mut named = NamedLocals::default();
         for stmt in &stop.rest {
-            named.visit_stmt(stmt);
             written.visit_stmt(stmt);
         }
-        needed.extend(named.0.into_iter().filter(|local| stop.set.contains(local)));
+        let named = mentioned_locals_in(&stop.rest).into_iter();
+        needed.extend(named.filter(|local| stop.set.contains(local)));
     }
     let mut table = table.borrow_mut();
     needed
@@ -656,10 +636,7 @@ struct Frames<'a> {
 
 impl TirMutVisitor for Frames<'_> {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
-        // A closure's `return` is its own.
-        if !matches!(expr.kind, TirExprKind::Closure { .. }) {
-            self.walk_expr(expr);
-        }
+        self.walk_expr_in_frame(expr);
     }
 
     fn visit_stmt(&mut self, stmt: &mut TirStmt) {
@@ -773,9 +750,10 @@ fn finish(
                 LetStorage::Taken,
             ));
         }
-        let by_reference: Vec<&Carried> = carried
+        let by_reference: IndexMap<u32, TypeId> = carried
             .iter()
             .filter(|c| c.by != CarriedBy::Value && stop.set.contains(&c.local))
+            .map(|c| (c.local, c.held))
             .collect();
         let mut left = TirExpr::new(
             TirExprKind::Block(block(stop.rest)),
@@ -789,7 +767,7 @@ fn finish(
         let taken = function.address_taken_locals.iter();
         address_taken.extend(
             taken
-                .filter(|&&local| !by_reference.iter().any(|c| c.local == local))
+                .filter(|&local| !by_reference.contains_key(local))
                 .map(|local| local + base),
         );
         if several {
@@ -819,98 +797,4 @@ fn finish(
     finish.effects.clone_from(&function.effects);
     finish.span = function.span;
     finish
-}
-
-/// Make `capture`, the environment slot `slot` of the closure `body`, hold the
-/// reference of type `ref_type` that its source now is.
-fn capture_through_ref(capture: &mut TirCapture, slot: u32, ref_type: TypeId, body: &mut TirExpr) {
-    capture.type_id = ref_type;
-    SlotThroughRef { slot, ref_type }.visit_expr(body);
-}
-
-/// Reads environment slot `slot` through the reference it now holds, in this
-/// body and in every nested closure handed the slot on.
-struct SlotThroughRef {
-    slot: u32,
-    ref_type: TypeId,
-}
-
-impl TirMutVisitor for SlotThroughRef {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        match &mut expr.kind {
-            TirExprKind::Capture { index, .. } => {
-                if *index == self.slot {
-                    read_through(expr, self.ref_type);
-                }
-            }
-            // A nested body numbers its own environment: follow the slot only
-            // where the closure takes it on.
-            TirExprKind::Closure { captures, body, .. } => {
-                for (slot, capture) in (0..).zip(captures) {
-                    if capture.source == CaptureSource::Capture(self.slot) {
-                        capture_through_ref(capture, slot, self.ref_type, body);
-                    }
-                }
-            }
-            _ => self.walk_expr(expr),
-        }
-    }
-}
-
-/// Read what the slot `expr` names through the reference of type `held` it now
-/// holds.
-fn read_through(expr: &mut TirExpr, held: TypeId) {
-    let (type_id, span) = (expr.type_id, expr.span);
-    let mut reference = expr.take();
-    reference.type_id = held;
-    *expr = TirExpr::new(
-        TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: Box::new(reference),
-        },
-        type_id,
-        span,
-    );
-}
-
-/// Reads each carried local through the reference its slot now holds.
-struct ThroughReferences<'a>(&'a [&'a Carried]);
-
-impl ThroughReferences<'_> {
-    fn of(&self, local: u32) -> Option<&Carried> {
-        self.0
-            .iter()
-            .copied()
-            .find(|carried| carried.local == local)
-    }
-}
-
-impl TirMutVisitor for ThroughReferences<'_> {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        match &mut expr.kind {
-            TirExprKind::Local { index, .. } => {
-                if let Some(carried) = self.of(*index) {
-                    read_through(expr, carried.held);
-                }
-            }
-            // The `&mut` of one is the reference the slot holds.
-            TirExprKind::Unary {
-                op: TirUnaryOp::MutRef,
-                ..
-            } => {
-                self.walk_expr(expr);
-                if let Some(reference) = take_reborrowed(expr) {
-                    expr.rewrite(reference);
-                }
-            }
-            TirExprKind::Closure { captures, body, .. } => {
-                for (slot, capture) in (0..).zip(captures) {
-                    if let Some(carried) = capture.source.local().and_then(|local| self.of(local)) {
-                        capture_through_ref(capture, slot, carried.held, body);
-                    }
-                }
-            }
-            _ => self.walk_expr(expr),
-        }
-    }
 }

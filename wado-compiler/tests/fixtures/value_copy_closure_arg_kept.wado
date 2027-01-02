@@ -1,0 +1,32 @@
+// A closure owns what a call hands it by value, so one that keeps or writes its
+// argument leaves the caller's alone. Each callee is specialized on the closure
+// it is given.
+
+fn twice(f: &mut fn(List<i32>)) {
+    let mut xs: List<i32> = [0];
+    f(xs);
+    xs.push(1);
+    f(xs);
+}
+
+test "what a closure keeps" {
+    let mut all: List<List<i32>> = [];
+    twice(&mut |v| all.push(v));
+    assert all == [[0], [0, 1]];
+}
+
+struct Point { x: i32 }
+struct Line { from: Point, to: Point }
+
+fn both(line: &Line, f: &mut fn(Point)) {
+    f(line.from);
+    f(line.to);
+}
+
+test "what a closure writes" {
+    let line = Line { from: Point { x: 1 }, to: Point { x: 2 } };
+    let mut sum = 0;
+    both(&line, &mut |mut p| { p.x += 10; sum += p.x; });
+    assert sum == 23;
+    assert line == Line { from: Point { x: 1 }, to: Point { x: 2 } };
+}

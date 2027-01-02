@@ -841,6 +841,11 @@ pub fn alloc_local(next_local: &mut u32, locals: &mut Vec<TirLocal>, ty: TypeId)
     alloc_named_local(next_local, locals, None, ty, false)
 }
 
+/// [`alloc_local`] of a slot assigned again, as [`let_mut_stmt`] declares one.
+pub fn alloc_mut_local(next_local: &mut u32, locals: &mut Vec<TirLocal>, ty: TypeId) -> u32 {
+    alloc_named_local(next_local, locals, None, ty, true)
+}
+
 /// Allocate a local with an explicit name and mutability. Pass `name = None`
 /// to get the default `$local_N` synthesised name.
 pub fn alloc_named_local(

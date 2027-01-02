@@ -47,9 +47,7 @@ use crate::tir::{
     TirStmtKind, TirStruct, TirUnaryOp, TypeId,
 };
 use crate::tir_place::{Step, local_index, step};
-use crate::tir_visitor::{
-    TirMutVisitor, TirRefVisitor, mentioned_locals, mentioned_locals_in_block,
-};
+use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, mentioned_locals, mentioned_locals_in};
 use crate::type_table::TypeTable;
 
 /// Why a function could not be translated.
@@ -1276,7 +1274,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     fn loop_stmt(&mut self, body: &TirBlock) -> Result<(), LeanError> {
         let written = written_outside(body, self.tr);
         let declared = writes(body, self.tr).1;
-        let mut captured: Vec<u32> = mentioned_locals_in_block(body)
+        let mut captured: Vec<u32> = mentioned_locals_in(&body.stmts)
             .into_iter()
             .filter(|index| !declared.contains(index) && !written.contains(index))
             .collect();

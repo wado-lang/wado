@@ -29,11 +29,11 @@ use crate::tir::{
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, binary, block, break_stmt, builtin_call, case_arm, case_chain, cast,
-    cm_canonical_call, convert, expr_stmt, i32_const, if_stmt, let_mut_stmt, let_stmt,
-    linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none, option_some,
-    param_local, return_stmt, rt_call, split_packed_ptr_len, struct_literal, synth_param,
-    synth_span, variant_payload, variant_test,
+    alloc_local, alloc_mut_local, assign, binary, block, break_stmt, builtin_call, case_arm,
+    case_chain, cast, cm_canonical_call, convert, expr_stmt, i32_const, if_stmt, let_mut_stmt,
+    let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none,
+    option_some, param_local, return_stmt, rt_call, split_packed_ptr_len, struct_literal,
+    synth_param, synth_span, variant_payload, variant_test,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
@@ -47,8 +47,8 @@ use super::lower::synthesize_lower_wasi_type_to_memory;
 use super::lower::{list_element, list_len};
 use super::types::{
     CmStdlibNames, LiftContext, LowerContext, binary_add, binary_ne, cm_val_type_to_type_id,
-    cm_zero, coerce_flat_lift, coerce_flat_lower, export_needs_param_lifting,
-    flat_types_from_type_id, struct_decl_of, type_id_to_ast_type, variant_decl_of, variant_tag,
+    coerce_flat_lift, coerce_flat_lower, export_needs_param_lifting, flat_types_from_type_id,
+    struct_decl_of, type_id_to_ast_type, variant_decl_of, variant_tag, zeroed_slots,
 };
 use crate::ast::Visibility;
 use crate::cm_abi::layout_tuple_with_registry;
@@ -249,7 +249,7 @@ fn lower_to_flat_inner(
             //     $ptr + $i * elem_size,
             //   );
             // }
-            let i_local = alloc_local(next_local, locals, TypeTable::I32);
+            let i_local = alloc_mut_local(next_local, locals, TypeTable::I32);
             stmts.push(let_mut_stmt(
                 "$arr_i",
                 i_local,
@@ -362,16 +362,8 @@ fn lower_to_flat_inner(
             };
             if !inner_flat_types.is_empty() {
                 // Allocate locals for inner flat values (initialized to zero)
-                let inner_locals: Vec<(u32, String)> = inner_flat_types
-                    .iter()
-                    .map(|&vt| {
-                        let tid = cm_val_type_to_type_id(vt);
-                        let l = alloc_local(next_local, locals, tid);
-                        let name = minted_name("opt_inner", l);
-                        stmts.push(let_mut_stmt(&name, l, tid, cm_zero(vt)));
-                        (l, name)
-                    })
-                    .collect();
+                let inner_locals =
+                    zeroed_slots(&inner_flat_types, "opt_inner", next_local, stmts, locals);
 
                 // if disc != 0 { lower(variant_payload(value)) → inner_locals }
                 let mut then_stmts: Vec<TirStmt> = Vec::new();
@@ -494,16 +486,8 @@ fn lower_to_flat_inner(
                     .unwrap_or_default()
             };
             if !payload_flats.is_empty() {
-                let slot_locals: Vec<(u32, String)> = payload_flats
-                    .iter()
-                    .map(|&vt| {
-                        let tid = cm_val_type_to_type_id(vt);
-                        let l = alloc_local(next_local, locals, tid);
-                        let name = minted_name("res_slot", l);
-                        stmts.push(let_mut_stmt(&name, l, tid, cm_zero(vt)));
-                        (l, name)
-                    })
-                    .collect();
+                let slot_locals =
+                    zeroed_slots(&payload_flats, "res_slot", next_local, stmts, locals);
 
                 let lower_arm = |case_index: u32,
                                  payload_tid: TypeId,
@@ -575,16 +559,7 @@ fn lower_to_flat_inner(
             let value_local = alloc_local(next_local, locals, type_id);
             stmts.push(let_stmt("$variant_val", value_local, type_id, value));
 
-            let slot_locals: Vec<(u32, String)> = flat_types
-                .iter()
-                .map(|&vt| {
-                    let tid = cm_val_type_to_type_id(vt);
-                    let l = alloc_local(next_local, locals, tid);
-                    let name = minted_name("variant_slot", l);
-                    stmts.push(let_mut_stmt(&name, l, tid, cm_zero(vt)));
-                    (l, name)
-                })
-                .collect();
+            let slot_locals = zeroed_slots(&flat_types, "variant_slot", next_local, stmts, locals);
 
             synthesize_variant_lower_to_flat(
                 value_local,
@@ -889,7 +864,7 @@ pub(super) fn synthesize_lift_from_flat_params(
                 let disc = local_ref(flat_param_locals[0], "$p", TypeTable::I32);
 
                 // if disc == 0 { None } else { Some(lift(inner_flat)) }
-                let result_local = alloc_local(next_local, locals, target_type_id);
+                let result_local = alloc_mut_local(next_local, locals, target_type_id);
                 let opt_none_expr = {
                     let tt = type_table_cell.borrow();
                     option_none(target_type_id, tt.compiler_items())
@@ -1871,16 +1846,7 @@ fn push_result_task_return_epilogue(
     drop(tt);
 
     // Mutable flat slots holding the flattened task-return args, zeroed.
-    let flat_locals: Vec<(u32, String)> = flat_return_types
-        .iter()
-        .map(|&vt| {
-            let type_id = cm_val_type_to_type_id(vt);
-            let local = alloc_local(next_local, locals, type_id);
-            let name = minted_name("tv", local);
-            body_stmts.push(let_mut_stmt(&name, local, type_id, cm_zero(vt)));
-            (local, name)
-        })
-        .collect();
+    let flat_locals = zeroed_slots(&flat_return_types, "tv", next_local, body_stmts, locals);
 
     // Payload binding locals are allocated unconditionally so the arm
     // patterns can reference them even when the payload has no flat slots

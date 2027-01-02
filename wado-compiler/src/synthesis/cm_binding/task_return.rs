@@ -30,10 +30,10 @@ use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_s
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, block, bool_lit, case_arm, cm_canonical_call, convert, expr_stmt,
-    i32_const, if_stmt, let_mut_stmt, let_stmt, local_ref, locals_from_params, match_stmt,
-    option_none, option_some, panic_call, return_stmt, string_lit, synth_param, synth_span,
-    synthesized_call, unreachable_call,
+    alloc_local, alloc_mut_local, assign, block, bool_lit, case_arm, cm_canonical_call, convert,
+    expr_stmt, i32_const, if_stmt, let_mut_stmt, let_stmt, local_ref, locals_from_params,
+    match_stmt, option_none, option_some, panic_call, return_stmt, string_lit, synth_param,
+    synth_span, synthesized_call, unreachable_call,
 };
 
 use super::cm_free::{FlatSlot, synthesize_free_cm_flat};
@@ -41,6 +41,7 @@ use super::export_adapter::{synthesize_lower_to_flat, synthesize_variant_lower_t
 use super::import_adapter::make_binding_function;
 use super::types::{
     LiftContext, cm_val_type_to_type_id, cm_zero, flat_types_from_type_id, variant_decl_of,
+    zeroed_slots,
 };
 
 /// Turn each `task return value;` in `functions` into a call of the binding
@@ -123,14 +124,14 @@ pub(super) fn reduce_task_returns_in_func(
     let result = (declared != TypeTable::UNIT).then(|| {
         let slot_type = type_table.borrow_mut().make_option(declared);
         ResultSlot {
-            slot: alloc_local(&mut next_local, &mut extra, slot_type),
+            slot: alloc_mut_local(&mut next_local, &mut extra, slot_type),
             slot_type,
             declared,
             bound: alloc_local(&mut next_local, &mut extra, declared),
         }
     });
 
-    let delivered = alloc_local(&mut next_local, &mut extra, TypeTable::BOOL);
+    let delivered = alloc_mut_local(&mut next_local, &mut extra, TypeTable::BOOL);
     let string_type = type_table
         .borrow_mut()
         .make_compiler_struct(CompilerItem::String);
@@ -463,16 +464,7 @@ fn generate_task_return(
         stmts.push(let_stmt("$task_ret", result_local, value_type_id, value));
 
         // Allocate mutable flat value locals (initialized to zero)
-        let flat_locals: Vec<(u32, String)> = flat_return_types
-            .iter()
-            .map(|&vt| {
-                let type_id = cm_val_type_to_type_id(vt);
-                let local = alloc_local(next_local, locals, type_id);
-                let name = minted_name("tv", local);
-                stmts.push(let_mut_stmt(&name, local, type_id, cm_zero(vt)));
-                (local, name)
-            })
-            .collect();
+        let flat_locals = zeroed_slots(flat_return_types, "tv", next_local, &mut stmts, locals);
 
         let task_return_args: Vec<TirExpr> = flat_locals
             .iter()

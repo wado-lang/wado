@@ -88,6 +88,7 @@ mod projection;
 pub mod rarity;
 pub mod reach;
 pub mod reach_report;
+mod read_through;
 mod reflect_marker;
 pub mod remarks;
 pub mod remote;
@@ -2788,6 +2789,8 @@ fn build_after_load<H: CompilerHost>(
     // and before lower/optimize/codegen (which expect Newtypes → base type; Flags → u32).
     flat.erase_newtypes_and_flags(param_roles);
     lend_order::order_lends(&mut flat);
+    #[cfg(debug_assertions)]
+    link::assert_changed_slots_are_mut(&flat.functions);
     walk::expand_walks(&mut flat, logger)?;
     projection::expand_projections(&mut flat, logger)?;
     // A cell is still a `Shared<T>` here, which Lean translates apart from a
