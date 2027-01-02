@@ -123,15 +123,19 @@ try {
   const docPass = documentsExpected(documented);
   console.log(`${docPass ? "✅" : "❌"} docInWorker: ${JSON.stringify(documented)}`);
   if (!docPass) failed++;
-  await page.fill("#src", DOC_CASE.src);
+  // The headings take the ids `doc` and `doc-markdown`, which the page has too.
+  await page.fill("#src", "//! # Doc\n//!\n//! # Doc Markdown\n");
   await page.click("#show-doc");
   await page.waitForFunction(() => ["done", "error"].includes(document.getElementById("status").textContent));
-  const shown = await page.evaluate(() => ({
-    item: document.querySelector("#doc li")?.textContent,
-    markdown: document.getElementById("doc-markdown").textContent,
-    outHidden: document.getElementById("out").hidden,
-  }));
-  const shownPass = shown.item === "one" && shown.markdown === DOC_CASE.markdown && shown.outHidden;
+  const shown = {
+    headings: await page.locator("#docs article :is(h1, h2)").allTextContents(),
+    markdown: await page.locator("#docs details pre").textContent(),
+    outHidden: await page.locator("#out").isHidden(),
+  };
+  const shownPass =
+    shown.headings.join() === "playground,Doc,Doc Markdown" &&
+    shown.markdown === "# playground\n\n# Doc\n\n# Doc Markdown\n" &&
+    shown.outHidden;
   console.log(`${shownPass ? "✅" : "❌"} Doc button: ${JSON.stringify(shown)}`);
   if (!shownPass) failed++;
 

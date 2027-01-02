@@ -6,7 +6,7 @@
     <title>Wado Playground</title>
     <style>
       body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 1rem; }
-      body > h1 { font-size: 1.1rem; }
+      h1 { font-size: 1.1rem; }
       textarea { width: 100%; height: 12rem; font-family: ui-monospace, monospace; }
       button { padding: 0.4rem 1rem; font-size: 1rem; }
       pre { background: #111; color: #eee; padding: 0.75rem; overflow: auto; min-height: 3rem; white-space: pre-wrap; }
@@ -61,10 +61,14 @@ export fn run() with Stdout {
         status(exitCode === 0 ? `done in ${ms} ms` : `exited with ${exitCode} in ${ms} ms`);
       }
 
+      // A document's headings carry ids taken from their text. A shadow root
+      // keeps them, and the page's styles, apart from the page's own.
+      const docRoot = $("doc").attachShadow({ mode: "open" });
+
       async function showDoc(source) {
         status("documenting…");
         const { markdown, html } = await docInWorker(source).result;
-        $("doc").innerHTML = html;
+        docRoot.innerHTML = html;
         $("doc-markdown").textContent = markdown;
         showPanel("docs");
         status("done");

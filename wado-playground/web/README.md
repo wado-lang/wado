@@ -87,6 +87,9 @@ Markdown library in Wado, formats it and renders the HTML. A program with an
 error rejects with the diagnostics. `runner.js`'s `docInWorker(source)` runs it
 in a worker and returns `{ result, cancel }` as `runInWorker` does.
 
+The headings of `html` carry ids taken from their text, so a page puts it in a
+shadow root to keep them apart from its own ids, as `index.html` does.
+
 `build-marl.mjs` transpiles Marl into `vendor/marl/` at build time, so no page
 compiles it. The first `doc` loads it, and `run` never does.
 
