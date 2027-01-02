@@ -134,7 +134,8 @@ Serializes a value to UTF-8 JSON bytes in the JSON Canonicalization Scheme
 form, strings escaped as `JSON.stringify` escapes them. Equal values produce
 byte-identical output regardless of map insertion order, and any JCS
 implementation canonicalizing that output reproduces it byte for byte. An
-f32 keeps its own shortest digits and an integer past 2^53 its string form,
+f32 keeps its own shortest digits and an integer type past 2^53 its string
+form, unlike a `NumberLiteral`, which rounds to the nearest f64,
 so a JCS implementation starting from the same values as doubles writes
 those differently. Use this for signing or content addressing; use
 `to_bytes` for the faster insertion-order form.

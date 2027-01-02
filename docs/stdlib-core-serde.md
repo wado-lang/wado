@@ -392,7 +392,9 @@ visitor that only cares about JSON-style numbers keeps working.
 #### `fn visit_number(&mut self, v: NumberLiteral) -> Result<Self::Value, DeserializeError>`
 
 A number whose exact value the input spells: every JSON number, and a CBOR
-one that no other visit holds. The default rounds it once for `visit_f64`.
+one that no other visit holds. By default, one spelled with no point and no
+exponent goes to the integer visit that holds it, and any other is rounded
+once for `visit_f64`.
 
 #### `fn visit_string<S: AsStrSlice>(&mut self, v: S) -> Result<Self::Value, DeserializeError>`
 

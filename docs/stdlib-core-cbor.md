@@ -54,7 +54,8 @@ Serialize a value to CBOR using the Core Deterministic Encoding profile
 (RFC 8949 §4.2.1): preferred integer/length/tag forms, definite-length
 containers, and map keys sorted by the bytewise order of their encoded form.
 Equal values produce byte-identical output regardless of map insertion order
-— use this for COSE/CWT signing or content addressing.
+— use this for COSE/CWT signing or content addressing. An integer and a float
+are two values to CBOR, so a `NumberLiteral` of `1` and one of `1.0` differ.
 
 Float caveat: the ladder stops at binary32, so output may differ from a
 reference deterministic encoder on float-bearing values.
